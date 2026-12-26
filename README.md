@@ -8,21 +8,26 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.39.1-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.40.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.39.1_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.40.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.39.1.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.40.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
 Save and restart. On Windows, close the panel and reopen Setup to **Update** or **Uninstall**.
 Setup retains your data and a recovery copy of the previous application.
+
+Open **Shortcuts** to save reusable text. Try “Create a shortcut named
+'Mix' that shows the text Check levels.” Review it and choose **Save shortcut**.
+Use **Show text** to replay it offline. Windows also supports placing the
+message on screen through the drawing tools.
 
 ![Open Computer Use settings](docs/settings-preview.png)
 

@@ -154,7 +154,7 @@ class Panel:
         root.bind("<Escape>", self.cancel)
         root.bind("<KeyRelease-Return>", self.enter)
         self.draw()
-        self.reminder_store = self.next_due = None
+        self.shortcut_store = self.reminder_store = self.next_due = None
         self.init_reminders(getattr(session.run, "preferences", None))
         self.show_view(Strip(5, 1))
         self.reset()
@@ -285,6 +285,8 @@ class Panel:
             if data / "config.local.yaml" != path:
                 return
             safe(data.parent / ".owner")
+            from .text_shortcuts import Shortcuts
+            self.shortcut_store = Shortcuts(data)
             self.reminder_store = Reminders(data)
             self.update_due(self.reminder_store.read()[1])
         except (OSError, ValueError, ProbeError, RecursionError):
@@ -299,6 +301,24 @@ class Panel:
         self.reminder_button.configure(text=f"{due} due" if due else "Reminders",
                                        bg=MINT if due else BG)
         self.root.title(f"Open Computer Use · {due} due" if due else "Open Computer Use")
+
+    def open_shortcuts(self, request=""):
+        if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
+            return
+        self.reset()
+        if self.shortcut_store is None:
+            self.message("Shortcuts unavailable", "Use the installed panel with its default data folder.")
+            return
+        from .shortcut_dialog import ShortcutDialog
+        return ShortcutDialog(self.root, self.shortcut_store, self.use_caption if os.name == "nt" else None, request)
+
+    def use_caption(self, text):
+        if self.busy or self.closing or self.drawing:
+            return
+        self.toggle_tools()
+        self.caption.delete(0, "end")
+        self.caption.insert(0, text)
+        self.ink_note.configure(text="Choose Text only and click where the caption should appear. Esc cancels placement.")
 
     def open_reminders(self, request=""):
         if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
@@ -400,6 +420,7 @@ class Panel:
         self.question = self.label(heading, "Where should I point or move?", 11, bold=True)
         self.question.pack(side="left")
         self.button(heading, "App guide", self.open_guide, BG, GREEN, y=4).pack(side="right")
+        self.button(heading, "Shortcuts", self.open_shortcuts, BG, GREEN, x=6, y=4).pack(side="right")
         self.reminder_button = self.button(heading, "Reminders", self.open_reminders, BG, GREEN, x=6, y=4)
         self.reminder_button.pack(side="right")
         if os.name == "nt":
@@ -942,6 +963,9 @@ class Panel:
     def preview(self):
         if self.busy:
             return
+        from .text_shortcuts import TASK
+        if TASK.match(self.text.get().strip()):
+            return self.open_shortcuts(self.text.get().strip())
         if self.ask_mode.get():
             self.preview_request()
             return

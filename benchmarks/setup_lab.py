@@ -59,6 +59,16 @@ def drive(root):
             press('Uninstall')
         assert not (profile/'app').exists()
     elif mode in ('settings', 'seed-reminder'):
+        press('Shortcuts')
+        shortcuts, = [w for w in children(root) if w.winfo_class() == 'Toplevel' and 'Text shortcuts' in w.title()]
+        editor, = [w for w in children(shortcuts) if w.winfo_class() == 'Entry']
+        editor.insert(0, "Create a shortcut named 'Mix' that shows the text Check levels.")
+        press('Review')
+        assert not (profile/'data/text-shortcuts').exists()
+        press('Save shortcut')
+        press('Show text')
+        assert any(w.winfo_class() == 'Label' and w.cget('text') == 'Check levels' for w in children(shortcuts))
+        press('Close')
         press('Reminders')
         dialog, = [w for w in children(root) if w.winfo_class() == 'Toplevel' and 'Reminders' in w.title()]
         task, = [w for w in children(dialog) if w.winfo_class() == 'Entry']
@@ -126,6 +136,10 @@ def drive(root):
         assert (profile/'data/config.local.yaml').is_file()
         press('Close')
     else:
+        press('Shortcuts')
+        saved, = [w for w in children(root) if w.winfo_class() == 'Listbox']
+        assert saved.size() == 1 and saved.get(0) == 'Mix'
+        press('Close')
         press('Reminders')
         items, = [w for w in children(root) if w.winfo_class() == 'Listbox']
         assert items.size() == 1 and items.get(0).endswith('check the test mix')
@@ -145,7 +159,7 @@ with patch.object(tk.Tk,'mainloop',drive), patch('tkinter.messagebox.showerror',
 def main():
     if not branch().startswith("lab/"):
         raise SystemExit("Use a lab branch.")
-    setup = Path("artifacts/distributions/Open-Computer-Use-0.39.1-Setup.pyw").resolve(strict=True)
+    setup = Path("artifacts/distributions/Open-Computer-Use-0.40.0-Setup.pyw").resolve(strict=True)
     with (nullcontext() if os.name == "nt" else private_x11()), TemporaryDirectory() as temp:
         home = Path(temp).resolve()
         env = dict(os.environ, LOCALAPPDATA=str(home), HOME=str(home), USERPROFILE=str(home))
@@ -161,7 +175,7 @@ def main():
 
         check(invoke(setup, "status") == "Not installed" and not root.exists(), "profile")
         invoke("-c", DRIVER, setup, "install", root)
-        check(invoke(setup, "status") == "Installed 0.39.1", "version")
+        check(invoke(setup, "status") == "Installed 0.40.0", "version")
         config = root/"data/config.yaml"
         data = json.loads(config.read_bytes())
         data["ollama"]["panel_inventory"] = False
@@ -179,7 +193,7 @@ def main():
         prior["version"] = "0.28.0"
         record.write_text(json.dumps(prior), encoding="utf8")
         invoke("-c", DRIVER, setup, "update", root)
-        check(invoke(setup, "status") == "Installed 0.39.1", "update")
+        check(invoke(setup, "status") == "Installed 0.40.0", "update")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke("-c", DRIVER, setup, "uninstall", root)
         check(invoke(setup, "status") == "Not installed", "uninstall")

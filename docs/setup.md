@@ -1,9 +1,9 @@
-# Install Open Computer Use 0.39.1
+# Install Open Computer Use 0.40.0
 
 ## Windows x64
 
-1. Get **Open-Computer-Use-0.39.1-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.39.1.txt)
+1. Get **Open-Computer-Use-0.40.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.40.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11 and Tk. It requires .NET Framework 4.8, works offline and runs
@@ -12,7 +12,7 @@
 
 ## Debian and Ubuntu desktops
 
-Open **open-computer-use_0.39.1_all.deb** with your graphical package installer.
+Open **open-computer-use_0.40.0_all.deb** with your graphical package installer.
 Choose **Install**, review dependencies and authorize the system installation.
 You need a distribution with Python 3.11+ and a graphical installer that handles
 local packages. Missing dependencies may require internet access.
@@ -96,6 +96,19 @@ Open Voice → Arm wake phrase and keep the panel focused. Say the phrase
 within two minutes, wait for Listening, then say “circle tab three” in Tabs.
 Review the draft. Esc or switching away cancels listening. Each request
 requires a fresh activation. Linux users can type the same request.
+
+## Text shortcuts
+
+Select **Shortcuts** or enter “Create a shortcut named 'Mix' that shows
+the text Check levels.” in the main panel. Review the name and message.
+Choose **Save shortcut**. Select a saved name and choose **Show text** to
+display the message locally. On Windows, **Use as caption** prepares the
+drawing tool. Choose **Text only** and click to place it or press Esc to cancel.
+
+Names are unique ignoring case. The library holds up to 1,024 plain text
+records under `data/text-shortcuts` and survives uninstall. Avoid sensitive
+details. There is no edit or removal control yet. These shortcuts have no
+shell, global key binding or connection to the operating system shortcut store.
 
 ## Reminder history
 

@@ -1,19 +1,15 @@
 """Reviewed local reminders. Append only, no OS scheduler, no command execution."""
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-import json
-import os
 import re
 
 from .advice import SENSITIVE
-from .config import unique_keys
-from .photo_store import Folder, regular
+from .records import append, read, records
 
 
 TASK = re.compile(r"(?:(?:add|create|set) (?:a )?reminder(?: to)?|remind me to) ", re.I)
 WHEN = re.compile(
     r"(.{1,98}?) (?:for )?(today|tomorrow|\d{4}-\d\d-\d\d) at (\d{1,2})(?::(\d\d))? *(am|pm)?[.!]?", re.I)
-LIMIT = 1024
 
 
 @dataclass(frozen=True, repr=False)
@@ -62,32 +58,11 @@ def parse(text, now):
     return Item(title, due).validate()
 
 
-def _path(folder, name):
-    return folder.path / name if folder.directory is None else name
-
-
-def _read(folder, name):
-    path = _path(folder, name)
-    before = regular(os.stat(path, dir_fd=folder.directory, follow_symlinks=False), 1024)
-    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    with os.fdopen(os.open(path, flags, dir_fd=folder.directory), "rb") as stream:
-        if regular(os.fstat(stream.fileno()), 1024) != before:
-            raise ValueError("Changed record")
-        return stream.read(1025)
-
-
 def _load(folder):
-    with os.scandir(folder.path if folder.directory is None else folder.directory) as entries:
-        names = []
-        for entry in entries:
-            if len(names) >= LIMIT or not re.fullmatch(r"[0-9]{4}\.json", entry.name):
-                raise ValueError("Unexpected record")
-            names.append(entry.name)
     items = {}
-    for index, name in enumerate(sorted(names), 1):
-        if name != f"{index:04}.json":
-            raise ValueError("Missing record")
-        record = json.loads(_read(folder, name).decode("utf8"), object_pairs_hook=unique_keys)
+    count = 0
+    for record in records(folder):
+        count += 1
         if type(record) is not dict or set(record) != {"title", "due", "done"} or type(record["due"]) is not str:
             raise ValueError("Invalid record")
         item = Item(record["title"], datetime.fromisoformat(record["due"]), record["done"]).validate()
@@ -96,20 +71,15 @@ def _load(folder):
         if item.done != (prior is not None and not prior.done) or prior and prior.title != item.title:
             raise ValueError("Inconsistent reminder history")
         items[key] = item
-    folder.verify()
-    return len(names), tuple(sorted(items.values(), key=lambda i: (i.done, i.due, i.title)))
+    return count, tuple(sorted(items.values(), key=lambda i: (i.done, i.due, i.title)))
 
 
 class Reminders:
     def __init__(self, data):
-        self.data = data
         self.path = data / "reminders"
 
     def read(self):
-        if not os.path.lexists(self.path):
-            return 0, ()
-        with Folder(self.path) as folder:
-            return _load(folder)
+        return read(self.path, _load)
 
     def save(self, item, reviewed, *, approved, now):
         if approved is not True or type(item) is not Item:
@@ -121,25 +91,5 @@ class Reminders:
                 raise ValueError("Review due time")
         elif replace(old, done=not old.done) != item:
             raise ValueError("Duplicate reminder")
-        if not os.path.lexists(self.path):
-            if reviewed != (0, ()):
-                raise ValueError("Missing records")
-            with Folder(self.data) as parent:
-                os.mkdir(_path(parent, "reminders"), 0o700, dir_fd=parent.directory)
-        with Folder(self.path) as folder:
-            if _load(folder) != reviewed or reviewed[0] >= LIMIT:
-                raise ValueError("Review changed")
-            payload = json.dumps(dict(title=item.title, due=item.due.isoformat(timespec="minutes"),
-                                      done=item.done), ensure_ascii=False).encode("utf8")
-            name = f"{reviewed[0]+1:04}.json"
-            flags = os.O_WRONLY | os.O_EXCL | os.O_CREAT | getattr(os, "O_BINARY", 0)
-            with os.fdopen(os.open(_path(folder, name), flags, 0o600, dir_fd=folder.directory), "wb") as stream:
-                stream.write(payload)
-                stream.flush()
-                os.fsync(stream.fileno())
-            if folder.directory is not None:
-                os.fsync(folder.directory)
-            result = _load(folder)
-            if result[0] != reviewed[0] + 1 or item not in result[1]:
-                raise ValueError("Unverified write")
-            return result
+        record = dict(title=item.title, due=item.due.isoformat(timespec="minutes"), done=item.done)
+        return append(self.path, _load, reviewed, item, record)

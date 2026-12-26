@@ -1,5 +1,31 @@
 # Open Computer Use measurements
 
+## Local text shortcut in 0.40.0
+
+The [published scenario](https://openskydive.bot/benchmarks-everyday-shortcuts-build.html)
+asks for a shortcut named “Say Hello” with a show action displaying “Hello”.
+The [pinned macOS dataset](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+reports a Skydive voice pass at 22.476 seconds and a Freefall typed failure
+at 180.221 seconds, one trial each. The observer checked Apple Shortcuts.
+
+On Windows we checked the equivalent three fields in the local library.
+The [0.40.0 wheel](SHA256SUMS-0.40.0.txt) passed 10/10 trials at the first
+250 ms poll. Median preview took 7.812 ms from setting the instruction.
+Median time through saving was 18.246 ms and through readback 251.016 ms.
+Each trial began with an open, withdrawn panel and a fresh profile. The
+test invalidated an edited review before timing, then used immediate
+automated approval. After timing, it recreated the panel, ran the shortcut,
+checked the displayed text and verified caption handoff without placing a mark.
+No model was loaded.
+
+This is a built-in display shortcut with a different storage target and
+approval path. The measurements exclude human review, voice transcription,
+OS shortcut creation and rendered overlay latency. They cannot establish a
+head-to-head speedup. See the [raw observations](shortcut-evidence.json) and
+[lab](../benchmarks/shortcut_lab.py). To repeat on a Windows lab branch, run
+`python -m benchmarks.shortcut_lab everyday.json output.json` with the pinned
+reference and a fresh output file.
+
 ## Cancelling model inventory reads after 0.39.1
 
 On Windows x64 a socket pair served a synthetic reply 250 ms after reading
