@@ -1,7 +1,17 @@
 #!/bin/sh
 set -eu
+expected=$(git config --local --get skyfall.expectedOrigin || true)
+if test "$1" = origin && test -n "$expected" && test "$2" != "$expected"
+then
+    echo "Review the changed origin before pushing." >&2
+    exit 1
+fi
 while read -r local_ref local_oid remote_ref remote_oid
 do
+    if test "$local_ref" != "(delete)"
+    then
+        python -I tools/audit_history.py "$local_oid" </dev/null
+    fi
     if test "$remote_ref" = refs/heads/main
     then
         # Only bootstrap an empty remote from local main. Reject updates and deletes.

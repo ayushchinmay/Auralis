@@ -1,5 +1,31 @@
 # Offline Git and fixture workflow
 
+## GitHub checks
+
+The original checkout now uses a private GitHub origin. Keep the
+bootstrap commit on main and send topic branches for review. Server
+protection was unavailable on this private plan. Enable local hooks
+with `git config core.hooksPath .githooks` in a trusted clone.
+Optionally pin the origin with `git config --local skyfall.expectedOrigin URL`.
+The pre-push hook checks reachable SHA-1 objects for sensitive filenames,
+links, large blobs, common token patterns and private keys. It reports
+object IDs without printing matches. This is partial coverage.
+
+Run `python -I tools/audit_history.py`, `python tools/test_audit.py`,
+`python -m unittest discover -s tests` and `python -m benchmarks.fast_path`.
+The latency check times 300 synthetic in-process tab previews with AI
+enabled and fails on inference, selection or p95 at or above 10 ms.
+Rendering, UIA and model startup are outside this clock.
+
+Run `python -m benchmarks.compare_pages` to rescore stored results.
+Use `--reference /path/to/everyday.json` for the pinned data check.
+For a fresh run follow the isolated test pipe setup below with signed
+Firefox in the guest. Use `benchmarks.page_lab.serve(child)` on the
+host and `python3 -m benchmarks.page_lab --pipe` in the guest three
+times. Only loopback may be available. Run `python -m benchmarks.page_panel_lab`
+for consent checks or add `--ai` in a Windows lab for one synthetic
+sample in the ignored run directory. These checks never open host Edge.
+
 ## Startup and preparation lab
 
 Run `python -m unittest tests.test_startup` for socket, GPU, ownership,

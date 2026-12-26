@@ -74,6 +74,20 @@ expected proposals on two passes. The [paired comparison with published Freefall
 results](docs/benchmarks.md#paired-first-step-comparison) includes the misses,
 timings and development history. This measures a decision in a lab, with no desktop execution.
 
+## Create a local HTML page
+
+Choose **Write**, then **HTML page**. Enter a heading on the first line
+and one item per line after it, or ask the local model to draft a page.
+For example, try `Make a page titled "Night sky" with two facts about stars. Save as stars.html.`
+Check every fact, edit the text and choose a private folder. The suggested
+filename is editable. Review the result and destination before selecting
+**Create HTML**. Opening the verified file in Edge on Windows or Firefox
+on Linux requires a separate opt-in. Browser policies can affect private
+windows. The page uses a fixed template with escaped text and no scripts.
+
+See the [browser comparison](docs/benchmarks.md#static-html-page)
+and [GitHub checks](docs/workflow.md#github-checks).
+
 ## Try the panel
 
 Double-click [SkyFall.pyw](SkyFall.pyw) on Windows or run `python -m skyfall panel`

@@ -1,5 +1,61 @@
 # SkyFall operating boundaries
 
+## GitHub and recurring checks
+
+The requested GitHub version control uses the authenticated personal
+account and a private repository. Preserve Git authorship, including
+commit email addresses. Send only the main bootstrap and reviewed
+topic history. Check reachable history for sensitive paths and common
+credentials before push. Keep model data, captures and raw runs local.
+GitHub-hosted checks may read the private checkout and run synthetic
+unit tests without secrets, real desktop access, model downloads or
+write permissions. Hooks are local safeguards and can be bypassed.
+Pattern matching misses some secrets and can flag benign examples.
+Branch protection depends on the account plan. Neither passing tests
+nor static checks establish the absence of vulnerabilities.
+
+## Static HTML in Write
+
+- **Assumptions** • A small local page has one heading and a short
+  unordered list. Windows and Linux users choose the format and a
+  trusted local folder. The installed browser, local account, filesystem
+  and the folder's other writers must be trusted. The user checks
+  factual accuracy. The model may supply plain text only. SkyFall owns
+  the template. This does not implement a general website builder.
+- **Permissions** • No AI until requested. Only the typed brief goes
+  to the local router under the existing model admission and idle policy.
+  No voice, shell, network lookup, screen capture or arbitrary code.
+  A filename in the request can suggest a simple basename. It cannot
+  grant directory access, file creation or browser launch. The user
+  chooses the folder and explicitly opts into opening the result.
+  Require fresh single-use approval of the exact content, name, format,
+  folder identity and launch choice. Honor input and cancellation at
+  dispatch. Create one new file exclusively and verify its bytes. Never
+  replace or remove an existing file. Use fixed browser executables,
+  separate arguments and an escaped local file URI after verification.
+  Never invoke a user-supplied command, link, default file association
+  or profile manager.
+- **Risks** • Escaping and a restrictive content policy limit active
+  markup. Text can still mislead, contain private data, or be incorrect.
+  Sensitive-word checks are incomplete. Exclude credentials. A private
+  window can involve an existing browser process, extensions, its own
+  network activity or local policy. Private browsing is not isolation.
+  Browser startup may fail after creation. There is a race between
+  verification and browser readback. A failed save can leave an incomplete
+  new file. Do not retry or delete it automatically. An input event after
+  exclusive creation can prevent launch but cannot undo that write.
+- **Test limits** • Local `lab/*` only. Use synthetic requests and
+  disposable private folders. Windows tests use an offscreen panel
+  and either a simulated viewer or an isolated profile. Linux uses a
+  disposable guest provisioned from the verified base image with signed
+  distribution packages, no drive mounts or Windows interop. Run the
+  browser unprivileged with an ephemeral profile, private X11 and D-Bus,
+  no external network and no host GPU access. Never disable its sandbox.
+  Relay only the fixed synthetic drafts by index. Verify the saved
+  structure and the open browser page independently. Report different
+  editors, browsers, platforms, automated review, cold and warm timing
+  and any incomplete trials. Retire only the verified test guest.
+
 ## Local startup and cold latency
 
 - **Assumptions** • On a single-user laptop the default Windows

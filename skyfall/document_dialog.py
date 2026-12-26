@@ -1,4 +1,4 @@
-"""Editable review in memory. The only write control creates a new DOCX."""
+"""Editable review in memory. Create one new DOCX or static HTML file."""
 
 import os
 from pathlib import Path
@@ -8,7 +8,8 @@ import time
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
-from .documents import Documents, WRITER, draft
+from . import pages
+from .documents import Documents, WRITER, draft, draft_page
 from .interruption import DispatchGuard, input_boundary
 from .ollama import ProbeError
 from .panel import BG, ERRORS, FONT, GRAY, GREEN, INK, MINT
@@ -21,6 +22,8 @@ MESSAGES = {
     "document_stale": "Review expired or changed. Check the document and destination again.",
     "document_writer": "Could not start the installed copy of LibreOffice Writer.",
     "document_unverified": "Could not verify the new file. Inspect the folder before trying again.",
+    "page_outline": "Use one heading up to 96 characters, then 1–8 distinct lines up to 320 characters each. No blank lines.",
+    "page_browser": "The requested browser is unavailable. You can save without opening it.",
     "invalid_decision": "The model did not produce a usable draft. Try a shorter request.",
     "tabs_cancelled": "Stopped. No further actions will run.",
     "control_cancelled": "Draft cancelled.",
@@ -43,6 +46,8 @@ class DocumentDialog:
         self.task = tk.StringVar(w)
         self.name = tk.StringVar(w, value="Draft")
         self.writer = tk.BooleanVar(w)
+        self.page = tk.BooleanVar(w)
+        self.browser = tk.BooleanVar(w)
         self.accept = tk.BooleanVar(w)
 
         def row():
@@ -59,8 +64,10 @@ class DocumentDialog:
         panel.label(title, "New document", 16, INK, True).pack(side="left")
         self.prepare_button = button(title, "Prepare AI", panel.toggle_preparation)
         self.prepare_button.pack(side="right")
-        self.explanation = "Type your own text below or describe a draft. Only the request goes to local AI."
-        self.ai_note = panel.label(w, self.explanation, 10, GRAY, wraplength=550, justify="left")
+        self.page_box = tk.Checkbutton(title, text="HTML page", variable=self.page, command=self.format_changed,
+                                       bg=BG, fg=GREEN, font=(FONT, 10, "bold"))
+        self.page_box.pack(side="right", padx=10)
+        self.ai_note = panel.label(w, "", 10, GRAY, wraplength=550, justify="left")
         self.ai_note.pack(fill="x")
         line = row()
         self.entry = tk.Entry(line, textvariable=self.task, font=(FONT, 11), relief="flat",
@@ -75,7 +82,8 @@ class DocumentDialog:
         line = row()
         self.pick = button(line, "Choose folder", self.choose)
         self.pick.pack(side="left")
-        panel.label(line, ".docx", 11, GREEN, True).pack(side="right")
+        self.extension = panel.label(line, ".docx", 11, GREEN, True)
+        self.extension.pack(side="right")
         self.filename = tk.Entry(line, textvariable=self.name, font=(FONT, 11), relief="flat",
                                  width=24, exportselection=False)
         self.filename.pack(side="right", fill="x", expand=True, ipady=7, padx=(12, 3))
@@ -83,8 +91,9 @@ class DocumentDialog:
         self.destination.pack(fill="x", pady=(5, 0))
         self.launch = tk.Checkbutton(w, text="Open the verified file in LibreOffice Writer", variable=self.writer,
                                      command=self.invalidate, bg=BG, fg=GREEN, font=(FONT, 10, "bold"))
-        if sys.platform == "linux" and os.access(WRITER, os.X_OK):
-            self.launch.pack(anchor="w")
+        self.reader = tk.Checkbutton(w, text="Request a private window in " + ("Edge" if os.name == "nt" else "Firefox"),
+                                     variable=self.browser, command=self.invalidate, bg=BG,
+                                     fg=GREEN, font=(FONT, 10, "bold"))
         self.accept_box = tk.Checkbutton(w, text="I reviewed the text and destination", variable=self.accept,
                                          command=self.controls, bg=BG, fg=GREEN, font=(FONT, 10, "bold"))
         self.accept_box.pack(anchor="w", pady=(5, 0))
@@ -99,15 +108,38 @@ class DocumentDialog:
         self.inspect.pack(side="right", padx=8)
         for var in (self.name, self.task):
             var.trace_add("write", self.invalidate)
-        self.invalidate()
+        self.format_changed()
         w.grab_set()
         self.entry.focus_set()
+
+    def format_changed(self):
+        self.writer.set(False)
+        self.browser.set(False)
+        self.reader.pack_forget()
+        self.launch.pack_forget()
+        if self.page.get():
+            self.explanation = "First line is the heading. Add one bullet per line, up to eight. Only the request goes to local AI."
+            if pages.browser():
+                self.reader.pack(before=self.accept_box, anchor="w")
+            self.extension.configure(text=".html")
+            self.save.configure(text="Create HTML")
+        else:
+            self.explanation = "Type your own text below or describe a draft. Only the request goes to local AI."
+            if sys.platform == "linux" and os.access(WRITER, os.X_OK):
+                self.launch.pack(before=self.accept_box, anchor="w")
+            self.extension.configure(text=".docx")
+            self.save.configure(text="Create DOCX")
+        self.ai_note.configure(text=self.explanation)
+        self.invalidate()
+
+    def target(self):
+        return self.name.get() + (".html" if self.page.get() else ".docx")
 
     def text(self):
         return self.body.get("1.0", "end-1c")
 
     def controls(self):
-        for widget in (self.pick, self.entry, self.filename, self.body, self.launch):
+        for widget in (self.pick, self.entry, self.filename, self.body, self.launch, self.page_box, self.reader):
             widget.configure(state="disabled" if self.busy else "normal")
         self.generate.configure(state="disabled" if self.busy or self.text() or not self.task.get().strip() else "normal")
         self.inspect.configure(state="normal" if self.folder and self.text().strip() and not self.busy else "disabled")
@@ -147,21 +179,23 @@ class DocumentDialog:
             return
         self.invalidate()
         task = self.task.get()
-        self.submit(lambda: draft(self.panel.session, task, self.stop), "draft")
+        generate = draft_page if self.page.get() else draft
+        self.submit(lambda: generate(self.panel.session, task, self.stop), "draft")
 
     def preview(self):
         if self.busy or self.folder is None:
             return
         self.invalidate()
-        args = self.folder, self.name.get() + ".docx", self.text()
-        launch = self.writer.get()
-        self.submit(lambda: self.store.preview(*args, writer=launch), "review")
+        args = self.folder, self.target(), self.text()
+        options = dict(writer=self.writer.get(), page=self.page.get(), browser=self.browser.get())
+        self.submit(lambda: self.store.preview(*args, **options), "review")
 
     def confirm(self):
         r = self.review
         if self.busy or not r or not self.accept.get():
             return
-        if (r.folder, r.name, r.text, r.writer) != (self.folder, self.name.get()+".docx", self.text(), self.writer.get()):
+        if (r.folder, r.name, r.text, r.writer, r.page, bool(r.browser)) != (
+                self.folder, self.target(), self.text(), self.writer.get(), self.page.get(), self.browser.get()):
             self.invalidate()
             return
         try:
@@ -216,14 +250,19 @@ class DocumentDialog:
                 reason = "tabs_cancelled" if self.stop.is_set() else status
                 msg = MESSAGES.get(reason, ERRORS.get(reason, "Check the private folder and permissions."))
                 if stage == "save" and self.store.created:
-                    msg = ("File verified. Check whether Writer opened." if self.store.verified
+                    msg = ("File verified. Check whether the requested app opened." if self.store.verified
                            else MESSAGES["document_unverified"])
                 self.status.configure(text=msg)
             elif stage == "draft":
+                if self.page.get() and self.name.get() == "Draft":
+                    suggestion = pages.suggest_name(self.task.get())
+                    if suggestion:
+                        self.name.set(suggestion)
                 self.body.insert("1.0", future.result())
                 self.body.edit_modified(False)
                 self.invalidate()
-                self.status.configure(text="Check names, dates and details. Edit the draft before review.")
+                self.status.configure(text="AI can get facts wrong. Check every line and the filename before saving."
+                                      if self.page.get() else "Check names, dates and details. Edit the draft before review.")
             elif stage == "review":
                 self.review = r = future.result()
                 self.destination.configure(text=str(r.folder / r.name))
@@ -233,7 +272,11 @@ class DocumentDialog:
             else:
                 self.invalidate()
                 self.destination.configure(text=str(future.result()))
-                self.status.configure(text="Verified the new DOCX." + (" Requested Writer." if self.writer.get() else ""))
+                if self.page.get():
+                    self.status.configure(text="Verified the new HTML file." +
+                                          (" Requested a browser window." if self.browser.get() else ""))
+                else:
+                    self.status.configure(text="Verified the new DOCX." + (" Requested Writer." if self.writer.get() else ""))
         self.win.after(20, poll)
 
     def cancel(self):

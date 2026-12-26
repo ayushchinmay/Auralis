@@ -1,4 +1,4 @@
-"""Local drafting and single-use approval to create one inert Word document."""
+"""Local drafting and single-use approval to create one Word document or static page."""
 
 from collections import Counter
 from dataclasses import dataclass
@@ -13,6 +13,7 @@ import time
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
+from . import pages
 from .advice import SENSITIVE
 from .config import unique_keys
 from .ollama import ProbeError
@@ -21,7 +22,7 @@ from .photo_store import Folder, regular
 WRITER = "/usr/bin/libreoffice"
 WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9 _-]{0,47}\.docx", re.ASCII)
+NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9 _-]{0,47}", re.ASCII)
 TYPES = b"""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
 <Override PartName="/word/document.xml"
@@ -92,6 +93,12 @@ def draft(session, task, stop):
     return session.model_call(lambda: session._infer(lambda router: compose(router, task)), stop)
 
 
+def draft_page(session, task, stop):
+    _brief(task)
+    heading, count = pages.constraints(task)
+    return session.model_call(lambda: session._infer(lambda router: pages.compose(router, task, heading, count)), stop)
+
+
 def package(text):
     """One text run per line. No embedded objects, hyperlinks, fields, metadata or macros."""
     root = ET.Element("w:document", {"xmlns:w": WORD})
@@ -123,6 +130,8 @@ class Review:
     key: tuple
     writer: bool
     expires: float
+    page: bool = False
+    browser: tuple | None = None
 
 
 def _location(store, name):
@@ -161,14 +170,21 @@ class Documents:
     def discard(self):
         self.pending = None
 
-    def preview(self, folder, name, text, *, writer=False):
+    def preview(self, folder, name, text, *, writer=False, page=False, browser=False):
         self.discard()
         self.created = self.verified = False
         validate(text)
-        if (type(name) is not str or not NAME.fullmatch(name) or name[:-5].endswith(" ")
+        if (type(name) is not str or type(page) is not bool or type(browser) is not bool
+                or not name.endswith(".html" if page else ".docx")
+                or not NAME.fullmatch(name[:-5]) or name[:-5].endswith(" ")
                 or re.fullmatch(r"CON|PRN|AUX|NUL|(?:COM|LPT)[0-9]", name[:-5], re.I)
-                or type(writer) is not bool):
+                or type(writer) is not bool or (page and writer) or (browser and not page)):
             raise ProbeError("document_name")
+        if page:
+            pages.outline(text)
+        viewer = pages.browser() if browser else None
+        if browser and not viewer:
+            raise ProbeError("page_browser")
         if writer and (sys.platform != "linux" or not os.access(WRITER, os.X_OK)):
             raise ProbeError("document_writer")
         try:
@@ -176,7 +192,7 @@ class Documents:
                 _absent(store, name)
                 store.verify()
                 self.pending = Review(store.path, name, text, (store.parent_key, store.key),
-                                      writer, time.monotonic() + 60)
+                                      writer, time.monotonic() + 60, page, viewer)
         except (OSError, ValueError):
             raise ProbeError("document_folder") from None
         return self.pending
@@ -192,7 +208,7 @@ class Documents:
                 raise ProbeError("document_stale")
 
         ready()
-        data = package(review.text)
+        data = pages.render(review.text) if review.page else package(review.text)
         try:
             with Folder(review.folder) as store:
                 if review.key != (store.parent_key, store.key):
@@ -211,6 +227,18 @@ class Documents:
                     stamp = regular(os.fstat(handle.fileno()), len(data))
                 _verified(store, review.name, stamp, data)
                 self.verified = True
+                if review.browser:
+                    if pages.browser() != review.browser:
+                        raise ProbeError("page_browser")
+                    command = [*review.browser, (review.folder / review.name).as_uri()]
+                    # Browser discovery can take time. Reject a changed file before handoff.
+                    self.verified = False
+                    _verified(store, review.name, stamp, data)
+                    self.verified = True
+                    ready()
+                    self.process = subprocess.Popen(
+                        command, cwd=str(Path(command[0]).parent), stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
                 if review.writer:
                     ready()
                     self.process = subprocess.Popen(
@@ -220,5 +248,6 @@ class Documents:
         except FileExistsError:
             raise ProbeError("document_exists") from None
         except (OSError, ValueError):
-            raise ProbeError("document_writer" if self.verified else "document_unverified") from None
+            failure = "page_browser" if review.browser else "document_writer"
+            raise ProbeError(failure if self.verified else "document_unverified") from None
         return review.folder / review.name

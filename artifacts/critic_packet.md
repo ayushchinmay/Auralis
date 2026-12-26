@@ -8,45 +8,44 @@ A dash denotes an unavailable measurement.
 
 | Role | Rank | Cold ms | Load ms | Warm ms | Spill | Schema | Result | Selected |
 | --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
-| reflex_router | 1 | 3466.08 | 3202.578 | 148.201 | False | True | ok | 1 |
-| reflex_router | 1 | 3610.558 | 3345.254 | 144.726 | False | True | ok | 1 |
-| reflex_router | 1 | 3503.658 | 3251.851 | 145.713 | False | True | ok | 1 |
+| reflex_router | 1 | 3596.639 | 3340.248 | 152.831 | False | True | ok | 1 |
+| reflex_router | 1 | 3612.436 | 3358.683 | 156.873 | False | True | ok | 1 |
+| reflex_router | 1 | 3650.611 | 3388.679 | 154.141 | False | True | ok | 1 |
+| reflex_router | 1 | 3465.322 | 3193.865 | 149.459 | False | True | ok | 1 |
 
-## Local AI startup audit
+## Page audit
 
-The table and event slice cover three cold starts of the new Windows
-package. Each generated a letter twice and verified release. Across
-three trials per build the median cold draft time fell from
-11276.477 to 6763.564 ms. Warm time changed from
-640.305 to 645.651 ms. The older build ran first.
-Check for effects of OS caching, driver version, remaining GPU memory
-and competing clients. Reported residency does not measure peak usage.
-
-A separate panel test previewed a direct command in 350.853 ms while
-loading. No selection changed. Preparation took 7026.334 ms.
-The requested draft took 725.108 ms after readiness. No file was
-saved. A short test timeout triggered release. The model list was empty.
-Artificial delays covered cancellation and late replies. Review what
-happens if a server stalls during release or a concurrent client arrives.
-
-The independent Writer trial observed editable text after 8090.363 ms
-cold and 759.146 ms warm median. Full readback took 9181.641 and
-1815.215 ms respectively. The cold result fell inside the tie window
-of both published observations. The warm result was faster. The platforms
-and applications differed and the lab approved synthetic text immediately.
-See [method and limitations](../docs/benchmarks.md#local-ai-startup).
+Three sessions each created four pages for the same public brief
+and three pages for other requests. The browser observer checked
+the visible document URI, heading and every list item against the
+approved text and parsed file. Public task medians were 8.351 seconds
+cold and 1.018 seconds warm. Approval was automated in the lab.
+A separate Windows check simulated focus and blocked browser launch.
+Review the remaining race between the last file check and the browser
+opening the path. The previous prompt produced a factual error despite
+passing the structural check. Inspect claims before approval.
+[Method and limitations](../docs/benchmarks.md#static-html-page)
 
 ## Grounding
 
 No window crop events recorded.
+- New document. Requests, drafts, filenames and destinations omitted.
 - Vision probes using a synthetic crop — 0
 
 ## Redacted run.jsonl slice
 
 ```jsonl
-{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":3466.08,"probe_ms":148.201,"load_ms":3202.578,"schema_ok":true,"vram_spill":false,"selected_model":1}
-{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":3610.558,"probe_ms":144.726,"load_ms":3345.254,"schema_ok":true,"vram_spill":false,"selected_model":1}
-{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":3503.658,"probe_ms":145.713,"load_ms":3251.851,"schema_ok":true,"vram_spill":false,"selected_model":1}
+{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":3596.639,"probe_ms":152.831,"load_ms":3340.248,"schema_ok":true,"vram_spill":false,"selected_model":1}
+{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":3612.436,"probe_ms":156.873,"load_ms":3358.683,"schema_ok":true,"vram_spill":false,"selected_model":1}
+{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":3650.611,"probe_ms":154.141,"load_ms":3388.679,"schema_ok":true,"vram_spill":false,"selected_model":1}
+{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":3465.322,"probe_ms":149.459,"load_ms":3193.865,"schema_ok":true,"vram_spill":false,"selected_model":1}
+{"event":"document","status":"preview"}
+{"event":"document","status":"preview"}
+{"event":"document","status":"preview"}
+{"event":"document","status":"preview"}
+{"event":"document","status":"preview"}
+{"event":"document","status":"verified"}
+{"event":"document","status":"document_exists"}
 ```
 
 ## Redacted diff
@@ -54,24 +53,22 @@ No window crop events recorded.
 Up to 40 tracked files against HEAD, or the initial index. Paths and text omitted.
 
 ```text
-file 01   +30 -3
-file 02   +71 -0
-file 03   +157 -0
-file 04   +100 -0
-file 05   +1 -0
-file 06   +72 -0
-file 07   +46 -0
-file 08   +417 -0
-file 09   +35 -0
-file 10   +1 -1
+file 01   +10 -0
+file 02   +14 -0
+file 03   +64 -0
+file 04   +34 -0
+file 05   +248 -0
+file 06   +140 -0
+file 07   +43 -0
+file 08   +56 -0
+file 09   +380 -0
+file 10   +26 -0
 file 11   +1 -1
 file 12   +1 -0
-file 13   +11 -3
-file 14   +58 -2
-file 15   +9 -1
-file 16   +66 -4
-file 17   +13 -1
-file 18   +9 -0
-file 19   +81 -0
-file 20   +279 -0
+file 13   +60 -17
+file 14   +37 -8
+file 15   +130 -0
+file 16   +199 -0
+file 17   +63 -0
+file 18   +22 -0
 ```

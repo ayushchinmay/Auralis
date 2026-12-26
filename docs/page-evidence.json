@@ -1,0 +1,380 @@
+{
+  "wheel_sha256": "dbb0c805ab083a77aac41805af2e18bddf6d2b1e8988181a9ce9c0b009d025f6",
+  "results_blob": "78413ce4ae424d4af409e4ed3596ddfee420d4b1",
+  "reference": {
+    "skydive": [true, 30356, "voice"],
+    "freefall": [false, 180006, "typed"]
+  },
+  "sessions": [
+    {
+      "brief_ms": [6989.473, 690.381, 686.43, 671.253, 792.459, 1494.745, 669.114],
+      "probes": [
+        {
+          "event": "probe",
+          "role": "reflex_router",
+          "rank": 1,
+          "candidate": "qwen3.5:4b",
+          "num_ctx": 2048,
+          "selected_model": "qwen3.5:4b",
+          "status": "ok",
+          "cold_ms": 3596.639,
+          "probe_ms": 152.831,
+          "load_ms": 3340.248,
+          "vram_spill": false,
+          "schema_ok": true,
+          "resident_bytes": 3071289588,
+          "vram_bytes": 3071289588
+        }
+      ],
+      "rows": [
+        {
+          "draft_ms": 7001.75,
+          "panel_ms": 7081.927,
+          "observed_ms": 8350.843,
+          "read_ms": 8392.216,
+          "polls": [3.436, 255.604, 508.377, 762.003, 1015.176, 1267.706, 1520.244, 1772.412, 2026.193, 2279.074, 2533.083, 2785.705, 3039.524, 3293.288, 3548.75, 3799.711, 4054.663, 4309.739, 4563.472, 4816.889, 5067.122, 5317.56, 5568.962, 5819.225, 6070.22, 6320.857, 6576.123, 6830.465, 7082.095, 7334.627, 7587.22, 7841.453, 8095.774, 8350.843],
+          "unavailable": [],
+          "heading": true,
+          "items": 3,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 703.781,
+          "panel_ms": 780.988,
+          "observed_ms": 1020.006,
+          "read_ms": 1049.814,
+          "polls": [3.242, 258.115, 510.477, 767.837, 1020.006],
+          "unavailable": [],
+          "heading": true,
+          "items": 3,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 710.43,
+          "panel_ms": 778.848,
+          "observed_ms": 1009.34,
+          "read_ms": 1024.176,
+          "polls": [3.415, 254.749, 505.085, 757.711, 1009.34],
+          "unavailable": [],
+          "heading": true,
+          "items": 3,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 681.104,
+          "panel_ms": 750.188,
+          "observed_ms": 1018.252,
+          "read_ms": 1028.605,
+          "polls": [2.557, 256.93, 511.238, 766.407, 1018.252],
+          "unavailable": [],
+          "heading": true,
+          "items": 3,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 815.341,
+          "panel_ms": 884.364,
+          "observed_ms": 1018.179,
+          "read_ms": 1042.877,
+          "polls": [2.445, 257.566, 512.583, 763.728, 1018.179],
+          "unavailable": [],
+          "heading": true,
+          "items": 2,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 1520.964,
+          "panel_ms": 1589.469,
+          "observed_ms": 1778.608,
+          "read_ms": 1791.989,
+          "polls": [2.766, 256.174, 508.246, 763.216, 1015.676, 1266.518, 1523.657, 1778.608],
+          "unavailable": [],
+          "heading": true,
+          "items": 4,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 686.895,
+          "panel_ms": 756.828,
+          "observed_ms": 1008.927,
+          "read_ms": 1026.201,
+          "polls": [2.705, 253.533, 504.79, 756.952, 1008.927],
+          "unavailable": [],
+          "heading": true,
+          "items": 3,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "brief_ms": [7549.45, 712.042, 689.054, 673.909, 821.344, 1483.086, 674.967],
+      "probes": [
+        {
+          "event": "probe",
+          "role": "reflex_router",
+          "rank": 1,
+          "candidate": "qwen3.5:4b",
+          "num_ctx": 2048,
+          "selected_model": "qwen3.5:4b",
+          "status": "ok",
+          "cold_ms": 3612.436,
+          "probe_ms": 156.873,
+          "load_ms": 3358.683,
+          "vram_spill": false,
+          "schema_ok": true,
+          "resident_bytes": 3071289588,
+          "vram_bytes": 3071289588
+        }
+      ],
+      "rows": [
+        {
+          "draft_ms": 7560.777,
+          "panel_ms": 7636.159,
+          "observed_ms": 8600.147,
+          "read_ms": 8645.901,
+          "polls": [3.284, 254.94, 507.854, 758.957, 1010.714, 1262.536, 1516.383, 1771.612, 2022.818, 2273.487, 2528.832, 2782.78, 3033.99, 3284.166, 3539.328, 3793.713, 4043.832, 4299.01, 4551.381, 4806.148, 5061.039, 5314.45, 5566.231, 5821.336, 6072.007, 6322.945, 6575.225, 6826.037, 7078.704, 7330.371, 7587.261, 7841.199, 8094.688, 8347.115, 8600.147],
+          "unavailable": [],
+          "heading": true,
+          "items": 3,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 745.021,
+          "panel_ms": 816.604,
+          "observed_ms": 1013.222,
+          "read_ms": 1025.44,
+          "polls": [2.878, 256.025, 508.232, 760.278, 1013.222],
+          "unavailable": [],
+          "heading": true,
+          "items": 3,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 698.545,
+          "panel_ms": 777.425,
+          "observed_ms": 1018.541,
+          "read_ms": 1032.123,
+          "polls": [2.679, 256.221, 508.42, 764.268, 1018.541],
+          "unavailable": [],
+          "heading": true,
+          "items": 3,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 702.819,
+          "panel_ms": 782.078,
+          "observed_ms": 1022.153,
+          "read_ms": 1033.543,
+          "polls": [2.69, 257.67, 512.287, 769.275, 1022.153],
+          "unavailable": [],
+          "heading": true,
+          "items": 3,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 848.683,
+          "panel_ms": 918.02,
+          "observed_ms": 1014.118,
+          "read_ms": 1024.137,
+          "polls": [2.4, 255.98, 508.323, 760.871, 1014.118],
+          "unavailable": [],
+          "heading": true,
+          "items": 2,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 1493.409,
+          "panel_ms": 1563.585,
+          "observed_ms": 1775.695,
+          "read_ms": 1789.686,
+          "polls": [2.624, 256.367, 507.601, 760.444, 1012.031, 1264.069, 1521.294, 1775.695],
+          "unavailable": [],
+          "heading": true,
+          "items": 4,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 697.721,
+          "panel_ms": 776.364,
+          "observed_ms": 1012.997,
+          "read_ms": 1025.964,
+          "polls": [2.635, 254.492, 506.611, 762.766, 1012.997],
+          "unavailable": [],
+          "heading": true,
+          "items": 3,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "brief_ms": [6996.881, 692.732, 676.362, 723.508, 820.572, 1456.353, 662.23],
+      "probes": [
+        {
+          "event": "probe",
+          "role": "reflex_router",
+          "rank": 1,
+          "candidate": "qwen3.5:4b",
+          "num_ctx": 2048,
+          "selected_model": "qwen3.5:4b",
+          "status": "ok",
+          "cold_ms": 3650.611,
+          "probe_ms": 154.141,
+          "load_ms": 3388.679,
+          "vram_spill": false,
+          "schema_ok": true,
+          "resident_bytes": 3071289588,
+          "vram_bytes": 3071289588
+        }
+      ],
+      "rows": [
+        {
+          "draft_ms": 7021.244,
+          "panel_ms": 7106.136,
+          "observed_ms": 8084.807,
+          "read_ms": 8133.243,
+          "polls": [3.425, 253.833, 505.461, 755.706, 1006.897, 1261.583, 1513.745, 1765.57, 2016.774, 2266.943, 2520.002, 2771.36, 3022.727, 3277.785, 3528.95, 3781.248, 4031.998, 4284.098, 4534.764, 4789.803, 5041.169, 5296.026, 5548.309, 5799.205, 6049.481, 6302.535, 6555.043, 6805.043, 7074.27, 7327.249, 7580.969, 7834.151, 8084.807],
+          "unavailable": [],
+          "heading": true,
+          "items": 3,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 704.994,
+          "panel_ms": 784.736,
+          "observed_ms": 1026.629,
+          "read_ms": 1043.342,
+          "polls": [3.602, 257.266, 512.519, 771.187, 1026.629],
+          "unavailable": [],
+          "heading": true,
+          "items": 3,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 688.147,
+          "panel_ms": 756.79,
+          "observed_ms": 1012.137,
+          "read_ms": 1025.573,
+          "polls": [2.736, 253.098, 504.485, 756.949, 1012.137],
+          "unavailable": [],
+          "heading": true,
+          "items": 3,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 754.644,
+          "panel_ms": 832.337,
+          "observed_ms": 1015.154,
+          "read_ms": 1027.378,
+          "polls": [2.953, 254.701, 509.935, 763.179, 1015.154],
+          "unavailable": [],
+          "heading": true,
+          "items": 3,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 839.027,
+          "panel_ms": 910.677,
+          "observed_ms": 1007.13,
+          "read_ms": 1019.83,
+          "polls": [2.732, 253.782, 503.968, 755.106, 1007.13],
+          "unavailable": [],
+          "heading": true,
+          "items": 2,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 1467.074,
+          "panel_ms": 1548.224,
+          "observed_ms": 1776.413,
+          "read_ms": 1792.472,
+          "polls": [2.884, 257.421, 512.357, 763.944, 1019.008, 1269.776, 1524.385, 1776.413],
+          "unavailable": [],
+          "heading": true,
+          "items": 4,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        },
+        {
+          "draft_ms": 683.735,
+          "panel_ms": 761.596,
+          "observed_ms": 1012.786,
+          "read_ms": 1024.779,
+          "polls": [3, 256.897, 508.839, 761.746, 1012.786],
+          "unavailable": [],
+          "heading": true,
+          "items": 3,
+          "exact": true,
+          "uri": true,
+          "visible": true
+        }
+      ]
+    }
+  ],
+  "windows": {
+    "ai": true,
+    "draft_ms": 6284.918,
+    "items": 3,
+    "exact": true,
+    "launched": false,
+    "collision": true,
+    "revocations": 3,
+    "digest": "9daff9e97cf039fc2a370e2f991737ab82e70e41f281368c66a62dd591209792",
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3465.322,
+        "probe_ms": 149.459,
+        "load_ms": 3193.865,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ]
+  }
+}

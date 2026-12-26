@@ -73,6 +73,7 @@ STATUS_CODES = frozenset("""
     interrupted incomplete workflow_unchanged abstain out_of_range unchanged verified observed preview suggestion sequence
     photo_request photo_count photo_changed photo_stale photo_restored photo_declined
     document_text document_name document_exists document_stale document_folder document_writer document_unverified
+    page_outline page_browser
 """.split())
 
 

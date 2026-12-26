@@ -1,5 +1,48 @@
 # SkyFall measurements
 
+## Static HTML page
+
+The [public task](https://openskydive.bot/benchmarks-everyday-html-page.html)
+requests a short page, a specific heading, three bullets, a filename
+and an open browser. The 0.24.1 package ran the original instruction
+with Windows local inference and a private Linux Write panel and Firefox.
+The harness chose HTML, a fresh synthetic Desktop folder and browser
+permission in advance. SkyFall extracted the filename and generated
+the text. The lab immediately approved the review. Human review time
+is excluded. Each session started a fresh server, model and Firefox.
+
+| Run | Passed | First passing poll | End of readback |
+| --- | ---: | ---: | ---: |
+| SkyFall cold median | 3/3 | 8.351 s | 8.392 s |
+| SkyFall warm median | 9/9 | 1.018 s | 1.029 s |
+| Skydive Default | 1/1 | 30.356 s | Unreported |
+| Freefall 0.3.0 | 0/1 | No file by 180 s | Unreported |
+
+The [pinned results](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+use macOS TextEdit and Safari, voice for Skydive and typed input with
+confirmations disabled for Freefall. The timeout is a failure, not a
+latency sample. The small comparison favors SkyFall on this workflow.
+It cannot establish an overall ranking across products or computers.
+
+Every 250 ms the observer checked for the exact file URI in a visible
+Firefox document, the heading and all list items via AT-SPI. It parsed
+the file independently and compared both views with the approved text.
+All nine additional runs passed on three other briefs. The router chose
+`qwen3.5:4b` at 2,048 tokens with no reported spill. On Windows alone
+the offscreen panel drafted in 6.285 s cold, revoked stale approval three
+ways and refused replacement. Its focus token was simulated and Edge
+launch was blocked. A real Windows browser remains untested.
+
+Structural success does not prove accuracy. The first package passed
+the structural checks but a separate Windows sample incorrectly tied
+clownfish sex change to mating. [Monterey Bay Aquarium](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/clownfish)
+describes the role of the dominant female's disappearance. The revised
+prompt asks for basic observations and the new sample omitted that
+claim. Users still need to check the facts. An initial harness attempt
+stopped before inference because a diagnostic polluted the pipe.
+
+[Recorded observations](page-evidence.json) · [Checks](workflow.md#github-checks)
+
 ## Local AI startup
 
 SkyFall 0.23.0 reduced the median time to a cold Windows draft by
