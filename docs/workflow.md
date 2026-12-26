@@ -1,0 +1,82 @@
+# Offline Git and fixture workflow
+
+## Initialize once
+
+The supplied checkout already has a local repository. For a fresh source directory
+without Git metadata, run these commands from the project root.
+
+```sh
+git init -b main
+git config --local core.hooksPath .githooks
+git add .gitattributes .gitignore .githooks README.md config.yaml pyproject.toml docs skyfall tests artifacts/critic_packet.md
+git update-index --chmod=+x .githooks/commit-msg .githooks/pre-commit .githooks/pre-push
+git diff --cached --check
+git diff --cached --stat
+git commit -m "feat: bootstrap SkyFall offline diagnostics and fixture safety"
+```
+
+Git preserves hook execute bits on checkout. If importing an archive into Linux,
+also run `chmod +x .githooks/*` before committing. Existing clones need
+`git config --local core.hooksPath .githooks` once. The local hooks enforce a
+Conventional Commit subject, block ordinary direct commits on established
+`main`, and reject direct updates and deletion of remote `main`. Initial creation
+from local `main` is allowed. Hooks do not protect against all Git operations.
+
+## Local development and lab
+
+```sh
+git switch -c feat/uia-observer
+python -m unittest discover -s tests -v
+git switch main
+git switch -c lab/fixture-smoke
+python -m skyfall lab --cycles 10
+git switch main
+```
+
+Use `git switch lab/fixture-smoke` if that branch already exists. The runner rejects
+other branches, detached HEAD, pulls and probes. Each of 1–100 cycles constructs
+fresh in-memory controls, checks routing precedence, blocks a password control
+and verifies physical interruption. Results persist under `artifacts/runs/`.
+There is no model inference or live OS actuator in lab mode. The runner never
+changes branches, installs a scheduler or promotes its own changes.
+
+For later scheduled runs use only reviewed code on `lab/*` in a disposable
+checkout with built-in fixtures or a dedicated VM. Restore the known VM snapshot
+before each native test and after failure. Disable shared folders, credentials,
+host input and unneeded network access. Stop on a failed invariant, failed
+restore or cancellation. Require human review before promoting a skill or change.
+
+## Connect later
+
+For a new, empty remote, replace the placeholder in your shell before running
+these commands. No remote is configured by Slice 0.
+
+```sh
+git remote add origin <REMOTE_URL>
+git remote -v
+git fetch origin
+git branch -r
+git push -u origin main
+```
+
+If a remote already has history, stop before the initial push and reconcile
+through a topic branch and review. Never force-push the bootstrap. On the host,
+protect `main` with required review, passing Windows and Linux fixture checks,
+and blocked force pushes and deletion. Keep credentials out of Git URLs.
+Choose a source license and check dependency and model terms before publication.
+
+## Mistake audits
+
+Generate a fresh review copy on a topic branch with
+`python -m skyfall doctor --probe --packet`. Use `python -m skyfall lab --cycles 3 --packet`
+on a lab branch for a separate fixture packet. Each command preserves its private
+run and overwrites only the requested review copy. Inspect the result with
+`git diff -- artifacts/critic_packet.md`.
+
+The packet includes a bounded slice of the log, a timing table, UI and ROI counts,
+and anonymized added/deleted line counts for tracked changes. Stage new files
+before generating a packet if their counts should appear. The initial index is
+used before the first commit. Paths, patches, arbitrary error strings, prompts,
+raw trees, credentials, images and custom model names are excluded. Candidate
+numbers are one-based policy ranks. Review locally and share manually only when
+appropriate. Do not attach raw run logs or captures.

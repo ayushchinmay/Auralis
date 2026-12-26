@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skyfall-desktop"
+version = "0.1.0"
+description = "Offline-first desktop agent probes and fixture safety harness"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+skyfall = "skyfall.cli:main"
+
+[tool.setuptools]
+packages = ["skyfall"]
+
+[tool.setuptools.package-data]
+skyfall = ["*.schema.json"]

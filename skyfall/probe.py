@@ -1,0 +1,159 @@
+"""Cold and warm structured-output probes. No desktop observations enter this module."""
+
+import base64
+import json
+import struct
+import time
+import zlib
+
+from .config import ROLES, unique_keys
+from .ollama import ProbeError, exclusive_turn
+
+
+SMOKE_SCHEMA = {
+    "type": "object",
+    "properties": {"ok": {"type": "boolean"}},
+    "required": ["ok"],
+    "additionalProperties": False,
+}
+MIB = 1024**2
+
+
+def synthetic_roi():
+    """A 64px monochrome PNG for exercising the vision input path offline."""
+    def chunk(name, data):
+        return (struct.pack(">I", len(data)) + name + data
+                + struct.pack(">I", zlib.crc32(name + data)))
+
+    header = struct.pack(">IIBBBBB", 64, 64, 8, 0, 0, 0, 0)
+    rows = (b"\x00" + b"\xff" * 64) * 64
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+           + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    return base64.b64encode(png).decode("ascii")
+
+
+def smoke_ok(response):
+    try:
+        value = json.loads(response["response"], object_pairs_hook=unique_keys)
+    except (ValueError, TypeError, KeyError, RecursionError):
+        return False
+    return (response.get("done") is True and isinstance(value, dict)
+            and set(value) == {"ok"} and value["ok"] is True)
+
+
+def budget(hardware, kind):
+    return (hardware[f"{kind}_mib"] - hardware[f"{kind}_reserve_mib"]) * MIB
+
+
+def check_residency(client, row, config):
+    running = client.models("ps")
+    tag = row["candidate"]
+    if set(running) != {tag}:
+        raise ProbeError("unexpected_residency")
+    model = running[tag]
+    size, gpu = model.get("size"), model.get("size_vram")
+    if type(size) is not int or type(gpu) is not int or not 0 <= gpu <= size or size == 0:
+        return "unknown_residency"
+    # Preserve evidence of a spill even if the warm sample later fits.
+    row["vram_spill"] = row["vram_spill"] is True or gpu < size
+    row["resident_bytes"] = size
+    row["vram_bytes"] = gpu
+    if type(model.get("context_length")) is not int or model["context_length"] != row["num_ctx"]:
+        return "context_unverified"
+    if row["role"] == "planner_critic":
+        if gpu != 0:
+            return "planner_used_gpu"
+        if size > budget(config["hardware"], "ram"):
+            return "ram_budget"
+    elif gpu < size or gpu > budget(config["hardware"], "vram"):
+        return "spill" if gpu < size else "vram_budget"
+    return "ok"
+
+
+def measure(client, config, row, manifest):
+    role, tag = row["role"], row["candidate"]
+    policy = config["roles"][role]
+    size = manifest.get("size")
+    if type(size) is not int or size <= 0 or size > budget(config["hardware"], "ram"):
+        return "ram_budget"
+    if manifest.get("remote_host") or manifest.get("remote_model"):
+        return "remote_disabled"
+    metadata = client.call("show", {"model": tag})
+    if metadata.get("remote_host") or metadata.get("remote_model"):
+        return "remote_disabled"
+    capabilities = metadata.get("capabilities")
+    if not isinstance(capabilities, list) or "completion" not in capabilities:
+        return "missing_completion"
+    if role == "roi_grounder" and "vision" not in capabilities:
+        return "missing_vision"
+
+    options = {"num_ctx": policy["num_ctx"], "temperature": 0, "num_predict": 32}
+    if role == "planner_critic":
+        options["num_gpu"] = 0
+    with exclusive_turn(client, tag, options, policy["keep_alive"]) as request:
+        request = {**request, "format": SMOKE_SCHEMA, "think": False,
+                   "prompt": 'Return exactly {"ok":true} as JSON.'}
+        if role == "roi_grounder":
+            request["images"] = [synthetic_roi()]
+        # Always measure the warm probe, even for a spilled candidate. Never select
+        # a hot-loop role if either sample's residency or schema check failed.
+        checks, residency = [], []
+        for sample in ("cold_ms", "probe_ms"):
+            start = time.perf_counter_ns()
+            response = client.call("generate", request)
+            row[sample] = round((time.perf_counter_ns() - start) / 1e6, 3)
+            if sample == "cold_ms":
+                load = response.get("load_duration")
+                if type(load) is int and load >= 0:
+                    row["load_ms"] = round(load / 1e6, 3)
+            checks.append(smoke_ok(response))
+            residency.append(check_residency(client, row, config))
+        row["schema_ok"] = all(checks)
+        if not row["schema_ok"]:
+            return "schema_failed"
+        for status in residency:
+            if status != "ok":
+                return status
+        if role == "reflex_router" and row["probe_ms"] >= policy["max_probe_ms"]:
+            return "latency_budget"
+        return "ok"
+
+
+def sweep(client, config, emit, *, pull=False):
+    """Probe every installed policy candidate. The first eligible rank wins."""
+    installed = client.models("tags")
+    selected = dict.fromkeys(ROLES)
+    attempted = set()
+    for role in ROLES:
+        policy = config["roles"][role]
+        tags = policy["candidates"]
+        should_pull = ((pull or client.settings["auto_pull"]) and policy["allow_pull"]
+                       and not installed.keys() & set(tags) and tags[0] not in attempted)
+        if should_pull:
+            attempted.add(tags[0])
+            try:
+                result = client.call("pull", {"model": tags[0], "stream": False})
+                if result.get("status") != "success":
+                    raise ProbeError("pull_failed")
+                installed = client.models("tags")
+            except ProbeError:
+                emit({"event": "pull", "role": role, "status": "pull_failed"})
+        for rank, tag in enumerate(tags, 1):
+            row = dict(event="probe", role=role, rank=rank, candidate=tag,
+                       num_ctx=policy["num_ctx"], selected_model=None, status="missing",
+                       cold_ms=None, probe_ms=None, load_ms=None, vram_spill=None,
+                       schema_ok=None)
+            if tag in installed:
+                try:
+                    row["status"] = measure(client, config, row, installed[tag])
+                except ProbeError as exc:
+                    row["status"] = str(exc)
+                    emit(row)
+                    if row["status"] in {"daemon_busy", "eviction_failed", "unavailable",
+                                         "unexpected_residency", "bad_inventory"}:
+                        raise
+                    continue
+                if row["status"] == "ok" and selected[role] is None:
+                    selected[role] = row["selected_model"] = tag
+            emit(row)
+    return selected

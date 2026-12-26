@@ -1,0 +1,44 @@
+{
+  "ollama": {
+    "url": "http://127.0.0.1:11434",
+    "timeout_s": 120,
+    "eviction_timeout_s": 10,
+    "auto_pull": false,
+    "pull_policy": "first_if_role_missing",
+    "pull_timeout_s": 1800
+  },
+  "hardware": {
+    "vram_mib": 6144,
+    "vram_reserve_mib": 512,
+    "ram_mib": 32768,
+    "ram_reserve_mib": 8192,
+    "max_loaded_models": 1
+  },
+  "roles": {
+    "reflex_router": {
+      "candidates": ["qwen3.5:4b", "qwen3.5:2b", "gemma4:e4b"],
+      "num_ctx": 2048,
+      "keep_alive": "30s",
+      "max_probe_ms": 1000,
+      "allow_pull": true
+    },
+    "roi_grounder": {
+      "candidates": ["qwen3-vl:4b", "qwen3.5:4b", "qwen3.5:2b", "gemma4:e4b"],
+      "num_ctx": 2048,
+      "keep_alive": "15s",
+      "allow_pull": true
+    },
+    "planner_critic": {
+      "candidates": ["qwen3.5:27b", "qwen3.5:35b-a3b"],
+      "num_ctx": 4096,
+      "keep_alive": "30s",
+      "allow_pull": false
+    }
+  },
+  "safety": {
+    "dry_run": true,
+    "exclude_password_fields": true,
+    "double_esc_ms": 350,
+    "max_batch": 8
+  }
+}

@@ -1,0 +1,123 @@
+"""Write private diagnostic rows and a separate allowlisted view for human review."""
+
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import subprocess
+from uuid import uuid4
+
+from .config import ROLES
+
+
+def git(*args):
+    result = subprocess.run(["git", "-c", "core.fsmonitor=false", *args], capture_output=True,
+                            timeout=10, check=True)
+    return result.stdout
+
+
+def branch():
+    try:
+        return git("symbolic-ref", "--short", "HEAD").decode().strip()
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return ""
+
+
+def redacted_diff():
+    """Tracked + staged numstat only. No paths, hunk text or external diff programs."""
+    try:
+        try:
+            git("rev-parse", "--verify", "HEAD")
+            base = "HEAD"
+        except subprocess.CalledProcessError:
+            base = "--cached"
+        output = git("diff", "--no-ext-diff", "--no-textconv", "--no-renames",
+                     "--numstat", "-z", base, "--", ".", ":(exclude)artifacts")
+        rows = []
+        for item in output.split(b"\0"):
+            if not item:
+                continue
+            added, removed, _ = item.split(b"\t", 2)
+            if added.isdigit() and removed.isdigit():
+                change = f"+{int(added)} -{int(removed)}"
+            else:
+                change = "binary"
+            rows.append(f"file {len(rows) + 1:02d}   {change}")
+        return "\n".join(rows[:40]) or "No tracked changes outside artifacts."
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "Git diff unavailable."
+
+
+STATUS_CODES = frozenset("""
+    missing ok ram_budget remote_disabled missing_completion missing_vision schema_failed
+    unknown_residency context_unverified planner_used_gpu spill vram_budget latency_budget
+    unexpected_residency daemon_busy eviction_failed unavailable http_error oversize_reply
+    bad_reply bad_inventory probe_busy pull_failed degraded complete failed inventory
+""".split())
+
+
+def public_row(row):
+    """Build from scratch. Even config-supplied local tag names may be private."""
+    public = {}
+    if row.get("event") in ("probe", "pull", "summary", "fixture"):
+        public["event"] = row["event"]
+    if row.get("role") in ROLES:
+        public["role"] = row["role"]
+    status = row.get("status")
+    public["status"] = status if isinstance(status, str) and status in STATUS_CODES else "unknown"
+    if row.get("event") == "probe":
+        for key in ("rank", "num_ctx", "cold_ms", "probe_ms", "load_ms"):
+            value = row.get(key)
+            public[key] = value if type(value) in (float, int) and 0 <= value < 1e9 else None
+        for key in ("schema_ok", "vram_spill"):
+            public[key] = row[key] if type(row.get(key)) is bool else None
+        public["selected_model"] = public["rank"] if row.get("selected_model") else None
+    return public
+
+
+def packet(events):
+    rows = [public_row(event) for event in events]
+    lines = ["# SkyFall critic packet", "",
+             "Review rejected routes, schema failures, latency and missing safety evidence.",
+             "Local review only. Inspect before sharing. Candidate numbers refer to config order.",
+             "A dash denotes an unavailable measurement.", "", "## Probe timings", "",
+             "| Role | Rank | Cold ms | Load ms | Warm ms | Spill | Schema | Result | Selected |",
+             "| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |"]
+    for row in rows:
+        if row.get("event") == "probe":
+            cells = [row.get(k) for k in ("role", "rank", "cold_ms", "load_ms", "probe_ms",
+                                          "vram_spill", "schema_ok", "status", "selected_model")]
+            lines.append("| " + " | ".join("-" if v is None else str(v) for v in cells) + " |")
+    if not any(r.get("event") == "probe" for r in rows):
+        lines += ["", "No candidate measurements for this run."]
+    lines += ["", "## Grounding", "", "No native UIA or AT-SPI reads. No desktop pixels captured."]
+    for key, label in (("tree", "Accessibility tree"), ("shortcut", "Shortcut"), ("roi", "ROI")):
+        count = sum(e.get("event") == "fixture" and e.get("route") == key for e in events)
+        lines.append(f"- {label} fixture hits — {count}")
+    images = sum(r.get("role") == "roi_grounder" and r.get("cold_ms") is not None for r in rows)
+    lines += [f"- Vision probes using a synthetic crop — {images}", "",
+              "## Redacted run.jsonl slice", "", "```jsonl",
+              *(json.dumps(r, separators=(",", ":")) for r in rows[-12:]), "```", "",
+              "## Redacted diff", "",
+              "Up to 40 tracked files against HEAD, or the initial index. Paths and text omitted.",
+              "", "```text", redacted_diff(), "```", ""]
+    return "\n".join(lines)
+
+
+class Run:
+    def __init__(self, root=Path("artifacts")):
+        self.root = root
+        now = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        self.directory = root / "runs" / f"{now}-{uuid4().hex[:8]}"
+        self.directory.mkdir(parents=True, exist_ok=False)
+        self.events = []
+
+    def emit(self, row):
+        with (self.directory / "run.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row, allow_nan=False) + "\n")
+        self.events.append(row)
+
+    def finish(self, publish):
+        report = packet(self.events)
+        (self.directory / "critic_packet.md").write_text(report, encoding="utf-8")
+        if publish:
+            (self.root / "critic_packet.md").write_text(report, encoding="utf-8")

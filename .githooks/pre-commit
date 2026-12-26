@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+if test "$(git symbolic-ref --quiet --short HEAD || true)" = main &&
+   git rev-parse --verify HEAD >/dev/null 2>&1
+then
+    echo "Use a topic branch. Direct commits on main are disabled." >&2
+    exit 1
+fi

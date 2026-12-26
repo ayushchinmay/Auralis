@@ -1,0 +1,66 @@
+"""Parse a strict JSON subset of YAML 1.2 using only the standard library."""
+
+import json
+from pathlib import Path
+import re
+
+ROLES = ("reflex_router", "roi_grounder", "planner_critic")
+
+
+def require(condition: bool, key: str) -> None:
+    if not condition:
+        raise ValueError(f"Invalid config field {key}")
+
+
+def integer(section, key, low, high):
+    value = section[key]
+    require(type(value) is int and low <= value <= high, key)
+    return value
+
+
+def unique_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON field")
+        result[key] = value
+    return result
+
+
+def load_config(path: Path) -> dict:
+    config = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+    server = config["ollama"]
+    match = re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):([0-9]{1,5})", server["url"])
+    require(match and 0 < int(match[1]) <= 65535, "ollama.url")
+    require(type(server["auto_pull"]) is bool, "auto_pull")
+    require(server["pull_policy"] == "first_if_role_missing", "pull_policy")
+    integer(server, "timeout_s", 1, 600)
+    integer(server, "pull_timeout_s", 1, 7200)
+    integer(server, "eviction_timeout_s", 1, 60)
+
+    hardware = config["hardware"]
+    integer(hardware, "max_loaded_models", 1, 1)
+    for kind, limit in (("vram", 6144), ("ram", 32768)):
+        total = integer(hardware, f"{kind}_mib", 1, limit)
+        integer(hardware, f"{kind}_reserve_mib", 1, total - 1)
+
+    roles = config["roles"]
+    require(isinstance(roles, dict) and set(roles) == set(ROLES), "roles")
+    for name, role in roles.items():
+        tags = role["candidates"]
+        require(isinstance(tags, list) and 0 < len(tags) <= 32, "candidates")
+        for tag in tags:
+            require(re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,63}:[a-z0-9][a-z0-9_.-]{0,63}", tag)
+                    and "cloud" not in tag, "candidate tag")
+        require(len(tags) == len(set(tags)), "duplicate candidates")
+        require(type(role["allow_pull"]) is bool, "allow_pull")
+        integer(role, "num_ctx", 512, 8192 if name == "planner_critic" else 4096)
+        require(re.fullmatch(r"(?:[1-9]|[1-5][0-9]|60)s", role["keep_alive"]), "keep_alive")
+    integer(roles["reflex_router"], "max_probe_ms", 1, 1000)
+
+    safety = config["safety"]
+    require(safety["dry_run"] is True, "dry_run")
+    require(safety["exclude_password_fields"] is True, "exclude_password_fields")
+    integer(safety, "double_esc_ms", 100, 1000)
+    integer(safety, "max_batch", 1, 16)
+    return config

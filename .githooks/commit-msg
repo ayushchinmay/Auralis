@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+if ! head -n 1 "$1" | grep -Eq '^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-zA-Z0-9_./-]+\))?(!)?: [^[:space:]]'; then
+    echo "Use a Conventional Commit, e.g. feat(probe): verify residency" >&2
+    exit 1
+fi

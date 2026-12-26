@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+while read -r local_ref local_oid remote_ref remote_oid
+do
+    if test "$remote_ref" = refs/heads/main
+    then
+        # Only bootstrap an empty remote from local main. Reject updates and deletes.
+        if test "$local_ref" != refs/heads/main || echo "$remote_oid" | grep -q '[^0]'
+        then
+            echo "Send main changes through a reviewed pull request." >&2
+            exit 1
+        fi
+    fi
+done
