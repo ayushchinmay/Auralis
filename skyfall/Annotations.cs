@@ -320,6 +320,42 @@ internal sealed class Annotations : ApplicationContext
         try { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
         catch (EntryPointNotFoundException) { }
         Application.EnableVisualStyles();
+        if (args.Length == 1 && args[0] == "motion-test")
+        {
+            var area = new Rectangle(SystemInformation.VirtualScreen.Left - 2000, 10, 480, 240);
+            if (SystemInformation.VirtualScreen.IntersectsWith(area)) return 23;
+            var box = new Rectangle(area.Left + 120, area.Top + 55, 90, 24);
+            var ink = Ink.ForControl("ring", box, area, "Example");
+            for (int i = 0; i < 3; i++)
+            {
+                bool valid = true;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                using (var layer = InkLayer.Present(ink, area, 1.12f, 3000, () => valid, true))
+                {
+                    int events = 0;
+                    bool initial = layer.Finished;
+                    layer.FinishedDrawing += () => events++;
+                    while (!layer.Finished && !layer.IsDisposed && clock.ElapsedMilliseconds < 2000)
+                    {
+                        Application.DoEvents();
+                        Thread.Sleep(1);
+                    }
+                    if (!layer.Finished || events != (initial ? 0 : 1) || layer.IsDisposed ||
+                        SendMessage(layer.Handle, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() != -1) return 27;
+                    long elapsed = clock.ElapsedMilliseconds;
+                    valid = false;
+                    clock.Restart();
+                    while (!layer.IsDisposed && clock.ElapsedMilliseconds < 500)
+                    {
+                        Application.DoEvents();
+                        Thread.Sleep(1);
+                    }
+                    if (!layer.IsDisposed) return 28;
+                    Console.WriteLine("{0} {1} {2}", initial ? 1 : 0, elapsed, clock.ElapsedMilliseconds);
+                }
+            }
+            return 0;
+        }
         if (args.Length == 1 && args[0] == "test")
         {
             Sample("guide.png");

@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import MagicMock, Mock, patch
 
 from skyfall.audit import public_row, timings
+from skyfall.config import load_config, validate_config
 from skyfall.linux_ink import X11Guide, current
 from skyfall.linux_paint import canvas
 from skyfall.ollama import ProbeError
@@ -17,6 +18,39 @@ from skyfall.tabs import Strip
 
 
 class GuideTests(unittest.TestCase):
+    def test_motion_config_migrates_without_changing_safety(self):
+        config = load_config(Path("config.yaml"))
+        safety = config["safety"].copy()
+        del config["overlay"]
+        self.assertEqual(validate_config(config)["overlay"], {"motion": "standard"})
+        for mode in ("instant", "fast", "standard", "slow"):
+            config["overlay"]["motion"] = mode
+            self.assertEqual(validate_config(config)["safety"], safety)
+        for invalid in (None, [], {}, {"motion": 0}, {"motion": "custom"}, {"motion": []}):
+            with self.assertRaisesRegex(ValueError, "overlay.motion"):
+                validate_config(dict(config, overlay=invalid))
+
+    @patch.object(X11Guide, "available", return_value=True)
+    def test_drawing_is_still_cancellable_and_motion_is_child_local(self, _):
+        for reply in (b"cleared\n", b"scheduled\n"):
+            guide = X11Guide(SimpleNamespace(motion="slow"))
+            child = MagicMock(stdin=BytesIO(), stdout=BytesIO(b"scheduled\ndrawing\n" + reply))
+            child.poll.return_value = None
+            with (patch("subprocess.Popen", return_value=child) as launch,
+                  patch.dict(os.environ, OCU_GUIDE_MOTION="instant"),
+                  patch("select.select", return_value=([1], [], []))):
+                self.assertEqual(guide.show({"tool": "ring"}), "scheduled")
+                self.assertEqual(launch.call_args.kwargs["env"]["OCU_GUIDE_MOTION"], "slow")
+                self.assertEqual(os.environ["OCU_GUIDE_MOTION"], "instant")
+                self.assertFalse(guide.showing())
+                self.assertTrue(guide.active)
+                if reply.startswith(b"cleared"):
+                    guide.dismiss()
+                    self.assertFalse(guide.active)
+                    self.assertTrue(child.stdin.getvalue().endswith(b"null\n"))
+                else:
+                    self.assertTrue(guide.showing())
+
     @patch("sys.platform", "linux")
     def test_local_display_only(self):
         guide = X11Guide()

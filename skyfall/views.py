@@ -295,7 +295,7 @@ def connect(run, pid, handle=0, *, writable=False):
     if type(pid) is not int or not 0 < pid < 2**31 or type(handle) is not int or not 0 <= handle < 2**63:
         raise ProbeError("view_window")
     with compiled_helper(run, "ViewBridge") as exe, helper_process(
-            exe, str(pid), str(handle), "apply" if writable is True else "preview") as bridge:
+            exe, str(pid), str(handle), "apply" if writable is True else "preview", run=run) as bridge:
         yield ViewSession(*bridge, writable=writable)
 
 

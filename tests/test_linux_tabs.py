@@ -94,11 +94,12 @@ class TabTest(unittest.TestCase):
         with patch("skyfall.session.os.name", "posix"), patch("skyfall.linux_tabs.X11Tabs") as writable:
             with patch("skyfall.atspi.LinuxTabs") as readonly:
                 session.attach(32, writable=1)
-                readonly.assert_called_once_with(32)
+                readonly.assert_called_once_with(32, run=session.run)
             session.attach(None, writable=True)
             self.assertIsNone(session.backend)
             writable.assert_not_called()
             session.attach(32, writable=True)
+            writable.assert_called_once_with(32, run=session.run)
             self.assertTrue(session.linux_actions)
             session.disconnect()
             self.assertFalse(session.linux_actions)

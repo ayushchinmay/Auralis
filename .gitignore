@@ -26,6 +26,7 @@ Open-Computer-Use-undo-*.json
 # Synthetic vector-rendered example from benchmarks.ink_lab
 !/docs/guide-preview.png
 !/docs/settings-preview.png
+!/docs/cursor-preview.png
 !/docs/guide-motion.gif
 !/docs/tour-motion.gif
 *.jpg

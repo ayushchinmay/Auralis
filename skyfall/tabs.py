@@ -191,7 +191,7 @@ def windows_tabs(run, pid, *, apply=False, fixture=False, handle=0):
             if ready() != "ready":
                 raise ProbeError("native_failed")
             pid = app.pid
-        bridge = stack.enter_context(helper_process(program, str(pid), "apply" if apply else "preview", str(handle)))
+        bridge = stack.enter_context(helper_process(program, str(pid), "apply" if apply else "preview", str(handle), run=run))
         yield WinTabs(*bridge)
 
 
@@ -245,10 +245,10 @@ def command(args, config, run):
         elif sys.platform == "linux":
             if args.apply:
                 from .linux_tabs import X11Tabs
-                backend = X11Tabs(args.pid)
+                backend = X11Tabs(args.pid, run=run)
             else:
                 from .atspi import LinuxTabs
-                backend = LinuxTabs(args.pid)
+                backend = LinuxTabs(args.pid, run=run)
             stack.callback(backend.close)
         else:
             raise ProbeError("tabs_preview_only")

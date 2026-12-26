@@ -278,6 +278,19 @@ sealed partial class ControlBridge
                bridge.Respond("pin 1") == "hidden";
     }
 
+    static bool CompletedHint(ControlBridge bridge, Func<bool> visible)
+    {
+        // The popup maps before the last stroke is drawn. Check both independently.
+        var clock = Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < 1550)
+        {
+            if (!visible()) return false;
+            if (bridge.Respond("showing") == "visible") return true;
+            Thread.Sleep(10);
+        }
+        return false;
+    }
+
     public static int CheckPosition(int pid, Func<bool> visible, EventWaitHandle change, EventWaitHandle ready)
     {
         var bridge = new ControlBridge(pid, IntPtr.Zero, true);
@@ -305,8 +318,7 @@ sealed partial class ControlBridge
             bridge.pending.rect.X <= anchor || bridge.Respond("show ring") != "scheduled") return 64;
         var timer = Stopwatch.StartNew();
         while (!visible() && timer.ElapsedMilliseconds < 1400) Thread.Sleep(15);
-        Thread.Sleep(650);
-        if (!visible() || bridge.Respond("showing") != "visible") return 65;
+        if (!CompletedHint(bridge, visible)) return 65;
         bridge.Respond("clear");
         timer.Restart();
         while (visible() && timer.ElapsedMilliseconds < 800) Thread.Sleep(10);
@@ -348,8 +360,7 @@ sealed partial class ControlBridge
             bridge.pending.name != "TRACK VOLUME" || bridge.Respond("show ring") != "scheduled") return 80;
         var wait = Stopwatch.StartNew();
         while (!visible() && wait.ElapsedMilliseconds < 1200) Thread.Sleep(10);
-        Thread.Sleep(340);
-        if (!visible() || bridge.Respond("showing") != "visible") return 81;
+        if (!CompletedHint(bridge, visible)) return 81;
         bridge.Respond("clear");
         wait.Restart();
         while (visible() && wait.ElapsedMilliseconds < 1200) Thread.Sleep(10);
@@ -362,8 +373,7 @@ sealed partial class ControlBridge
         if (lookup("button", "Set") != "possible" || bridge.Respond("show pen") != "scheduled") return 74;
         var timer = Stopwatch.StartNew();
         while (!visible() && timer.ElapsedMilliseconds < 1400) Thread.Sleep(10);
-        Thread.Sleep(450);
-        if (!visible() || bridge.Respond("showing") != "visible") return 75;
+        if (!CompletedHint(bridge, visible)) return 75;
         change.Set();
         if (!ready.WaitOne(1500)) return 76;
         timer.Restart();

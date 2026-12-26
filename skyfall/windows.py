@@ -212,10 +212,11 @@ def run_native(safety, cycles, run):
 
 
 @contextmanager
-def helper_process(program, *args):
+def helper_process(program, *args, run=None):
     """Wait only for the helper we launched. Termination never targets the observed app."""
     with subprocess.Popen(
-        [program, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        [program, *args], env=dict(os.environ, OCU_GUIDE_MOTION=getattr(run, "motion", "standard")),
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW,
     ) as process:
         lines = Queue()

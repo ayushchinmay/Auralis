@@ -38,6 +38,7 @@
       "allow_pull": false
     }
   },
+  "overlay": {"motion": "standard"},
   "voice": {
     "device": "cpu",
     "activation": "once",

@@ -78,6 +78,7 @@ def main(argv=None):
         return 2
 
     run = Run()
+    run.motion = config["overlay"]["motion"]
     run.preferences = None if custom else Path("config.local.yaml").absolute()
     selected = dict.fromkeys(ROLES)
     exit_code = 0

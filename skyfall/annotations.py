@@ -34,7 +34,7 @@ class Annotations:
         if self.pipe is None:
             with ExitStack() as start:
                 path = start.enter_context(compiled_helper(self.run, "Annotations"))
-                pipe = start.enter_context(helper_process(path, str(os.getpid())))
+                pipe = start.enter_context(helper_process(path, str(os.getpid()), run=self.run))
                 if pipe[1]() != "ready":
                     raise ProbeError("ink_unavailable")
                 self.stack = start.pop_all()

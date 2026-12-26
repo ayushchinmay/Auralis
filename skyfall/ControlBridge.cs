@@ -491,7 +491,11 @@ sealed partial class ControlBridge
                     () => current() && (stop == null || !stop.WaitOne(0)) && Visible(box), stopKey != null))
                 {
                     if (layer.IsDisposed) return;
-                    if (current()) Interlocked.Exchange(ref visibleToken, token);
+                    Action finished = () => {
+                        if (current()) Interlocked.Exchange(ref visibleToken, token);
+                    };
+                    if (layer.Finished) finished();
+                    else layer.FinishedDrawing += finished;
                     layer.FormClosed += delegate { Application.ExitThread(); };
                     Application.Run();
                 }

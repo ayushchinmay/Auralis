@@ -1,6 +1,7 @@
 """Offscreen Win32 layer checks and deterministic illustration. No screen capture."""
 
 import argparse
+import os
 import subprocess
 
 from skyfall.audit import Run, branch
@@ -22,6 +23,17 @@ def main():
         )
         if result.returncode or result.stdout.strip() != b"pass":
             raise RuntimeError(f"Offscreen ink checks failed ({result.returncode})")
+        for mode, duration in (("slow", 960), ("standard", 640), ("fast", 320), ("instant", 0)):
+            result = subprocess.run(
+                [program, "motion-test"], cwd=run.directory, stdin=subprocess.DEVNULL,
+                env=dict(os.environ, OCU_GUIDE_MOTION=mode), capture_output=True,
+                timeout=15, check=True, creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            rows = [tuple(map(int, line.split())) for line in result.stdout.splitlines()]
+            if len(rows) != 3 or not all(initial == (duration == 0) and duration <= elapsed < duration+500
+                                         and 0 <= clear < 500 for initial, elapsed, clear in rows):
+                raise RuntimeError((mode, rows))
+            print(mode, "first frame complete / draw ms / dismissal ms", rows)
     ink = Annotations(run)
     try:
         ink.open()

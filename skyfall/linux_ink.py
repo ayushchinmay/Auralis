@@ -11,10 +11,12 @@ import sys
 import time
 
 from .annotations import GUIDES
+from .config import MOTION
 
 
 class X11Guide:
-    def __init__(self):
+    def __init__(self, run=None):
+        self.motion = getattr(run, "motion", "standard")
         self.child = None
         self.active = False
 
@@ -37,13 +39,15 @@ class X11Guide:
         reply = child.stdout.readline(32).strip().decode("ascii")
         if request is None:
             allowed = ("cleared",)
+        elif request == "showing":
+            allowed = ("scheduled", "drawing", "hidden")
         elif isinstance(request, dict) and request.get("probe"):
             allowed = ("ready", "hidden", "preview", "stale")
         else:
             allowed = ("scheduled", "hidden", "preview", "stale")
         if reply not in allowed:
             raise ValueError
-        self.active = reply == "scheduled"
+        self.active = reply in ("scheduled", "drawing")
         return reply
 
     def show(self, request):
@@ -56,7 +60,7 @@ class X11Guide:
                     [sys.executable, "-B", "-E", "-s", "-m", "skyfall.linux_ink"], stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                     cwd=Path(__file__).resolve().parent.parent,
-                    env=dict(os.environ, GDK_BACKEND="x11", NO_AT_BRIDGE="1"))
+                    env=dict(os.environ, OCU_GUIDE_MOTION=self.motion, GDK_BACKEND="x11", NO_AT_BRIDGE="1"))
             return self._ask(request, 3)
         except (OSError, ValueError):
             self.close()
@@ -188,6 +192,7 @@ class Layer:
 
     def __init__(self, display, api):
         self.display, self.api = display, api
+        self.duration_scale = MOTION.get(os.environ.get("OCU_GUIDE_MOTION"), 1.0)
         self.window = self.timer = self.activity = None
 
     def clear(self):
@@ -207,6 +212,8 @@ class Layer:
 
     def draw(self, window, cr):
         import cairo
+        if window is not self.window:
+            return False
         cr.set_operator(cairo.OPERATOR_SOURCE)
         if not self.composited:
             # SHAPE clips to whole pixels. Flatten only those pixels against the white edge.
@@ -215,6 +222,7 @@ class Layer:
             cr.set_operator(cairo.OPERATOR_OVER)
         cr.set_source_surface(self.surface, 0, 0)
         cr.paint()
+        self.painted = self.final_frame
         return True
 
     def related_visible(self, own):
@@ -244,9 +252,10 @@ class Layer:
                          and self.related_visible(self.native.get_xid()))
                 self.next_check = elapsed + .09
             if valid:
-                if not self.painted:
-                    self.frame(elapsed)
-                    self.painted = elapsed >= .65
+                if not self.final_frame:
+                    progress = elapsed / self.duration_scale
+                    self.final_frame = progress >= (.64 if self.request["tool"] == "ring" else .49)
+                    self.frame(progress)
                 return True
         except Exception:
             pass
@@ -261,7 +270,9 @@ class Layer:
         from .linux_paint import canvas
 
         if request == "showing":
-            return "scheduled" if self.window is not None and self.painted else "hidden"
+            if self.window is None:
+                return "hidden"
+            return "scheduled" if self.painted else "drawing"
         self.clear()
         if request is None:
             return "cleared"
@@ -308,7 +319,9 @@ class Layer:
         self.native = window.get_window()
         self.native.set_pass_through(True)
         self.native.input_shape_combine_region(cairo.Region(), 0, 0)
-        self.frame(0)
+        self.final_frame = not self.duration_scale
+        self.painted = False
+        self.frame(1 if self.final_frame else 0)
         gdk.sync()
         layer = self.display.create_resource_object("window", self.native.get_xid())
         if layer.shape_get_rectangles(shape.SK.Input).rectangles:
@@ -323,7 +336,7 @@ class Layer:
                 or self.owner != visible_owner(self.display, request["box"], layer.id, request["pid"])):
             return "hidden"
         self.start = time.monotonic()
-        self.next_check, self.painted = .09, False
+        self.next_check = .09
         self.timer = GLib.timeout_add(16, self.tick)
         return "scheduled"
 
@@ -352,7 +365,7 @@ def main():
             result = layer.show(json.loads(line))
         except Exception:
             result = "hidden"
-        if result != "scheduled":
+        if result not in ("scheduled", "drawing"):
             layer.clear()
         print(result, flush=True)
         return True

@@ -11,23 +11,36 @@ A dash denotes an unavailable measurement.
 
 No candidate measurements for this run.
 
-## Open Computer Use 0.31.0 installation checks
+## Cursor motion in 0.32
 
-Windows x64 tested with compatible Python and with only System32 on PATH.
-The latter installed private Python. Both refused a modified setup file
-and passed a second install. The native setup upgraded the 0.29.0 SkyFall
-fixture, preserved settings and a sample document, rejected a modified
-runtime and retained data after uninstall and reinstall. The installed
-panel appeared in 915, 875 and 906 ms on an inactive desktop. These
-measure launch to window visibility only, without model inference.
+All four modes drew the same ring. Each column gives the median of three
+trials in milliseconds. The Windows fixture times a passive layer from
+creation through the final UpdateLayeredWindow call and window display.
+The Linux fixture times a warm request through AT-SPI lookup, GTK drawing
+and polling for completion in a private Xvfb display. These are different
+measurement boundaries. Neither measures physical monitor refresh.
 
-The Alpine Linux fixture had distribution dependencies installed before
-running the script as a regular user. It verified checksum refusal,
-installation and repeat installation. The privileged package installation
-prompt was not exercised. Both desktop fixtures tested all four Settings
-sections, refused a nonlocal URL and an excessive batch limit, saved valid
-preferences and verified the change after restart. All 396 unit tests
-passed on Windows and Linux. These checks do not measure competitor performance.
+| Fixture | Slow | Standard | Fast | Instant |
+| --- | ---: | ---: | ---: | ---: |
+| Windows offscreen | 992 | 662 | 352 | 6 |
+| Linux X11 | 1003.9 | 685.5 | 366.3 | 33.4 |
+
+The Windows fixture checked click-through and forced target invalidation.
+Dismissal took 7–45 ms. Instant completed in its first rendered frame in
+all three runs. A separate inactive desktop checked actual UIA hints and
+obstruction. The test waits for completed strokes, replacing the original
+fixed 340 ms wait that sampled a ring mid-draw. In Linux the panel covered
+the edge of a target during the first test. The exposure check refused it.
+The fixture now keeps the panel beside the target. Movement, Escape and a
+button press each stopped an active walkthrough three times out of three.
+No later hint or action occurred. The completion check treats a drawing
+still in progress as cancellable.
+
+Reproduce on lab branches with `python -m benchmarks.ink_lab` on Windows
+and `python3 -m benchmarks.linux_lab --trials 4` followed by
+`python3 -m benchmarks.tour_lab --trials 3` in the isolated Linux guest.
+These synthetic timings cannot be compared directly with a competitor's
+model reaction time.
 
 ## Grounding
 
@@ -44,42 +57,36 @@ No window crop events recorded.
 Up to 40 tracked files against HEAD, or the initial index. Paths and text omitted.
 
 ```text
-file 01   +2 -0
-file 02   +1 -1
-file 03   +2 -0
-file 04   +64 -61
-file 05   +0 -9
-file 06   +2 -2
-file 07   +1 -1
-file 08   +1 -1
-file 09   +1 -1
-file 10   +1 -1
-file 11   +20 -7
-file 12   +6 -6
-file 13   +103 -83
-file 14   +33 -10
-file 15   +44 -20
-file 16   +11 -9
-file 17   +4 -2
-file 18   +1 -1
+file 01   +1 -0
+file 02   +11 -1
+file 03   +12 -0
+file 04   +2 -2
+file 05   +32 -2
+file 06   +13 -5
+file 07   +3 -3
+file 08   +1 -0
+file 09   +31 -0
+file 10   binary
+file 11   +9 -7
+file 12   +1 -1
+file 13   +1 -1
+file 14   +1 -1
+file 15   +36 -0
+file 16   +5 -1
+file 17   +24 -7
+file 18   +16 -6
 file 19   +1 -1
-file 20   +1 -1
-file 21   +1 -1
-file 22   +1 -1
-file 23   +4 -0
-file 24   +1 -1
-file 25   +1 -1
-file 26   +1 -1
-file 27   +31 -25
-file 28   +11 -11
-file 29   +2 -2
-file 30   +1 -1
-file 31   +1 -1
-file 32   +260 -67
-file 33   +1 -1
-file 34   +1 -1
-file 35   +7 -7
-file 36   +3 -3
-file 37   +1 -1
-file 38   +4 -4
+file 20   +4 -4
+file 21   +1 -0
+file 22   +5 -0
+file 23   +2 -2
+file 24   +23 -10
+file 25   +2 -2
+file 26   +63 -2
+file 27   +2 -2
+file 28   +3 -3
+file 29   +1 -1
+file 30   +3 -2
+file 31   +34 -0
+file 32   +2 -1
 ```

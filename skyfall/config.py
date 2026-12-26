@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import re
 
+# Duration multipliers for the visual guide only. Never scale input or safety timers.
+MOTION = {"slow": 1.5, "standard": 1.0, "fast": .5, "instant": 0.0}
 ROLES = ("reflex_router", "roi_grounder", "planner_critic")
 
 
@@ -71,6 +73,9 @@ def validate_config(config):
         require(voice["device"] == "cpu" and voice["activation"] == "once", "voice.policy")
         require(integer(voice, "silence_ms", 320, 1200) % 20 == 0, "voice.silence_ms")
         integer(voice, "min_confidence", 50, 100)
+    overlay = config.setdefault("overlay", {"motion": "standard"})
+    require(isinstance(overlay, dict) and isinstance(overlay.get("motion"), str)
+            and overlay["motion"] in MOTION, "overlay.motion")
     safety = config["safety"]
     require(safety["dry_run"] is True, "dry_run")
     require(safety["exclude_password_fields"] is True, "exclude_password_fields")

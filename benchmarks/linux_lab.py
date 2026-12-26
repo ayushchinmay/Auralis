@@ -220,7 +220,9 @@ def check_clients(run, display, app):
 
     session = Session({}, run)
     window = tk.Tk()
-    window.geometry("+0+0")
+    # The GTK fixture has moved to x=530. Keep the entire button exposed
+    # even when wider branding or different Tk fonts increase the panel width.
+    window.geometry("500x610+0+0")
     panel = Panel(window, session)
     try:
         panel.pid_text.set(str(app.pid))
@@ -239,7 +241,8 @@ def check_clients(run, display, app):
         pump(panel)
         panel.quick("underline the Replacement button")
         pump(panel)
-        check(session.guiding and not panel.plan and panel.summary["text"] == "Found button", "panel finder")
+        check(session.guiding and not panel.plan and panel.summary["text"] == "Found button",
+              ("panel finder", window.geometry(), panel.summary["text"], session.guiding, session.finding))
         panel.cancel()
         vanished(display, session.backend.guide.child)
     finally:
@@ -304,6 +307,33 @@ def exercise(run, server, display, app, xid, trials):
     check(reply(app, "enable") == "ok", "enable")
     time.sleep(.08)
     focus = display.get_input_focus().focus
+    for mode, minimum in (("slow", .96), ("standard", .64), ("fast", .32), ("instant", 0)):
+        run.motion = mode
+        with ExitStack() as motion_stack:
+            preview = Session({}, run)
+            motion_stack.callback(preview.close)
+            preview.attach(app.pid, find=True)
+            guide = preview.backend.guide
+            check(preview.preview("Circle Print button", False)["result"] == "scheduled", "warmup")
+            preview.discard()
+            vanished(display, guide.child)
+            samples = []
+            for _ in range(3):
+                start = time.monotonic()
+                check(preview.preview("Circle Print button", False)["result"] == "scheduled", "motion")
+                while not guide.showing() and time.monotonic() - start < 2:
+                    time.sleep(.005)
+                duration = time.monotonic() - start
+                check(minimum <= duration < minimum + .5, "motion timing")
+                window = overlay(display, guide.child)
+                check(window is not None and not window.shape_get_rectangles(shape.SK.Input).rectangles
+                      and window.shape_get_rectangles(shape.SK.Bounding).rectangles, "motion window")
+                check(display.get_input_focus().focus == focus, "motion focus")
+                preview.discard()
+                vanished(display, guide.child)
+                samples.append(round(duration*1000, 1))
+            print(mode, "hint through final draw ms", samples, flush=True)
+    run.motion = "standard"
     with ExitStack() as stack:
         session = Session({}, run)
         stack.callback(session.close)

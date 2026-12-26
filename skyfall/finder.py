@@ -310,13 +310,13 @@ def open_finder(run, pid, handle=0):
         raise ProbeError("tabs_window")
     if os.name == "nt":
         with (compiled_helper(run, "ControlBridge") as program,
-              helper_process(program, str(pid), str(handle)) as (child, receive)):
+              helper_process(program, str(pid), str(handle), run=run) as (child, receive)):
             if receive() != "ready":
                 raise ProbeError("tabs_window")
             yield WindowsFinder(child, receive)
     else:
         from .atspi import LinuxFinder
-        finder = LinuxFinder(pid)
+        finder = LinuxFinder(pid, run=run)
         try:
             yield finder
         finally:

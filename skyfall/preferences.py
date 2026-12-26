@@ -1,12 +1,14 @@
 """Local settings. Never mutate a live session or replace the distributed defaults."""
 from copy import deepcopy
 import json
+from math import cos, sin, tau
 import os
+from time import monotonic
 import tkinter as tk
 from tkinter import ttk
 from uuid import uuid4
 
-from .config import ROLES, load_config, validate_config
+from .config import MOTION, ROLES, load_config, validate_config
 from .maintenance import put, safe
 
 
@@ -118,7 +120,7 @@ class SettingsDialog:
         logo.create_polygon(11, 21, 31, 4, 15, 17, fill=NAV)
         label(brand, "Open\nComputer Use", 11, WHITE, True).pack(side="left")
         label(sidebar, "SETTINGS", 8, "#9bb3c6", True).pack(anchor="w", padx=12, pady=(0, 10))
-        label(sidebar, "Version 0.31.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
+        label(sidebar, "Version 0.32.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
         label(sidebar, "Desktop agent", 10, WHITE, True).pack(side="bottom", anchor="w", padx=12, pady=4)
         main = tk.Frame(win, bg=PAPER)
         main.pack(fill="both", expand=True)
@@ -155,6 +157,7 @@ class SettingsDialog:
         for title, subtitle, builder in (
                 ("Connection", "Choose how to connect to Ollama on this computer.", self.connection),
                 ("Models", "Put your preferred local model first in each list.", self.models),
+                ("Cursor & overlays", "Choose how quickly the guide draws a hint.", self.overlays),
                 ("Limits & safety", "Adjust response time, memory use and interruption controls.", self.limits),
                 ("Installation", "Set up local AI and manage this copy of Open Computer Use.", self.installation)):
             page = self.pages[title] = tk.Frame(self.body, bg=PAPER)
@@ -262,6 +265,64 @@ class SettingsDialog:
             self.entry(card(page), role, "candidates", title, hint)
         label(page, "Separate model tags with commas. Open Computer Use checks candidates in order.", 9,
               MUTED, wraplength=470).pack(anchor="w")
+
+    def overlays(self, page):
+        box = card(page)
+        motion = self.variable("overlay", "motion")
+        row = tk.Frame(box, bg=WHITE)
+        row.pack(fill="x")
+        canvas = tk.Canvas(box, bg=PAPER, highlightthickness=0, height=int(154*self.scale), width=1)
+        canvas.pack(fill="x", pady=(18, 12))
+        timer = None
+
+        def preview(animate=True):
+            nonlocal timer
+            if timer is not None:
+                canvas.after_cancel(timer)
+                timer = None
+            start = monotonic()
+            duration = .64 * MOTION[motion.get()] if animate else 0
+            w, h = canvas.winfo_width(), canvas.winfo_height()
+            cx, cy, scale = w / 2, h * .59, self.scale
+            canvas.delete("all")
+            canvas.create_rectangle(cx-44*scale, cy-17*scale, cx+44*scale, cy+17*scale,
+                                    fill=WHITE, outline=BORDER)
+            canvas.create_text(cx, cy, text="Print", fill=INK, font=(FONT, 10, "bold"))
+
+            def frame():
+                nonlocal timer
+                timer = None
+                t = min(1, (monotonic()-start)/duration) if duration else 1
+                glide = 1 - max(0, 1-t/.28)**3
+                trace = 1 - max(0, 1-max(0, t-.28)/.62)**2
+                canvas.delete("ink")
+                pts = [(cx+64*scale*cos(tau*i/96), cy+32*scale*sin(tau*i/96))
+                       for i in range(1+int(96*trace))]
+                if len(pts) > 1:
+                    canvas.create_line(*pts, fill="#1e70fc", width=3*scale, capstyle="round", tags="ink")
+                x, y = pts[-1]
+                x += (1-glide)*78*scale
+                y += (1-glide)*32*scale
+                if t > .92:
+                    canvas.create_text(cx, cy-52*scale, text="Button", font=(FONT, 9, "bold"),
+                                       fill=ACCENT, tags="ink")
+                canvas.create_polygon([(x+a*scale, y+b*scale) for a,b in
+                                       ((0,0), (26,7), (26,12), (15,15), (11,26), (7,26))],
+                                      fill=NAV, outline=WHITE, width=2*scale, joinstyle="round", tags="ink")
+                if t < 1 and canvas.winfo_ismapped():
+                    timer = canvas.after(16, frame)
+            frame()
+
+        for key in MOTION:
+            tk.Radiobutton(row, text=key.title(), value=key, variable=motion, indicatoron=False,
+                           command=preview, selectcolor="#d7f2e9", fg=INK, bg=PAPER, activebackground=MINT,
+                           font=(FONT, 10, "bold"), relief="flat", bd=0, pady=8, cursor="hand2",
+                           state="normal" if self.path else "disabled").pack(side="left", fill="x", expand=True, padx=2)
+        canvas.bind("<Configure>", lambda _: preview(False))
+        tk.Button(box, text="Preview", command=preview, bg=NAV, fg=WHITE, font=(FONT, 10, "bold"),
+                  relief="flat", bd=0, padx=14, pady=6, cursor="hand2").pack(anchor="e")
+        label(page, "Instant shows the complete hint without animation. The guide never moves your mouse.",
+              9, MUTED, wraplength=int(450*self.scale)).pack(anchor="w")
 
     def limits(self, page):
         for pair in ((("reflex_router", "num_ctx", "Context", "512–4096 tokens"),

@@ -14,10 +14,10 @@ from .tabs import Strip
 
 
 class _AtSpi:
-    def __init__(self, pid, *, api=None):
+    def __init__(self, pid, *, api=None, run=None):
         if type(pid) is not int or not 0 < pid < 2**31:
             raise ProbeError("tabs_window")
-        self.guide = X11Guide() if api is None else None
+        self.guide = X11Guide(run) if api is None else None
         if api is None:
             try:
                 import gi
@@ -130,8 +130,8 @@ def control_roles(role):
 class LinuxFinder(_AtSpi):
     """Match names only on non-editable, visible controls. No input or coordinate fallback."""
 
-    def __init__(self, pid, *, api=None):
-        super().__init__(pid, api=api)
+    def __init__(self, pid, *, api=None, run=None):
+        super().__init__(pid, api=api, run=run)
         self.app = self._application()
 
     def _application(self):

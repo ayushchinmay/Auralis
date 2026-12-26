@@ -42,8 +42,8 @@ def same_user(pid):
 class X11Tabs(LinuxTabs):
     """The normal LinuxTabs adapter has no write operation, even if input monitoring fails."""
 
-    def __init__(self, pid):
-        super().__init__(pid)
+    def __init__(self, pid, *, run=None):
+        super().__init__(pid, run=run)
         self.display = self.fd = self.observed = self.approval = None
         self.restore = self.replay = None
         try:

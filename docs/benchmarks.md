@@ -1745,3 +1745,34 @@ prompt was not exercised. Both desktop fixtures tested all four Settings
 sections, refused a nonlocal URL and an excessive batch limit, saved valid
 preferences and verified the change after restart. All 396 unit tests
 passed on Windows and Linux. These checks do not measure competitor performance.
+
+## Cursor motion in 0.32
+
+All four modes drew the same ring. Each column gives the median of three
+trials in milliseconds. The Windows fixture times a passive layer from
+creation through the final UpdateLayeredWindow call and window display.
+The Linux fixture times a warm request through AT-SPI lookup, GTK drawing
+and polling for completion in a private Xvfb display. These are different
+measurement boundaries. Neither measures physical monitor refresh.
+
+| Fixture | Slow | Standard | Fast | Instant |
+| --- | ---: | ---: | ---: | ---: |
+| Windows offscreen | 992 | 662 | 352 | 6 |
+| Linux X11 | 1003.9 | 685.5 | 366.3 | 33.4 |
+
+The Windows fixture checked click-through and forced target invalidation.
+Dismissal took 7–45 ms. Instant completed in its first rendered frame in
+all three runs. A separate inactive desktop checked actual UIA hints and
+obstruction. The test waits for completed strokes, replacing the original
+fixed 340 ms wait that sampled a ring mid-draw. In Linux the panel covered
+the edge of a target during the first test. The exposure check refused it.
+The fixture now keeps the panel beside the target. Movement, Escape and a
+button press each stopped an active walkthrough three times out of three.
+No later hint or action occurred. The completion check treats a drawing
+still in progress as cancellable.
+
+Reproduce on lab branches with `python -m benchmarks.ink_lab` on Windows
+and `python3 -m benchmarks.linux_lab --trials 4` followed by
+`python3 -m benchmarks.tour_lab --trials 3` in the isolated Linux guest.
+These synthetic timings cannot be compared directly with a competitor's
+model reaction time.

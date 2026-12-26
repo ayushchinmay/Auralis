@@ -9,7 +9,7 @@ See the [measurements and scope](docs/benchmarks.md).
 ## Install, configure and maintain Open Computer Use
 
 Download the bundle for your platform from a trusted distributor. Compare its SHA-256
-with the [release checksums](docs/SHA256SUMS-0.31.0.txt) and extract it first.
+with the [release checksums](docs/SHA256SUMS-0.32.0.txt) and extract it first.
 
 - **Windows x64** — Run `.\Install.ps1` in PowerShell from the extracted Windows folder.
   Setup reuses compatible Python or installs a private copy. For a double-click
@@ -25,6 +25,16 @@ Save and restart. Close the panel and reopen Setup to **Update** or **Uninstall*
 Setup retains your data and a recovery copy of the previous application.
 
 ![Open Computer Use settings](docs/settings-preview.png)
+
+### Cursor and overlays
+
+Select **Settings → Cursor & overlays** to preview the guide on a sample button.
+Choose Slow to follow the stroke, Fast to halve the standard animation time,
+or Instant to draw the whole hint in one frame. Save and restart. The setting
+only affects visual hints. It leaves your physical cursor, action speed,
+review periods and cancellation controls unchanged.
+
+![Cursor settings and preview](docs/cursor-preview.png)
 
 Building from this repository? Run `python tools/build_wheel.py` then
 `python tools/build_setup.py` from a trusted checkout with the offline

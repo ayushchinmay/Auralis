@@ -16,6 +16,16 @@ internal sealed class Ink
     public Color Color;
     public Point[] Path;
     public bool Follow;
+    public static double DurationScale(string mode)
+    {
+        switch (mode)
+        {
+            case "instant": return 0;
+            case "fast": return .5;
+            case "slow": return 1.5;
+            default: return 1;
+        }
+    }
     public double MotionMs { get { return Follow ? (Tool == "ring" ? 640 : 490) : 300; } }
 
     public Ink(string tool, Color color, string caption, params Point[] path)
@@ -254,6 +264,8 @@ internal sealed class Ink
 
 internal class InkLayer : Form
 {
+    internal bool Finished { get; private set; }
+    internal event Action FinishedDrawing;
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     struct Blend { public byte operation, flags, opacity, alpha; }
     [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr window, IntPtr dst,
@@ -352,19 +364,24 @@ internal class InkLayer : Form
         var layer = new InkLayer(bounds);
         var clock = Stopwatch.StartNew();
         var tick = new Timer { Interval = 16 };
-        bool animated = (ink.Follow || ink.Tool == "ring" || ink.Tool == "point") &&
+        double speed = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
+        double duration = ink.MotionMs * speed;
+        bool animated = duration > 0 && (ink.Follow || ink.Tool == "ring" || ink.Tool == "point") &&
             bounds.Width * bounds.Height < 900000;
-        bool painted = false;
         Action update = delegate {
             long ms = clock.ElapsedMilliseconds;
             if (ms >= lifetime || !valid()) { tick.Dispose(); layer.Close(); return; }
-            double progress = animated ? Math.Min(1, ms / ink.MotionMs) : 1;
-            bool fading = ms > lifetime - 220;
-            if (painted && !fading) return;
+            double progress = animated ? Math.Min(1, ms / duration) : 1;
+            bool fading = speed > 0 && ms > lifetime - 220;
+            if (layer.Finished && !fading) return;
             byte opacity = fading ? (byte)(255 * (lifetime - ms) / 220) : (byte)255;
             layer.Render(g => ink.Paint(g, bounds, scale, progress), opacity);
-            painted = progress >= 1;
-            tick.Interval = (monitorInput || !painted || fading) ? 16 : 80;
+            if (!layer.Finished && progress >= 1)
+            {
+                layer.Finished = true;
+                if (layer.FinishedDrawing != null) layer.FinishedDrawing();
+            }
+            tick.Interval = (monitorInput || !layer.Finished || fading) ? 16 : 80;
         };
         tick.Tick += delegate {
             try { update(); }

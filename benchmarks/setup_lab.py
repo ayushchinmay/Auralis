@@ -25,7 +25,8 @@ def drive(root):
             yield c
             yield from children(c)
     def press(label):
-        button, = [b for b in children(root) if b.winfo_class() in ('Button', 'TButton') and b.cget('text') == label]
+        button, = [b for b in children(root) if b.winfo_class() in ('Button', 'TButton')
+                   and b.cget('text') == label and (label != 'Preview' or b.winfo_toplevel() != root)]
         assert str(button.cget('state')) != 'disabled'
         button.invoke()
         root.update()
@@ -46,9 +47,15 @@ def drive(root):
         press('Settings')
         entries = [w for w in children(root) if w.winfo_class() == 'TEntry']
         assert len(entries)==8
-        for tab in ('Models', 'Limits & safety', 'Installation', 'Connection'):
+        for tab in ('Models', 'Limits & safety', 'Installation', 'Connection', 'Cursor & overlays'):
             press(tab)
             assert any(w.winfo_class()=='Label' and w.cget('text')==tab and w.winfo_ismapped() for w in children(root))
+        choices = [w for w in children(root) if w.winfo_class() == 'Radiobutton' and w.winfo_ismapped()]
+        assert [w.cget('text') for w in choices] == ['Slow', 'Standard', 'Fast', 'Instant']
+        for choice in choices:
+            choice.invoke()
+            press('Preview')
+        press('Connection')
         batch, = [w for w in entries if w.get() == '8']
         batch.delete(0, 'end')
         batch.insert(0, '17')
@@ -83,7 +90,7 @@ with patch.object(tk.Tk,'mainloop',drive), patch('tkinter.messagebox.showerror',
 def main():
     if not branch().startswith("lab/"):
         raise SystemExit("Use a lab branch.")
-    setup = Path("artifacts/distributions/Open-Computer-Use-0.31.0-Setup.pyw").resolve(strict=True)
+    setup = Path("artifacts/distributions/Open-Computer-Use-0.32.0-Setup.pyw").resolve(strict=True)
     with (nullcontext() if os.name == "nt" else private_x11()), TemporaryDirectory() as temp:
         home = Path(temp).resolve()
         env = dict(os.environ, LOCALAPPDATA=str(home), HOME=str(home), USERPROFILE=str(home))
@@ -99,13 +106,14 @@ def main():
 
         check(invoke(setup, "status") == "Not installed" and not root.exists(), "profile")
         invoke("-c", DRIVER, setup, "install", root)
-        check(invoke(setup, "status") == "Installed 0.31.0", "version")
+        check(invoke(setup, "status") == "Installed 0.32.0", "version")
         config = root/"data/config.yaml"
         data = json.loads(config.read_bytes())
         data["ollama"]["panel_inventory"] = False
         config.write_text(json.dumps(data), encoding="utf8")
         invoke("-c", DRIVER, launcher, "settings", root)
         check(json.loads((root/"data/config.local.yaml").read_bytes())["safety"]["max_batch"] == 4, "settings")
+        check(json.loads((root/"data/config.local.yaml").read_bytes())["overlay"]["motion"] == "instant", "motion")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke(setup, "update", expected=2)
         note = root/"data/personal note.txt"
@@ -115,7 +123,7 @@ def main():
         prior["version"] = "0.28.0"
         record.write_text(json.dumps(prior), encoding="utf8")
         invoke("-c", DRIVER, setup, "update", root)
-        check(invoke(setup, "status") == "Installed 0.31.0", "update")
+        check(invoke(setup, "status") == "Installed 0.32.0", "update")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke("-c", DRIVER, setup, "uninstall", root)
         check(invoke(setup, "status") == "Not installed", "uninstall")

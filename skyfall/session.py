@@ -212,11 +212,11 @@ class Session:
         else:
             if writable is True:
                 from .linux_tabs import X11Tabs
-                self.backend = X11Tabs(pid)
+                self.backend = X11Tabs(pid, run=self.run)
                 self.linux_actions = True
             else:
                 from .atspi import LinuxTabs
-                self.backend = LinuxTabs(pid)
+                self.backend = LinuxTabs(pid, run=self.run)
             self.app.callback(self.backend.close)
         self.pid = pid
         try:
