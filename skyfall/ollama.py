@@ -13,6 +13,7 @@ from threading import Event, local
 import time
 
 from .config import unique_keys
+from .startup import vram_monitor
 
 
 class ProbeError(Exception):
@@ -94,6 +95,8 @@ def generate(client, request):
 
 
 class Ollama:
+    memory_source = staticmethod(vram_monitor)
+
     def __init__(self, settings):
         self.port = int(settings["url"].rsplit(":", 1)[1])
         self.settings = settings
@@ -234,17 +237,22 @@ def admitted(client, directory, source=None):
 
 
 @contextmanager
-def exclusive_turn(client, tag, options, keep_alive):
+def exclusive_turn(client, tag, options, keep_alive, *, evidence=None, before_load=None):
     """Start only from empty /ps. A failed cleanup aborts the whole sweep."""
     if client.models("ps"):
         raise ProbeError("daemon_busy")
+    if before_load is not None:
+        before_load()
     request = {"model": tag, "stream": False, "options": options, "keep_alive": keep_alive}
     try:
         yield request
     finally:
         # The turn may be closed by a different worker. Scope the deadline to
         # the closing thread and share it across the unload and all polls.
-        deadline = time.monotonic() + client.settings["eviction_timeout_s"]
+        started = time.monotonic()
+        deadline = started + client.settings["eviction_timeout_s"]
+        if evidence is not None:
+            evidence["evicted"] = False
         _active.evict_by = deadline
         try:
             # The empty prompt plus keep_alive=0 is Ollama's explicit unload hook.
@@ -255,6 +263,9 @@ def exclusive_turn(client, tag, options, keep_alive):
                 if remaining <= 0:
                     raise ProbeError("eviction_timeout")
                 if not running:
+                    if evidence is not None:
+                        evidence["evicted"] = True
+                        evidence["eviction_ms"] = round((time.monotonic() - started)*1000, 3)
                     break
                 time.sleep(min(0.1, remaining))
         except ProbeError:

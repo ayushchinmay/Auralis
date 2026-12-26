@@ -8,16 +8,16 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.44.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.45.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.44.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.45.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.44.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.45.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -820,8 +820,8 @@ in the background after opening. The count reflects local matches at
 launch. It does not enable AI, load weights or start a server. Set
 `ollama.panel_inventory` to false to disable this check.
 
-On Windows, if the default loopback port refuses connections, `start`
-and `doctor` can launch the per-user Ollama installation for the command
+On Windows, if the default loopback port refuses connections, `start`,
+`doctor` and `bench` can launch the per-user Ollama installation for the command
 and close it afterward. Only enable `ollama.windows_private_diagnostics`
 with a trusted installation. Both new settings default to false when
 omitted. Plain `doctor` lists matches. Use `doctor --probe` to test fit
@@ -864,6 +864,14 @@ Each probe logs `candidate`, `rank`, `selected_model`, `schema_ok`, `num_ctx` an
 to be true for CPU-only planning. A null measurement means unavailable.
 Model size on disk and reported residency can differ substantially. This is a
 screening test, with no percentile or real-action latency claim.
+
+On a supported single NVIDIA GPU, the app checks free memory again before
+each load, after each smoke sample and around user inference. Losing a
+working sensor stops the turn. The configured cap and Ollama residency
+checks also apply without a sensor. These checks cannot reserve physical
+memory against other programs. During a full sweep, `evicted` and
+`eviction_ms` record whether and how quickly Ollama confirmed empty
+residency. See the [6 GiB laptop measurements](docs/benchmarks.md#gpu-memory-and-router-selection-in-0450).
 
 Exit code 0 means a successful run. Code 1 indicates missing roles in a sweep or a
 routing mismatch in a benchmark. Code 2 indicates a blocked operation, failed diagnostic or invalid

@@ -93,6 +93,14 @@ class RouterTests(unittest.TestCase):
                 router.propose("Page ahead", VIEWER)
         self.assertEqual(sum(op == "generate" for op, _ in self.client.calls), 3)
 
+    def test_memory_pressure_blocks_live_inference_before_prompt(self):
+        readings = iter([5800, 2200, 2180, 380])
+        self.client.memory_source = lambda: nullcontext(lambda: next(readings)*1024**2)
+        with self.assertRaisesRegex(ProbeError, "vram_budget"), self.session() as router:
+            router.propose("Page ahead", VIEWER)
+        self.assertEqual(sum(op == "generate" for op, _ in self.client.calls), 3)
+        self.assertFalse(self.client.running)
+
     def test_cancellation_discards_response_and_evicts(self):
         with self.assertRaisesRegex(Blocked, "cancelled"):
             with self.session() as router:

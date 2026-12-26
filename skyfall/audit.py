@@ -51,7 +51,7 @@ def redacted_diff():
 
 STATUS_CODES = frozenset("""
     missing ok ram_budget remote_disabled missing_completion missing_vision schema_failed
-    unknown_residency context_unverified planner_used_gpu spill vram_budget latency_budget
+    unknown_residency context_unverified planner_used_gpu spill vram_budget vram_unavailable latency_budget
     unexpected_residency daemon_busy model_preparing model_draining eviction_failed unavailable http_error oversize_reply
     bad_reply bad_inventory probe_busy pull_failed degraded complete failed inventory
     invalid_decision invalid_observation no_router wrong
@@ -103,6 +103,11 @@ def public_row(row):
             public[key] = value if type(value) in (float, int) and 0 <= value < 1e9 else None
         for key in ("schema_ok", "vram_spill"):
             public[key] = row[key] if type(row.get(key)) is bool else None
+        if type(row.get("evicted")) is bool:
+            public["evicted"] = row["evicted"]
+            ms = row.get("eviction_ms")
+            if row["evicted"] and type(ms) in (float, int) and 0 <= ms < 1e6:
+                public["eviction_ms"] = ms
         public["selected_model"] = public["rank"] if row.get("selected_model") else None
     if row.get("event") in ("routing", "uia"):
         keys = (("case", "generate_ms", "decision_ms") if row["event"] == "routing"
@@ -264,12 +269,13 @@ def packet(events):
              "Review rejected routes, schema failures, latency and missing safety evidence.",
              "Local review only. Inspect before sharing. Candidate numbers refer to config order.",
              "A dash denotes an unavailable measurement.", "", "## Probe timings", "",
-             "| Role | Rank | Cold ms | Load ms | Warm ms | Spill | Schema | Result | Selected |",
-             "| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |"]
+             "| Role | Rank | Cold ms | Load ms | Warm ms | Spill | Schema | Result | Selected | Evicted | Release ms |",
+             "| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- | ---: |"]
     for row in rows:
         if row.get("event") == "probe":
             cells = [row.get(k) for k in ("role", "rank", "cold_ms", "load_ms", "probe_ms",
-                                          "vram_spill", "schema_ok", "status", "selected_model")]
+                                          "vram_spill", "schema_ok", "status", "selected_model",
+                                          "evicted", "eviction_ms")]
             lines.append("| " + " | ".join("-" if v is None else str(v) for v in cells) + " |")
     if not any(r.get("event") == "probe" for r in rows):
         lines += ["", "No candidate measurements for this run."]

@@ -148,7 +148,7 @@ def ground(client, config, run, review, cancelled, grid=None, *, source=None):
                     row["status"] = status
                     if request is not None:
                         row["selected_model"] = tag
-                        run.emit(row)
+                        run.emit(row.copy())
                         prompt = (
                             "Locate the button or control with this exact visible label: "
                             + json.dumps(review.request.name)

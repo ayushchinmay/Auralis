@@ -102,6 +102,13 @@ class InventoryTests(unittest.TestCase):
                 self.assertEqual(main(["doctor"]), 0)
             self.assertEqual(self.client.calls, [("tags", None)])
 
+    def test_bench_uses_the_same_reserved_private_source_without_pulls(self):
+        with TemporaryDirectory() as temp, chdir(temp), redirect_stdout(StringIO()):
+            self.client.tags.clear()
+            with patch("skyfall.cli.panel_client", return_value=self.source()):
+                self.assertEqual(main(["bench", "--config", str(CONFIG)]), 2)
+            self.assertEqual(self.client.calls, [("tags", None)])
+
     @contextmanager
     def source(self):
         try:

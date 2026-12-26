@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,6 +13,8 @@ CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
 
 
 class FakeOllama(Ollama):
+    memory_source = staticmethod(nullcontext)
+
     def __init__(self, config):
         super().__init__(config["ollama"])
         self.tags = {t for role in config["roles"].values() for t in role["candidates"]}
@@ -77,7 +80,55 @@ class TestProbes(unittest.TestCase):
             self.assertEqual(evict["keep_alive"], 0)
             self.assertEqual(event["load_ms"], 1.5)
             self.assertIsNotNone(event["probe_ms"])
+            self.assertIs(event["evicted"], True)
+            self.assertGreaterEqual(event["eviction_ms"], 0)
         self.assertFalse(self.client.running)
+
+    def test_swaps_resample_capacity_without_charging_loaded_bytes_twice(self):
+        readings = iter([4000, 750, 700, 3200, 3200, 3200, 3200, 3200, 3200])
+        self.client.memory_source = lambda: nullcontext(lambda: next(readings)*MIB)
+        selected = self.sweep()
+        self.assertEqual(selected["reflex_router"], "qwen3.5:4b")
+        self.assertEqual(self.events[0]["min_free_resident_bytes"], 700*MIB)
+        self.assertEqual(self.events[1]["free_before_bytes"], 3200*MIB)
+        self.assertEqual(self.events[1]["status"], "vram_budget")
+        self.assertIsNone(selected["roi_grounder"])
+        self.assertIsNotNone(selected["planner_critic"])
+        self.assertTrue(all(b["model"] == "qwen3.5:4b" or b["options"].get("num_gpu") == 0
+                            for op, b in self.client.calls if op == "generate"))
+
+    def test_reserve_loss_unloads_immediately_and_skips_warm_sample(self):
+        readings = iter([5000, 511] + [0]*6)
+        self.client.memory_source = lambda: nullcontext(lambda: next(readings)*MIB)
+        self.assertIsNone(self.sweep()["reflex_router"])
+        first = self.events[0]
+        self.assertEqual((first["status"], first["probe_ms"], first["evicted"]), ("vram_budget", None, True))
+        self.assertIsNone(self.client.read_free_vram)
+        self.assertFalse(self.client.running)
+
+    def test_lost_telemetry_aborts_even_between_candidates(self):
+        for during in (True, False):
+            self.client = FakeOllama(self.config)
+            self.events.clear()
+            samples = iter([5000*MIB, None] if during else [5000*MIB, 720*MIB, 700*MIB])
+            sources = iter([nullcontext(lambda: next(samples)), nullcontext()])
+            self.client.memory_source = lambda: next(sources)
+            with self.assertRaisesRegex(ProbeError, "vram_unavailable"):
+                self.sweep()
+            self.assertEqual(self.events[-1]["status"], "vram_unavailable")
+            self.assertTrue(self.events[0]["evicted"])
+            self.assertFalse(self.client.running)
+            self.assertIsNone(self.client.read_free_vram)
+
+    def test_sample_after_idle_check_rejects_pressure_without_unloading(self):
+        self.client.tags = {"qwen3.5:4b"}
+        def read():
+            self.assertEqual(self.client.calls[-1], ("ps", None))
+            return 1200*MIB
+        self.client.memory_source = lambda: nullcontext(read)
+        self.assertFalse(any(self.sweep().values()))
+        self.assertFalse(any(op == "generate" for op, _ in self.client.calls))
+        self.assertNotIn("evicted", self.events[0])
 
     def test_skip_spill_malformed_json_and_text_only_vision(self):
         first, second, third = self.config["roles"]["reflex_router"]["candidates"]
@@ -146,6 +197,7 @@ class TestProbes(unittest.TestCase):
                 self.sweep()
         self.assertEqual(len(self.events), 1)
         self.assertIsNone(self.events[0]["selected_model"])
+        self.assertIs(self.events[0]["evicted"], False)
 
     def test_no_implicit_pulls_and_opt_in_limit(self):
         self.client.tags.clear()

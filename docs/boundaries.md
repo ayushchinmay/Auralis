@@ -138,6 +138,18 @@ Require idle Ollama, retain the residency checks and keep the service
 dedicated. Test owner exit with synthetic workers only. Never kill
 another application or unload an unrelated model.
 
+On a single NVIDIA board, a per-candidate NVML handle samples free memory
+without creating a CUDA compute context. Windows loads the driver library
+from System32. Linux checks fixed absolute system library paths. If the
+library or a single device cannot be established initially, only the
+configured cap and service residency checks apply. A failed read or loss
+of a previously established monitor on the same client stops GPU probing.
+The planner uses CPU placement and skips this monitor. Preflight subtracts
+the reserve from free bytes. Once loaded, the model is already included
+in used memory, so the live reading is compared directly to the reserve.
+This detects pressure at sampling time. It cannot prevent transient
+oversubscription during loading, or allocations by other processes.
+
 ## Reviewed tab replay
 
 Only an explicitly requested, previously verified tab route from the

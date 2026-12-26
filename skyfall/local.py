@@ -54,6 +54,7 @@ def private_server(settings, executable):
             if child.poll() is None and isinstance(ready.get("version"), str):
                 client = Ollama(dict(settings, url=url))
                 client.free_vram = free
+                client.telemetry_seen = free is not None
                 yield client
                 return
             break

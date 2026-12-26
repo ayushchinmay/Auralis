@@ -155,7 +155,7 @@ def router_session(client, config, lock_dir, emit, stop, *, source=None):
                         stop.check()
                         row["selected_model"] = tag
                         router = ViewerRouter(client, config, row, request, stop)
-                        emit(row)
+                        emit(row.copy())
                         try:
                             yield router
                         finally:
@@ -197,7 +197,7 @@ CASES = (
 )
 
 
-def benchmark(client, config, run, *, native=False):
+def benchmark(client, config, run, *, native=False, source=None):
     stop = BargeIn(config["safety"]["double_esc_ms"])
     session = nullcontext()
     if native:
@@ -205,7 +205,7 @@ def benchmark(client, config, run, *, native=False):
 
         session = viewer_session(config["safety"], run)
     correct = 0
-    with router_session(client, config, run.directory.parent, run.emit, stop) as router, session as invoke:
+    with router_session(client, config, run.directory.parent, run.emit, stop, source=source) as router, session as invoke:
         view = VIEWER
         for i, (task, expected) in enumerate(CASES, 1):
             start = time.perf_counter_ns()

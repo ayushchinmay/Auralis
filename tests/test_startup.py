@@ -20,6 +20,31 @@ from tests.test_router import CONFIG, ViewerClient
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_recorded_swaps_and_viewer_decisions(self):
+        from skyfall.audit import timings
+        report = json.loads((CONFIG.parent/"docs/memory-evidence.json").read_bytes())
+        self.assertEqual(len(report["sweeps"]), 2)
+        for rows in report["sweeps"]:
+            self.assertEqual(len(rows), 9)
+            passed = [r for r in rows if r["status"] == "ok"]
+            self.assertEqual([(r["role"], r["rank"]) for r in passed],
+                             [("reflex_router", 1), ("reflex_router", 2), ("roi_grounder", 2), ("roi_grounder", 3)])
+            for r in passed:
+                self.assertTrue(r["schema_ok"] and r["evicted"] and r["num_ctx"] == 2048)
+                self.assertIs(r["vram_spill"], False)
+                self.assertGreaterEqual(r["min_free_mib"], 512)
+                self.assertLessEqual(r["model_mib"]+512, r["free_before_mib"])
+                self.assertTrue(0 <= r["eviction_ms"] < 10000)
+        self.assertEqual([r["config_rank"] for r in report["viewer"]], [1, 2])
+        for result, expected in zip(report["viewer"], (20, 17)):
+            self.assertTrue(result["guards_passed"])
+            events = result["events"]
+            self.assertEqual([r["case"] for r in events if r["event"] == "routing"], list(range(1, 21)))
+            stats = timings(events)
+            self.assertEqual(stats["decision_ms"]["correct"], expected)
+            self.assertLess(stats["decision_ms"]["p95"], 1000)
+            self.assertEqual(stats["end_to_end_ms"]["correct"], expected-5)
+
     def test_startup_and_writer_scores(self):
         from benchmarks.compare_startup import REPORT, score
         result = score(json.loads(REPORT.read_bytes()))
@@ -165,6 +190,28 @@ class StartupTests(unittest.TestCase):
             child.terminate.assert_called_once()
             child.wait.assert_called_once()
             self.assertEqual(os.environ.copy(), before)
+
+    def test_live_monitor_reuses_handle_and_closes_after_failure(self):
+        nv = Mock()
+        nv.nvmlInit_v2.return_value = 0
+        def assign(pointer):
+            pointer._obj.value = 1
+            return 0
+        nv.nvmlDeviceGetCount_v2.side_effect = assign
+        nv.nvmlDeviceGetHandleByIndex_v2.side_effect = lambda index, out: assign(out)
+        sizes = iter([4500, 300, 7000])
+        def memory(handle, pointer):
+            pointer._obj.total = 6144*MIB
+            pointer._obj.free = next(sizes)*MIB
+            return 0
+        nv.nvmlDeviceGetMemoryInfo.side_effect = memory
+        with patch.object(startup, "_management_library", return_value=nv):
+            with self.assertRaisesRegex(RuntimeError, "exit"), startup.vram_monitor() as read:
+                self.assertEqual([read(), read(), read()], [4500*MIB, 300*MIB, None])
+                raise RuntimeError("exit")
+        nv.nvmlInit_v2.assert_called_once()
+        nv.nvmlShutdown.assert_called_once()
+        nv.nvmlDeviceGetHandleByIndex_v2.assert_called_once()
 
     def test_low_memory_skips_all_gpu_candidates_before_load(self):
         self.client.free_vram = 3300*MIB

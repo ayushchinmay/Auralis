@@ -1,8 +1,10 @@
-"""Windows-only hints for a private, explicitly requested Ollama session."""
+"""Windows runtime selection and per-turn NVIDIA memory telemetry."""
 
+from contextlib import contextmanager
 import ctypes as c
 from dataclasses import dataclass
 import os
+import sys
 import struct
 
 # LOAD_LIBRARY_SEARCH_SYSTEM32. Never search the current working directory.
@@ -56,6 +58,53 @@ def _device():
                 or not 0 < memory.total < 2**50 or memory.free > memory.total):
             return None
         return Device(driver.value, (major.value, minor.value), memory.free)
+    finally:
+        nv.nvmlShutdown()
+
+
+def _management_library():
+    if os.name == "nt":
+        return c.WinDLL("nvml.dll", winmode=_SYSTEM)
+    if sys.platform == "linux":
+        for directory in ("/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu",
+                          "/usr/lib64", "/usr/lib", "/usr/lib/wsl/lib"):
+            try:
+                return c.CDLL(directory + "/libnvidia-ml.so.1")
+            except OSError:
+                continue
+    return None
+
+
+@contextmanager
+def vram_monitor():
+    """Hold one NVML reference per candidate. Never create a CUDA context."""
+    try:
+        nv = _management_library()
+        initialized = nv is not None and nv.nvmlInit_v2() == 0
+    except (OSError, AttributeError):
+        initialized = False
+    if not initialized:
+        yield None
+        return
+    try:
+        count, handle = c.c_uint(), c.c_void_p()
+        try:
+            single = (not nv.nvmlDeviceGetCount_v2(c.byref(count)) and count.value == 1
+                      and not nv.nvmlDeviceGetHandleByIndex_v2(c.c_uint(0), c.byref(handle)) and handle.value)
+        except (OSError, AttributeError):
+            single = False
+
+        def read():
+            memory = _Memory()
+            try:
+                if (not nv.nvmlDeviceGetMemoryInfo(handle, c.byref(memory))
+                        and 0 < memory.total < 2**50 and memory.free <= memory.total):
+                    return memory.free
+            except (OSError, AttributeError):
+                pass
+            return None
+
+        yield read if single else None
     finally:
         nv.nvmlShutdown()
 

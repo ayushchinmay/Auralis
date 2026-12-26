@@ -1,7 +1,7 @@
 """Cold and warm structured-output probes. No desktop observations enter this module."""
 
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 import struct
 import time
@@ -19,7 +19,7 @@ SMOKE_SCHEMA = {
 }
 MIB = 1024**2
 ABORT = {"daemon_busy", "eviction_failed", "unavailable", "control_cancelled",
-         "unexpected_residency", "bad_inventory"}
+         "unexpected_residency", "bad_inventory", "vram_unavailable"}
 
 
 def probe_row(role, tag, rank, policy):
@@ -63,13 +63,30 @@ def budget(hardware, kind):
     return (hardware[f"{kind}_mib"] - hardware[f"{kind}_reserve_mib"]) * MIB
 
 
-def gpu_budget(client, config):
+def gpu_budget(client, config, free=None):
     hardware = config["hardware"]
     ceiling = budget(hardware, "vram")
-    free = getattr(client, "free_vram", None)
+    if free is None:
+        free = getattr(client, "free_vram", None)
     if type(free) is int:
         ceiling = min(ceiling, max(0, free - hardware["vram_reserve_mib"] * MIB))
     return ceiling
+
+
+def sample_vram(client, row, config, *, resident):
+    read = getattr(client, "read_free_vram", None)
+    if read is None:
+        return
+    free = read()
+    if type(free) is not int or not 0 <= free < 2**50:
+        raise ProbeError("vram_unavailable")
+    if resident:
+        # The resident model is already charged to the board. Check only the reserve.
+        row["min_free_resident_bytes"] = min(row.get("min_free_resident_bytes", free), free)
+        if free < config["hardware"]["vram_reserve_mib"] * MIB:
+            raise ProbeError("vram_budget")
+    else:
+        row["free_before_bytes"] = free
 
 
 def check_residency(client, row, config):
@@ -92,8 +109,10 @@ def check_residency(client, row, config):
             return "planner_used_gpu"
         if size > budget(config["hardware"], "ram"):
             return "ram_budget"
-    elif gpu < size or gpu > gpu_budget(client, config):
-        return "spill" if gpu < size else "vram_budget"
+    else:
+        if gpu < size or gpu > gpu_budget(client, config, row.get("free_before_bytes")):
+            return "spill" if gpu < size else "vram_budget"
+        sample_vram(client, row, config, resident=True)
     return "ok"
 
 
@@ -105,7 +124,7 @@ def eligibility(client, config, row, manifest):
     if manifest.get("remote_host") or manifest.get("remote_model"):
         return "remote_disabled"
     # On-disk size is a prefilter only. The loaded model and KV still have to fit.
-    if role != "planner_critic" and size > gpu_budget(client, config):
+    if role != "planner_critic" and size > budget(config["hardware"], "vram"):
         return "vram_budget"
     metadata = client.call("show", {"model": tag})
     if metadata.get("remote_host") or metadata.get("remote_model"):
@@ -122,6 +141,25 @@ def eligibility(client, config, row, manifest):
 def verified_candidate(client, config, row, manifest):
     """Keep a passing candidate resident only for the caller's bounded turn."""
     check_model_stop()
+    if row["role"] == "planner_critic":
+        with _checked_candidate(client, config, row, manifest) as result:
+            yield result
+        return
+    with getattr(client, "memory_source", nullcontext)() as read:
+        if read is None and getattr(client, "telemetry_seen", False) is True:
+            raise ProbeError("vram_unavailable")
+        if read is not None:
+            client.telemetry_seen = True
+        client.read_free_vram = read
+        try:
+            with _checked_candidate(client, config, row, manifest) as result:
+                yield result
+        finally:
+            client.read_free_vram = None
+
+
+@contextmanager
+def _checked_candidate(client, config, row, manifest):
     status = eligibility(client, config, row, manifest)
     if status != "ok":
         yield status, None
@@ -133,7 +171,17 @@ def verified_candidate(client, config, row, manifest):
     check_model_stop()
     if role == "planner_critic":
         options["num_gpu"] = 0
-    with exclusive_turn(client, tag, options, policy["keep_alive"]) as request:
+
+    def before_load():
+        # Do this after the last potentially slow inventory call and before taking
+        # ownership. A rejected candidate must not cause an unload request.
+        check_model_stop()
+        if role != "planner_critic":
+            sample_vram(client, row, config, resident=False)
+            if manifest["size"] > gpu_budget(client, config, row.get("free_before_bytes")):
+                raise ProbeError("vram_budget")
+
+    with exclusive_turn(client, tag, options, policy["keep_alive"], evidence=row, before_load=before_load) as request:
         request = {**request, "format": SMOKE_SCHEMA, "think": False,
                    "prompt": 'Return exactly {"ok":true} as JSON.'}
         if role == "roi_grounder":

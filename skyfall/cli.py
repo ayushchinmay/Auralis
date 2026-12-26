@@ -122,18 +122,18 @@ def main(argv=None):
                 lab_tabs(args.cycles, run)
             status = "complete"
         else:
-            client = Ollama(config["ollama"])
+            settings = config["ollama"]
+            private = settings.get("windows_private_diagnostics", False)
+            source = panel_client(settings) if private else None
+            client = None if private else Ollama(settings)
             if args.command == "bench":
                 from .router import benchmark
 
-                selected["reflex_router"], passed = benchmark(client, config, run, native=args.native)
+                selected["reflex_router"], passed = benchmark(client, config, run, native=args.native, source=source)
                 status = "complete" if passed else "degraded"
                 exit_code = int(not passed)
             else:
-                settings = config["ollama"]
-                private = settings.get("windows_private_diagnostics", False)
-                source = panel_client(settings) if private else None
-                with admitted(None if private else client, run.directory.parent, source) as service:
+                with admitted(client, run.directory.parent, source) as service:
                     if args.command == "doctor" and not args.probe:
                         for name, matches in inventory(service, config).items():
                             print(name, matches)

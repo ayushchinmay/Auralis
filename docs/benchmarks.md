@@ -1,5 +1,43 @@
 # Open Computer Use measurements
 
+## GPU memory and router selection in 0.45.0
+
+On a Windows RTX 3060 Laptop GPU with 6,144 MiB, two local diagnostic
+sweeps verified four loads each. Each started with an empty Ollama
+model list, used a 2,048-token context and ended with a confirmed empty
+list. Release took 84.7 to 123.2 ms. No successful probe reported
+spill. Free board memory measured 5,994 MiB before each load and at
+least 2,271 MiB at the post-response checks. This is a sampled minimum.
+The configured reserve was 512 MiB. The second sweep sampled just after
+the idle check, closing a gap in the first version's preflight.
+
+| Model | Router smoke, warm ms | Synthetic image smoke, warm ms | Viewer decisions | Decision p50 / p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| qwen3.5:4b | 134.7 / 147.8 | 141.1 / 142.4 | 20/20 | 297.2 / 342.5 |
+| qwen3.5:2b | 129.1 / 92.2 | 123.8 / 115.1 | 17/20 | 212.8 / 275.0 |
+
+Each smoke column lists the two runs in order. The first request from
+empty residency took 3.19 to 3.89 seconds, including model load.
+The vision input was a blank 64 × 64 PNG to check the API and JSON
+schema. No screenshot or visual accuracy test was involved. Gemma
+exceeded the size budget. The dedicated vision tag and both configured
+CPU planner tags were absent. Both sweeps reported degraded status.
+
+For [the viewer comparison](memory-evidence.json), the same 20 synthetic
+requests ran once per model, 4B first. The second run used a temporary
+config with only the second router candidate. Five cases required abstention.
+The smaller model also declined cases 5, 9 and 17. Only correct positive
+decisions reached the offscreen fixture. Median warm decision time includes
+residency verification and excludes loading and UI actions. On the 4B model
+the 15 verified button actions took 297.5 ms median and 515.2 ms p95 from
+request to completion. The results support keeping 4B first for this
+fixture. They do not measure general computer-use accuracy.
+
+Use `python -m skyfall doctor --probe` for the sweep and
+`python -m skyfall bench --native` on a Windows lab branch with a dedicated
+Ollama instance to repeat the viewer test. The evidence includes rounded
+board measurements from this synthetic lab only. Critic packets omit them.
+
 ## Linux named controls in 0.44.0
 
 The [GTK lab](../benchmarks/scope_lab.py) used two arrangements of a
