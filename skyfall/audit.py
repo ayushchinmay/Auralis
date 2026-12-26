@@ -69,7 +69,7 @@ STATUS_CODES = frozenset("""
     voice_engine voice_device voice_cancelled draft timeout empty
     view_window view_control view_ambiguous view_missing view_stale view_request view_provider
     view_budget view_hidden view_expired view_postcondition
-    interrupted abstain out_of_range unchanged verified observed preview suggestion sequence
+    interrupted incomplete workflow_unchanged abstain out_of_range unchanged verified observed preview suggestion sequence
 """.split())
 
 
@@ -81,7 +81,7 @@ def public_row(row):
     public = {}
     if row.get("event") in ("probe", "pull", "summary", "fixture", "routing", "uia", "native_guards", "ink",
                             "tabs", "ask", "ask_lab", "ask_ground", "ask_filter", "control", "control_lab", "control_replay",
-                            "reaction", "interrupt_lab",
+                            "reaction", "interrupt_lab", "workflow",
                             "crop", "ocr", "roi", "ocr_lab", "vision_lab", "batch", "guard_lab", "advice_lab",
                             "labels", "label_lab", "filter", "filter_lab", "search_lab", "search_variant",
                             "voice", "voice_lab", "endpoint_lab", "linux_lab", "linux_tabs_lab", "views", "view_lab"):
@@ -122,14 +122,19 @@ def public_row(row):
         ms = row.get("tab_ms")
         if type(ms) in (float, int) and 0 <= ms < 1e9:
             public["tab_ms"] = ms
-    if public.get("event") == "batch":
+    if public.get("event") in ("batch", "workflow"):
         total, completed = row.get("steps"), row.get("completed")
         if type(total) is int and type(completed) is int and 0 <= completed <= total <= 16:
             public.update(steps=total, completed=completed)
-            ms = row.get("batch_ms")
-            if (public["status"] == "verified" and total == completed and total > 1
+            workflow = public["event"] == "workflow"
+            if workflow and row.get("hint") in ("scheduled", "preview", "missing", "ambiguous", "stale", "hidden"):
+                public["hint"] = row["hint"]
+            key = "workflow_ms" if workflow else "batch_ms"
+            ms = row.get(key)
+            if (public["status"] == "verified" and total == completed and total >= (1 if workflow else 2)
                     and type(ms) in (float, int) and 0 < ms < 1e9):
-                public.update(batch_ms=ms, replayed=row.get("replayed") is True)
+                public[key] = ms
+                public["replayed"] = row.get("replayed") is True
     if public.get("event") == "guard_lab" and public["status"] == "verified":
         for key in ("stop_ms", "signal_ms"):
             ms = row.get(key)
@@ -236,7 +241,7 @@ def timings(events):
                 "ocr_turn_ms", "vision_turn_ms", "batch_ms", "stop_ms", "signal_ms", "guide_ms", "dismiss_ms",
                 "filter_ms", "plan_ms", "search_ms", "after_speech_ms", "finish_ms", "turn_ms",
                 "view_ms", "view_turn_ms", "view_ai_ms", "view_replay_ms", "interpret_ms", "ground_ms",
-                "filter_start_ms", "filter_reuse_ms", *LINUX_TAB_METRICS):
+                "filter_start_ms", "filter_reuse_ms", "workflow_ms", *LINUX_TAB_METRICS):
         values = sorted(r[key] for r in rows if key in r)
         if values:
             stats[key] = {"n": len(values), "correct": sum(r["status"] in ("ok", "verified") for r in rows if key in r),
@@ -302,6 +307,9 @@ def packet(events):
                      "First use includes compilation and process startup. No filter was applied.")
     if any(r.get("event") == "batch" for r in rows):
         lines.append("- Batch time includes inter-step pauses. Interrupted sequences count verified steps only.")
+    if any(r.get("event") == "workflow" for r in rows):
+        lines.append("- Mixed sequences count verified changes. Times include checks, pauses and any final lookup. "
+                     "A scheduled hint can still disappear before painting.")
     if any(r.get("event") == "guard_lab" for r in rows):
         lines.append("- Synthetic timestamp changes during pauses and manual stop signals during native checks. "
                      "Times end after the helper clears the queue. Physical-device latency is unmeasured.")

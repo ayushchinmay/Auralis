@@ -57,7 +57,7 @@ sealed class TabBridge
     volatile int guideVersion;
     string walkKey, walkPath;
     int walkNext, walkStart;
-    View completedStart, walkOrigin;
+    View completedStart, walkOrigin, verified;
     string completedPath;
 
     void EndWalk()
@@ -209,6 +209,16 @@ sealed class TabBridge
     {
         ++guideVersion;
         if (command == "clear") { EndWalk(); Console.WriteLine("cleared"); return; }
+        if (command == "validate" || command == "validate undo" || command == "verified")
+        {
+            var expected = command == "verified" ? verified : pending;
+            var observed = Read();
+            Require(expected != null && expected.SameTabs(observed) && expected.current == observed.current, "stale");
+            if (command == "validate undo")
+                Require(undo != null && undo.SameTabs(observed) && undo.current == observed.current, "stale");
+            Console.WriteLine("window " + window.ToInt64());
+            return;
+        }
         if (command.StartsWith("guard ", StringComparison.Ordinal))
         {
             Guarded(command);
@@ -355,7 +365,8 @@ sealed class TabBridge
                 }
                 if (stop != null)
                 {
-                    if (batch && last)
+                    verified = after;
+                    if (command != "undo" && last)
                     {
                         completedStart = walkOrigin;
                         completedPath = walkPath;
@@ -464,6 +475,13 @@ sealed class TabBridge
                 try { bridge.Respond(command); }
                 catch (InvalidOperationException error)
                 {
+                    if ((command.StartsWith("validate", StringComparison.Ordinal) || command == "verified")
+                            && error.Message == "stale")
+                    {
+                        bridge.EndWalk();
+                        Console.WriteLine("changed");
+                        continue;
+                    }
                     if (error.Message != "cancelled" && error.Message != "replay_stale") throw;
                     bridge.EndWalk();
                     Console.WriteLine("error " + error.Message);

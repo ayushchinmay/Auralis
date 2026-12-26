@@ -262,6 +262,7 @@ sealed partial class ControlBridge
 
     string Respond(string command)
     {
+        if (command == "validate") { Owner(); return "window " + window.ToInt64(); }
         int token = Interlocked.Increment(ref version);
         var args = command.Split(' ');
         bool missed = allowCrop;

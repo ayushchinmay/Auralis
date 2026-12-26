@@ -1,6 +1,6 @@
 """Reviewed binary display preferences for one Windows UI Automation window."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 import json
 import re
@@ -246,7 +246,13 @@ class ViewSession:
         self.pending = Review(self.current, changes, source, deadline)
         return {"result": "suggestion" if source == "ai" else "preview"}
 
-    def confirm(self, expected, boundary, safety, *, stop=None, progress=None):
+    def validate(self, *, verified=False):
+        result = self.ask("verified" if verified else "validate")
+        if result == "changed":
+            raise ProbeError("view_stale")
+        return result
+
+    def confirm(self, expected, boundary, safety, *, stop=None, progress=None, _guard=None):
         review, self.pending = self.pending, None
         self.completed = 0
         if (self.writable is not True or review is None or expected is not review or
@@ -257,7 +263,7 @@ class ViewSession:
         completed = []
         total = len(review.changes)
         try:
-            with DispatchGuard(boundary, stop) as guard:
+            with (DispatchGuard(boundary, stop) if _guard is None else nullcontext(_guard)) as guard:
                 if guard.signal is None or not re.fullmatch("[a-f0-9]{32}", guard.signal.key):
                     raise ProbeError("tabs_cancelled")
                 for index, (key, desired) in enumerate(review.changes):

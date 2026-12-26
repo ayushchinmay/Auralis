@@ -89,6 +89,12 @@ class WinTabs:
             raise ProbeError("tabs_unverified")
         return line
 
+    def validate(self, *, undo=False, verified=False):
+        result = self._ask("verified" if verified else "validate undo" if undo else "validate")
+        if result == "changed":
+            raise ProbeError("tabs_stale")
+        return result
+
     def read(self, *, replay=None):
         command = "read" if replay is None else "replay " + path_string(replay)
         match = re.fullmatch(r"view ([0-9]{1,2}) ([0-9]{1,2})", self._ask(command))

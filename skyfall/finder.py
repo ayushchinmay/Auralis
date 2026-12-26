@@ -174,6 +174,9 @@ class WindowsFinder:
             raise ProbeError("control_" + reply)
         return reply
 
+    def validate(self):
+        return self._ask("validate")
+
     def find(self, kind, name, *, by_key=False):
         if (kind not in ("any", *KINDS) or not isinstance(name, str) or not name.isprintable()
                 or not 1 <= len(name) <= 120):

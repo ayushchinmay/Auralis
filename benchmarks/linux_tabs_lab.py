@@ -10,12 +10,16 @@ import time
 from unittest.mock import patch
 
 from benchmarks.linux_lab import check, desktop, owned_server, reply
+from skyfall.ask import Workspace
 from skyfall.audit import Run, branch, public_row, timings
 from skyfall.linux_input import X11Boundary
 from skyfall.ollama import ProbeError
 from skyfall.router import elapsed
 from skyfall.session import Session
 from skyfall.tabs import Strip
+
+
+MIXED = "next tab, then last tab, then draw an arrow to the Print button"
 
 
 def refused(call, *codes):
@@ -101,6 +105,10 @@ def check_panel(run, app):
         panel.quick("next tab")
         pump(panel)
         check(panel.work.kind == "tabs" and not panel.plan and not panel.work.writable, "Ask preview")
+        panel.quick(MIXED)
+        pump(panel)
+        check(panel.work.kind == "workflow" and not panel.plan and "hint only" in panel.detail["text"],
+              "mixed preview")
         panel.quick("circle the Print button")
         pump(panel)
         check(panel.work.kind == "find" and panel.summary["text"] == "Found button"
@@ -111,13 +119,14 @@ def check_panel(run, app):
         panel.pid_text.set(str(app.pid))
         panel.connect()
         pump(panel)
-        panel.quick("next tab then last tab")
+        panel.quick(MIXED)
         pump(panel)
         check(panel.plan is not None and "1 → 2 → 3" in panel.detail["text"], "Ask route")
         observed(app, 1)
         panel.apply.invoke()
         pump(panel)
         observed(app, 3, 2, 3)
+        check(panel.work.hint_result == "scheduled", "final AT-SPI hint")
         for button, active, history in ((panel.undo, 1, (1,)), (panel.replay, 3, (2, 3)), (panel.undo, 1, (1,))):
             button.invoke()
             pump(panel)
@@ -125,10 +134,11 @@ def check_panel(run, app):
             panel.apply.invoke()
             pump(panel)
             observed(app, active, *history)
+            check(panel.work.hint_result == ("scheduled" if active == 3 else ""), "hint on replay only")
         panel.practice()
         pump(panel)
         check(not panel.ask_mode.get() and not panel.work.pid and not session.linux_actions, "Ask disconnect")
-        print("Ask panel verified read-only controls, opt-in, two-step navigation, replay and undo.", flush=True)
+        print("Ask panel verified opt-in, navigation with a final arrow, replay and undo.", flush=True)
     finally:
         panel.close()
         session.close()
@@ -165,10 +175,10 @@ def exercise(run, server, display, app, xid, trials):
             session.discard()
         observed(app, 1)
 
-        def interrupt(kind):
+        def interrupt(kind, source=session):
             # Even synthetic interference is forbidden on a shared or unknown display.
             owned_server(display, server)
-            box = session.backend.observed.boxes[0]
+            box = source.backend.observed.boxes[0]
             check(app.poll() is None and visible_owner(display, box, None, app.pid) == xid
                   and display.get_input_focus().focus == window, "lost fixture")
             key = display.keysym_to_keycode(XK.XK_Escape)
@@ -229,6 +239,36 @@ def exercise(run, server, display, app, xid, trials):
             restore(session, app)
             run.emit(sample)
         print("Selection, replay, motion, Escape, transient focus and partial undo verified.", flush=True)
+        with (closing(Session({"safety": {"max_batch": 8}}, run)) as parent,
+              closing(Workspace(parent)) as work):
+            work.connect(app.pid, writable=True)
+            for number in (1, 2):
+                work.preview(MIXED)
+                def cancel(i, n):
+                    if i == number:
+                        interrupt("motion", work.flow.clients["tabs"])
+                refused(lambda: apply(work, progress=cancel), "tabs_cancelled")
+                check(work.completed == number and not work.hint_result and not work.can_replay
+                      and work.can_undo and not work.flow.clients["find"].guiding, "interrupted sequence")
+                observed(app, number + 1, *range(2, number + 2))
+                work.preview("undo")
+                apply(work)
+                observed(app, 1, 1)
+            work.preview("next tab then circle the Absent button")
+            apply(work)
+            check(work.hint_result == "missing" and not work.can_replay and work.can_undo, "missing hint")
+            observed(app, 2, 2)
+            work.preview("undo")
+            apply(work)
+            observed(app, 1, 1)
+            work.preview("next tab then underline the Print button")
+            for task, active in ((None, 2), ("undo", 1), ("replay", 2), ("undo", 1)):
+                if task:
+                    work.preview(task)
+                apply(work)
+                check(work.hint_result == ("scheduled" if active == 2 else ""), "single-tab hint")
+                observed(app, active, active)
+            print("Mixed requests verified motion stops, no clicks, missing control, replay and recovery.", flush=True)
         session.preview("next tab then last tab", False)
         check(reply(app, "replace-tab") == "ok", "fixture replacement")
         time.sleep(.15)
@@ -241,8 +281,8 @@ def exercise(run, server, display, app, xid, trials):
         refused(lambda: apply(session), "tabs_stale")
         observed(app, 1)
     dry = subprocess.run([sys.executable, "-m", "skyfall", "ask", "--pid", str(app.pid),
-                          "--task", "next tab then last tab"], capture_output=True, text=True, timeout=12)
-    check(dry.returncode == 0 and "1 -> 2 -> 3" in dry.stdout, "Ask CLI preview")
+                          "--task", MIXED], capture_output=True, text=True, timeout=12)
+    check(dry.returncode == 0 and "1 -> 2 -> 3" in dry.stdout and "hint only" in dry.stdout, "Ask CLI preview")
     observed(app, 1)
     for task, number in (("next tab", 2), ("first tab", 1)):
         cli = subprocess.run([sys.executable, "-m", "skyfall", "tabs", "--pid", str(app.pid),
@@ -272,7 +312,8 @@ def main():
         run.finish(False)
     samples = [public_row(row) for row in run.events if row["event"] == "linux_tabs_lab"]
     if args.evidence:
-        print(json.dumps({"metrics": timings(samples), "samples": samples}, allow_nan=False))
+        workflows = [public_row(row) for row in run.events if row["event"] == "workflow"]
+        print(json.dumps({"metrics": timings(samples), "samples": samples, "workflows": workflows}, allow_nan=False))
     else:
         print(timings(samples))
 

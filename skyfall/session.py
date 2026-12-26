@@ -1,6 +1,6 @@
 """The foreground panel owns exactly one target and one reviewable proposal."""
 
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 import os
 import re
 import time
@@ -387,7 +387,13 @@ class Session:
                 pass
         return False
 
-    def confirm(self, expected, boundary=None, *, stop=None, progress=None):
+    def monitor(self, boundary, stop):
+        if self.linux_actions:
+            from .linux_input import X11Guard
+            return X11Guard(boundary, stop)
+        return DispatchGuard(boundary, stop)
+
+    def confirm(self, expected, boundary=None, *, stop=None, progress=None, _guard=None):
         # Consume the proposal even on failure. Never retry a potentially dispatched call.
         proposal, self.pending = self.pending, None
         self.completed = 0
@@ -398,12 +404,14 @@ class Session:
             self.ink.dismiss()
         elif boundary is None or (os.name != "nt" and not self.linux_actions):
             raise ProbeError("tabs_input_unavailable")
+        if _guard is not None and (_guard.boundary is not boundary or _guard.stop is not stop):
+            raise ProbeError("tabs_input_unavailable")
         if self.settings:
             start = time.perf_counter_ns()
             status = "failed"
             try:
                 result = self.backend.confirm(proposal, boundary, self.config["safety"], stop=stop,
-                                              progress=progress)
+                                              progress=progress, _guard=_guard)
                 status = "verified"
                 return result
             except ProbeError as error:
@@ -417,9 +425,9 @@ class Session:
                 self.last_route = self.backend.replay
                 self.run.emit(dict(event="views", status=status, steps=len(proposal.changes),
                                    completed=self.completed, view_ms=elapsed(start)))
-        return self._dispatch(proposal, boundary, stop, progress)
+        return self._dispatch(proposal, boundary, stop, progress, _guard)
 
-    def _dispatch(self, proposal, boundary, stop, progress):
+    def _dispatch(self, proposal, boundary, stop, progress, shared):
         targets = proposal["targets"] if "targets" in proposal else (proposal["target"],)
         safety = self.config.get("safety", {})
         if not 1 <= len(targets) <= safety.get("max_batch", 8):
@@ -428,11 +436,7 @@ class Session:
         view = origin
         start = time.perf_counter_ns()
         try:
-            if self.linux_actions:
-                from .linux_input import X11Guard
-                monitor = X11Guard(boundary, stop)
-            else:
-                monitor = DispatchGuard(boundary, stop)
+            monitor = self.monitor(boundary, stop) if shared is None else nullcontext(shared)
             with monitor as guard:
                 for index, target in enumerate(targets):
                     if index:
@@ -467,9 +471,9 @@ class Session:
                 self.run.emit(dict(event="batch", status="interrupted" if str(error) == "tabs_cancelled"
                                    else "failed", completed=self.completed, steps=len(targets)))
             raise
-        if len(targets) > 1:
+        if len(targets) > 1 or (self.pid is not None and targets != ("undo",)):
             self.last_route = (origin, targets)
-            if self.pid is not None:
+            if self.pid is not None and len(targets) > 1:
                 self.run.emit(dict(event="batch", status="verified", completed=self.completed,
                                    steps=len(targets), batch_ms=elapsed(start), replayed=proposal["replayed"]))
         return view

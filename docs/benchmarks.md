@@ -2,6 +2,62 @@
 
 ## Ask SkyFall
 
+### Mixed requests in 0.13
+
+The packaged Windows build prepared the expected tab destinations and
+checkbox changes, in order, for all 14 requests in an offscreen WPF app.
+Two requests also included a conditional control hint. The fixture
+recorded no selections, toggles or clicks during previews.
+
+| Preview path | Correct | Median | p95 |
+| --- | ---: | ---: | ---: |
+| Direct phrases | 8/8 | 258 ms | 1,696 ms |
+| One or two local AI clauses | 6/6 | 780 ms | 1,794 ms |
+
+These are different small sets of synthetic examples, one pass each.
+The timer includes request parsing, any inference, opening required
+helpers on first use, fresh UIA observations and cross-checks. Subsequent
+previews with the same tools can reuse helpers. Some examples recombine
+phrases used during development. The model probe selected `qwen3.5:4b`
+with 2,048 tokens and no reported GPU spill. The separate cold probe
+took 3,893 ms, including 3,631 ms of loading. Approval, dispatch and
+rendering a final hint are outside these Windows preview measurements.
+
+A separate Windows check rejected a moved checkbox and a changed tab
+before approval. Early quiet checks detected input. A later quiet
+interval allowed the packaged build to select tabs 2 and 3, show
+gridlines and hide the ruler in the same test window. Undo restored the
+two settings and the starting tab. Replay and a second undo also passed.
+The fixture independently counted six tab selections and eight checkbox
+changes. The initial run took 3,169 ms and replay took 3,056 ms after
+approval, each including three 800 ms pauses. The two undos took 2,229
+and 2,201 ms. The separate Ask checks for list filtering and partial
+restoration also passed on this build.
+
+The Windows stop test set the cancellation event 35 ms into a pause
+after a tab move, after a tab move and one display change, and after
+a display change before a tab move. Each run stopped before the next
+change with no final hint, retained only a separately reviewed undo,
+and restored the starting state. The real input guard remained enabled.
+This measures behavior under a stop signal. Physical input latency and
+Windows rendering of a final mixed-request hint remain unmeasured.
+
+On the private Linux X11 display, GTK reported the requested selections
+and zero button clicks. The panel selected tabs 2 and 3, requested an
+arrow, restored tab 1, replayed and restored tab 1 again. The initial
+two-move sequence took 1,102 ms after approval and the replay took
+888 ms, each including an 800 ms inter-step pause. A single move with
+an underline took 270 ms and its replay took 58 ms. These are individual
+observations ending at hint scheduling. Motion after the first and after
+the second selection prevented the pending hint in both cases. A missing
+control produced an incomplete result. All three runs retained a
+reviewable undo and none became replayable.
+
+See the [redacted results](workflow-evidence.json) and [test commands](workflow.md#mixed-requests).
+There are no matched Skydive or Freefall results for these sequences.
+
+### Single-task interpretation in 0.12
+
 On a separate set of 28 synthetic requests, the local AI option
 interpreted **27/28** correctly. Direct rules alone handled **16/28**.
 The set includes 18 positive requests and 10 expected refusals. The
@@ -59,10 +115,10 @@ This is a comparison within SkyFall. Neither competitor ran this test.
 
 The packaged panel and CLI passed Windows preview checks. The private
 Windows viewer completed 48 UIA actions and passed its overlay, password
-and interruption checks. The separate Windows Ask action run stopped
+and interruption checks. The separate 0.12 Windows Ask action run stopped
 before its first verified move when the input guard fired. The packaged
-retry found no three-second idle interval. Full Windows Ask execution and
-partial filter restoration remain unverified end to end.
+retry found no three-second idle interval. The 0.13 run above subsequently
+verified these actions in a quiet interval.
 
 In the separate Alpine Linux guest, the 0.12 wheel's Ask panel previewed
 the tab path, found a GTK control, selected tabs 2 and 3 after opt-in,

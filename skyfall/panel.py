@@ -39,6 +39,7 @@ ERRORS = {
     "tabs_ambiguous_strip": "Choose a window with exactly one accessible tab strip.",
     "tabs_cancelled": "Input changed. Review the destination again.",
     "tabs_sequence": "Use distinct destinations, such as “tab 2 then last tab”. Check the tab count and batch limit.",
+    "workflow_unchanged": "A requested step is already set. Remove it and preview the remaining steps.",
     "tabs_replay_stale": "No verified sequence starts here. Restore the starting tab or preview a new sequence.",
     "tabs_input_unavailable": "Input could not be verified. Keep this panel in focus and try again.",
     "tabs_hidden": "Show the whole tab strip beside the panel and preview again.",
@@ -446,7 +447,11 @@ class Panel:
                 self.ink_note.configure(text="Marks cleared.")
             else:
                 self.reset()
-        self.dispatch(self.session.clear_marks, complete)
+        def clear():
+            self.session.clear_marks()
+            if self.work.flow:
+                self.work.discard()
+        self.dispatch(clear, complete)
 
     def show_view(self, view):
         pid = self.session.pid
@@ -506,7 +511,8 @@ class Panel:
             self.forget.configure(state="disabled")
 
     def reset(self):
-        if self.plan is not None or self.review_hint is not None or self.session.guiding or self.review_ticket:
+        if (self.plan is not None or self.review_hint is not None or self.session.guiding or self.review_ticket
+                or self.work.hint_result):
             # This worker is serialized ahead of any subsequent preview or confirmation.
             self.executor.submit(self.work.discard if self.ask_mode.get() else self.session.discard)
         self.plan = None
@@ -521,7 +527,7 @@ class Panel:
             if self.work.pid is None:
                 self.message("Choose a trusted app", "Connect to preview tabs and control labels. On Windows you can also review display settings and local list filters.")
             else:
-                self.message("Ask SkyFall", "Try “circle the Print button” or “next tab then last tab”. Changing task type clears the previous undo.")
+                    self.message("Ask SkyFall", "Try “next tab then circle the Print button”. Changing task type clears the previous undo.")
         elif self.view_mode.get():
             if self.session.backend is None:
                 self.message("Choose a trusted app", "Connect to a window with display checkboxes. Only use local view preferences.")
@@ -750,7 +756,8 @@ class Panel:
         self.stop.clear()
         def review(result):
             self.plan = self.work.pending
-            name = {"find": "Control hint", "filter": "List filter", "views": "Display", "tabs": "Tabs"}
+            name = {"find": "Control hint", "filter": "List filter", "views": "Display", "tabs": "Tabs",
+                    "workflow": "Sequence"}
             self.position.configure(text=name.get(result.kind, "Ask SkyFall"))
             title = result.title
             detail = result.detail
@@ -758,7 +765,7 @@ class Panel:
                 detail = "Local AI suggestion\n" + detail
             if self.plan:
                 detail += "\nApply within 30 seconds. Esc cancels."
-            elif result.kind == "tabs" and result.outcome in ("sequence", "preview", "suggestion"):
+            elif result.kind in ("tabs", "workflow") and result.outcome in ("sequence", "preview", "suggestion"):
                 detail += "\nPreview only. Allow tab moves and reconnect to apply."
             self.detail.configure(height=0)
             self.message(title, detail)
@@ -972,7 +979,7 @@ class Panel:
         if ask and (self.pid_text.get().strip() != str(self.work.pid) or plan is not self.work.pending):
             self.reset()
             return
-        linux = self.session.linux_actions
+        linux = self.work.linux_actions if ask else self.session.linux_actions
         try:
             if linux:
                 from .linux_input import X11Boundary
@@ -985,8 +992,7 @@ class Panel:
             return
         def complete(view):
             if ask:
-                self.message(f"Verified {view} step" + ("s" if view != 1 else ""),
-                             "Review undo to restore the previous state." if self.work.can_undo else "The requested state was verified.")
+                self.message(*self.work.report())
                 return
             self.show_view(view)
             if self.session.settings:

@@ -123,6 +123,10 @@ class X11Tabs(LinuxTabs):
             raise ProbeError("tabs_replay_stale")
         return self.observed.view
 
+    def verify_current(self):
+        if self.observed is None or self._snapshot() != self.observed:
+            raise ProbeError("tabs_stale_after")
+
     def _destination(self, snapshot, target):
         if target == "undo":
             if self.restore is None or self.restore[0] != snapshot:
@@ -205,6 +209,6 @@ class X11Tabs(LinuxTabs):
         self.restore = None if targets == ("undo",) or after == ticket.before else (after, ticket.before.view.active)
         if index + 1 < len(targets):
             self.approval = replace(ticket, current=after, index=index + 1, guard=guard)
-        elif len(targets) > 1:
+        elif targets != ("undo",):
             self.replay = (ticket.before, targets)
         return after.view.active

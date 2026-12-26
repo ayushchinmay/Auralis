@@ -55,6 +55,13 @@ static class ViewFixture
             root.Children.Add(button);
             root.Children.Add(new CheckBox { Content = "Page breaks", IsThreeState = true, IsChecked = null });
             root.Children.Add(new CheckBox { Content = "Navigation pane", IsEnabled = false });
+            var tabs = new TabControl { Height = 44 };
+            foreach (string title in new[] { "North", "East", "South" })
+                tabs.Items.Add(new TabItem { Header = title });
+            tabs.SelectedIndex = 0;
+            int selections = 0;
+            tabs.SelectionChanged += delegate { ++selections; };
+            root.Children.Add(tabs);
             host.RootVisual = root;
             ShowWindow(host.Handle, 4);
             var dispatcher = host.Dispatcher;
@@ -72,6 +79,10 @@ static class ViewFixture
                         dispatcher.Invoke((Action)delegate {
                             switch (line)
                             {
+                                case "mixed":
+                                    Console.WriteLine("mixed " + (tabs.SelectedIndex + 1) + " " + selections);
+                                    return;
+                                case "switch": tabs.SelectedIndex = 2; break;
                                 case "state":
                                     Console.WriteLine("state " + count + " " +
                                         String.Concat(boxes.Select(x => x.IsChecked == true ? "1" : "0")));

@@ -1,5 +1,34 @@
 # SkyFall operating boundaries
 
+## Mixed requests in Ask SkyFall
+
+- **Assumptions** • One grant covers one trusted, same-user process for the
+  session. On Windows its main window must remain the same across helpers.
+  One stable tab strip and independent, already visible Windows display
+  preferences can be reviewed together. A final label hint can depend on the
+  result. Linux assumes an X11 session with AT-SPI and one intended app window.
+  Clauses are ordered by “then”. Each type of change forms one contiguous group.
+- **Permissions** • A preview can read the requested accessibility structures,
+  start local helper processes and draw temporary marks. Optional local AI sees
+  individual unfamiliar navigation or preference phrases before review.
+  The existing app grant, opt-in for changes and a fresh, single-use review
+  are required for application changes, undo and replay. The final hint can
+  only point. No click, generic key, filter, screen capture, new model, host
+  configuration change, training or external transfer is needed for this feature.
+  Lab work uses a branch, synthetic offscreen WPF windows and a temporary
+  Linux test guest with signed dependencies, no mounted host drives and an
+  offline virtual display. Only the verified temporary guest can be retired.
+- **Unresolved risks** • A provider can change, hang or misrepresent an action.
+  A setting can have side effects or persist after exit. A tab switch can replace
+  elements or change another setting. A final hint may be missing, hidden or
+  ambiguous. Linux apps may expose controls in another window of the same
+  process. Inference can misinterpret a clause. Review every destination and
+  setting. Input or expiry can stop the sequence partway through. Issued calls
+  cannot be recalled. Only verified, still recognizable states can be restored
+  through another approval. Undo history lives in memory and can be lost on
+  disconnect, failure or a new task. A scheduled overlay may never be painted
+  if the window changes. Lab results alone cannot establish product superiority.
+
 ## Assumptions
 
 - The target is a single-user Windows or Linux workstation with a 6 GiB GPU, 32 GiB
@@ -48,8 +77,8 @@
   eligible tab, control and preference metadata. On Windows an explicit
   quoted filter request also permits reading the local WPF list and
   checking the current filter. App providers can lie or change.
-- A request may use one adapter. Tab moves, a group of display settings
-  or a filter followed by selection require approval of the actual
+- A request may combine tab moves, display preferences and a final hint.
+  Those changes or a separate filter and selection require approval of the actual
   changes. Hints and shortcut lookups have no activation permission.
   A control label is data. It cannot supply a command. No screen capture,
   shell, system key injection, clipboard, file operation, network search,

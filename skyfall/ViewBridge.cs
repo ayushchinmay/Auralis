@@ -368,6 +368,17 @@ sealed class ViewBridge
                 String.Join(" ", items.Select(x => x.key + (x.on ? ":1" : ":0"))));
         }
         else if (line == "clear") { Clear(); Console.WriteLine("cleared"); }
+        else if (line == "validate" || line == "verified")
+        {
+            Require(snapshot != null, "stale");
+            var items = Validate();
+            if (line == "validate")
+            {
+                Require(plan != null && next == 0 && clock.ElapsedMilliseconds < 30000, "stale");
+                foreach (string key in plan) Require(HitTest(items.Single(x => x.key == key)), "hidden");
+            }
+            Console.WriteLine("window " + window.ToInt64());
+        }
         else if (args[0] == "prepare") Prepare(args);
         else if (args[0] == "step") Step(args);
         else throw new InvalidOperationException("request");
@@ -395,6 +406,12 @@ sealed class ViewBridge
                 try { client.Respond(line); }
                 catch (InvalidOperationException e)
                 {
+                    if ((line == "validate" || line == "verified") && e.Message == "stale")
+                    {
+                        client.Clear();
+                        Console.WriteLine("changed");
+                        continue;
+                    }
                     if (e.Message != "cancelled") throw;
                     client.Clear();
                     Console.WriteLine("error cancelled");

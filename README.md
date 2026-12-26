@@ -51,18 +51,28 @@ and choose **Preview**. The example buttons fill in the request for you.
 | Example | What SkyFall checks |
 | --- | --- |
 | `Next tab then last tab` | The starting tab and each destination in the selected app. |
+| `Next tab then circle the Print button` | The tab first, then a fresh control lookup after the move. No button press. |
+| `Show gridlines then last tab then underline the Ruler checkbox` | The Windows settings and tab strip before approval, then the control after both changes. |
 | `Circle the Print button` | A unique control and a visible location for a click-through hint. |
 | `Underline Alt+P` | A matching label or, on Windows, an app-reported shortcut. |
 | `Show gridlines and hide the ruler` | The relevant display checkboxes and current values on Windows. |
 | `Filter for "Lake" then select the second match` | A supported Windows list, an empty local filter and the exact row to select. |
 
-The request chooses one type of task. You can use the same field for a
-different type on your next request. Changing task type or target clears
-previous undo history. Hints never activate a control. To change an app,
-review the displayed steps and choose **Apply** within 30 seconds.
-Esc discards the preview. New input during execution can stop the
-remaining steps. Check the app after interruption. **Review undo**
-previews a separately approved restoration when available.
+Join steps with `then` in one trusted app. Keep tab moves together and
+Windows display changes together, in either order. You can finish with
+one hint, such as `draw an arrow to the Print button`. The default limit
+is eight steps including the hint, with up to four settings. Use filters
+in a separate request. All changes must be reviewable in the starting
+window. The final hint can refer to a control that appears later.
+
+Check every change and choose **Apply** within 30 seconds. Esc discards
+the preview. New input during execution can stop the remaining steps.
+If the final control is missing or hidden, SkyFall reports the changes
+already verified. Hints never activate controls. After interruption check
+the app, then use **Review undo** if available. It offers to restore
+verified changes in reverse group order. **Replay** checks the original
+state and requires another approval. Replay uses no model. Changing
+tasks or targets can clear this in-memory history.
 
 The optional **Use local AI** checkbox helps with indirect phrases like
 `Move ahead by a single tab`. The model never receives the list or the
@@ -75,6 +85,7 @@ From a terminal, replace 1234 with a trusted app's PID.
 
 ```sh
 python -m skyfall ask --pid 1234 --task "Circle the Print button"
+python -m skyfall ask --pid 1234 --task "Next tab then circle the Print button"
 python -m skyfall ask --pid 1234 --task "Move ahead by a single tab" --ai
 python -m skyfall ask --pid 1234 --task "Next tab then last tab" --apply
 ```

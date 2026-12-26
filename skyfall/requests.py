@@ -5,7 +5,7 @@ import re
 
 from . import filtering, views
 from .advice import SENSITIVE
-from .finder import parse_target, shortcut
+from .finder import eligible_label, parse_target, shortcut
 from .ollama import ProbeError
 from .session import guidance
 from .tabs import direction, intent
@@ -19,6 +19,7 @@ class Request:
     query: str = ""
     position: int | None = None
     expression: tuple | None = None
+    steps: tuple = ()
 
 
 _FILTER = re.compile(
@@ -132,3 +133,52 @@ def resolve(text, *, windows, limit, infer=None):
             name, enabled = changes[0]
             return Request("views", ("show " if enabled else "hide ") + name, inferred=True)
     return None
+
+
+def plan(text, *, windows, limit, infer=None):
+    """Compile all clauses before opening a helper. A final annotation has no write path."""
+    direct = resolve(text, windows=windows, limit=limit, infer=infer)
+    if direct is not None:
+        return direct
+    if (type(text) is not str or not text.isprintable() or not 1 <= len(text) <= 240
+            or SENSITIVE.search(text) or _UNSAFE.search(text) or re.search(r'\bfilter\b|[";:&|]', text, re.I)):
+        return None
+    parts = re.split(r",?\s+(?:and\s+)?then\s+", text.strip(), flags=re.I)
+    if not 2 <= len(parts) <= min(limit, 16):
+        return None
+    hint = None
+    if guidance(parts[-1])[0]:
+        hint = resolve(parts.pop(), windows=windows, limit=1)
+        if hint is None or hint.kind != "find":
+            return None
+        _, label = parse_target(guidance(hint.text)[1])
+        if not eligible_label(label):
+            return None
+    if any(not p.strip() or guidance(p)[0] or _EDIT.search(p) for p in parts):
+        return None
+    groups = []
+    count = int(hint is not None)
+    for phrase in parts:
+        item = resolve(phrase, windows=windows, limit=limit, infer=infer)
+        if item is None or item.kind not in ("tabs", "views"):
+            return None
+        if item.kind == "tabs":
+            if intent(item.text) in (None, "undo", "status"):
+                return None
+            count += 1
+        else:
+            count += len(views.parse(item.text, limit)[0])
+        if count > limit:
+            return None
+        if groups and groups[-1].kind == item.kind:
+            earlier = groups.pop()
+            item = Request(item.kind, earlier.text + " then " + item.text, earlier.inferred or item.inferred)
+        if (any(previous.kind == item.kind for previous in groups)
+                or (item.kind == "views" and not views.parse(item.text, limit)[0])):
+            return None
+        groups.append(item)
+    if hint:
+        groups.append(hint)
+    if len(groups) == 1:
+        return groups[0]
+    return Request("workflow", "", any(step.inferred for step in groups), steps=tuple(groups))

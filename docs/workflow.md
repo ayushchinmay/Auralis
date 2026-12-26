@@ -107,6 +107,37 @@ runs separate from successful trials. Never disable the guard.
 On Linux the tab lab also checks Ask with an opt-in, an actual GTK
 selection, two independently verified restorations and a replay.
 
+### Mixed requests
+
+Use a Windows `lab/*` branch. The default checks eight direct previews.
+The AI run adds six requests with one or two unfamiliar clauses. It uses
+the installed local router. Both runs compare order, tab destinations,
+setting keys, desired values and any trailing hint against fixed answers.
+The fixture separately counts selections, setting changes and button
+presses. The final hint remains conditional until execution.
+
+```sh
+python -m benchmarks.workflow_lab --evidence
+python -m benchmarks.workflow_lab --ai --evidence
+python -m benchmarks.workflow_lab --stale
+python -m benchmarks.workflow_lab --actions --evidence
+python -m benchmarks.workflow_lab --interrupt --evidence
+```
+
+The stale check moves a checkbox and separately changes the selected tab
+inside the offscreen fixture. It verifies rejection without issuing a grant.
+Use `--actions` and `--interrupt` only in a quiet disposable Windows session. A real input
+change should cancel the sequence. The test verifies both changes and
+restoration twice, including a replay. The interruption run sets the stop
+event during pauses in both group orders and checks a separately reviewed
+undo. No personal app or PID is accepted.
+
+The Linux `benchmarks.linux_tabs_lab --trials 3 --evidence` run also
+exercises a single-tab underline, a two-tab arrow in the panel, interrupted
+sequences and a missing control. The GTK app records selections and any
+button press. Motion and Escape come only from the private virtual display.
+The `workflows` rows include interruptions and incomplete final lookups.
+
 ### Display preferences
 
 For display preferences use a current `lab/*` checkout. The following

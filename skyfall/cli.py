@@ -22,7 +22,7 @@ def main(argv=None):
     parser.add_argument("--tabs", action="store_true", help="lab only, run the separate Windows tab fixture")
     group = parser.add_argument_group("ask, tabs, filter, views and find commands")
     group.add_argument("--pid", type=int, help="one explicit application process ID")
-    group.add_argument("--task", help="control, tab instruction or filtered result position")
+    group.add_argument("--task", help="control, tab, setting or filtered result. In ask, combine supported steps with 'then'")
     group.add_argument("--query", help="literal filter text for the filter command only")
     group.add_argument("--apply", action="store_true", help="enable tab selection or interactive review in ask, filter and views")
     group.add_argument("--ai", action="store_true", help="suggest a position or control with a local model after a miss")

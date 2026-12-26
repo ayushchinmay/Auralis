@@ -86,7 +86,7 @@ def fixture(exe):
             app.stdin.write((msg + "\n").encode("ascii"))
             app.stdin.flush()
             reply = read()
-            if msg == "state":
+            if msg in ("state", "mixed"):
                 return reply
             check(reply == "ok", "fixture update")
 

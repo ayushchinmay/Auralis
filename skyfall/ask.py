@@ -1,4 +1,4 @@
-"""Resolve one request, inspect only the chosen adapter and require a fresh human review."""
+"""Resolve one request, inspect only the required adapters and require a fresh human review."""
 
 from contextlib import ExitStack, closing
 from dataclasses import dataclass
@@ -9,9 +9,10 @@ import time
 from . import filtering, target
 from .interruption import input_boundary
 from .ollama import ProbeError
-from .requests import resolve
+from .requests import plan
 from .router import elapsed
 from .session import Session
+from .workflows import Workflow
 
 
 @dataclass(frozen=True, repr=False)
@@ -65,24 +66,48 @@ class Workspace:
 
     def __init__(self, session):
         self.session = session
-        self.lease, self.filters = ExitStack(), ExitStack()
+        self.lease, self.adapters = ExitStack(), ExitStack()
+        self.flow = None
         self.pid = self.kind = self.check = self.pending = self.ticket = self.listing = None
         self.writable = self.restore = False
         self.completed = 0
 
     @property
     def can_undo(self):
+        if self.flow:
+            return self.flow.can_undo
         return self.restore and not self.listing.closed if self.kind == "filter" else self.session.can_undo
 
     @property
     def can_replay(self):
+        if self.flow:
+            return self.flow.can_replay
         return self.kind in ("tabs", "views") and self.session.last_route is not None
+
+    @property
+    def linux_actions(self):
+        return self.flow.linux_actions if self.flow else self.session.linux_actions
+
+    @property
+    def hint_result(self):
+        return self.flow.outcome if self.flow else ""
+
+    def report(self):
+        n = self.completed
+        title = f"Verified {n} change" + ("s" if n != 1 else "")
+        detail = {"scheduled": "Temporary hint requested.", "preview": "Text hint only.",
+                  "missing": "No matching control.", "ambiguous": "Multiple controls matched.",
+                  "stale": "Control changed.", "hidden": "Control hidden or covered."}.get(self.hint_result, "")
+        if self.can_undo:
+            detail += " Review undo to restore the previous state."
+        return title, detail.strip()
 
     def _drop_adapter(self):
         self.kind = self.pending = self.ticket = self.listing = None
+        self.flow = None
         self.restore = False
         try:
-            self.filters.close()
+            self.adapters.close()
         finally:
             self.session.disconnect()
 
@@ -103,7 +128,9 @@ class Workspace:
 
     def discard(self):
         self.pending = self.ticket = None
-        if self.kind == "filter":
+        if self.flow:
+            self.flow.discard()
+        elif self.kind == "filter":
             if self.listing:
                 self.listing.pending = None
         elif self.kind:
@@ -116,8 +143,11 @@ class Workspace:
             raise ProbeError("tabs_window")
         self.check()
 
-    def _open(self, kind):
-        if kind == self.kind:
+    def _open(self, request):
+        kind = request.kind
+        if kind == "workflow" and self.flow and self.flow.reusable(request.steps):
+            return
+        if kind == self.kind and kind != "workflow":
             if kind == "filter" and self.can_undo:
                 raise ProbeError("filter_occupied")
             bridge = self.listing if kind == "filter" else self.session.backend
@@ -126,8 +156,11 @@ class Workspace:
                     self.listing.clear()
                 return
         self._drop_adapter()
-        if kind == "filter":
-            self.listing = self.filters.enter_context(filtering.connect(
+        if kind == "workflow":
+            self.flow = Workflow(self.session, self.pid, self.handle, self.writable, self._verify)
+            self.adapters.callback(self.flow.close)
+        elif kind == "filter":
+            self.listing = self.adapters.enter_context(filtering.connect(
                 self.session.run, self.pid, self.writable, handle=self.handle))
         else:
             self.session.attach(self.pid, self.handle, find=kind == "find",
@@ -139,8 +172,15 @@ class Workspace:
         self.discard()
         self._verify(stop)
         safety = self.session.config["safety"]
-        request = resolve(text, windows=os.name == "nt", limit=safety["max_batch"],
-                          infer=self.session._infer if ai is True else None)
+
+        def infer(route):
+            self._verify(stop)
+            result = self.session._infer(route)
+            self._verify(stop)
+            return result
+
+        request = plan(text, windows=os.name == "nt", limit=safety["max_batch"],
+                       infer=infer if ai is True else None)
         self._verify(stop)
         if request is None:
             self.session.run.emit(dict(event="ask", status="abstain"))
@@ -150,9 +190,14 @@ class Workspace:
             return Review("", "No matching history", "Use the same connection and task type.", "abstain")
         try:
             if not history:
-                self._open(request.kind)
+                self._open(request)
             self._verify(stop)
-            if self.kind == "filter":
+            if self.flow:
+                sequence = self.flow.prepare(request, stop)
+                ticket = self.flow.pending
+                title = {"undo": "Review undo", "replay": "Review replay"}.get(sequence.mode, "Review sequence")
+                review = Review("workflow", title, "\n".join(sequence.lines), "sequence", request.inferred)
+            elif self.kind == "filter":
                 if history:
                     ticket = self.listing.undo()
                     title, action = "Restore the list", "Clear the filter"
@@ -170,7 +215,7 @@ class Workspace:
             self._verify(stop)
             if ticket is not None and self.writable and self.kind != "find":
                 self.pending, self.ticket = review, ticket
-                self.expires = time.monotonic() + 30
+                self.expires = ticket.expires if self.flow else time.monotonic() + 30
             self.session.run.emit(dict(event="ask", status=review.outcome, ask_ms=elapsed(start)))
             return review
         except BaseException:
@@ -190,7 +235,22 @@ class Workspace:
         except ProbeError:
             self.discard()
             raise
-        if self.kind == "filter":
+        if self.flow:
+            start, status = time.perf_counter_ns(), "failed"
+            try:
+                self.flow.confirm(ticket, boundary, stop, progress)
+                status = "verified" if self.hint_result in ("", "scheduled") else "incomplete"
+            except ProbeError as error:
+                if str(error) in ("tabs_cancelled", "control_cancelled"):
+                    status = "interrupted"
+                raise
+            finally:
+                self.completed = self.flow.completed
+                self.session.run.emit(dict(event="workflow", status=status, hint=self.hint_result,
+                                           steps=sum(stage.count for stage in ticket.stages),
+                                           completed=self.completed, replayed=ticket.mode == "replay",
+                                           workflow_ms=elapsed(start)))
+        elif self.kind == "filter":
             start = time.perf_counter_ns()
             try:
                 self.listing.apply(ticket, boundary, self.session.config["safety"], stop=stop,
@@ -216,6 +276,7 @@ def command(args, config, run):
     with closing(Session(config, run)) as session, closing(Workspace(session)) as work:
         work.connect(args.pid, writable=args.apply)
         request = args.task
+        success = True
         for _ in range(2):
             review = work.preview(request, args.ai)
             print(f"PID {work.pid}  |  " + ("AI suggestion  |  " if review.inferred else "") + review.title)
@@ -234,11 +295,11 @@ def command(args, config, run):
                                           "sequence", "suggestion", "unchanged")
             try:
                 if input("Trusted app only. Type APPLY within 30 seconds to confirm > ") != "APPLY":
-                    return True
+                    return success
             except EOFError:
-                return True
+                return success
             try:
-                if session.linux_actions:
+                if work.linux_actions:
                     from .linux_input import X11Boundary
                     with closing(X11Boundary()) as boundary:
                         work.confirm(review, boundary)
@@ -247,8 +308,12 @@ def command(args, config, run):
             except (ProbeError, KeyboardInterrupt):
                 print(f"Stopped after {work.completed} verified steps. Check the app before retrying.", file=sys.stderr)
                 raise
-            print(f"Verified {work.completed} steps.")
+            print(*work.report())
+            if work.hint_result == "scheduled":
+                time.sleep(3.7)
+            elif work.hint_result:
+                success = False
             if not work.can_undo:
                 break
             request = "undo"
-        return True
+        return success
