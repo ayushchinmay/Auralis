@@ -8,69 +8,63 @@ A dash denotes an unavailable measurement.
 
 | Role | Rank | Cold ms | Load ms | Warm ms | Spill | Schema | Result | Selected |
 | --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
-| reflex_router | 1 | 3641.968 | 3375.034 | 151.78 | False | True | ok | 1 |
+| reflex_router | 1 | 4125.373 | 3872.435 | - | False | - | control_cancelled | - |
+| reflex_router | 1 | 4541.32 | 4286.13 | 132.431 | False | True | ok | 1 |
+| reflex_router | 1 | 4818.267 | 4534.343 | 150.039 | False | True | ok | 1 |
+| reflex_router | 1 | 4498.239 | 4223.985 | 151.356 | False | True | ok | 1 |
+| reflex_router | 1 | 4694.853 | 4418.517 | 130.16 | False | True | ok | 1 |
+| reflex_router | 1 | 4777.98 | 4507.693 | 136.013 | False | True | ok | 1 |
+| reflex_router | 1 | 4316.394 | 4051.263 | 150.975 | False | True | ok | 1 |
 
-## Latency by stage
+## Interruption audit
 
-| Stage | Samples | Correct | First ms | p50 ms | p95 ms |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| lookup_ms | 60 | 60 | 704.547 | 645.948 | 704.547 |
-| first_lookup_ms | 14 | 14 | 877.675 | 660.972 | 877.675 |
-| replay_ms | 14 | 14 | 282.295 | 269.853 | 297.897 |
+Both builds used one local router. All six cancellation checks per
+build left the synthetic Windows app unmodified. No guide was drawn
+and no pending action remained. The final fresh request found the
+expected control. Seven hidden results are expected for this offscreen
+fixture. The first probe in this packet ended early by design.
 
-First lookup and replay use the same independently verified positive cases.
-Replay starts after model release and repeats accessibility checks.
+For five warm requests, median stop to desktop return fell from
+374.957 ms to 1.137 ms. The slowest new return took 11.281 ms.
+The server reported no resident models after a median of
+129.807 ms. The clock starts at an event during a real response
+wait. It excludes physical input detection and repaint.
 
-## Phrase lookup audit
+One cold cancellation returned in 7.71 ms, down from 4710.551 ms.
+The first load still finished. Release took 4180.71 ms from the stop.
+Review the gap between return and unload. Preserve the lock during
+that interval and reject further AI work. A separate panel test
+confirmed a new direct preview survived a late model reply.
 
-The Windows fixture verified 39/39 targets and declined all 21 negatives.
-Seven direct matches took 92.655 ms median in a lab build that restricted
-possible matches to offscreen controls and disabled their rendering.
-The remaining successful lookups used the local model. The first
-request including private server startup took 10469.002 ms. A separate
-inactive desktop verified the real click-through window and dismissal.
-The latency table uses nearest-rank percentiles. The paired benchmark
-averages both central observations for even sample counts.
-
-The repeated Linux sets scored 53/53 and 23/24, with seven
-previous misses recovered. On the newly authored mixer, the two
-SkyFall versions scored 20/36 and 31/36. The pinned Freefall matcher
-scored 20/36 on equivalent controls. SkyFall 0.20 missed 5 intended
-targets and correctly declined all 12 negatives. Review short initials
-and indirect requests. Preserve the refusal rules for collisions.
-
-Mixer calls fell from 29 to 12. Median lookup fell from 347.68 to
-53.13 ms. Both timings include refusals and exclude cold startup.
-One pass per build, synthetic controls, fixed order. Freefall timing
-and a matched Skydive trial are unavailable on this task.
-
-Seven numbered overlays preserved focus. Motion interrupted a
-visible guide in 1.823 ms. Motion during generation suppressed the
-overlays but still took 603.548 ms to return. A duplicate invalidated
-a live hint. No controls were activated in these trials. See the
-[procedure and limits](../docs/benchmarks.md#phrase-lookup-before-inference).
+The Linux lab verified seven click-through hints and zero activations.
+Motion during a model wait returned in 10.419 ms compared with 603.548 ms
+in the previous build. A visible hint cleared in 1.557 ms. These are
+single observations. The isolated test pipe waits for the host after
+the timer ends. Competitor interruption timings are unavailable.
+See the [measurement limits](../docs/benchmarks.md#interrupting-local-inference).
 
 ## Grounding
 
 No window crop events recorded.
 - Read-only control lookup. Requests, labels, shortcuts, geometry and process IDs omitted.
+- Read-only numbered hints. Control labels, window identity and positions omitted.
 - Vision probes using a synthetic crop — 0
 
 ## Redacted run.jsonl slice
 
 ```jsonl
 {"event":"control","status":"hidden"}
-{"event":"control_replay","status":"ok","first_lookup_ms":657.331,"replay_ms":271.01}
+{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":4498.239,"probe_ms":151.356,"load_ms":4223.985,"schema_ok":true,"vram_spill":false,"selected_model":1}
+{"event":"tour","status":"interrupted"}
 {"event":"control","status":"hidden"}
-{"event":"control_replay","status":"ok","first_lookup_ms":645.808,"replay_ms":268.864}
+{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":4694.853,"probe_ms":130.16,"load_ms":4418.517,"schema_ok":true,"vram_spill":false,"selected_model":1}
+{"event":"tour","status":"interrupted"}
 {"event":"control","status":"hidden"}
-{"event":"control_replay","status":"ok","first_lookup_ms":691.327,"replay_ms":263.696}
+{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":4777.98,"probe_ms":136.013,"load_ms":4507.693,"schema_ok":true,"vram_spill":false,"selected_model":1}
+{"event":"tour","status":"interrupted"}
 {"event":"control","status":"hidden"}
-{"event":"control_replay","status":"ok","first_lookup_ms":698.05,"replay_ms":273.447}
+{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":4316.394,"probe_ms":150.975,"load_ms":4051.263,"schema_ok":true,"vram_spill":false,"selected_model":1}
 {"event":"control","status":"hidden"}
-{"event":"control_replay","status":"ok","first_lookup_ms":681.546,"replay_ms":269.853}
-{"event":"control","status":"hidden"}
-{"event":"control_replay","status":"ok","first_lookup_ms":659.969,"replay_ms":297.897}
 ```
 
 ## Redacted diff
@@ -78,26 +72,28 @@ No window crop events recorded.
 Up to 40 tracked files against HEAD, or the initial index. Paths and text omitted.
 
 ```text
-file 01   +25 -6
-file 02   +20 -13
-file 03   +59 -0
-file 04   +2 -2
-file 05   +33 -10
-file 06   +23 -13
-file 07   +1 -1
-file 08   +50 -0
-file 09   +6 -6
-file 10   +86 -0
-file 11   +27 -0
-file 12   +467 -0
-file 13   +35 -0
-file 14   +1 -1
-file 15   +42 -11
-file 16   +25 -1
-file 17   +4 -4
-file 18   +15 -3
-file 19   +39 -14
-file 20   +64 -0
-file 21   +2 -2
-file 22   +149 -0
+file 01   +9 -3
+file 02   +61 -0
+file 03   +129 -0
+file 04   +4 -0
+file 05   +36 -0
+file 06   +53 -0
+file 07   +48 -6
+file 08   +416 -0
+file 09   +30 -0
+file 10   +1 -1
+file 11   +5 -1
+file 12   +7 -4
+file 13   +81 -0
+file 14   +4 -1
+file 15   +95 -4
+file 16   +11 -3
+file 17   +3 -2
+file 18   +6 -2
+file 19   +3 -2
+file 20   +42 -14
+file 21   +3 -2
+file 22   +3 -2
+file 23   +290 -0
+file 24   +1 -0
 ```

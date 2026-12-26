@@ -161,11 +161,12 @@ class PhotoDialog:
             app = self.panel.session
             try:
                 def check(num):
-                    return app._infer(lambda router: check_count(router, num))
+                    return app.model_call(lambda: app._infer(lambda router: check_count(router, num)), self.stop)
                 return self.session.preview(self.folder, task, receipt=receipt, check=check if use_ai else None,
                                             guard=DispatchGuard(None, self.stop))
             finally:
-                app.release_model()
+                if not app.models.busy:  # A cancelled worker owns its own cleanup.
+                    app.release_model()
         self.submit(run, None)
 
     def show(self, review):

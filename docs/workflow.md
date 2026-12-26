@@ -1,5 +1,35 @@
 # Offline Git and fixture workflow
 
+## Interrupting inference
+
+Run `python -m unittest tests.test_inference` for the transport,
+handoff and cleanup checks. Run `python -m benchmarks.compare_inference`
+to recompute [the comparison](benchmarks.md#interrupting-local-inference)
+from the [stored trials](interruption-evidence.json). Neither command
+needs Ollama or a display.
+
+Run `python -m benchmarks.inference_lab --trials 5` on a Windows
+`lab/*` branch to collect fresh data. Use a dedicated idle local
+server or the private server launcher and an installed router that
+passes the residency checks. Load only the runtime package from the
+wheel under test. Keep the same current benchmark driver, config,
+hardware and router for both versions. The harness starts a synthetic
+offscreen window and uses the normal provider. Stop timing begins
+when a test event is signalled about 60 ms into the HTTP response
+wait. A stop before the first probe finishes must suppress both
+the second probe and the user request in 0.21. The older wheel is
+expected to send both. Each subsequent trial preloads the router.
+Check every unload, the process lock, a direct query and a final
+fresh model decision. Fail if a guide was requested after a stop,
+a proposal remains armed or a control was activated.
+
+Use `python -m benchmarks.panel_lab` for the independent offscreen
+test of Esc handling while a synthetic model reply is held back.
+Repeat the [fixed walkthrough pipe](#informal-label-lab) for Linux.
+In that test, the guest measures motion to return with the overlay
+gone. It then waits for the host reply outside that interval before
+the next case. The test pipe has no model cancellation protocol.
+
 ## Phrase lookup lab
 
 Use `python -m unittest tests.test_phrasing` and

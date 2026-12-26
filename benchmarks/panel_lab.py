@@ -32,6 +32,41 @@ def pump(panel, *, wait_for_review=False):
         time.sleep(.01)
 
 
+def cancel_wait(panel):
+    """Prove the UI accepts a new direct command before a blocked model replies."""
+    started, unblock = Event(), Event()
+
+    def slow(_):
+        started.set()
+        unblock.wait(8)
+        return "last"
+
+    with patch.object(panel.session, "_suggest", side_effect=slow):
+        try:
+            panel.ai.set(True)
+            panel.quick("go somewhere unfamiliar")
+            deadline = time.monotonic() + 3
+            while not started.wait(.01):
+                panel.root.update()
+                check(time.monotonic() < deadline, "no inference started")
+            start = time.perf_counter_ns()
+            panel.cancel()
+            pump(panel)
+            elapsed_ms = (time.perf_counter_ns() - start) / 1e6
+            check(panel.plan is None and panel.apply["state"] == "disabled", "cancelled proposal")
+            panel.quick("next tab")
+            pump(panel)
+            check(panel.session.models.busy and panel.plan and panel.plan["target"] == 2, "blocked direct command")
+        finally:
+            unblock.set()
+            panel.session.models.join()
+            panel.ai.set(False)
+    panel.root.update()
+    check(panel.plan["target"] == 2 and panel.session.backend.read().active == 1, "stale model result")
+    panel.cancel()
+    print("Cancelled blocked practice inference in", round(elapsed_ms, 3), "ms")
+
+
 def verify(panel):
     for text in ("circle tab 1", "underline the last tab", "point to tab 2", "draw an arrow to tab 4"):
         panel.quick(text)
@@ -283,6 +318,7 @@ def main():
     try:
         pump(panel)
         print("Panel", root.winfo_width(), root.winfo_height())
+        cancel_wait(panel)
         verify(panel)
         if os.name == "nt":
             check(session.ink.pipe is not None, "practice guide pipe")

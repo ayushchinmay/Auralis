@@ -5,7 +5,7 @@ import json
 import time
 
 from .config import unique_keys
-from .ollama import ProbeError, probe_lock
+from .ollama import ProbeError, check_model_stop, generate, probe_lock
 from .probe import ABORT, check_residency, probe_row, verified_candidate
 from .safety import Action, BargeIn, Blocked, Control, Fixture
 
@@ -49,7 +49,7 @@ class ViewerRouter:
             raise Blocked("inactive session")
         self._verify()
         start = time.perf_counter_ns()
-        result = self.client.call("generate", {**request, "format": schema, "prompt": prompt})
+        result = generate(self.client, {**request, "format": schema, "prompt": prompt})
         generation_ms = elapsed(start)
         self._verify()
         return result, generation_ms
@@ -141,6 +141,7 @@ def router_session(client, config, lock_dir, emit, stop):
         installed = client.models("tags")
         policy = config["roles"]["reflex_router"]
         for rank, tag in enumerate(policy["candidates"], 1):
+            check_model_stop()
             stop.check()
             row = probe_row("reflex_router", tag, rank, policy)
             if tag not in installed:

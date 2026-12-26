@@ -9,7 +9,7 @@ import time
 import unicodedata
 
 from .config import unique_keys
-from .ollama import ProbeError, probe_lock
+from .ollama import ProbeError, check_model_stop, generate, probe_lock
 from .probe import ABORT, check_residency, probe_row, verified_candidate
 from .router import elapsed
 
@@ -126,6 +126,7 @@ def decode_point(response, crop, grid=None, name=None):
 
 
 def check_cancelled(cancelled):
+    check_model_stop()
     if cancelled is not None and cancelled.is_set():
         raise ProbeError("control_cancelled")
 
@@ -166,7 +167,7 @@ def ground(client, config, run, review, cancelled, grid=None):
                                 if time.monotonic() >= review.expires:
                                     raise ProbeError("crop_stale")
                                 start = time.perf_counter_ns()
-                                response = client.call("generate", {
+                                response = generate(client, {
                                     **request, "options": {**request["options"], "num_predict": 192 if grid else 48},
                                     "images": [review.crop.png], "format": schema, "prompt": prompt,
                                 })

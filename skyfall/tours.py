@@ -55,7 +55,7 @@ def monitor(stop):
     return X11Guard(X11Boundary(), stop)
 
 
-def play(backend, steps, guard, *, progress=None, suggest=None):
+def play(backend, steps, guard, *, progress=None, suggest=None, wait=None):
     """The guard is live before any search. Keep every target bound to its preflight identity."""
     count = len(steps)
     if not 2 <= count <= 6:
@@ -97,7 +97,8 @@ def play(backend, steps, guard, *, progress=None, suggest=None):
             pins.append(pin)
         if missing:
             check()
-            guesses = suggest(tuple(missing.values()))
+            phrases = tuple(missing.values())
+            guesses = wait(lambda: suggest(phrases), check=check) if wait else suggest(phrases)
             check()
             if type(guesses) is not tuple or len(guesses) != len(missing):
                 raise ProbeError("invalid_decision")

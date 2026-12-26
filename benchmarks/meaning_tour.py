@@ -171,6 +171,10 @@ def exercise(run, server, display, app):
                       "wrong interruption")
                 vanished(display, finder.guide.child)
                 stops.append(elapsed(inputs[0]))
+                if mode == "waiting":
+                    # Wait outside the stop timer. The lab pipe itself cannot interrupt the host.
+                    session.release_model()
+                    session.router = relay
             vanished(display, finder.guide.child)
             check(work.pending is None and session.pending is None and reply(app, "state") == "0"
                   and display.get_input_focus().focus == target, "action, ticket or focus changed")

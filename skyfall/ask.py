@@ -181,7 +181,11 @@ class Workspace:
 
         def infer(route):
             self._verify(stop)
-            result = self.session._infer(route)
+            def check():
+                if stop.is_set():
+                    raise ProbeError("tabs_cancelled")
+            result = self.session.model_call(lambda: self.session._infer(route),
+                                             check=check if stop is not None else None)
             self._verify(stop)
             return result
 

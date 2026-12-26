@@ -1,5 +1,37 @@
 # SkyFall operating boundaries
 
+## Interrupting local inference
+
+- **Assumptions** • Each session has a single desktop dispatcher. Its
+  UI and accessibility objects stay on the owning thread. Only model
+  startup, selection, calls with already approved inputs, response
+  parsing and cleanup can move to a background worker. Existing input
+  events, focus checks and review rules still govern desktop interaction.
+  The panel can discard an unfinished AI preview. A walkthrough must
+  poll for physical input while it waits for a model.
+- **Permissions** • Use an already authorized local AI request or a
+  synthetic lab request. A stop may interrupt the current request's
+  own loopback connection. Do not signal a shared server process, stop
+  another client's request or adopt a resident model. Keep the model
+  lock during cleanup, retain the residency checks and explicit unload.
+  Tests can use temporary loopback responders, the signed per-user
+  Ollama with existing weights, an inactive Windows desktop and the
+  disposable Linux fixture guest with signed dependencies. Only the
+  guest's private display may receive synthetic global input. Avoid
+  personal data, external prompts, downloads of weights or training.
+- **Unresolved risks** • Network libraries, the local server, model
+  loading and providers may take longer to stop than the UI. A request
+  may already have reached the server. Closing a connection cannot
+  prove exactly when GPU work stops. Direct commands must stay available
+  while a cancelled turn drains. A second model request must wait for
+  a fresh user request after cleanup. A failed unload must be surfaced.
+  Shutting down must wait for cleanup. Polling latency varies with OS
+  scheduling. A stop cannot undo an OS operation already sent.
+- **Verification** • Time return and cleanup separately. Exercise cold
+  and warm calls, a stalled response, takeover during guidance, repeated
+  cancellation, late replies and release failure. Check that no hint
+  or action slips through and that the next model admission remains safe.
+
 ## Resolving phrases before inference
 
 - **Assumptions** • A user asks for a temporary visual guide in a trusted
@@ -539,8 +571,8 @@ For example, the following batch operates on a fixture named `editor`.
 
 `bench` holds the model lock for one bounded session. It checks the installed
 router candidates in order until one passes the startup probe. If the model
-expires or its reported residency changes, the session fails. Cancellation
-discards a pending response once the blocking HTTP call returns. There is no
+expires or its reported residency changes, the session fails. In the standalone
+benchmark a pending response can block until the HTTP call returns. There is no
 background keep-alive timer or automatic reload. The regular startup command
 still probes all roles and exits.
 
@@ -594,8 +626,9 @@ The panel holds one immutable proposal for review. Editing the request or PID,
 switching tools and Esc discard it. Applying the move supplies the input timestamp
 and foreground handle observed at approval. The native selector checks those
 values before and after re-reading the original strip. There is no automatic
-retry. Esc during a blocking inference discards its
-result once control returns. An already issued OS action cannot be recalled.
+retry. In the panel, cancelling an AI preview discards its result and
+frees the desktop dispatcher while model cleanup continues. An already
+issued OS action cannot be recalled.
 
 Both Windows front ends use one stop event per approval, shared with the local
 helper through a random session-local name. The helper has wait permission only.
@@ -636,8 +669,17 @@ exits. The renderer limits each surface to 11 million pixels and keeps up to 12
 manual marks totaling at most 12 million pixels. It never saves the underlying
 desktop. A screen recorder or someone nearby can still see the overlays.
 
-Model startup and inference run on a single worker. The panel schedules release
-shortly before the configured keep-alive expires. A suspended computer or external
+Each interruptible AI request runs on its own worker. The desktop
+dispatcher checks the stop condition about every 5 ms while waiting
+and once more before accepting the result. On cancellation the worker
+owns cleanup. It checks during reads of the current user generation
+with a 10 ms socket polling target. A load probe or unload already
+sent to the server is allowed to finish. The next AI request is
+refused while cleanup runs. A failed unload disables further model
+use for the session. Closing the session waits for the worker.
+
+After normal use the panel schedules release shortly before the
+configured keep-alive expires. A suspended computer or external
 daemon can still change residency. If a check fails, discard the proposal and
 preview again. An existing service must be trusted and dedicated to the session.
 

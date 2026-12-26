@@ -1,5 +1,58 @@
 # SkyFall measurements
 
+## Interrupting local inference
+
+**SkyFall 0.21 can take a new direct command while a cancelled model
+request finishes.** On Windows the median time from stop signal to
+return from a warm walkthrough fell from 375 ms to 1.14 ms. The local
+server took longer to confirm release. A new AI request during cleanup
+is refused. It cannot run later without a fresh request.
+
+| Windows measurement from stop | SkyFall 0.20 | SkyFall 0.21 |
+| --- | ---: | ---: |
+| Warm return, median of five | 374.957 ms | 1.137 ms |
+| Warm return, slowest of five | 390.101 ms | 11.281 ms |
+| Warm empty model list, median of five | 469.169 ms | 129.807 ms |
+| Cold return, one trial | 4,710.551 ms | 7.710 ms |
+| Cold empty model list, one trial | 4,801.967 ms | 4,180.710 ms |
+
+We used a test stop event while waiting for a real loopback HTTP
+reply, 60–77 ms after sending the request. Timing ends at cancellation
+in the desktop dispatcher, before UI repaint. The second clock ends
+at the first empty `/api/ps` after explicit unload. It measures reported
+residency. It cannot establish when GPU execution stopped. During
+the cold trial the earlier build finished the two probes and sent
+the user request. The current build let the first probe finish and
+skipped both remaining requests.
+
+Both wheels used the same offscreen UIA fixture and local
+`qwen3.5:4b` router with 2,048 tokens of context and 3,071,289,588
+reported GPU bytes. All twelve stops left no pending proposal, drew
+no guide and released the lock. Direct lookup succeeded after every
+release. A fresh AI request succeeded at the end of each run.
+The fixture recorded zero activations. In a separate offscreen Tk
+test, the panel handled cancellation in 32 ms and previewed a new
+direct request while a synthetic AI reply was still blocked. The late
+reply left that preview unchanged.
+
+### Linux walkthroughs
+
+In the isolated GTK test, simulated pointer motion during an AI wait
+returned control in **10.419 ms** compared with **603.548 ms** in
+the [earlier run](phrasing-evidence.json). Motion during a visible
+hint cleared it and returned in 1.557 ms compared with 1.823 ms.
+These are single observations on Xvfb. The guest waited for the host
+to finish its fixed test pipe request after the stop timer ended.
+The two uninterrupted walkthroughs placed seven numbered click-through
+hints on the correct controls and kept focus. Introducing a duplicate
+stopped a separate guide. No fixture control was activated.
+
+This is a small comparison of two SkyFall builds. There is no matching
+Skydive or Freefall interruption trace and no physical key-to-pixel
+measurement here. See [trial data](interruption-evidence.json),
+[offline scorer](../benchmarks/compare_inference.py) and
+[reproduction instructions](workflow.md#interrupting-inference).
+
 ## Phrase lookup before inference
 
 SkyFall 0.20 made **31 of 36 correct decisions on a new mixer fixture**.

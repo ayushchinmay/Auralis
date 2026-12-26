@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 import subprocess
+from threading import Lock
 from uuid import uuid4
 
 from .config import ROLES
@@ -51,7 +52,7 @@ def redacted_diff():
 STATUS_CODES = frozenset("""
     missing ok ram_budget remote_disabled missing_completion missing_vision schema_failed
     unknown_residency context_unverified planner_used_gpu spill vram_budget latency_budget
-    unexpected_residency daemon_busy eviction_failed unavailable http_error oversize_reply
+    unexpected_residency daemon_busy model_draining eviction_failed unavailable http_error oversize_reply
     bad_reply bad_inventory probe_busy pull_failed degraded complete failed inventory
     invalid_decision invalid_observation no_router wrong
     windows_required native_incomplete native_blocked native_build_failed native_failed
@@ -395,11 +396,13 @@ class Run:
         self.directory = root / "runs" / f"{now}-{uuid4().hex[:8]}"
         self.directory.mkdir(parents=True, exist_ok=False)
         self.events = []
+        self._lock = Lock()
 
     def emit(self, row):
-        with (self.directory / "run.jsonl").open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(row, allow_nan=False) + "\n")
-        self.events.append(row)
+        with self._lock:
+            with (self.directory / "run.jsonl").open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(row, allow_nan=False) + "\n")
+            self.events.append(row)
 
     def finish(self, publish):
         report = packet(self.events)

@@ -11,7 +11,12 @@ See the [measurements and scope](docs/benchmarks.md).
 This animated illustration uses SkyFall's renderer on synthetic notes. It combines
 three marks in one sequence. [View a still example](docs/guide-preview.png).
 
-SkyFall 0.20 recognizes phrases such as `volume of this track`, `a very
+In SkyFall 0.21, press **Esc** in the panel to cancel an AI preview.
+You can try a direct command such as `next tab` while the previous
+model unloads. Wait for cleanup to finish before requesting AI again.
+See the [interruption tests](docs/benchmarks.md#interrupting-local-inference).
+
+SkyFall recognizes phrases such as `volume of this track`, `a very
 dark red swatch` and `custom colour` directly in the accessibility
 tree. It also handles a single spelling slip within a longer name.
 These hints work with **AI off** and are marked **Possible**.
@@ -673,7 +678,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 ├── pyproject.toml
 ├── skyfall/
 │   ├── __init__.py, __main__.py, cli.py
-│   ├── config.py, ollama.py, probe.py, router.py
+│   ├── config.py, ollama.py, probe.py, router.py, inference.py
 │   ├── action.schema.json, safety.py, lab.py
 │   ├── windows.py, ViewerFixture.cs, TabBridge.cs
 │   ├── finder.py, grounding.py, phrasing.py, meaning.py, ControlBridge.cs, ControlFixture.cs
@@ -697,6 +702,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── meaning_cases.py, meaning_lab.py, meaning_tour.py
 │   ├── meaning_pairs.py, compare_meaning.py
 │   ├── mixer_cases.py, compare_phrases.py
+│   ├── inference_lab.py, compare_inference.py
 │   ├── guard_lab.py, vision_lab.py, labels_lab.py
 │   ├── voice_lab.py, endpoint_lab.py
 │   ├── tab_lab.py, guide_lab.py, control_lab.py
@@ -708,7 +714,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── photo-evidence.json, direction-evidence.json
 │   ├── tour-evidence.json, takeover-evidence.json, tour-motion.gif
 │   ├── grounding-evidence.json, short-evidence.json, meaning-evidence.json
-│   ├── phrasing-evidence.json
+│   ├── phrasing-evidence.json, interruption-evidence.json
 │   ├── boundaries.md
 │   └── workflow.md
 ├── tests/

@@ -10,8 +10,9 @@ from .annotations import Annotations
 from .finder import (Hint, LabelReview, WindowsFinder, choose_label, eligible_label, fallback_allowed,
                      infer_operation, locate, open_finder, parse_target)
 from .interruption import DispatchGuard
+from .inference import ModelWait
 from .local import panel_client
-from .ollama import ProbeError
+from .ollama import ProbeError, check_model_stop
 from .router import elapsed, router_session
 from .safety import BargeIn
 from .tabs import Strip, direction, execute, sequence, windows_tabs
@@ -58,6 +59,7 @@ class Session:
     def __init__(self, config, run):
         self.config, self.run = config, run
         self.app, self.inference = ExitStack(), ExitStack()
+        self.models = ModelWait()
         self.ink = Annotations(run)
         self.backend = Practice()
         self.pending = None
@@ -97,9 +99,24 @@ class Session:
             self.app.__exit__(type(error), error, error.__traceback__)
 
     def release_model(self):
+        self.models.join()
+        self._unload()
+        self.models.available()
+
+    def _unload(self):
         self.router = None
         self.release_at = None
-        self.inference.close()
+        try:
+            self.inference.close()
+        except BaseException:
+            self.models.failed.set()
+            raise
+
+    def model_call(self, compute, cancelled=None, *, check=None):
+        if check is None and cancelled is not None:
+            def check():
+                check_cancelled(cancelled)
+        return self.models.call(compute, check, self._unload)
 
     def close(self):
         try:
@@ -184,23 +201,29 @@ class Session:
             raise
 
     def _suggest(self, text):
-        return self._infer(lambda router: infer_operation(router, text) if self.finding else direction(router, text))
+        interpret = infer_operation if self.finding else direction
+        return self._infer(lambda router: interpret(router, text))
 
     def _infer(self, route):
+        self.models.available()
         try:
             if self.release_at is not None and time.monotonic() >= self.release_at:
-                self.release_model()
+                self._unload()
+            check_model_stop()
             if self.router is None:
                 stop = BargeIn(self.config["safety"]["double_esc_ms"])
                 client = self.inference.enter_context(panel_client(self.config["ollama"]))
+                check_model_stop()
                 self.router = self.inference.enter_context(router_session(
                     client, self.config, self.run.directory.parent, self.run.emit, stop))
+            check_model_stop()
             result = route(self.router)
+            check_model_stop()
             ttl = int(self.config["roles"]["reflex_router"]["keep_alive"][:-1])
             self.release_at = time.monotonic() + max(.25, ttl - 1)
             return result
         except Exception:
-            self.release_model()
+            self._unload()
             raise
 
     def walkthrough(self, steps, guard, progress=None, *, ai=False):
@@ -213,7 +236,8 @@ class Session:
         try:
             def suggest(phrases):
                 return self._infer(lambda router: infer(router, phrases))
-            result = play(self.backend, steps, guard, progress=progress, suggest=suggest if ai is True else None)
+            result = play(self.backend, steps, guard, progress=progress, suggest=suggest if ai is True else None,
+                          wait=self.model_call)
             status = result["result"]
             return result
         finally:
@@ -226,7 +250,7 @@ class Session:
             raise ProbeError("tabs_window")
         if self.settings:
             def suggest(request):
-                return self._infer(lambda router: views.infer(request, router))
+                return self.model_call(lambda: self._infer(lambda router: views.infer(request, router)), cancelled)
             try:
                 result = self.backend.preview(text, self.config["safety"], suggest=suggest if ai else None,
                                               cancelled=cancelled)
@@ -235,6 +259,8 @@ class Session:
                 return result
             finally:
                 self.can_undo = self.backend.undo is not None
+        def suggest(phrase):
+            return self.model_call(lambda: self._suggest(phrase), cancelled)
         tool, request = guidance(text)
         if self.finding:
             self.to_review = None
@@ -250,7 +276,7 @@ class Session:
             known = self.hints.get(request)
             start = time.perf_counter_ns()
             result = locate(self.backend, request, tool or "point",
-                            suggest=self._suggest if ai else None, cancelled=cancelled, remembered=known)
+                            suggest=suggest if ai else None, cancelled=cancelled, remembered=known)
             self.guiding = result["result"] == "scheduled"
             if (result["result"] == "missing" and not result.get("positioned")
                     and not result.get("literal") and isinstance(self.backend, WindowsFinder)):
@@ -266,7 +292,7 @@ class Session:
             return result
         if isinstance(text, str) and (re.search(r"\bthen\b", text, re.I) or text.strip().casefold() == "replay"):
             return self._route(text)
-        proposal = execute(self.backend, request, suggest=self._suggest if ai else None)
+        proposal = execute(self.backend, request, suggest=suggest if ai else None)
         if tool:
             target = proposal.get("target")
             if type(target) is not int:
@@ -349,7 +375,7 @@ class Session:
 
             check_cancelled(cancelled)
             start = time.perf_counter_ns()
-            selected = self._infer(route)
+            selected = self.model_call(lambda: self._infer(route), cancelled)
             check_cancelled(cancelled)
             state = "abstain" if selected is None else self.backend.choice(review.tool, selected)
             check_cancelled(cancelled)
@@ -383,12 +409,14 @@ class Session:
             source = "ocr"
             if state in ("missing", "unavailable") and ai is True:
                 source = "vision"
-                self.release_model()
-                check_cancelled(cancelled)
                 # The approval must arrive within 30s. Allow for cold model startup after consent.
                 turn = Review(prior.request, prior.crop, prior.expires + 85)
-                with panel_client(self.config["ollama"]) as client:
-                    point = ground(client, self.config, self.run, turn, cancelled, grid)
+                def vision():
+                    self._unload()
+                    check_cancelled(cancelled)
+                    with panel_client(self.config["ollama"]) as client:
+                        return ground(client, self.config, self.run, turn, cancelled, grid)
+                point = self.model_call(vision, cancelled)
                 state = "abstain" if point is None else "found"
             check_cancelled(cancelled)
             if point is not None:

@@ -8,7 +8,7 @@ import socket
 import subprocess
 import time
 
-from .ollama import Ollama, ProbeError
+from .ollama import Ollama, ProbeError, check_model_stop
 
 
 def offline(port):
@@ -39,6 +39,7 @@ def private_server(settings, executable):
         check = Ollama(dict(settings, url=url, timeout_s=2))
         deadline = time.monotonic() + 45
         while child.poll() is None and time.monotonic() < deadline:
+            check_model_stop()
             try:
                 ready = check.call("version")
             except ProbeError:
@@ -61,6 +62,7 @@ def private_server(settings, executable):
 
 @contextmanager
 def panel_client(settings):
+    check_model_stop()
     client = Ollama(settings)
     if os.name != "nt" or client.port != 11434 or not offline(client.port):
         yield client
@@ -70,5 +72,6 @@ def panel_client(settings):
     exe = local / "Programs/Ollama/ollama.exe"
     if not local.is_absolute() or not exe.is_file():
         raise ProbeError("unavailable")
+    check_model_stop()
     with private_server(settings, exe) as private:
         yield private

@@ -150,6 +150,7 @@ class VisionTests(unittest.TestCase):
               patch.object(self.model, "call", side_effect=cancel)):
             with self.assertRaisesRegex(ProbeError, "control_cancelled"):
                 self.session.analyze_crop(self.review(), approved=True, ai=True, cancelled=stop)
+            self.session.models.join()
         self.assertFalse(self.model.running)
         self.model.settings["eviction_timeout_s"] = 0
         self.model.stuck = True

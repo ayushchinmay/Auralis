@@ -8,7 +8,7 @@ import time
 import zlib
 
 from .config import ROLES, unique_keys
-from .ollama import ProbeError, exclusive_turn
+from .ollama import ProbeError, check_model_stop, exclusive_turn
 
 
 SMOKE_SCHEMA = {
@@ -18,7 +18,7 @@ SMOKE_SCHEMA = {
     "additionalProperties": False,
 }
 MIB = 1024**2
-ABORT = {"daemon_busy", "eviction_failed", "unavailable",
+ABORT = {"daemon_busy", "eviction_failed", "unavailable", "control_cancelled",
          "unexpected_residency", "bad_inventory"}
 
 
@@ -101,6 +101,7 @@ def eligibility(client, config, row, manifest):
 @contextmanager
 def verified_candidate(client, config, row, manifest):
     """Keep a passing candidate resident only for the caller's bounded turn."""
+    check_model_stop()
     status = eligibility(client, config, row, manifest)
     if status != "ok":
         yield status, None
@@ -109,6 +110,7 @@ def verified_candidate(client, config, row, manifest):
     policy = config["roles"][role]
 
     options = {"num_ctx": policy["num_ctx"], "temperature": 0, "num_predict": 32}
+    check_model_stop()
     if role == "planner_critic":
         options["num_gpu"] = 0
     with exclusive_turn(client, tag, options, policy["keep_alive"]) as request:
@@ -120,6 +122,7 @@ def verified_candidate(client, config, row, manifest):
         # a hot-loop role if either sample's residency or schema check failed.
         checks, residency = [], []
         for sample in ("cold_ms", "probe_ms"):
+            check_model_stop()
             start = time.perf_counter_ns()
             response = client.call("generate", request)
             row[sample] = round((time.perf_counter_ns() - start) / 1e6, 3)
@@ -129,6 +132,7 @@ def verified_candidate(client, config, row, manifest):
                     row["load_ms"] = round(load / 1e6, 3)
             checks.append(smoke_ok(response))
             residency.append(check_residency(client, row, config))
+        check_model_stop()
         row["schema_ok"] = all(checks)
         status = next((s for s in residency if s != "ok"), "ok")
         if not row["schema_ok"]:

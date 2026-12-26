@@ -59,6 +59,7 @@ ERRORS = {
     "tabs_postcondition": "Selection uncertain. Check the app before retrying.",
     "tabs_stale_after": "The layout changed during selection. Check the app.",
     "no_router": "No suitable local model. Direct commands still work.",
+    "model_draining": "The previous model is being released. Direct commands still work. Try AI again shortly.",
     "daemon_busy": "Ollama is busy. Direct commands still work.",
     "unavailable": "Ollama is unavailable. Try a direct command.",
     "unexpected_residency": "The local model expired. Preview again to reconnect.",
@@ -103,6 +104,7 @@ class Panel:
         self.work = Workspace(session)
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="desktop")
         self.release_job = None
+        self.reported_release_failure = False
         self.busy = self.closing = False
         self.photos = None
         self.drawing = self.discard_result = False
@@ -140,6 +142,11 @@ class Panel:
     def check_idle(self):
         if self.closing:
             return
+        if not self.reported_release_failure and not self.busy and self.session.models.failed.is_set():
+            self.reported_release_failure = True
+            self.ai.set(False)
+            self.reset()
+            self.message("Check Ollama", ERRORS["eviction_failed"])
         if self.release_job is not None and self.release_job.done():
             if self.release_job.exception() is not None:
                 self.ai.set(False)
@@ -147,8 +154,9 @@ class Panel:
                 self.message("Check Ollama", ERRORS["eviction_failed"])
             self.release_job = None
         deadline = self.session.release_at
-        if not self.busy and self.release_job is None and deadline is not None and time.monotonic() >= deadline:
-            # Release on the same worker as inference. Keep the reviewed proposal intact.
+        if (not self.busy and not self.session.models.busy and self.release_job is None
+                and deadline is not None and time.monotonic() >= deadline):
+            # A cancelled model worker owns cleanup. Keep the reviewed proposal intact.
             self.release_job = self.executor.submit(self.session.release_model)
         self.idle_check = self.root.after(500, self.check_idle)
 
@@ -664,7 +672,7 @@ class Panel:
 
     def change_ai(self):
         self.reset()
-        if not self.ai.get():
+        if not self.ai.get() and not self.session.models.busy:
             self.dispatch(self.session.release_model, lambda _: self.reset())
 
     def quick(self, text):
