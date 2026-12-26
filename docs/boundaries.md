@@ -1,5 +1,18 @@
 # SkyFall operating boundaries
 
+## Reviewed tab replay
+
+Only an explicitly requested, previously verified tab route from the
+same connection and starting state may use the separate replay pace.
+Retain fresh approval, all native identity and focus checks, per-step
+verification, the normal first-run pace and a separately reviewed undo.
+Use only a disposable synthetic tab fixture on a lab branch. Observe
+input timestamps and focus without recording key identities or injecting
+host input. A stop can prevent subsequent actions but cannot retract an
+in-flight provider call. A shorter pause leaves less reaction time.
+Measure stop signals and independent selection counts during replay.
+Synthetic stop timing cannot establish physical device latency.
+
 ## GitHub and recurring checks
 
 The requested GitHub version control uses the authenticated personal

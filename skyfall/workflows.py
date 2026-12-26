@@ -136,6 +136,8 @@ class Workflow:
                     lines.append(f"Tab {result['active']} → starting tab")
                 else:
                     lines.append("Tab " + " → ".join(map(str, (result["active"], *path))))
+                    if "replay_pause_ms" in result:
+                        lines[-1] += f" · {result['replay_pause_ms']} ms between moves"
                 count = len(path)
             else:
                 lines.extend(client.pending.lines())

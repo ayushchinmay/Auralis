@@ -72,4 +72,6 @@ def load_config(path: Path) -> dict:
     integer(safety, "max_batch", 1, 16)
     if "step_pause_ms" in safety:
         integer(safety, "step_pause_ms", 0, 5000)
+    if "replay_pause_ms" in safety:
+        integer(safety, "replay_pause_ms", 300, 5000)
     return config

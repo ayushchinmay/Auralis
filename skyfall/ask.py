@@ -63,6 +63,8 @@ def _summary(kind, result, session, inferred):
         if path == ("undo",):
             return Review(kind, "Restore previous tab", f"Leave tab {result['active']} and return to the starting tab.", state)
         route = " → ".join(map(str, (result["active"], *path)))
+        if "replay_pause_ms" in result:
+            route += f" · {result['replay_pause_ms']} ms between moves"
         return Review(kind, "Review tab navigation", "Tab " + route, state, inferred)
     return Review(kind, "No move available", "Check the request and tab count.", state)
 

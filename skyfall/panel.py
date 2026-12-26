@@ -934,11 +934,14 @@ class Panel:
             count = len(result["targets"])
             route = " → ".join(map(str, (result["active"], *result["targets"])))
             title = "Replay" if result["replayed"] else "Review"
+            heading = f"{title} {count} tab moves"
+            if "replay_pause_ms" in result:
+                heading += f" · {result['replay_pause_ms']} ms pause"
             self.apply.configure(text=f"Apply {count} moves")
             self.detail.configure(height=4 if count > 7 else 3)
             note = ("Input or a change of focus stops remaining moves." if self.session.pid else
                     "Practice only. Esc stops the remaining moves.") if self.plan else "Preview only. Enable tab moves and reconnect on X11."
-            self.message(f"{title} {count} tab moves", f"{route}\n{note}")
+            self.message(heading, f"{route}\n{note}")
         elif state in ("guide", "hidden"):
             note = ("Visual hint only. The selection stays where it is." if state == "guide"
                     else "No overlay shown. Hints need a visible target on Windows or local X11.")

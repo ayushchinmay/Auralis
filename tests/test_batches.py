@@ -77,6 +77,51 @@ class BatchTests(unittest.TestCase):
             self.s.confirm(self.s.pending)
         self.assertEqual(self.s.backend.active, 4)
 
+    def test_only_verified_replay_gets_reviewed_pause(self):
+        safety = self.s.config["safety"]
+        safety.update(step_pause_ms=800, replay_pause_ms=400)
+        with patch.object(DispatchGuard, "dwell") as dwell:
+            self.s.preview("tab 2 then tab 3", False)
+            self.s.confirm(self.s.pending)
+            dwell.assert_called_once_with(.8)
+            self.s.preview("undo", False)
+            self.s.confirm(self.s.pending)
+            replay = self.s.preview("replay", True)
+            self.assertEqual(replay["replay_pause_ms"], 400)
+            replay["replay_pause_ms"] = safety["replay_pause_ms"] = 300
+            self.s.confirm(self.s.pending)
+            dwell.assert_called_with(.4)
+            self.assertEqual(dwell.call_count, 2)
+
+    def test_interrupted_replay_drops_route_but_preserves_undo(self):
+        self.s.preview("tab 2 then tab 3", False)
+        self.s.confirm(self.s.pending)
+        self.s.preview("undo", False)
+        self.s.confirm(self.s.pending)
+        self.s.preview("replay", False)
+        stop = Event()
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.s.confirm(self.s.pending, stop=stop, progress=lambda *_: stop.set())
+        self.assertTrue(self.s.can_undo)
+        self.assertIsNone(self.s.last_route)
+        self.s.preview("undo", False)
+        self.assertEqual(self.s.confirm(self.s.pending).active, 1)
+        with self.assertRaisesRegex(ProbeError, "replay_stale"):
+            self.s.preview("replay", False)
+
+    def test_clearing_external_stop_cannot_rearm_a_guard(self):
+        from skyfall.linux_input import X11Boundary, X11Guard
+        boundary = Mock(spec=X11Boundary)
+        boundary.used = False
+        for guard in (DispatchGuard(None), X11Guard(boundary)):
+            with guard:
+                guard.stop.set()
+                with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                    guard.check()
+                guard.stop.clear()
+                with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                    guard.dwell(0)
+
     def test_guard_never_rearms_or_observes_a_key_identity(self):
         for sample in ((13, 20), (12, 21), ProbeError("tabs_input_unavailable")):
             observed = Mock(side_effect=[(12, 20), sample, (12, 20)])

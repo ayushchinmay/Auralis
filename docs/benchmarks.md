@@ -1,5 +1,30 @@
 # SkyFall measurements
 
+## Reviewed tab replay
+
+On the Windows 0.25.0 wheel, replaying a previously verified two-move
+tab route took **484 ms median**, down from 882 ms with the original
+pause. The 45% reduction came from shortening one deliberate wait from
+800 to 400 ms. The lab alternated the order of the two settings across
+four paired trials. The timer starts after approval and ends when
+confirmation returns. It includes fresh checks and both UIA selections.
+The initial run and undo retained normal pacing. No inference was allowed.
+
+In four more replays the fixture scheduled a stop 50, 150, 250 or 350 ms
+after the first verified move. The median from signaling cancellation
+to the caller observing it was 1.54 ms and the maximum was 1.77 ms.
+The fixture waited another full pause and independently checked the
+selected tab and cumulative selection count. No second move ran.
+Each test required fresh approval for undo and restored tab 1. The
+fixture counted 44 selections including restores across the full run.
+Physical input monitoring remained on. The injected stop was a Python
+event, so these numbers exclude hardware and physical input detection.
+This is a within-SkyFall comparison using an offscreen disposable app.
+
+See [raw observations](replay-evidence.json). From a Windows `lab/*`
+checkout, run `python -m benchmarks.replay_lab` with the default policy.
+Any physical input during confirmation can interrupt the measurement.
+
 ## Static HTML page
 
 The [public task](https://openskydive.bot/benchmarks-everyday-html-page.html)

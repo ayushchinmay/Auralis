@@ -1,5 +1,11 @@
 # Offline Git and fixture workflow
 
+For offline packaging, run `python tools/build_wheel.py` in a trusted
+checkout with pip, setuptools and wheel already installed. It builds
+from a fresh temporary tree, compares packaged code and schemas with
+source bytes and refuses to replace a different existing wheel.
+This avoids reusing stale copies when file timestamps change.
+
 ## GitHub checks
 
 The original checkout now uses a private GitHub origin. Keep the

@@ -342,6 +342,9 @@ class Session:
             targets = sequence(text, limit, view)
         result = dict(result="sequence", count=view.count, active=view.active,
                       targets=targets, replayed=replay)
+        if replay and len(targets) > 1:
+            safety = self.config["safety"]
+            result["replay_pause_ms"] = safety.get("replay_pause_ms", safety.get("step_pause_ms", 800))
         self.arm_tabs(result)
         return result
 
@@ -501,7 +504,7 @@ class Session:
             with monitor as guard:
                 for index, target in enumerate(targets):
                     if index:
-                        guard.dwell(safety.get("step_pause_ms", 800) / 1000)
+                        guard.dwell(proposal.get("replay_pause_ms", safety.get("step_pause_ms", 800)) / 1000)
                     step_start = time.perf_counter_ns()
                     guard.check()
                     if self.pid is None:
@@ -524,6 +527,8 @@ class Session:
                     if index + 1 < len(targets):
                         guard.check()
         except BaseException as error:
+            if proposal.get("replayed"):
+                self.last_route = None
             if self.pid is not None:
                 if isinstance(error, ProbeError) and str(error) == "tabs_cancelled":
                     self.backend.clear()

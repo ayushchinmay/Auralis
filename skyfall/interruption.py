@@ -62,6 +62,7 @@ class DispatchGuard:
         self.lock = Lock()
         self.thread = self.signal = None
         self.sample = None
+        self.cancelled = False
 
     def __enter__(self):
         if self.boundary is not None:
@@ -86,9 +87,10 @@ class DispatchGuard:
     def check(self):
         with self.lock:
             try:
-                if self.stop.is_set() or (self.sample is not None and self.sample() != self.boundary):
+                if self.cancelled or self.stop.is_set() or (self.sample is not None and self.sample() != self.boundary):
                     raise ProbeError("tabs_cancelled")
             except Exception:
+                self.cancelled = True
                 self.stop.set()
                 if self.signal:
                     self.signal.set()

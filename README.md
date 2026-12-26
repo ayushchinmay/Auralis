@@ -624,6 +624,11 @@ last verified tab and use **Review undo** to restore the starting selection
 if it is still safe. The panel never automatically overrides your input.
 **Replay** previews the last completed sequence for this connection. It
 requires the original tab identities and starting position, then a new approval.
+The supplied config pauses **400 ms between replayed tab moves**.
+The preview shows this interval. A shorter pause leaves less time to
+intervene. Set `safety.replay_pause_ms` to 800 for the original pace
+or omit it to inherit `step_pause_ms`. An interrupted tab replay
+discards its cached route. [Windows replay measurements](docs/benchmarks.md#reviewed-tab-replay)
 
 The `tabs` CLI accepts the same syntax. Omit `--apply` to preview.
 `--apply` authorizes every explicit destination in the request. Interactive
