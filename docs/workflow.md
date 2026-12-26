@@ -52,21 +52,25 @@ Use a disposable Linux guest with no shared directories, desktop sockets,
 credentials or outside network. Prepare dependencies in the guest before
 isolating the test. One tested combination is Alpine 3.22 with Python 3.12,
 `py3-gobject3`, `py3-cairo`, `python3-tkinter`, `gtk+3.0`, `at-spi2-core`,
-`dbus`, `dbus-x11`, `xvfb`, `xauth`, `py3-xlib`, `font-dejavu` and Git.
+`dbus`, `dbus-x11`, `xvfb`, `xauth`, `py3-xlib`, `libxi`, `libx11`, `font-dejavu` and Git.
 Use a fresh non-root user, a private writable home and runtime directory,
 and a `lab/*` checkout of this revision.
 
 ```sh
 python3 -m unittest discover -s tests
 python3 -m benchmarks.linux_lab --trials 40 --evidence
+python3 -m benchmarks.linux_tabs_lab --trials 20 --evidence
 ```
 
 The harness starts its own Xvfb with a random Xauthority cookie and no
 TCP listener, verifies its Unix socket peer, creates a session bus and
-starts one GTK fixture. It accepts no target PID or display. XTEST is
-used for one test click only after rechecking the server, fixture,
-window, visible ink and empty input region. The production renderer never
-sends XTEST events. Keep only the public measurements for comparisons.
+starts one GTK fixture. It accepts no target PID or display. The guidance
+test uses XTEST for one click after rechecking the server, fixture,
+window, visible ink and empty input region. The tab test simulates motion,
+Escape and a transient change of focus on the private display after its
+own ownership and focus checks. The GTK process reports the actual
+selection history and click count. Production code never sends XTEST
+events. Keep only the public measurements for comparisons.
 The additional JSON line from `--evidence` contains timings and statuses.
 Stop on any failure and restore the guest before the next run.
 

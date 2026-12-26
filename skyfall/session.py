@@ -64,6 +64,7 @@ class Session:
         self.guiding = False
         self.finding = False
         self.settings = False
+        self.linux_actions = False
         self.hints = {}
         self.to_review = None
         self.fallback_request = self.active_review = None
@@ -83,6 +84,7 @@ class Session:
         self.guiding = False
         self.finding = False
         self.settings = False
+        self.linux_actions = False
         self.can_undo = False
         self.last_route = None
         self.verified_view = None
@@ -159,12 +161,19 @@ class Session:
                 self.pid = pid
             return None
         if pid is None:
+            if writable and os.name != "nt":
+                return None
             self.backend = Practice()
         elif os.name == "nt":
             self.backend = self.app.enter_context(windows_tabs(self.run, pid, apply=True, handle=handle))
         else:
-            from .atspi import LinuxTabs
-            self.backend = LinuxTabs(pid)
+            if writable is True:
+                from .linux_tabs import X11Tabs
+                self.backend = X11Tabs(pid)
+                self.linux_actions = True
+            else:
+                from .atspi import LinuxTabs
+                self.backend = LinuxTabs(pid)
             self.app.callback(self.backend.close)
         self.pid = pid
         try:
@@ -243,12 +252,19 @@ class Session:
             return {"result": "no_undo"}
         if proposal.get("target") == proposal.get("active") and "active" in proposal:
             proposal["result"] = "unchanged"
-        if (proposal["result"] in ("suggestion", "preview") and
-                (self.pid is None or os.name == "nt")):
-            if type(proposal["target"]) is int:
+        if proposal["result"] in ("suggestion", "preview"):
+            if not self.linux_actions and type(proposal["target"]) is int and (self.pid is None or os.name == "nt"):
                 self._guide(proposal["target"], "ring", labels)
-            self.pending = MappingProxyType(proposal.copy())
+            self.arm_tabs(proposal, guide=True)
         return proposal
+
+    def arm_tabs(self, proposal, *, guide=False):
+        if self.linux_actions:
+            path = proposal["targets"] if "targets" in proposal else (proposal["target"],)
+            self.backend.prepare(path, guide=guide)
+        elif self.pid is not None and os.name != "nt":
+            return
+        self.pending = MappingProxyType(proposal.copy())
 
     def _route(self, text):
         # Keep compound requests away from the single-action model even on a parse failure.
@@ -266,8 +282,7 @@ class Session:
             targets = sequence(text, limit, view)
         result = dict(result="sequence", count=view.count, active=view.active,
                       targets=targets, replayed=replay)
-        if self.pid is None or os.name == "nt":
-            self.pending = MappingProxyType(result.copy())
+        self.arm_tabs(result)
         return result
 
     def _take_request(self, ticket, cancelled):
@@ -380,7 +395,7 @@ class Session:
             raise ProbeError("tabs_stale")
         if self.pid is None:
             self.ink.dismiss()
-        elif boundary is None or os.name != "nt":
+        elif boundary is None or (os.name != "nt" and not self.linux_actions):
             raise ProbeError("tabs_input_unavailable")
         if self.settings:
             start = time.perf_counter_ns()
@@ -412,7 +427,12 @@ class Session:
         view = origin
         start = time.perf_counter_ns()
         try:
-            with DispatchGuard(boundary, stop) as guard:
+            if self.linux_actions:
+                from .linux_input import X11Guard
+                monitor = X11Guard(boundary, stop)
+            else:
+                monitor = DispatchGuard(boundary, stop)
+            with monitor as guard:
                 for index, target in enumerate(targets):
                     if index:
                         guard.dwell(safety.get("step_pause_ms", 800) / 1000)

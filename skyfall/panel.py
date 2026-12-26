@@ -31,7 +31,10 @@ ERRORS = {
     "tabs_cancelled": "Input changed. Review the destination again.",
     "tabs_sequence": "Use distinct destinations, such as “tab 2 then last tab”. Check the tab count and batch limit.",
     "tabs_replay_stale": "No verified sequence starts here. Restore the starting tab or preview a new sequence.",
-    "tabs_input_unavailable": "Windows input state could not be verified. Try again with the panel in focus.",
+    "tabs_input_unavailable": "Input could not be verified. Keep this panel in focus and try again.",
+    "tabs_hidden": "Show the whole tab strip beside the panel and preview again.",
+    "tabs_preview_only": "Moves need a local X11 session with one monitor. Turn off Allow tab moves to preview.",
+    "tabs_unverified": "The app did not expose one stable, selectable set of tabs.",
     "control_query": "Enter one visible control label, up to 120 characters.",
     "control_provider": "The accessibility provider changed or stopped responding. Reconnect to try again.",
     "control_cancelled": "Lookup cancelled.",
@@ -98,6 +101,7 @@ class Panel:
         self.ai = tk.BooleanVar(value=False)
         self.find_mode = tk.BooleanVar(value=False)
         self.view_mode = tk.BooleanVar(value=False)
+        self.move_mode = tk.BooleanVar(value=False)
         self.stop = Event()
         self.progress = SimpleQueue()
         self.applying = False
@@ -162,7 +166,7 @@ class Panel:
             self.button(header, "Clear marks", self.clear_marks, BG, GRAY).pack(side="right")
             self.tools = self.palette(body)
         else:
-            self.label(header, "AT-SPI PREVIEW", 9, GRAY, True).pack(side="right")
+            self.label(header, "AT-SPI", 9, GRAY, True).pack(side="right")
         self.navigator = outer = tk.Frame(body, bg=BG)
         outer.pack(fill="x")
         card = tk.Frame(outer, bg="white", padx=14, pady=12, highlightbackground=LINE, highlightthickness=1)
@@ -196,11 +200,13 @@ class Panel:
                                      activebackground="white", anchor="w", padx=0, cursor="hand2")
             control.pack(side="left")
             return control
-        self.mode_button = option("Find controls by label" if os.name == "nt" else "Find controls by label  ·  read only",
-                                  self.find_mode, self.view_mode)
+        self.mode_button = option("Find controls by label", self.find_mode,
+                                  self.view_mode if os.name == "nt" else self.move_mode)
         if os.name == "nt":
             self.view_button = option("View settings", self.view_mode, self.find_mode)
             self.view_menu = tk.Menu(self.root, tearoff=False)
+        else:
+            self.move_button = option("Allow tab moves", self.move_mode, self.find_mode)
         self.strip = tk.Frame(card, bg="white")
         self.labels = []
         for i in range(1, 6):
@@ -466,6 +472,8 @@ class Panel:
                 self.voice_button.configure(state="disabled")
             for widget in (self.caption, *self.swatches):
                 widget.configure(state=state)
+        else:
+            self.move_button.configure(state=state)
         if not self.plan:
             self.apply.configure(state="disabled")
         if not self.session.can_undo:
@@ -497,6 +505,8 @@ class Panel:
                 self.message("Choose a window", "Connect to a trusted app to look up its control labels. No clicks are sent.")
             else:
                 self.message("Ready to point", "Try “circle the Print button” or type a label. No controls will be activated.")
+        elif self.move_mode.get() and self.session.pid is None:
+            self.message("Choose a trusted app", "Connect by PID on local X11. Keep its tabs visible beside the panel.")
         elif self.session.backend is None:
             self.message("Choose an app", "Connect by PID or return to the practice viewer.")
         elif self.session.pid is None:
@@ -628,6 +638,7 @@ class Panel:
     def practice(self):
         self.find_mode.set(False)
         self.view_mode.set(False)
+        self.move_mode.set(False)
         self.mode_changed()
 
     def mode_changed(self):
@@ -664,7 +675,8 @@ class Panel:
         if self.busy:
             return
         if (self.session.backend is None or self.session.finding != self.find_mode.get()
-                or self.session.settings != self.view_mode.get()):
+                or self.session.settings != self.view_mode.get()
+                or self.session.linux_actions != self.move_mode.get()):
             self.reset()
             return
         if self.pid_text.get().strip() != (str(self.session.pid) if self.session.pid else ""):
@@ -729,7 +741,7 @@ class Panel:
             self.apply.configure(text=f"Apply {count} moves")
             self.detail.configure(height=4 if count > 7 else 3)
             note = ("Input or a change of focus stops remaining moves." if self.session.pid else
-                    "Practice only. Esc stops the remaining moves.") if self.plan else "Preview only on this platform."
+                    "Practice only. Esc stops the remaining moves.") if self.plan else "Preview only. Enable tab moves and reconnect on X11."
             self.message(f"{title} {count} tab moves", f"{route}\n{note}")
         elif state in ("guide", "hidden"):
             note = ("Visual hint only. The selection stays where it is." if state == "guide"
@@ -740,7 +752,7 @@ class Panel:
             target = result["target"]
             title = "Restore previous tab" if target == "undo" else f"Tab {result['active']}  →  Tab {target}"
             note = "Local AI suggestion. " if state == "suggestion" else ""
-            note += "Apply to confirm, or Esc to discard." if self.plan else "Preview only on this platform."
+            note += "Apply to confirm, or Esc to discard." if self.plan else "Preview only. Enable tab moves and reconnect on X11."
             self.message(title, note)
         else:
             title = {"out_of_range": "Tab out of range", "unchanged": "Already selected",
@@ -884,11 +896,16 @@ class Panel:
         if self.busy or not self.plan:
             return
         plan = self.plan
+        linux = self.session.linux_actions
         try:
-            boundary = input_boundary() if self.session.pid is not None else None
-        except ProbeError:
+            if linux:
+                from .linux_input import X11Boundary
+                boundary = X11Boundary(panel=self.root.winfo_id())
+            else:
+                boundary = input_boundary() if self.session.pid is not None else None
+        except ProbeError as error:
             self.reset()
-            self.message("Move blocked", "Windows input information is unavailable.")
+            self.message("Move blocked", ERRORS.get(str(error), ERRORS["tabs_input_unavailable"]))
             return
         def complete(view):
             self.show_view(view)
@@ -911,7 +928,13 @@ class Panel:
             self.message("Verifying changes…", "Checking each setting. Move the mouse or press Esc to stop.")
         else:
             self.message("Verifying selection…", "Checking the original tab strip and the resulting selection.")
-        self.dispatch(lambda: self.session.confirm(plan, boundary, stop=self.stop, progress=progress), complete)
+        def apply():
+            try:
+                return self.session.confirm(plan, boundary, stop=self.stop, progress=progress)
+            finally:
+                if linux:
+                    boundary.close()
+        self.dispatch(apply, complete)
 
     def connect(self):
         value = self.pid.get().strip()
@@ -924,6 +947,7 @@ class Panel:
     def attach(self, pid, handle=0):
         find = self.find_mode.get()
         settings = self.view_mode.get()
+        moves = self.move_mode.get()
         self.pid.delete(0, "end")
         if pid:
             self.pid.insert(0, str(pid))
@@ -931,10 +955,10 @@ class Panel:
         self.message("Checking window…", "Looking for display checkboxes." if settings else
                      "Connecting for read-only guidance." if find else "Reading tab metadata only.")
         def complete(view):
-            if settings and pid is None:
+            if (settings or moves) and pid is None:
                 self.strip.pack_forget()
                 self.target.configure(text="No target")
-                self.position.configure(text="View settings")
+                self.position.configure(text="View settings" if settings else "Tab navigation")
             elif find:
                 self.strip.pack_forget()
                 self.target.configure(text=f"Process {pid}" if pid else "No target")
@@ -942,7 +966,8 @@ class Panel:
             else:
                 self.show_view(view)
             self.reset()
-        self.dispatch(lambda: self.session.attach(pid, handle, find=find, settings=settings, writable=settings), complete)
+        self.dispatch(lambda: self.session.attach(pid, handle, find=find, settings=settings,
+                                                 writable=settings or moves), complete)
 
     def pick_window(self, remaining=3):
         self.plan = None

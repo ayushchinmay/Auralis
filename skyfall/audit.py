@@ -59,7 +59,7 @@ STATUS_CODES = frozenset("""
     native_overlay native_cancelled native_barge_in native_repeat native_postcondition
     native_invoke native_stale native_target native_owner native_bounds native_post
     tabs_cancelled tabs_stale tabs_stale_after tabs_postcondition tabs_window
-    tabs_ambiguous_strip tabs_protected tabs_provider tabs_input_unavailable
+    tabs_ambiguous_strip tabs_protected tabs_provider tabs_input_unavailable tabs_hidden
     tabs_unverified tabs_invalid_request tabs_preview_only atspi_unavailable tabs_replay_stale tabs_sequence
     control_query control_provider control_budget control_cancelled control_stale ambiguous stale hidden scheduled guide
     found crop_blocked crop_stale no_vision labels_missing
@@ -73,6 +73,9 @@ STATUS_CODES = frozenset("""
 """.split())
 
 
+LINUX_TAB_METRICS = ("linux_tab_ms", "linux_batch_ms", "linux_motion_ms", "linux_escape_ms", "linux_focus_ms")
+
+
 def public_row(row):
     """Build from scratch. Even config-supplied local tag names may be private."""
     public = {}
@@ -80,7 +83,7 @@ def public_row(row):
                             "tabs", "control", "control_lab", "control_replay", "reaction", "interrupt_lab",
                             "crop", "ocr", "roi", "ocr_lab", "vision_lab", "batch", "guard_lab", "advice_lab",
                             "labels", "label_lab", "filter", "filter_lab", "search_lab", "search_variant",
-                            "voice", "voice_lab", "endpoint_lab", "linux_lab", "views", "view_lab"):
+                            "voice", "voice_lab", "endpoint_lab", "linux_lab", "linux_tabs_lab", "views", "view_lab"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
@@ -127,8 +130,9 @@ def public_row(row):
         ms = row.get("advice_ms")
         if type(ms) in (int, float) and 0 < ms < 1e9:
             public["advice_ms"] = ms
-    if public.get("event") == "linux_lab" and public["status"] == "verified":
-        for key in ("guide_ms", "dismiss_ms"):
+    if public.get("event") in ("linux_lab", "linux_tabs_lab") and public["status"] == "verified":
+        keys = LINUX_TAB_METRICS if public["event"] == "linux_tabs_lab" else ("guide_ms", "dismiss_ms")
+        for key in keys:
             ms = row.get(key)
             if type(ms) in (float, int) and 0 < ms < 10000:
                 public[key] = ms
@@ -216,7 +220,7 @@ def timings(events):
                 "lookup_ms", "first_lookup_ms", "replay_ms", "reaction_ms", "esc_ms", "mouse_ms",
                 "ocr_turn_ms", "vision_turn_ms", "batch_ms", "stop_ms", "signal_ms", "guide_ms", "dismiss_ms",
                 "filter_ms", "plan_ms", "search_ms", "after_speech_ms", "finish_ms", "turn_ms",
-                "view_ms", "view_turn_ms", "view_ai_ms", "view_replay_ms"):
+                "view_ms", "view_turn_ms", "view_ai_ms", "view_replay_ms", *LINUX_TAB_METRICS):
         values = sorted(r[key] for r in rows if key in r)
         if values:
             stats[key] = {"n": len(values), "correct": sum(r["status"] in ("ok", "verified") for r in rows if key in r),
@@ -286,6 +290,9 @@ def packet(events):
     if any(r.get("event") == "linux_lab" for r in rows):
         lines.append("- Private Xvfb fixture. Guide time ends when X11 maps the overlay. "
                      "Dismissal ends when the popup disappears. Animation time is excluded.")
+    if any(r.get("event") == "linux_tabs_lab" for r in rows):
+        lines.append("- Private Xvfb and GTK. Tab times include preview, automatic approval and verification. "
+                     "Synthetic interference follows the first verified step. No physical input timing.")
     if any(r.get("event") in ("views", "view_lab") for r in rows):
         lines.append("- Reviewed display preferences. Window, checkbox names and values omitted.")
     if any(r.get("event") in ("labels", "label_lab") for r in rows):

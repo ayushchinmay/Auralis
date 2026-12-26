@@ -2,7 +2,7 @@
 
 SkyFall is a local desktop assistant for locating controls, drawing and navigating tabs and lists.
 Windows supports native overlays, reviewed navigation and display preferences through UI Automation (UIA).
-Linux supports read-only AT-SPI previews and click-through hints on local X11.
+Linux supports AT-SPI previews, click-through hints and opt-in tab moves on local X11.
 See the [measurements and scope](docs/benchmarks.md).
 
 ![A dark pointer traces a circle, a coral arrow and a blue underline. Each mark has a short caption.](docs/guide-motion.gif)
@@ -36,7 +36,8 @@ on first use with the installed 64-bit .NET Framework. Open a trusted checkout.
    selection. In practice, all selections are confined to the panel.
 4. To navigate tabs in a trusted window, enter its PID and choose **Connect**. On Windows
    you can also choose **Pick window** and switch to the app within three seconds.
-   Keep the desired tab visible. A hidden or covered target may suppress the hint.
+   On [Linux](#linux-guidance), enable **Allow tab moves** before connecting if
+   you want to change tabs. Keep the entire strip visible beside SkyFall.
    A successful connection requires a single eligible tab strip. Choose **Practice**
    to detach.
 
@@ -189,7 +190,7 @@ Do not enter secrets. A label is visible to people or applications viewing the d
 
 ## Run from the repository root
 
-Use Python 3.11+ and Git. Source execution has no third-party Python dependencies.
+Use Python 3.11+ and Git. Core tests have no third-party Python dependencies.
 The optional native fixture uses the 64-bit .NET Framework C# compiler and desktop
 assemblies installed with Windows.
 
@@ -225,12 +226,12 @@ python -m skyfall tabs --pid 1234 --apply
 ```
 
 The first command previews the destination. The second opens an interactive
-Windows session that allows explicit navigation. Try `status`, `next tab`,
+session on Windows or eligible local X11 that allows explicit navigation. Try `status`, `next tab`,
 `previous tab`, `first tab`, `last tab`, `tab 3`, `undo` or `exit`. Next and previous
 wrap. Undo restores only the last verified selection in the same session, provided
 the original strip and selected tab still match. It cannot undo app side effects.
-Ctrl+C exits. Selection is blocked if the window, tabs, foreground window or
-input timestamp changes before dispatch. A provider error after dispatch can
+Ctrl+C exits. A detected change of window, tab layout, focus or user input
+stops queued moves. A provider error after dispatch can
 leave the outcome uncertain. Inspect the app before retrying.
 
 Exact tab requests use zero model tokens. Add `--ai` to request a local direction
@@ -253,11 +254,34 @@ python -m skyfall find --pid 1234 --task "underline the Print button"
 ```
 
 The pointer, caption and marks let clicks through and disappear after
-about 3.5 seconds. Esc in the panel dismisses the hint. SkyFall never
-selects tabs or types into other apps on Linux. Wayland and SSH sessions
-use text previews. Freehand drawing and custom captions are Windows features.
+about 3.5 seconds. Esc in the panel dismisses the hint. Wayland and SSH
+sessions use text previews. Freehand drawing and custom captions are Windows features.
 The [native Linux test](docs/benchmarks.md#linux-guidance) uses a virtual X11
 display and GTK. Composited desktops and other toolkits need more testing.
+
+### Move tabs on local X11
+
+Navigation starts in preview. Select **Allow tab moves**, then enter the
+PID of a trusted, same-user application. Changing modes disconnects the
+previous app. Try `next tab then last tab` and review the numbered path.
+Keep the panel focused and choose **Apply** within 30 seconds. Any new
+keyboard, mouse or touch input detected during the operation, or a change
+of focus, stops queued selections. An in-flight selection can still finish.
+**Review undo** offers to return to the starting tab after a verified
+change. **Replay** requires the original strip and starting tab.
+
+The CLI grants explicit requests with `tabs --apply`. Keep the terminal
+focused. A key release after submission can cancel the move. The panel's
+Apply button is useful if that happens. No desktop keyboard or mouse
+commands are sent. Use only apps where selecting a tab is safe.
+
+Moves require one visible strip of ordinary selectable tabs, Linux
+`pidfd_open` support, a private local X11 desktop, Python Xlib with
+XInput 2.2 and RandR monitor support. A separate X connection checks for
+input events during approval. SkyFall never reads keys from that queue.
+If the guard or visibility checks fail, return to preview. See
+[safety limits](docs/boundaries.md#linux-tab-selection-assumptions-and-permissions)
+and [results](docs/benchmarks.md#linux-tab-navigation).
 
 ### Filter a list on Windows
 

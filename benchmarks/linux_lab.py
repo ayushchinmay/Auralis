@@ -49,11 +49,21 @@ def fixture():
     clicks = []
     button.connect("clicked", lambda *_: clicks.append(1))
     window.show_all()
+    history = []
+    tabs.connect("switch-page", lambda _, page, index: history.append(index + 1))
 
     def command(*_):
         text = sys.stdin.readline().strip()
         if text == "state":
             print("state", tabs.get_current_page()+1, len(clicks), flush=True)
+        elif text == "history":
+            print("history", *history, flush=True)
+            history.clear()
+        elif text == "replace-tab":
+            tabs.remove_page(1)
+            tabs.insert_page(Gtk.Label(label="Preview"), Gtk.Label(label="Second"), 1)
+            tabs.show_all()
+            print("ok", flush=True)
         elif text in ("disable", "enable"):
             button.set_sensitive(text == "enable")
             print("ok", flush=True)
@@ -238,13 +248,13 @@ def check_clients(run, display, app):
     hint = cli("tabs", "circle tab 2")
     check(hint.returncode == 0 and json.loads(hint.stdout.splitlines()[0])["result"] == "guide",
           "CLI tab hint")
-    refused = cli("tabs", "next tab", "--apply")
+    refused = cli("tabs", "next tab", "--apply", overrides={"XDG_SESSION_TYPE": "wayland"})
     check(refused.returncode == 2 and "tabs_preview_only" in refused.stdout, "CLI accepted selection")
     fallback = cli("find", "Replacement button", overrides={"XDG_SESSION_TYPE": "wayland"})
     check(fallback.returncode == 0 and json.loads(fallback.stdout.splitlines()[0])["result"] == "preview",
           "Wayland fallback")
     check(reply(app, "state") == "state 1 1", "unexpected change by a client")
-    print("Tk panel, CLI, Linux apply refusal and Wayland fallback flag verified.", flush=True)
+    print("Tk panel, CLI, Wayland apply refusal and preview fallback verified.", flush=True)
 
 
 def exercise(run, server, display, app, xid, trials):

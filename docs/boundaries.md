@@ -28,7 +28,7 @@
 | Pulls and packaging | Check model terms, network access, available disk space and download cost before opting in. Package installation needs a writable environment with build tools. |
 | Fixture actions | Preview by default. Applying `ui_nav` or `file_write` requires per-batch grants. A simulated save only toggles fixture state. Privilege requests are always denied. |
 | Native fixture | Explicit `--native` on a lab branch allows a temporary build and a Windows process with its own offscreen viewer and overlay. The checked-in C# source must be trusted. The helper may invoke only its own three buttons. |
-| Other applications | An explicit PID or the timed Windows picker selects a trusted main window for tab metadata. Windows `--apply` grants tab selection only. The panel requires a separate approval per move. Linux is preview-only. No global hooks or elevation are installed. |
+| Other applications | An explicit PID or the timed Windows picker selects a trusted app. `tabs --apply` grants explicit tab requests on Windows and eligible local X11. The panel requires separate approval per move or batch. Linux also requires opt-in before connecting. No global hooks or elevation are installed. |
 | Control finder | Explicit finder mode or the `find` command permits eligible accessibility labels and filtered shortcut metadata for one chosen application. Results are hints only. The finder exposes no click, key injection or focus operation. |
 | View settings | The separate Windows mode reads eligible display checkboxes. Each approval permits up to four reviewed `ui_nav` changes in a trusted main window. The CLI defaults to preview and `--apply` requires interactive confirmation. |
 | Label review | **Review labels** brings a filtered set of control names into the panel. The separate approval button sends the displayed list, roles and request to local Ollama. A hint may show the chosen name on screen. |
@@ -419,8 +419,8 @@ management, screen recorders and crash dumps are outside SkyFall's log policy.
 
 Linux resolves the explicit PID by inspecting application IDs on the AT-SPI
 desktop. It explores only the matching application's roles and states, skips
-password and text subtrees and enforces a traversal budget. It does not select
-tabs. The control finder also checks enabled, showing, non-editable roles,
+password and text subtrees and enforces a traversal budget. The default
+preview adapter cannot select tabs. The control finder also checks enabled, showing, non-editable roles,
 rejects defunct elements, and resolves identity twice. When the X11 guide
 is enabled, a local helper receives the target query and accessibility
 identity through a private pipe and rechecks the match. A numbered tab
@@ -436,6 +436,53 @@ every 100 ms. Changes can occur between checks. The hint normally expires
 after 3.55 seconds, with a five-second process alarm for stalled native
 calls. Exit and disconnect stop only the guide process. An unsupported
 desktop or missing drawing dependency leaves the read-only preview available.
+
+## Linux tab selection assumptions and permissions
+
+- Tab changes need a trusted local X11 session, a non-root same-user
+  process, AT-SPI selection support and a visible, unambiguous strip.
+  A user explicitly opts in on connection in the panel, then reviews each
+  change or batch. The CLI requires `--apply`. Guidance and control
+  finder requests remain read-only. No direct keyboard or pointer
+  commands are needed for tab changes.
+- SkyFall needs permission to check process ownership and liveness, tab
+  order, state, screen geometry and window ownership. No tab names or page
+  text are required. The X server and app can misreport their state. Only
+  use navigation in apps where changing tabs has no unwanted effects.
+- During an approval, a separate X11 connection may listen for physical
+  activity and focus changes. The guard needs only the existence of an
+  event. It must never inspect, report or persist keystrokes or device
+  details. The connection ends with the approval. A display without a
+  working guard cannot be used for selection.
+- A selection can finish after an interruption. Undo applies only after
+  checking the last verified state and receiving another approval. It
+  cannot reverse application side effects. Reordered tabs, a transient
+  provider failure, focus changes or a model mistake can interrupt a batch.
+  The app and control identities could change between a check and a call.
+- Tests use the same private GTK fixture and disposable guest as the
+  Linux hint lab. Only a private Xvfb server verified by its process ID
+  and Unix socket credentials can receive synthetic interference. No
+  outside desktop, shared drives, live input or network is used during tests.
+
+The opt-in adapter holds a process descriptor, checks the real, effective,
+saved and filesystem UIDs, and requires one unambiguous selection. Each
+review binds the app, strip, ordered accessibility objects, window,
+tab rectangles, active index and proposed path. A single-use guard
+subscribes to [XInput 2.2](https://xorg.freedesktop.org/archive/current/doc/inputproto/XI2proto.txt)
+activity and checks the event count, original focus and stop flag between
+steps and before [AT-SPI selection](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.Selection.select_child.html).
+The code checks the tab's center against the accessibility tree and asks
+only the strip to select its child by index. The full state must match
+the expected new selection before a further step can start. The deadline
+is 30 seconds. It limits starting another step, and cannot interrupt a
+blocked native call. Never retry an uncertain selection automatically.
+
+Local display checks rely on environment flags, a Unix socket, X server
+extensions and app-supplied window properties. They cannot authenticate
+a hostile server, compositor, remote desktop proxy or app. Event payloads
+can be buffered by the X client library until the connection closes.
+SkyFall checks only that the queue stays empty. A spurious event or even
+the release of the key used to approve a move may end a batch early.
 
 ## Reaction fixture
 

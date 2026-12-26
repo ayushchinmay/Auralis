@@ -236,15 +236,19 @@ def command(args, config, run):
     with ExitStack() as stack:
         if os.name == "nt":
             backend = stack.enter_context(windows_tabs(run, args.pid, apply=args.apply))
-        elif sys.platform == "linux" and not args.apply:
-            from .atspi import LinuxTabs
-
-            backend = LinuxTabs(args.pid)
+        elif sys.platform == "linux":
+            if args.apply:
+                from .linux_tabs import X11Tabs
+                backend = X11Tabs(args.pid)
+            else:
+                from .atspi import LinuxTabs
+                backend = LinuxTabs(args.pid)
             stack.callback(backend.close)
         else:
             raise ProbeError("tabs_preview_only")
         session = Session(config, run)
         session.backend, session.pid = backend, args.pid
+        session.linux_actions = sys.platform == "linux" and args.apply
         stack.callback(session.close)
         router = None
 
@@ -272,21 +276,30 @@ def command(args, config, run):
             if not text and interactive:
                 continue
             start = time.perf_counter_ns()
-            boundary = input_boundary() if args.apply else None
             if session.pending is not None or session.guiding:
                 session.discard()
-            if guidance(text)[0] or re.search(r"\bthen\b", text, re.I) or text.strip().casefold() == "replay":
-                result = session.preview(text, False)
-            else:
-                result = execute(backend, text, suggest=suggest if args.ai else None)
-                if result.get("target") == result.get("active") and "target" in result:
-                    result["result"] = "unchanged"
-                if result["result"] == "preview" and args.apply:
-                    from types import MappingProxyType
-                    session.pending = MappingProxyType(result.copy())
-            if args.apply and session.pending is not None:
-                view = session.confirm(session.pending, boundary)
-                result = {**result, "result": "verified", "target": view.active}
+            with ExitStack() as approval:
+                guide = guidance(text)[0]
+                compound = bool(re.search(r"\bthen\b", text, re.I) or text.strip().casefold() == "replay")
+                boundary = None
+                if args.apply and not guide and (compound or intent(text) not in (None, "status")):
+                    if session.linux_actions:
+                        from .linux_input import X11Boundary
+                        boundary = X11Boundary()
+                        approval.callback(boundary.close)
+                    else:
+                        boundary = input_boundary()
+                if guide or compound:
+                    result = session.preview(text, False)
+                else:
+                    result = execute(backend, text, suggest=suggest if args.ai else None)
+                    if result.get("target") == result.get("active") and "target" in result:
+                        result["result"] = "unchanged"
+                    if result["result"] == "preview" and args.apply:
+                        session.arm_tabs(result)
+                if args.apply and session.pending is not None:
+                    view = session.confirm(session.pending, boundary)
+                    result = {**result, "result": "verified", "target": view.active}
             took = elapsed(start)
             if result["result"] != "verified":
                 run.emit(dict(event="tabs", status=result["result"], tab_ms=took))

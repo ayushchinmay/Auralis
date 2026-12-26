@@ -1,4 +1,4 @@
-"""Optional Linux AT-SPI preview. Enumerate app PIDs, then inspect only the requested app."""
+"""Linux AT-SPI observation. Enumerate app PIDs, then inspect only the requested app."""
 
 import time
 import unicodedata
@@ -102,6 +102,7 @@ class LinuxTabs(_AtSpi):
         if len(active) != 1:
             raise ProbeError("tabs_unverified")
         view = Strip(len(items), active[0])
+        self.application, self.strip = apps[0], strips[0]
         self.pending = (view, tuple(items))
         return view
 

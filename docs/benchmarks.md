@@ -102,13 +102,62 @@ was destroyed between two X requests. The observer now treats that specific
 missing window as gone and checks that the worker is alive. The table comes
 from a full rerun.
 
-The packaged build repeated 40 trials with 30.70 ms median and 32.33 ms p95
-for the hint. The panel and CLI showed hints and refused Linux selection.
+The 0.9 packaged build repeated 40 trials with 30.70 ms median and 32.33 ms p95
+for the hint. At that revision the panel and CLI supported only previews.
 The Wayland environment flag suppressed graphics. The actual test desktop
 was a single 1024 × 720 Xvfb screen without compositing, a window manager,
 network or mounted Windows drives. This leaves real Wayland, compositors,
 other accessibility providers and multi-monitor setups untested.
 Neither competitor was run on this fixture.
+
+## Linux tab navigation
+
+The 0.11 wheel completed **20/20** single moves, **20/20** two-step
+requests and **20/20** replays in a disposable GTK 3 app. On each trial
+the app independently reported the expected tab order with zero button
+clicks. Every restoration returned to tab 1. For **60/60** interruptions
+after the first verified selection, the app saw tab 2 and no subsequent
+move until a separate undo approval.
+
+| Stage | Trials | Median | p95 |
+| --- | ---: | ---: | ---: |
+| Next tab | 20 | 46.529 ms | 58.657 ms |
+| Next tab then last tab | 20 | 862.991 ms | 869.863 ms |
+| Simulated pointer movement to rejection | 20 | 0.409 ms | 0.556 ms |
+| Simulated Escape to rejection | 20 | 0.437 ms | 0.524 ms |
+| Focus away and back to rejection | 20 | 0.471 ms | 0.556 ms |
+
+[Redacted samples](linux-tabs-evidence.json) use nearest-rank percentiles.
+Selection time starts at preview and includes automatic approval, opening
+the input guard, AT-SPI checks and verification. The two-step time includes
+the standard 800 ms pause. Excluded are the initial connection, user
+review time, separate GTK history check and undo. The helper was already
+warm. These deterministic commands used zero tokens.
+
+Interference starts immediately after the first verified step, just before
+the next guard check. Those timings include sending the event on Xvfb,
+synchronizing, detecting it, clearing the remaining work and returning
+the refusal. They do not measure physical hardware, a random interruption
+during a pause or a blocked provider call. Other checks covered input before
+dispatch, replacing a tab with the same label, moving the window, stale
+replay, CLI selection, panel review and switching modes.
+
+Tests ran as a non-root user inside a disposable Alpine 3.22 guest under
+WSL 2, with a private Xvfb screen and session bus, no network or mounted
+Windows drives. The GTK app had three tabs. No compositor, real desktop
+or competing agent participated. For reproduction see the
+[Linux test workflow](workflow.md#linux-integration-tests).
+
+### Windows regression checks for 0.11
+
+The Windows wheel passed 48 actions in the private UIA viewer, its
+password, overlay and interruption checks, and a popup and occlusion
+test on a separate non-input desktop. Practice, voice draft, drawing
+palette and finder checks ran in the offscreen panel. The full panel
+run stopped at the first intended WPF tab change. The input timestamp
+changed between approval and dispatch while foreground focus stayed
+the same. The guard rejected the move. This leaves the rest of the
+Windows panel sequence unverified for this build.
 
 ## Offline voice
 
