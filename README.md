@@ -1,7 +1,7 @@
 # SkyFall
 
 SkyFall is a local desktop assistant for finding controls, drawing on screen,
-navigating tabs and lists, and reviewing photo renames.
+navigating tabs and lists, drafting documents and reviewing photo renames.
 Windows supports native overlays, reviewed navigation and display preferences through UI Automation (UIA).
 Linux supports AT-SPI previews, click-through hints and opt-in tab moves on local X11.
 See the [measurements and scope](docs/benchmarks.md).
@@ -10,6 +10,11 @@ See the [measurements and scope](docs/benchmarks.md).
 
 This animated illustration uses SkyFall's renderer on synthetic notes. It combines
 three marks in one sequence. [View a still example](docs/guide-preview.png).
+
+SkyFall 0.22 adds [**Write**](#create-a-document). Draft a note with
+the local model or write it yourself. Edit the text and review where
+to save a new Word document. Existing files are never replaced.
+See the [live Writer comparison](docs/benchmarks.md#creating-an-editable-document).
 
 In SkyFall 0.21, press **Esc** in the panel to cancel an AI preview.
 You can try a direct command such as `next tab` while the previous
@@ -89,6 +94,35 @@ on first use with the installed 64-bit .NET Framework. Open a trusted checkout.
    you want to change tabs. Keep the entire strip visible beside SkyFall.
    A successful connection requires a single eligible tab strip. Choose **Practice**
    to detach.
+
+### Create a document
+
+Choose **Write** in the header. This works without connecting to an app.
+
+1. Type in the large editor, or describe the document in the smaller
+   request field and choose **Draft with local AI**. Try `Write a note
+   to Hana confirming the rehearsal on Tuesday at 4 PM.` Local AI is
+   optional. It sees only your request. Keep private data and secrets out.
+2. Check the draft for errors and edit the text. A nonempty editor
+   disables generation to protect your edits. Each line becomes a
+   paragraph. Esc cancels a pending request or review and keeps your text.
+3. Choose a private local folder and a new name. SkyFall adds `.docx`.
+   On local Linux X11, you can also request opening the verified file in
+   an installed LibreOffice Writer. This is off by default. On Windows,
+   open the saved document yourself in your preferred word processor.
+4. Select **Review**, check the exact path, tick the review box and
+   choose **Create DOCX** within 60 seconds. Edits revoke approval.
+   Any input during dispatch can stop the next action. If an error
+   follows creation, inspect the folder. A partial file may remain.
+
+Use a local folder outside sync services and keep it free of untrusted
+writers. Windows requires a fixed local drive. On Linux the folder and its
+parent must be owned by you without group or public write access on a
+supported filesystem. Saving requires local X11 input checks on Linux.
+The editor accepts up to 4,000 printable characters and 48 lines. The AI
+request limit is 480 characters and 1,024 UTF-8 bytes. The generated
+DOCX contains plain text paragraphs. No messages are sent.
+See [permissions and limitations](docs/boundaries.md#creating-a-new-document).
 
 ### Rename photos and review undo
 
@@ -689,6 +723,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── advice.py, interruption.py, vision.py, CanvasCrop.cs, VisionFixture.cs
 │   ├── panel.py, session.py, local.py
 │   ├── photos.py, photo_dialog.py, photo_store.py
+│   ├── documents.py, document_dialog.py
 │   ├── tours.py, linux_ink.py, linux_paint.py
 │   ├── annotations.py, Annotations.cs, Guide.cs
 │   ├── tabs.py, atspi.py
@@ -696,6 +731,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 ├── benchmarks/
 │   ├── compare_tabs.py, first_step.py, search_lab.py
 │   ├── photo_lab.py, photo_panel_lab.py, compare_photos.py
+│   ├── letter_lab.py, document_panel_lab.py, compare_letters.py
 │   ├── tour_lab.py, tour_demo.py, takeover_lab.py, compare_tours.py
 │   ├── grounding_lab.py, compare_grounding.py
 │   ├── short_lab.py, compare_short.py
@@ -711,7 +747,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── benchmarks.md
 │   ├── guide-preview.png, guide-motion.gif
 │   ├── first-step-evidence.json, search-evidence.json, voice-evidence.json
-│   ├── photo-evidence.json, direction-evidence.json
+│   ├── photo-evidence.json, direction-evidence.json, letter-evidence.json
 │   ├── tour-evidence.json, takeover-evidence.json, tour-motion.gif
 │   ├── grounding-evidence.json, short-evidence.json, meaning-evidence.json
 │   ├── phrasing-evidence.json, interruption-evidence.json
@@ -722,7 +758,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── test_reaction.py, test_advice.py, test_batches.py
 │   ├── test_labels.py, test_vision.py, test_filtering.py, test_voice.py
 │   ├── test_probes.py, test_router.py
-│   ├── test_photos.py
+│   ├── test_photos.py, test_documents.py, test_inference.py
 │   ├── test_tours.py, test_grounding.py, test_short.py, test_meaning.py, test_phrasing.py
 │   └── test_safety.py, test_windows.py, test_tabs.py
 └── artifacts/

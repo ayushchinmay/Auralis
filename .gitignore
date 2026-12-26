@@ -8,6 +8,7 @@
 **/snapshots/
 **/rollback/
 SkyFall-undo-*.json
+*.docx
 **/models/
 **/weights/
 **/.ollama/

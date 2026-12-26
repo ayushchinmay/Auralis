@@ -1,5 +1,104 @@
 # SkyFall measurements
 
+## Creating an editable document
+
+The [public letter task](https://openskydive.bot/benchmarks-everyday-pages-letter.html)
+asks for a new document with a short invitation. In a Windows and
+Linux test of SkyFall 0.22.1, the editor and model were faster when
+already running. **Cold startup was slower than both published takes.**
+
+| Path | Passing trials | First passing poll started | Readback finished |
+| --- | ---: | ---: | ---: |
+| SkyFall, cold private server, model and Writer | 1/1 | 13.377 s | 14.587 s |
+| SkyFall, warm, median | 3/3 | 0.761 s | 1.793 s |
+| Skydive Default, published Pages take | 1/1 | 10.160 s | Unreported |
+| Freefall 0.3.0, published Pages take | 1/1 | 7.005 s | Unreported |
+
+### What the clock measures
+
+We delivered the [original request](../benchmarks/letter_lab.py) to
+SkyFall's Write window. The local model generated all the prose from
+that request with one call per task. The panel was already open, with
+a new name, empty folder and permission to open the result in Writer.
+The lab automated review and approval with no human reading time.
+Each trial created a fresh DOCX and requested a real LibreOffice Writer
+window. The test checked every paragraph against the reviewed text
+through AT-SPI, verified editability and required at least two nonempty
+lines. It also checked the addressee, day, hour, PM, demo and invitation
+wording. Only the lab observer used those expected values.
+
+The [published method and timings](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+time the start of the first successful independent poll at 250 ms
+intervals. That can be substantially earlier than the end of readback.
+Both SkyFall clocks include inference, the UI, creating and checking
+the file and opening Writer. The warm median to editable text in the
+panel alone was 0.662 s. The cold panel took 11.94 s. Its router probe
+took 4.26 s including 4.00 s of model loading. The selected local
+`qwen3.5:4b` used a 2,048-token context and reported 3,071,289,588
+GPU bytes without spill.
+
+### New requests and failures
+
+| Writer check | 0.22.0 | 0.22.1 |
+| --- | ---: | ---: |
+| Additional development briefs | 3/3 | 3/3 |
+| Nine requests written after the first package | 6/9 | 9/9 |
+| Sensitive requests refused | 3/3 | 3/3 |
+| Six requests written after the second package | Unmeasured | 6/6 |
+
+The initial development run stopped after four successful public requests.
+The model produced an invalid thank-you note with an invented meeting time.
+We changed the output to one bounded text field. We checked for extra and
+missing numeric values, clock times, weekdays and some calendar words.
+In the next nine requests the first packaged build rejected three drafts.
+Separate diagnostic generations added an unrequested day, invented
+a deadline or omitted a tracking number. One experimental instruction
+fixed those but introduced a deadline on the public task. A shorter
+variant reused a room number as a date.
+
+For 0.22.1, requests with standalone numbers include the extracted details
+in the prompt. The new validator checks repetition counts too. Each
+positive case uses a single generation. The final nine are now development
+cases. The last six were written after the second wheel was built and
+tested once with no prompt changes. They include quantities, a gate
+number, a time change and two recipients. Three additional synthetic
+requests mentioning credentials stopped before model access. A lab
+guard failed the test if those requests reached the model.
+
+Two attempts to measure the nine requests on 0.22.1 ended after seven
+and eight successful observations. The first hit an AT-SPI timeout. The
+second encountered a disappearing window node. The observer now treats
+these as incomplete reads. The table uses the complete run and the
+data retains both interrupted attempts. No interrupted observation
+counts as a pass. These are mechanical checks for exact readback and
+required words. They cannot determine whether the prose is good or
+whether every fact is correct.
+
+### Windows and document integrity
+
+The packaged Windows panel took 12.50 s from the synthetic request
+to a cold AI draft. The lab edited it before saving. Text edits,
+renaming the destination and cancelling each revoked approval. The
+test read back all five paragraphs from the DOCX and confirmed that
+a second attempt to create the same path failed. This used a synthetic
+foreground token and an offscreen panel. No copy of Word was launched.
+The Linux panel also passed a manual editing and save check.
+
+### Limits of this comparison
+
+The public recordings were made by OpenSkydive's developers on macOS.
+Skydive used spoken input. Freefall used typed input with confirmation
+disabled. Both created untitled Pages documents. SkyFall used a typed
+request, a dedicated writing tool and a saved DOCX in Writer 25.2
+on an isolated Linux desktop. A fixed test pipe carried synthetic
+requests by index and returned the generated text from local Ollama on
+Windows. No Apple app was controlled. The timing differences do not
+isolate the effects of hardware, permissions, platform, model residency
+or application choice. They cannot establish a general speed ranking.
+
+See the [trial data](letter-evidence.json), [scorer](../benchmarks/compare_letters.py)
+and [reproduction instructions](workflow.md#new-document-lab).
+
 ## Interrupting local inference
 
 **SkyFall 0.21 can take a new direct command while a cancelled model

@@ -106,7 +106,7 @@ class Panel:
         self.release_job = None
         self.reported_release_failure = False
         self.busy = self.closing = False
-        self.photos = None
+        self.photos = self.documents = None
         self.drawing = self.discard_result = False
         self.plan = self.countdown = None
         self.review_hint = None
@@ -154,7 +154,8 @@ class Panel:
                 self.message("Check Ollama", ERRORS["eviction_failed"])
             self.release_job = None
         deadline = self.session.release_at
-        if (not self.busy and not self.session.models.busy and self.release_job is None
+        idle = not self.busy or (self.documents is not None and not self.documents.busy)
+        if (idle and not self.session.models.busy and self.release_job is None
                 and deadline is not None and time.monotonic() >= deadline):
             # A cancelled model worker owns cleanup. Keep the reviewed proposal intact.
             self.release_job = self.executor.submit(self.session.release_model)
@@ -191,6 +192,8 @@ class Panel:
             self.label(header, "AT-SPI", 9, GRAY, True).pack(side="right")
         self.photo_button = self.button(header, "Photos", self.open_photos, BG, GREEN, x=8)
         self.photo_button.pack(side="right")
+        self.document_button = self.button(header, "Write", self.open_documents, BG, GREEN, x=6)
+        self.document_button.pack(side="right")
         self.navigator = outer = tk.Frame(body, bg=BG)
         outer.pack(fill="x")
         card = tk.Frame(outer, bg="white", padx=14, pady=12, highlightbackground=LINE, highlightthickness=1)
@@ -425,6 +428,15 @@ class Panel:
         if not self.drawing and self.root.focus_get() == self.entry:
             self.preview()
 
+    def open_documents(self):
+        if self.busy or self.closing:
+            return
+        from .document_dialog import DocumentDialog
+        self.reset()
+        self.documents = DocumentDialog(self)
+        self.busy = True
+        self.controls()
+
     def open_photos(self):
         if self.busy or self.closing:
             return
@@ -645,6 +657,9 @@ class Panel:
         self.root.after(25, poll)
 
     def cancel(self, _=None):
+        if self.documents:
+            self.documents.cancel()
+            return
         if self.photos:
             self.photos.cancel()
             return
@@ -1133,6 +1148,9 @@ class Panel:
         self.closing = True
         self.stop.set()
         self.root.after_cancel(self.idle_check)
+        if self.documents:
+            self.documents.close()
+            return
         if self.photos:
             self.photos.close()
             return

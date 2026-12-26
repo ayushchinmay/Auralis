@@ -1,5 +1,58 @@
 # Offline Git and fixture workflow
 
+## New document lab
+
+Run these checks from the checkout. The scorer reads only stored
+measurements. The optional reference check takes the exact unmodified
+[public dataset](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json).
+It verifies its Git blob ID, request, timing interval, stated Freefall
+permission policy, input modes and outcomes.
+
+```sh
+python -m unittest tests.test_documents
+python -m benchmarks.compare_letters
+python -m benchmarks.compare_letters --reference /path/to/everyday.json
+```
+
+For desktop checks use a local `lab/*` branch. Run
+`python -m benchmarks.document_panel_lab` in a Windows lab or an isolated
+X11 guest. It creates its own folder. On Windows the test substitutes an
+offscreen foreground token. To include the synthetic local AI request
+on Windows with a dedicated idle Ollama installation, run
+`python -c "from benchmarks.document_panel_lab import main; main(ai=True)"`.
+It will never launch Word. The Windows test deliberately edits the
+letter and invalidates approval three ways before checking the saved XML.
+
+For the Writer test follow the [isolated test pipe setup](#informal-label-lab).
+Add the signed `libreoffice-writer` and `libreoffice-gtk` packages to the
+Alpine guest. Use `python3 -m benchmarks.letter_lab --pipe` there and
+`benchmarks.letter_lab.serve(child)` on the host. A second independent run
+adds `--transfer` and calls `serve(child, transfer=True)`. Allow up to
+180 seconds for the group. For the last six cases, run separately with
+`--fresh` and `serve(child, fresh=True)`. Supply the same verified wheel on both ends
+and the current lab drivers. The host accepts only the next expected
+index. Only fixed synthetic requests are eligible. The guest receives
+plain JSON text or a refusal. No host desktop or personal files enter
+the guest. Test approval, folder and file stem are provided by the lab.
+Never point the readback at a personal bus, profile or display.
+
+In [the evidence](letter-evidence.json) `brief_ms` measures the host
+call, `draft_ms` the arrival of editable text, `panel_ms` the panel
+acknowledgement and `observed_ms` the beginning of the passing AT-SPI
+poll. `read_ms` includes the full readback. The synchronous lab observer
+can delay processing a Tk notification, so panel acknowledgement may
+follow the observation. The first row includes the cold server, model
+and editor. Keep all three subsequent public repetitions, each with a
+new filename. Report other requests separately.
+
+The first wheel is recorded as `prior` (0.22.0). It preceded the
+standalone number instruction and stricter duplicate checks. `release`
+is 0.22.1. The plain `--pipe` run and `--transfer` used both versions.
+The first transfer set informed the prompt change. Only `--fresh` was
+written after the final build. `unavailable`, when present, lists polls
+where the provider threw a bus error. The observer keeps the original
+clock running and sends no second request.
+
 ## Interrupting inference
 
 Run `python -m unittest tests.test_inference` for the transport,
