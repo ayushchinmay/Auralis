@@ -79,10 +79,33 @@ def valid_names(names):
                 and not re.fullmatch(r"(?i)(?:con|prn|aux|nul|com\d|lpt\d)\..+", name))
 
 
+def runtime_files(directory, prefix=""):
+    """Walk the trusted runtime without following links or using manifest paths."""
+    require(prefix.count("/") <= 12)
+    for path in safe(directory, True).iterdir():
+        require(re.fullmatch(r"[A-Za-z0-9_.+-]{1,100}", path.name) and not path.name.endswith("."))
+        relative = prefix + path.name
+        if stat.S_ISDIR(path.lstat().st_mode):
+            yield from runtime_files(path, relative + "/")
+        else:
+            yield relative, safe(path)
+
+
+def runtime_hashes(directory):
+    files = {name: sha256(path.read_bytes()).hexdigest() for name, path in runtime_files(directory)}
+    require({"python.exe", "pythonw.exe", "LICENSE.txt", "DLLs/_tkinter.pyd"} <= files.keys())
+    return files
+
+
 def inspect_app(app):
     safe(app, True)
-    require({p.name for p in app.iterdir()} == {"skyfall", "SkyFall.pyw", "release.json"})
     record = json.loads(safe(app / "release.json").read_bytes())
+    expected = {"skyfall", "SkyFall.pyw", "release.json"}
+    if "runtime" in record:
+        expected.update(("runtime", "SkyFall.exe"))
+        require(sha256(safe(app / "SkyFall.exe").read_bytes()).hexdigest() == record["windows_launcher"])
+        require(runtime_hashes(app / "runtime") == record["runtime"])
+    require({p.name for p in app.iterdir()} == expected)
     number(record["version"])
     package = safe(app / "skyfall", True)
     hashes = record["files"]
@@ -108,6 +131,16 @@ def stage(root, release):
         hashes[name] = sha256(data).hexdigest()
     put(stage_dir / "SkyFall.pyw", START.encode())
     record = dict(version=release["version"], files=hashes, launcher=sha256(START.encode()).hexdigest())
+    if "bundle" in release:
+        source = release["bundle"]
+        launcher = safe(source / "SkyFall.exe").read_bytes()
+        require(sha256(launcher).hexdigest() == release["windows_launcher"])
+        put(stage_dir / "SkyFall.exe", launcher)
+        for name, path in runtime_files(source / "runtime"):
+            dest = stage_dir / "runtime" / name
+            dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            put(dest, path.read_bytes())
+        record.update(runtime=release["runtime"], windows_launcher=release["windows_launcher"])
     put(stage_dir / "release.json", json.dumps(record).encode())
     inspect_app(stage_dir)
     return stage_dir
@@ -134,6 +167,8 @@ def maintain(root, release, action):
             require(previous is not None, "Use Install first.")
         if action == "update":
             require(new > number(previous), "Choose a newer SkyFall setup file.")
+            require(not (app / "runtime").exists() or "bundle" in release,
+                    "Use the Windows EXE edition to keep your bundled runtime.")
         if action != "uninstall":
             config = root / "data/config.yaml"
             if os.path.lexists(config):
@@ -176,6 +211,9 @@ def setup(payload, digest):
     data = base64.b64decode(payload, validate=True)
     require(sha256(data).hexdigest() == digest, "Setup file is damaged.")
     release = json.loads(zlib.decompress(data))
+    if "runtime" in release:
+        require(os.name == "nt")
+        release["bundle"] = Path(__file__).resolve().parent
     root = profile()
     if len(sys.argv) > 1:
         require(len(sys.argv) == 2, "Use install, update, status or uninstall.")
@@ -208,8 +246,14 @@ def setup(payload, digest):
             if action == "open":
                 with locked(root):
                     inspect_app(root / "app")
-                subprocess.Popen([sys.executable, "-I", "-B", str(root / "app/SkyFall.pyw")],
-                                 cwd=root / "app")
+                native = root / "app/SkyFall.exe"
+                if native.exists():
+                    subprocess.Popen([str(native)], cwd=native.parent)
+                elif "bundle" in release:
+                    raise ValueError("Choose Update first to install the bundled runtime.")
+                else:
+                    subprocess.Popen([sys.executable, "-I", "-B", str(root / "app/SkyFall.pyw")],
+                                     cwd=root / "app")
                 win.destroy()
                 return
             if action == "uninstall" and not messagebox.askyesno(

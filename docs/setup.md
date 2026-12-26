@@ -1,16 +1,16 @@
-# Install SkyFall 0.29.0
+# Install SkyFall 0.30.0
 
 ## What you need
 
-Use a trusted copy of SkyFall-0.29.0-Setup.pyw. Extract the ZIP first.
-The installer includes SkyFall. It requires Python 3.11 or newer with
-Tk. No administrator privileges, Git, pip, Docker or online account are
-required for installation. There is no automatic updater.
+Choose the installer for your system. Both work offline without
+administrator rights, Git, pip, Docker or model downloads.
 
-- On Windows use a 64-bit Python installation with Tcl/Tk enabled and
-  the Windows .NET Framework for native tools. Check Tk by running
-  `py -3 -m tkinter` in PowerShell. A small test window should appear.
-- On Linux use your distribution's Python with Tk. Check it with
+- On 64-bit Windows use SkyFall-0.30.0-Windows-x64-Setup.exe. It includes
+  a private Python 3.14.11 runtime with Tk. You need .NET Framework 4.8.
+  SkyFall does not require Python on PATH or change another installation.
+  The build is unsigned. Only use a file from a trusted source and
+  verify its checksum before running. Keep Windows security enabled.
+- On Linux extract the Setup ZIP and use Python 3.11+ with Tk. Check it with
   `python3 -m tkinter`. For desktop integration install the distribution
   packages for PyGObject, GTK 3, AT-SPI, Cairo and Python Xlib. Enable
   accessibility in the target application. Use a local X11 session for
@@ -23,13 +23,13 @@ distributor. The embedded check alone cannot authenticate a download.
 
 | Platform | Check file | Start Setup |
 | --- | --- | --- |
-| Windows PowerShell | `Get-FileHash .\SkyFall-0.29.0-Setup.pyw` | `py -3 -I .\SkyFall-0.29.0-Setup.pyw` |
-| Linux terminal | `sha256sum SkyFall-0.29.0-Setup.pyw` | `python3 -I SkyFall-0.29.0-Setup.pyw` |
+| Windows PowerShell | `Get-FileHash .\SkyFall-0.30.0-Windows-x64-Setup.exe` | `.\SkyFall-0.30.0-Windows-x64-Setup.exe` |
+| Linux terminal | `sha256sum SkyFall-0.30.0-Setup.pyw` | `python3 -I SkyFall-0.30.0-Setup.pyw` |
 
-On Windows you can also double-click the extracted setup file if Python
-is associated with .pyw files. Choose **Install**, then **Open SkyFall**.
-Keep Setup for future launches and maintenance. No startup service,
-desktop shortcut or system PATH entry is created.
+On Windows you can double-click the EXE. Choose **Install**, then
+**Open SkyFall**. Existing users should close the panel and choose
+**Update** in the new installer. Keep Setup for maintenance. No startup
+service, desktop shortcut or system PATH entry is created.
 
 ## First session
 
@@ -58,11 +58,11 @@ desktop shortcut or system PATH entry is created.
 
 | Platform | Installed launcher |
 | --- | --- |
-| Windows | `%LOCALAPPDATA%\SkyFall\app\SkyFall.pyw` |
+| Windows | `%LOCALAPPDATA%\SkyFall\app\SkyFall.exe` |
 | Linux | `python3 -I ~/.skyfall-desktop/app/SkyFall.pyw` |
 
 Close the panel before running diagnostics. For a model inventory, use
-`py -3 -I "$env:LOCALAPPDATA\SkyFall\app\SkyFall.pyw" doctor` in
+`& "$env:LOCALAPPDATA\SkyFall\app\runtime\python.exe" -I -B -S "$env:LOCALAPPDATA\SkyFall\app\SkyFall.pyw" doctor` in
 PowerShell or `python3 -I ~/.skyfall-desktop/app/SkyFall.pyw doctor` on
 Linux. Add `--probe` for synthetic tests of fit, latency and structured
 replies. A missing off-loop planner can produce a degraded result even
@@ -71,6 +71,9 @@ when routing is ready. Confirm which roles passed.
 ## Update or uninstall
 
 Close SkyFall. Open a newer verified Setup file and choose **Update**.
+Use the EXE edition for Windows runtime updates. It can upgrade the
+0.29.0 Python-based installation. The Python-only maintenance script
+cannot replace a bundled Windows runtime.
 Updates refuse equal or older releases. The installer checks the existing
 application files, stages the new build and retains the previous build
 in a recovery folder. If the switch fails, it attempts to restore the

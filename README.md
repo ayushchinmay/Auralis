@@ -9,11 +9,14 @@ See the [measurements and scope](docs/benchmarks.md).
 ## Install, configure and maintain SkyFall
 
 Use the [first-run guide](docs/setup.md) with the verified offline
-**SkyFall Setup** file. On Windows, double-click the extracted
-`SkyFall-0.29.0-Setup.pyw`. On Linux, run
-`python3 -I SkyFall-0.29.0-Setup.pyw`. Choose **Install**, then
-**Open SkyFall**. Python 3.11+ with Tk is required. No Git, pip, Docker,
-administrator rights or model downloads are needed for Practice.
+**SkyFall Setup** file. On Windows x64, double-click
+`SkyFall-0.30.0-Windows-x64-Setup.exe`. It includes Python and Tk
+and needs .NET Framework 4.8. The installer is unsigned. Verify the
+download against the [0.30.0 checksums](docs/SHA256SUMS-0.30.0.txt).
+On Linux, use Python 3.11+ with Tk and run
+`python3 -I SkyFall-0.30.0-Setup.pyw`. Choose **Install**, then
+**Open SkyFall**. No Git, pip, Docker, administrator rights or model
+downloads are needed for Practice.
 
 Choose **Settings** in the panel to change local model priorities,
 context, idle time and interruption limits. Save and restart. Close
@@ -23,6 +26,7 @@ the app and reopen Setup to **Update** from a newer trusted file or
 Building from this repository? Run `python tools/build_wheel.py` then
 `python tools/build_setup.py` from a trusted checkout with the offline
 build dependencies described in [the workflow](docs/workflow.md).
+Use `python tools/build_windows.py` for the standalone Windows edition.
 Setup appears in `artifacts/distributions/`.
 
 ![A dark pointer traces a circle, a coral arrow and a blue underline. Each mark has a short caption.](docs/guide-motion.gif)

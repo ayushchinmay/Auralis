@@ -1,5 +1,32 @@
 # SkyFall measurements
 
+## Windows installation and startup
+
+The unsigned 0.30.0 x64 installer ran offline in a disposable Windows
+profile with a System32-only PATH. A separate lab process started
+Setup and the installed launcher on an inactive desktop. First visible
+window times were sampled every 20 ms, starting before process creation.
+The first complete run measured 1,690 ms for Setup and 1,008, 826 and
+988 ms for the panel. These measure window appearance, excluding model
+loading and without a task or input. The test disabled panel inventory.
+
+Upgrading the actual 0.29.0 Python installation took 19.55 s. Installing
+again after removal took 18.96 s. The carried settings and a synthetic
+note survived. A separate locked upgrade, an equal-version update and
+an uninstall after altering a runtime module were refused. The harness
+restored the synthetic module before testing normal uninstall. Recovery
+folders remained in the test profile until the fixture was retired.
+The Python-only setup also passed its lifecycle tests in Windows and
+an isolated Linux guest. The Linux package still needs Python and Tk.
+
+The second pass also launched the installed Windows UIA and ink
+helpers. A command hint matched the synthetic Print control, and the
+offscreen fixture recorded zero activations. The changed-module check
+confirmed that no new run directory appeared. Setup opened in 1,802 ms,
+the upgrade took 23.15 s and reinstall took 20.78 s. The panel appeared
+in 982, 851 and 958 ms. All six panel samples across both passes have
+a median of 970 ms. These are local measurements on one machine.
+
 ## Command descriptions and setup
 
 On version 0.29, SkyFall checked the original wording and one conventional

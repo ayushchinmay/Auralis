@@ -1,5 +1,6 @@
 from contextlib import chdir, redirect_stdout
 from copy import deepcopy
+from hashlib import sha256
 from io import StringIO
 import json
 from pathlib import Path
@@ -9,7 +10,7 @@ from unittest.mock import patch
 
 from skyfall.cli import main
 from skyfall.config import load_config
-from skyfall.maintenance import inspect_app, locked, maintain, valid_names
+from skyfall.maintenance import inspect_app, locked, maintain, runtime_hashes, valid_names
 from skyfall.preferences import save, snapshot
 
 
@@ -119,3 +120,40 @@ class SetupTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             snapshot(self.path)
         self.assertEqual(self.path.read_text(encoding="utf8"), self.release["config"])
+
+    def bundle(self):
+        source = self.home / "bundle"
+        runtime = source / "runtime"
+        (runtime / "DLLs").mkdir(mode=0o700, parents=True)
+        for name in ("python.exe", "pythonw.exe", "LICENSE.txt", "DLLs/_tkinter.pyd"):
+            (runtime/name).write_bytes(b"synthetic")
+        (source/"SkyFall.exe").write_bytes(b"stub")
+        return dict(self.update, bundle=source, runtime=runtime_hashes(runtime),
+                    windows_launcher=sha256(b"stub").hexdigest())
+
+    def test_runtime_update_is_checked_before_switch(self):
+        self.run_action("install")
+        update = self.bundle()
+        (update["bundle"]/"runtime/pythonw.exe").write_bytes(b"modified")
+        with self.assertRaises(ValueError):
+            self.run_action("update", update)
+        self.assertEqual(inspect_app(self.app), "0.29.0")
+        self.assertFalse(list(self.root.glob("recovery-*")))
+
+    def test_runtime_retention_and_unexpected_module(self):
+        self.run_action("install", self.bundle())
+        with self.assertRaisesRegex(ValueError, "Windows EXE"):
+            self.run_action("update", dict(self.release, version="0.31.0"))
+        unexpected = self.app/"runtime/startup.py"
+        unexpected.write_bytes(b"preserve")
+        with self.assertRaises(ValueError):
+            self.run_action("uninstall")
+        self.assertEqual(unexpected.read_bytes(), b"preserve")
+
+    def test_manifest_does_not_supply_runtime_paths(self):
+        bundle = self.bundle()
+        bundle["runtime"]["../personal.txt"] = sha256(b"").hexdigest()
+        with self.assertRaises(ValueError):
+            self.run_action("install", bundle)
+        self.assertFalse(self.app.exists())
+        self.assertFalse(list(self.root.rglob("personal.txt")))

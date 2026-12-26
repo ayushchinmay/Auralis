@@ -1,5 +1,24 @@
 # SkyFall operating boundaries
 
+## Windows offline bundle
+
+Assume a trusted 64-bit Windows account with .NET Framework 4.8, a
+private local temp folder, a private local app folder and enough space
+for unpacking and retaining prior releases. Only the build needs the
+pinned CPython archive. The installer runs as the current user and
+must never request elevation. Leave system Python, registry, PATH and
+other applications alone. Never copy the interpreter from a developer
+environment. Preserve the upstream license. Validate the runtime before
+loading and refuse unexpected files or links during maintenance.
+
+Test setup only in synthetic profiles. Verify replacement of the actual
+prior build, interrupted upgrades, profile locks and data retention.
+Keep the setup digest separate from the downloaded binary. Embedded
+hashes do not establish publisher identity. The executable is unsigned.
+Interrupted extraction may leave temporary files. The private runtime
+must receive fixes via a newer SkyFall package. No kernel or service
+installation, automatic download or permanent startup task is needed.
+
 ## Per-user setup and preferences
 
 Use a trusted Python 3.11+ interpreter with Tk, a verified offline setup

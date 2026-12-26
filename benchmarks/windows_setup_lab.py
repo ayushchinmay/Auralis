@@ -1,0 +1,125 @@
+"""Smoke-test the actual Windows installer and launcher without an installed Python on PATH."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+
+from benchmarks.linux_lab import check
+from benchmarks.setup_lab import DRIVER
+from skyfall.audit import branch
+from skyfall.maintenance import inspect_app, locked
+from skyfall.windows import compiled_helper, helper_process
+from types import SimpleNamespace
+
+OLD = "9199bfa323608877349c9e27538ec1087f19fdf72679c8eb939500c37576beff"
+
+LOOKUP = """
+import sys
+from pathlib import Path
+from contextlib import closing
+sys.path.insert(0, sys.argv[1])
+from skyfall.session import Session
+from skyfall.audit import Run
+from skyfall.config import load_config
+root = Path(sys.argv[1]).parent
+run = Run(root/'data/artifacts')
+with closing(Session(load_config(root/'data/config.local.yaml'), run)) as session:
+    session.attach(int(sys.argv[2]), find=True)
+    hint = session.preview("Circle the command for sending this to my printer", False)
+    assert hint['result'] == 'hidden' and hint['suggestion'] == 'print'
+    assert not session.pending and session.router is None
+    session.ink.open()
+    session.ink.dismiss()
+run.finish(False)
+"""
+
+
+def main():
+    if os.name != "nt" or not branch().startswith("lab/") or len(sys.argv) != 2:
+        raise SystemExit("Use the Windows lab with the verified installer digest.")
+    folder = Path("artifacts/distributions")
+    previous = (folder / "SkyFall-0.29.0-Setup.pyw").resolve(strict=True)
+    current = (folder / "SkyFall-0.30.0-Windows-x64-Setup.exe").read_bytes()
+    check(sha256(previous.read_bytes()).hexdigest() == OLD and sha256(current).hexdigest() == sys.argv[1],
+          "installer digest")
+    with TemporaryDirectory(prefix="SkyFall lab ") as tmp:
+        home = Path(tmp).resolve()
+        env = {k:v for k, v in os.environ.items() if k.upper() in ("SYSTEMROOT", "WINDIR", "COMSPEC", "SYSTEMDRIVE")}
+        env.update(PATH=str(Path(os.environ["WINDIR"])/"System32"), TEMP=tmp, TMP=tmp, HOME=tmp,
+                   USERPROFILE=tmp, LOCALAPPDATA=tmp, APPDATA=tmp)
+        root = home/"SkyFall"
+        app = root/"app"
+        installer = home/"TestSetup.exe"
+        installer.write_bytes(current)
+        (home/"fixture-only").touch()
+        ui = home/"Fixture.exe"
+        compiler = Path(os.environ["WINDIR"])/"Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+        subprocess.run([compiler, "/nologo", "/platform:x64", "/out:"+str(ui), Path(__file__).with_name("SetupWindowLab.cs").resolve()],
+                       check=True, timeout=30)
+
+        def invoke(*args, expected=0):
+            start = time.perf_counter()
+            r = subprocess.run(args, env=env, cwd=home, timeout=80, capture_output=True, text=True)
+            if r.returncode != expected:
+                raise RuntimeError((Path(args[0]).name, r.returncode, r.stdout[:100], r.stderr[-400:]))
+            if args[0] in (installer, ui):
+                print(r.stdout.strip() or f"{args[-1]} {expected} {time.perf_counter()-start:.3f}s", flush=True)
+
+        invoke(ui, "setup")
+        check(not root.exists(), "unrequested install")
+        invoke(sys.executable, "-I", "-B", previous, "install")
+        check(inspect_app(app) == "0.29.0", "prior build")
+        note = root/"data/My notes.txt"
+        note.write_bytes(b"stay")
+        settings = root/"data/config.local.yaml"
+        config = json.loads((root/"data/config.yaml").read_bytes())
+        config["ollama"]["panel_inventory"] = False
+        config["safety"]["max_batch"] = 5
+        settings.write_text(json.dumps(config), encoding="utf8")
+        with locked(root):
+            invoke(installer, "update", expected=2)
+        invoke(installer, "update")
+        check(inspect_app(app) == "0.30.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
+        check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "upgrade retention")
+        check(inspect_app(next(root.glob("recovery-0.29.0-*"))) == "0.29.0", "recovery")
+        invoke(ui, "panel")
+        invoke(ui, "panel")
+        summaries = [json.loads(f.read_bytes().splitlines()[-1]) for f in (root/"data/artifacts/runs").glob("*/run.jsonl")]
+        check(len(summaries) == 2 and all(s["status"] == "complete" for s in summaries), "panel shutdown")
+        config["ollama"]["url"] = "http://127.0.0.1:11555"
+        settings.write_text(json.dumps(config), encoding="utf8")
+        invoke(app/"runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app/"SkyFall.pyw", "restart", root)
+        with compiled_helper(SimpleNamespace(directory=home), "ControlFixture") as program, helper_process(
+                program) as (fixture, reply):
+            check(reply() == "ready", "fixture startup")
+            invoke(app/"runtime/python.exe", "-I", "-B", "-S", "-c", LOOKUP, str(app), str(fixture.pid))
+            fixture.stdin.write(b"count\n")
+            fixture.stdin.flush()
+            check(reply() == "0", "unexpected action")
+            print("Verified installed UIA lookup and ink startup with zero actions.", flush=True)
+        invoke(installer, "update", expected=2)
+        library = app/"runtime/Lib/colorsys.py"
+        original = library.read_bytes()
+        library.write_bytes(original+b"\n")
+        before = set((root/"data/artifacts/runs").iterdir())
+        invoke(app/"SkyFall.exe", "doctor", expected=2)
+        check(set((root/"data/artifacts/runs").iterdir()) == before, "tampered runtime started")
+        invoke(installer, "uninstall", expected=2)
+        library.write_bytes(original)
+        invoke(installer, "uninstall")
+        check(not app.exists(), "uninstall")
+        invoke(installer, "install")
+        check(inspect_app(app) == "0.30.0", "install")
+        check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "retention")
+        invoke(ui, "panel")
+        invoke(installer, "uninstall")
+        check(not app.exists() and not list(home.glob("SkyFall-*/runtime")), "cleanup")
+        print("Verified prior release, update, installation, private runtime, panel, tamper refusal and data retention.")
+
+
+if __name__ == "__main__":
+    main()

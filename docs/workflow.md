@@ -1,5 +1,32 @@
 # Offline Git and fixture workflow
 
+## Windows x64 installer
+
+1. Build the verified wheel first. Put the official [Python x64 archive](https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.zip)
+   under `artifacts/runs/python-3.14.11-amd64.zip`. Check the
+   [Python.org runtime index](https://www.python.org/ftp/python/index-windows.json)
+   when refreshing this dependency. The SHA-256 pin in
+   `tools/build_windows.py` must match the reviewed release.
+2. From a Windows checkout, run `python tools/build_windows.py`.
+   The build uses the 64-bit Framework compiler. It includes the
+   runtime license and omits third-party site packages, pip, docs,
+   development headers, IDLE, venv and demos. Both hosts use the
+   current user's privileges. No compiler or runtime is installed
+   into the build machine's system directories.
+3. On a `lab/*` checkout, retain the 0.29 Python installer for the
+   upgrade fixture. Run `python -m benchmarks.windows_setup_lab DIGEST`,
+   replacing DIGEST with the new EXE's lowercase SHA-256. This harness
+   starts the two real GUI entry points on a fresh inactive desktop,
+   limits PATH to System32 in the test profile and checks a locked
+   upgrade, normal upgrade, changed module, uninstall and reinstall.
+   It verifies the prior installer hash and never uses the live profile.
+4. Publish the digest through a trusted channel with the exact file
+   tested. Compiler timestamps can change the digest of a rebuild.
+   Do not replace an existing binary of the same version or assume
+   that an embedded integrity check authenticates the publisher.
+
+## Python-based installer
+
 After building the wheel, run `python tools/build_setup.py` to check
 the wheel against the current package and produce the standalone
 setup file and a ZIP with a guide and SHA-256 digest. Distribute the

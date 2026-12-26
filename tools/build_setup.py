@@ -8,7 +8,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import zlib
 
 
-def build():
+def load_release():
     directory = Path("artifacts/distributions")
     version = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf8"))["project"]["version"]
     package = Path("skyfall")
@@ -19,6 +19,10 @@ def build():
             raise ValueError("Verify wheel contents before packaging")
     release = dict(version=version, config=Path("config.yaml").read_text(encoding="utf8"),
                    files={k: v.decode() for k, v in files.items()})
+    return release
+
+
+def entrypoint(release):
     data = zlib.compress(json.dumps(release, sort_keys=True).encode(), 9)
     program = ("import sys\nif not sys.flags.isolated and sys.path:\n    del sys.path[0]\n"
                + release["files"]["maintenance.py"]
@@ -31,6 +35,14 @@ def build():
                + "        else:\n            print(str(exc), file=sys.stderr)\n"
                + "        raise SystemExit(2)\n").encode()
     compile(program, "<SkyFall Setup>", "exec")
+    return program
+
+
+def build():
+    release = load_release()
+    version = release["version"]
+    program = entrypoint(release)
+    directory = Path("artifacts/distributions")
     dest = directory / f"SkyFall-{version}-Setup.pyw"
     if not dest.exists():
         with dest.open("xb") as handle:
