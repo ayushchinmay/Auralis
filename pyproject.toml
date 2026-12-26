@@ -3,13 +3,15 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "skyfall-desktop"
-version = "0.30.0"
+name = "open-computer-use"
+version = "0.31.0"
 description = "Local desktop navigation, on-screen guidance and isolated safety benchmarks"
 requires-python = ">=3.11"
 dependencies = []
 
 [project.scripts]
+ocu = "skyfall.cli:main"
+open-computer-use = "skyfall.cli:main"
 skyfall = "skyfall.cli:main"
 
 [tool.setuptools]

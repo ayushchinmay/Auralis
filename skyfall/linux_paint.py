@@ -1,4 +1,4 @@
-"""Cairo vector artwork for a temporary SkyFall guide. No desktop pixels are read."""
+"""Cairo vector artwork for a temporary Open Computer Use guide. No desktop pixels are read."""
 
 from math import cos, hypot, pi, sin
 

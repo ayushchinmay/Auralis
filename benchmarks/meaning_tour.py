@@ -75,7 +75,7 @@ def fixture():
     import gi
     gi.require_version("Gtk", "3.0")
     from gi.repository import GLib, Gtk
-    window = Gtk.Window(title="SkyFall studio fixture")
+    window = Gtk.Window(title="Open Computer Use studio fixture")
     window.move(175, 170)
     grid = Gtk.Grid(column_spacing=16, row_spacing=18)
     grid.set_border_width(20)

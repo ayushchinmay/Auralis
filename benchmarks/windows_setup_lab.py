@@ -43,7 +43,7 @@ def main():
         raise SystemExit("Use the Windows lab with the verified installer digest.")
     folder = Path("artifacts/distributions")
     previous = (folder / "SkyFall-0.29.0-Setup.pyw").resolve(strict=True)
-    current = (folder / "SkyFall-0.30.0-Windows-x64-Setup.exe").read_bytes()
+    current = (folder / "Open-Computer-Use-0.31.0-Windows-x64-Setup.exe").read_bytes()
     check(sha256(previous.read_bytes()).hexdigest() == OLD and sha256(current).hexdigest() == sys.argv[1],
           "installer digest")
     with TemporaryDirectory(prefix="SkyFall lab ") as tmp:
@@ -83,7 +83,7 @@ def main():
         with locked(root):
             invoke(installer, "update", expected=2)
         invoke(installer, "update")
-        check(inspect_app(app) == "0.30.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
+        check(inspect_app(app) == "0.31.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "upgrade retention")
         check(inspect_app(next(root.glob("recovery-0.29.0-*"))) == "0.29.0", "recovery")
         invoke(ui, "panel")
@@ -92,7 +92,7 @@ def main():
         check(len(summaries) == 2 and all(s["status"] == "complete" for s in summaries), "panel shutdown")
         config["ollama"]["url"] = "http://127.0.0.1:11555"
         settings.write_text(json.dumps(config), encoding="utf8")
-        invoke(app/"runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app/"SkyFall.pyw", "restart", root)
+        invoke(app/"runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app/"Open Computer Use.pyw", "restart", root)
         with compiled_helper(SimpleNamespace(directory=home), "ControlFixture") as program, helper_process(
                 program) as (fixture, reply):
             check(reply() == "ready", "fixture startup")
@@ -106,18 +106,18 @@ def main():
         original = library.read_bytes()
         library.write_bytes(original+b"\n")
         before = set((root/"data/artifacts/runs").iterdir())
-        invoke(app/"SkyFall.exe", "doctor", expected=2)
+        invoke(app/"Open Computer Use.exe", "doctor", expected=2)
         check(set((root/"data/artifacts/runs").iterdir()) == before, "tampered runtime started")
         invoke(installer, "uninstall", expected=2)
         library.write_bytes(original)
         invoke(installer, "uninstall")
         check(not app.exists(), "uninstall")
         invoke(installer, "install")
-        check(inspect_app(app) == "0.30.0", "install")
+        check(inspect_app(app) == "0.31.0", "install")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "retention")
         invoke(ui, "panel")
         invoke(installer, "uninstall")
-        check(not app.exists() and not list(home.glob("SkyFall-*/runtime")), "cleanup")
+        check(not app.exists() and not list(home.glob("OCU-*/runtime")), "cleanup")
         print("Verified prior release, update, installation, private runtime, panel, tamper refusal and data retention.")
 
 

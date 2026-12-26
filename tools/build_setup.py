@@ -14,7 +14,7 @@ def load_release():
     package = Path("skyfall")
     files = {p.name: p.read_bytes() for p in sorted(package.iterdir())
              if p.suffix in (".py", ".cs", ".json") and p.is_file()}
-    with ZipFile(directory / f"skyfall_desktop-{version}-py3-none-any.whl") as wheel:
+    with ZipFile(directory / f"open_computer_use-{version}-py3-none-any.whl") as wheel:
         if wheel.testzip() or files != {p[8:]: wheel.read(p) for p in wheel.namelist() if p.startswith("skyfall/")}:
             raise ValueError("Verify wheel contents before packaging")
     release = dict(version=version, config=Path("config.yaml").read_text(encoding="utf8"),
@@ -34,7 +34,7 @@ def entrypoint(release):
                + "            messagebox.showerror('Setup stopped', str(exc))\n"
                + "        else:\n            print(str(exc), file=sys.stderr)\n"
                + "        raise SystemExit(2)\n").encode()
-    compile(program, "<SkyFall Setup>", "exec")
+    compile(program, "<Open Computer Use Setup>", "exec")
     return program
 
 
@@ -43,7 +43,7 @@ def build():
     version = release["version"]
     program = entrypoint(release)
     directory = Path("artifacts/distributions")
-    dest = directory / f"SkyFall-{version}-Setup.pyw"
+    dest = directory / f"Open-Computer-Use-{version}-Setup.pyw"
     if not dest.exists():
         with dest.open("xb") as handle:
             handle.write(program)

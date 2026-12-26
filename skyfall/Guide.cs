@@ -1,5 +1,5 @@
 // Per-pixel alpha drawing shared by UIA hints and the desktop annotation tool.
-// The DIB contains SkyFall's own ink only. No background image is acquired.
+// The DIB contains Open Computer Use's own ink only. No background image is acquired.
 using System;
 using System.Collections.Generic;
 using System.Drawing;

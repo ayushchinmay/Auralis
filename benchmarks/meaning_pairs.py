@@ -1,4 +1,4 @@
-"""Compare live SkyFall hint lookups and a pinned matcher on the same synthetic requests."""
+"""Compare live Open Computer Use hint lookups and a pinned matcher on the same synthetic requests."""
 
 from contextlib import closing
 import json

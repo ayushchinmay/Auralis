@@ -1,4 +1,6 @@
-# SkyFall measurements
+# Open Computer Use measurements
+
+Versions before 0.31 used the SkyFall name. Historical measurements apply to the versions tested.
 
 ## Windows installation and startup
 
@@ -29,7 +31,7 @@ a median of 970 ms. These are local measurements on one machine.
 
 ## Command descriptions and setup
 
-On version 0.29, SkyFall checked the original wording and one conventional
+On version 0.29, Open Computer Use checked the original wording and one conventional
 label in the same tree traversal. On two Windows runs after preparation,
 the first control description took 781 and 681 ms. The corresponding
 0.28 runs took 1,458 and 1,399 ms. These were the same development
@@ -41,20 +43,20 @@ times. These measurements do not imply sub-second cold starts.
 
 On a GTK toolbar in isolated Linux, the pinned Freefall
 [match_ax function](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
-and SkyFall received the same target text and control labels. SkyFall
+and Open Computer Use received the same target text and control labels. Open Computer Use
 used live AT-SPI. The reference used a projection of that same tree.
 
-| Case group | SkyFall | Freefall matcher |
+| Case group | Open Computer Use | Freefall matcher |
 | --- | ---: | ---: |
 | Exact control names | 16/16 | 16/16 |
 | Supported English descriptions | 9/9 | 0/9 |
 | Correct refusals | 9/9 | 9/9 |
 
 The matcher abstained on all nine descriptions. The cases exercise
-SkyFall's new grammar and are development data. A three-hint tour and
+Open Computer Use's new grammar and are development data. A three-hint tour and
 three separately checked click-through overlays kept focus on the app
 and triggered zero actions. [Recorded results](command-evidence.json)
-include the expected, SkyFall and reference indices in each Linux row.
+include the expected, Open Computer Use and reference indices in each Linux row.
 This comparison excludes Freefall's other routing stages and Skydive.
 
 The same setup file passed GUI tests on Windows and isolated Linux,
@@ -148,7 +150,7 @@ An abrupt synthetic process exit freed the reservation. This test
 does not establish that a crashed inference server releases VRAM.
 See [operating limits](boundaries.md#model-ownership-across-installations).
 
-Run `python -m unittest tests.test_model_slot` with other SkyFall
+Run `python -m unittest tests.test_model_slot` with other Open Computer Use
 model sessions closed. On a lab branch run `python -m benchmarks.slot_lab`.
 Add `--ai` only in a Windows lab with a dedicated idle Ollama installation.
 [Recorded checks](slot-evidence.json)
@@ -172,7 +174,7 @@ Each test required fresh approval for undo and restored tab 1. The
 fixture counted 44 selections including restores across the full run.
 Physical input monitoring remained on. The injected stop was a Python
 event, so these numbers exclude hardware and physical input detection.
-This is a within-SkyFall comparison using an offscreen disposable app.
+This is a within-Open Computer Use comparison using an offscreen disposable app.
 
 See [raw observations](replay-evidence.json). From a Windows `lab/*`
 checkout, run `python -m benchmarks.replay_lab` with the default policy.
@@ -185,21 +187,21 @@ requests a short page, a specific heading, three bullets, a filename
 and an open browser. The 0.24.1 package ran the original instruction
 with Windows local inference and a private Linux Write panel and Firefox.
 The harness chose HTML, a fresh synthetic Desktop folder and browser
-permission in advance. SkyFall extracted the filename and generated
+permission in advance. Open Computer Use extracted the filename and generated
 the text. The lab immediately approved the review. Human review time
 is excluded. Each session started a fresh server, model and Firefox.
 
 | Run | Passed | First passing poll | End of readback |
 | --- | ---: | ---: | ---: |
-| SkyFall cold median | 3/3 | 8.351 s | 8.392 s |
-| SkyFall warm median | 9/9 | 1.018 s | 1.029 s |
+| Open Computer Use cold median | 3/3 | 8.351 s | 8.392 s |
+| Open Computer Use warm median | 9/9 | 1.018 s | 1.029 s |
 | Skydive Default | 1/1 | 30.356 s | Unreported |
 | Freefall 0.3.0 | 0/1 | No file by 180 s | Unreported |
 
 The [pinned results](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
 use macOS TextEdit and Safari, voice for Skydive and typed input with
 confirmations disabled for Freefall. The timeout is a failure, not a
-latency sample. The small comparison favors SkyFall on this workflow.
+latency sample. The small comparison favors Open Computer Use on this workflow.
 It cannot establish an overall ranking across products or computers.
 
 Every 250 ms the observer checked for the exact file URI in a visible
@@ -223,7 +225,7 @@ stopped before inference because a diagnostic polluted the pipe.
 
 ## Local AI startup
 
-SkyFall 0.23.0 reduced the median time to a cold Windows draft by
+Open Computer Use 0.23.0 reduced the median time to a cold Windows draft by
 **40.02%**. A warm request took about the same time in both builds.
 These are three trials per package on one RTX 3060 laptop with 6 GiB
 of VRAM. Each trial started with no Ollama service, ran the same
@@ -249,7 +251,7 @@ other applications' allocations or measure peak VRAM.
 
 On Windows the port check requests [one connection attempt](https://learn.microsoft.com/en-us/windows/win32/api/mstcpip/ns-mstcpip-tcp_initial_rto_parameters)
 for just that socket. Only refusal permits a private launch. For a single
-supported NVIDIA GPU, SkyFall checks the [driver](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlSystemQueries.html),
+supported NVIDIA GPU, Open Computer Use checks the [driver](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlSystemQueries.html),
 [device and memory](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html)
 and installed libraries before suggesting a [runtime to Ollama 0.40.12](https://github.com/ollama/ollama/blob/v0.40.12/discover/runner.go).
 All three new trials used `cuda_v13`. Unknown combinations and existing
@@ -279,8 +281,8 @@ inference and an isolated Linux Writer desktop. It did not use
 
 | Result | First passing poll started | Full readback finished |
 | --- | ---: | ---: |
-| SkyFall 0.23.0 cold | 8.090 s | 9.182 s |
-| SkyFall 0.23.0 warm median | 0.759 s | 1.815 s |
+| Open Computer Use 0.23.0 cold | 8.090 s | 9.182 s |
+| Open Computer Use 0.23.0 warm median | 0.759 s | 1.815 s |
 | [Skydive Default in Pages](https://openskydive.bot/benchmarks-everyday-pages-letter.html) | 10.160 s | Unreported |
 | [Freefall 0.3.0 in Pages](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json) | 7.005 s | Unreported |
 
@@ -288,7 +290,7 @@ The cold result falls between the two published macOS observations.
 Both differences fall inside the publisher's five-second tie window.
 The warm result was faster than both. The comparison uses different
 applications, hardware and input methods, one published trial per
-product and automated approval in SkyFall. It excludes time a person
+product and automated approval in Open Computer Use. It excludes time a person
 would spend reviewing the text and destination. It cannot establish
 an overall ranking. [Timings and probes](startup-evidence.json) ·
 [Reproduction](workflow.md#startup-and-preparation-lab)
@@ -297,20 +299,20 @@ an overall ranking. [Timings and probes](startup-evidence.json) ·
 
 The [public letter task](https://openskydive.bot/benchmarks-everyday-pages-letter.html)
 asks for a new document with a short invitation. In a Windows and
-Linux test of SkyFall 0.22.1, the editor and model were faster when
+Linux test of Open Computer Use 0.22.1, the editor and model were faster when
 already running. **Cold startup was slower than both published takes.**
 
 | Path | Passing trials | First passing poll started | Readback finished |
 | --- | ---: | ---: | ---: |
-| SkyFall, cold private server, model and Writer | 1/1 | 13.377 s | 14.587 s |
-| SkyFall, warm, median | 3/3 | 0.761 s | 1.793 s |
+| Open Computer Use, cold private server, model and Writer | 1/1 | 13.377 s | 14.587 s |
+| Open Computer Use, warm, median | 3/3 | 0.761 s | 1.793 s |
 | Skydive Default, published Pages take | 1/1 | 10.160 s | Unreported |
 | Freefall 0.3.0, published Pages take | 1/1 | 7.005 s | Unreported |
 
 ### What the clock measures
 
 We delivered the [original request](../benchmarks/letter_lab.py) to
-SkyFall's Write window. The local model generated all the prose from
+Open Computer Use's Write window. The local model generated all the prose from
 that request with one call per task. The panel was already open, with
 a new name, empty folder and permission to open the result in Writer.
 The lab automated review and approval with no human reading time.
@@ -323,7 +325,7 @@ wording. Only the lab observer used those expected values.
 The [published method and timings](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
 time the start of the first successful independent poll at 250 ms
 intervals. That can be substantially earlier than the end of readback.
-Both SkyFall clocks include inference, the UI, creating and checking
+Both Open Computer Use clocks include inference, the UI, creating and checking
 the file and opening Writer. The warm median to editable text in the
 panel alone was 0.662 s. The cold panel took 11.94 s. Its router probe
 took 4.26 s including 4.00 s of model loading. The selected local
@@ -381,7 +383,7 @@ The Linux panel also passed a manual editing and save check.
 
 The public recordings were made by OpenSkydive's developers on macOS.
 Skydive used spoken input. Freefall used typed input with confirmation
-disabled. Both created untitled Pages documents. SkyFall used a typed
+disabled. Both created untitled Pages documents. Open Computer Use used a typed
 request, a dedicated writing tool and a saved DOCX in Writer 25.2
 on an isolated Linux desktop. A fixed test pipe carried synthetic
 requests by index and returned the generated text from local Ollama on
@@ -394,13 +396,13 @@ and [reproduction instructions](workflow.md#new-document-lab).
 
 ## Interrupting local inference
 
-**SkyFall 0.21 can take a new direct command while a cancelled model
+**Open Computer Use 0.21 can take a new direct command while a cancelled model
 request finishes.** On Windows the median time from stop signal to
 return from a warm walkthrough fell from 375 ms to 1.14 ms. The local
 server took longer to confirm release. A new AI request during cleanup
 is refused. It cannot run later without a fresh request.
 
-| Windows measurement from stop | SkyFall 0.20 | SkyFall 0.21 |
+| Windows measurement from stop | Open Computer Use 0.20 | Open Computer Use 0.21 |
 | --- | ---: | ---: |
 | Warm return, median of five | 374.957 ms | 1.137 ms |
 | Warm return, slowest of five | 390.101 ms | 11.281 ms |
@@ -439,7 +441,7 @@ The two uninterrupted walkthroughs placed seven numbered click-through
 hints on the correct controls and kept focus. Introducing a duplicate
 stopped a separate guide. No fixture control was activated.
 
-This is a small comparison of two SkyFall builds. There is no matching
+This is a small comparison of two Open Computer Use builds. There is no matching
 Skydive or Freefall interruption trace and no physical key-to-pixel
 measurement here. See [trial data](interruption-evidence.json),
 [offline scorer](../benchmarks/compare_inference.py) and
@@ -447,14 +449,14 @@ measurement here. See [trial data](interruption-evidence.json),
 
 ## Phrase lookup before inference
 
-SkyFall 0.20 made **31 of 36 correct decisions on a new mixer fixture**.
+Open Computer Use 0.20 made **31 of 36 correct decisions on a new mixer fixture**.
 Version 0.19 and the pinned Freefall matcher each made 20. We froze
 the 0.20 wheel before writing the [mixer cases](../benchmarks/mixer_cases.py)
 and ran both wheels against the same synthetic GTK layout with 28
 controls. The fixture exercises control lookup and visual guidance.
 It does not play audio or test a full DAW workflow.
 
-| Mixer result | SkyFall 0.19 | SkyFall 0.20 | Freefall matcher |
+| Mixer result | Open Computer Use 0.19 | Open Computer Use 0.20 | Freefall matcher |
 | --- | ---: | ---: | ---: |
 | Intended controls found | 8/24 | 19/24 | 17/24 |
 | Wrong controls on positive requests | 0 | 0 | 2 |
@@ -468,7 +470,7 @@ requests that switched from AI to a direct decision, the median fell
 from **348.38 ms to 46.90 ms**. All 17 were faster. The slower tail
 still includes model calls. The five misses were `fav plu button`,
 `AS button`, `where do I change audio preferences`, `play the audio
-backwards` and `listen to the mix before I export`. SkyFall declined
+backwards` and `listen to the mix before I export`. Open Computer Use declined
 all five. Neither wheel pointed to a wrong mixer control.
 
 ### Repeated palette and editor requests
@@ -478,13 +480,13 @@ These requests informed development. The 0.19 rows come from the
 same accessible roles, names and order. The offline scorer verifies
 the same Freefall result per request. Scores include correct refusals.
 
-| Request set | SkyFall 0.19 | SkyFall 0.20 | Freefall matcher | Local calls, old → new | SkyFall median, old → new |
+| Request set | Open Computer Use 0.19 | Open Computer Use 0.20 | Freefall matcher | Local calls, old → new | Open Computer Use median, old → new |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Original 53 | 53 | 53 | 25 | 17 → 16 | 95.30 → 95.86 ms |
 | Additional 24 | 16 | 23 | 12 | 18 → 8 | 339.04 → 102.81 ms |
 
 The new version recovered seven misses without losing a correct
-decision. On the additional 24, SkyFall found 15/16 intended targets
+decision. On the additional 24, Open Computer Use found 15/16 intended targets
 and declined 8/8 negatives. `Oran radio button` still matches five
 orange shades. The current rules decline it. The original 53 show
 no median speed gain.
@@ -533,17 +535,17 @@ and [reproduction steps](workflow.md#phrase-lookup-lab).
 
 ## Informal control names and local AI
 
-SkyFall 0.19 recovered the four informal names missed by 0.18 on the
+Open Computer Use 0.19 recovered the four informal names missed by 0.18 on the
 original GTK fixtures. On **24 new requests**, the pinned Freefall matcher
-found three more intended controls. SkyFall declined all eight negative
+found three more intended controls. Open Computer Use declined all eight negative
 requests. The overall score counts a correct refusal and a correct match
 equally. Which matters more depends on the user's task.
 
 | Linux lookup set | System | Intended control | Other control on a positive | Miss | Correct refusal | Total correct |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Original 53 | SkyFall with local AI | 33/33 | 0 | 0 | 20/20 | 53/53 |
+| Original 53 | Open Computer Use with local AI | 33/33 | 0 | 0 | 20/20 | 53/53 |
 | Original 53 | Freefall matcher | 21/33 | 2 | 10 | 4/20 | 25/53 |
-| Additional 24 | SkyFall with local AI | 8/16 | 0 | 8 | 8/8 | 16/24 |
+| Additional 24 | Open Computer Use with local AI | 8/16 | 0 | 8 | 8/8 | 16/24 |
 | Additional 24 | Freefall matcher | 11/16 | 4 | 1 | 1/8 | 12/24 |
 
 The original requests were known while building the feature. We wrote
@@ -551,14 +553,14 @@ the [additional requests](../benchmarks/meaning_cases.py) after freezing
 the wheel and scoring the original set. Both use the same familiar
 English GTK color chooser and editing toolbar. This is an authored
 regression test. The new requests include ten informal positives, of
-which SkyFall found five and Freefall found seven. SkyFall missed
+which Open Computer Use found five and Freefall found seven. Open Computer Use missed
 `the blue swatch`, `custom colour`, `a very dark red swatch`, `preview
 before printing`, `how fast playback goes`, `Oran radio button`,
 `Dakr Green radio button` and `Arhcive Message button`. Freefall
 suggested Show Guides for `turn off guides checkbox`. The scoring
 requires a unique correct identity and honors an explicit role.
 
-SkyFall used AT-SPI, a local model only after eligible misses and
+Open Computer Use used AT-SPI, a local model only after eligible misses and
 actual X11 overlays. Each displayed hint had to match the indicated
 node's origin, pass through input and leave focus and fixture state
 unchanged. Freefall's [pinned match_ax function](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
@@ -568,7 +570,7 @@ other strategies, and there is no equivalent Skydive run. The older
 [browser keyboard check](#browser-keyboard-comparison) covers both
 products on a different task.
 
-On the original set SkyFall took **35.67 ms median** across the 36
+On the original set Open Computer Use took **35.67 ms median** across the 36
 direct decisions and **349.75 ms** for the 17 using an already loaded
 router. On new requests these medians were 33.21 ms (6) and 355.78 ms
 (18). They include refusals, live lookup and scheduling successful hints.
@@ -629,13 +631,13 @@ general desktop performance.
 
 ## Short names and spelling slips
 
-SkyFall 0.18 matched **29 of 33 targets** and declined all 20 requests
+Open Computer Use 0.18 matched **29 of 33 targets** and declined all 20 requests
 with no eligible target. The pinned Freefall [accessibility matcher](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
 matched **21 of 33 targets** and declined four of the 20 negatives.
 The table counts correct decisions. Positive rows require the specific
 control. Negative rows require no proposed target.
 
-| Request type | Cases | SkyFall | Freefall `match_ax` |
+| Request type | Cases | Open Computer Use | Freefall `match_ax` |
 | --- | ---: | ---: | ---: |
 | Full names | 9 | 9 | 8 |
 | Prefix or part of a phrase | 10 | 10 | 10 |
@@ -648,7 +650,7 @@ control. Negative rows require no proposed target.
 | Excluded partial labels | 2 | 2 | 0 |
 | **Total** | **53** | **49** | **25** |
 
-The stock GTK3 color chooser had 48 eligible controls. SkyFall scored
+The stock GTK3 color chooser had 48 eligible controls. Open Computer Use scored
 23/25 and Freefall scored 12/25. On a synthetic editor with 20 controls
 the results were 26/28 and 13/28. These are authored English tasks
 with known labels, including deliberately difficult collisions. For
@@ -659,11 +661,11 @@ Freefall groups several AX roles under “button”. Its different role
 and refusal conventions affect this comparison. We score only the
 proposed control, before any downstream approval or action.
 
-SkyFall returned no target for `custom col`, `the light green swatch`,
+Open Computer Use returned no target for `custom col`, `the light green swatch`,
 `grid snap checkbox` and `audio normalization button`. Freefall found
 three of these and proposed Very Light Green for the swatch. On all
 positive cases Freefall missed ten and proposed two other targets.
-It proposed targets for 16 negative cases. SkyFall proposed no wrong
+It proposed targets for 16 negative cases. Open Computer Use proposed no wrong
 targets on this set. In the first development run it scored 47/53.
 After seeing the two omitted-letter misses we added one missing
 interior letter to the rule for words of at least five typed letters.
@@ -692,7 +694,7 @@ In the separate 53-case pass including parsing, median warm lookup
 was 36.23 ms for the chooser and 11.27 ms for the editor. Each app was
 on an isolated virtual display. Provider startup, drawing and AI are
 outside those times. Freefall used a verified in-memory AX translation
-of the same eligible controls. These times compare two SkyFall strategies.
+of the same eligible controls. These times compare two Open Computer Use strategies.
 There is no comparable latency measurement for the other products here.
 
 ### Display and regression checks
@@ -709,7 +711,7 @@ the native adapter independently of the Linux accuracy comparison.
 
 The [earlier synthetic grid set](#finding-controls-by-position) now scores
 **72/72**, up from **63/72**, with all nine shorter names recovered.
-Freefall still scores 50/72. SkyFall still scores 5/6 on the six public
+Freefall still scores 50/72. Open Computer Use still scores 5/6 on the six public
 cases because the editable search field is excluded. Freefall scores
 6/6. No model retries, screenshots, uploads or desktop actions are
 part of the matcher comparison. There is no matching Skydive run and
@@ -720,12 +722,12 @@ and [reproduction steps](workflow.md#short-name-lab).
 
 ## Finding controls by position
 
-SkyFall 0.17 and Freefall's [accessibility matcher](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+Open Computer Use 0.17 and Freefall's [accessibility matcher](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
 both found all 15 exact labels and all 15 numbered controls. Position
-relative to a second control helped SkyFall distinguish repeated names.
+relative to a second control helped Open Computer Use distinguish repeated names.
 Freefall handled shorter names better. Each row counts correct decisions.
 
-| Three synthetic GTK toolbars | Cases | SkyFall | Freefall `match_ax` |
+| Three synthetic GTK toolbars | Cases | Open Computer Use | Freefall `match_ax` |
 | --- | ---: | ---: | ---: |
 | Exact label with role | 15 | 15 | 15 |
 | Numbered duplicate or last | 15 | 15 | 15 |
@@ -735,12 +737,12 @@ Freefall handled shorter names better. Each row counts correct decisions.
 | Expected refusal | 15 | 15 | 6 |
 | **Total including refusals** | **72** | **63** | **50** |
 
-SkyFall withheld nine hints on valid targets and pointed to no wrong
+Open Computer Use withheld nine hints on valid targets and pointed to no wrong
 targets. Freefall returned a different target on 13 valid requests and
 supplied one on nine requests we marked ambiguous, absent or the wrong
 role. A return value represents a proposed match. Neither matcher
 activated a control. On the separate [six upstream cases](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/tests/test_live.py#L27)
-Freefall scored **6/6** and SkyFall scored **5/6**. SkyFall excluded the
+Freefall scored **6/6** and Open Computer Use scored **5/6**. Open Computer Use excluded the
 editable search field, a miss under that test's rules. For this part we
 adapted the seven published records to the AT-SPI accessors in memory.
 
@@ -749,7 +751,7 @@ with three vocabulary sets and different tree orders. Four buttons
 share a name, also used by a checkbox. A prompt such as “Export button
 to the right of the Print button” requires distinguishing two labels and
 checking their geometry. The expected slots come from the grid layout.
-SkyFall looked up each request through AT-SPI on a private Xvfb display.
+Open Computer Use looked up each request through AT-SPI on a private Xvfb display.
 Freefall received the same nine controls from a fixed snapshot, with
 their roles translated to AX roles, names as titles and measured bounds.
 We verified the snapshot before and after. Both matchers ran without
@@ -757,7 +759,7 @@ images, retry or model fallback. The source run and two wheel runs agreed
 on every decision. These development cases heavily sample repeated names.
 They are correlated and give no estimate of general desktop success.
 
-Across the final 72 lookups the SkyFall median was **5.76 ms** and p95
+Across the final 72 lookups the Open Computer Use median was **5.76 ms** and p95
 was **7.03 ms**. The timer spans prompt parsing and the warm accessibility
 query through return of the selected path or refusal. It excludes opening
 the provider, drawing, verification and any speech or AI. The upstream
@@ -775,14 +777,14 @@ the products. There is no matching Skydive run on this fixture.
 
 See the [paired rows](grounding-evidence.json), [case definitions](../benchmarks/grounding_lab.py)
 and [reproduction steps](workflow.md#positional-grounding-lab). Each grid
-row stores the group, expected slot, SkyFall slot, Freefall slot and
-SkyFall milliseconds. Slots start at zero and `null` means no target.
-Upstream triples indicate whether a target was expected, whether SkyFall
+row stores the group, expected slot, Open Computer Use slot, Freefall slot and
+Open Computer Use milliseconds. Slots start at zero and `null` means no target.
+Upstream triples indicate whether a target was expected, whether Open Computer Use
 was correct and whether Freefall was correct.
 
 ## Numbered overlays and interruption
 
-SkyFall 0.16 checked three controls through AT-SPI, showed three separate
+Open Computer Use 0.16 checked three controls through AT-SPI, showed three separate
 click-through hints and kept focus and the selected tab unchanged. The
 fixture recorded no button clicks. An independent X client found the
 layers at 99.57, 1679.69 and 3257.28 ms from the start of playback with
@@ -824,7 +826,7 @@ physical input. We chose nine active sequences plus one quiet control.
 Four sequences exercise brief pointer movement. These are designed
 cases, not a representative sample of people's activity.
 
-| Sequence | SkyFall X11 guard | Freefall drive, pending work | Freefall guide |
+| Sequence | Open Computer Use X11 guard | Freefall drive, pending work | Freefall guide |
 | --- | ---: | ---: | ---: |
 | No input | Continue | Continue | Continue |
 | One move | First | Continue | Continue |
@@ -838,13 +840,13 @@ cases, not a representative sample of people's activity.
 | Two Esc presses 170 ms apart | First | First | Second |
 | **Stopped on first input** | **9/9** | **5/9** | **0/9** |
 
-SkyFall responded to less movement. This also makes it easier to cancel
+Open Computer Use responded to less movement. This also makes it easier to cancel
 by accident. Freefall intentionally tolerates slight motion and lets
 the user continue working while guidance is displayed. Its
 [session logic](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/clients/core/src/session.rs#L978)
 supplies the busy flag in drive mode with pending work and clears it
 in guide mode. Both Freefall modes stopped the entire session on the
-second Escape. SkyFall cancels the current batch. Resuming takes a
+second Escape. Open Computer Use cancels the current batch. Resuming takes a
 new request.
 
 We compiled the pinned [Freefall input arbiter](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/clients/core/src/safety.rs#L96)
@@ -853,7 +855,7 @@ with untagged events and prescribed timestamps. To compile with Rust
 1.87, the harness expresses one condition in the separate Escape timer
 with `is_some_and`. The arbiter body is byte-identical. We supplied
 event kinds directly because Freefall's [X11 input monitor](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/clients/linux/src/monitor.rs)
-tags XTest input as its own. SkyFall observed the matching sequences
+tags XTest input as its own. Open Computer Use observed the matching sequences
 through XInput2 on its private display. Keys and buttons were released
 immediately. The comparison measures which input stops a batch, excluding
 event collection latency and the rest of Freefall. It cannot establish a
@@ -874,9 +876,9 @@ to restore the original names from a recovery file.
 
 | Agent and input | Passed | Time to first passing observation | Verified undo |
 | --- | ---: | ---: | ---: |
-| SkyFall 0.15 on Windows, typed | 3/3 | 3.355 s median | 3/3 |
-| SkyFall 0.15 on Windows, typed with warm local AI count check | 3/3 | 3.854 s median | 3/3 |
-| SkyFall 0.15 on Linux, typed | 3/3 | 3.256 s median | 3/3 |
+| Open Computer Use 0.15 on Windows, typed | 3/3 | 3.355 s median | 3/3 |
+| Open Computer Use 0.15 on Windows, typed with warm local AI count check | 3/3 | 3.854 s median | 3/3 |
+| Open Computer Use 0.15 on Linux, typed | 3/3 | 3.256 s median | 3/3 |
 | Freefall 0.3.0 on macOS, typed | 1/1 | 22.301 s | Unmeasured |
 | Skydive Default on macOS, spoken | 0/1 | No pass in 180.160 s | Unmeasured |
 
@@ -886,7 +888,7 @@ disabled for eight steps. Skydive used synthetic speech. Its names used a
 space and a capital letter where the typed request specifies a hyphen and
 lowercase. The comparison authors note that the spoken request lost the
 hyphen. That failure provides no timing for a successful Skydive rename.
-The measured SkyFall paths were faster than the published Freefall run.
+The measured Open Computer Use paths were faster than the published Freefall run.
 These observations apply only to this request, with different hardware,
 operating systems, inputs and permissions.
 
@@ -931,15 +933,15 @@ and [reproduction steps](workflow.md#isolated-photo-tasks).
 
 ## Browser keyboard comparison
 
-SkyFall ran the [OpenSkydive keyboard scenario](https://openskydive.bot/benchmarks-everyday-game-2048.html)
+Open Computer Use ran the [OpenSkydive keyboard scenario](https://openskydive.bot/benchmarks-everyday-game-2048.html)
 on its original offline page. The instruction specifies four directions
 and five repetitions. The goal is reliable delivery of a prescribed
 sequence. The agent makes no game strategy decisions.
 
 | Path | Passing takes | Time to first passing observation | Comparison by the authors’ five-second rule |
 | --- | ---: | ---: | --- |
-| SkyFall 0.14 direct parser | 3/3 | **4.254 s median** | Faster than both published takes |
-| SkyFall 0.14 with local AI check | 3/3 | **5.003 s median** | Tied with Skydive, faster than Freefall |
+| Open Computer Use 0.14 direct parser | 3/3 | **4.254 s median** | Faster than both published takes |
+| Open Computer Use 0.14 with local AI check | 3/3 | **5.003 s median** | Tied with Skydive, faster than Freefall |
 | Skydive Default, published | 1/1 | 9.770 s | Voice input |
 | Freefall 0.3.0, published | 1/1 | 31.434 s | Typed input, confirmations off |
 
@@ -971,7 +973,7 @@ window and document checks, browser driver events, per-key acknowledgements
 and four 800 ms pauses were included. No human review time, screen
 streaming, app startup or video capture was included. The public
 reference likewise starts after instruction delivery, excluding the
-8.1 seconds of spoken input for Skydive. SkyFall used a typed request.
+8.1 seconds of spoken input for Skydive. Open Computer Use used a typed request.
 Different focus preparation, entry points, hardware, software and
 permissions can affect these times. Each local batch retained all three
 consecutive trials with a fresh board for each trial.
@@ -1012,7 +1014,7 @@ accepted a two-move directional request with a trailing arrow, then
 restored, replayed and restored again with zero button clicks. Neither
 platform sent raw keys to a user application.
 
-## Ask SkyFall
+## Ask Open Computer Use
 
 ### Mixed requests in 0.13
 
@@ -1123,7 +1125,7 @@ The test alternates the order of each pair and the requested result.
 Both paths checked the exact destination, and the app saw zero edits
 and zero selections. The first-use timer includes local compilation.
 Keeping the process open reduced median preview time by about 90%.
-This is a comparison within SkyFall. Neither competitor ran this test.
+This is a comparison within Open Computer Use. Neither competitor ran this test.
 
 The packaged panel and CLI passed Windows preview checks. The private
 Windows viewer completed 48 UIA actions and passed its overlay, password
@@ -1214,7 +1216,7 @@ write. No matched Skydive or Freefall measurements exist in this test.
 
 ## Linux guidance
 
-In a disposable Alpine Linux 3.22 environment under WSL 2, SkyFall
+In a disposable Alpine Linux 3.22 environment under WSL 2, Open Computer Use
 found one GTK 3 button through AT-SPI in **40/40** trials. In a second
 loop, **40/40** hints appeared with an empty input region and unchanged
 focus. The loop alternates the pointer, ring, arrow and underline. Each
@@ -1335,14 +1337,14 @@ seed 1, Gaussian noise, tail generation and 40 ms delivery boundaries.
 The last 20 ms frame above −40 dBFS in the clean speech defines the end.
 There are 30 runs per case. They reuse each recording with different noise.
 
-| Case | SkyFall median / p95 | Freefall median / p95 |
+| Case | Open Computer Use median / p95 | Freefall median / p95 |
 | --- | ---: | ---: |
 | Answer, pause and search, each | 520 / 520 ms | 520 / 520 ms |
 | Click, find, scroll and trailing words, each | 540 / 540 ms | 540 / 540 ms |
 | Scroll with a cough after the command | **540 / 540 ms** | 1,780 / 1,780 ms |
 | Scroll with steady fan noise | **540 / 540 ms** | 820 / 820 ms |
 
-Both default endpoints finished all 270 replays without early stops. SkyFall
+Both default endpoints finished all 270 replays without early stops. Open Computer Use
 finished sooner in the two noise cases and tied the others. In the cough
 case it stopped before the delayed cough. The fan case uses a separate check
 for steady energy far below speech. A 440 ms silence setting reduced most
@@ -1359,7 +1361,7 @@ only the frame size and the timing boundary. See the
 ## Windows search and selection
 
 On a 6 GiB Windows laptop, a user request led to three native UI Automation
-actions in a separate WPF process. SkyFall set an empty search box, pressed
+actions in a separate WPF process. Open Computer Use set an empty search box, pressed
 Search, waited for the matching results and opened the requested one.
 The app independently checked its final text and counted exactly one edit,
 one search and one open. The public task asks to search for Jev and open
@@ -1417,7 +1419,7 @@ provides the request, three actions and success condition.
 Its [published simulator run](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/benchmarks/speed-loop-baseline.json)
 records 20/20 success and approximately 4,137 ms median task time. It uses a
 scripted planner, a 1,200 ms model delay and a 400 ms decision delay, plus
-simulated screen rendering and app updates on macOS. SkyFall used live Windows
+simulated screen rendering and app updates on macOS. Open Computer Use used live Windows
 accessibility calls, a dedicated search skill and no frame streaming. Treat
 the published timing as a description of that simulation. It cannot establish
 a speed advantage over the live Freefall product. The paired text-only test
@@ -1432,7 +1434,7 @@ that suite or a head-to-head advantage in interruption or drawing.
 The synthetic [Freefall tasks](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/benchmarks/latency/planner-cases.json)
 contain a request, a macOS application identifier and a list of accessibility
 elements. The [published A/B runs](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/benchmarks/latency/planner-prompt-ab.json)
-record actual model replies. SkyFall used the same 31 requests and source lists
+record actual model replies. Open Computer Use used the same 31 requests and source lists
 on Windows, without launching those apps or sending any input. The local
 `qwen3.5:4b` router was selected from installed candidates at 2,048 context
 tokens, with no reported spill. Its cold probe took 4,180 ms. Model loading,
@@ -1442,9 +1444,9 @@ The [redacted evidence](first-step-evidence.json) records local case indices,
 timing pairs by summary, correctness and refusals. Attempts are paired by
 case ID and repetition. Accuracy counts *all* attempts. The timing columns
 include every pair with a proposal time on both sides, even when wrong. A and
-B refer to Freefall's two prompts. The Luna rows use SkyFall's first pass only.
+B refer to Freefall's two prompts. The Luna rows use Open Computer Use's first pass only.
 
-| Published run | Correct, SkyFall / Freefall | Timed pairs | SkyFall p50 ms | Freefall p50 ms | SkyFall p95 ms | Freefall p95 ms |
+| Published run | Correct, Open Computer Use / Freefall | Timed pairs | Open Computer Use p50 ms | Freefall p50 ms | Open Computer Use p95 ms | Freefall p95 ms |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | Haiku 5.5, 1A | 56/62 · 53/62 | 58 | 408.3 | 580.5 | 519.5 | 952.8 |
 | Haiku 5.5, 1B | 56/62 · 52/62 | 58 | 408.3 | 543.8 | 519.5 | 962.8 |
@@ -1456,10 +1458,10 @@ B refer to Freefall's two prompts. The Luna rows use SkyFall's first pass only.
 Restricting timing to cases where **both answers were correct** leaves 21–49
 pairs per row. Local median times range from 383.1 to 396.7 ms and the
 reference medians from 510.0 to 566.5 ms. This benchmark uses linear
-interpolation at `(n - 1) × q` as in the upstream scorer. Other SkyFall
+interpolation at `(n - 1) × q` as in the upstream scorer. Other Open Computer Use
 fixture tables use nearest rank.
 
-SkyFall selects a single proposal from a menu. It drops geometry, reduces field
+Open Computer Use selects a single proposal from a menu. It drops geometry, reduces field
 values to filled/selected states and blocks protected requests before inference.
 It can propose a visible element, focus, shortcut, named launch or answer copied
 from a visible text element. The scorer checks the same allowed first verbs,
@@ -1561,10 +1563,10 @@ verified that a concurrent tab change invalidates the first controller's request
 
 ### Scope of the comparison
 
-SkyFall's deterministic tab grammar matched 20/20 English requests. The
+Open Computer Use's deterministic tab grammar matched 20/20 English requests. The
 [`_TAB` rule in the pinned Freefall source](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/src/freefall/instant.py)
 matched 8/20. Both matched all next/previous requests and neither matched any
-of 10 negative cases. SkyFall also matched first, last and numbered tabs. This is
+of 10 negative cases. Open Computer Use also matched first, last and numbered tabs. This is
 a developer-chosen suite of five families with four phrasings each. It tests
 only model-free rule coverage. The full Freefall app and its model fallback
 were not run. To reproduce, save that pinned file as plain UTF-8 and run
@@ -1629,7 +1631,7 @@ positives and five refusals. Deterministic refusals are included. The first
 warm-up request took 11.02 seconds including the private service, local model
 startup and probes. The 2,048-token `qwen3.5:4b` probe reported 3,566 ms cold,
 3,312 ms model load and 132 ms warm with no spill. The small samples, repeated
-fixture and shared vocabulary limit generalization. The medians compare SkyFall
+fixture and shared vocabulary limit generalization. The medians compare Open Computer Use
 paths on one machine. No matched competitor results are available for this task.
 
 ## Reviewed control labels
@@ -1725,3 +1727,21 @@ No real keystrokes or mouse actions were generated. The 168 verified tab
 selections including undo measured 32.778 ms p50 and 41.214 ms p95. This
 fixture differs from the prior WinForms runs. Its timings are not evidence
 of a speedup in third-party applications.
+
+## Open Computer Use 0.31.0 installation checks
+
+Windows x64 tested with compatible Python and with only System32 on PATH.
+The latter installed private Python. Both refused a modified setup file
+and passed a second install. The native setup upgraded the 0.29.0 SkyFall
+fixture, preserved settings and a sample document, rejected a modified
+runtime and retained data after uninstall and reinstall. The installed
+panel appeared in 915, 875 and 906 ms on an inactive desktop. These
+measure launch to window visibility only, without model inference.
+
+The Alpine Linux fixture had distribution dependencies installed before
+running the script as a regular user. It verified checksum refusal,
+installation and repeat installation. The privileged package installation
+prompt was not exercised. Both desktop fixtures tested all four Settings
+sections, refused a nonlocal URL and an excessive batch limit, saved valid
+preferences and verified the change after restart. All 396 unit tests
+passed on Windows and Linux. These checks do not measure competitor performance.

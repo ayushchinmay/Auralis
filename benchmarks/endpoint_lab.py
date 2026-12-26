@@ -1,4 +1,4 @@
-"""Replay pinned speech fixtures through SkyFall at the Freefall benchmark's wire cadence."""
+"""Replay pinned speech fixtures through Open Computer Use at the Freefall benchmark's wire cadence."""
 
 import argparse
 from array import array

@@ -55,7 +55,7 @@ def build():
     release = load_release()
     version = release["version"]
     directory = Path("artifacts/distributions")
-    output = directory / f"SkyFall-{version}-Windows-x64-Setup.exe"
+    output = directory / f"Open-Computer-Use-{version}-Windows-x64-Setup.exe"
     if output.exists():
         raise FileExistsError("Refusing to replace an existing installer.")
     files = runtime()
@@ -68,15 +68,15 @@ def build():
         hashes = {name: sha256(blob).hexdigest() for name, blob in files.items()}
         manifest = {f"runtime/{k}": v for k, v in hashes.items()}
         manifest.update({"skyfall/" + k: sha256(v.encode()).hexdigest() for k, v in release["files"].items()})
-        manifest["SkyFall.pyw"] = sha256(start.encode()).hexdigest()
+        manifest["Open Computer Use.pyw"] = sha256(start.encode()).hexdigest()
         content = "".join(f"{v} {k}\n" for k, v in sorted(manifest.items())).encode()
-        app = compile_host(folder, "SkyFall.exe", {"manifest": content})
+        app = compile_host(folder, "Open Computer Use.exe", {"manifest": content})
         release.update(runtime=hashes, windows_launcher=sha256(app).hexdigest())
         buf = io.BytesIO()
         with ZipFile(buf, "w") as payload:
             for name, data in files.items():
                 payload.writestr(ZipInfo("runtime/" + name), data, compress_type=ZIP_DEFLATED)
-            payload.writestr(ZipInfo("SkyFall.exe"), app, compress_type=ZIP_DEFLATED)
+            payload.writestr(ZipInfo("Open Computer Use.exe"), app, compress_type=ZIP_DEFLATED)
             payload.writestr(ZipInfo("Setup.pyw"), entrypoint(release), compress_type=ZIP_DEFLATED)
         blob = buf.getvalue()
         exe = compile_host(folder, "Setup.exe", {"payload": blob, "checksum": sha256(blob).hexdigest().encode()},

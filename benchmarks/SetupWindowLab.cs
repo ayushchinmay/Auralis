@@ -49,7 +49,7 @@ static class SetupWindowLab
         if (root != Environment.GetEnvironmentVariable("LOCALAPPDATA") || args.Length != 1 ||
             !File.Exists(Path.Combine(root, "fixture-only"))) return 10;
         bool panel = args[0] == "panel";
-        string exe = Path.Combine(root, panel ? @"SkyFall\app\SkyFall.exe" : "TestSetup.exe");
+        string exe = Path.Combine(root, panel ? @"SkyFall\app\Open Computer Use.exe" : "TestSetup.exe");
         string name = "SkyFall-" + Guid.NewGuid().ToString("N");
         var desk = CreateDesktopW(name, IntPtr.Zero, IntPtr.Zero, 0, 0x00c7, IntPtr.Zero);
         if (desk == IntPtr.Zero) return 11;
@@ -73,7 +73,7 @@ static class SetupWindowLab
                         var title = new StringBuilder(80);
                         GetWindowTextW(h, title, 80);
                         int pid;
-                        if (title.ToString() != (panel ? "SkyFall" : "SkyFall Setup") ||
+                        if (title.ToString() != (panel ? "Open Computer Use" : "Open Computer Use Setup") ||
                             GetWindowThreadProcessId(h, out pid) == 0) return true;
                         using (Process owner = Process.GetProcessById(pid))
                         {

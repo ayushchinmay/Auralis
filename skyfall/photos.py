@@ -153,7 +153,7 @@ class PhotoSession:
                     moves = tuple(Move(name, numbering.name(i, name), stamp)
                                   for i, (name, stamp) in enumerate(state.items()))
                     _disjoint(moves)
-                    filename = f"SkyFall-undo-{uuid4().hex}.json"
+                    filename = f"Open-Computer-Use-undo-{uuid4().hex}.json"
                     payload = json.dumps({"version": 1, "folder": key,
                                           "moves": [[m.source, m.dest, m.fingerprint] for m in moves]},
                                          separators=(",", ":")).encode("ascii")

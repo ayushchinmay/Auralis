@@ -37,7 +37,7 @@ class DocumentDialog:
         self.saved = ""
         self.stop = Event()
         self.win = w = tk.Toplevel(panel.root, bg=BG, padx=20, pady=16)
-        w.title("SkyFall  /  Write")
+        w.title("Open Computer Use  /  Write")
         w.transient(panel.root)
         w.protocol("WM_DELETE_WINDOW", self.close)
         w.bind("<Escape>", lambda _: self.cancel())

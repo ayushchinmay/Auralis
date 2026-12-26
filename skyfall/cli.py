@@ -11,7 +11,7 @@ from .probe import inventory, sweep
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="skyfall", description="SkyFall local diagnostics")
+    parser = argparse.ArgumentParser(prog="ocu", description="Open Computer Use local diagnostics")
     parser.add_argument("command", choices=("start", "doctor", "bench", "lab", "tabs", "find", "filter", "views", "ask", "panel"),
                         nargs="?", default="start")
     parser.add_argument("--config", type=Path)

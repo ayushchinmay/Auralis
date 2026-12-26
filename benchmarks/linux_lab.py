@@ -28,7 +28,7 @@ def fixture():
     gi.require_version("Gtk", "3.0")
     from gi.repository import GLib, Gtk
 
-    window = Gtk.Window(title="SkyFall accessibility fixture")
+    window = Gtk.Window(title="Open Computer Use accessibility fixture")
     window.set_default_size(480, 340)
     window.move(270, 155)
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)

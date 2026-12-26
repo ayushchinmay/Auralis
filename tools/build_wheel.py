@@ -14,7 +14,7 @@ def main():
     directory.mkdir(parents=True, exist_ok=True)
     project = Path("pyproject.toml").read_bytes()
     version = tomllib.loads(project.decode())["project"]["version"]
-    name = f"skyfall_desktop-{version}-py3-none-any.whl"
+    name = f"open_computer_use-{version}-py3-none-any.whl"
     files = {p.as_posix(): p.read_bytes() for p in Path("skyfall").iterdir()
              if p.is_file() and p.suffix in (".py", ".cs", ".json")}
     with TemporaryDirectory(dir=directory) as folder:

@@ -36,7 +36,7 @@ def _frame(window, root):
 
 
 class X11Boundary:
-    """Observe event presence only. No event payloads are consumed by SkyFall."""
+    """Observe event presence only. No event payloads are consumed by Open Computer Use."""
 
     def __init__(self, panel=None):
         self.connection = local_display()

@@ -260,7 +260,7 @@ def timings(events):
 
 def packet(events):
     rows = [public_row(event) for event in events]
-    lines = ["# SkyFall critic packet", "",
+    lines = ["# Open Computer Use critic packet", "",
              "Review rejected routes, schema failures, latency and missing safety evidence.",
              "Local review only. Inspect before sharing. Candidate numbers refer to config order.",
              "A dash denotes an unavailable measurement.", "", "## Probe timings", "",

@@ -15,7 +15,7 @@ from .ollama import ProbeError
 MAX_BYTES = 32 * 1024 * 1024
 MAX_RECEIPT = 16384
 PHOTO = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,63}\.(?:jpe?g|png|webp|heic)", re.ASCII | re.I)
-RECEIPT = re.compile(r"SkyFall-undo-[0-9a-f]{32}\.json")
+RECEIPT = re.compile(r"(?:SkyFall|Open-Computer-Use)-undo-[0-9a-f]{32}\.json")
 
 
 def require(condition):

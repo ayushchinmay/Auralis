@@ -1,27 +1,30 @@
-# SkyFall
+# Open Computer Use
 
-SkyFall is a local desktop assistant for finding controls, drawing on screen,
+Open Computer Use is a local desktop assistant for finding controls, drawing on screen,
 navigating tabs and lists, drafting documents and reviewing photo renames.
 Windows supports native overlays, reviewed navigation and display preferences through UI Automation (UIA).
 Linux supports AT-SPI previews, click-through hints and opt-in tab moves on local X11.
 See the [measurements and scope](docs/benchmarks.md).
 
-## Install, configure and maintain SkyFall
+## Install, configure and maintain Open Computer Use
 
-Use the [first-run guide](docs/setup.md) with the verified offline
-**SkyFall Setup** file. On Windows x64, double-click
-`SkyFall-0.30.0-Windows-x64-Setup.exe`. It includes Python and Tk
-and needs .NET Framework 4.8. The installer is unsigned. Verify the
-download against the [0.30.0 checksums](docs/SHA256SUMS-0.30.0.txt).
-On Linux, use Python 3.11+ with Tk and run
-`python3 -I SkyFall-0.30.0-Setup.pyw`. Choose **Install**, then
-**Open SkyFall**. No Git, pip, Docker, administrator rights or model
-downloads are needed for Practice.
+Download the bundle for your platform from a trusted distributor. Compare its SHA-256
+with the [release checksums](docs/SHA256SUMS-0.31.0.txt) and extract it first.
 
-Choose **Settings** in the panel to change local model priorities,
-context, idle time and interruption limits. Save and restart. Close
-the app and reopen Setup to **Update** from a newer trusted file or
-**Uninstall** while retaining settings, models, logs and a recovery copy.
+- **Windows x64** — Run `.\Install.ps1` in PowerShell from the extracted Windows folder.
+  Setup reuses compatible Python or installs a private copy. For a double-click
+  installation, use the included Setup EXE with private Python and Tk.
+- **Linux** — Run `sh ./install.sh` in the Linux folder as your desktop user.
+  The script asks before installing missing system packages.
+
+See the [first-run guide](docs/setup.md) for requirements, updates and removal.
+The Windows build is unsigned. Practice works offline without a model.
+
+Use **Settings** to change model priorities, context and interruption limits.
+Save and restart. Close the panel and reopen Setup to **Update** or **Uninstall**.
+Setup retains your data and a recovery copy of the previous application.
+
+![Open Computer Use settings](docs/settings-preview.png)
 
 Building from this repository? Run `python tools/build_wheel.py` then
 `python tools/build_setup.py` from a trusted checkout with the offline
@@ -31,7 +34,7 @@ Setup appears in `artifacts/distributions/`.
 
 ![A dark pointer traces a circle, a coral arrow and a blue underline. Each mark has a short caption.](docs/guide-motion.gif)
 
-This animated illustration uses SkyFall's renderer on synthetic notes. It combines
+This animated illustration uses Open Computer Use's renderer on synthetic notes. It combines
 three marks in one sequence. [View a still example](docs/guide-preview.png).
 
 Choose **Prepare AI** in the panel or in **Write**
@@ -55,44 +58,44 @@ You can try a direct command such as `next tab` while the previous
 model unloads. Wait for cleanup to finish before requesting AI again.
 See the [interruption tests](docs/benchmarks.md#interrupting-local-inference).
 
-SkyFall recognizes phrases such as `volume of this track`, `a very
+Open Computer Use recognizes phrases such as `volume of this track`, `a very
 dark red swatch` and `custom colour` directly in the accessibility
 tree. It also handles a single spelling slip within a longer name.
 These hints work with **AI off** and are marked **Possible**.
 See the [mixer and toolbar tests](docs/benchmarks.md#phrase-lookup-before-inference).
 
-SkyFall can use **local AI** to find a control when your wording
+Open Computer Use can use **local AI** to find a control when your wording
 differs from its label. Try `Circle the audio normalization button` in
-an app with a Normalize Audio button. SkyFall checks the suggested
+an app with a Normalize Audio button. Open Computer Use checks the suggested
 name against the accessibility tree and marks the hint **AI**.
 It can interpret several missing names together before a walkthrough.
 On [two earlier Linux checks](docs/benchmarks.md#informal-control-names-and-local-ai)
 version 0.19 scored 53/53 on familiar requests and 16/24 on new ones. The second
 check exposed eight missed targets. AI is optional and off by default.
 
-SkyFall can also draw a hint from a partial name. Try `Circle the Pref
+Open Computer Use can also draw a hint from a partial name. Try `Circle the Pref
 button` or `Underline the HSL button` for Hue Saturation Lightness.
 It marks these as **Possible** and stops if two names fit. In a
 [53-request check](docs/benchmarks.md#short-names-and-spelling-slips)
-SkyFall found 29 of 33 targets and declined all 20 negative cases. It also
+Open Computer Use found 29 of 33 targets and declined all 20 negative cases. It also
 recovered all nine abbreviated names missed by 0.17 on the original grids.
 
-SkyFall can point to a control by position. Try `Circle the second
+Open Computer Use can point to a control by position. Try `Circle the second
 Export button` or `Underline the Export button to the right of Print`.
 See the [paired position tests](docs/benchmarks.md#finding-controls-by-position).
 
-SkyFall can also give a [numbered walkthrough](#numbered-walkthroughs)
+Open Computer Use can also give a [numbered walkthrough](#numbered-walkthroughs)
 of visible controls on Windows and local Linux X11. Moving the mouse or
 pressing a key ends the sequence. See the [interruption tests](docs/benchmarks.md#numbered-overlays-and-interruption).
 
 On a [five-photo rename task](docs/benchmarks.md#photo-renaming-comparison),
-SkyFall 0.15 verified all five originals and restored their names in nine
+Open Computer Use 0.15 verified all five originals and restored their names in nine
 packaged trials. The median time to a passing observation was **3.35 s**
 on Windows, **3.85 s** with a warm local AI count check, and **3.26 s**
 on Linux. These times exclude human review, model loading and undo.
 
 On a [public browser keyboard task](docs/benchmarks.md#browser-keyboard-comparison),
-SkyFall 0.14 completed three runs in **4.25 seconds median** with direct
+Open Computer Use 0.14 completed three runs in **4.25 seconds median** with direct
 parsing and **5.00 seconds** with an additional warm local model check.
 The published Skydive and Freefall runs took 9.77 and 31.43 seconds.
 These results cover one explicit instruction on different platforms.
@@ -119,13 +122,13 @@ and [GitHub checks](docs/workflow.md#github-checks).
 
 ## Try the panel
 
-Double-click [SkyFall.pyw](SkyFall.pyw) on Windows or run `python -m skyfall panel`
+Double-click [Open Computer Use.pyw](Open%20Computer%20Use.pyw) on Windows or run `python -m skyfall panel`
 from this checkout. Use Python 3.11+ with Tk. On Windows, the native tools compile
 on first use with the installed 64-bit .NET Framework. Open a trusted checkout.
 
 1. **Practice** starts with five local tabs. On Windows, enter `circle tab 3`, `point to the last tab`,
    `draw an arrow to tab 2` or `underline the first tab` and press Enter. These
-   requests can show a visual hint only. SkyFall's pointer glides in and traces
+   requests can show a visual hint only. Open Computer Use's pointer glides in and traces
    the requested shape. Your mouse stays under your control.
 2. **Draw on screen** opens the Windows palette. Choose blue, coral or mint.
    Enter an optional caption of up to 60 characters. Click **Point + text** or
@@ -139,7 +142,7 @@ on first use with the installed 64-bit .NET Framework. Open a trusted checkout.
 4. To navigate tabs in a trusted window, enter its PID and choose **Connect**. On Windows
    you can also choose **Pick window** and switch to the app within three seconds.
    On [Linux](#linux-guidance), enable **Allow tab moves** before connecting if
-   you want to change tabs. Keep the entire strip visible beside SkyFall.
+   you want to change tabs. Keep the entire strip visible beside Open Computer Use.
    A successful connection requires a single eligible tab strip. Choose **Practice**
    to detach.
 
@@ -158,7 +161,7 @@ submit your request or grant access to the screen or app labels.
   default router stays ready for about 29 seconds after the last AI
   request. The model and private server take additional time to exit.
 - Use an idle, trusted [local Ollama installation](#dedicated-ollama-process).
-  On Windows the shipped `ollama.windows_auto_cuda` setting lets SkyFall
+  On Windows the shipped `ollama.windows_auto_cuda` setting lets Open Computer Use
   select a compatible installed CUDA runtime for its own private process.
   Set it to `false` or omit it for Ollama's normal discovery. This does
   not change an existing server, driver or system settings.
@@ -174,7 +177,7 @@ Choose **Write** in the header. This works without connecting to an app.
 2. Check the draft for errors and edit the text. A nonempty editor
    disables generation to protect your edits. Each line becomes a
    paragraph. Esc cancels a pending request or review and keeps your text.
-3. Choose a private local folder and a new name. SkyFall adds `.docx`.
+3. Choose a private local folder and a new name. Open Computer Use adds `.docx`.
    On local Linux X11, you can also request opening the verified file in
    an installed LibreOffice Writer. This is off by default. On Windows,
    open the saved document yourself in your preferred word processor.
@@ -205,14 +208,14 @@ this first on a few disposable copies. Leave the folder alone during the run.
 2. **Preview** reads the photos to verify their contents. Check every name
    in the scrollable list and the recovery file location. Sorting is by
    original name, ignoring case. No rename happens during preview.
-3. Tick the review box and approve within 60 seconds. SkyFall first saves a
-   unique `SkyFall-undo-….json` **beside** the folder. It contains private
+3. Tick the review box and approve within 60 seconds. Open Computer Use first saves a
+   unique `Open-Computer-Use-undo-….json` **beside** the folder. It contains private
    filenames, identifiers and hashes. Keep this record private. It has
    no image bytes, so keep your own backups.
 4. Any input or focus change stops further moves. If interrupted, inspect
    the folder. To restore an entire or partial batch, select the same folder,
    choose **Review undo**, open its trusted record, then review and approve
-   the restoration. This works after restarting SkyFall. The record stays
+   the restoration. This works after restarting Open Computer Use. The record stays
    on disk. Changed files or an inconsistent record block recovery.
 
 The default batch limit is eight. Each photo must be a nonempty JPG, JPEG,
@@ -223,14 +226,14 @@ Linux needs a user-owned folder and parent with no group or public write
 access on ext, XFS, Btrfs or tmpfs. Applying on Linux requires the same
 local X11 input checks as navigation. See [risks and permissions](docs/boundaries.md#numbered-photo-renames).
 
-### Ask SkyFall
+### Ask Open Computer Use
 
-Select **Ask SkyFall** before connecting. Pick a trusted Windows app or
+Select **Ask** before connecting. Pick a trusted Windows app or
 enter its process ID. On Linux, enable **Allow tab moves** before connecting
 if you want to approve tab changes on local X11. Try one of these requests
 and choose **Preview**. The example buttons fill in the request for you.
 
-| Example | What SkyFall checks |
+| Example | What Open Computer Use checks |
 | --- | --- |
 | `Next tab then last tab` | The starting tab and each destination in the selected app. |
 | `Press right twice on the tab strip` | Two selections in tab order, wrapping at the end. |
@@ -251,7 +254,7 @@ window. The final hint can refer to a control that appears later.
 
 Check every change and choose **Apply** within 30 seconds. Esc discards
 the preview. New input during execution can stop the remaining steps.
-If the final control is missing or hidden, SkyFall reports the changes
+If the final control is missing or hidden, Open Computer Use reports the changes
 already verified. Hints never activate controls. After interruption check
 the app, then use **Review undo** if available. It offers to restore
 verified changes in reverse group order. **Replay** checks the original
@@ -261,7 +264,7 @@ tasks or targets can clear this in-memory history.
 The optional **Use local AI** checkbox helps with indirect phrases like
 `Move ahead by a single tab`. For a repeated list of directions it also
 checks the order and count independently. A disagreement prevents approval.
-Explicit tab directions use accessibility selections. SkyFall sends no
+Explicit tab directions use accessibility selections. Open Computer Use sends no
 system keystrokes to your other windows. The model never receives the list or the
 quoted filter term. Keep private information out of requests. A local
 filter must use straight double quotes, and selecting the result must
@@ -280,8 +283,8 @@ python -m skyfall ask --pid 1234 --task "Next tab then last tab" --apply
 
 The CLI previews by default. In `ask`, `--apply` requires a terminal and
 an explicit `APPLY` after review. A second confirmation can undo a
-verified change. See [test coverage](docs/benchmarks.md#ask-skyfall)
-and [permissions and risks](docs/boundaries.md#ask-skyfall-assumptions-and-permissions).
+verified change. See [test coverage](docs/benchmarks.md#ask-open-computer-use)
+and [permissions and risks](docs/boundaries.md#ask-open-computer-use-assumptions-and-permissions).
 
 ### Change display preferences on Windows
 
@@ -299,7 +302,7 @@ a request.
 | `Undo` | Review restoring the last verified changes in reverse order. |
 | `Replay` | Review the last completed request if the original layout and values match. |
 
-SkyFall marks the first target and lists every change. Check the direction
+Open Computer Use marks the first target and lists every change. Check the direction
 of each arrow before choosing **Apply changes** within 30 seconds. Esc,
 typing, mouse movement or a focus change during execution stops queued
 steps. Verify the app if interrupted. **Review undo** can restore confirmed
@@ -345,7 +348,7 @@ engine on the CPU. It supports a small command vocabulary, including tab
 numbers one through ten. The default input device must support 16 kHz mono
 PCM, and Windows must allow microphone access for desktop apps. There is
 no continuous listener. A turn ends after three seconds without speech or
-seven seconds total. SkyFall stores no microphone recording or transcript in
+seven seconds total. Open Computer Use stores no microphone recording or transcript in
 its logs. Leave local AI off if you do not want a later manual preview to
 send unrecognized request text to Ollama.
 
@@ -355,7 +358,7 @@ microphone quality and driver behavior have yet to be measured.
 
 ### Numbered walkthroughs
 
-Select **Ask SkyFall** or **Find controls**. Connect to a trusted app by
+Select **Ask** or **Find controls**. Connect to a trusted app by
 PID or use **Pick window** on Windows. Keep the controls visible beside
 the panel. Enter a request such as `Circle the Print button, then draw an
 arrow to the Grid checkbox then underline the Preview tab`. Choose
@@ -367,7 +370,7 @@ This illustration uses the Linux renderer on synthetic controls. In a
 live app, each step looks up a visible control by its accessibility label.
 Use two to six hints joined with `then` and stay within `safety.max_batch`.
 Choose `point to`, `circle`, `draw an arrow to` or `underline` for each one.
-SkyFall checks every target before drawing the first hint. It checks
+Open Computer Use checks every target before drawing the first hint. It checks
 each one again when its turn arrives. A missing, ambiguous, covered or
 changed control can stop the sequence. The badge shows the step and role.
 Direct walkthroughs run without AI. Normal input still reaches the
@@ -379,7 +382,7 @@ speed of playback then draw an arrow to image resizing`. An editor would
 need to expose Normalize Audio, Playback Speed and Resize Image. Only
 eligible missing phrases go to the local model, in one request before
 the first hint. A bad guess can stop the whole sequence. If the model is
-still starting or responding when you cancel, SkyFall discards the result
+still starting or responding when you cancel, Open Computer Use discards the result
 when it returns. Use exact names in quotes to skip the AI fallback.
 
 ```sh
@@ -417,8 +420,8 @@ The finder does not inspect text inputs or activate the matched control.
 
 **Short names.** Include the role and at least three letters. For
 example, `Circle the Pref button then underline the STG checkbox` works
-in **Ask SkyFall** or **Find controls**. The app's exact label always
-wins. If there is no exact match, SkyFall can use a word prefix, a
+in **Ask** or **Find controls**. The app's exact label always
+wins. If there is no exact match, Open Computer Use can use a word prefix, a
 contiguous phrase, initials or a spelling slip. Single-word requests
 of five or more letters can swap two neighbors or omit one internal
 letter. In a longer name, one word of at least four letters can have
@@ -429,7 +432,7 @@ the control or authorizes a change. A new competing label dismisses the
 hint. For exact-only lookup use `"Pref" button` in **Find controls**.
 Full names are best when the screen contains similar controls.
 
-**Alternate phrasing.** SkyFall can check one alternate title in the
+**Alternate phrasing.** Open Computer Use can check one alternate title in the
 same scan. Try `Circle the gain of the bass track` for Bass Track Gain,
 `Point to the dark blue swatch` for Dark Blue or `Underline favourite
 plugins` for Favorite Plugins. Without a stated role, only the exact
@@ -438,19 +441,19 @@ the short-name rules above. When a recognized property, color or preview
 is missing, the automatic search ends. For instance, `preview before
 printing` can find Print Preview but cannot fall back to Print.
 
-Position works in **Ask SkyFall**, **Find controls** and numbered
+Position works in **Ask**, **Find controls** and numbered
 walkthroughs. Use first through tenth, 1st through 10th, last, leftmost,
 rightmost, topmost or bottommost with a name. Numbered requests use
 top-to-bottom, left-to-right order. Exact names take priority. If there
 are no exact matches, a numbered request can match whole words within
 longer names. For `left of`, `right of`, `above` and `below` use the full
 names of both controls. A missing reference, overlapping candidates or
-an uncertain reading order can prevent a hint. SkyFall checks the group
+an uncertain reading order can prevent a hint. Open Computer Use checks the group
 again while drawing. These lookups use no model or screenshot. To look
 up a literal label like `First Aid`, enter `"First Aid" button` in **Find controls**.
 
 The optional local model can suggest a standard command or a short
-English label based on your words. SkyFall checks for one exact match
+English label based on your words. Open Computer Use checks for one exact match
 of the requested role. A real match can still be the wrong interpretation.
 Check the indicated control. Use **Remember hint** after reviewing
 a single suggested meaning. Up to 24 approved
@@ -476,7 +479,7 @@ contains sensitive information. No model is called to assemble the list.
 
 Choosing **Use labels** lets the local router see the displayed request,
 roles and labels one time, even when ordinary phrase routing is off. It can
-choose one suggestion or abstain. SkyFall checks the original control again
+choose one suggestion or abstain. Open Computer Use checks the original control again
 before displaying a temporary caption and hint. The choice never clicks,
 becomes a tab move or enters remembered hints. This option uses no images.
 
@@ -485,7 +488,7 @@ becomes a tab move or enters remembered hints. This option uses no images.
 Use the panel in a trusted, non-sensitive app. If a short label has no accessible
 match, **Review crop** requests an image from the selected app. For a large
 window, hover over the canvas during the three-second countdown. A small window
-can provide its entire client area. The limit is 512 × 512 pixels. SkyFall
+can provide its entire client area. The limit is 512 × 512 pixels. Open Computer Use
 rejects editable controls, child controls, blank responses and unsupported surfaces.
 
 Inspect the picture and label before pressing **Check label**. Esc, **Discard**
@@ -496,7 +499,7 @@ The vision model can take several seconds to load. A visual match can only
 request a temporary hint. Check its position yourself.
 
 The model can see everything in an approved image. Apps can misreport sensitive
-content. Discard the preview if it includes anything private. SkyFall keeps
+content. Discard the preview if it includes anything private. Open Computer Use keeps
 the image out of run logs, critic packets, hint memory and files. Use only a
 trusted local service. See [permission and privacy details](docs/boundaries.md).
 
@@ -601,7 +604,7 @@ commands are sent. Use only apps where selecting a tab is safe.
 Moves require one visible strip of ordinary selectable tabs, Linux
 `pidfd_open` support, a private local X11 desktop, Python Xlib with
 XInput 2.2 and RandR monitor support. A separate X connection checks for
-input events during approval. SkyFall never reads keys from that queue.
+input events during approval. Open Computer Use never reads keys from that queue.
 If the guard or visibility checks fail, return to preview. See
 [safety limits](docs/boundaries.md#linux-tab-selection-assumptions-and-permissions)
 and [results](docs/benchmarks.md#linux-tab-navigation).
@@ -617,9 +620,9 @@ python -m skyfall filter --pid 1234 --query Lake --task "second result"
 python -m skyfall filter --pid 1234 --query Lake --task "second from the end" --apply
 ```
 
-SkyFall predicts the matches from the current list. Review the actual label
+Open Computer Use predicts the matches from the current list. Review the actual label
 and process ID before typing `APPLY`. Enter by itself declines. After applying
-the literal filter, SkyFall checks that the entire list matches the prediction
+the literal filter, Open Computer Use checks that the entire list matches the prediction
 in order before selecting the reviewed row. A separate `APPLY` clears the
 filter and restores the original selection. Each approval expires in 30 seconds.
 Input or focus changes during a batch can stop it midway. Check the field and
@@ -686,11 +689,11 @@ Linux
 OLLAMA_HOST=127.0.0.1:11434 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_NUM_PARALLEL=1 OLLAMA_NO_CLOUD=1 ollama serve
 ```
 
-See the [Ollama service settings](https://docs.ollama.com/faq). SkyFall cannot
+See the [Ollama service settings](https://docs.ollama.com/faq). Open Computer Use cannot
 enforce these settings on a separately managed daemon. Keep other inference processes
 off the GPU. Use Ctrl+C in the dedicated terminal when finished.
 
-SkyFall 0.26 reserves one local model slot across copies of the app.
+Open Computer Use 0.26 reserves one local model slot across copies of the app.
 If **Prepare AI** reports that the slot is busy, select **Release**
 in the other window or wait for cleanup. Direct commands remain
 available. The reservation covers cooperating Windows processes on the
@@ -803,7 +806,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── commit-msg
 │   ├── pre-commit
 │   └── pre-push
-├── README.md, SkyFall.pyw
+├── README.md, Open Computer Use.pyw
 ├── config.yaml
 ├── pyproject.toml
 ├── skyfall/

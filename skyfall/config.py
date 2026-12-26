@@ -29,6 +29,10 @@ def unique_keys(pairs):
 
 def load_config(path: Path) -> dict:
     config = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+    return validate_config(config)
+
+
+def validate_config(config):
     server = config["ollama"]
     match = re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):([0-9]{1,5})", server["url"])
     require(match and 0 < int(match[1]) <= 65535, "ollama.url")

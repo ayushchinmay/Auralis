@@ -1,4 +1,27 @@
-# SkyFall operating boundaries
+# Open Computer Use operating boundaries
+
+## Application identity
+
+New profiles use Open Computer Use. If only a legacy profile is present,
+upgrade it in place after ownership and integrity checks. Retain the
+existing lock identifiers, Python imports and recovery receipt reader
+so old and new installations cannot claim the GPU independently. Do
+not rename personal folders, discard user preferences or publish the
+repository. The private GitHub repository uses Open-Computer-Use.
+
+## Automatic setup and configuration
+
+Assume the user trusts the extracted release, the operating system and
+the Python launchers on their PATH. On Windows, verify the two packaged
+setup files before use. Test Python 3.11 or newer with Tk in isolation.
+If unavailable, install only the private Windows runtime with the app.
+Preserve the bundled edition on update. No global Python, PATH or power
+policy changes. An external Python can disappear after installation.
+On Linux, distribution packages may require network access and elevated
+package-manager rights. Request permission for that step, never run the
+application installer as root, and exercise the package step with test
+doubles only. No model downloads or automatic app actions during setup.
+Test UI rendering against synthetic settings in an offscreen window.
 
 ## Windows offline bundle
 
@@ -16,7 +39,7 @@ prior build, interrupted upgrades, profile locks and data retention.
 Keep the setup digest separate from the downloaded binary. Embedded
 hashes do not establish publisher identity. The executable is unsigned.
 Interrupted extraction may leave temporary files. The private runtime
-must receive fixes via a newer SkyFall package. No kernel or service
+must receive fixes via a newer Open Computer Use package. No kernel or service
 installation, automatic download or permanent startup task is needed.
 
 ## Per-user setup and preferences
@@ -148,7 +171,7 @@ nor static checks establish the absence of vulnerabilities.
   unordered list. Windows and Linux users choose the format and a
   trusted local folder. The installed browser, local account, filesystem
   and the folder's other writers must be trusted. The user checks
-  factual accuracy. The model may supply plain text only. SkyFall owns
+  factual accuracy. The model may supply plain text only. Open Computer Use owns
   the template. This does not implement a general website builder.
 - **Permissions** • No AI until requested. Only the typed brief goes
   to the local router under the existing model admission and idle policy.
@@ -548,7 +571,7 @@ nor static checks establish the absence of vulnerabilities.
   The key counter alone cannot establish direction or solve a puzzle.
   A local result on one explicit request cannot determine general ability.
 
-## Mixed requests in Ask SkyFall
+## Mixed requests in Ask Open Computer Use
 
 - **Assumptions** • One grant covers one trusted, same-user process for the
   session. On Windows its main window must remain the same across helpers.
@@ -616,7 +639,7 @@ nor static checks establish the absence of vulnerabilities.
 | Remote services | Require endpoint authorization, transport and credentials, a data policy and human review before sending anything. Git pushes need a chosen remote and write access. Server rules need repository administration. |
 | Recurring tests | Require an explicit schedule and a trusted fixture branch or a resettable VM with no host profile, real credentials or host input. No background job is created. |
 
-## Ask SkyFall assumptions and permissions
+## Ask Open Computer Use assumptions and permissions
 
 - A user explicitly selects Ask and a trusted app. The PID, and the
   window handle for a picked Windows window, come only from the user.
@@ -690,7 +713,7 @@ stop during an unverified write, may prevent restoration.
   The reviewed settings must agree on runtime IDs, labels, order, bounds,
   enabled status and values. A point check rejects a different accessible
   control covering the center. The [UIA toggle pattern](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-implementingtoggle)
-  cycles a checkbox. It cannot directly set a desired state. SkyFall
+  cycles a checkbox. It cannot directly set a desired state. Open Computer Use
   skips a mixed state, issues at most one toggle per change and reads the
   whole eligible set back. A binary-looking control may still cycle into
   a third state. Such a failure requires inspection, with no automatic retry.
@@ -995,7 +1018,7 @@ names within each role, long numbers, common credential phrases and unsupported
 characters. These filters do not guarantee privacy. Labels can contain names,
 filenames, confidential text or malicious instructions. Scroll through the whole
 list before sharing it with a trusted local service. The prompt includes all
-displayed entries. SkyFall does not put them in run logs or critic packets.
+displayed entries. Open Computer Use does not put them in run logs or critic packets.
 The router follows its ordinary idle TTL. Memory in a model server and system
 crash reports is outside this retention policy.
 
@@ -1042,7 +1065,7 @@ Rendering offsets, animation, missing text, prompt injection, partial occlusion
 and model errors can all produce wrong or stale hints. A native review expires
 after 120 seconds even if the service is slow. A hung provider can force helper
 termination. The program never kills the observed app. Local services, OS memory
-management, screen recorders and crash dumps are outside SkyFall's log policy.
+management, screen recorders and crash dumps are outside Open Computer Use's log policy.
 
 ## Linux display assumptions and permissions
 
@@ -1091,7 +1114,7 @@ desktop or missing drawing dependency leaves the read-only preview available.
   change or batch. The CLI requires `--apply`. Guidance and control
   finder requests remain read-only. No direct keyboard or pointer
   commands are needed for tab changes.
-- SkyFall needs permission to check process ownership and liveness, tab
+- Open Computer Use needs permission to check process ownership and liveness, tab
   order, state, screen geometry and window ownership. No tab names or page
   text are required. The X server and app can misreport their state. Only
   use navigation in apps where changing tabs has no unwanted effects.
@@ -1127,7 +1150,7 @@ Local display checks rely on environment flags, a Unix socket, X server
 extensions and app-supplied window properties. They cannot authenticate
 a hostile server, compositor, remote desktop proxy or app. Event payloads
 can be buffered by the X client library until the connection closes.
-SkyFall checks only that the queue stays empty. A spurious event or even
+Open Computer Use checks only that the queue stays empty. A spurious event or even
 the release of the key used to approve a move may end a batch early.
 
 ## Reaction fixture

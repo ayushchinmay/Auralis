@@ -31,7 +31,7 @@ static class WindowsHost
 #if SETUP
     sealed class Scratch : IDisposable
     {
-        public readonly string Root = Path.Combine(Path.GetTempPath(), "SkyFall-" + Guid.NewGuid().ToString("N"));
+        public readonly string Root = Path.Combine(Path.GetTempPath(), "OCU-" + Guid.NewGuid().ToString("N"));
         readonly List<string> files = new List<string>();
         readonly List<string> folders = new List<string>();
 
@@ -57,7 +57,7 @@ static class WindowsHost
                 foreach (var entry in archive.Entries)
                 {
                     var name = entry.FullName;
-                    Check(name == "Setup.pyw" || name == "SkyFall.exe" || name.StartsWith("runtime/", StringComparison.Ordinal));
+                    Check(name == "Setup.pyw" || name == "Open Computer Use.exe" || name.StartsWith("runtime/", StringComparison.Ordinal));
                     Check(name.IndexOfAny(new char[] { '\\', ':' }) == -1 && !name.Contains(".."));
                     var file = Path.GetFullPath(Path.Combine(Root, name));
                     Check(file.StartsWith(Root + "\\", StringComparison.OrdinalIgnoreCase));
@@ -112,7 +112,7 @@ static class WindowsHost
                 NoLink(item);
                 var relative = item.Substring(root.Length + 1);
                 if (Directory.Exists(item)) { Check(allowed.Contains(relative)); directories.Push(item); continue; }
-                if (relative == "release.json" || relative == "SkyFall.exe") continue;
+                if (relative == "release.json" || relative == "Open Computer Use.exe") continue;
                 string digest;
                 Check(expected.TryGetValue(relative, out digest));
                 using (var file = File.OpenRead(item)) Check(Digest(file) == digest);
@@ -126,7 +126,7 @@ static class WindowsHost
     static int Run(string root, string script, string option)
     {
         string binary = option == "" ? "pythonw.exe" : "python.exe";
-        var start = new ProcessStartInfo(Path.Combine(root, "runtime", binary), "-I -B -S " + script + " " + option);
+        var start = new ProcessStartInfo(Path.Combine(root, "runtime", binary), "-I -B -S \"" + script + "\" " + option);
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
         start.WorkingDirectory = root;
@@ -157,14 +157,14 @@ static class WindowsHost
             Check(option == "" || option == "doctor");
             var root = Path.GetDirectoryName(Self.Location);
             Verify(root);
-            return Run(root, "SkyFall.pyw", option);
+            return Run(root, "Open Computer Use.pyw", option);
 #endif
         }
         catch (Exception)
         {
             if (args.Length == 0)
-                MessageBox.Show("SkyFall could not start. Verify your download, temporary folder access and free disk space.",
-                                "SkyFall", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Open Computer Use could not start. Verify your download, temporary folder access and free disk space.",
+                                "Open Computer Use", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 2;
         }
     }

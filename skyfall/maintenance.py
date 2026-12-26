@@ -13,7 +13,8 @@ from uuid import uuid4
 import zlib
 
 
-MARK = b"SkyFall desktop profile v1\n"
+MARK = b"Open Computer Use desktop profile v1\n"
+LEGACY_MARK = b"SkyFall desktop profile v1\n"
 START = """import sys
 sys.dont_write_bytecode = True
 from pathlib import Path
@@ -31,7 +32,11 @@ def require(ok, why="Unexpected installation contents. No replacement allowed.")
 def profile():
     base = Path(os.environ["LOCALAPPDATA"]) if os.name == "nt" else Path.home()
     require(base.is_absolute() and base.is_dir(), "User folder unavailable.")
-    return base / ("SkyFall" if os.name == "nt" else ".skyfall-desktop")
+    current = base / ("Open Computer Use" if os.name == "nt" else ".open-computer-use")
+    legacy = base / ("SkyFall" if os.name == "nt" else ".skyfall-desktop")
+    if not os.path.lexists(current) and os.path.lexists(legacy / ".owner"):
+        return legacy
+    return current
 
 
 def safe(path, directory=False):
@@ -60,8 +65,8 @@ def locked(root):
                 import fcntl
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            raise ValueError("Close SkyFall and any other setup window first.") from None
-        require(handle.read(128) == MARK)
+            raise ValueError("Close Open Computer Use and any other setup window first.") from None
+        require(handle.read(128) in (MARK, LEGACY_MARK))
         safe(root / "data", True)
         yield
 
@@ -100,10 +105,11 @@ def runtime_hashes(directory):
 def inspect_app(app):
     safe(app, True)
     record = json.loads(safe(app / "release.json").read_bytes())
-    expected = {"skyfall", "SkyFall.pyw", "release.json"}
+    title = "SkyFall" if (app / "SkyFall.pyw").is_file() else "Open Computer Use"
+    expected = {"skyfall", title + ".pyw", "release.json"}
     if "runtime" in record:
-        expected.update(("runtime", "SkyFall.exe"))
-        require(sha256(safe(app / "SkyFall.exe").read_bytes()).hexdigest() == record["windows_launcher"])
+        expected.update(("runtime", title + ".exe"))
+        require(sha256(safe(app / (title + ".exe")).read_bytes()).hexdigest() == record["windows_launcher"])
         require(runtime_hashes(app / "runtime") == record["runtime"])
     require({p.name for p in app.iterdir()} == expected)
     number(record["version"])
@@ -113,7 +119,7 @@ def inspect_app(app):
     require(set(hashes) == {p.name for p in package.iterdir()})
     for name, digest in hashes.items():
         require(sha256(safe(package / name).read_bytes()).hexdigest() == digest)
-    require(sha256(safe(app / "SkyFall.pyw").read_bytes()).hexdigest() == record["launcher"])
+    require(sha256(safe(app / (title + ".pyw")).read_bytes()).hexdigest() == record["launcher"])
     return record["version"]
 
 
@@ -129,13 +135,13 @@ def stage(root, release):
         data = text.encode()
         put(package / name, data)
         hashes[name] = sha256(data).hexdigest()
-    put(stage_dir / "SkyFall.pyw", START.encode())
+    put(stage_dir / "Open Computer Use.pyw", START.encode())
     record = dict(version=release["version"], files=hashes, launcher=sha256(START.encode()).hexdigest())
     if "bundle" in release:
         source = release["bundle"]
-        launcher = safe(source / "SkyFall.exe").read_bytes()
+        launcher = safe(source / "Open Computer Use.exe").read_bytes()
         require(sha256(launcher).hexdigest() == release["windows_launcher"])
-        put(stage_dir / "SkyFall.exe", launcher)
+        put(stage_dir / "Open Computer Use.exe", launcher)
         for name, path in runtime_files(source / "runtime"):
             dest = stage_dir / "runtime" / name
             dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -166,7 +172,7 @@ def maintain(root, release, action):
         else:
             require(previous is not None, "Use Install first.")
         if action == "update":
-            require(new > number(previous), "Choose a newer SkyFall setup file.")
+            require(new > number(previous), "Choose a newer Open Computer Use setup file.")
             require(not (app / "runtime").exists() or "bundle" in release,
                     "Use the Windows EXE edition to keep your bundled runtime.")
         if action != "uninstall":
@@ -199,10 +205,10 @@ def launch(root, args):
             raise SystemExit(main(args or ["panel"]))
     except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
         if sys.stderr is not None:
-            print("SkyFall cannot start. Close other sessions and verify the installation.", file=sys.stderr)
+            print("Open Computer Use cannot start. Close other sessions and verify the installation.", file=sys.stderr)
         else:
             from tkinter import messagebox
-            messagebox.showerror("SkyFall", "Close other sessions and verify the installation.")
+            messagebox.showerror("Open Computer Use", "Close other sessions and verify the installation.")
         raise SystemExit(2) from exc
 
 
@@ -222,7 +228,7 @@ def setup(payload, digest):
     import tkinter as tk
     from tkinter import messagebox
     win = tk.Tk()
-    win.title("SkyFall Setup")
+    win.title("Open Computer Use Setup")
     win.configure(bg="#f2f6f5", padx=26, pady=22)
     win.resizable(False, False)
     def line(text, size=10, color="#26443e"):
@@ -230,15 +236,15 @@ def setup(payload, digest):
                          wraplength=500, font=("Segoe UI", size))
         label.pack(anchor="w", pady=4)
         return label
-    line("SkyFall   /   " + release["version"], 19)
+    line("Open Computer Use   /   " + release["version"], 19)
     try:
         current = maintain(root, release, "status")
     except (OSError, ValueError, TypeError, KeyError):
-        current = "Close SkyFall and verify the installation before continuing."
+        current = "Close Open Computer Use and verify the installation before continuing."
     status = line(current, 12, "#147158")
     line(str(root))
     line("Install for this account. No administrator rights or downloads needed.\n"
-         "Use a newer verified setup file to update. Close SkyFall first.")
+         "Use a newer verified setup file to update. Close Open Computer Use first.")
     row = tk.Frame(win, bg=win["bg"])
     row.pack(anchor="w", pady=14)
     def perform(action):
@@ -246,18 +252,18 @@ def setup(payload, digest):
             if action == "open":
                 with locked(root):
                     inspect_app(root / "app")
-                native = root / "app/SkyFall.exe"
+                native = root / "app/Open Computer Use.exe"
                 if native.exists():
                     subprocess.Popen([str(native)], cwd=native.parent)
-                elif "bundle" in release:
-                    raise ValueError("Choose Update first to install the bundled runtime.")
+                elif "bundle" in release or not (root / "app/Open Computer Use.pyw").is_file():
+                    raise ValueError("Choose Update first or use your existing launcher.")
                 else:
-                    subprocess.Popen([sys.executable, "-I", "-B", str(root / "app/SkyFall.pyw")],
+                    subprocess.Popen([sys.executable, "-I", "-B", str(root / "app/Open Computer Use.pyw")],
                                      cwd=root / "app")
                 win.destroy()
                 return
             if action == "uninstall" and not messagebox.askyesno(
-                    "Uninstall SkyFall?", "Move the app to recovery? Settings, logs, models and documents stay in place.",
+                    "Uninstall Open Computer Use?", "Move the app to recovery? Settings, logs, models and documents stay in place.",
                     default="no", parent=win):
                 return
             status.configure(text=maintain(root, release, action))
@@ -265,7 +271,7 @@ def setup(payload, digest):
         except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
             messagebox.showerror("Setup stopped", str(exc), parent=win)
     buttons = {}
-    for key, title in (("install", "Install"), ("open", "Open SkyFall"), ("update", "Update"),
+    for key, title in (("install", "Install"), ("open", "Launch"), ("update", "Update"),
                        ("uninstall", "Uninstall")):
         buttons[key] = tk.Button(row, text=title, command=lambda k=key: perform(k),
                                  bg="#a6edce" if key in ("install", "open") else "white",
@@ -278,7 +284,7 @@ def setup(payload, digest):
             button.configure(state="normal" if enabled else "disabled")
     refresh()
     line("First steps", 12)
-    line("1. Install, then open SkyFall. Try Next tab in Practice.\n"
+    line("1. Choose Install, then Launch. Try Next tab in Practice.\n"
          "2. Open Settings to configure local AI. Restart after saving.\n"
          "3. Optional: start Ollama with a supported model and choose Prepare AI.")
     line("Keep this setup file for maintenance. Uninstall retains your data and a recovery copy of the app.")

@@ -1,4 +1,4 @@
-name: SkyFall checks
+name: Open Computer Use checks
 on:
   push:
     branches: ["lab/**", "main"]

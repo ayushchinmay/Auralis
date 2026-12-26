@@ -31,7 +31,7 @@ ERRORS = {
     "filter_window": "Choose a trusted WPF window with a single local filter and list.",
     "filter_no_match": "No unambiguous position matches a proper subset of this list.",
     "filter_stale": "The list changed or the review expired. Check the app before retrying.",
-    "filter_occupied": "The app already has filter text. SkyFall will leave it untouched.",
+    "filter_occupied": "The app already has filter text. Open Computer Use will leave it untouched.",
     "filter_selection": "Choose a list with one existing selection to restore.",
     "filter_ambiguous": "The filter or list is ambiguous. Choose a simpler window.",
     "filter_protected": "An input is protected or editable. No filter allowed.",
@@ -63,7 +63,7 @@ ERRORS = {
     "model_draining": "The previous model is being released. Direct commands still work. Try AI again shortly.",
     "model_preparing": "Local AI is still loading. Ask again when ready. Direct commands still work.",
     "daemon_busy": "Ollama is busy. Direct commands still work.",
-    "probe_busy": "The model slot is busy or unavailable. Release AI in other SkyFall windows. Direct commands still work.",
+    "probe_busy": "The model slot is busy or unavailable. Release AI in other Open Computer Use windows. Direct commands still work.",
     "unavailable": "Ollama is unavailable. Try a direct command.",
     "unexpected_residency": "The local model expired. Preview again to reconnect.",
     "eviction_failed": "Could not confirm model release. Check Ollama.",
@@ -74,7 +74,7 @@ ERRORS = {
     "native_build_failed": "Check the local .NET Framework installation.",
     "native_timeout": "The local helper timed out. Reconnect before retrying.",
     "voice_engine": "The offline Windows US English recognizer is unavailable. You can still type.",
-    "voice_cancelled": "The voice request was discarded. Keep SkyFall in focus while speaking.",
+    "voice_cancelled": "The voice request was discarded. Keep Open Computer Use in focus while speaking.",
     "voice_device": "Check the default microphone and Windows permission for desktop apps.",
     "view_window": "Choose a visible, trusted window with display checkboxes.",
     "view_missing": "No matching display checkbox. Check the visible settings in this window.",
@@ -147,7 +147,7 @@ class Panel:
         self.voice_focus = None
         self.voice_updates = SimpleQueue()
         self.text = tk.StringVar()
-        root.title("SkyFall")
+        root.title("Open Computer Use")
         root.configure(bg=BG)
         root.resizable(False, False)
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -278,7 +278,7 @@ class Panel:
         logo.pack(side="left", padx=(0, 7))
         logo.create_polygon(1, 4, 31, 4, 16, 32, fill=GREEN)
         logo.create_polygon(4, 4, 14, 4, 20, 17, fill=MINT)
-        self.label(header, "SkyFall", 18, bold=True).pack(side="left")
+        self.label(header, "Open Computer Use", 14, bold=True).pack(side="left")
         self.button(header, "Settings", self.open_settings, BG, GREEN, x=6).pack(side="left", padx=6)
         if os.name == "nt":
             self.toggle = self.button(header, "Draw on screen", self.toggle_tools, MINT, GREEN)
@@ -333,7 +333,7 @@ class Panel:
                                      activebackground="white", anchor="w", padx=0, cursor="hand2")
             control.pack(side="left")
             return control
-        self.ask_button = option("Ask SkyFall", self.ask_mode)
+        self.ask_button = option("Ask", self.ask_mode)
         self.mode_button = option("Find controls", self.find_mode)
         if os.name == "nt":
             self.view_button = option("View settings", self.view_mode)
@@ -556,7 +556,7 @@ class Panel:
         if self.drawing:
             self.navigator.pack_forget()
             self.tools.pack(fill="x")
-            self.toggle.configure(text="Back to SkyFall")
+            self.toggle.configure(text="Back to panel")
             self.ink_note.configure(text="Pick a tool, then click or drag on this monitor. Esc or right-click cancels drawing.")
             self.caption.focus_set()
         else:
@@ -663,7 +663,7 @@ class Panel:
             if self.work.pid is None:
                 self.message("Choose a trusted app", "Connect to preview tabs and control labels. On Windows you can also review display settings and local list filters.")
             else:
-                    self.message("Ask SkyFall", "Try “next tab then circle the Print button”. Changing task type clears the previous undo.")
+                    self.message("Ask", "Try “next tab then circle the Print button”. Changing task type clears the previous undo.")
         elif self.view_mode.get():
             if self.session.backend is None:
                 self.message("Choose a trusted app", "Connect to a window with display checkboxes. Only use local view preferences.")
@@ -915,7 +915,7 @@ class Panel:
             self.plan = self.work.pending
             name = {"find": "Control hint", "filter": "List filter", "views": "Display", "tabs": "Tabs",
                     "workflow": "Sequence"}
-            self.position.configure(text=name.get(result.kind, "Ask SkyFall"))
+            self.position.configure(text=name.get(result.kind, "Ask"))
             title = result.title
             detail = result.detail
             if result.inferred:
@@ -1073,7 +1073,7 @@ class Panel:
         picture = tk.Label(frame, image=photo, bg="white", bd=1, relief="solid")
         picture.image = photo
         picture.pack(pady=(0, 10))
-        self.label(frame, "Check with Windows OCR. SkyFall will recheck the area\nbefore drawing a hint. No clicks.",
+        self.label(frame, "Check with Windows OCR. Open Computer Use will recheck the area\nbefore drawing a hint. No clicks.",
                    10, GRAY, justify="left").pack(fill="x")
         self.vision_opt_in = tk.BooleanVar(value=False)
         tk.Checkbutton(frame, variable=self.vision_opt_in, bg=BG, activebackground=BG, fg=INK,
@@ -1217,7 +1217,7 @@ class Panel:
             if ask:
                 self.strip.pack_forget()
                 self.target.configure(text=f"Process {pid}" if pid else "No target")
-                self.position.configure(text="Ask SkyFall")
+                self.position.configure(text="Ask")
             elif (settings or moves) and pid is None:
                 self.strip.pack_forget()
                 self.target.configure(text="No target")

@@ -8,6 +8,7 @@
 **/snapshots/
 **/rollback/
 SkyFall-undo-*.json
+Open-Computer-Use-undo-*.json
 *.docx
 **/models/
 **/weights/
@@ -24,6 +25,7 @@ SkyFall-undo-*.json
 *.gif
 # Synthetic vector-rendered example from benchmarks.ink_lab
 !/docs/guide-preview.png
+!/docs/settings-preview.png
 !/docs/guide-motion.gif
 !/docs/tour-motion.gif
 *.jpg

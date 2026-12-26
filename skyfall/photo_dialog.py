@@ -35,7 +35,7 @@ class PhotoDialog:
         self.busy = self.closing = False
         self.review = self.folder = self.timer = None
         self.win = w = tk.Toplevel(panel.root, bg=BG, padx=20, pady=16)
-        w.title("SkyFall  /  Photos")
+        w.title("Open Computer Use  /  Photos")
         w.transient(panel.root)
         w.protocol("WM_DELETE_WINDOW", self.close)
         w.bind("<Escape>", lambda _: self.cancel())
@@ -144,7 +144,7 @@ class PhotoDialog:
             return
         receipt = filedialog.askopenfilename(parent=self.win, initialdir=self.folder.parent,
                                              title="Choose the trusted recovery file beside this folder",
-                                             filetypes=[("SkyFall recovery", "SkyFall-undo-*.json")])
+                                             filetypes=[("Open Computer Use recovery", ("Open-Computer-Use-undo-*.json", "SkyFall-undo-*.json"))])
         if receipt:
             self.preview(Path(receipt))
 

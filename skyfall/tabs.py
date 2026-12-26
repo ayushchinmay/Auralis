@@ -274,7 +274,7 @@ def command(args, config, run):
                   "). Try status, next tab, tab 3 then last tab, undo, replay or exit.")
         while True:
             try:
-                text = input("SkyFall > ") if interactive else args.task
+                text = input("Open Computer Use > ") if interactive else args.task
             except EOFError:
                 break
             if interactive and text.strip().casefold() in ("exit", "quit"):

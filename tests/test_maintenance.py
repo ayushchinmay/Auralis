@@ -127,7 +127,7 @@ class SetupTests(unittest.TestCase):
         (runtime / "DLLs").mkdir(mode=0o700, parents=True)
         for name in ("python.exe", "pythonw.exe", "LICENSE.txt", "DLLs/_tkinter.pyd"):
             (runtime/name).write_bytes(b"synthetic")
-        (source/"SkyFall.exe").write_bytes(b"stub")
+        (source/"Open Computer Use.exe").write_bytes(b"stub")
         return dict(self.update, bundle=source, runtime=runtime_hashes(runtime),
                     windows_launcher=sha256(b"stub").hexdigest())
 

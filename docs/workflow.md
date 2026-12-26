@@ -223,8 +223,8 @@ Use `python -m unittest tests.test_phrasing` and
 and rescore [0.20 evidence](phrasing-evidence.json) alongside the
 [0.19 rows](meaning-evidence.json). These commands need no desktop
 or model. The two recorded SHA-256 values identify the tested wheels.
-Each Linux matcher row contains the SkyFall slot, Freefall slot, AI
-call flag and SkyFall ms. Slots start at zero. The scorer verifies the
+Each Linux matcher row contains the Open Computer Use slot, Freefall slot, AI
+call flag and Open Computer Use ms. Slots start at zero. The scorer verifies the
 same control order and reference decision across versions.
 
 For Windows run `python -m benchmarks.meaning_lab --phrases` on an
@@ -312,8 +312,8 @@ calls. The guest checks the actual prompt against the expected phrase
 or group and applies normal label validation to the reply. The tour
 records mapping times from preview start and elapsed times from injected
 motion through return and layer disappearance. Paired rows contain the
-SkyFall control index, Freefall control index, whether a model call was
-made and SkyFall ms. Indices use `LABELS` in [short_lab.py](../benchmarks/short_lab.py).
+Open Computer Use control index, Freefall control index, whether a model call was
+made and Open Computer Use ms. Indices use `LABELS` in [short_lab.py](../benchmarks/short_lab.py).
 A null index represents a refusal. Keep the `additional` cases separate
 from the original `pairs`. Retain failures and retire the disposable
 guest after verification.
@@ -340,8 +340,8 @@ The retained bundle identifies the tested wheel by SHA-256. It contains
 the original development run before omission support (`development`),
 the new short-name run (`release`) and the repeated 72 cases (`grids`).
 Slots index each fixture's `LABELS` list in [short_lab.py](../benchmarks/short_lab.py).
-Each `rows` entry holds the category, expected slot, SkyFall slot,
-Freefall slot and SkyFall milliseconds. A null slot means no target.
+Each `rows` entry holds the category, expected slot, Open Computer Use slot,
+Freefall slot and Open Computer Use milliseconds. A null slot means no target.
 Each `paired` entry starts with a zero-based prompt number and stores
 the four times in one, two, two, one scan order. See the
 [results and limitations](benchmarks.md#short-names-and-spelling-slips).
@@ -407,7 +407,7 @@ python3 -m benchmarks.tour_demo > example-walkthrough.gif
 To rerun the independent policy comparison, stage the exact
 [pinned safety.rs](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/clients/core/src/safety.rs)
 in the disposable guest's checkout root. This file is external to the
-SkyFall archive. The driver checks SHA-256
+Open Computer Use archive. The driver checks SHA-256
 `a61e392211c09142875e2e5a6e807a1ba0be5e3b0ec8b61bc8e1284a497b40ff`
 before extracting the decision types and compiling with `rustc`.
 Use Alpine 3.22 with Rust 1.87, GCC and musl development files or a
@@ -455,11 +455,11 @@ without Git metadata, run these commands from the project root.
 ```sh
 git init -b main
 git config --local core.hooksPath .githooks
-git add .gitattributes .gitignore .githooks README.md SkyFall.pyw config.yaml pyproject.toml docs skyfall benchmarks tests artifacts/critic_packet.md
+git add .gitattributes .gitignore .githooks README.md "Open Computer Use.pyw" config.yaml pyproject.toml docs skyfall benchmarks tests artifacts/critic_packet.md
 git update-index --chmod=+x .githooks/commit-msg .githooks/pre-commit .githooks/pre-push
 git diff --cached --check
 git diff --cached --stat
-git commit -m "feat: bootstrap SkyFall offline diagnostics and fixture safety"
+git commit -m "feat: bootstrap Open Computer Use offline diagnostics and fixture safety"
 ```
 
 Git preserves hook execute bits on checkout. If importing an archive into Linux,
@@ -878,3 +878,6 @@ used before the first commit. Paths, patches, arbitrary error strings, prompts,
 raw trees, credentials, images and custom model names are excluded. Candidate
 numbers are one-based policy ranks. Review locally and share manually only when
 appropriate. Do not attach raw run logs or captures.
+
+Build both script bundles on Windows with `python tools/build_installers.py` after building the wheel, Python setup and Windows setup. Verify each ZIP separately before distribution.
+Run `python -m benchmarks.install_lab DIGEST` on a lab branch with the matching platform ZIP digest and desktop dependencies already available. It uses temporary profiles and disables launch.
