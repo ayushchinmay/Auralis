@@ -392,7 +392,10 @@ def exercise(run, server, display, app, xid, trials):
             check(indicator(backend.api, backend.pending[-1], {"role": "checkbox"}) == expected,
                   "unexpected AT-SPI checkbox state")
             backend.clear()
-            check(session.preview("Grid checkbox", False)["result"] == "scheduled", "checkbox hint")
+            answer = session.preview("Is the Grid checkbox checked?", True)
+            check(answer["result"] == "scheduled" and answer["indicator"] == expected
+                  and answer["answer"] == ("Yes, it's checked." if expected == "Checked" else "No, it's unchecked.")
+                  and not session.pending and session.router is None, "checkbox answer")
             time.sleep(.25)
             check(overlay(display, guide.child), "missing initial checkbox hint")
             started = time.monotonic()

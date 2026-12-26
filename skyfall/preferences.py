@@ -120,7 +120,7 @@ class SettingsDialog:
         logo.create_polygon(11, 21, 31, 4, 15, 17, fill=NAV)
         label(brand, "Open\nComputer Use", 11, WHITE, True).pack(side="left")
         label(sidebar, "SETTINGS", 8, "#9bb3c6", True).pack(anchor="w", padx=12, pady=(0, 10))
-        label(sidebar, "Version 0.38.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
+        label(sidebar, "Version 0.39.1", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
         label(sidebar, "Desktop agent", 10, WHITE, True).pack(side="bottom", anchor="w", padx=12, pady=4)
         main = tk.Frame(win, bg=PAPER)
         main.pack(fill="both", expand=True)
@@ -359,8 +359,9 @@ class SettingsDialog:
     def installation(self, page):
         for title, text in (("First run", "Try Practice without a model. For AI, install Ollama and a compatible "
                              "model, then choose Prepare AI in the main panel."),
-                            ("Update or uninstall", "Close Open Computer Use and open the latest verified Setup file. "
-                             "Update keeps settings. Uninstall moves the app into recovery and leaves your data in place."),
+                            ("Update or uninstall", "On Windows, close the app and reopen Setup. Use a newer file to update. "
+                             "Uninstall moves the app to recovery. For a Linux .deb, use your software manager. "
+                             "Settings are retained."),
                             ("Settings file", str(self.path) if self.path else "External configuration · Read only")):
             box = card(page)
             label(box, title, 10, INK, True).pack(anchor="w")

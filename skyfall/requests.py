@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 import re
 
-from . import filtering, grounding, views
+from . import control_questions, filtering, grounding, views
 from .advice import SENSITIVE
 from .directions import check_meaning, interpret, tab_sequence
 from .finder import eligible_label, parse_target, shortcut
@@ -108,6 +108,8 @@ def resolve(text, *, windows, limit, infer=None):
     text = re.sub(r"^(?:(?:please|could you|can you) )+", "", text.strip(), flags=re.I).rstrip(".!? ")
     if not text:
         return None
+    if control_questions.starts(text):
+        return Request("find", text) if control_questions.parse(text) else None
     if match := _FILTER.fullmatch(text):
         return _filter(match, infer) if windows and limit >= 2 else None
     if re.search(r'\bfilter\b|"', text, re.I):

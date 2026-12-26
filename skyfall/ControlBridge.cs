@@ -509,7 +509,20 @@ sealed partial class ControlBridge
 
     partial void ObserveHint(string caption);
 
-    string Show(string tool, int token, string approvedCaption = null, string stopKey = null, string step = null)
+    static string Answer(string goal, string state)
+    {
+        if (state == "Mixed") return "Partly checked.";
+        if (goal == "check" || goal == "uncheck")
+        {
+            if ((goal == "check") == (state == "Checked")) return "Already " + state.ToLowerInvariant() + ".";
+            return goal == "check" ? "Check this box." : "Clear this box.";
+        }
+        bool yes = goal == "unselected" ? state == "Not selected" : goal == state.ToLowerInvariant();
+        return (yes ? "Yes, it's " : "No, it's ") + state.ToLowerInvariant() + ".";
+    }
+
+    string Show(string tool, int token, string approvedCaption = null, string stopKey = null, string step = null,
+                string goal = null)
     {
         var prior = pending;
         pending = null;
@@ -527,14 +540,19 @@ sealed partial class ControlBridge
         var label = query;
         var requestedRole = role;
         bool viaShortcut = byKey;
-        bool recheckSearch = prior.inferred || hit.kind == "searchbox";
+        bool recheckSearch = prior.inferred || hit.kind == "searchbox" || goal != null;
         if (!screen.Contains(box) || !Same(hit, label, viaShortcut) ||
             ((stopKey != null || recheckSearch) && !Exposed(hit))) return "stale";
         bool uncertain = hit.group != null && hit.group.partial;
         var state = approvedCaption == null && !uncertain && !prior.inferred ? ReadIndicator(hit) : null;
         var caption = approvedCaption ?? Describe(hit.kind, viaShortcut || hit.group != null ? null : label,
                                                   prior.inferred, uncertain, state, step);
-        if (!uncertain && hit.key != "-") caption += (caption.Contains("\n") ? "   ·   " : "\nShortcut   ") + hit.key;
+        if (goal != null)
+        {
+            if (state == null) return "preview";
+            caption = Describe(hit.kind, label, false, false, null, null) + "\n" + Answer(goal, state);
+        }
+        else if (!uncertain && hit.key != "-") caption += (caption.Contains("\n") ? "   ·   " : "\nShortcut   ") + hit.key;
         if (prior.menuResult != null)
         {
             if (MenuPath(prior.menuRequest) != prior.menuResult) return "stale";
@@ -603,7 +621,7 @@ sealed partial class ControlBridge
         watchdog.SetApartmentState(ApartmentState.MTA);
         watchdog.Start();
         draw.Start();
-        return "scheduled";
+        return goal == null ? "scheduled" : "scheduled " + state;
     }
 
     // Standard Win32 menus expose their closed hierarchy via HMENU. Never send
@@ -757,6 +775,20 @@ sealed partial class ControlBridge
         if (args.Length == 2 && args[0] == "ocr") return ReadCanvas(args[1]);
         if (args.Length == 4 && args[0] == "mark") return MarkCanvas(args, token);
         reviewedCrop = null;
+        if (args.Length == 3 && args[0] == "explain" &&
+            new[] { "point", "ring", "pen", "arrow" }.Contains(args[1]))
+        {
+            if (pending == null || byKey || pending.group != null || pending.inferred || pending.kind != role ||
+                Sensitive.IsMatch(query)) return "stale";
+            bool check = role == "checkbox" && (args[2] == "checked" || args[2] == "unchecked");
+            bool selection = (role == "radio" || role == "tab") &&
+                (args[2] == "selected" || args[2] == "unselected");
+            bool advice = role == "checkbox" && (args[2] == "check" || args[2] == "uncheck") &&
+                new[] { "GRID", "GRIDLINES", "SHOW GRIDLINES", "SHOW RULER", "SHOW RULERS", "SHOW GUIDES",
+                        "DARK MODE", "SNAP TO GRID", "SHOW LINE NUMBERS", "WORD WRAP", "SHOW TOOLBAR" }.Contains(query);
+            if (!check && !selection && !advice) return "stale";
+            return Show(args[1], token, goal: args[2]);
+        }
         if ((args.Length == 2 || (args.Length == 3 && args[2] == "ai")) && args[0] == "show" &&
             new[] { "point", "ring", "pen", "arrow" }.Contains(args[1]))
         {

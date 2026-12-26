@@ -202,7 +202,7 @@ def current(api, node, request, *, resolved=False):
     if "index" in request:
         if node.get_role() != api.Role.PAGE_TAB or node.get_index_in_parent() + 1 != request["index"]:
             return False
-    elif "position" in request or "short" in request or request.get("inferred") is True:
+    elif "position" in request or "short" in request or request.get("inferred") is True or "goal" in request:
         if not resolved and resolve(api, request) is None:
             return False
     else:
@@ -261,7 +261,7 @@ class Layer:
         self.surface = paint(self.bounds, self.request["box"], self.title, self.request["tool"], elapsed,
                              self.window.get_direction() == Gtk.TextDirection.RTL, self.request.get("step"),
                              partial="short" in self.request, inferred=self.request.get("inferred") is True,
-                             name=self.request.get("name"), state=self.indicator)
+                             name=self.request.get("name"), state=self.indicator, goal=self.request.get("goal"))
         if not self.composited:
             self.native.shape_combine_region(Gdk.cairo_region_create_from_surface(self.surface), 0, 0)
         self.window.queue_draw()
@@ -327,6 +327,8 @@ class Layer:
         if request.get("probe") is True:
             return "ready"
         self.indicator = indicator(self.api, self.node, request)
+        if "goal" in request and (not self.indicator or request.get("expected") != self.indicator):
+            return "stale"
         screen = self.display.screen()
         self.bounds = canvas(screen.width_in_pixels, screen.height_in_pixels, request["box"])
         left, top, width, height = self.bounds

@@ -88,7 +88,7 @@ def describe(title, name, state, step, partial, inferred):
 
 
 def paint(bounds, box, title, tool, seconds, rtl=False, step=None, *, partial=False, inferred=False,
-          name=None, state=None):
+          name=None, state=None, goal=None):
     import cairo
 
     left, top, width, height = bounds
@@ -151,6 +151,9 @@ def paint(bounds, box, title, tool, seconds, rtl=False, step=None, *, partial=Fa
 
     # Do not echo arbitrary text received from the desktop.
     caption, detail = describe(title, name, state, step, partial, inferred)
+    if goal and state and not (partial or inferred or step):
+        from .control_questions import answer
+        detail = answer(goal, state)
     cr.select_font_face("DejaVu Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     cr.set_font_size(13)
     badge = 38 + max(cr.text_extents(line).x_advance for line in (caption, detail or ""))

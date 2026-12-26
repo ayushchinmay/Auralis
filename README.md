@@ -8,20 +8,20 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-Download the bundle for your platform from a trusted distributor. Compare its SHA-256
-with the [release checksums](docs/SHA256SUMS-0.38.0.txt) and extract it first.
+**Windows x64** — Double-click `Open-Computer-Use-0.39.1-Windows-x64-Setup.exe`,
+choose **Install**, then **Launch**. This single file includes Python and Tk.
+No terminal, downloads during installation or administrator rights are needed.
+Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-- **Windows x64** — Run `.\Install.ps1` in PowerShell from the extracted Windows folder.
-  Setup reuses compatible Python or installs a private copy. For a double-click
-  installation, use the included Setup EXE with private Python and Tk.
-- **Linux** — Run `sh ./install.sh` in the Linux folder as your desktop user.
-  The script asks before installing missing system packages.
+**Debian / Ubuntu** — Open `open-computer-use_0.39.1_all.deb` in your graphical
+package installer and choose **Install**. Start **Open Computer Use** from Applications.
+Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) for requirements, updates and removal.
-The Windows build is unsigned. Practice works offline without a model.
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.39.1.txt).
+Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
-Save and restart. Close the panel and reopen Setup to **Update** or **Uninstall**.
+Save and restart. On Windows, close the panel and reopen Setup to **Update** or **Uninstall**.
 Setup retains your data and a recovery copy of the previous application.
 
 ![Open Computer Use settings](docs/settings-preview.png)

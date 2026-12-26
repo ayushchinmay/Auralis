@@ -1,57 +1,27 @@
-# Install Open Computer Use 0.38.0
+# Install Open Computer Use 0.39.1
 
-## Automatic setup
+## Windows x64
 
-Verify the ZIP against the SHA-256 published separately for this release, then extract everything into a new folder.
-Run these commands from that folder. Keep the scripts with their original setup files.
+1. Get **Open-Computer-Use-0.39.1-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.39.1.txt)
+   and keep Windows protections enabled.
+2. Double-click the file and choose **Install**. Setup includes private Python
+   3.14.11 and Tk. It requires .NET Framework 4.8, works offline and runs
+   under your account without changing any existing Python installation.
+3. Select **Launch**. Keep the file to launch again or uninstall later.
 
-| Bundle | Install or update | Install without opening the app |
-| --- | --- | --- |
-| Open-Computer-Use-0.38.0-Windows-x64.zip | `.\Install.ps1` in PowerShell | `.\Install.ps1 -NoLaunch` |
-| Open-Computer-Use-0.38.0-Linux.zip | `sh ./install.sh` | `sh ./install.sh --no-launch` |
+## Debian and Ubuntu desktops
 
-Windows checks for 64-bit Python 3.11+ with Tk. When found, use that interpreter to run
-`Open Computer Use.pyw` in the installed app folder. Otherwise setup installs private Python
-and creates the EXE listed below. Existing private installs keep private Python.
-If execution policy blocks the script, use the verified EXE. Leave policy unchanged.
+Open **open-computer-use_0.39.1_all.deb** with your graphical package installer.
+Choose **Install**, review dependencies and authorize the system installation.
+You need a distribution with Python 3.11+ and a graphical installer that handles
+local packages. Missing dependencies may require internet access.
+Start **Open Computer Use** from Applications as your normal account.
+Use a local X11 session and enable application accessibility for click-through
+guidance. Wayland supports limited previews. Use your software manager for
+updates from newer packages and removal. Your home profile stays in place.
 
-On Linux run as your desktop user. When dependencies are missing the script shows the
-apt, dnf or apk command and asks for confirmation before using sudo or doas. Package installation
-may need the network. On older distributions check that Python is at least 3.11.
-Close the app before running a newer bundle. An existing SkyFall installation can keep its
-original profile in `%LOCALAPPDATA%\SkyFall` or `~/.skyfall-desktop` including saved settings.
-The first launch does not install Ollama or download models.
-
-## Manual setup requirements
-
-Choose the installer for your system. Both work offline without
-administrator rights, Git, pip, Docker or model downloads.
-
-- On 64-bit Windows use Open-Computer-Use-0.38.0-Windows-x64-Setup.exe. It includes
-  a private Python 3.14.11 runtime with Tk. You need .NET Framework 4.8.
-  Open Computer Use does not require Python on PATH or change another installation.
-  The build is unsigned. Only use a file from a trusted source and
-  verify its checksum before running. Keep Windows security enabled.
-- On Linux extract the Setup ZIP and use Python 3.11+ with Tk. Check it with
-  `python3 -m tkinter`. For desktop integration install the distribution
-  packages for PyGObject, GTK 3, AT-SPI, Cairo and Python Xlib. Enable
-  accessibility in the target application. Use a local X11 session for
-  click-through guidance. Wayland has limited preview support.
-
-## Install
-
-Compare the file's SHA-256 with the digest supplied by the trusted
-distributor. The embedded check alone cannot authenticate a download.
-
-| Platform | Check file | Start Setup |
-| --- | --- | --- |
-| Windows PowerShell | `Get-FileHash .\Open-Computer-Use-0.38.0-Windows-x64-Setup.exe` | `.\Open-Computer-Use-0.38.0-Windows-x64-Setup.exe` |
-| Linux terminal | `sha256sum Open-Computer-Use-0.38.0-Setup.pyw` | `python3 -I Open-Computer-Use-0.38.0-Setup.pyw` |
-
-On Windows you can double-click the EXE. Choose **Install**, then
-**Launch**. Existing users should close the panel and choose
-**Update** in the new installer. Keep Setup for maintenance. No startup
-service, desktop shortcut or system PATH entry is created.
+Neither edition downloads Ollama or models during setup.
 
 ## First session
 
@@ -88,23 +58,11 @@ query before sending it to Google through the default browser. Check for
 private details before approving. The browser may reuse a window or keep
 the query in history. Cancel to keep the query local.
 
-## Reopen and diagnose
+## Windows launch and maintenance
 
-| Platform | Installed launcher |
-| --- | --- |
-| Windows with private Python | `%LOCALAPPDATA%\Open Computer Use\app\Open Computer Use.exe` |
-| Windows with existing Python | `python -I -B -S "$env:LOCALAPPDATA\Open Computer Use\app\Open Computer Use.pyw"` in PowerShell |
-| Linux | `python3 -I "$HOME/.open-computer-use/app/Open Computer Use.pyw"` |
-
-Close the panel before running diagnostics. With existing Python append `doctor` to the launcher command.
-For a model inventory with private Python, use
-`& "$env:LOCALAPPDATA\Open Computer Use\app\runtime\python.exe" -I -B -S "$env:LOCALAPPDATA\Open Computer Use\app\Open Computer Use.pyw" doctor` in
-PowerShell or `python3 -I "$HOME/.open-computer-use/app/Open Computer Use.pyw" doctor` on
-Linux. Add `--probe` for synthetic tests of fit, latency and structured
-replies. A missing off-loop planner can produce a degraded result even
-when routing is ready. Confirm which roles passed.
-
-## Update or uninstall
+Reopen Setup and choose **Launch**, or double-click
+`%LOCALAPPDATA%\Open Computer Use\app\Open Computer Use.exe` in Explorer.
+Existing SkyFall installations may retain the original profile folder.
 
 Close Open Computer Use. Open a newer verified Setup file and choose **Update**.
 Use the EXE edition for Windows runtime updates. It can upgrade the
@@ -128,10 +86,6 @@ config.local.yaml, previous settings copies and local artifacts.
 If local settings are invalid, close Open Computer Use and rename config.local.yaml
 to a unique backup name in the same folder to use defaults again.
 Keep these files private.
-
-For terminal maintenance, append exactly one of `status`, `install`,
-`update` or `uninstall` to the Start Setup command above. These commands
-act directly. Only the graphical uninstaller asks for confirmation.
 
 ## Optional Windows voice activation
 

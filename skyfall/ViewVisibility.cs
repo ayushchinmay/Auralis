@@ -448,6 +448,20 @@ sealed partial class ControlBridge
                 var mapped = Stopwatch.StartNew();
                 while (!visible() && mapped.ElapsedMilliseconds < 1200) Thread.Sleep(10);
                 if (!CompletedHint(bridge, visible)) return 86;
+                bridge.Respond("clear");
+                mapped.Restart();
+                while (visible() && mapped.ElapsedMilliseconds < 800) Thread.Sleep(5);
+                string request = Lookup(item.name).Replace("find any ", "find " + item.kind + " ");
+                string goal = item.kind == "checkbox" ? "checked" : "selected";
+                string answer = state == "Mixed" ? "Partly checked." : state == "Checked" ? "Yes, it's checked." :
+                    state == "Unchecked" ? "No, it's unchecked." :
+                    state == "Selected" ? "Yes, it's selected." : "No, it's not selected.";
+                if (visible() || !bridge.Respond(request).StartsWith("found " + item.kind + " ") ||
+                    bridge.Respond("explain ring " + goal) != "scheduled " + state ||
+                    bridge.lastHint != item.name + " " + role + "\n" + answer) return 98;
+                mapped.Restart();
+                while (!visible() && mapped.ElapsedMilliseconds < 1200) Thread.Sleep(10);
+                if (!CompletedHint(bridge, visible)) return 99;
                 var clock = Stopwatch.StartNew();
                 if (!changeFixture()) return 87;
                 while ((visible() || bridge.Respond("showing") == "visible") && clock.ElapsedMilliseconds < 500)

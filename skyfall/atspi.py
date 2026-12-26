@@ -304,6 +304,27 @@ class LinuxFinder(_AtSpi):
     def showing(self):
         return self.guide.showing()
 
+    def explain(self, tool, goal):
+        from .linux_ink import indicator
+        if self.pending is None:
+            return "stale", None
+        kind, name, prior, node = self.pending
+        try:
+            if self.find(kind, name) != prior or self.pending[-1] != node:
+                return "stale", None
+            meta = self._metadata(kind, name, prior)
+            state = indicator(self.api, node, meta)
+            if not state:
+                return "preview", None
+            outcome = self._hint(node, tool, **meta, goal=goal, expected=state)
+            return outcome, state if outcome in ("scheduled", "preview") else None
+        except ProbeError:
+            raise
+        except Exception:
+            raise ProbeError("control_provider") from None
+        finally:
+            self.pending = None
+
     def show(self, tool, *, inferred=False):
         if self.pending is None:
             return "stale"

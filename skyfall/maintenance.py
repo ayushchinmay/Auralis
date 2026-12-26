@@ -227,27 +227,44 @@ def setup(payload, digest):
         return
     import tkinter as tk
     from tkinter import messagebox
+    from queue import Queue, Empty
+    from threading import Thread
+    from tkinter import ttk
+
     win = tk.Tk()
     win.title("Open Computer Use Setup")
-    win.configure(bg="#f2f6f5", padx=26, pady=22)
+    win.configure(bg="#f4f7fa", padx=28, pady=25)
     win.resizable(False, False)
-    def line(text, size=10, color="#26443e"):
-        label = tk.Label(win, bg="#f2f6f5", fg=color, text=text, justify="left",
-                         wraplength=500, font=("Segoe UI", size))
-        label.pack(anchor="w", pady=4)
+    win.working = False
+    win.close_requested = False
+
+    def close():
+        if win.working:
+            win.close_requested = True
+        else:
+            win.destroy()
+
+    win.protocol("WM_DELETE_WINDOW", close)
+    ink, accent = "#132842", "#056957"
+
+    def line(text, size=10, color=ink, weight="normal"):
+        label = tk.Label(win, bg=win["bg"], fg=color, text=text, justify="left",
+                         wraplength=465, font=("Segoe UI", size, weight))
+        label.pack(anchor="w", pady=3)
         return label
-    line("Open Computer Use   /   " + release["version"], 19)
-    try:
-        current = maintain(root, release, "status")
-    except (OSError, ValueError, TypeError, KeyError):
-        current = "Close Open Computer Use and verify the installation before continuing."
-    status = line(current, 12, "#147158")
-    line(str(root))
-    line("Install for this account. No administrator rights or downloads needed.\n"
-         "Use a newer verified setup file to update. Close Open Computer Use first.")
+
+    line("DESKTOP    /    " + release["version"], 9, accent, "bold")
+    line("Open Computer Use", 21, ink, "bold")
+    status = line("", 12, accent, "bold")
+    detail = line("", 10, "#435772")
+    line(str(root), 9, "#52657a")
+    progress = ttk.Progressbar(win, mode="indeterminate", length=440)
+    progress.pack(fill="x", pady=14)
     row = tk.Frame(win, bg=win["bg"])
-    row.pack(anchor="w", pady=14)
-    def perform(action):
+    row.pack(anchor="w")
+    replies = Queue()
+
+    def work(action):
         try:
             if action == "open":
                 with locked(root):
@@ -260,32 +277,76 @@ def setup(payload, digest):
                 else:
                     subprocess.Popen([sys.executable, "-I", "-B", str(root / "app/Open Computer Use.pyw")],
                                      cwd=root / "app")
-                win.destroy()
-                return
-            if action == "uninstall" and not messagebox.askyesno(
-                    "Uninstall Open Computer Use?", "Move the app to recovery? Settings, logs, models and documents stay in place.",
-                    default="no", parent=win):
-                return
-            status.configure(text=maintain(root, release, action))
-            refresh()
-        except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
-            messagebox.showerror("Setup stopped", str(exc), parent=win)
+                result = None
+            else:
+                result = maintain(root, release, action)
+            replies.put((result, None))
+        except Exception as exc:
+            replies.put((None, str(exc)))
+
+    def finish(action):
+        try:
+            result, error = replies.get_nowait()
+        except Empty:
+            win.after(40, finish, action)
+            return
+        progress.stop()
+        win.working = False
+        if win.close_requested and (action == "status" or error is None):
+            win.destroy()
+            return
+        win.close_requested = False
+        if error is not None:
+            messagebox.showerror("Setup stopped", error, parent=win)
+            if action != "status":
+                perform("status")
+            else:
+                status.configure(text="Setup paused")
+                detail.configure(text="Close other sessions and check your installation before retrying.")
+            return
+        if action == "open":
+            win.destroy()
+            return
+        installed = result.startswith(("Installed ", "Updated to "))
+        if installed:
+            version = result.split()[-1]
+            status.configure(text="Ready to launch   ·   " + version)
+            detail.configure(text="Try Practice offline. Local AI is optional and can be configured in Settings.")
+            keys = ["open", "uninstall"]
+            if number(release["version"]) > number(version):
+                keys.insert(0, "update")
+        else:
+            status.configure(text="App removed. Data retained." if action == "uninstall" else "Install for this account")
+            detail.configure(text=("Includes Python and Tk. " if "bundle" in release else "") +
+                             "Setup works offline and needs no administrator access.")
+            keys = ["install"]
+        for key in keys:
+            buttons[key].pack(side="left", padx=(0, 8))
+
+    def perform(action):
+        if win.working:
+            return
+        if action == "uninstall" and not messagebox.askyesno(
+                "Uninstall Open Computer Use?", "Move the app to recovery? Settings, logs, models and documents stay in place.",
+                default="no", parent=win):
+            return
+        win.working = True
+        for button in buttons.values():
+            button.pack_forget()
+        status.configure(text={"status": "Checking installation…", "open": "Launching…",
+                               "install": "Installing…", "update": "Updating…",
+                               "uninstall": "Moving app to recovery…"}[action])
+        progress.start(15)
+        Thread(target=work, args=(action,)).start()
+        win.after(40, finish, action)
+
     buttons = {}
     for key, title in (("install", "Install"), ("open", "Launch"), ("update", "Update"),
                        ("uninstall", "Uninstall")):
+        primary = key in ("install", "open", "update")
         buttons[key] = tk.Button(row, text=title, command=lambda k=key: perform(k),
-                                 bg="#a6edce" if key in ("install", "open") else "white",
-                                 fg="#173831", relief="flat", padx=12, pady=8)
-        buttons[key].pack(side="left", padx=(0, 6))
-    def refresh():
-        installed = os.path.lexists(root / "app")
-        for key, button in buttons.items():
-            enabled = not installed if key == "install" else installed
-            button.configure(state="normal" if enabled else "disabled")
-    refresh()
-    line("First steps", 12)
-    line("1. Choose Install, then Launch. Try Next tab in Practice.\n"
-         "2. Open Settings to configure local AI. Restart after saving.\n"
-         "3. Optional: start Ollama with a supported model and choose Prepare AI.")
-    line("Keep this setup file for maintenance. Uninstall retains your data and a recovery copy of the app.")
+                                 font=("Segoe UI", 10, "bold"), bg=accent if primary else "white",
+                                 fg="white" if primary else ink, relief="flat", padx=20, pady=9)
+    line("Keep this file to launch or uninstall. Open a newer version to update.", 9, "#52657a")
+    perform("status")
     win.mainloop()

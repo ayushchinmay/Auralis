@@ -11,7 +11,7 @@ import time
 
 from .annotations import GUIDES
 from .advice import SENSITIVE
-from . import grounding, meaning, phrasing
+from . import control_questions, grounding, meaning, phrasing
 from .meaning import OPERATIONS
 from .ollama import ProbeError
 from .vision import Crop, Grid
@@ -267,6 +267,16 @@ class WindowsFinder:
             raise ProbeError("control_provider")
         return Match("found", items[index].role)
 
+    def explain(self, tool, goal):
+        if tool not in GUIDES or goal not in ("checked", "unchecked", "selected", "unselected", "check", "uncheck"):
+            raise ProbeError("control_query")
+        reply = self._ask(f"explain {tool} {goal}")
+        if reply in ("hidden", "stale", "preview"):
+            return reply, None
+        if not reply.startswith("scheduled "):
+            raise ProbeError("control_provider")
+        return "scheduled", reply[10:]
+
     def show(self, tool, *, inferred=False):
         if tool not in GUIDES:
             raise ProbeError("control_query")
@@ -390,6 +400,28 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
             raise ProbeError("control_cancelled")
 
     check()
+    if control_questions.starts(request):
+        question = control_questions.parse(request)
+        if question is None:
+            return dict(result="missing", question=True)
+        hit = backend.find(question.role, question.name)
+        check()
+        if hit.state != "found":
+            return dict(result=hit.state, question=True)
+        if hit.partial or hit.kind != question.role:
+            backend.clear()
+            return dict(result="stale", question=True)
+        outcome, state = backend.explain(tool, question.goal)
+        if cancelled is not None and cancelled.is_set():
+            backend.clear()
+            check()
+        if outcome not in ("scheduled", "preview") or state is None:
+            return dict(result=outcome, question=True)
+        if state not in control_questions.STATES[question.role]:
+            backend.clear()
+            raise ProbeError("control_provider")
+        return dict(result=outcome, question=True, kind=hit.kind, indicator=state,
+                    answer=control_questions.answer(question.goal, state))
     literal = '"' in request
     if kind == "menu" and not position and isinstance(backend, WindowsFinder):
         route = backend.menu_path(name)

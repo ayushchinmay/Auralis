@@ -1028,6 +1028,10 @@ class Panel:
                 self.message("No clear change", "Try “show line numbers” or choose a checkbox from Settings.")
             return
         if self.session.finding:
+            if result.get("question"):
+                from .control_questions import summary
+                self.message(*summary(result))
+                return
             if result.get("menu_path"):
                 from .finder import menu_note
                 self.message("Menu path", menu_note(result))
