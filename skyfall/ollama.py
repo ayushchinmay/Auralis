@@ -23,7 +23,7 @@ _active = local()
 
 
 class ModelStop:
-    """A one-way signal for one model job. Only its generation socket can be interrupted."""
+    """Interrupt inventory and task reads. Loading and eviction own their cleanup."""
     def __init__(self):
         self.cancelled = Event()
 
@@ -44,10 +44,10 @@ class ModelStop:
 
 class _ResponseInput(io.RawIOBase):
     """Read on the socket's own thread. A peer need not send any bytes for a stop to work."""
-    def __init__(self, sock, signal, timeout):
+    def __init__(self, sock, signal, deadline):
         self.sock = sock
         self.signal = signal
-        self.deadline = time.monotonic() + timeout
+        self.deadline = deadline
 
     def makefile(self, mode):
         # HTTPResponse owns this reference even for Connection: close. The standard
@@ -61,7 +61,8 @@ class _ResponseInput(io.RawIOBase):
 
     def readinto(self, buffer):
         while True:
-            self.signal.check()
+            if self.signal is not None:
+                self.signal.check()
             remaining = self.deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError
@@ -98,18 +99,28 @@ class Ollama:
         self.settings = settings
 
     def call(self, endpoint, body=None):
-        interrupt = getattr(_active, "job", None) if endpoint == "tags" else None
+        cleanup = getattr(_active, "evict_by", None)
+        interrupt = getattr(_active, "job", None) if endpoint in ("tags", "show", "ps") else None
         if (endpoint == "generate" and body is not None and body is getattr(_active, "request", None)
                 and body.get("keep_alive") != 0):
             interrupt = getattr(_active, "job", None)
         timeout = self.settings["pull_timeout_s" if endpoint == "pull" else "timeout_s"]
+        deadline = time.monotonic() + timeout
+        if cleanup is not None:
+            # A cancellation must never suppress unload or the empty-residency check.
+            interrupt = None
+            deadline = min(deadline, cleanup)
+            timeout = deadline - time.monotonic()
+            if timeout <= 0:
+                raise ProbeError("eviction_timeout")
         # Do not follow redirects, honor proxy variables or resolve arbitrary hostnames.
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
         try:
             if interrupt is not None:
                 interrupt.check()
+            if interrupt is not None or cleanup is not None:
                 def response_class(sock, *args, **kwargs):
-                    return http.client.HTTPResponse(_ResponseInput(sock, interrupt, timeout), *args, **kwargs)
+                    return http.client.HTTPResponse(_ResponseInput(sock, interrupt, deadline), *args, **kwargs)
                 connection.response_class = response_class
             connection.request("GET" if body is None else "POST", "/api/" + endpoint,
                                None if body is None else json.dumps(body),
@@ -231,13 +242,22 @@ def exclusive_turn(client, tag, options, keep_alive):
     try:
         yield request
     finally:
+        # The turn may be closed by a different worker. Scope the deadline to
+        # the closing thread and share it across the unload and all polls.
+        deadline = time.monotonic() + client.settings["eviction_timeout_s"]
+        _active.evict_by = deadline
         try:
             # The empty prompt plus keep_alive=0 is Ollama's explicit unload hook.
             client.call("generate", {**request, "prompt": "", "keep_alive": 0})
-            deadline = time.monotonic() + client.settings["eviction_timeout_s"]
-            while client.models("ps"):
-                if time.monotonic() >= deadline:
+            while True:
+                running = client.models("ps")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
                     raise ProbeError("eviction_timeout")
-                time.sleep(0.1)
+                if not running:
+                    break
+                time.sleep(min(0.1, remaining))
         except ProbeError:
             raise ProbeError("eviction_failed") from None
+        finally:
+            del _active.evict_by

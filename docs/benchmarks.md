@@ -1,5 +1,36 @@
 # Open Computer Use measurements
 
+## Cancelling model inventory reads after 0.39.1
+
+On Windows x64 a socket pair served a synthetic reply 250 ms after reading
+each request. The clock ran from the caller observing a simulated stop to
+joining the worker and verifying that the model dispatcher accepted work.
+Each median covers ten trials. The baseline loaded the verified 0.39.1 wheel
+ahead of the source tree. Both runs used the same [lab](../benchmarks/metadata_lab.py).
+
+| Read | 0.39.1 median ms | Updated median ms |
+| --- | ---: | ---: |
+| Model details | 241.0 | 12.9 |
+| Loaded models | 236.2 | 14.4 |
+| Installed tags, already interruptible | 12.7 | 13.3 |
+
+These [samples](metadata-evidence.json) measure stalled HTTP response reads.
+They exclude physical input detection, generation and GPU eviction. The
+updated transport also shares one eviction deadline across unloading and
+checking that the server reports no resident models. An expired deadline
+fails the turn. It cannot guarantee that the server released memory.
+
+In a separate [local Ollama run](metadata-recovery.json) with an offscreen
+Windows fixture, three stops during warm user inference returned in 0.586
+to 15.806 ms. Empty residency was confirmed in 87.614 to 122.619 ms from
+the same stop signal. Stopping during a cold probe returned in 8.830 ms,
+but confirming empty residency took 5.242 seconds. Loading still finishes
+before cleanup to avoid a late load after a new model is admitted. Each
+stop triggered one unload. A fresh request succeeded with zero fixture
+activations. All five completed router probes reported qwen3.5:4b with
+2,048 tokens and no spill. Repeat with `python -m benchmarks.inference_lab
+--trials 3` on a Windows lab branch. Neither test measures competitor latency.
+
 Versions before 0.31 used the SkyFall name. Historical measurements apply to the versions tested.
 
 ## Windows installation and startup
