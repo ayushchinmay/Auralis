@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 import json
+import math
 from pathlib import Path
 import subprocess
 from uuid import uuid4
@@ -52,13 +53,18 @@ STATUS_CODES = frozenset("""
     unknown_residency context_unverified planner_used_gpu spill vram_budget latency_budget
     unexpected_residency daemon_busy eviction_failed unavailable http_error oversize_reply
     bad_reply bad_inventory probe_busy pull_failed degraded complete failed inventory
+    invalid_decision no_router wrong
+    windows_required native_incomplete native_blocked native_build_failed native_failed
+    native_timeout native_unavailable native_password native_unverified native_grounding
+    native_overlay native_cancelled native_barge_in native_repeat native_postcondition
+    native_invoke native_stale native_target native_owner native_bounds native_post
 """.split())
 
 
 def public_row(row):
     """Build from scratch. Even config-supplied local tag names may be private."""
     public = {}
-    if row.get("event") in ("probe", "pull", "summary", "fixture"):
+    if row.get("event") in ("probe", "pull", "summary", "fixture", "routing", "uia", "native_guards"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
@@ -71,7 +77,28 @@ def public_row(row):
         for key in ("schema_ok", "vram_spill"):
             public[key] = row[key] if type(row.get(key)) is bool else None
         public["selected_model"] = public["rank"] if row.get("selected_model") else None
+    if row.get("event") in ("routing", "uia"):
+        keys = (("case", "generate_ms", "decision_ms") if row["event"] == "routing"
+                else ("step", "tree_ms", "action_ms", "end_to_end_ms"))
+        for key in keys:
+            value = row.get(key)
+            if type(value) in (float, int) and 0 <= value < 1e9:
+                public[key] = value
     return public
+
+
+def timings(events):
+    """Nearest-rank percentiles. Never mix cold probes and warm decisions."""
+    rows = [public_row(event) for event in events]
+    stats = {}
+    for key in ("generate_ms", "decision_ms", "tree_ms", "action_ms", "end_to_end_ms"):
+        values = sorted(r[key] for r in rows if key in r)
+        if values:
+            stats[key] = {"n": len(values), "correct": sum(r["status"] == "ok" for r in rows if key in r),
+                          "first": next(r[key] for r in rows if key in r),
+                          "p50": values[math.ceil(len(values) * .5) - 1],
+                          "p95": values[math.ceil(len(values) * .95) - 1]}
+    return stats
 
 
 def packet(events):
@@ -89,7 +116,20 @@ def packet(events):
             lines.append("| " + " | ".join("-" if v is None else str(v) for v in cells) + " |")
     if not any(r.get("event") == "probe" for r in rows):
         lines += ["", "No candidate measurements for this run."]
-    lines += ["", "## Grounding", "", "No native UIA or AT-SPI reads. No desktop pixels captured."]
+    if metrics := timings(events):
+        lines += ["", "## Latency by stage", "",
+                  "| Stage | Samples | Correct | First ms | p50 ms | p95 ms |",
+                  "| --- | ---: | ---: | ---: | ---: | ---: |"]
+        for key, m in metrics.items():
+            lines.append(f"| {key} | {m['n']} | {m['correct']} | {m['first']} | {m['p50']} | {m['p95']} |")
+        if "end_to_end_ms" in metrics:
+            lines += ["", "End-to-end samples include only expected, verified button actions.",
+                      "Abstentions and mismatches count in routing accuracy. Model load precedes the sample."]
+    lines += ["", "## Grounding", "", "No desktop pixels captured. No AT-SPI reads."]
+    native = sum(r.get("event") == "uia" and r["status"] == "ok" for r in rows)
+    lines.append(f"- Verified Windows UIA fixture actions — {native}")
+    if any(r.get("event") == "native_guards" and r["status"] == "ok" for r in rows):
+        lines.append("- Native fixture passed password, overlay, double-Esc and mouse cancellation checks.")
     for key, label in (("tree", "Accessibility tree"), ("shortcut", "Shortcut"), ("roi", "ROI")):
         count = sum(e.get("event") == "fixture" and e.get("route") == key for e in events)
         lines.append(f"- {label} fixture hits — {count}")

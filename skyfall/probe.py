@@ -1,6 +1,7 @@
 """Cold and warm structured-output probes. No desktop observations enter this module."""
 
 import base64
+from contextlib import contextmanager
 import json
 import struct
 import time
@@ -17,6 +18,15 @@ SMOKE_SCHEMA = {
     "additionalProperties": False,
 }
 MIB = 1024**2
+ABORT = {"daemon_busy", "eviction_failed", "unavailable",
+         "unexpected_residency", "bad_inventory"}
+
+
+def probe_row(role, tag, rank, policy):
+    return dict(event="probe", role=role, rank=rank, candidate=tag,
+                num_ctx=policy["num_ctx"], selected_model=None, status="missing",
+                cold_ms=None, probe_ms=None, load_ms=None, vram_spill=None,
+                schema_ok=None)
 
 
 def synthetic_roi():
@@ -70,9 +80,8 @@ def check_residency(client, row, config):
     return "ok"
 
 
-def measure(client, config, row, manifest):
+def eligibility(client, config, row, manifest):
     role, tag = row["role"], row["candidate"]
-    policy = config["roles"][role]
     size = manifest.get("size")
     if type(size) is not int or size <= 0 or size > budget(config["hardware"], "ram"):
         return "ram_budget"
@@ -86,6 +95,18 @@ def measure(client, config, row, manifest):
         return "missing_completion"
     if role == "roi_grounder" and "vision" not in capabilities:
         return "missing_vision"
+    return "ok"
+
+
+@contextmanager
+def verified_candidate(client, config, row, manifest):
+    """Keep a passing candidate resident only for the caller's bounded turn."""
+    status = eligibility(client, config, row, manifest)
+    if status != "ok":
+        yield status, None
+        return
+    role, tag = row["role"], row["candidate"]
+    policy = config["roles"][role]
 
     options = {"num_ctx": policy["num_ctx"], "temperature": 0, "num_predict": 32}
     if role == "planner_critic":
@@ -109,14 +130,13 @@ def measure(client, config, row, manifest):
             checks.append(smoke_ok(response))
             residency.append(check_residency(client, row, config))
         row["schema_ok"] = all(checks)
+        status = next((s for s in residency if s != "ok"), "ok")
         if not row["schema_ok"]:
-            return "schema_failed"
-        for status in residency:
-            if status != "ok":
-                return status
-        if role == "reflex_router" and row["probe_ms"] >= policy["max_probe_ms"]:
-            return "latency_budget"
-        return "ok"
+            status = "schema_failed"
+        elif (status == "ok" and role == "reflex_router"
+              and row["probe_ms"] >= policy["max_probe_ms"]):
+            status = "latency_budget"
+        yield status, request if status == "ok" else None
 
 
 def sweep(client, config, emit, *, pull=False):
@@ -139,18 +159,15 @@ def sweep(client, config, emit, *, pull=False):
             except ProbeError:
                 emit({"event": "pull", "role": role, "status": "pull_failed"})
         for rank, tag in enumerate(tags, 1):
-            row = dict(event="probe", role=role, rank=rank, candidate=tag,
-                       num_ctx=policy["num_ctx"], selected_model=None, status="missing",
-                       cold_ms=None, probe_ms=None, load_ms=None, vram_spill=None,
-                       schema_ok=None)
+            row = probe_row(role, tag, rank, policy)
             if tag in installed:
                 try:
-                    row["status"] = measure(client, config, row, installed[tag])
+                    with verified_candidate(client, config, row, installed[tag]) as (status, _):
+                        row["status"] = status
                 except ProbeError as exc:
                     row["status"] = str(exc)
                     emit(row)
-                    if row["status"] in {"daemon_busy", "eviction_failed", "unavailable",
-                                         "unexpected_residency", "bad_inventory"}:
+                    if row["status"] in ABORT:
                         raise
                     continue
                 if row["status"] == "ok" and selected[role] is None:

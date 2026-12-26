@@ -1,13 +1,15 @@
 # SkyFall
 
-Slice 0 discovers and tests local inference roles and exercises desktop action safeguards
-against immutable fixtures. It issues no desktop input. A successful model probe gives
-evidence for one small structured request. It does not establish grounding accuracy,
-end-to-end cursor latency or a performance lead over Freefall.
+SkyFall discovers local inference roles, benchmarks a warm navigation router and
+tests desktop safeguards against isolated fixtures. Slice 1 can invoke Windows UI
+Automation (UIA) buttons in its own temporary page viewer. General desktop control
+remains disabled. No performance comparison with Freefall has been established.
 
 ## Run from the repository root
 
-Use Python 3.11+ and Git. Source execution has no third-party dependencies.
+Use Python 3.11+ and Git. Source execution has no third-party Python dependencies.
+The optional native fixture uses the 64-bit .NET Framework C# compiler and desktop
+assemblies installed with Windows.
 
 ```sh
 python -m unittest discover -s tests -v
@@ -94,9 +96,48 @@ to be true for CPU-only planning. A null measurement means unavailable.
 Model size on disk and reported residency can differ substantially. This is a
 screening test, with no percentile or real-action latency claim.
 
-Exit code 0 means a completed sweep, inventory or lab run. Code 1 means some roles
-are unavailable. Code 2 indicates a blocked operation, failed diagnostic or invalid
+Exit code 0 means a successful run. Code 1 indicates missing roles in a sweep or a
+routing mismatch in a benchmark. Code 2 indicates a blocked operation, failed diagnostic or invalid
 arguments. A missing role stays unset. There is no implicit cloud fallback.
+
+## Slice 1 benchmarks
+
+With the dedicated Ollama process above, `python -m skyfall bench` probes installed
+router tags in order until one passes. It retains that model for 20 distinct page
+viewer requests and checks residency around each inference. The model can propose
+only a known, unprotected button or abstain. The caller supplies the window, revision,
+operation and risk tier. The session releases the model on success, error or cancellation.
+This command never pulls models or contacts the planner or vision role.
+
+The Windows benchmarks require a trusted `lab/*` branch containing this code.
+From the Slice 1 feature branch, create a local test branch once.
+
+```sh
+git switch -c lab/my-viewer
+python -m skyfall lab --native --cycles 25
+python -m skyfall bench --native --packet
+```
+
+The first command after the switch runs 100 UIA actions without inference. The second
+uses the local router and permits only decisions matching a fixed answer key to reach
+the offscreen test viewer. A mismatched answer fails the benchmark even if all other
+actions succeed. Neither command enumerates desktop windows, captures pixels, moves
+the system pointer or installs global hooks. See [the fixture contract](docs/boundaries.md).
+
+| Run metric | Timed work |
+| --- | --- |
+| `generate_ms` | Warm structured generation round trip |
+| `decision_ms` | Generation plus residency checks, decoding and proposal validation |
+| `tree_ms` | UIA grounding, current safety checks, bounds and invoke-pattern retrieval |
+| `action_ms` | Grounding, overlay, invocation, page verification and overlay dismissal |
+| `end_to_end_ms` | Warm request through verified native action and reply, including local pipe overhead |
+
+The packet reports the first sample and nearest-rank p50 and p95 for each stage.
+The first native action includes the initial tree walk. Later actions reuse references
+to the viewer's fixed controls and revalidate their identity and state. Startup, model
+loading, helper compilation and window creation precede the end-to-end timer. Only
+verified actions enter that distribution. Review decision accuracy alongside it.
+See the [measured results and limitations](docs/benchmarks.md).
 
 ## Repository map
 
@@ -112,16 +153,18 @@ arguments. A missing role stays unset. There is no implicit cloud fallback.
 ├── pyproject.toml
 ├── skyfall/
 │   ├── __init__.py, __main__.py, cli.py
-│   ├── config.py, ollama.py, probe.py
+│   ├── config.py, ollama.py, probe.py, router.py
 │   ├── action.schema.json, safety.py, lab.py
+│   ├── windows.py, ViewerFixture.cs
 │   └── audit.py
 ├── docs/
+│   ├── benchmarks.md
 │   ├── boundaries.md
 │   └── workflow.md
 ├── tests/
-│   ├── test_cli.py
-│   ├── test_probes.py
-│   └── test_safety.py
+│   ├── __init__.py, test_cli.py
+│   ├── test_probes.py, test_router.py
+│   └── test_safety.py, test_windows.py
 └── artifacts/
     ├── critic_packet.md
     └── runs/                 (private, ignored)

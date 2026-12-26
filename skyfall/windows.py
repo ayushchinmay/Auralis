@@ -1,0 +1,133 @@
+"""Build and run the self-contained Windows fixture with the local .NET Framework."""
+
+from contextlib import contextmanager
+import math
+import os
+from pathlib import Path
+from queue import Empty, Queue
+import subprocess
+from tempfile import TemporaryDirectory
+from threading import Thread
+
+from .audit import branch
+from .ollama import ProbeError
+
+
+def parse_step(line, index, number):
+    fields = line.split()
+    if len(fields) != 4 or fields[:2] != ["step", str(index)]:
+        raise ProbeError("native_incomplete")
+    try:
+        tree, action = map(float, fields[2:])
+    except ValueError:
+        raise ProbeError("native_incomplete") from None
+    if not math.isfinite(action) or not 0 <= tree <= action <= 120000:
+        raise ProbeError("native_incomplete")
+    return dict(event="uia", status="ok", step=number, tree_ms=tree, action_ms=action)
+
+
+def parse_steps(output, cycles):
+    """Accept complete, ordered fixture evidence only. Never forward native output."""
+    lines = output.splitlines()
+    if len(lines) != cycles * 4 + 1 or lines[-1] != "guards ok":
+        raise ProbeError("native_incomplete")
+    return [parse_step(line, (0, 1, 0, 2)[i % 4], i + 1) for i, line in enumerate(lines[:-1])]
+
+
+@contextmanager
+def compiled_viewer(run):
+    if not branch().startswith("lab/"):
+        raise ProbeError("native_blocked")
+    if os.name != "nt":
+        raise ProbeError("windows_required")
+    framework = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319"
+    references = ["System.Drawing.dll", "System.Windows.Forms.dll"]
+    references.extend(str(framework / "WPF" / f"{name}.dll")
+                      for name in ("UIAutomationClient", "UIAutomationTypes", "WindowsBase"))
+    source = Path(__file__).with_name("ViewerFixture.cs")
+    try:
+        with TemporaryDirectory(dir=run.directory) as temp:
+            program = Path(temp).resolve() / "ViewerFixture.exe"
+            args = [str(framework / "csc.exe"), "/nologo", "/target:exe", "/out:" + str(program),
+                    *("/r:" + ref for ref in references), str(source)]
+            options = dict(stdin=subprocess.DEVNULL, capture_output=True,
+                           creationflags=subprocess.CREATE_NO_WINDOW)
+            if subprocess.run(args, timeout=30, **options).returncode:
+                raise ProbeError("native_build_failed")
+            yield str(program)
+    except subprocess.TimeoutExpired:
+        raise ProbeError("native_timeout") from None
+    except OSError:
+        raise ProbeError("native_unavailable") from None
+
+
+def run_native(safety, cycles, run):
+    if not 1 <= cycles <= 100:
+        raise ProbeError("native_blocked")
+    with compiled_viewer(run) as program:
+        result = subprocess.run([program, str(cycles), str(safety["double_esc_ms"])],
+                                timeout=30 + cycles, stdin=subprocess.DEVNULL, capture_output=True,
+                                creationflags=subprocess.CREATE_NO_WINDOW)
+        if result.returncode:
+            code = result.stderr.strip().decode("ascii", "replace")
+            if code in {"password", "unverified", "grounding", "overlay", "cancelled",
+                        "barge_in", "repeat", "postcondition", "invoke", "stale",
+                        "target", "owner", "bounds", "post"}:
+                raise ProbeError("native_" + code)
+            raise ProbeError("native_failed")
+        steps = parse_steps(result.stdout.decode("ascii", "replace"), cycles)
+    for step in steps:
+        run.emit(step)
+    run.emit({"event": "native_guards", "status": "ok"})
+
+
+@contextmanager
+def viewer_session(safety, run):
+    """One temporary viewer with bounded replies, no shell or external target selector."""
+    with compiled_viewer(run) as program, subprocess.Popen(
+        [program, "0", str(safety["double_esc_ms"])], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW,
+    ) as process:
+        lines = Queue()
+
+        def read_lines():
+            for data in process.stdout:
+                lines.put(data.decode("ascii", "replace").strip())
+            lines.put(None)
+
+        def receive():
+            try:
+                line = lines.get(timeout=10)
+            except Empty:
+                raise ProbeError("native_timeout") from None
+            if line is None:
+                raise ProbeError("native_incomplete")
+            return line
+
+        count = 0
+
+        def invoke(target):
+            nonlocal count
+            if target not in ("next", "previous", "home") or count >= 20:
+                raise ProbeError("native_blocked")
+            index = ("next", "previous", "home").index(target)
+            process.stdin.write(f"{index}\n".encode("ascii"))
+            process.stdin.flush()
+            count += 1
+            return parse_step(receive(), index, count)
+
+        reader = Thread(target=read_lines, daemon=True)
+        reader.start()
+        try:
+            if receive() != "ready":
+                raise ProbeError("native_incomplete")
+            yield invoke
+            process.stdin.close()
+            if receive() != "guards ok" or process.wait(timeout=5) != 0:
+                raise ProbeError("native_incomplete")
+            run.emit({"event": "native_guards", "status": "ok"})
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=5)
+            reader.join(timeout=2)

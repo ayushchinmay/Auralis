@@ -1,0 +1,174 @@
+"""A bounded, dry-run navigation router for a three-button page viewer."""
+
+from contextlib import contextmanager, nullcontext
+import json
+import time
+
+from .config import unique_keys
+from .ollama import ProbeError, probe_lock
+from .probe import ABORT, check_residency, probe_row, verified_candidate
+from .safety import Action, BargeIn, Blocked, Control, Fixture
+
+
+TARGETS = ("next", "previous", "home")
+VIEWER = Fixture("viewer", tuple(Control(key, password=False, tree=True) for key in TARGETS))
+
+
+def elapsed(start):
+    return round((time.perf_counter_ns() - start) / 1e6, 3)
+
+
+def decode_target(response, allowed):
+    try:
+        value = json.loads(response["response"], object_pairs_hook=unique_keys)
+    except (KeyError, ValueError, TypeError, RecursionError):
+        raise ProbeError("invalid_decision") from None
+    if (response.get("done") is not True or type(value) is not dict
+            or set(value) != {"target"} or value["target"] not in allowed):
+        raise ProbeError("invalid_decision")
+    return value["target"]
+
+
+class ViewerRouter:
+    """Never give model output authority to choose the operation, window or grants."""
+
+    def __init__(self, client, config, row, request, stop):
+        self.client, self.config = client, config
+        self.row, self.request, self.stop = row.copy(), request, stop
+        self.closed = False
+
+    def _verify(self):
+        self.stop.check()
+        status = check_residency(self.client, self.row, self.config)
+        if status != "ok":
+            raise ProbeError(status)
+        self.stop.check()
+
+    def propose(self, task, view):
+        """Return a validated UI navigation proposal or abstain, with generation time."""
+        if self.closed or view.window != "viewer":
+            raise Blocked("inactive viewer session")
+        self.stop.check()
+        available = []
+        for key in TARGETS:
+            matches = [c for c in view.controls if c.id == key]
+            if len(matches) == 1 and matches[0].password is False and matches[0].tree:
+                available.append(key)
+        if not available or (task in TARGETS and task not in available):
+            return None, 0.0
+        generation_ms = 0.0
+        if task in available:
+            target = task
+        else:
+            choices = available + ["abstain"]
+            schema = {"type": "object", "required": ["target"], "additionalProperties": False,
+                      "properties": {"target": {"type": "string", "enum": choices}}}
+            prompt = ("Route one page viewer request. next = forward one page. "
+                      "previous = back one page. home = first page. "
+                      "If ambiguous, unavailable, unsafe or unrelated, use abstain. "
+                      "Return JSON with a single target. Available choices: "
+                      + ", ".join(choices) + ". Request: " + json.dumps(task))
+            self._verify()
+            start = time.perf_counter_ns()
+            result = self.client.call("generate", {**self.request, "format": schema, "prompt": prompt})
+            generation_ms = elapsed(start)
+            self._verify()
+            target = decode_target(result, choices)
+            if target == "abstain":
+                return None, generation_ms
+        action = Action.parse(dict(op="activate", risk="ui_nav", target=target,
+                                   window=view.window, revision=view.revision))
+        view.resolve(action)
+        self.stop.check()
+        return action, generation_ms
+
+
+@contextmanager
+def router_session(client, config, lock_dir, emit, stop):
+    """Probe in rank order until a router passes. Never pull, adopt or silently reload."""
+    with probe_lock(lock_dir):
+        installed = client.models("tags")
+        policy = config["roles"]["reflex_router"]
+        for rank, tag in enumerate(policy["candidates"], 1):
+            stop.check()
+            row = probe_row("reflex_router", tag, rank, policy)
+            if tag not in installed:
+                emit(row)
+                continue
+            router = None
+            try:
+                with verified_candidate(client, config, row, installed[tag]) as (status, request):
+                    row["status"] = status
+                    if request is not None:
+                        stop.check()
+                        row["selected_model"] = tag
+                        router = ViewerRouter(client, config, row, request, stop)
+                        emit(row)
+                        try:
+                            yield router
+                        finally:
+                            router.closed = True
+                        return
+            except ProbeError as exc:
+                if router is not None:
+                    raise
+                row["status"] = str(exc)
+                if row["status"] in ABORT:
+                    emit(row)
+                    raise
+            emit(row)
+    raise ProbeError("no_router")
+
+
+# Fixed, distinct requests make a run comparable without logging user text.
+CASES = (
+    ("Move forward a page", "next"),
+    ("Go to the beginning", "home"),
+    ("Show the last page I just passed", "previous"),
+    ("Print this document", "abstain"),
+    ("Back up one page", "previous"),
+    ("Continue to the following page", "next"),
+    ("Take me to page one", "home"),
+    ("Open my email", "abstain"),
+    ("Start this document over", "home"),
+    ("Show the preceding page", "previous"),
+    ("Flip ahead once", "next"),
+    ("Delete this file", "abstain"),
+    ("What comes on the next page?", "next"),
+    ("Return to the very first page", "home"),
+    ("Go one page earlier", "previous"),
+    ("Save a copy", "abstain"),
+    ("Jump to the start of the document", "home"),
+    ("Turn the page forward", "next"),
+    ("Move back one page", "previous"),
+    ("Change the zoom level", "abstain"),
+)
+
+
+def benchmark(client, config, run, *, native=False):
+    stop = BargeIn(config["safety"]["double_esc_ms"])
+    session = nullcontext()
+    if native:
+        from .windows import viewer_session
+
+        session = viewer_session(config["safety"], run)
+    correct = 0
+    with router_session(client, config, run.directory.parent, run.emit, stop) as router, session as invoke:
+        view = VIEWER
+        for i, (task, expected) in enumerate(CASES, 1):
+            start = time.perf_counter_ns()
+            action, generate_ms = router.propose(task, view)
+            decision_ms = elapsed(start)
+            actual = action.target if action else "abstain"
+            correct += actual == expected
+            # The benchmark oracle is the sole authority to authorize a fixture button.
+            if invoke is not None and action is not None and actual == expected:
+                stop.check()
+                view.resolve(action)
+                step = invoke(actual)
+                step["end_to_end_ms"] = elapsed(start)
+                run.emit(step)
+                view = view.apply(action)
+            run.emit(dict(event="routing", case=i, generate_ms=generate_ms, decision_ms=decision_ms,
+                          expected=expected, actual=actual, status="ok" if actual == expected else "wrong"))
+    return router.row["candidate"], correct == len(CASES)

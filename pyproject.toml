@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "skyfall-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "Offline-first desktop agent probes and fixture safety harness"
 requires-python = ">=3.11"
 dependencies = []
@@ -16,4 +16,4 @@ skyfall = "skyfall.cli:main"
 packages = ["skyfall"]
 
 [tool.setuptools.package-data]
-skyfall = ["*.schema.json"]
+skyfall = ["*.schema.json", "ViewerFixture.cs"]

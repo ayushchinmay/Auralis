@@ -46,6 +46,20 @@ before each native test and after failure. Disable shared folders, credentials,
 host input and unneeded network access. Stop on a failed invariant, failed
 restore or cancellation. Require human review before promoting a skill or change.
 
+## Windows integration tests
+
+For Slice 1, use `lab/windows-uia` or create a lab branch from the current feature
+commit. The older `lab/fixture-smoke` branch points to the Slice 0 baseline.
+Run `python -m skyfall lab --native --cycles 25` to exercise the viewer without a
+model. This compiles a bundled C# source file, so use a reviewed checkout only.
+Each cycle checks next, previous, next and home. Each run also verifies that
+double Esc and mouse input messages stop queued fixture actions.
+
+For a one-off integrated diagnostic, start the [dedicated daemon](../README.md)
+and run `python -m skyfall bench --native --packet` from the same lab branch.
+The benchmark uses a fixed set of synthetic requests and an isolated viewer.
+The model-free `lab` command never starts or contacts Ollama.
+
 ## Connect later
 
 For a new, empty remote, replace the placeholder in your shell before running

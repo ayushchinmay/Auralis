@@ -1,4 +1,4 @@
-# Slice 0 operating boundaries
+# SkyFall operating boundaries
 
 ## Assumptions
 
@@ -13,9 +13,9 @@
   navigation and ROI and 4,096 for planning. The 512 MiB GPU and 8 GiB RAM reserves
   are provisional. Candidates are screened against reported sizes and a static
   budget. Active memory availability is not reserved.
-- Only startup and explicit diagnostics load models. A smoke test can call the
+- Only startup and explicit diagnostics, including `bench`, load models. A smoke test can call the
   image path without a UI miss because it uses a generated blank image. Action
-  execution and skill replay are in-memory, deterministic and model-free.
+  execution in the Python sandbox and skill replay are in-memory, deterministic and model-free.
 - A human reviews critic packets. There is no outbound critic client, remote URL,
   chosen source license, persistent scheduler or provisioned VM in this slice.
 
@@ -27,7 +27,8 @@
 | Local diagnostics | Permit loopback HTTP, hardware queries, use of compute and RAM, and loading and unloading the diagnostic's own models. A dedicated temporary service may be started for verification. |
 | Pulls and packaging | Check model terms, network access, available disk space and download cost before opting in. Package installation needs a writable environment with build tools. |
 | Fixture actions | Preview by default. Applying `ui_nav` or `file_write` requires per-batch grants. A simulated save only toggles fixture state. Privilege requests are always denied. |
-| Native desktop | Future adapters need user-session accessibility and appropriate OS or compositor grants for observation, approved region capture, input, overlays and physical input monitoring. No global hooks or elevation are installed. |
+| Native fixture | Explicit `--native` on a lab branch allows a temporary build and a Windows process with its own offscreen viewer and overlay. The checked-in C# source must be trusted. The helper may invoke only its own three buttons. |
+| Other applications | Future adapters need user-session accessibility and appropriate OS or compositor grants for observation, approved region capture, input, overlays and physical input monitoring. No global hooks or elevation are installed. |
 | Voice | Future microphone use requires consent and OS permission. Streaming ASR, VAD and endpointing must remain on CPU/RAM, outside the GPU inference path. |
 | Remote services | Require endpoint authorization, transport and credentials, a data policy and human review before sending anything. Git pushes need a chosen remote and write access. Server rules need repository administration. |
 | Recurring tests | Require an explicit schedule and a trusted fixture branch or a resettable VM with no host profile, real credentials or host input. No background job is created. |
@@ -61,13 +62,47 @@ For example, the following batch operates on a fixture named `editor`.
    latch invalidates the remaining batch and future work in the same session.
    Check it before dispatch and after each step. Only a fresh session rearms.
 4. The overlay protocol expects a non-activating, click-through surface that can
-   be hidden on cancellation or failure. Native window creation, compositor
-   negotiation, hooks, OCR, audio, actual keyboard and pointer injection, file
-   writers and privileged operations remain unimplemented.
+   be hidden on cancellation or failure. A Windows implementation lives inside
+   the fixture. Compositor negotiation, global hooks, OCR, audio, system-wide keyboard
+   and pointer injection, file writers and privileged operations remain unimplemented.
 5. A future planner worker may consume a reviewed packet through llama.cpp,
    llama-server or human ChatGPT review. Keep the live cursor path independent.
    Coordinate GPU ownership with the same exclusive lifecycle or use another
    host. Do not accept planner text as an action grant.
+
+## Windows fixture and warm router
+
+`bench` holds the model lock for one bounded session. It checks the installed
+router candidates in order until one passes the startup probe. If the model
+expires or its reported residency changes, the session fails. Cancellation
+discards a pending response once the blocking HTTP call returns. There is no
+background keep-alive timer or automatic reload. The regular startup command
+still probes all roles and exits.
+
+The viewer adapter never accepts a process ID, window handle, path or raw UI
+command from a model. In `bench --native`, Python validates the proposal against
+the view revision, checks the fixed expected answer and sends only a button index
+through a private pipe. The helper accepts up to 20 indices. Its own controls are
+the only possible targets. It runs UIA on a [separate worker thread](https://learn.microsoft.com/en-us/dotnet/framework/ui-automation/ui-automation-threading-issues).
+An initial tree walk binds direct children of the fixture window by process and
+handle. Only references survive between steps. The helper checks current
+process, handles, control type, enabled state, window revision and cancellation
+before invocation, then checks the updated page label through UIA.
+
+The test edit must report `IsPassword=true`. It is never read or targeted.
+WinForms can omit this flag on ordinary buttons. The helper explicitly requests
+[unsupported-property detection](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.getcurrentpropertyvalue).
+An omitted flag requires a second positive identification as the fixture's
+original, concrete, non-editable Button instance. An explicit protected flag
+always blocks. No exception applies to unknown controls in other applications.
+
+The fixture checks non-activation and transparent hit testing on its layered
+outline. A thread-local message filter latches cancellation. The test posts two
+distinct Esc downs with an intervening release, tests [repeat suppression](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-keydown)
+and tests a mouse-down event in a fresh gate. Each sequence queues an action
+and verifies the revision did not advance. These are synthetic events scoped to
+one process. They cannot certify system-wide physical input detection, visual
+alignment or actual cross-application click-through.
 
 ## Unresolved risks
 
@@ -87,7 +122,8 @@ For example, the following batch operates on a fixture named `editor`.
   inherit the fixture's rollback guarantee.
 - Secure desktops, elevated windows, mixed DPI, Linux compositor restrictions,
   injected-input classification and scheduling delays require native testing.
-  UIA, AT-SPI, OCR quality, overlays and Linux behavior are unverified.
+  External UIA providers, AT-SPI, OCR quality, cross-application overlays and
+  Linux behavior are unverified.
 - Private logs may contain local tag names. Git ignores and a field allowlist
   reduce accidental exposure but cannot guarantee privacy or prevent forced
   staging. Review timing metadata and diffs before sharing. Set retention
