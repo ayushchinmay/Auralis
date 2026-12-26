@@ -1,5 +1,80 @@
 # SkyFall measurements
 
+## Ask SkyFall
+
+On a separate set of 28 synthetic requests, the local AI option
+interpreted **27/28** correctly. Direct rules alone handled **16/28**.
+The set includes 18 positive requests and 10 expected refusals. The
+AI-assisted run declined one supported request, “Hide the pagination
+marks”, and rejected all ten negative examples. These scores measure
+choosing a task and its arguments. Control hints at this stage identify
+the requested lookup, before resolving the element in an application.
+
+| Text set | Direct rules | Rules + local AI | Model calls | Warm model path median / p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Development | 20/32 | 32/32 | 12 | 388 / 446 ms |
+| Separate prompts | 16/28 | 27/28 | 13 | 420 / 472 ms |
+
+Each path was timed once per request after a separate model probe.
+The latency columns include only requests that actually used the model,
+including model refusals. This avoids a misleading median dominated by
+the much faster direct rules. The candidate selected by the probes was
+`qwen3.5:4b` at 2,048 tokens with no reported VRAM spill. The separate
+prompt run took 3,607 ms for the cold probe including 3,349 ms of load.
+
+The initial AI run on the development set scored 29/32. It failed to
+resolve two list positions and interpreted a question about the ocean
+as a display request. We added positional synonyms and required stronger
+display and action cues. The scorer accepts equivalent relative and
+absolute positions only when they agree for all 64 supported list sizes,
+including out-of-range refusals. Development examples informed those
+changes. The separate prompts are another small internal evaluation.
+
+### Grounded previews
+
+The Windows 0.12 wheel passed **16/16** offscreen preview checks. These
+covered three tab destinations, three command hints, three checkbox
+changes, three filter results, one ambiguous label and three refusals.
+The four disposable apps independently checked that no button, tab,
+setting or filter changed. The finder test disabled and re-enabled the
+expected button to confirm its identity. Hidden targets did not draw
+over the desktop. The settings fixture uses the lab build's offscreen
+visibility rule. Timed previews include interpreting the request, opening
+the required helper and resolving the target. The mixed set had a median
+of 456 ms and p95 of 1,295 ms, including refusals. A separate cold model
+probe took 3,878 ms. No user approval or action execution was timed.
+
+### Repeated list previews
+
+| Same six-row WPF list | Verified | Median | p95 |
+| --- | ---: | ---: | ---: |
+| Compile and open the helper | 12/12 | 529 ms | 569 ms |
+| Reuse the process and reread the list | 12/12 | 51 ms | 82 ms |
+
+The test alternates the order of each pair and the requested result.
+Both paths checked the exact destination, and the app saw zero edits
+and zero selections. The first-use timer includes local compilation.
+Keeping the process open reduced median preview time by about 90%.
+This is a comparison within SkyFall. Neither competitor ran this test.
+
+The packaged panel and CLI passed Windows preview checks. The private
+Windows viewer completed 48 UIA actions and passed its overlay, password
+and interruption checks. The separate Windows Ask action run stopped
+before its first verified move when the input guard fired. The packaged
+retry found no three-second idle interval. Full Windows Ask execution and
+partial filter restoration remain unverified end to end.
+
+In the separate Alpine Linux guest, the 0.12 wheel's Ask panel previewed
+the tab path, found a GTK control, selected tabs 2 and 3 after opt-in,
+restored tab 1, replayed the route and restored tab 1 again. The GTK app
+independently reported every selection and zero button clicks. The test
+used the isolated Xvfb environment described below. Real desktops and
+other providers need separate checks.
+
+See the [redacted observations](ask-evidence.json) and
+[reproduction commands](workflow.md#unified-requests). These small
+fixtures do not establish an overall advantage over Skydive or Freefall.
+
 ## Windows display preferences
 
 A separate WPF app exposed eleven eligible checkboxes and decoys. Its

@@ -39,6 +39,54 @@
 | Remote services | Require endpoint authorization, transport and credentials, a data policy and human review before sending anything. Git pushes need a chosen remote and write access. Server rules need repository administration. |
 | Recurring tests | Require an explicit schedule and a trusted fixture branch or a resettable VM with no host profile, real credentials or host input. No background job is created. |
 
+## Ask SkyFall assumptions and permissions
+
+- A user explicitly selects Ask and a trusted app. The PID, and the
+  window handle for a picked Windows window, come only from the user.
+  The OS must allow a process liveness check. Switching target requires
+  a new connection. Selecting Ask grants preview access to the app's
+  eligible tab, control and preference metadata. On Windows an explicit
+  quoted filter request also permits reading the local WPF list and
+  checking the current filter. App providers can lie or change.
+- A request may use one adapter. Tab moves, a group of display settings
+  or a filter followed by selection require approval of the actual
+  changes. Hints and shortcut lookups have no activation permission.
+  A control label is data. It cannot supply a command. No screen capture,
+  shell, system key injection, clipboard, file operation, network search,
+  registry change, elevation or password access is part of Ask.
+- Local AI is optional. Only an eligible request or position phrase and
+  fixed vocabulary can reach the router. Filter text must be a quoted
+  literal supplied by the user. No app content goes to the router.
+  Sensitive-word screening is incomplete. Never type secrets or target
+  sensitive apps. Model mistakes and language ambiguity can still produce
+  valid but unintended previews. Check the PID, action and direction.
+- Choosing another adapter, disconnecting or closing can lose the current
+  undo history. Undo is a new review and can fail if the app changed.
+  A stopped operation may already have changed a setting, selected an
+  item or left a filter in place. Even a local change can trigger
+  application-specific actions. Use only trusted, reversible controls.
+- Validation uses synthetic requests, offscreen child windows and lab
+  branches. Physical input must still stop queued changes. An interrupted
+  lab run is not positive evidence for a successful change.
+
+Ask holds a limited-query Windows process handle or a Linux process
+descriptor. It checks process liveness around interpretation, before
+showing the review and again before dispatch. Windows checks both process
+tokens for elevation and equal owner SIDs. A picked Windows handle must
+belong to that PID and match the main window used by the native helper.
+The Linux process must have the same non-root user ID. Selecting by PID
+alone allows the current main window of that process at attachment.
+Always review the destination even after a previously successful turn.
+
+For consecutive list previews the native process can stay open for that
+app. It clears the old observation, checks ownership and rereads the
+field, selection and ordered rows before issuing a new review. It
+refuses to reset with an outstanding restoration. When a user stops
+between the verified filter and the selection, the panel can review
+clearing the filter and reselecting the original row. A fresh, matching
+snapshot and approval are required. A stale or closed provider, or a
+stop during an unverified write, may prevent restoration.
+
 ## Windows view settings
 
 - Assume a trusted, non-elevated, same-session application with a single

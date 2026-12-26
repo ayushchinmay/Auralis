@@ -1,0 +1,274 @@
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
+from dataclasses import replace
+from io import StringIO
+import json
+from pathlib import Path
+from threading import Event
+import unittest
+from unittest.mock import Mock, patch
+
+from benchmarks.ask_lab import CASES, FRESH, FILTER, matches, signature
+from skyfall.ask import Review, Workspace
+from skyfall.audit import public_row, timings
+from skyfall.cli import main
+from skyfall.filtering import Review as ListReview
+from skyfall.finder import Match
+from skyfall.ollama import ProbeError
+from skyfall.requests import resolve
+from skyfall.session import Session
+from skyfall.tabs import Strip
+from skyfall.target import bind
+
+
+class EvidenceTests(unittest.TestCase):
+    def test_all_cases_counted_and_evidence_has_only_public_fields(self):
+        evidence = Path(__file__).resolve().parents[1] / "docs" / "ask-evidence.json"
+        data = json.loads(evidence.read_text(encoding="utf-8"))
+        counts = {"first_ai": (32, 29), "development_rules": (32, 20), "development_ai": (32, 32),
+                  "fresh_rules": (28, 16), "fresh_ai": (28, 27), "initial_grounding": (16, 16),
+                  "grounding": (16, 16)}
+        self.assertEqual(set(data), set(counts) | {"filters"})
+        for name, rows in data.items():
+            self.assertEqual(rows, [public_row(row) for row in rows])
+            if name == "filters":
+                for field in ("filter_reuse_ms", "filter_start_ms"):
+                    self.assertEqual(timings(rows)[field]["correct"], 12)
+                continue
+            n, score = counts[name]
+            stage = "ground_ms" if "grounding" in name else "interpret_ms"
+            self.assertEqual([r["case"] for r in rows if stage in r], list(range(1, n + 1)))
+            self.assertEqual(timings(rows)[stage]["correct"], score)
+            probes = [r for r in rows if r["event"] == "probe"]
+            self.assertEqual(len(probes), 0 if name.endswith("rules") else 1)
+            for probe in probes:
+                self.assertTrue(probe["schema_ok"])
+                self.assertIs(probe["vram_spill"], False)
+        self.assertEqual([r["case"] for r in data["fresh_ai"] if r["status"] == "wrong"], [16])
+        self.assertTrue(all(r["abstained"] for r in data["fresh_ai"] if r.get("case", 0) > 18))
+        self.assertEqual(timings([r for r in data["fresh_ai"] if r.get("ai")])["interpret_ms"]["p50"], 419.642)
+
+    def test_rule_scores_match_the_published_cases(self):
+        for cases, score in ((CASES, 20), (FRESH, 16)):
+            observed = [matches(signature(resolve(text, windows=True, limit=8)), wanted)
+                        for text, wanted in cases]
+            self.assertEqual(sum(observed), score)
+
+
+class RequestTests(unittest.TestCase):
+    def test_unrecognized_unsupported_or_unsafe_never_go_to_model(self):
+        infer = Mock(side_effect=AssertionError)
+        for text in (
+            "", None, "next tab\nthen last tab", "delete tab 3", "show password", "type into next tab",
+            "where is the token field?", "show me the OTP", "show ruler then click a button",
+            "print the second tab", "click next tab", "next tab then save", "turn on sync",
+            "run a script", "go to tab 2 then undo", "move to the tab about cats", "new tab",
+            "select tab 2 or tab 4", "do not change the tab", "I want information about the bottom of the ocean",
+            'filter for "Secret" and select row 1', 'filter for "Lake" and select row 1 then open it',
+            "filter for Lake and pick row 1", 'filter for "x/y" then select item 2',
+            'Filter for "A" and select result 2 or 3', 'Filter for "a" and select "b"',
+        ):
+            with self.subTest(text=text):
+                self.assertIsNone(resolve(text, windows=True, limit=8, infer=infer))
+        infer.assert_not_called()
+
+    def test_only_supported_routes_and_limits(self):
+        self.assertIsNone(resolve(FILTER, windows=False, limit=4))
+        self.assertIsNone(resolve(FILTER, windows=True, limit=1))
+        self.assertIsNone(resolve("Show gridlines", windows=False, limit=4))
+        self.assertIsNone(resolve("tab 2 then tab 3", windows=True, limit=1))
+        self.assertIsNone(resolve("show gridlines and hide ruler", windows=True, limit=1))
+        for text, expected in CASES[:8] + FRESH[:6]:
+            self.assertTrue(matches(signature(resolve(text, windows=True, limit=8)), expected))
+        for text in ("find the Save button", "circle Print", "Ctrl+P", "where is undo?"):
+            self.assertEqual(resolve(text, windows=False, limit=8).kind, "find")
+        self.assertEqual(resolve("underline tab 3", windows=False, limit=8).kind, "tabs")
+
+    def test_filter_model_only_receives_position_and_answer_must_be_bounded(self):
+        router = Mock()
+        task = 'Filter by "My Private List" then choose the one in position two'
+        router.choose.return_value = "second", 1
+        result = resolve(task, windows=True, limit=2, infer=lambda f: f(router))
+        self.assertTrue(result.inferred)
+        self.assertEqual((result.query, result.position), ("My Private List", 2))
+        self.assertNotIn("Private", repr(router.choose.call_args))
+        self.assertNotIn("Private", repr(result))
+        router.choose.return_value = "delete", 1
+        self.assertIsNone(resolve(task, windows=True, limit=2, infer=lambda f: f(router)))
+
+    def test_wrong_kind_or_unrelated_concept_cannot_be_selected_by_model(self):
+        router = Mock()
+        router.choose.return_value = "show toolbar", 0
+        for task in ("Move to the neighboring tab to my left", "I want numbers alongside each line"):
+            self.assertIsNone(resolve(task, windows=True, limit=8, infer=lambda fn: fn(router)))
+        router.choose.return_value = "last", 0
+        proposal = resolve("visit the rightmost tab", windows=False, limit=8, infer=lambda f: f(router))
+        self.assertTrue(proposal.inferred)
+        self.assertEqual(proposal.text, "last tab")
+
+    def test_cli_refuses_unsupported_flag_combinations_and_unattended_changes(self):
+        args = ["ask", "--task", "last tab", "--pid", "132"]
+        with redirect_stderr(StringIO()), redirect_stdout(StringIO()), patch("skyfall.cli.Run") as run:
+            for flags in [args[:-2], ["ask", "--pid", "1"], args + ["--query", "Blue"], args + ["--pull"],
+                          args + ["--probe"], args + ["--native"], args + ["--cycles", "5"]]:
+                with self.assertRaises(SystemExit):
+                    main(flags)
+            run.assert_not_called()
+            with patch("skyfall.ask.sys.stdin.isatty", return_value=False), patch("skyfall.ask.target.bind") as pin:
+                self.assertEqual(main(args + ["--apply"]), 2)
+                pin.assert_not_called()
+
+    def test_invalid_handles_and_self_refused_before_any_platform_query(self):
+        import os
+        for pid, handle in ((None, 0), (-1, 1), (True, 0), (123, -1), (11, True), (os.getpid(), 0)):
+            with self.assertRaisesRegex(ProbeError, "tabs_window"), bind(pid, handle):
+                self.fail("target accepted")
+
+
+class WorkspaceTests(unittest.TestCase):
+    def setUp(self):
+        self.session = Session({"safety": {"max_batch": 8, "step_pause_ms": 0}}, Mock())
+        self.addCleanup(self.session.close)
+        self.work = Workspace(self.session)
+        self.check = Mock()
+        self.enterContext(patch("skyfall.ask.target.bind", side_effect=lambda *a: nullcontext(self.check)))
+        self.enterContext(patch("skyfall.ask.os.name", "nt"))
+        self.tabs = Mock()
+        self.tabs.read.return_value = Strip(5, 1)
+        self.tabs.guarded.return_value = 2
+        self.bridge = self.enterContext(patch("skyfall.session.windows_tabs",
+                                              side_effect=lambda *a, **k: nullcontext(self.tabs)))
+        self.guard = self.enterContext(patch("skyfall.session.DispatchGuard"))
+        self.work.connect(1234, 789, writable=True)
+        self.addCleanup(self.work.close)
+
+    def test_adapter_target_revalidation_and_approval_identity(self):
+        self.work.preview("next tab")
+        self.bridge.assert_called_once_with(self.session.run, 1234, apply=True, handle=789)
+        self.tabs.guarded.assert_not_called()
+        with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+            self.work.confirm(replace(self.work.pending), (10, 1))
+        self.assertIsNone(self.work.pending)
+        ticket = self.work.preview("next tab")
+        self.check.side_effect = ProbeError("tabs_window")
+        with self.assertRaisesRegex(ProbeError, "tabs_window"):
+            self.work.confirm(ticket, (10, 1))
+        self.assertIsNone(self.work.pending)
+        self.tabs.guarded.assert_not_called()
+
+    def test_expired_edited_cancelled_and_reconnected_cannot_run(self):
+        for invalidate in [lambda: setattr(self.work, "expires", 0), self.work.discard,
+                           lambda: self.work.preview("send email"),
+                           lambda: self.work.connect(1235, writable=True)]:
+            ticket = self.work.preview("next tab")
+            invalidate()
+            with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+                self.work.confirm(ticket, (1, 2))
+        self.tabs.guarded.assert_not_called()
+
+    def test_single_use_navigation_and_replay(self):
+        self.tabs.guarded.side_effect = [2, 5, 1, 2, 5]
+        review = self.work.preview("next tab then last tab")
+        self.assertEqual(review.detail, "Tab 1 → 2 → 5")
+        self.assertEqual(self.work.confirm(review, (1, 2)), 2)
+        self.assertTrue(self.work.can_undo and self.work.can_replay)
+        with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+            self.work.confirm(review, (1, 2))
+        self.tabs.read.return_value = Strip(5, 5)
+        self.assertEqual(self.work.confirm(self.work.preview("undo"), (2, 2)), 1)
+        self.tabs.read.return_value = Strip(5, 1)
+        self.assertEqual(self.work.confirm(self.work.preview("replay"), (3, 2)), 2)
+        self.assertEqual(self.tabs.guarded.call_count, 5)
+
+    def test_dry_run_and_hint_cannot_authorize_motion(self):
+        self.work.connect(1234)
+        review = self.work.preview("last tab")
+        self.assertIsNone(self.work.pending)
+        self.bridge.assert_called_once_with(self.session.run, 1234, apply=False, handle=0)
+        with self.assertRaises(ProbeError):
+            self.work.confirm(review, (1, 2))
+        self.work.connect(1234, writable=True)
+        self.work.preview("Circle the last tab")
+        self.assertIsNone(self.work.pending)
+        self.tabs.highlight.assert_called_with(5, "ring")
+        self.tabs.guarded.assert_not_called()
+
+    def test_ai_preview_cancelled_before_any_application_read(self):
+        stopped = Event()
+        def stop(fn):
+            stopped.set()
+            return "next"
+        with patch.object(self.session, "_infer", side_effect=stop), self.assertRaisesRegex(ProbeError, "cancelled"):
+            self.work.preview("go to the tab to the right", True, stop=stopped)
+        self.bridge.assert_not_called()
+        self.assertIsNone(self.work.pending)
+
+    def test_readonly_finder_after_tabs_revokes_pending_move(self):
+        old = self.work.preview("next tab")
+        finder = Mock()
+        finder.find.return_value = Match("found", "button", "Alt+P")
+        finder.show.return_value = "scheduled"
+        with patch("skyfall.session.open_finder", return_value=nullcontext(finder)) as open_finder:
+            result = self.work.preview("circle the Print button")
+            open_finder.assert_called_with(self.session.run, 1234, 789)
+        self.assertIn("Alt+P", result.detail)
+        self.assertIsNone(self.work.pending)
+        with self.assertRaisesRegex(ProbeError, "stale"):
+            self.work.confirm(old, (1, 2))
+        self.tabs.guarded.assert_not_called()
+
+    def test_filter_partial_completion_can_be_reviewed_and_restored(self):
+        backend = Mock(closed=False, completed=0)
+        backend.preview.return_value = ListReview("Private result", 2, 1000)
+        backend.undo.return_value = ListReview("Original", None, 1005)
+        def partial(*args, **kwargs):
+            backend.completed = 1
+            raise ProbeError("tabs_cancelled")
+        backend.apply.side_effect = partial
+        with patch("skyfall.filtering.connect", return_value=nullcontext(backend)) as open_filter:
+            review = self.work.preview(FILTER)
+            open_filter.assert_called_with(self.session.run, 1234, True, handle=789)
+            self.assertIn("Private result", review.detail)
+            self.assertNotIn("Private", repr(review))
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                self.work.confirm(review, (1, 2))
+            self.assertEqual(self.work.completed, 1)
+            self.assertTrue(self.work.can_undo)
+            self.assertFalse(self.work.can_replay)
+            with self.assertRaisesRegex(ProbeError, "filter_occupied"):
+                self.work.preview(FILTER)
+            backend.clear.assert_not_called()
+            self.assertTrue(self.work.can_undo)
+            backend.apply.side_effect = None
+            backend.completed = 2
+            self.work.confirm(self.work.preview("undo"), (2, 2))
+            self.assertFalse(self.work.can_undo)
+            self.assertNotIn("Private", str(self.session.run.emit.call_args_list))
+
+    def test_filter_reuse_starts_from_a_fresh_observation(self):
+        backend = Mock(closed=False)
+        backend.preview.side_effect = [ListReview("Lake shore", 2, 1000), ListReview("Changed", 2, 1001)]
+        with patch("skyfall.filtering.connect", return_value=nullcontext(backend)) as open_filter:
+            first = self.work.preview(FILTER)
+            second = self.work.preview(FILTER)
+            self.assertIn("Changed", second.detail)
+            open_filter.assert_called_once()
+            backend.clear.assert_called_once()
+            self.assertEqual(backend.preview.call_count, 2)
+            with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+                self.work.confirm(first, (2, 1))
+            backend.apply.assert_not_called()
+
+    def test_stop_signal_after_interpretation_is_not_a_grant(self):
+        self.work.preview("next tab")
+        stop = Event()
+        stop.set()
+        with self.assertRaisesRegex(ProbeError, "cancelled"):
+            self.work.confirm(self.work.pending, (1, 2), stop=stop)
+        self.assertIsNone(self.work.pending)
+        self.tabs.guarded.assert_not_called()
+
+    def test_ask_diagnostics_reject_app_data(self):
+        self.assertEqual(public_row(dict(event="ask", status="preview", title="private",
+                                         pid=5, detail="private", query="x", ask_ms=1.2)),
+                         dict(event="ask", status="preview", ask_ms=1.2))
+        self.assertNotIn("private", repr(Review("find", "private", "private", "scheduled")))

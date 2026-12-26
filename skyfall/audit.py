@@ -80,7 +80,8 @@ def public_row(row):
     """Build from scratch. Even config-supplied local tag names may be private."""
     public = {}
     if row.get("event") in ("probe", "pull", "summary", "fixture", "routing", "uia", "native_guards", "ink",
-                            "tabs", "control", "control_lab", "control_replay", "reaction", "interrupt_lab",
+                            "tabs", "ask", "ask_lab", "ask_ground", "ask_filter", "control", "control_lab", "control_replay",
+                            "reaction", "interrupt_lab",
                             "crop", "ocr", "roi", "ocr_lab", "vision_lab", "batch", "guard_lab", "advice_lab",
                             "labels", "label_lab", "filter", "filter_lab", "search_lab", "search_variant",
                             "voice", "voice_lab", "endpoint_lab", "linux_lab", "linux_tabs_lab", "views", "view_lab"):
@@ -103,6 +104,20 @@ def public_row(row):
             value = row.get(key)
             if type(value) in (float, int) and 0 <= value < 1e9:
                 public[key] = value
+    if public.get("event") == "ask_filter" and public["status"] == "verified":
+        for key in ("filter_start_ms", "filter_reuse_ms"):
+            if type(row.get(key)) in (float, int) and 0 < row[key] < 120000:
+                public[key] = row[key]
+    if public.get("event") in ("ask", "ask_lab", "ask_ground"):
+        key = {"ask": "ask_ms", "ask_lab": "interpret_ms", "ask_ground": "ground_ms"}[public["event"]]
+        if type(row.get(key)) in (float, int) and 0 <= row[key] < 1e9:
+            public[key] = row[key]
+        if public["event"] != "ask":
+            if type(row.get("case")) is int and 1 <= row["case"] <= 1000:
+                public["case"] = row["case"]
+            for field in ("ai", "abstained"):
+                if type(row.get(field)) is bool:
+                    public[field] = row[field]
     if public.get("event") == "tabs" and public["status"] == "verified":
         ms = row.get("tab_ms")
         if type(ms) in (float, int) and 0 <= ms < 1e9:
@@ -220,7 +235,8 @@ def timings(events):
                 "lookup_ms", "first_lookup_ms", "replay_ms", "reaction_ms", "esc_ms", "mouse_ms",
                 "ocr_turn_ms", "vision_turn_ms", "batch_ms", "stop_ms", "signal_ms", "guide_ms", "dismiss_ms",
                 "filter_ms", "plan_ms", "search_ms", "after_speech_ms", "finish_ms", "turn_ms",
-                "view_ms", "view_turn_ms", "view_ai_ms", "view_replay_ms", *LINUX_TAB_METRICS):
+                "view_ms", "view_turn_ms", "view_ai_ms", "view_replay_ms", "interpret_ms", "ground_ms",
+                "filter_start_ms", "filter_reuse_ms", *LINUX_TAB_METRICS):
         values = sorted(r[key] for r in rows if key in r)
         if values:
             stats[key] = {"n": len(values), "correct": sum(r["status"] in ("ok", "verified") for r in rows if key in r),
@@ -274,6 +290,16 @@ def packet(events):
         lines.append("- Cancellation uses synthetic fixture messages, timed from posting the second Esc or a mouse press through rejection of a queued action.")
     if any(r.get("event") == "tabs" for r in rows):
         lines.append("- Tab metadata only. Names, page content and process IDs omitted.")
+    if any(r.get("event") == "ask" for r in rows):
+        lines.append("- Ask previews omit the request, selected app, filter term, labels and destinations.")
+    if any(r.get("event") == "ask_lab" for r in rows):
+        lines.append("- Synthetic request interpretation only. Includes refusals. No desktop execution.")
+    if any(r.get("event") == "ask_ground" for r in rows):
+        lines.append("- Offscreen accessibility previews. Includes routing and opening each required helper. "
+                     "Independent checks and human review excluded. No approval issued.")
+    if any(r.get("event") == "ask_filter" for r in rows):
+        lines.append("- Paired filter previews on an offscreen list with fresh observations in both cases. "
+                     "First use includes compilation and process startup. No filter was applied.")
     if any(r.get("event") == "batch" for r in rows):
         lines.append("- Batch time includes inter-step pauses. Interrupted sequences count verified steps only.")
     if any(r.get("event") == "guard_lab" for r in rows):

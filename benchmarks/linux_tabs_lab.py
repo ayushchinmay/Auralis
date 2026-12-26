@@ -53,7 +53,7 @@ def check_panel(run, app):
 
     window = tk.Tk()
     window.geometry("+0+0")
-    session = Session({}, run)
+    session = Session({"safety": {"max_batch": 8}}, run)
     panel = Panel(window, session)
     try:
         window.update()
@@ -93,6 +93,42 @@ def check_panel(run, app):
         pump(panel)
         check(session.finding and not panel.move_mode.get() and not session.linux_actions
               and session.pid is None and not session.can_undo, "grant leaked into finder")
+        panel.ask_button.invoke()
+        pump(panel)
+        panel.pid_text.set(str(app.pid))
+        panel.connect()
+        pump(panel)
+        panel.quick("next tab")
+        pump(panel)
+        check(panel.work.kind == "tabs" and not panel.plan and not panel.work.writable, "Ask preview")
+        panel.quick("circle the Print button")
+        pump(panel)
+        check(panel.work.kind == "find" and panel.summary["text"] == "Found button"
+              and not panel.plan and session.guiding, "Ask finder")
+        panel.move_button.invoke()
+        pump(panel)
+        check(panel.ask_mode.get() and panel.work.pid is None and not session.guiding, "Ask grant")
+        panel.pid_text.set(str(app.pid))
+        panel.connect()
+        pump(panel)
+        panel.quick("next tab then last tab")
+        pump(panel)
+        check(panel.plan is not None and "1 → 2 → 3" in panel.detail["text"], "Ask route")
+        observed(app, 1)
+        panel.apply.invoke()
+        pump(panel)
+        observed(app, 3, 2, 3)
+        for button, active, history in ((panel.undo, 1, (1,)), (panel.replay, 3, (2, 3)), (panel.undo, 1, (1,))):
+            button.invoke()
+            pump(panel)
+            check(panel.plan is not None, "missing Ask replay or undo preview")
+            panel.apply.invoke()
+            pump(panel)
+            observed(app, active, *history)
+        panel.practice()
+        pump(panel)
+        check(not panel.ask_mode.get() and not panel.work.pid and not session.linux_actions, "Ask disconnect")
+        print("Ask panel verified read-only controls, opt-in, two-step navigation, replay and undo.", flush=True)
     finally:
         panel.close()
         session.close()
@@ -204,6 +240,10 @@ def exercise(run, server, display, app, xid, trials):
         time.sleep(.15)
         refused(lambda: apply(session), "tabs_stale")
         observed(app, 1)
+    dry = subprocess.run([sys.executable, "-m", "skyfall", "ask", "--pid", str(app.pid),
+                          "--task", "next tab then last tab"], capture_output=True, text=True, timeout=12)
+    check(dry.returncode == 0 and "1 -> 2 -> 3" in dry.stdout, "Ask CLI preview")
+    observed(app, 1)
     for task, number in (("next tab", 2), ("first tab", 1)):
         cli = subprocess.run([sys.executable, "-m", "skyfall", "tabs", "--pid", str(app.pid),
                               "--task", task, "--apply"], capture_output=True, text=True, timeout=12)

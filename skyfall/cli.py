@@ -11,7 +11,7 @@ from .probe import sweep
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="skyfall", description="SkyFall local diagnostics")
-    parser.add_argument("command", choices=("start", "doctor", "bench", "lab", "tabs", "find", "filter", "views", "panel"),
+    parser.add_argument("command", choices=("start", "doctor", "bench", "lab", "tabs", "find", "filter", "views", "ask", "panel"),
                         nargs="?", default="start")
     parser.add_argument("--config", type=Path, default=Path("config.yaml"))
     parser.add_argument("--probe", action="store_true", help="run smoke probes in doctor mode")
@@ -20,16 +20,19 @@ def main(argv=None):
     parser.add_argument("--native", action="store_true", help="lab or bench on lab/*, use an isolated Windows viewer")
     parser.add_argument("--cycles", type=int, default=1, help="lab only, 1 to 100 fixture cycles")
     parser.add_argument("--tabs", action="store_true", help="lab only, run the separate Windows tab fixture")
-    group = parser.add_argument_group("tabs, filter, views and find commands")
+    group = parser.add_argument_group("ask, tabs, filter, views and find commands")
     group.add_argument("--pid", type=int, help="one explicit application process ID")
     group.add_argument("--task", help="control, tab instruction or filtered result position")
     group.add_argument("--query", help="literal filter text for the filter command only")
-    group.add_argument("--apply", action="store_true", help="enable tab selection or interactive filter or view review")
+    group.add_argument("--apply", action="store_true", help="enable tab selection or interactive review in ask, filter and views")
     group.add_argument("--ai", action="store_true", help="suggest a position or control with a local model after a miss")
     args = parser.parse_args(argv)
     if args.query is not None and args.command != "filter":
         parser.error("--query requires filter")
-    if args.command == "views":
+    if args.command == "ask":
+        if (args.pid is None or not 0 < args.pid < 2**31 or not args.task or args.pull or args.probe):
+            parser.error("ask requires --pid and --task and never permits pulls or sweeps")
+    elif args.command == "views":
         if (args.pid is None or not 0 < args.pid < 2**31 or not args.task or args.pull or args.probe):
             parser.error("views requires --pid and --task and never permits pulls or sweeps")
     elif args.command == "filter":
@@ -44,7 +47,7 @@ def main(argv=None):
         if args.pid is None or not 0 < args.pid < 2**31 or args.pull or args.probe:
             parser.error("tabs requires --pid and never permits pulls or model sweeps")
     elif args.pid is not None or args.task is not None or args.apply or args.ai:
-        parser.error("use --pid, --task and --ai with tabs, filter, views or find, and --apply only with tabs, filter or views")
+        parser.error("use --pid, --task and --ai with ask, tabs, filter, views or find, and --apply only with ask, tabs, filter or views")
     if args.tabs and args.command != "lab":
         parser.error("--tabs is a lab fixture flag")
     if args.command == "panel" and (args.pull or args.probe):
@@ -70,13 +73,15 @@ def main(argv=None):
     selected = dict.fromkeys(ROLES)
     exit_code = 0
     try:
-        if args.command in ("panel", "find", "filter", "views"):
+        if args.command in ("panel", "find", "filter", "views", "ask"):
             if args.command == "panel":
                 from .panel import launch
                 launch(config, run)
                 status = "complete"
             else:
-                if args.command == "views":
+                if args.command == "ask":
+                    from .ask import command
+                elif args.command == "views":
                     from .views import command
                 elif args.command == "filter":
                     from .filtering import command

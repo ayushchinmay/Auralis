@@ -41,6 +41,49 @@ on first use with the installed 64-bit .NET Framework. Open a trusted checkout.
    A successful connection requires a single eligible tab strip. Choose **Practice**
    to detach.
 
+### Ask SkyFall
+
+Select **Ask SkyFall** before connecting. Pick a trusted Windows app or
+enter its process ID. On Linux, enable **Allow tab moves** before connecting
+if you want to approve tab changes on local X11. Try one of these requests
+and choose **Preview**. The example buttons fill in the request for you.
+
+| Example | What SkyFall checks |
+| --- | --- |
+| `Next tab then last tab` | The starting tab and each destination in the selected app. |
+| `Circle the Print button` | A unique control and a visible location for a click-through hint. |
+| `Underline Alt+P` | A matching label or, on Windows, an app-reported shortcut. |
+| `Show gridlines and hide the ruler` | The relevant display checkboxes and current values on Windows. |
+| `Filter for "Lake" then select the second match` | A supported Windows list, an empty local filter and the exact row to select. |
+
+The request chooses one type of task. You can use the same field for a
+different type on your next request. Changing task type or target clears
+previous undo history. Hints never activate a control. To change an app,
+review the displayed steps and choose **Apply** within 30 seconds.
+Esc discards the preview. New input during execution can stop the
+remaining steps. Check the app after interruption. **Review undo**
+previews a separately approved restoration when available.
+
+The optional **Use local AI** checkbox helps with indirect phrases like
+`Move ahead by a single tab`. The model never receives the list or the
+quoted filter term. Keep private information out of requests. A local
+filter must use straight double quotes, and selecting the result must
+be safe in that app. No external search, opening a result, sending a
+message or file operation is supported by Ask.
+
+From a terminal, replace 1234 with a trusted app's PID.
+
+```sh
+python -m skyfall ask --pid 1234 --task "Circle the Print button"
+python -m skyfall ask --pid 1234 --task "Move ahead by a single tab" --ai
+python -m skyfall ask --pid 1234 --task "Next tab then last tab" --apply
+```
+
+The CLI previews by default. In `ask`, `--apply` requires a terminal and
+an explicit `APPLY` after review. A second confirmation can undo a
+verified change. See [test coverage](docs/benchmarks.md#ask-skyfall)
+and [permissions and risks](docs/boundaries.md#ask-skyfall-assumptions-and-permissions).
+
 ### Change display preferences on Windows
 
 Choose **View settings** and connect by PID or **Pick window**. Use a trusted
@@ -113,7 +156,7 @@ microphone quality and driver behavior have yet to be measured.
 
 ### Find controls in a trusted app
 
-Check **Find controls by label** and then choose a window by PID or **Pick window**.
+Check **Find controls** and then choose a window by PID or **Pick window**.
 This mode also works in applications without tabs. Selecting it grants access to
 eligible control labels in the chosen app. It has no activation command.
 
@@ -246,7 +289,7 @@ Use Python 3.11+ with PyGObject and the AT-SPI 2.0 bindings. The optional
 X11 layer also uses GTK 3, GdkX11, Pycairo, the GI Cairo bridge, Python
 Xlib, and the X Shape extension. Use a trusted local session with one
 monitor at 100% scaling. Connect by PID in the panel, then try `circle tab 2`.
-Switch to **Find controls by label** for buttons, checkboxes and links.
+Switch to **Find controls** for buttons, checkboxes and links.
 
 ```sh
 python -m skyfall tabs --pid 1234 --task "circle tab 2"

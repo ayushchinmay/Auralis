@@ -76,6 +76,39 @@ Stop on any failure and restore the guest before the next run.
 
 ## Windows integration tests
 
+### Unified requests
+
+Use a `lab/*` checkout of this revision. The first four commands interpret
+synthetic Windows requests without attaching to applications. The second
+pair uses the separate 28-case set. Run model tests sequentially with an
+idle local Ollama installation and one eligible router.
+
+```sh
+python -m benchmarks.ask_lab --evidence
+python -m benchmarks.ask_lab --ai --evidence
+python -m benchmarks.ask_lab --fresh --evidence
+python -m benchmarks.ask_lab --ai --fresh --evidence
+python -m benchmarks.ask_lab --grounding --evidence
+python -m benchmarks.ask_lab --filters --evidence
+python -m benchmarks.ask_lab --panel
+python -m benchmarks.ask_lab --actions
+```
+
+The last four commands start only their own offscreen Windows test apps.
+`--grounding` uses local AI for previews with the native adapters in
+read-only mode. `--filters` compares repeated previews with and without
+a live helper. `--panel` checks consent and revocation, including the CLI.
+`--actions` is separate. It exercises tab batches, undo, replay, display
+preferences and list filters, including stopping after the first step.
+Run it in a quiet disposable session. Any change in input or foreground
+can interrupt the run. Check the independent state and keep interrupted
+runs separate from successful trials. Never disable the guard.
+
+On Linux the tab lab also checks Ask with an opt-in, an actual GTK
+selection, two independently verified restorations and a replay.
+
+### Display preferences
+
 For display preferences use a current `lab/*` checkout. The following
 commands exercise an offscreen WPF application with independent counters.
 

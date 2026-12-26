@@ -95,7 +95,7 @@ def resolve(expression, count):
     return index if 1 <= index <= count else None
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)
 class Review:
     label: str
     position: int | None
@@ -151,6 +151,12 @@ class FilterSession:
         self.pending = None
         return self._review("undo", "restore", None)
 
+    def clear(self):
+        self.pending = None
+        if self.ask("clear") != "cleared":
+            self.closed = True
+            raise ProbeError("filter_provider")
+
     def _review(self, command, expected, position):
         deadline = time.monotonic() + 30
         prefix, _, encoded = self.ask(command).partition(" ")
@@ -188,11 +194,11 @@ class FilterSession:
 
 
 @contextmanager
-def connect(run, pid, apply):
-    if type(pid) is not int or not 0 < pid < 2**31:
+def connect(run, pid, apply, *, handle=0):
+    if (type(pid) is not int or not 0 < pid < 2**31 or type(handle) is not int or not 0 <= handle < 2**63):
         raise ProbeError("filter_window")
     with compiled_helper(run, "FilterBridge") as program, helper_process(
-        program, str(pid), "apply" if apply is True else "preview"
+        program, str(pid), "apply" if apply is True else "preview", str(handle)
     ) as bridge:
         yield FilterSession(*bridge, writable=apply)
 

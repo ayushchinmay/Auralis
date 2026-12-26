@@ -139,7 +139,7 @@ class Session:
         self.to_review = None
         self.fallback_request = self.active_review = None
 
-    def attach(self, pid, handle=0, *, find=False, settings=False, writable=False):
+    def attach(self, pid, handle=0, *, find=False, settings=False, writable=None):
         self.disconnect()
         if settings:
             if find:
@@ -165,7 +165,8 @@ class Session:
                 return None
             self.backend = Practice()
         elif os.name == "nt":
-            self.backend = self.app.enter_context(windows_tabs(self.run, pid, apply=True, handle=handle))
+            allow = writable is None or writable is True
+            self.backend = self.app.enter_context(windows_tabs(self.run, pid, apply=allow, handle=handle))
         else:
             if writable is True:
                 from .linux_tabs import X11Tabs

@@ -1,4 +1,4 @@
-// A one-use, guarded WPF filter + selection. The production build has no button action.
+// A guarded WPF filter + selection. The production build has no button action.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -40,11 +40,12 @@ sealed partial class FilterBridge
         if (!condition) throw new InvalidOperationException(detail);
     }
 
-    FilterBridge(int pid, bool apply, bool labSearch)
+    FilterBridge(int pid, bool apply, bool labSearch, long expected)
     {
         app = Process.GetProcessById(pid);
         started = app.StartTime.Ticks;
         window = app.MainWindowHandle;
+        Require(expected == 0 || window.ToInt64() == expected, "window");
         writable = apply;
         search = labSearch;
         Require(app.SessionId == Process.GetCurrentProcess().SessionId && window != IntPtr.Zero, "window");
@@ -291,9 +292,10 @@ sealed partial class FilterBridge
                 {
                     CheckInput(stop);
                     ++next;
+                    if (!search && !restoring) undo = state;
                     if (next == (search ? 3 : 2))
                     {
-                        if (!restoring && !search) undo = state;
+                        if (restoring) undo = null;
                         pending = null;
                     }
                     else pending = state;
@@ -309,7 +311,21 @@ sealed partial class FilterBridge
     void Respond(string line)
     {
         var args = line.Split(' ');
-        if (args[0] == "count" && args.Length == 2 && !search)
+        if (line == "clear" && !search)
+        {
+            // Reuse the process only. Drop every reference and start the next
+            // observation from scratch. Never clear a verified partial change.
+            Require(undo == null && (next == 0 || (restoring && next == 2)), "stale");
+            Owner();
+            origin = pending = null;
+            query = key = target = null;
+            filtered = null;
+            index = next = 0;
+            restoring = false;
+            clock.Reset();
+            Console.WriteLine("cleared");
+        }
+        else if (args[0] == "count" && args.Length == 2 && !search)
         {
             Inspect(args[1]);
             Console.WriteLine("count " + filtered.Length);
@@ -322,11 +338,10 @@ sealed partial class FilterBridge
             Preview(args[2]);
         }
         else if (args[0] == "step") Step(args);
-        else if (line == "undo" && undo != null)
+        else if (line == "undo" && undo != null && (!restoring || next == 0))
         {
             Require(undo.Same(Read()), "stale");
             pending = undo;
-            undo = null;
             restoring = true;
             next = 0;
             clock.Restart();
@@ -346,9 +361,11 @@ sealed partial class FilterBridge
             if (args.Length == 3 && args[2] == "search") search = true;
 #endif
             int pid;
-            if (args.Length != (search ? 3 : 2) || !Int32.TryParse(args[0], out pid) || pid < 1 ||
+            long expected = 0;
+            if ((args.Length != 2 && args.Length != 3) || !Int32.TryParse(args[0], out pid) || pid < 1 ||
+                (!search && args.Length == 3 && (!Int64.TryParse(args[2], out expected) || expected < 0)) ||
                 (args[1] != "apply" && args[1] != "preview")) return 2;
-            var bridge = new FilterBridge(pid, args[1] == "apply", search);
+            var bridge = new FilterBridge(pid, args[1] == "apply", search, expected);
             string command;
             while ((command = Console.ReadLine()) != null) bridge.Respond(command);
         }
