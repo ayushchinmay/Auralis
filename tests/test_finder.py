@@ -233,6 +233,16 @@ class FinderTests(unittest.TestCase):
 
 
 class AtSpiControlTests(unittest.TestCase):
+    def test_scope_benchmark_retains_both_orders_and_rejections(self):
+        import json
+        from pathlib import Path
+        from benchmarks.scope_lab import score
+        report = json.loads((Path(__file__).parents[1] / "docs/scope-evidence.json").read_bytes())
+        self.assertEqual(score(report), dict(hits=[24, 20, 24], refusals=[14, 4, 2], median_ms=11.205))
+        for key, bad in (("shown", [2, 0, 4, 6]), ("actions", 1), ("rows", []), ("order", list(range(8)))):
+            with self.assertRaises(RuntimeError):
+                score(dict(report, layouts=[report["layouts"][0], {**report["layouts"][1], key: bad}]))
+
     def test_paired_geany_evidence(self):
         import json
         from pathlib import Path
@@ -263,12 +273,52 @@ class AtSpiControlTests(unittest.TestCase):
         app = self.node("app", "", children)
         root = self.node("desktop", "", (app,))
         roles = ("PUSH_BUTTON CHECK_BOX RADIO_BUTTON MENU_ITEM LINK PAGE_TAB PASSWORD_TEXT ENTRY TEXT COMBO_BOX SPIN_BUTTON "
-                 "FRAME PANEL FILLER ROOT_PANE LAYERED_PANE WINDOW DIALOG MENU MENU_BAR CHECK_MENU_ITEM RADIO_MENU_ITEM")
-        states = "ENABLED EDITABLE DEFUNCT SHOWING VISIBLE"
+                 "FRAME PANEL FILLER ROOT_PANE LAYERED_PANE WINDOW DIALOG MENU MENU_BAR CHECK_MENU_ITEM RADIO_MENU_ITEM "
+                 "TOOL_BAR GROUPING")
+        states = "ENABLED EDITABLE DEFUNCT SHOWING VISIBLE SELECTED"
         api = SimpleNamespace(get_desktop=lambda i: root,
                               Role=SimpleNamespace(APPLICATION="app", **{x: x.lower() for x in roles.split()}),
                               StateType=SimpleNamespace(**{x: x.lower() for x in states.split()}))
         return LinuxFinder(55, api=api)
+
+    def test_scoped_control_ignores_excluded_branches_and_tracks_parent_identity(self):
+        target = self.node("push_button", "Solo")
+        parent = self.node("grouping", "Vocals", (target,))
+        parent.path = "/first"
+        other = self.node("push_button", "Solo")
+        excluded = [self.node("password_text", "Vocals", (target,)),
+                    self.node("panel", "Vocals", (target,), states=("editable", "enabled", "showing")),
+                    self.node("panel", "Vocals", (target,), pid=22),
+                    self.node("panel", "Vocals", (target,), states=("enabled",))]
+        backend = self.reader(parent, other, *excluded)
+        self.assertEqual(backend.find("any", "Solo", within=("group", "Vocals")), Match("found", "button"))
+        self.assertIs(backend.pending[-1], target)
+        other.get_name.assert_not_called()
+        for node in excluded:
+            node.get_name.assert_not_called()
+            node.get_child_count.assert_not_called()
+        parent.path = "/replacement"
+        self.assertEqual(backend.show("point"), "stale")
+        duplicate = self.node("panel", "Vocals")
+        duplicate.path = "/duplicate"
+        backend = self.reader(parent, duplicate)
+        self.assertEqual(backend.find("button", "Solo", within=("group", "Vocals")).state, "ambiguous")
+        self.assertIsNone(backend.pending)
+
+    def test_scoped_tab_requires_selection_and_exact_role(self):
+        child = self.node("push_button", "Align")
+        tab = self.node("page_tab", "Home", (child,))
+        tab.path = "/tab"
+        backend = self.reader(tab)
+        text = "Align button on Home tab"
+        self.assertEqual(locate(backend, text, "point", suggest=self.fail)["result"], "missing")
+        tab.get_name.assert_not_called()
+        tab.get_state_set.return_value.contains.side_effect = ("enabled", "showing", "selected").__contains__
+        self.assertEqual(locate(backend, text, "point", suggest=self.fail)["result"], "preview")
+        self.assertEqual(locate(backend, "Align link on Home tab", "point", suggest=self.fail)["result"], "missing")
+        for parent in (("toolbar", "Account"), ("group", "Recent"), ("entry", "Home"), ("tab", "")):
+            with self.assertRaisesRegex(ProbeError, "control_query"):
+                backend.find("any", "Align", within=parent)
 
     def test_closed_menu_and_excluded_branches(self):
         visible = ("enabled", "showing", "visible")

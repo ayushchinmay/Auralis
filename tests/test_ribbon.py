@@ -17,7 +17,7 @@ class RibbonTests(unittest.TestCase):
                         "Next button on the previous tab", "Where is Grid checkbox under View group?"):
             with self.subTest(request=request):
                 self.assertEqual(plan(request, windows=True, limit=6, infer=self.fail).kind, "find")
-                self.assertIsNone(plan(request, windows=False, limit=6, infer=self.fail))
+                self.assertEqual(plan(request, windows=False, limit=6, infer=self.fail).kind, "find")
 
     def test_scoped_label_without_role(self):
         process = Mock()

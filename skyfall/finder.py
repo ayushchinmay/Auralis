@@ -46,12 +46,21 @@ def parent_label(parent, value):
     return (parent == "group" and value.casefold() == "clipboard") or container_label(value)
 
 
+def valid_scope(kind, target, parent, title):
+    return (kind in ("any", *_SCOPED_ROLES) and parent in ("group", "toolbar", "tab")
+            and type(title) is str and container_label(target) and parent_label(parent, title))
+
+
+def supports_scope(backend):
+    from .atspi import LinuxFinder
+    return isinstance(backend, (WindowsFinder, LinuxFinder))
+
+
 def scoped_target(match):
     """Bind an exact label to a named parent. Never shorten either one."""
     kind, target = parse_target(match[1])
     parent, title = match[3].lower(), match[2]
-    if (kind not in ("any", *_SCOPED_ROLES) or not container_label(target)
-            or not parent_label(parent, title)):
+    if not valid_scope(kind, target, parent, title):
         return None
     return kind, target, (parent, title)
 
@@ -225,9 +234,7 @@ class WindowsFinder:
     def find(self, kind, name, *, by_key=False, within=None):
         if within is not None:
             parent, title = within
-            if (kind not in ("any", *_SCOPED_ROLES) or by_key
-                    or parent not in ("group", "tab", "toolbar")
-                    or not container_label(name) or not parent_label(parent, title)):
+            if by_key or not valid_scope(kind, name, parent, title):
                 raise ProbeError("control_query")
         if kind == "searchbox":
             if name != "Search" or by_key:
@@ -453,7 +460,7 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
     scoped = within_request(request)
     if scoped:
         binding = scoped_target(scoped)
-        if not isinstance(backend, WindowsFinder) or not binding:
+        if not supports_scope(backend) or not binding:
             return dict(result="missing", scoped=True)
         kind, target, within = binding
         hit = backend.find(kind, target, within=within)

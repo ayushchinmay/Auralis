@@ -1,5 +1,44 @@
 # Open Computer Use measurements
 
+## Linux named controls in 0.44.0
+
+The [GTK lab](../benchmarks/scope_lab.py) used two arrangements of a
+local mixer on a private X11 display. Vocals and Drums both had a Solo
+button. A toolbar and the selected tab both had an Align button.
+The lab reversed the group order for the second run. It identified
+each of the eight visible buttons independently by row and column.
+
+| Resolver | Correct target | Correctly declined | Total correct |
+| --- | ---: | ---: | ---: |
+| Open Computer Use, live AT-SPI | 24/24 | 14/14 | 38/38 |
+| Freefall matcher, button metadata | 20/24 | 4/14 | 24/38 |
+| Freefall matcher, added parent label | 24/24 | 2/14 | 26/38 |
+
+For each layout the same 19 prompts included eight named locations,
+four unique labels, two ambiguous names and five unavailable or
+incompatible targets. Open Computer Use found every valid target and
+declined every invalid one. Its median lookup took 11.2 ms excluding
+helper startup and drawing. Two four-step walkthroughs independently
+checked overlay positions, empty input shapes, focus and zero activations.
+Renaming a parent or creating a duplicate cleared each live hint within
+116 ms of requesting the change. No AI was needed.
+
+The pinned [Freefall match_ax function](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+received the visible buttons in reading order with their titles, roles and
+geometry. The third row additionally supplied the correct parent name and
+type as each button's label. This closed the valid-target gap. It also
+allowed a partial match on the requested parent when the button was
+absent. A returned candidate counts as a pick, even if a later agent
+stage could reject it. This is a component comparison on synthetic
+layouts. It measures neither end-to-end Freefall behavior nor Skydive.
+
+Each [recorded row](scope-evidence.json) contains the expected slot,
+the three picks in table order and the Open Computer Use lookup time
+in milliseconds. Null means no target. To reproduce, follow the
+[isolated guest and reference setup](workflow.md#positional-grounding-lab)
+and run `python3 -m benchmarks.scope_lab`. The reference must first pass
+all six of its published examples.
+
 ## Windows walkthrough interruption in 0.43.0
 
 In [the Chrome lab](../benchmarks/chrome_tours.py), the agent circled Solo

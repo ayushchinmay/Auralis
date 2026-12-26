@@ -154,7 +154,11 @@ def resolve(api, request):
         title = "Menu"
     else:
         backend = LinuxFinder(pid, api=api)
-        if "position" in request or "short" in request:
+        if "within" in request:
+            match = backend.find(request["kind"], request["name"], within=request["within"])
+            if not backend.signature or backend.signature != request["signature"]:
+                return None
+        elif "position" in request or "short" in request:
             from .grounding import Position, ShortLabel
             query = ShortLabel(**request["short"]) if "short" in request else Position(**request["position"])
             match = backend.find(request["kind"], query)
@@ -208,7 +212,7 @@ def current(api, node, request, *, resolved=False):
     if "index" in request:
         if node.get_role() != api.Role.PAGE_TAB or node.get_index_in_parent() + 1 != request["index"]:
             return False
-    elif ("position" in request or "short" in request or request.get("inferred") is True
+    elif ("position" in request or "short" in request or "within" in request or request.get("inferred") is True
           or "goal" in request or "menu_path" in request):
         if not resolved and resolve(api, request) is None:
             return False

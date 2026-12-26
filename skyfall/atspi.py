@@ -1,12 +1,12 @@
 """Linux AT-SPI observation. Enumerate app PIDs, then inspect only the requested app."""
 
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from hashlib import sha256
 import json
 import time
 
 from .annotations import GUIDES
-from .finder import Match
+from .finder import Match, valid_scope
 from .grounding import Candidate, LIMIT, Position, ShortLabel, choose, normalize as _normalize, shortened
 from .linux_ink import X11Guide
 from .ollama import ProbeError
@@ -140,6 +140,13 @@ def control_roles(role):
             role.MENU_ITEM: "menu", role.LINK: "link", role.PAGE_TAB: "tab"}
 
 
+@dataclass(frozen=True, repr=False)
+class _Scoped:
+    name: str
+    parent: str
+    title: str
+
+
 class LinuxFinder(_AtSpi):
     """Match non-editable names or a search placeholder. No input or coordinate fallback."""
 
@@ -172,6 +179,15 @@ class LinuxFinder(_AtSpi):
         role, state = self.api.Role, self.api.StateType
         roles = control_roles(role)
         excluded = (role.PASSWORD_TEXT, role.ENTRY, role.TEXT, role.COMBO_BOX, role.SPIN_BUTTON)
+        scope = name if isinstance(name, _Scoped) else None
+        parent_path = None
+        if scope:
+            if not valid_scope(kind, scope.name, scope.parent, scope.title):
+                raise ProbeError("control_query")
+            parent_roles = {"group": (role.PANEL, getattr(role, "GROUPING", role.PANEL)),
+                            "toolbar": (role.TOOL_BAR,), "tab": (role.PAGE_TAB,)}[scope.parent]
+            parent_title = _normalize(scope.title)
+            name = scope.name
         partial = name if isinstance(name, ShortLabel) else None
         position = name if isinstance(name, Position) else None
         target = name.name if partial or position else _normalize(name)
@@ -181,11 +197,11 @@ class LinuxFinder(_AtSpi):
                 or (partial and shortened(kind, target) != name)):
             raise ProbeError("control_query")
         deadline = time.monotonic() + 3.5
-        stack, budget, result = [self.app], 1200, None
+        stack, budget, result = [(self.app, scope is None)], 1200, None
         while stack:
             if time.monotonic() > deadline:
                 raise ProbeError("control_budget")
-            node = stack.pop()
+            node, inside = stack.pop()
             if node.get_process_id() != self.pid:
                 continue
             category = node.get_role()
@@ -200,9 +216,22 @@ class LinuxFinder(_AtSpi):
             flags = node.get_state_set()
             if flags.contains(state.EDITABLE) or flags.contains(state.DEFUNCT):
                 continue
+            if scope and category in parent_roles:
+                if not flags.contains(state.SHOWING) or not flags.contains(state.ENABLED):
+                    continue
+                if scope.parent == "tab" and not flags.contains(state.SELECTED):
+                    continue
+                if _normalize(node.get_name()) == parent_title:
+                    if parent_path is not None:
+                        return Match("ambiguous"), None
+                    parent_path = node.path
+                    if type(parent_path) is not str or not parent_path:
+                        return Match("stale"), None
+                    inside = True
             label = roles.get(category)
             if label:
-                wanted = kind in ("any", label) or (position and position.anchor and position.anchor_kind in ("any", label))
+                wanted = inside and (not scope or label not in ("menu", "tab")) and (
+                    kind in ("any", label) or (position and position.anchor and position.anchor_kind in ("any", label)))
                 if wanted and flags.contains(state.ENABLED) and flags.contains(state.SHOWING):
                     title = _normalize(node.get_name())
                     if position:
@@ -228,7 +257,9 @@ class LinuxFinder(_AtSpi):
             if not 0 <= count <= budget:
                 raise ProbeError("control_budget")
             budget -= count
-            stack.extend(node.get_child_at_index(i) for i in range(count))
+            stack.extend((node.get_child_at_index(i), inside) for i in range(count))
+        if scope and result:
+            self.signature = sha256(parent_path.encode("utf8")).hexdigest()
         if position:
             state, index = choose(position, candidates)
             if index is None:
@@ -247,15 +278,22 @@ class LinuxFinder(_AtSpi):
         return result or (Match("missing"), None)
 
     def _metadata(self, kind, name, match):
+        if isinstance(name, _Scoped):
+            return dict(kind=kind, name=name.name, within=[name.parent, name.title],
+                        signature=self.signature, role=match.kind)
         if isinstance(name, ShortLabel):
             return dict(kind=kind, short=asdict(name), signature=self.signature, role=match.kind)
         if isinstance(name, Position):
             return dict(kind=kind, position=asdict(name), signature=self.signature, role=match.kind)
         return dict(kind=kind, name=name, role=match.kind)
 
-    def find(self, kind, name):
+    def find(self, kind, name, *, within=None):
         self.pending = None
         try:
+            if within is not None:
+                if type(within) not in (tuple, list) or len(within) != 2:
+                    raise ProbeError("control_query")
+                name = _Scoped(name, *within)
             match, node = self._search(kind, name)
             if node is not None:
                 if isinstance(name, ShortLabel) and not match.partial:

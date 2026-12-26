@@ -114,7 +114,7 @@ def resolve(text, *, windows, limit, infer=None):
         return _filter(match, infer) if windows and limit >= 2 else None
     tool, target = guidance(text)
     if within_request(target):
-        return Request("find", text) if windows and not _COMPOUND.search(text) else None
+        return Request("find", text) if not _COMPOUND.search(text) else None
     if re.search(r'\bfilter\b|"', text, re.I):
         return None
     if text.casefold() in ("undo", "replay"):
@@ -179,8 +179,6 @@ def plan(text, *, windows, limit, infer=None):
     """Compile all clauses before opening a helper. A final annotation has no write path."""
     from .tours import parse
     if steps := parse(text, limit):
-        if not windows and any(step.within for step in steps):
-            return None
         return Request("find", text, steps=steps)
     direct = resolve(text, windows=windows, limit=limit, infer=infer)
     if direct is not None:

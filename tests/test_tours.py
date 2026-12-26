@@ -32,11 +32,11 @@ def fixture():
 
 
 class WalkthroughTests(unittest.TestCase):
-    def test_windows_parent_identity_survives_preflight(self):
+    def test_parent_identity_survives_preflight(self):
         text = ("Circle Solo in the Vocals group then point to Solo in Drums group "
                 "then underline Zoom In button on the View tab")
         steps = plan(text, windows=True, limit=3, infer=self.fail).steps
-        self.assertIsNone(plan(text, windows=False, limit=3, infer=self.fail))
+        self.assertEqual(plan(text, windows=False, limit=3, infer=self.fail).steps, steps)
         self.assertEqual(steps, (Step("ring", "any", "solo", True, ("group", "vocals")),
                                  Step("point", "any", "solo", True, ("group", "drums")),
                                  Step("pen", "button", "zoom in", True, ("tab", "view"))))

@@ -6,8 +6,8 @@ import re
 import time
 
 from . import grounding, meaning
-from .finder import (WindowsFinder, can_interpret, eligible_label, lookup, parse_target,
-                     scoped_target, within_request)
+from .finder import (can_interpret, eligible_label, lookup, parse_target,
+                     scoped_target, supports_scope, within_request)
 from .interruption import DispatchGuard, input_boundary
 from .ollama import ProbeError
 
@@ -96,7 +96,7 @@ def play(backend, steps, guard, *, progress=None, suggest=None, wait=None):
 
     pins = []
     try:
-        if not isinstance(backend, WindowsFinder):
+        if not supports_scope(backend):
             for index, item in enumerate(steps, 1):
                 if item.within is not None:
                     return report("missing", index)

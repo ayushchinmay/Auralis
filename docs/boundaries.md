@@ -1116,6 +1116,16 @@ identity through a private pipe and rechecks the match. A numbered tab
 request supplies only the ordinal and strip metadata. No screenshot,
 control label or coordinate is saved by the guide.
 
+For a named group, toolbar or selected tab, the finder also reads matching
+container roles' accessible names. It matches a group against a panel or
+grouping role. Duplicate visible, enabled parents cause an ambiguous result.
+Buttons, links, checkboxes and radio buttons must be descendants of the
+requested parent. The guide resolves the full query again and compares the
+parent's AT-SPI object path digest, target path, role and bounds. The path
+digest is an identity check within the provider, not authentication. A
+provider can reuse paths or report incorrect labels. A provider that omits
+the hierarchy can cause a miss. No AI or global retry follows a scoped miss.
+
 The helper verifies the screen bounds, owner PID property, visible
 rectangle, scale and X input region. GTK [pass-through](https://docs.gtk.org/gdk3/method.Window.set_pass_through.html)
 and an [empty input shape](https://docs.gtk.org/gdk3/method.Window.input_shape_combine_region.html)

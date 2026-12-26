@@ -8,16 +8,16 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.43.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.44.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.43.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.44.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.43.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.44.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -62,7 +62,7 @@ results are executed and no shortcuts are pressed.
 
 ![Searching the offline app guide](docs/app-guide-preview.png)
 
-### Find a Windows ribbon or toolbar control
+### Find a control in a group, toolbar or tab
 
 In **Ask** or **Find controls**, specify both the control and its location.
 Try “Where is the Copy button in the Clipboard group?” or “Circle the
@@ -71,7 +71,10 @@ the Paste button on the Home tab?” requires that tab to be selected.
 For a group or toolbar, you can leave out the control type. Try “Where
 is Solo in the Vocals group?” If a nearby control can't be checked
 safely, specify the type, as in “Solo button in the Vocals group.”
-The Windows app reads exact UI Automation names and rechecks both controls.
+Windows uses UI Automation and Linux uses AT-SPI. Both recheck the named
+container and control. Linux recognizes named grouping and panel roles,
+toolbars and selected page tabs. The target must be a descendant in the
+accessibility tree. On Linux, drawing requires a supported local X11 display.
 It will not switch tabs, read clipboard contents, or click the target.
 Apps that flatten the ribbon hierarchy may require a standalone control lookup.
 
@@ -457,7 +460,7 @@ the panel. Enter a request such as `Circle the Print button, then draw an
 arrow to the Grid checkbox then underline the Preview tab`. Choose
 **Preview** and leave the mouse still. Move it or press Esc to stop.
 
-On Windows, distinguish repeated controls by naming their group, toolbar
+On Windows and Linux X11, distinguish repeated controls by naming their group, toolbar
 or selected tab in each step. Try `Circle Solo in the Vocals group then
 point to Solo in the Drums group then underline Align button in the
 Formatting toolbar`. Each named location requires an exact accessibility
