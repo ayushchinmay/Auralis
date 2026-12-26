@@ -39,7 +39,7 @@ setInterval(()=>{
     if(touched) return;
     phase++;
     document.querySelector('#meter').setAttribute('aria-label',phase%2?'Level':'Meter');
-    document.title='OCU test ready '+phase;
+    document.title='OCU test ready '+phase+' '+Date.now();
 },2500);
 </script>
 </html>"""
@@ -161,13 +161,14 @@ def observe(name, home):
             with closing(Session(load_config(Path("config.yaml")), run)) as session:
                 session.attach(browser.pid, find=True, handle=hwnd)
                 rows = []
+                clears = []
                 helper = session.backend.process.pid
 
                 def phase():
                     titles = [t for h, t in windows(desk, browser.pid) if h == hwnd and t.startswith("OCU test ready")]
                     check(len(titles) == 1, "unexpected page input")
                     number = titles[0].removeprefix("OCU test ready").strip().split()
-                    return int(number[0]) if number and number[0].isdigit() else 0
+                    return (int(number[0]), int(number[1])) if number and number[0].isdigit() else (0, 0)
 
                 def find(text, expected):
                     isolated(desk, name)
@@ -199,9 +200,22 @@ def observe(name, home):
                 find("Align button in the Formatting toolbar", "scheduled")
                 find("Normalize in Drums group", "missing")
                 find("Reverse in the Vocals group", "missing")
-                for _ in range(5):
-                    top = find("Where is Solo in the Vocals group?", "scheduled")
-                    bottom = find("Solo in the Drums group", "scheduled")
+                def clear_after(text, delay):
+                    y = find(text, "scheduled")
+                    time.sleep(delay / 1000)
+                    check(layers(desk, helper) == [y], "hint disappeared before clear")
+                    start = time.monotonic()
+                    session.discard()
+                    while layers(desk, helper):
+                        check(time.monotonic()-start < .8, "clear timeout")
+                        time.sleep(.001)
+                    clears.append(round(1000*(time.monotonic()-start), 3))
+                    check(not session.backend.showing(), "stale helper state")
+                    return y
+
+                for a, b in ((0, 43), (12, 69), (38, 57), (25, 81), (6, 49)):
+                    top = clear_after("Where is Solo in the Vocals group?", a)
+                    bottom = clear_after("Solo in the Drums group", b)
                     check(bottom - top > 55, "overlays did not follow distinct rows")
                 old = phase()
                 limit = time.monotonic()+5
@@ -209,21 +223,29 @@ def observe(name, home):
                     check(time.monotonic() < limit, "fixture timer")
                     time.sleep(.01)
                 current = phase()
-                group = "Level" if current % 2 else "Meter"
+                group = "Level" if current[0] % 2 else "Meter"
                 find("Monitor in the " + group + " group", "scheduled")
                 start = time.monotonic()
-                while phase() == current:
-                    check(time.monotonic()-start < 3.2 and layers(desk, helper), "lost hint before rename")
-                    time.sleep(.008)
-                start = time.monotonic()
-                while layers(desk, helper):
-                    check(time.monotonic()-start < .65, "stale hint")
-                    time.sleep(.008)
-                dismiss = round(1000*(time.monotonic()-start), 3)
+                gone = None
+                # Chrome can publish the native title after UIA sees the change.
+                # Compare against the page's mutation time, never the title delivery time.
+                while True:
+                    check(time.monotonic()-start < 3.4, "fixture timer")
+                    changed = phase()
+                    if not layers(desk, helper):
+                        if gone is None:
+                            gone = time.time_ns()/1e6
+                    else:
+                        check(gone is None, "hint reappeared")
+                    if gone is not None and changed != current:
+                        break
+                    time.sleep(.002)
+                dismiss = round(gone-changed[1], 3)
+                check(changed[0] == current[0]+1 and -2 <= dismiss < 650, "rename timing %s" % dismiss)
                 find("Monitor in the " + group + " group", "missing")
                 phase()
                 with (home/"results.json").open("x") as output:
-                    json.dump(dict(rows=rows, dismiss_ms=dismiss), output)
+                    json.dump(dict(rows=rows, dismiss_ms=dismiss, clear_ms=clears), output)
             run.finish(False)
         finally:
             isolated(desk, name)

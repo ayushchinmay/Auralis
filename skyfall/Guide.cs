@@ -295,6 +295,40 @@ internal sealed class Ink
     }
 }
 
+// One signal per drawing. A late watchdog can only dismiss its own layer.
+internal sealed class HintDismissal
+{
+    readonly object gate = new object();
+    InkLayer target;
+    bool cancelled;
+
+    // The rendering thread already created the handle for the first frame.
+    internal bool Attach(InkLayer layer)
+    {
+        lock (gate)
+        {
+            if (cancelled) return false;
+            target = layer;
+            layer.Disposed += delegate { lock (gate) target = null; };
+            return true;
+        }
+    }
+
+    internal void Cancel()
+    {
+        InkLayer layer;
+        lock (gate)
+        {
+            if (cancelled) return;
+            cancelled = true;
+            layer = target;
+        }
+        if (layer == null) return;
+        try { layer.BeginInvoke(new Action(layer.Close)); }
+        catch (InvalidOperationException) { } // Handle already destroyed.
+    }
+}
+
 internal class InkLayer : Form
 {
     internal bool Finished { get; private set; }
@@ -379,7 +413,7 @@ internal class InkLayer : Form
     }
 
     public static InkLayer Present(Ink ink, Rectangle screen, float scale, int lifetime, Func<bool> valid,
-                                   bool monitorInput = false)
+                                   bool monitorInput = false, HintDismissal dismissal = null)
     {
         int minX = ink.Path[0].X, minY = ink.Path[0].Y, maxX = minX, maxY = minY;
         foreach (var pt in ink.Path)
@@ -431,6 +465,12 @@ internal class InkLayer : Form
             update();
             if (!layer.IsDisposed)
             {
+                if (dismissal != null && (!valid() || !dismissal.Attach(layer)))
+                {
+                    tick.Dispose();
+                    layer.Dispose();
+                    return layer;
+                }
                 layer.ShowPassive();
                 tick.Start();
             }

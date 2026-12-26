@@ -405,6 +405,26 @@ internal sealed class Annotations : ApplicationContext
                 if (!IsWindowVisible(layer.Handle)) return 14;
             }
             var ring = new Ink("ring", Blue, "Tab 2", new Point(area.X + 60, 90), new Point(area.X + 160, 130));
+            var preempted = new HintDismissal();
+            preempted.Cancel();
+            using (var layer = InkLayer.Present(ring, area, 1.15f, 3000, () => true, dismissal: preempted))
+                if (!layer.IsDisposed) return 30;
+            var previous = new HintDismissal();
+            var current = new HintDismissal();
+            using (var old = InkLayer.Present(ring, area, 1.15f, 3000, () => true, dismissal: previous))
+            using (var fresh = InkLayer.Present(ring, area, 1.15f, 3000, () => true, dismissal: current))
+            {
+                var worker = new Thread(new ThreadStart(previous.Cancel));
+                worker.Start();
+                if (!worker.Join(500)) return 31;
+                Application.DoEvents();
+                previous.Cancel();
+                Application.DoEvents();
+                if (!old.IsDisposed || fresh.IsDisposed || !IsWindowVisible(fresh.Handle)) return 32;
+                current.Cancel();
+                Application.DoEvents();
+                if (!fresh.IsDisposed) return 33;
+            }
             using (var layer = InkLayer.Present(ring, area, 1.15f, 750, () => true))
             {
                 var watch = System.Diagnostics.Stopwatch.StartNew();

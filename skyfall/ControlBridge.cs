@@ -41,6 +41,7 @@ sealed partial class ControlBridge
     readonly CacheRequest cache = new CacheRequest { TreeScope = TreeScope.Element };
     int version;
     int visibleToken;
+    HintDismissal activeHint;
     readonly List<Hit> route = new List<Hit>();
     Hit pending;
     List<Hit> choices;
@@ -617,6 +618,7 @@ sealed partial class ControlBridge
         }
         var ink = Ink.ForControl(tool, box, screen, caption);
         ObserveHint(caption);
+        var dismissal = activeHint = new HintDismissal();
         // A separate MTA watches the provider. The overlay expires even if the provider hangs.
         var clock = Stopwatch.StartNew();
         long validUntil = 450;
@@ -646,6 +648,7 @@ sealed partial class ControlBridge
             finally
             {
                 Interlocked.Exchange(ref validUntil, 0);
+                dismissal.Cancel();
                 if (inspector != null) inspector.app.Dispose();
             }
         })) { IsBackground = true };
@@ -655,7 +658,7 @@ sealed partial class ControlBridge
                 using (var stop = stopKey == null ? null :
                     EventWaitHandle.OpenExisting(@"Local\SkyFall-" + stopKey, EventWaitHandleRights.Synchronize))
                 using (var layer = InkLayer.Present(ink, screen, 1.12f, 3600,
-                    () => current() && (stop == null || !stop.WaitOne(0)) && Visible(box), stopKey != null))
+                    () => current() && (stop == null || !stop.WaitOne(0)) && Visible(box), stopKey != null, dismissal))
                 {
                     if (layer.IsDisposed) return;
                     Action finished = () => {
@@ -750,6 +753,8 @@ sealed partial class ControlBridge
         if (command == "showing") return Volatile.Read(ref visibleToken) == version && version != 0 ?
             "visible" : "hidden";
         int token = Interlocked.Increment(ref version);
+        if (activeHint != null) activeHint.Cancel();
+        activeHint = null;
         var args = command.Split(' ');
         bool missed = allowCrop;
         allowCrop = false;

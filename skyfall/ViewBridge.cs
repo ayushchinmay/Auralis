@@ -46,6 +46,7 @@ sealed class ViewBridge
     readonly Stopwatch clock = new Stopwatch();
     readonly CacheRequest cache = new CacheRequest { TreeScope = TreeScope.Element };
     int layout, next, generation;
+    HintDismissal activeHint;
     Item[] snapshot;
     string[] plan;
     string approval;
@@ -243,11 +244,18 @@ sealed class ViewBridge
 
     void Clear()
     {
-        Interlocked.Increment(ref generation);
+        DismissPreview();
         plan = null;
         next = 0;
         approval = null;
         clock.Reset();
+    }
+
+    void DismissPreview()
+    {
+        Interlocked.Increment(ref generation);
+        if (activeHint != null) activeHint.Cancel();
+        activeHint = null;
     }
 
     void Mark(Item item, int count)
@@ -257,12 +265,13 @@ sealed class ViewBridge
         Rectangle b = item.box;
         var screen = Screen.FromRectangle(b).Bounds;
         var ink = Ink.ForControl("ring", b, screen, count == 1 ? "Preview" : "Preview   1 / " + count);
+        var dismissal = activeHint = new HintDismissal();
         var worker = new Thread(new ThreadStart(delegate {
             try
             {
                 Func<bool> valid = () => Volatile.Read(ref generation) == version && Visible(b);
                 if (!valid()) return;
-                using (var layer = InkLayer.Present(ink, screen, 1.1f, 3200, valid))
+                using (var layer = InkLayer.Present(ink, screen, 1.1f, 3200, valid, dismissal: dismissal))
                 {
                     if (layer.IsDisposed) return;
                     layer.FormClosed += delegate { Application.ExitThread(); };
@@ -314,7 +323,7 @@ sealed class ViewBridge
         string grant = String.Join(" ", args.Skip(1).Take(3));
         if (next == 0) approval = grant;
         Require(grant == approval, "stale");
-        Interlocked.Increment(ref generation);
+        DismissPreview();
         using (var stop = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[1], EventWaitHandleRights.Synchronize))
         {
             Guard(stop, tick, focus);

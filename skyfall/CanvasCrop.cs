@@ -319,12 +319,13 @@ sealed partial class ControlBridge
         var box = new Rectangle(x - 18, y - 12, 36, 24);
         if (!screen.Contains(c.area) || !c.area.Contains(box) || !Visible(box)) return "hidden";
         var ink = Ink.ForControl(args[1], box, screen, "Vision estimate");
+        var dismissal = activeHint = new HintDismissal();
         var thread = new Thread(new ThreadStart(delegate {
             try
             {
                 using (var layer = InkLayer.Present(ink, screen, 1.12f, 2700, () =>
                     Volatile.Read(ref version) == token && OwnedSurface(c.surface) &&
-                    Client(c.surface) == c.client && Visible(box)))
+                    Client(c.surface) == c.client && Visible(box), dismissal: dismissal))
                 {
                     if (layer.IsDisposed) return;
                     layer.FormClosed += delegate { Application.ExitThread(); };

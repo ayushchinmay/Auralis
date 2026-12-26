@@ -1,5 +1,38 @@
 # Open Computer Use measurements
 
+## Clearing Windows hints in 0.42.1
+
+The control, crop, tab and display preference helpers can now ask their
+own drawing thread to close a hint directly. A clear during rendering
+invalidates the pending frame. The timer and visibility checks still run.
+The offscreen ink lab checks cancellation before presentation, cross-thread
+dismissal, duplicate cancellation and survival of a second hint.
+
+The [Chrome lab](../benchmarks/chrome_lab.py) timed 30 explicit clears
+per build across three fresh profiles each. The test used the same ten
+delays after drawing in every run. It started timing before Session.discard
+and stopped when Windows no longer reported the click-through layer.
+
+| Measurement in ms | 0.42.0 median | 0.42.1 median | 0.42.0 p95 | 0.42.1 p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Clear to layer gone | 44.82 | 1.47 | 84.27 | 2.10 |
+| Preview to visible check | 70.64 | 89.73 | 96.68 | 120.22 |
+| Sum per hint, excluding dwell | 124.18 | 91.38 | 158.58 | 121.67 |
+
+[Per-request evidence](chrome-dismissal-evidence.json) uses nearest-rank
+p95. The baseline ran first. Other fixture tests ran during part of the
+second set, so the cause of the higher display latency is uncertain.
+This test covers the explicit clear command on a real browser with a
+synthetic page. It does not time physical input detection, monitor
+refresh, queued actions or competing products.
+
+The separate rename check now reads the mutation timestamp from the
+fixture after two development runs failed a title-based timing check.
+Chrome can expose UIA changes and window title changes at different
+times. Only relative durations are retained. The three final runs
+observed removal 89.7–213.9 ms after the page renamed the group.
+These numbers use a different start point from the 0.42.0 rename check.
+
 ## Chrome on Windows in 0.42.0
 
 Three fresh profiles in Chrome 159.0.8154.113 passed 54 of 54 checks on

@@ -55,6 +55,7 @@ sealed class TabBridge
     IntPtr foreground;
     bool pixelCoordinates;
     volatile int guideVersion;
+    HintDismissal activeHint;
     string walkKey, walkPath;
     int walkNext, walkStart;
     View completedStart, walkOrigin, verified;
@@ -184,12 +185,13 @@ sealed class TabBridge
         var screen = Screen.FromRectangle(box).Bounds;
         if (!screen.Contains(box)) return false;
         var ink = Ink.ForTab(tool, box, screen, index);
+        var dismissal = activeHint = new HintDismissal();
         var thread = new Thread(new ThreadStart(delegate {
             try
             {
                 if (version != guideVersion || !visible()) return;
                 using (var layer = InkLayer.Present(ink, screen, 1.1f, 3600,
-                    () => version == guideVersion && visible()))
+                    () => version == guideVersion && visible(), dismissal: dismissal))
                 {
                     if (!layer.IsDisposed)
                     {
@@ -208,6 +210,8 @@ sealed class TabBridge
     void Respond(string command)
     {
         ++guideVersion;
+        if (activeHint != null) activeHint.Cancel();
+        activeHint = null;
         if (command == "clear") { EndWalk(); Console.WriteLine("cleared"); return; }
         if (command == "validate" || command == "validate undo" || command == "verified")
         {
