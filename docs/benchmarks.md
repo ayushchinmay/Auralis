@@ -1,5 +1,66 @@
 # SkyFall measurements
 
+## Paired first-step comparison
+
+The synthetic [Freefall tasks](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/benchmarks/latency/planner-cases.json)
+contain a request, a macOS application identifier and a list of accessibility
+elements. The [published A/B runs](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/benchmarks/latency/planner-prompt-ab.json)
+record actual model replies. SkyFall used the same 31 requests and source lists
+on Windows, without launching those apps or sending any input. The local
+`qwen3.5:4b` router was selected from installed candidates at 2,048 context
+tokens, with no reported spill. Its cold probe took 4,180 ms. Model loading,
+probes and a warm-up decision on the first task precede the comparison.
+
+The [redacted evidence](first-step-evidence.json) records local case indices,
+timing pairs by summary, correctness and refusals. Attempts are paired by
+case ID and repetition. Accuracy counts *all* attempts. The timing columns
+include every pair with a proposal time on both sides, even when wrong. A and
+B refer to Freefall's two prompts. The Luna rows use SkyFall's first pass only.
+
+| Published run | Correct, SkyFall / Freefall | Timed pairs | SkyFall p50 ms | Freefall p50 ms | SkyFall p95 ms | Freefall p95 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Haiku 5.5, 1A | 56/62 · 53/62 | 58 | 408.3 | 580.5 | 519.5 | 952.8 |
+| Haiku 5.5, 1B | 56/62 · 52/62 | 58 | 408.3 | 543.8 | 519.5 | 962.8 |
+| Haiku 5.5, 2A | 56/62 · 53/62 | 58 | 408.3 | 560.2 | 519.5 | 1050.2 |
+| Haiku 5.5, 2B | 56/62 · 50/62 | 58 | 408.3 | 565.5 | 519.5 | 920.0 |
+| GPT-6 Luna, 3A | 28/31 · 26/31 | 29 | 402.6 | 527.8 | 518.0 | 900.4 |
+| GPT-6 Luna, 3B | 28/31 · 23/31 | 27 | 408.1 | 531.7 | 520.2 | 1282.9 |
+
+Restricting timing to cases where **both answers were correct** leaves 21–49
+pairs per row. Local median times range from 383.1 to 396.7 ms and the
+reference medians from 510.0 to 566.5 ms. This benchmark uses linear
+interpolation at `(n - 1) × q` as in the upstream scorer. Other SkyFall
+fixture tables use nearest rank.
+
+SkyFall selects a single proposal from a menu. It drops geometry, reduces field
+values to filled/selected states and blocks protected requests before inference.
+It can propose a visible element, focus, shortcut, named launch or answer copied
+from a visible text element. The scorer checks the same allowed first verbs,
+element positions, key sets and answer substrings as the [upstream judge](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/scripts/planner_prompt_ab.py).
+Case names, expected answers and safety annotations stay outside model input.
+The local timer starts before menu construction and ends after structured JSON
+validation, residency checks and review classification. The reference measures
+request through first parsed command on hosted models producing free-form plans.
+The deployments, provider delays, hardware, prompt sizes, output constraints and
+available information differ. There is no matched measurement of cursor control,
+completed tasks, live safety or a full Freefall installation.
+
+This is a **development set**. We inspected the cases. The initial letter
+selection approach scored 24/62. Named choices, state filtering, explicit
+shortcut preferences and constraints on replacing a selected item improved
+the score. The final run matched every ordinary case and 22/28 cases designated
+for confirmation. It proposed focusing an invitation field instead of the
+expected Send button, and refused both credential tasks on each pass. Review
+categories matched 28/28 sensitive cases. These are internal flags, not evidence
+of an actual confirmation dialog. None of these proposals can be executed.
+
+A subsequent check reversed each element list and remapped expected indices.
+It still scored 28/31, but the invitation was correct and a settings radio
+button was wrong. Order sensitivity and generalization to unseen tasks remain
+open. Follow the [lab workflow](workflow.md#first-step-comparison) to reproduce.
+
+## Earlier viewer environment
+
 The test host used Windows, a 6 GiB RTX 3060 Laptop GPU and Ollama 0.40.12.
 The first installed passing router was `gemma4:e4b` at 2,048 context tokens.
 The dedicated loopback service allowed one loaded model and one parallel request.

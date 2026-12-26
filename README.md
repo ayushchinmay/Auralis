@@ -9,6 +9,11 @@ Linux supports read-only AT-SPI tab and control previews. See the [measurements 
 This animated illustration uses SkyFall's renderer on synthetic notes. It combines
 three marks in one sequence. [View a still example](docs/guide-preview.png).
 
+On a public 31-case **text-only first-step** test, a local router matched 28/31
+expected proposals on two passes. The [paired comparison with published Freefall
+results](docs/benchmarks.md#paired-first-step-comparison) includes the misses,
+timings and development history. This measures a decision in a lab, with no desktop execution.
+
 ## Try the panel
 
 Double-click [SkyFall.pyw](SkyFall.pyw) on Windows or run `python -m skyfall panel`

@@ -134,6 +134,24 @@ deliberately absent OCR query so the model must read the labels itself. Each
 turn includes a residency check and confirmed unload. One daemon serves the
 suite. No weights are pulled and no images enter the review packet.
 
+### First-step comparison
+
+Use `lab/first-step` or a lab branch containing its changes. Save the upstream
+[task file](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/benchmarks/latency/planner-cases.json)
+and [published results](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/benchmarks/latency/planner-prompt-ab.json)
+as plain JSON under the two ignored paths below. This workspace has local
+copies. Source archives exclude all raw third-party files. The comparison checks
+the digest of each input and never executes third-party code.
+
+```sh
+python -m benchmarks.first_step artifacts/runs/freefall-planner-cases.json --reference artifacts/runs/freefall-planner-prompt-ab.json
+python -m benchmarks.first_step artifacts/runs/freefall-planner-cases.json --reverse --reps 1
+```
+
+The first run uses two passes. The second is an independent order-sensitivity
+check and refuses a reference file. Both need one idle local model and an
+empty Ollama residency list. No command or screen capture is performed.
+
 ## Connect later
 
 For a new, empty remote, replace the placeholder in your shell before running

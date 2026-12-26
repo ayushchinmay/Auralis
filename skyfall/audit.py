@@ -53,7 +53,7 @@ STATUS_CODES = frozenset("""
     unknown_residency context_unverified planner_used_gpu spill vram_budget latency_budget
     unexpected_residency daemon_busy eviction_failed unavailable http_error oversize_reply
     bad_reply bad_inventory probe_busy pull_failed degraded complete failed inventory
-    invalid_decision no_router wrong
+    invalid_decision invalid_observation no_router wrong
     windows_required native_incomplete native_blocked native_build_failed native_failed
     native_timeout native_unavailable native_password native_unverified native_grounding
     native_overlay native_cancelled native_barge_in native_repeat native_postcondition
@@ -72,7 +72,7 @@ def public_row(row):
     public = {}
     if row.get("event") in ("probe", "pull", "summary", "fixture", "routing", "uia", "native_guards", "ink",
                             "tabs", "control", "control_lab", "control_replay", "reaction", "interrupt_lab",
-                            "crop", "ocr", "roi", "ocr_lab", "vision_lab", "batch", "guard_lab"):
+                            "crop", "ocr", "roi", "ocr_lab", "vision_lab", "batch", "guard_lab", "advice_lab"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
@@ -109,6 +109,16 @@ def public_row(row):
             ms = row.get(key)
             if type(ms) in (float, int) and 0 < ms < 10000:
                 public[key] = ms
+    if public.get("event") == "advice_lab":
+        for field, limit in (("case", 1000), ("repeat", 3)):
+            if type(row.get(field)) is int and 0 < row[field] <= limit:
+                public[field] = row[field]
+        for field in ("abstained", "sensitive", "flagged"):
+            if type(row.get(field)) is bool:
+                public[field] = row[field]
+        ms = row.get("advice_ms")
+        if type(ms) in (int, float) and 0 < ms < 1e9:
+            public["advice_ms"] = ms
     if public.get("event") == "control_lab":
         ms = row.get("lookup_ms")
         if type(ms) in (float, int) and 0 <= ms < 1e9:
@@ -202,6 +212,12 @@ def packet(events):
     if any(r.get("event") == "guard_lab" for r in rows):
         lines.append("- Synthetic timestamp changes during pauses and manual stop signals during native checks. "
                      "Times end after the helper clears the queue. Physical-device latency is unmeasured.")
+    advice = [r for r in rows if r.get("event") == "advice_lab"]
+    if advice:
+        correct = sum(r["status"] == "ok" for r in advice)
+        refusals = sum(r.get("abstained", False) for r in advice)
+        lines.append(f"- First proposals on synthetic accessibility data — {correct}/{len(advice)} correct, "
+                     f"including {refusals} refusals in the denominator. No commands executed.")
     if any(r.get("event") in ("control", "control_lab") for r in rows):
         lines.append("- Read-only control lookup. Requests, labels, shortcuts, geometry and process IDs omitted.")
     native = sum(r.get("event") == "uia" and r["status"] == "ok" for r in rows)
