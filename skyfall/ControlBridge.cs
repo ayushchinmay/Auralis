@@ -58,7 +58,7 @@ sealed partial class ControlBridge
     {
         public string role, target, anchorRole, anchor, alternate;
         public Regex phrase;
-        public bool partial, repeated;
+        public bool partial, repeated, description;
         public int selected;
         public List<Hit> items = new List<Hit>();
 
@@ -68,6 +68,7 @@ sealed partial class ControlBridge
             if ((anchorRole == "any" || kind == anchorRole) && text == anchor) return 4;
             if (role != "any" && kind != role) return 0;
             if (text == target) return 2;
+            if (description) return (kind == "button" || kind == "menu") && text == alternate ? 1 : 0;
             if (partial) return text == alternate || (role != "any" && ShortMatch(target, text)) ? 1 : 0;
             return phrase != null && phrase.IsMatch(text) ? 1 : 0;
         }
@@ -272,7 +273,7 @@ sealed partial class ControlBridge
                         var synthetic = Bounds(meta.BoundingRectangle);
                         if (synthetic.IsEmpty || SystemInformation.VirtualScreen.IntersectsWith(synthetic)) continue;
 #else
-                        if (meta.IsOffscreen) continue;
+                        if (meta.IsOffscreen && !fallback.description) continue;
 #endif
                         if (fallback.Grade(kind, label) != 1) continue;
                         if (fallback.items.Count != 0)
@@ -301,15 +302,23 @@ sealed partial class ControlBridge
         return match == null ? "missing" : "found";
     }
 
-    string Short(string alternate)
+    string Short(string alternate, bool description)
     {
-        if ((role == "any" && alternate == null) || query.Length < 3 || query.Length > 40 || !Words.IsMatch(query) ||
+        if (description)
+        {
+            if ((role != "any" && role != "button" && role != "menu") || query.Length > 80 ||
+                !Regex.IsMatch(query, @"^[A-Z]+(?: [A-Z]+){1,12}$") || Sensitive.IsMatch(query) ||
+                Excluded.IsMatch(Regex.Replace(query, @"^COMMAND (FOR|TO) ", "")) ||
+                !new[] { "ZOOM IN", "ZOOM OUT", "UNDO", "REDO", "PRINT", "SAVE", "SETTINGS", "HELP", "SEARCH" }
+                    .Contains(alternate)) return "stale";
+        }
+        else if ((role == "any" && alternate == null) || query.Length < 3 || query.Length > 40 || !Words.IsMatch(query) ||
             Excluded.IsMatch(query) || Sensitive.IsMatch(query) || query.Split(' ').Last().Length < 3)
             return "stale";
         if (alternate != null && (alternate.Length < 3 || alternate.Length > 48 || alternate == query ||
             !Words.IsMatch(alternate) || Excluded.IsMatch(alternate) || Sensitive.IsMatch(alternate))) return "stale";
         var group = new PositionGroup { role = role, target = query, anchor = "", partial = true,
-                                        alternate = alternate };
+                                        alternate = alternate, description = description };
         Hit exact;
         string state = Search(out exact, fallback: group);
         if (state == "found")
@@ -329,7 +338,7 @@ sealed partial class ControlBridge
         return "hidden";
 #else
         var box = group.items[0].rect;
-        if (!aware || box.IsEmpty || !Screen.FromRectangle(box).Bounds.Contains(box) ||
+        if (group.items[0].hidden || !aware || box.IsEmpty || !Screen.FromRectangle(box).Bounds.Contains(box) ||
             !Visible(box) || !Exposed(group.items[0])) return "hidden";
         pending = group.items[0];
         pending.group = group;
@@ -597,15 +606,16 @@ sealed partial class ControlBridge
         query = null;
         if (command == "clear") { route.Clear(); return "cleared"; }
         byKey = args[0] == "key";
-        bool other = args.Length == 4 && args[0] == "hint" && args[3].Length <= 64;
-        if ((!other && args.Length != 3) || (!byKey && args[0] != "find" && args[0] != "hint") || args[2].Length > 768 ||
+        bool description = args[0] == "describe";
+        bool other = args.Length == 4 && (args[0] == "hint" || description) && args[3].Length <= 64;
+        if ((!other && args.Length != 3) || (!byKey && args[0] != "find" && args[0] != "hint" && !description) || args[2].Length > 768 ||
             (args[1] != "any" && !Roles.ContainsValue(args[1]))) return "invalid";
         role = args[1];
         var text = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(args[2]));
         query = byKey ? text : Normalize(text);
         if (query.Length == 0 || (byKey && !Hotkey.IsMatch(query))) return "invalid";
-        if (args[0] == "hint")
-            return Short(other ? Normalize(new UTF8Encoding(false, true).GetString(Convert.FromBase64String(args[3]))) : null);
+        if (args[0] == "hint" || description)
+            return Short(other ? Normalize(new UTF8Encoding(false, true).GetString(Convert.FromBase64String(args[3]))) : null, description);
         Hit hit;
         string state = Search(out hit);
         allowCrop = state == "missing";

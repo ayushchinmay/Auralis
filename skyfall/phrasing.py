@@ -2,6 +2,32 @@
 
 import re
 
+
+_INTRO = re.compile(
+    r"^(?:where (?:i can|can i|to)|how (?:can|do) i|which (?:button|control) lets me|"
+    r"(?:command|control|option|tool|button) (?:for|to)) ")
+_DOCUMENT = r"(?:this|the|my) (?:document|page|view)"
+_COMMANDS = (
+    ("zoom in", rf"(?:magnify|enlarge) {_DOCUMENT}|make {_DOCUMENT} (?:bigger|larger)"),
+    ("zoom out", rf"shrink {_DOCUMENT}|make {_DOCUMENT} smaller"),
+    ("undo", r"(?:reverse|undo|revert) (?:the|my) (?:last|previous) (?:change|action|edit)"),
+    ("redo", r"(?:repeat|restore|reapply) the (?:change|action|edit) i (?:undid|backed out of)"),
+    ("print", rf"(?:sending (?:this|{_DOCUMENT}) to (?:the|my) printer|make a hard copy of {_DOCUMENT})"),
+    ("save", r"(?:store|save|preserve) (?:my|the|these) (?:edits|changes)(?: to disk)?"),
+    ("settings", r"(?:app|application|program) preferences|configure (?:this|the) (?:app|application|program)"),
+    ("help", r"get (?:help|assistance)|consult the (?:manual|documentation)"),
+    ("search", r"(?:look for|locate|find) a (?:word|phrase)(?: in (?:this|the) document)?"),
+)
+
+
+def command(phrase):
+    """One conventional label for a complete request. No substring or token scoring."""
+    if len(phrase) <= 80 and re.fullmatch(r"[a-z]+(?: [a-z]+){1,12}", phrase):
+        body = _INTRO.sub("", phrase)
+        for label, pattern in _COMMANDS:
+            if re.fullmatch(pattern, body):
+                return label
+
 _SPELLINGS = {
     "colour": "color", "colours": "colors", "grey": "gray", "centre": "center",
     "centred": "centered", "favourite": "favorite", "favourites": "favorites",

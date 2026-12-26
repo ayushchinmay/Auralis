@@ -7,7 +7,7 @@ import unicodedata
 
 from .advice import SENSITIVE
 from .ollama import ProbeError
-from .phrasing import alternate
+from .phrasing import alternate, command
 
 ROLES = ("button", "checkbox", "radio", "link", "menu", "tab")
 LIMIT = 32
@@ -45,6 +45,8 @@ def shortened(kind, name):
     if kind not in ("any", *ROLES) or type(name) is not str or not name.isascii():
         return None
     label = normalize(name)
+    if kind in ("any", "button", "menu") and command(label) and not SENSITIVE.search(label):
+        return ShortLabel(kind, label, description=True)
     if (not 3 <= len(label) <= 40 or not _WORDS.fullmatch(label) or len(label.split()[-1]) < 3
             or label in _RESERVED or _EXCLUDED.search(label) or SENSITIVE.search(label)
             or label.split()[0] in (*_NUMBERS, *_EDGES)):
@@ -76,9 +78,12 @@ def spelling_slip(request, title):
 class ShortLabel:
     kind: str
     name: str
+    description: bool = False
 
     @cached_property
     def alternate(self):
+        if self.description:
+            return command(self.name)
         other = alternate(self.name)
         if (other and other != self.name and len(other) <= 48 and _WORDS.fullmatch(other)
                 and not _EXCLUDED.search(other) and not SENSITIVE.search(other) and other not in _RESERVED):
@@ -92,6 +97,8 @@ class ShortLabel:
         title = normalize(label)
         if title == self.name:
             return 2
+        if self.description:
+            return int(role in ("button", "menu") and title == self.alternate)
         if len(title) > 48 or not _WORDS.fullmatch(title) or _EXCLUDED.search(title) or SENSITIVE.search(title):
             return 0
         if title == self.alternate:

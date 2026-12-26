@@ -1,0 +1,117 @@
+"""Drive the actual offline setup file and installed settings in a disposable profile."""
+from contextlib import nullcontext
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+from benchmarks.linux_lab import private_x11, check
+from skyfall.audit import branch
+
+DRIVER = """
+import runpy, sys, tkinter as tk
+from pathlib import Path
+from unittest.mock import patch
+script, mode, profile = sys.argv[1:]
+profile = Path(profile)
+sys.argv = [script]
+def drive(root):
+    root.geometry('+-8000+20')
+    root.update()
+    def children(w):
+        for c in w.winfo_children():
+            yield c
+            yield from children(c)
+    def press(label):
+        button, = [b for b in children(root) if b.winfo_class() in ('Button', 'TButton') and b.cget('text') == label]
+        assert str(button.cget('state')) != 'disabled'
+        button.invoke()
+        root.update()
+    if mode == 'install':
+        press('Install')
+        assert (profile/'app/SkyFall.pyw').exists()
+    elif mode == 'update':
+        press('Update')
+        assert len(list(profile.glob('recovery-0.28.0-*'))) == 1
+    elif mode == 'uninstall':
+        with patch('tkinter.messagebox.askyesno', return_value=False):
+            press('Uninstall')
+        assert (profile/'app/SkyFall.pyw').exists()
+        with patch('tkinter.messagebox.askyesno', return_value=True):
+            press('Uninstall')
+        assert not (profile/'app').exists()
+    elif mode == 'settings':
+        press('Settings')
+        entries = [w for w in children(root) if w.winfo_class() == 'TEntry']
+        port, = [w for w in entries if w.get() == 'http://127.0.0.1:11434']
+        port.delete(0, 'end')
+        port.insert(0, 'https://external.invalid')
+        press('Save settings')
+        assert not (profile/'data/config.local.yaml').exists()
+        port.delete(0, 'end')
+        port.insert(0, 'http://127.0.0.1:11555')
+        press('Save settings')
+        assert (profile/'data/config.local.yaml').is_file()
+        press('Close')
+    else:
+        press('Settings')
+        assert any(w.winfo_class() == 'TEntry' and w.get() == 'http://127.0.0.1:11555' for w in children(root))
+        press('Close')
+    if mode in ('settings', 'restart'):
+        root.tk.call(root.protocol('WM_DELETE_WINDOW'))
+    else:
+        root.destroy()
+with patch.object(tk.Tk,'mainloop',drive), patch('tkinter.messagebox.showerror', side_effect=AssertionError):
+    runpy.run_path(script,run_name='__main__')
+"""
+
+
+def main():
+    if not branch().startswith("lab/"):
+        raise SystemExit("Use a lab branch.")
+    setup = Path("artifacts/distributions/SkyFall-0.29.0-Setup.pyw").resolve(strict=True)
+    with (nullcontext() if os.name == "nt" else private_x11()), TemporaryDirectory() as temp:
+        home = Path(temp).resolve()
+        env = dict(os.environ, LOCALAPPDATA=str(home), HOME=str(home), USERPROFILE=str(home))
+        root = home / ("SkyFall" if os.name == "nt" else ".skyfall-desktop")
+        launcher = root/"app/SkyFall.pyw"
+
+        def invoke(*args, expected=0):
+            result = subprocess.run([sys.executable, "-I", "-B", *args], env=env, cwd=home,
+                                    timeout=35, capture_output=True, text=True)
+            if result.returncode != expected:
+                raise RuntimeError(result.stderr[-1100:])
+            return result.stdout.strip()
+
+        check(invoke(setup, "status") == "Not installed" and not root.exists(), "profile")
+        invoke("-c", DRIVER, setup, "install", root)
+        check(invoke(setup, "status") == "Installed 0.29.0", "version")
+        config = root/"data/config.yaml"
+        data = json.loads(config.read_bytes())
+        data["ollama"]["panel_inventory"] = False
+        config.write_text(json.dumps(data), encoding="utf8")
+        invoke("-c", DRIVER, launcher, "settings", root)
+        invoke("-c", DRIVER, launcher, "restart", root)
+        invoke(setup, "update", expected=2)
+        note = root/"data/personal note.txt"
+        note.write_bytes(b"untouched")
+        record = root/"app/release.json"
+        prior = json.loads(record.read_bytes())
+        prior["version"] = "0.28.0"
+        record.write_text(json.dumps(prior), encoding="utf8")
+        invoke("-c", DRIVER, setup, "update", root)
+        check(invoke(setup, "status") == "Installed 0.29.0", "update")
+        invoke("-c", DRIVER, launcher, "restart", root)
+        invoke("-c", DRIVER, setup, "uninstall", root)
+        check(invoke(setup, "status") == "Not installed", "uninstall")
+        invoke(setup, "install")
+        invoke("-c", DRIVER, launcher, "restart", root)
+        check(note.read_bytes() == b"untouched", "retention")
+        invoke(setup, "uninstall")
+        print("Verified setup, settings, restart, simulated upgrade, same-version refusal, uninstall cancellation, uninstall and reinstall.")
+
+
+if __name__ == "__main__":
+    main()

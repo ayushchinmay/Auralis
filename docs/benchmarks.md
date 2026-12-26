@@ -1,5 +1,42 @@
 # SkyFall measurements
 
+## Command descriptions and setup
+
+On version 0.29, SkyFall checked the original wording and one conventional
+label in the same tree traversal. On two Windows runs after preparation,
+the first control description took 781 and 681 ms. The corresponding
+0.28 runs took 1,458 and 1,399 ms. These were the same development
+prompts. All 32 previews passed, including a check that disabling each
+target removed the match and restoring it brought the match back.
+Whole-suite p95 was 841 and 1,384 ms. Preparation itself took 15.14
+and 5.60 seconds. Background load varied and the builds ran at different
+times. These measurements do not imply sub-second cold starts.
+
+On a GTK toolbar in isolated Linux, the pinned Freefall
+[match_ax function](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+and SkyFall received the same target text and control labels. SkyFall
+used live AT-SPI. The reference used a projection of that same tree.
+
+| Case group | SkyFall | Freefall matcher |
+| --- | ---: | ---: |
+| Exact control names | 16/16 | 16/16 |
+| Supported English descriptions | 9/9 | 0/9 |
+| Correct refusals | 9/9 | 9/9 |
+
+The matcher abstained on all nine descriptions. The cases exercise
+SkyFall's new grammar and are development data. A three-hint tour and
+three separately checked click-through overlays kept focus on the app
+and triggered zero actions. [Recorded results](command-evidence.json)
+include the expected, SkyFall and reference indices in each Linux row.
+This comparison excludes Freefall's other routing stages and Skydive.
+
+The same setup file passed GUI tests on Windows and isolated Linux,
+including changing the endpoint, refusing an external URL, restarting,
+updating an installation marked as an earlier version, refusing an
+equal version, canceling uninstall, uninstalling and reinstalling.
+The upgrade simulated older metadata with current files. Compatibility
+with a future release or third-party installation remains untested.
+
 ## Preparing Windows helpers
 
 The 0.28.0 wheel ran four passes on this laptop with the same Qwen 3.5

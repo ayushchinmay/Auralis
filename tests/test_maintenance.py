@@ -1,0 +1,121 @@
+from contextlib import chdir, redirect_stdout
+from copy import deepcopy
+from io import StringIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from skyfall.cli import main
+from skyfall.config import load_config
+from skyfall.maintenance import inspect_app, locked, maintain, valid_names
+from skyfall.preferences import save, snapshot
+
+
+CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
+
+
+class SetupTests(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(TemporaryDirectory()))
+        self.root = self.home / "profile"
+        self.app = self.root / "app"
+        self.path = self.root / "data/config.local.yaml"
+        self.settings = load_config(CONFIG)
+        self.release = dict(version="0.29.0", files={k+".py": "# example" for k in (
+            "panel", "maintenance", "__init__", "cli")}, config=CONFIG.read_text(encoding="utf8"))
+        self.update = dict(self.release, version="0.30.0")
+
+    def run_action(self, action, release=None):
+        return maintain(self.root, release or self.release, action)
+
+    def test_lifecycle_preserves_data_and_recovery(self):
+        self.assertEqual(self.run_action("status"), "Not installed")
+        self.assertFalse(self.root.exists())
+        self.run_action("install")
+        self.assertEqual(inspect_app(self.app), "0.29.0")
+        note = self.path.with_name("personal note")
+        note.write_bytes(b"private")
+        self.settings["safety"]["max_batch"] = 3
+        save(self.path, None, self.settings)
+        with self.assertRaises(ValueError):
+            self.run_action("update")
+        self.run_action("update", self.update)
+        self.assertEqual(self.run_action("status"), "Installed 0.30.0")
+        with self.assertRaises(ValueError):
+            self.run_action("update")
+        self.run_action("uninstall")
+        self.assertFalse(self.app.exists())
+        self.assertEqual({inspect_app(p) for p in self.root.glob("recovery-*")}, {"0.29.0", "0.30.0"})
+        self.run_action("install")
+        self.assertEqual(load_config(self.path), self.settings)
+        self.assertEqual(note.read_bytes(), b"private")
+
+    def test_refuse_unknown_profile_and_extra_files(self):
+        self.root.mkdir()
+        with self.assertRaises(OSError):
+            self.run_action("install")
+        self.root = self.home / "owned"
+        self.app = self.root / "app"
+        self.run_action("install")
+        note = self.app / "personal note"
+        note.write_bytes(b"untouched")
+        for action in ("uninstall", "update"):
+            with self.assertRaises(ValueError):
+                self.run_action(action, self.update)
+        self.assertEqual(note.read_bytes(), b"untouched")
+
+    def test_refuse_mutations_and_locked_install(self):
+        self.run_action("install")
+        with locked(self.root), self.assertRaises(ValueError):
+            self.run_action("uninstall")
+        (self.app / "skyfall/panel.py").write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            self.run_action("uninstall")
+
+    def test_failed_switch_restores_old_version(self):
+        self.run_action("install")
+        rename = Path.rename
+        def fail(stage, destination):
+            if stage.name.startswith("staging-"):
+                raise OSError
+            return rename(stage, destination)
+        with patch.object(Path, "rename", fail), self.assertRaises(OSError):
+            self.run_action("update", self.update)
+        self.assertEqual(inspect_app(self.app), "0.29.0")
+
+    def test_no_escape_or_case_collisions(self):
+        for name in ("../file.py", "x/y.py", "x\\y.py", "NUL.py", "x.py:stream", "PANEL.py", "foreign.exe"):
+            with self.subTest(name), self.assertRaises(ValueError):
+                valid_names([*self.release["files"], name])
+
+    def test_preferences_backups_and_protections(self):
+        self.run_action("install")
+        save(self.path, None, self.settings)
+        original = snapshot(self.path)
+        for part, key, bad in (("safety", "dry_run", False), ("safety", "exclude_password_fields", False),
+                               ("hardware", "max_loaded_models", 2), ("ollama", "url", "https://external.invalid")):
+            invalid = deepcopy(self.settings)
+            invalid[part][key] = bad
+            with self.assertRaises(ValueError):
+                save(self.path, original, invalid)
+            self.assertEqual(snapshot(self.path), original)
+        self.settings["roles"]["reflex_router"]["num_ctx"] = 1024
+        save(self.path, original, self.settings)
+        self.assertEqual(next(self.path.parent.glob("previous-*")).read_bytes(), original)
+        with self.assertRaises(ValueError):
+            save(self.path, original, self.settings)
+        with chdir(self.path.parent), patch("skyfall.panel.launch") as panel, redirect_stdout(StringIO()):
+            self.assertEqual(main(["panel"]), 0)
+            self.assertEqual(panel.call_args.args[0], self.settings)
+            self.assertEqual(main(["panel", "--config", "config.yaml"]), 0)
+            self.assertIsNone(panel.call_args.args[1].preferences)
+            self.assertEqual(panel.call_args.args[0], json.loads(self.release["config"]))
+
+    def test_refuse_hardlinks(self):
+        self.run_action("install")
+        self.path.hardlink_to(self.path.with_name("config.yaml"))
+        with self.assertRaises(ValueError):
+            snapshot(self.path)
+        self.assertEqual(self.path.read_text(encoding="utf8"), self.release["config"])

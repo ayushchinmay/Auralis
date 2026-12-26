@@ -185,16 +185,23 @@ def grounding(run, config, *, prepare=None, guards=None):
                                      ("Where can I reverse the last edit?", "undo", 5)):
                 def verified(r):
                     hint = session.to_review
-                    if r.outcome != "hidden" or not hint or hint.operation != name:
+                    if r.outcome != "hidden":
+                        return False
+                    if hint and hint.operation != name:
+                        return False
+                    if not hint and (r.inferred or not r.title.startswith("Possible match · " + name.title() + " ")):
                         return False
                     app.stdin.write(f"mute {slot}\n".encode("ascii"))
                     app.stdin.flush()
                     check(reply() == "ok", "mute")
                     gone = session.backend.find("button", name).state == "missing"
+                    if not hint:
+                        gone = gone and work.preview(text, False).outcome == "missing"
                     app.stdin.write(b"unmute\n")
                     app.stdin.flush()
                     check(reply() == "ok", "restore")
-                    return gone and session.backend.find("button", name).state == "found"
+                    return (gone and session.backend.find("button", name).state == "found"
+                            and (hint is not None or work.preview(text, False).outcome == "hidden"))
                 score(text, verified)
             score("Circle the Export button", lambda r: r.outcome == "ambiguous")
             score("Where is my password?", lambda r: r.outcome == "abstain")

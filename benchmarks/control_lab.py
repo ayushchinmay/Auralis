@@ -116,7 +116,15 @@ def run_suite(run, session, fixture, reply, ai, fresh):
             ok = result["result"] == "hidden" and result.get("kind") == expected
         if ok and index is not None:
             confirm_target(expected if ai else guidance(text)[1], index)
-            if ai:
+            if ai and result.get("partial"):
+                check(session.to_review is None and not result.get("inferred"), "unexpected suggestion source")
+                check(send(f"mute {index}") == "ok", "mute")
+                try:
+                    check(session.preview(text, False)["result"] == "missing", "wrong description target")
+                finally:
+                    check(send("unmute") == "ok", "restore")
+                check(session.preview(text, False)["result"] == "hidden", "description did not recover")
+            elif ai:
                 # Only an independently verified match earns the lab's explicit approval.
                 session.remember_hint(session.to_review)
                 reviewed.append((text, expected, ms))

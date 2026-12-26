@@ -1,5 +1,37 @@
 # SkyFall operating boundaries
 
+## Per-user setup and preferences
+
+Use a trusted Python 3.11+ interpreter with Tk, a verified offline setup
+file, and a private home or local application directory. No administrator
+rights, service, PATH changes, startup task, telemetry or package download
+are required. Windows automation uses the installed .NET Framework. Linux
+desktop features need the distribution's GTK, AT-SPI and X11 support.
+Ollama and model storage are separately managed. Never accept an update
+from an unverified source. Embedded hashes detect corruption only.
+
+Installation creates an owned application tree and separate user data.
+An exclusive process lock prevents maintenance during a managed session.
+Updates retain the previous build for recovery. Uninstall deactivates
+the application by moving only the verified build to recovery. It retains
+user data, logs, saved work and models. Recovery folders use disk space.
+An interrupted rename may require reinstalling. Refuse unexpected files,
+links and unrecognized installations. A same-user attacker can still
+modify local files. Settings take effect after restart and cannot disable
+dry run or password protection. Exercise maintenance only inside temporary
+test profiles. Do not install into the developer's actual profile.
+
+## Command descriptions in visual hints
+
+Assume conventional English command names. Only a complete supported
+description may suggest one exact button or menu item. Prefer the
+original label, refuse duplicates and preserve quoted names. Never
+activate a suggested control. A unique label can still have an
+unexpected meaning, so mark it Possible. No new permission, model
+download or screen capture is required. Exercise synthetic controls
+only. The existing language sets inform development. A comparison
+against a pinned matching function cannot establish product parity.
+
 ## Preparing Windows helpers
 
 Assume the installed package, framework compiler, Windows directory,

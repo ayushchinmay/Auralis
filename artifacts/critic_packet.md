@@ -8,21 +8,26 @@ A dash denotes an unavailable measurement.
 
 | Role | Rank | Cold ms | Load ms | Warm ms | Spill | Schema | Result | Selected |
 | --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
-| reflex_router | 1 | 4323.304 | 4033.573 | 165.706 | False | True | ok | 1 |
+| reflex_router | 1 | 3549.449 | 3289.955 | 147.528 | False | True | ok | 1 |
 
 ## Latency by stage
 
 | Stage | Samples | Correct | First ms | p50 ms | p95 ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| ground_ms | 16 | 16 | 488.628 | 368.193 | 1457.806 |
+| ground_ms | 16 | 16 | 466.333 | 166.497 | 1383.868 |
 
-## Windows helper audit
+## Setup and control hint audit
 
-This slice is the first prepared pass. Across four passes all 64
-preview checks passed. Mean opening time for the ink helper fell
-from 484 to 287 ms. The first AI control hint still averaged 1,429 ms
-with preparation. Review temporary file trust, cancellation and
-compiler contention before enabling wider reuse. No competitor ran.
+The same offline setup passed Windows and isolated Linux checks for
+install, restart, settings, simulated upgrade and reversible removal.
+Check profile ownership and lock handling before distribution. The
+installer is unsigned. The previous-version test used synthetic metadata.
+
+This slice contains the slower of two full preview passes by p95.
+Control descriptions resolved without model calls. The longest request
+was a display setting. The Linux component comparison covers 34 cases,
+including 9 descriptions chosen to exercise the new grammar. Inspect
+unseen phrasing and ambiguity before drawing product-level conclusions.
 
 ## Grounding
 
@@ -36,18 +41,18 @@ No window crop events recorded.
 ## Redacted run.jsonl slice
 
 ```jsonl
-{"event":"ask_ground","status":"verified","ground_ms":102.763,"case":11,"abstained":false}
+{"event":"ask_ground","status":"verified","ground_ms":225.379,"case":11,"abstained":false}
 {"event":"views","status":"preview"}
-{"event":"ask","status":"preview","ask_ms":510.517}
-{"event":"ask_ground","status":"verified","ground_ms":510.73,"case":12,"abstained":false}
+{"event":"ask","status":"preview","ask_ms":510.584}
+{"event":"ask_ground","status":"verified","ground_ms":510.857,"case":12,"abstained":false}
 {"event":"ask","status":"abstain"}
-{"event":"ask_ground","status":"verified","ground_ms":0.375,"case":13,"abstained":true}
-{"event":"ask","status":"preview","ask_ms":367.714}
-{"event":"ask_ground","status":"verified","ground_ms":368.193,"case":14,"abstained":false}
-{"event":"ask","status":"preview","ask_ms":67.23}
-{"event":"ask_ground","status":"verified","ground_ms":67.645,"case":15,"abstained":false}
-{"event":"ask","status":"preview","ask_ms":513.397}
-{"event":"ask_ground","status":"verified","ground_ms":513.816,"case":16,"abstained":false}
+{"event":"ask_ground","status":"verified","ground_ms":0.345,"case":13,"abstained":true}
+{"event":"ask","status":"preview","ask_ms":362.483}
+{"event":"ask_ground","status":"verified","ground_ms":362.909,"case":14,"abstained":false}
+{"event":"ask","status":"preview","ask_ms":53.131}
+{"event":"ask_ground","status":"verified","ground_ms":53.511,"case":15,"abstained":false}
+{"event":"ask","status":"preview","ask_ms":449.269}
+{"event":"ask_ground","status":"verified","ground_ms":449.681,"case":16,"abstained":false}
 ```
 
 ## Redacted diff
@@ -55,16 +60,28 @@ No window crop events recorded.
 Up to 40 tracked files against HEAD, or the initial index. Paths and text omitted.
 
 ```text
-file 01   +7 -1
-file 02   +9 -3
-file 03   +71 -0
-file 04   +28 -0
-file 05   +16 -0
-file 06   +140 -0
-file 07   +8 -0
-file 08   +1 -1
-file 09   +1 -1
-file 10   +18 -2
-file 11   +80 -4
-file 12   +116 -0
+file 01   +19 -0
+file 02   +9 -2
+file 03   +113 -0
+file 04   +9 -1
+file 05   +117 -0
+file 06   +37 -0
+file 07   +32 -0
+file 08   +296 -0
+file 09   +95 -0
+file 10   +14 -0
+file 11   +1 -1
+file 12   +20 -10
+file 13   +3 -1
+file 14   +9 -1
+file 15   +6 -2
+file 16   +8 -1
+file 17   +1 -1
+file 18   +241 -0
+file 19   +9 -1
+file 20   +26 -0
+file 21   +139 -0
+file 22   +65 -0
+file 23   +121 -0
+file 24   +57 -0
 ```

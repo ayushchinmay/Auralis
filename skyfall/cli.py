@@ -14,7 +14,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="skyfall", description="SkyFall local diagnostics")
     parser.add_argument("command", choices=("start", "doctor", "bench", "lab", "tabs", "find", "filter", "views", "ask", "panel"),
                         nargs="?", default="start")
-    parser.add_argument("--config", type=Path, default=Path("config.yaml"))
+    parser.add_argument("--config", type=Path)
     parser.add_argument("--probe", action="store_true", help="run smoke probes in doctor mode")
     parser.add_argument("--pull", action="store_true", help="opt in to policy-limited Ollama pulls")
     parser.add_argument("--packet", action="store_true", help="also update artifacts/critic_packet.md")
@@ -64,13 +64,21 @@ def main(argv=None):
         parser.error("bench uses only installed router candidates")
     elif args.cycles != 1 or (args.command == "doctor" and args.pull and not args.probe):
         parser.error("use --cycles only with lab and --pull only with probes")
+    custom = args.config is not None
+    if not custom:
+        local = Path("config.local.yaml")
+        args.config = local if local.is_file() and args.command != "lab" else Path("config.yaml")
     try:
+        if not custom and args.config.name == "config.local.yaml":
+            from .maintenance import safe
+            safe(args.config)
         config = load_config(args.config)
     except (OSError, KeyError, ValueError, TypeError, RecursionError):
         print("Invalid or missing config. Use the JSON subset of YAML in config.yaml.", file=sys.stderr)
         return 2
 
     run = Run()
+    run.preferences = None if custom else Path("config.local.yaml").absolute()
     selected = dict.fromkeys(ROLES)
     exit_code = 0
     try:

@@ -53,7 +53,7 @@ class X11Guide:
             if self.child is None or self.child.poll() is not None:
                 self.close()
                 self.child = subprocess.Popen(
-                    [sys.executable, "-m", "skyfall.linux_ink"], stdin=subprocess.PIPE,
+                    [sys.executable, "-B", "-E", "-s", "-m", "skyfall.linux_ink"], stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                     cwd=Path(__file__).resolve().parent.parent,
                     env=dict(os.environ, GDK_BACKEND="x11", NO_AT_BRIDGE="1"))

@@ -6,6 +6,25 @@ Windows supports native overlays, reviewed navigation and display preferences th
 Linux supports AT-SPI previews, click-through hints and opt-in tab moves on local X11.
 See the [measurements and scope](docs/benchmarks.md).
 
+## Install, configure and maintain SkyFall
+
+Use the [first-run guide](docs/setup.md) with the verified offline
+**SkyFall Setup** file. On Windows, double-click the extracted
+`SkyFall-0.29.0-Setup.pyw`. On Linux, run
+`python3 -I SkyFall-0.29.0-Setup.pyw`. Choose **Install**, then
+**Open SkyFall**. Python 3.11+ with Tk is required. No Git, pip, Docker,
+administrator rights or model downloads are needed for Practice.
+
+Choose **Settings** in the panel to change local model priorities,
+context, idle time and interruption limits. Save and restart. Close
+the app and reopen Setup to **Update** from a newer trusted file or
+**Uninstall** while retaining settings, models, logs and a recovery copy.
+
+Building from this repository? Run `python tools/build_wheel.py` then
+`python tools/build_setup.py` from a trusted checkout with the offline
+build dependencies described in [the workflow](docs/workflow.md).
+Setup appears in `artifacts/distributions/`.
+
 ![A dark pointer traces a circle, a coral arrow and a blue underline. Each mark has a short caption.](docs/guide-motion.gif)
 
 This animated illustration uses SkyFall's renderer on synthetic notes. It combines

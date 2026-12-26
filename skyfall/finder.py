@@ -169,6 +169,7 @@ class WindowsFinder:
                 raise ProbeError("control_query")
             return self._position(name)
         partial = isinstance(name, grounding.ShortLabel)
+        description = partial and name.description
         other = None
         if partial:
             if by_key or grounding.shortened(kind, name.name) != name:
@@ -183,7 +184,7 @@ class WindowsFinder:
         payload = b64encode(name.encode("utf-8")).decode("ascii")
         if other:
             payload += " " + b64encode(other.encode("ascii")).decode("ascii")
-        command = "key" if by_key else "hint" if partial else "find"
+        command = "key" if by_key else "describe" if description else "hint" if partial else "find"
         reply = self._ask(f"{command} {kind} {payload}")
         if partial and kind != "any" and reply == "possible":
             return Match("found", kind, partial=True)
@@ -333,7 +334,8 @@ def lookup(backend, kind, name, check, *, allow_short=True):
 def can_interpret(name):
     """Never weaken a recognized phrase into a different model guess after a miss."""
     return (meaning.permitted(name) and fallback_allowed(name)
-            and not phrasing.structured(grounding.normalize(name)))
+            and not phrasing.structured(grounding.normalize(name))
+            and not phrasing.command(grounding.normalize(name)))
 
 
 def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=None):
@@ -355,6 +357,8 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
             backend.clear()
             check()
         marker = "positioned" if position else "literal" if literal else "partial"
+        if hit.partial and kind in ("any", "button", "menu") and (label := phrasing.command(grounding.normalize(name))):
+            return {"result": outcome, "kind": hit.kind, "partial": True, "suggestion": label}
         return {"result": outcome, "kind": hit.kind, marker: True}
     key = shortcut(name)
     if hit.state == "missing" and key and isinstance(backend, WindowsFinder):

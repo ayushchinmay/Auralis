@@ -1,5 +1,19 @@
 # Offline Git and fixture workflow
 
+After building the wheel, run `python tools/build_setup.py` to check
+the wheel against the current package and produce the standalone
+setup file and a ZIP with a guide and SHA-256 digest. Distribute the
+digest through a trusted channel. The setup file is unsigned. Test
+`python -m benchmarks.setup_lab` on a lab branch before distribution.
+It redirects the profile into a temporary folder, disables inventory
+in the test profile and drives Tk without using a personal app.
+The update test changes only the simulated installed version number.
+
+For the Linux command comparison, use `python -m benchmarks.command_lab`
+inside the same unprivileged lab as the short-label comparison with
+the pinned resolver and fixture files. Never install third-party
+automation tools on the host for this check.
+
 On Windows with a local router installed and a `lab/*` branch, run
 `python -m benchmarks.prepare_ground_lab` for a comparison of model
 preparation alone and model preparation with native helpers. Use a

@@ -32,7 +32,9 @@ def _summary(kind, result, session, inferred):
             return Review(kind, *summary(result), "abstain" if state in ("hidden", "preview") else state,
                           bool(result.get("inferred")))
         label = result.get("kind") or "control"
-        if result.get("inferred"):
+        if label == "any":
+            label = "control"
+        if result.get("inferred") or result.get("partial") and result.get("suggestion"):
             label = result["suggestion"].title() + " " + label
         key = result.get("shortcut")
         note = {

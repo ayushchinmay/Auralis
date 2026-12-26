@@ -262,6 +262,13 @@ class Panel:
         self.buttons.append(button)
         return button
 
+    def open_settings(self):
+        if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
+            return
+        from .preferences import SettingsDialog
+        self.reset()
+        SettingsDialog(self.root, self.session.config, getattr(self.session.run, "preferences", None))
+
     def draw(self):
         body = tk.Frame(self.root, bg=BG, padx=24, pady=20)
         body.pack(fill="both")
@@ -272,6 +279,7 @@ class Panel:
         logo.create_polygon(1, 4, 31, 4, 16, 32, fill=GREEN)
         logo.create_polygon(4, 4, 14, 4, 20, 17, fill=MINT)
         self.label(header, "SkyFall", 18, bold=True).pack(side="left")
+        self.button(header, "Settings", self.open_settings, BG, GREEN, x=6).pack(side="left", padx=6)
         if os.name == "nt":
             self.toggle = self.button(header, "Draw on screen", self.toggle_tools, MINT, GREEN)
             self.toggle.pack(side="right")
@@ -955,7 +963,7 @@ class Panel:
                 return
             title = "Found " + result["kind"] if result["kind"] else "No visible match"
             if result.get("partial"):
-                title = "Possible match · " + result["kind"]
+                title = "Possible match · " + (result.get("suggestion") or result["kind"]).title()
             if result.get("inferred"):
                 title = "AI suggestion · " + result["suggestion"].title()
                 self.review_hint = self.session.to_review
