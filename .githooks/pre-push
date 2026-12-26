@@ -11,6 +11,23 @@ do
     if test "$local_ref" != "(delete)"
     then
         python -I tools/audit_history.py "$local_oid" </dev/null
+        if test "$(git config --local --get skyfall.checkLabPush || true)" = true
+        then
+            case "$local_ref" in
+                refs/heads/lab/*)
+                    test "$(git symbolic-ref -q HEAD)" = "$local_ref" &&
+                    test "$(git rev-parse HEAD)" = "$local_oid" &&
+                    test -z "$(git status --porcelain)" || {
+                        echo "Check out the clean lab branch before pushing." >&2
+                        exit 1
+                    }
+                    python -I tools/test_audit.py </dev/null
+                    python -m unittest discover -s tests </dev/null
+                    python -m benchmarks.fast_path </dev/null
+                    python -m benchmarks.compare_pages </dev/null
+                    ;;
+            esac
+        fi
     fi
     if test "$remote_ref" = refs/heads/main
     then

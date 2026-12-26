@@ -11,6 +11,14 @@ The pre-push hook checks reachable SHA-1 objects for sensitive filenames,
 links, large blobs, common token patterns and private keys. It reports
 object IDs without printing matches. This is partial coverage.
 
+For trusted development checkouts only, enable
+`git config --local skyfall.checkLabPush true`. Before pushing a
+`lab/*` branch this requires the same clean branch to be checked out
+and runs synthetic unit tests, audit tests, preview timings and browser
+evidence validation. It executes code from the checkout. Never enable
+it for unreviewed branches. GitHub Actions uses a read-only hosted
+workflow. Check job status separately, as a startup failure runs no tests.
+
 Run `python -I tools/audit_history.py`, `python tools/test_audit.py`,
 `python -m unittest discover -s tests` and `python -m benchmarks.fast_path`.
 The latency check times 300 synthetic in-process tab previews with AI
