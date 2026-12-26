@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -33,6 +34,8 @@ sealed partial class ControlBridge
     readonly bool aware;
     readonly CacheRequest cache = new CacheRequest { TreeScope = TreeScope.Element };
     int version;
+    int visibleToken;
+    readonly List<Hit> route = new List<Hit>();
     Hit pending;
     List<Hit> choices;
     Stopwatch choiceClock;
@@ -43,7 +46,7 @@ sealed partial class ControlBridge
     {
         public AutomationElement element;
         public int[] id;
-        public string kind, key, name;
+        public string kind, key, name, queryRole;
         public Rectangle rect;
         public bool hidden;
     }
@@ -204,7 +207,21 @@ sealed partial class ControlBridge
             (viaShortcut || Normalize(node.Current.Name) == label) && Shortcut(node) == hit.key;
     }
 
-    string Show(string tool, int token, string approvedCaption = null)
+    // A second pane in the same window can obscure the original control.
+    bool Exposed(Hit hit)
+    {
+        var b = hit.rect;
+        var node = AutomationElement.FromPoint(new System.Windows.Point(b.Left + b.Width / 2, b.Top + b.Height / 2));
+        for (int i = 0; node != null && i < 6; i++)
+        {
+            if (node.Current.ProcessId != app.Id || node.Current.IsPassword) return false;
+            if (hit.id.SequenceEqual(node.GetRuntimeId())) return true;
+            node = TreeWalker.ControlViewWalker.GetParent(node);
+        }
+        return false;
+    }
+
+    string Show(string tool, int token, string approvedCaption = null, string stopKey = null)
     {
         var prior = pending;
         pending = null;
@@ -219,7 +236,8 @@ sealed partial class ControlBridge
         var screen = Screen.FromRectangle(box).Bounds;
         var label = query;
         bool viaShortcut = byKey;
-        if (!screen.Contains(box) || !Same(hit, label, viaShortcut)) return "stale";
+        if (!screen.Contains(box) || !Same(hit, label, viaShortcut) ||
+            (stopKey != null && !Exposed(hit))) return "stale";
         var caption = approvedCaption ?? (Char.ToUpperInvariant(hit.kind[0]) + hit.kind.Substring(1));
         if (hit.key != "-") caption += "  ·  " + hit.key;
         var ink = Ink.ForControl(tool, box, screen, caption);
@@ -234,7 +252,8 @@ sealed partial class ControlBridge
                 while (current() && clock.ElapsedMilliseconds < 3600)
                 {
                     Thread.Sleep(125);
-                    if (!current() || !Same(hit, label, viaShortcut)) break;
+                    if (!current() || !Same(hit, label, viaShortcut) ||
+                        (stopKey != null && !Exposed(hit))) break;
                     Interlocked.Exchange(ref validUntil, clock.ElapsedMilliseconds + 450);
                 }
             }
@@ -244,14 +263,19 @@ sealed partial class ControlBridge
         var draw = new Thread(new ThreadStart(delegate {
             try
             {
-                using (var layer = InkLayer.Present(ink, screen, 1.12f, 3600, () => current() && Visible(box)))
+                using (var stop = stopKey == null ? null :
+                    EventWaitHandle.OpenExisting(@"Local\SkyFall-" + stopKey, EventWaitHandleRights.Synchronize))
+                using (var layer = InkLayer.Present(ink, screen, 1.12f, 3600,
+                    () => current() && (stop == null || !stop.WaitOne(0)) && Visible(box), stopKey != null))
                 {
                     if (layer.IsDisposed) return;
+                    if (current()) Interlocked.Exchange(ref visibleToken, token);
                     layer.FormClosed += delegate { Application.ExitThread(); };
                     Application.Run();
                 }
             }
             catch (Exception) { }
+            finally { Interlocked.CompareExchange(ref visibleToken, 0, token); }
         })) { IsBackground = true };
         draw.SetApartmentState(ApartmentState.STA);
         watchdog.SetApartmentState(ApartmentState.MTA);
@@ -263,12 +287,41 @@ sealed partial class ControlBridge
     string Respond(string command)
     {
         if (command == "validate") { Owner(); return "window " + window.ToInt64(); }
+        if (command == "showing") return Volatile.Read(ref visibleToken) == version && version != 0 ?
+            "visible" : "hidden";
         int token = Interlocked.Increment(ref version);
         var args = command.Split(' ');
         bool missed = allowCrop;
         allowCrop = false;
         var reviewed = choices;
         choices = null;
+        int slot, count;
+        if (args.Length == 2 && args[0] == "pin" && Int32.TryParse(args[1], out slot))
+        {
+            var saved = pending;
+            pending = null;
+            if (slot == 1) route.Clear();
+            if (byKey || saved == null || slot != route.Count + 1 || slot > 6) return "stale";
+            if (!aware || saved.rect.IsEmpty || saved.hidden || !Visible(saved.rect) ||
+                !Screen.FromRectangle(saved.rect).Bounds.Contains(saved.rect) || !Exposed(saved)) return "hidden";
+            if (!Same(saved, query, false)) return "stale";
+            saved.name = query;
+            saved.queryRole = role;
+            route.Add(saved);
+            return "ready";
+        }
+        if (args.Length == 5 && args[0] == "step" && Int32.TryParse(args[1], out slot) &&
+            Int32.TryParse(args[2], out count) && slot >= 1 && slot <= count && count == route.Count &&
+            new[] { "point", "ring", "pen", "arrow" }.Contains(args[3]) &&
+            Regex.IsMatch(args[4], "^[a-f0-9]{32}$"))
+        {
+            pending = route[slot - 1];
+            query = pending.name;
+            role = pending.queryRole;
+            byKey = false;
+            var label = Char.ToUpperInvariant(pending.kind[0]) + pending.kind.Substring(1);
+            return Show(args[3], token, slot + "/" + count + "  ·  " + label, args[4]);
+        }
         if (command == "choices" && missed && !byKey)
         {
             Hit match;
@@ -302,7 +355,7 @@ sealed partial class ControlBridge
             return Show(args[1], token);
         pending = null;
         query = null;
-        if (command == "clear") return "cleared";
+        if (command == "clear") { route.Clear(); return "cleared"; }
         byKey = args[0] == "key";
         if (args.Length != 3 || (!byKey && args[0] != "find") || args[2].Length > 768 ||
             (args[1] != "any" && !Roles.ContainsValue(args[1]))) return "invalid";

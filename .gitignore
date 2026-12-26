@@ -24,6 +24,7 @@ SkyFall-undo-*.json
 # Synthetic vector-rendered example from benchmarks.ink_lab
 !/docs/guide-preview.png
 !/docs/guide-motion.gif
+!/docs/tour-motion.gif
 *.jpg
 *.jpeg
 *.webp

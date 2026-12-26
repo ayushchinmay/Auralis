@@ -112,6 +112,11 @@ static class ViewVisibility
                 var root = new Grid();
                 var target = new CheckBox { Content = "Show gridlines", Width = 200, Height = 36 };
                 root.Children.Add(target);
+                var button = new Button { Content = "Print", Width = 160, Height = 30,
+                    VerticalAlignment = System.Windows.VerticalAlignment.Bottom };
+                bool pressed = false;
+                button.Click += delegate { pressed = true; };
+                root.Children.Add(button);
                 host.RootVisual = root;
                 if (!Isolated(name)) return 12;
                 ShowWindow(host.Handle, 4);
@@ -124,7 +129,7 @@ static class ViewVisibility
                         host.Dispatcher.InvokeShutdown();
                         return;
                     }
-                    if (cover.WaitOne(0) && root.Children.Count == 1)
+                    if (cover.WaitOne(0) && root.Children.Count == 2)
                     {
                         root.Children.Add(new Button { Content = "Cover" });
                         root.UpdateLayout();
@@ -134,7 +139,7 @@ static class ViewVisibility
                 timer.Start();
                 host.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, (Action)delegate { ready.Set(); });
                 Dispatcher.Run();
-                return target.IsChecked == false ? 0 : 13;
+                return target.IsChecked == false && !pressed ? 0 : 13;
             }
         }
     }
@@ -150,6 +155,9 @@ static class ViewVisibility
             try
             {
                 if (!ready.WaitOne(5000) || !Isolated(name) || fixture.WaitForExit(0)) return stage;
+                stage = 50;
+                int tour = ControlBridge.CheckTour(fixture.Id, Layer);
+                if (tour != 0) return tour;
                 stage = 21;
                 var app = new ViewBridge(fixture.Id, 0, false);
                 var output = new StringWriter();
@@ -168,6 +176,7 @@ static class ViewVisibility
                 if (Layer()) return 25;
                 cover.Set();
                 if (!ready.WaitOne(2000) || !Isolated(name)) return 26;
+                if (!ControlBridge.CheckCover(fixture.Id)) return 58;
                 stage = 27;
                 app.Respond("read");
                 try { app.Respond("prepare 1 show_gridlines:1"); }
@@ -223,5 +232,49 @@ static class ViewVisibility
             return result;
         }
         catch (Exception) { return at; }
+    }
+}
+
+// Compiled only into the inactive desktop lab. The bridge and layer are production code.
+sealed partial class ControlBridge
+{
+    static string Lookup(string label)
+    {
+        return "find any " + Convert.ToBase64String(Encoding.UTF8.GetBytes(label));
+    }
+
+    public static bool CheckCover(int pid)
+    {
+        var bridge = new ControlBridge(pid, IntPtr.Zero, true);
+        return bridge.Respond(Lookup("Show gridlines")).StartsWith("found ") &&
+               bridge.Respond("pin 1") == "hidden";
+    }
+
+    public static int CheckTour(int pid, Func<bool> visible)
+    {
+        var bridge = new ControlBridge(pid, IntPtr.Zero, true);
+        var key = Guid.NewGuid().ToString("N");
+        using (var stop = new EventWaitHandle(false, EventResetMode.ManualReset, @"Local\SkyFall-" + key))
+        {
+            if (!bridge.Respond(Lookup("Show gridlines")).StartsWith("found checkbox ") ||
+                bridge.Respond("pin 1") != "ready") return 51;
+            if (!bridge.Respond(Lookup("Print")).StartsWith("found button ") ||
+                bridge.Respond("pin 2") != "ready") return 52;
+            foreach (var step in new[] { "1 2 ring ", "2 2 arrow " })
+            {
+                if (bridge.Respond("step " + step + key) != "scheduled") return 53;
+                var timer = Stopwatch.StartNew();
+                while (bridge.Respond("showing") != "visible" && timer.ElapsedMilliseconds < 1800) Thread.Sleep(10);
+                Thread.Sleep(600);
+                if (bridge.Respond("showing") != "visible" || !visible()) return 54;
+            }
+            stop.Set();
+            var clock = Stopwatch.StartNew();
+            while (visible() && clock.ElapsedMilliseconds < 800) Thread.Sleep(5);
+            if (visible()) return 55;
+            bridge.Respond("clear");
+            if (bridge.Respond("step 1 2 ring " + key) == "scheduled") return 56;
+            return 0;
+        }
     }
 }

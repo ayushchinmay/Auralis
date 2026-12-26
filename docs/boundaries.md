@@ -1,5 +1,39 @@
 # SkyFall operating boundaries
 
+## Numbered control walkthroughs and interruption trials
+
+- **Assumptions** • A walkthrough describes two to six visible controls
+  in one trusted, stable application. The user specifies each annotation
+  and exact label. English action words and unambiguous accessible labels
+  are required. A supported Windows desktop or local X11 display with
+  XInput2 can supply input and focus change signals. The comparison
+  criterion is cancellation on the first ordinary user input during a
+  pending batch. An application that deliberately tolerates incidental
+  motion or lets the user work during a guide has a different preference.
+- **Permissions** • Use the existing selected process and read-only
+  accessibility grant. Read eligible labels and element geometry to
+  locate and recheck each target. Allow transient, click-through numbered
+  annotations. Monitor input presence and foreground identity during a
+  walkthrough without retaining keys, positions, window titles or labels.
+  No app actions, key injection, model load, image capture or image
+  transfer in this path. The offline lab needs synthetic fixture windows,
+  an inactive Windows desktop, a temporary Alpine guest with signed test
+  packages and compiler, a private Xvfb server and isolated session bus.
+  Only the lab's own X server may receive synthetic interference.
+  Compare the inspected, pinned Freefall input decision code only in
+  the unprivileged, disconnected guest. Do not run another desktop agent
+  on the laptop. Only this run's stopped guest under the project may be
+  retired. No user files, accounts, downloads of weights or training.
+- **Unresolved risks** • An app can provide stale or misleading information,
+  change layout or hang during inspection. A forwarded input can arrive
+  during a provider call or paint. A scheduled annotation can be hidden
+  or briefly outlive cancellation. Timing resolution and coalescing can
+  hide input changes. Tiny involuntary motions can cause early stops.
+  Missing permissions or unsupported desktops may prevent tours.
+  Lab event replays compare interruption policies only. They cannot
+  establish end-to-end speed of other clients, model quality, physical
+  monitor latency, comparative overlay accuracy or general superiority.
+
 ## Numbered photo renames
 
 - **Assumptions** • A user picks one trusted local folder containing only

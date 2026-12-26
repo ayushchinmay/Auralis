@@ -207,6 +207,24 @@ class WindowsFinder:
         if self._ask("clear") != "cleared":
             raise ProbeError("control_provider")
 
+    def pin(self, index):
+        state = self._ask(f"pin {index}")
+        if state not in ("hidden", "stale", "ready"):
+            raise ProbeError("control_provider")
+        return state, index
+
+    def show_step(self, tool, index, count, pin, guard):
+        if pin != index or tool not in GUIDES or not 1 <= index <= count <= 6 or not guard.signal:
+            raise ProbeError("control_query")
+        guard.check()
+        state = self._ask(f"step {index} {count} {tool} {guard.signal.key}")
+        if state not in ("hidden", "stale", "scheduled"):
+            raise ProbeError("control_provider")
+        return state
+
+    def showing(self):
+        return self._ask("showing") == "visible"
+
     def capture(self):
         return Crop.from_bridge(self._ask("crop"))
 
@@ -326,6 +344,8 @@ def command(args, config, run):
         if result["result"] == "scheduled":
             # The process owns the temporary layer. Ctrl+C or exit releases it.
             time.sleep(3.7)
+        if result.get("tour"):
+            return result["result"] == "verified"
         return result["result"] in ("scheduled", "preview", "hidden")
     finally:
         session.close()

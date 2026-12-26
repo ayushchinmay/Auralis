@@ -27,6 +27,9 @@ class Review:
 def _summary(kind, result, session, inferred):
     state = result["result"]
     if kind == "find":
+        if result.get("tour"):
+            from .tours import summary
+            return Review(kind, *summary(result), "abstain" if state in ("hidden", "preview") else state)
         label = result.get("kind", "control")
         if result.get("inferred"):
             label = result["suggestion"].title() + " " + label
@@ -167,7 +170,7 @@ class Workspace:
                                 settings=kind == "views", writable=self.writable)
         self.kind = kind
 
-    def preview(self, text, ai=False, *, stop=None):
+    def preview(self, text, ai=False, *, stop=None, progress=None):
         start = time.perf_counter_ns()
         self.discard()
         self._verify(stop)
@@ -189,6 +192,14 @@ class Workspace:
         if history and not (self.can_undo if request.text == "undo" else self.can_replay):
             return Review("", "No matching history", "Use the same connection and task type.", "abstain")
         try:
+            if request.kind == "find" and request.steps:
+                from .tours import monitor
+                with monitor(stop) as guard:
+                    self._open(request)
+                    self._verify(stop)
+                    result = self.session.walkthrough(request.steps, guard, progress)
+                    self._verify(stop)
+                return _summary("find", result, self.session, False)
             if not history:
                 self._open(request)
             self._verify(stop)
@@ -291,7 +302,7 @@ def command(args, config, run):
             if not work.pending:
                 if review.outcome in ("scheduled", "guide") or (review.kind == "views" and session.pending):
                     time.sleep(3.7)
-                return review.outcome in ("scheduled", "guide", "hidden", "observed", "preview",
+                return review.outcome in ("scheduled", "guide", "verified", "hidden", "observed", "preview",
                                           "sequence", "suggestion", "unchanged")
             try:
                 if input("Trusted app only. Type APPLY within 30 seconds to confirm > ") != "APPLY":

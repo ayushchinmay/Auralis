@@ -205,6 +205,41 @@ class LinuxFinder(_AtSpi):
         except Exception:
             raise ProbeError("control_provider") from None
 
+    def pin(self, index):
+        if self.pending is None:
+            return "stale", None
+        kind, name, match, node = self.pending
+        try:
+            area = node.get_extents(self.api.CoordType.SCREEN)
+            pin = (kind, name, match, node, node.path, (area.x, area.y, area.width, area.height))
+            state = self._hint(node, "point", kind=kind, name=name, role=match.kind, probe=True)
+            return state, pin
+        except Exception:
+            raise ProbeError("control_provider") from None
+        finally:
+            self.pending = None
+
+    def show_step(self, tool, index, count, pin, guard):
+        kind, name, old, node, path, box = pin
+        try:
+            if self.find(kind, name) != old or self.pending[-1] != node or node.path != path:
+                return "stale"
+            area = node.get_extents(self.api.CoordType.SCREEN)
+            if box != (area.x, area.y, area.width, area.height):
+                return "stale"
+            guard.check()
+            return self.guide.show(dict(pid=self.pid, path=path, box=list(box), tool=tool,
+                                        kind=kind, name=name, role=old.kind, step=[index, count]))
+        except ProbeError:
+            raise
+        except Exception:
+            raise ProbeError("control_provider") from None
+        finally:
+            self.pending = None
+
+    def showing(self):
+        return self.guide.showing()
+
     def show(self, tool):
         if self.pending is None:
             return "stale"

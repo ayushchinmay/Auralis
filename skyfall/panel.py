@@ -117,6 +117,7 @@ class Panel:
         self.move_mode = tk.BooleanVar(value=False)
         self.stop = Event()
         self.progress = SimpleQueue()
+        self.tour_updates = SimpleQueue()
         self.applying = False
         self.voice_open = False
         self.voice_focus = None
@@ -127,7 +128,7 @@ class Panel:
         root.resizable(False, False)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.bind("<Escape>", self.cancel)
-        root.bind("<Return>", self.enter)
+        root.bind("<KeyRelease-Return>", self.enter)
         self.draw()
         self.show_view(Strip(5, 1))
         self.reset()
@@ -549,7 +550,7 @@ class Panel:
             if self.session.backend is None:
                 self.message("Choose a window", "Connect to a trusted app to look up its control labels. No clicks are sent.")
             else:
-                self.message("Ready to point", "Try “circle the Print button” or type a label. No controls will be activated.")
+                self.message("Ready to point", "Try “circle Print then underline Settings”. Move the mouse or press Esc to stop.")
         elif self.move_mode.get() and self.session.pid is None:
             self.message("Choose a trusted app", "Connect by PID on local X11. Keep its tabs visible beside the panel.")
         elif self.session.backend is None:
@@ -573,6 +574,13 @@ class Panel:
         def poll():
             if self.voice_focus is not None:
                 self.voice_progress()
+            while True:
+                try:
+                    index, total = self.tour_updates.get_nowait()
+                except Empty:
+                    break
+                if not self.stop.is_set():
+                    self.message(f"Hint {index} of {total}", "Move the mouse or press Esc to stop. No controls will be activated.")
             while self.applying:
                 try:
                     view, index, total = self.progress.get_nowait()
@@ -758,7 +766,11 @@ class Panel:
         self.message("Checking request…", "Waiting for a verified preview. No selection has been sent.")
         labels = tuple(tab.winfo_id() for tab in self.labels) if os.name == "nt" and self.session.pid is None else ()
         self.stop.clear()
-        self.dispatch(lambda: self.session.preview(text, ai, labels, cancelled=self.stop), self.review, cancellable=True)
+        self.dispatch(lambda: self.session.preview(text, ai, labels, cancelled=self.stop, progress=self.tour_progress),
+                      self.review, cancellable=True)
+
+    def tour_progress(self, index, total):
+        self.tour_updates.put((index, total))
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
@@ -784,7 +796,7 @@ class Panel:
                 detail += "\nPreview only. Allow tab moves and reconnect to apply."
             self.detail.configure(height=0)
             self.message(title, detail)
-        self.dispatch(lambda: self.work.preview(text, ai, stop=self.stop), review, cancellable=True)
+        self.dispatch(lambda: self.work.preview(text, ai, stop=self.stop, progress=self.tour_progress), review, cancellable=True)
 
     def review(self, result):
         if "active" in result:
@@ -805,6 +817,10 @@ class Panel:
                 self.message("No clear change", "Try “show line numbers” or choose a checkbox from Settings.")
             return
         if self.session.finding:
+            if result.get("tour"):
+                from .tours import summary
+                self.message(*summary(result))
+                return
             if state == "missing" and self.session.fallback_request is not None:
                 self.review_ticket = self.session.fallback_request
                 self.message("No exact match", "Review available controls or an image from a canvas. Skip sensitive windows.")

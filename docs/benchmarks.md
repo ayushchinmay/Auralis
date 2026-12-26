@@ -1,5 +1,89 @@
 # SkyFall measurements
 
+## Numbered overlays and interruption
+
+SkyFall 0.16 checked three controls through AT-SPI, showed three separate
+click-through hints and kept focus and the selected tab unchanged. The
+fixture recorded no button clicks. An independent X client found the
+layers at 99.57, 1679.69 and 3257.28 ms from the start of playback with
+a warm helper. Each step includes a 1.55 s viewing interval. A missing,
+ambiguous or sensitive target prevented the sequence. Changing the
+first target's label while the hint was visible stopped later hints.
+The panel displayed both progress updates in a separate two-hint test
+and left Apply disabled. All walkthroughs used zero model tokens.
+
+In a separate Windows run on an inactive desktop, a WPF application
+exposed a checkbox and a button through UI Automation. Another process
+verified both native layers, their passive window styles and dismissal
+by the cancellation event. A covering pane in the same window blocked
+a further hint. The button and checkbox stayed untouched. These checks
+do not measure Windows physical input latency.
+
+### Visible overlay dismissal
+
+| Synthetic interference | Stopped before hint two | Median | p95 |
+| --- | ---: | ---: | ---: |
+| Mouse motion | 12/12 | 3.34 ms | 10.09 ms |
+| Escape | 12/12 | 3.28 ms | 4.50 ms |
+| Mouse button | 12/12 | 3.01 ms | 3.98 ms |
+| Combined | **36/36** | **3.23 ms** | **4.50 ms** |
+
+The first popup had mapped and had an empty input shape. After a 55 ms
+wait the driver started the clock, checked ownership of its private Xvfb
+server and injected one event or key/button pair with XTest. Timing ended
+after cancellation, overlay clearance and a separate X connection confirming
+the popup was gone. The clock includes those checks. The median averages the
+two middle values. p95 uses nearest rank. These are local Linux guest
+measurements on a virtual display. Hardware latency and the panel's
+status update are outside the timer. See [retained trials](tour-evidence.json).
+
+### Paired stop decisions
+
+The requested policy is to stop pending work on the first sign of
+physical input. We chose nine active sequences plus one quiet control.
+Four sequences exercise brief pointer movement. These are designed
+cases, not a representative sample of people's activity.
+
+| Sequence | SkyFall X11 guard | Freefall drive, pending work | Freefall guide |
+| --- | ---: | ---: | ---: |
+| No input | Continue | Continue | Continue |
+| One move | First | Continue | Continue |
+| Two moves 90 ms apart | First | Continue | Continue |
+| Three moves 80 ms apart | First | Third | Continue |
+| Three moves 180 ms apart | First | Continue | Continue |
+| Mouse button | First | First | Continue |
+| Wheel | First | First | Continue |
+| Ordinary key | First | First | Continue |
+| Esc | First | First | Continue |
+| Two Esc presses 170 ms apart | First | First | Second |
+| **Stopped on first input** | **9/9** | **5/9** | **0/9** |
+
+SkyFall responded to less movement. This also makes it easier to cancel
+by accident. Freefall intentionally tolerates slight motion and lets
+the user continue working while guidance is displayed. Its
+[session logic](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/clients/core/src/session.rs#L978)
+supplies the busy flag in drive mode with pending work and clears it
+in guide mode. Both Freefall modes stopped the entire session on the
+second Escape. SkyFall cancels the current batch. Resuming takes a
+new request.
+
+We compiled the pinned [Freefall input arbiter](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/clients/core/src/safety.rs#L96)
+in an isolated Alpine guest and called its actual observation method
+with untagged events and prescribed timestamps. To compile with Rust
+1.87, the harness expresses one condition in the separate Escape timer
+with `is_some_and`. The arbiter body is byte-identical. We supplied
+event kinds directly because Freefall's [X11 input monitor](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/clients/linux/src/monitor.rs)
+tags XTest input as its own. SkyFall observed the matching sequences
+through XInput2 on its private display. Keys and buttons were released
+immediately. The comparison measures which input stops a batch, excluding
+event collection latency and the rest of Freefall. It cannot establish a
+speed advantage over a running Freefall client.
+
+[Skydive describes mouse takeover](https://openai.com/index/meet-skydive/).
+We have no matching Skydive event trace, overlay timing or grounding
+score. See [decision data](takeover-evidence.json), the
+[scorer](../benchmarks/compare_tours.py) and [reproduction steps](workflow.md#walkthrough-lab).
+
 ## Photo renaming comparison
 
 We used the [published five-photo request and outcome check](https://openskydive.bot/benchmarks-everyday-rename-files.html).

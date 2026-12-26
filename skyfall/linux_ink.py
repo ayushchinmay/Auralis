@@ -35,7 +35,12 @@ class X11Guide:
         if not select.select([child.stdout], [], [], timeout)[0]:
             raise TimeoutError
         reply = child.stdout.readline(32).strip().decode("ascii")
-        allowed = ("cleared",) if request is None else ("scheduled", "hidden", "preview", "stale")
+        if request is None:
+            allowed = ("cleared",)
+        elif isinstance(request, dict) and request.get("probe"):
+            allowed = ("ready", "hidden", "preview", "stale")
+        else:
+            allowed = ("scheduled", "hidden", "preview", "stale")
         if reply not in allowed:
             raise ValueError
         self.active = reply == "scheduled"
@@ -65,6 +70,14 @@ class X11Guide:
             except (OSError, ValueError):
                 pass
             self.close()
+
+    def showing(self):
+        if self.active and self.child is not None:
+            try:
+                return self._ask("showing", .5) == "scheduled"
+            except (OSError, ValueError):
+                self.close()
+        return False
 
     def close(self):
         child, self.child = self.child, None
@@ -164,10 +177,13 @@ class Layer:
 
     def __init__(self, display, api):
         self.display, self.api = display, api
-        self.window = self.timer = None
+        self.window = self.timer = self.activity = None
 
     def clear(self):
         from gi.repository import GLib
+        if self.activity is not None:
+            self.activity.close()
+            self.activity = None
         if self.timer is not None:
             GLib.source_remove(self.timer)
             self.timer = None
@@ -194,7 +210,7 @@ class Layer:
         from gi.repository import Gdk, Gtk
         from .linux_paint import paint
         self.surface = paint(self.bounds, self.request["box"], self.title, self.request["tool"], elapsed,
-                             self.window.get_direction() == Gtk.TextDirection.RTL)
+                             self.window.get_direction() == Gtk.TextDirection.RTL, self.request.get("step"))
         if not self.composited:
             self.native.shape_combine_region(Gdk.cairo_region_create_from_surface(self.surface), 0, 0)
         self.window.queue_draw()
@@ -202,6 +218,8 @@ class Layer:
     def tick(self):
         elapsed = time.monotonic() - self.start
         try:
+            if self.activity is not None:
+                self.activity.verify()
             valid = elapsed < 3.55
             if valid and elapsed >= self.next_check:
                 valid = (current(self.api, self.node, self.request)
@@ -211,7 +229,7 @@ class Layer:
             if valid:
                 if not self.painted:
                     self.frame(elapsed)
-                    self.painted = elapsed >= .5
+                    self.painted = elapsed >= .65
                 return True
         except Exception:
             pass
@@ -225,12 +243,20 @@ class Layer:
         from Xlib.ext import shape
         from .linux_paint import canvas
 
+        if request == "showing":
+            return "scheduled" if self.window is not None and self.painted else "hidden"
         self.clear()
         if request is None:
             return "cleared"
         signal.alarm(5)  # Bound the layer lifetime even if a native provider hangs.
         if request["tool"] not in GUIDES:
             return "hidden"
+        if "step" in request:
+            from .linux_input import X11Boundary
+            index, count = request["step"]
+            if type(index) is not int or type(count) is not int or not 1 <= index <= count <= 6:
+                return "hidden"
+            self.activity = X11Boundary()
         self.request = request
         resolved = resolve(self.api, request)
         if resolved is None:
@@ -241,6 +267,8 @@ class Layer:
         if (not self.owner or gdk.get_n_monitors() != 1 or gdk.get_monitor(0).get_scale_factor() != 1
                 or not gdk.supports_input_shapes() or not gdk.supports_shapes()):
             return "hidden"
+        if request.get("probe") is True:
+            return "ready"
         screen = self.display.screen()
         self.bounds = canvas(screen.width_in_pixels, screen.height_in_pixels, request["box"])
         left, top, width, height = self.bounds
@@ -267,6 +295,8 @@ class Layer:
         layer = self.display.create_resource_object("window", self.native.get_xid())
         if layer.shape_get_rectangles(shape.SK.Input).rectangles:
             return "hidden"
+        if self.activity is not None:
+            self.activity.verify()
         window.show_all()
         gdk.sync()
         pos = screen.root.translate_coords(layer, 0, 0)

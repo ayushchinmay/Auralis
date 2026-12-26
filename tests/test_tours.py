@@ -1,0 +1,176 @@
+from contextlib import nullcontext
+import json
+from pathlib import Path
+from threading import Event
+import unittest
+from unittest.mock import Mock, call, patch
+
+from benchmarks.takeover_lab import compare
+from benchmarks.compare_tours import DOCS, timings
+from skyfall.ask import Workspace
+from skyfall.audit import public_row
+from skyfall.finder import Match, WindowsFinder
+from skyfall.interruption import DispatchGuard
+from skyfall.linux_paint import trace
+from skyfall.ollama import ProbeError
+from skyfall.requests import plan
+from skyfall.session import Session
+from skyfall.tours import Step, parse, play
+
+
+TASK = "Circle the Print button, then draw an arrow to the Grid checkbox then underline the Third tab"
+
+
+def fixture():
+    backend = Mock()
+    backend.find.return_value = Match("found", "button")
+    backend.pin.side_effect = lambda index: ("ready", 100+index)
+    backend.show_step.return_value = "scheduled"
+    backend.showing.return_value = True
+    return backend
+
+
+class WalkthroughTests(unittest.TestCase):
+    def test_supported_roles_and_prescribed_steps(self):
+        self.assertEqual(parse(TASK, 3), (Step("ring", "button", "print"),
+                                         Step("arrow", "checkbox", "grid"), Step("pen", "tab", "third")))
+        self.assertEqual(parse("Point to Next and then show me the Print button.", 3)[0],
+                         Step("point", "any", "next"))
+        for windows in (False, True):
+            infer = Mock(side_effect=AssertionError("model called"))
+            request = plan(TASK, windows=windows, limit=3, infer=infer)
+            self.assertEqual((request.kind, request.steps), ("find", parse(TASK, 3)))
+
+    def test_single_hints_mixed_actions_and_unsafe_requests_cannot_become_tours(self):
+        for text in ("point to the Print button", "next tab then circle Print", "circle Print then paste",
+                     "point to Next then click Share", "circle Name then point to password",
+                     "underline Access token then point to Print", "circle a then point to b and type c",
+                     "circle Next then draw an arrow to 123456", "circle A then underline B\n",
+                     "then ".join(["circle A "] * 7)):
+            self.assertIsNone(parse(text, 12), text)
+        self.assertIsNone(parse(TASK, 2))
+        self.assertIsNone(parse(TASK + " "*240, 8))
+        self.assertIsNone(parse(None, 2))
+
+    def test_all_controls_checked_before_first_ink(self):
+        backend = fixture()
+        guard = Mock()
+        result = play(backend, parse(TASK, 4), guard)
+        self.assertEqual(result, dict(result="verified", tour=True, shown=3, step=3, total=3))
+        self.assertEqual(backend.mock_calls[:6], [
+            call.find("button", "print"), call.pin(1), call.find("checkbox", "grid"),
+            call.pin(2), call.find("tab", "third"), call.pin(3)])
+        self.assertEqual(backend.show_step.call_args_list, [
+            call("ring", 1, 3, 101, guard), call("arrow", 2, 3, 102, guard), call("pen", 3, 3, 103, guard)])
+        self.assertEqual(backend.mock_calls[-1], call.clear())
+
+    def test_missing_or_covered_second_target_stops_before_first(self):
+        for status in ("ambiguous", "missing", "stale", "hidden", "preview"):
+            backend = fixture()
+            if status in ("ambiguous", "missing"):
+                backend.find.side_effect = (Match("found"), Match(status))
+            else:
+                backend.pin.side_effect = [("ready", 1), (status, None)]
+            result = play(backend, parse(TASK, 3), Mock())
+            self.assertEqual((result["shown"], result["step"], result["result"]), (0, 2, status))
+            backend.show_step.assert_not_called()
+            backend.clear.assert_called_once()
+
+    def test_disappearance_or_late_staleness_stops_remainder(self):
+        for phase in ("second", "first"):
+            backend = fixture()
+            backend.showing.return_value = phase == "second"
+            backend.show_step.side_effect = ["scheduled", "stale"]
+            result = play(backend, parse(TASK, 3), Mock())
+            self.assertEqual(result["result"], "stale")
+            self.assertEqual(result["shown"], int(phase == "second"))
+            self.assertEqual(backend.show_step.call_count, 1 + result["shown"])
+            backend.clear.assert_called_once()
+
+    def test_input_during_search_and_after_mapping(self):
+        for position in ("preflight", "during"):
+            stop = Event()
+            backend = fixture()
+            def search(*_):
+                if position == "preflight":
+                    stop.set()
+                return Match("found")
+            backend.find.side_effect = search
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"), DispatchGuard(None, stop) as guard:
+                play(backend, parse(TASK, 3), guard, progress=lambda *_: stop.set())
+            self.assertEqual(backend.show_step.call_count, int(position == "during"))
+            backend.clear.assert_called_once()
+
+    def test_timeout_and_provider_exceptions_always_clear(self):
+        backend = fixture()
+        with patch("skyfall.tours.time.monotonic", side_effect=[0, 0, 26]):
+            with self.assertRaisesRegex(ProbeError, "control_budget"):
+                play(backend, parse(TASK, 3), Mock())
+        backend.show_step.assert_not_called()
+        backend.clear.assert_called_once()
+        backend = fixture()
+        backend.show_step.side_effect = ProbeError("control_provider")
+        with self.assertRaisesRegex(ProbeError, "control_provider"):
+            play(backend, parse(TASK, 3), Mock())
+        backend.clear.assert_called_once()
+
+    def test_workspace_has_no_write_ticket_or_fallback(self):
+        session = Session({"safety": {"max_batch": 4}}, Mock())
+        work = Workspace(session)
+        self.addCleanup(session.close)
+        self.addCleanup(work.close)
+        work.pid, work.handle, work.writable, work.check = 34, 0, True, Mock()
+        backend = fixture()
+        with patch("skyfall.session.open_finder", return_value=nullcontext(backend)), \
+                patch("skyfall.tours.monitor", return_value=nullcontext(Mock())), \
+                patch.object(session, "_infer", side_effect=AssertionError("inference")):
+            review = work.preview(TASK, ai=True)
+            self.assertEqual((review.kind, review.outcome), ("find", "verified"))
+            self.assertIsNone(work.pending)
+            self.assertIsNone(session.pending)
+            self.assertIsNone(session.fallback_request)
+            self.assertFalse(work.can_replay or work.can_undo)
+            with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+                work.confirm(review, None)
+        self.assertNotIn("print", str(session.run.emit.mock_calls).lower())
+
+    def test_protocol_cannot_show_without_guard_or_with_wrong_pin(self):
+        backend = WindowsFinder(Mock(), Mock())
+        guard = Mock(signal=None)
+        with self.assertRaises(ProbeError):
+            backend.show_step("ring", 1, 2, 1, guard)
+        guard.signal = Mock(key="1"*32)
+        for args in [("pen", 1, 2, 2), ("activate", 1, 2, 1), ("arrow", 3, 2, 3)]:
+            with self.assertRaises(ProbeError):
+                backend.show_step(*args, guard)
+        backend.process.stdin.write.assert_not_called()
+
+    def test_logs_only_allowlist_the_outcome(self):
+        row = dict(event="tour", status="verified", name="secret", task=TASK, xy=(3, 12), pid=46)
+        self.assertEqual(public_row(row), {"event": "tour", "status": "verified"})
+
+    def test_pointer_travels_by_distance(self):
+        path = [(1, 2), (1, 3), (4, 3)]
+        self.assertEqual(trace(path, .5)[-1], (2, 3))
+        self.assertEqual(trace(path, 0)[-1], path[0])
+        self.assertEqual(trace(path, 1), path)
+
+    def test_paired_input_evidence(self):
+        data = json.loads((Path(__file__).parents[1]/"docs"/"takeover-evidence.json").read_bytes())
+        results = compare(data)
+        self.assertEqual(results["skyfall"]["first"], results["skyfall"]["active"])
+        self.assertEqual(results["drive"]["first"], 5)
+        self.assertEqual(results["guide"]["eventual"], 1)
+        self.assertTrue(all(r["quiet_continued"] for r in results.values()))
+        data["drive"]["quiet"] = 1
+        with self.assertRaises(RuntimeError):
+            compare(data)
+
+    def test_retained_tour_order_and_dismissal(self):
+        data = json.loads((DOCS/"tour-evidence.json").read_bytes())
+        stats = timings(data)
+        self.assertEqual(stats["all"], dict(n=36, median_ms=3.231, p95_ms=4.501))
+        for broken in (dict(data, mapped_ms=[8, 9, 10]), dict(data, no_action=False),
+                       dict(data, stops=data["stops"][1:])):
+            with self.assertRaises(RuntimeError):
+                timings(broken)

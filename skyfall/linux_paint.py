@@ -1,6 +1,6 @@
 """Cairo vector artwork for a temporary SkyFall guide. No desktop pixels are read."""
 
-from math import cos, pi, sin
+from math import cos, hypot, pi, sin
 
 
 def canvas(screen_width, screen_height, box):
@@ -10,7 +10,58 @@ def canvas(screen_width, screen_height, box):
     return left, top, right - left, bottom - top
 
 
-def paint(bounds, box, title, tool, seconds, rtl=False):
+def trace(points, progress):
+    """Reveal the same distance along the stroke that the cursor travels."""
+    distances = [hypot(x1-x0, y1-y0) for (x0, y0), (x1, y1) in zip(points, points[1:])]
+    remaining = sum(distances) * min(1, max(0, progress))
+    result = [points[0]]
+    for (x, y), length in zip(points[1:], distances):
+        if length > remaining:
+            a, b = result[-1]
+            result.append((a+(x-a)*remaining/length, b+(y-b)*remaining/length))
+            break
+        result.append((x, y))
+        remaining -= length
+    return result
+
+
+def pointer(cr, cairo, px, py, width, height, glide):
+    """Use the same rounded dart, rim and shading as the Windows layer."""
+    sx, sy = (-1 if width-px < 36 else 1), (-1 if height-py < 40 else 1)
+    cr.translate(px + sx*(1-glide)*43, py + sy*(1-glide)*27)
+    cr.scale(1.10*sx, 1.10*sy)
+    cr.move_to(0, 3)
+    cr.curve_to(-.6, .9, .9, -.6, 3, 0)
+    cr.line_to(22, 6.6)
+    cr.curve_to(25, 7.8, 25, 11, 22, 12.3)
+    cr.line_to(16, 14.4)
+    cr.curve_to(14.9, 14.8, 14.6, 15.3, 14.2, 16.4)
+    cr.line_to(12, 22.2)
+    cr.curve_to(10.9, 25.1, 7.6, 25.1, 6.6, 22)
+    cr.close_path()
+    path = cr.copy_path()
+    cr.new_path()
+    cr.save()
+    cr.translate(0, 2)
+    cr.append_path(path)
+    cr.set_source_rgba(.01, .04, .12, .095)
+    for stroke in (8, 6, 4, 2):
+        cr.set_line_width(stroke)
+        cr.stroke_preserve()
+    cr.new_path()
+    cr.restore()
+    cr.append_path(path)
+    gradient = cairo.LinearGradient(0, 0, 15, 24)
+    gradient.add_color_stop_rgb(0, .135, .137, .17)
+    gradient.add_color_stop_rgb(1, .016, .027, .051)
+    cr.set_source(gradient)
+    cr.fill_preserve()
+    cr.set_source_rgb(1, 1, 1)
+    cr.set_line_width(2.1)
+    cr.stroke()
+
+
+def paint(bounds, box, title, tool, seconds, rtl=False, step=None):
     import cairo
 
     left, top, width, height = bounds
@@ -25,8 +76,9 @@ def paint(bounds, box, title, tool, seconds, rtl=False):
     cx, cy = x + w / 2, y + h / 2
     if title in ("Checkbox", "Radio") and tool in ("point", "arrow") and w > 80:
         cx = x + (w - 10 if rtl else 10)
-    glide = 1 - max(0, 1 - seconds / .23) ** 3
-    progress = 1 - max(0, 1 - max(0, seconds - .15) / .34) ** 2
+    duration = .64 if tool == "ring" else .49
+    glide = 1 - max(0, 1 - seconds / (.28*duration)) ** 3
+    progress = 1 - max(0, 1 - max(0, seconds / duration - .28) / .62) ** 2
 
     def outline(color, size=3):
         cr.set_source_rgb(*paper)
@@ -36,35 +88,45 @@ def paint(bounds, box, title, tool, seconds, rtl=False):
         cr.set_line_width(size)
         cr.stroke()
 
-    # Leave the center readable. Sweep the ink in the same direction as the pointer.
-    if progress and tool == "ring":
-        for i in range(1 + round(128 * progress)):
+    px, py = cx, cy
+    if tool == "point" and title not in ("Checkbox", "Radio"):
+        px += min(28, .32*w)
+    points = []
+    color, size = blue, 3
+    if tool == "ring":
+        for i in range(129):
             t = 2 * pi * i / 128 + .48
-            cr.line_to(cx + (w / 2 + 7) * cos(t), cy + (h / 2 + 7) * sin(t) + 1.3 * sin(3 * t))
-        outline(blue)
-    elif progress and tool == "pen":
-        for i in range(1 + round(64 * progress)):
+            points.append((cx + (w / 2 + 7) * cos(t), cy + (h / 2 + 7) * sin(t) + 1.3 * sin(3*t)))
+    elif tool == "pen":
+        size = 4
+        for i in range(65):
             t = i / 64
-            cr.line_to(x + w * t, y + h - 2.5 - sin(t * 2 * pi) * 1.6)
-        outline(blue, 4)
+            points.append((x + w*t, y + h - 2.5 - sin(t*2*pi)*1.6))
     elif tool == "arrow":
+        color, size = coral, 4
         dx = 1 if title in ("Checkbox", "Radio") and rtl else -1
         if cx + dx * 85 < 0 or cx + dx * 85 > width:
             dx = -dx
         dy = 1 if height - cy >= 85 else -1
-        for i in range(1 + round(56 * progress)):
+        for i in range(57):
             t = 1 - i / 56
-            cr.line_to(cx + dx * (6 + 72 * t), cy + dy * (3 + 62 * t ** 2))
-        if progress > .88:
+            points.append((cx + dx*(6 + 72*t), cy + dy*(3 + 62*t**2)))
+    if points:
+        path = trace(points, progress)
+        px, py = path[-1]
+        for a, b in path:
+            cr.line_to(a, b)
+        if tool == "arrow" and progress > .96:
             cr.move_to(cx + dx * 20, cy - dy * 5)
             cr.line_to(cx + dx * 6, cy + dy * 3)
             cr.line_to(cx + dx * 17, cy + dy * 15)
-        outline(coral, 4)
+        outline(color, size)
 
     # A rounded badge only ever contains a role or a tab ordinal.
     cr.select_font_face("DejaVu Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     cr.set_font_size(13)
-    badge = 38 + cr.text_extents(title).x_advance
+    caption = f"{step[0]}/{step[1]}  ·  {title}" if step else title
+    badge = 38 + cr.text_extents(caption).x_advance
     bx = max(3, min(width - badge - 3, cx - badge / 2))
     if w >= badge:
         bx = max(x, min(x + w - badge, bx))
@@ -83,31 +145,7 @@ def paint(bounds, box, title, tool, seconds, rtl=False):
         cr.fill()
         cr.move_to(bx + 25, by + 18.5)
         cr.set_source_rgb(*paper)
-        cr.show_text(title)
+        cr.show_text(caption)
 
-    px = cx if tool == "point" else x + .83 * w
-    py = cy if tool == "point" else y + h - 3
-    if tool == "point" and title not in ("Checkbox", "Radio"):
-        px += min(28, .32 * w)
-    if tool == "arrow":
-        px, py = cx + dx * 78, cy + dy * 65
-    flip_x, flip_y = (-1 if width - px < 36 else 1), (-1 if height - py < 40 else 1)
-    cr.translate(px + flip_x * (1 - glide) * 43, py + flip_y * (1 - glide) * 27)
-    cr.scale(flip_x, flip_y)
-    cr.move_to(0, 0)
-    for a, b in ((26, 15), (15, 17), (9, 29)):
-        cr.line_to(a, b)
-    cr.close_path()
-    cr.set_source_rgb(*ink)
-    cr.fill_preserve()
-    cr.set_line_width(2.5)
-    cr.set_source_rgb(*paper)
-    cr.stroke()
-    cr.move_to(5, 6)
-    cr.line_to(19, 14)
-    cr.line_to(12, 14)
-    cr.line_to(9.5, 21)
-    cr.close_path()
-    cr.set_source_rgb(*mint)
-    cr.fill()
+    pointer(cr, cairo, px, py, width, height, glide)
     return surface

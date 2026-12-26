@@ -1,5 +1,43 @@
 # Offline Git and fixture workflow
 
+## Walkthrough lab
+
+`python -m benchmarks.compare_tours` scores the checked-in decision
+and dismissal samples offline. No Rust compiler or display is needed.
+Run native tests only on a `lab/*` branch. The Windows check uses the
+isolated desktop harness shared with the display-preference tests.
+
+```sh
+python -m unittest tests.test_tours
+python -c "from benchmarks.view_lab import visibility; from skyfall.audit import Run; visibility(Run())"
+```
+
+Run the following commands unprivileged inside a disposable Linux guest
+with no personal files, host mounts, desktop access or network. Use the
+GTK, Xvfb, AT-SPI and XInput dependencies of the Linux tab lab. The
+renderer demo also requires Pillow. Its stdout is binary. Use binary
+redirection in the guest only and a new filename.
+
+```sh
+python3 -m benchmarks.tour_lab --trials 12
+python3 -m benchmarks.linux_tabs_lab --trials 3
+python3 -m benchmarks.linux_lab --trials 5
+python3 -m benchmarks.tour_demo > example-walkthrough.gif
+```
+
+To rerun the independent policy comparison, stage the exact
+[pinned safety.rs](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/clients/core/src/safety.rs)
+in the disposable guest's checkout root. This file is external to the
+SkyFall archive. The driver checks SHA-256
+`a61e392211c09142875e2e5a6e807a1ba0be5e3b0ec8b61bc8e1284a497b40ff`
+before extracting the decision types and compiling with `rustc`.
+Use Alpine 3.22 with Rust 1.87, GCC and musl development files or a
+compatible environment. Run `python3 -m benchmarks.takeover_lab`.
+The driver never invokes a full third-party client. Keep its test
+inputs on the lab-owned Xvfb server. The [results and method](benchmarks.md#paired-stop-decisions)
+explain the Escape timer compatibility edit, normalized event types and
+different purposes of the two Freefall modes.
+
 ## Isolated photo tasks
 
 Use a fresh `lab/*` checkout and a test account or disposable VM with

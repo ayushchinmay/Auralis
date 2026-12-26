@@ -11,6 +11,10 @@ See the [measurements and scope](docs/benchmarks.md).
 This animated illustration uses SkyFall's renderer on synthetic notes. It combines
 three marks in one sequence. [View a still example](docs/guide-preview.png).
 
+SkyFall 0.16 can now give a [numbered walkthrough](#numbered-walkthroughs)
+of visible controls on Windows and local Linux X11. Moving the mouse or
+pressing a key ends the sequence. See the [interruption tests](docs/benchmarks.md#numbered-overlays-and-interruption).
+
 On a [five-photo rename task](docs/benchmarks.md#photo-renaming-comparison),
 SkyFall 0.15 verified all five originals and restored their names in nine
 packaged trials. The median time to a passing observation was **3.35 s**
@@ -215,6 +219,35 @@ send unrecognized request text to Ollama.
 See the [voice tests and limitations](docs/benchmarks.md#offline-voice).
 The device interface has been tested with a simulated microphone. Live
 microphone quality and driver behavior have yet to be measured.
+
+### Numbered walkthroughs
+
+Select **Ask SkyFall** or **Find controls**. Connect to a trusted app by
+PID or use **Pick window** on Windows. Keep the controls visible beside
+the panel. Enter a request such as `Circle the Print button, then draw an
+arrow to the Grid checkbox then underline the Preview tab`. Choose
+**Preview** and leave the mouse still. Move it or press Esc to stop.
+
+![The Linux renderer circles Print, points an arrow at Grid and underlines Preview. Each step has a numbered badge.](docs/tour-motion.gif)
+
+This illustration uses the Linux renderer on synthetic controls. In a
+live app, each step looks up a visible control by its accessibility label.
+Use two to six hints joined with `then` and stay within `safety.max_batch`.
+Choose `point to`, `circle`, `draw an arrow to` or `underline` for each one.
+SkyFall checks every target before drawing the first hint. It checks
+each one again when its turn arrives. A missing, ambiguous, covered or
+changed control can stop the sequence. The badge shows the step and role.
+No model, desktop capture, click, selection or approval is needed for
+the walkthrough. Normal input still reaches the underlying application.
+
+```sh
+python -m skyfall find --pid 1234 --task "Circle Print then underline Settings"
+```
+
+Use the PID of the app you intend to inspect. Walkthroughs require a
+working input and focus monitor. On Linux use a single local X11 screen
+with XInput 2.2, the [guide dependencies](#linux-guidance) and normal
+desktop permissions.
 
 ### Find controls in a trusted app
 
@@ -573,12 +606,14 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── advice.py, interruption.py, vision.py, CanvasCrop.cs, VisionFixture.cs
 │   ├── panel.py, session.py, local.py
 │   ├── photos.py, photo_dialog.py, photo_store.py
+│   ├── tours.py, linux_ink.py, linux_paint.py
 │   ├── annotations.py, Annotations.cs, Guide.cs
 │   ├── tabs.py, atspi.py
 │   └── audit.py
 ├── benchmarks/
 │   ├── compare_tabs.py, first_step.py, search_lab.py
 │   ├── photo_lab.py, photo_panel_lab.py, compare_photos.py
+│   ├── tour_lab.py, tour_demo.py, takeover_lab.py, compare_tours.py
 │   ├── guard_lab.py, vision_lab.py, labels_lab.py
 │   ├── voice_lab.py, endpoint_lab.py
 │   ├── tab_lab.py, guide_lab.py, control_lab.py
@@ -588,6 +623,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── guide-preview.png, guide-motion.gif
 │   ├── first-step-evidence.json, search-evidence.json, voice-evidence.json
 │   ├── photo-evidence.json, direction-evidence.json
+│   ├── tour-evidence.json, takeover-evidence.json, tour-motion.gif
 │   ├── boundaries.md
 │   └── workflow.md
 ├── tests/
@@ -596,6 +632,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── test_labels.py, test_vision.py, test_filtering.py, test_voice.py
 │   ├── test_probes.py, test_router.py
 │   ├── test_photos.py
+│   ├── test_tours.py
 │   └── test_safety.py, test_windows.py, test_tabs.py
 └── artifacts/
     ├── critic_packet.md

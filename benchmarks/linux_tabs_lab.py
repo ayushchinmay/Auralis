@@ -113,6 +113,18 @@ def check_panel(run, app):
         pump(panel)
         check(panel.work.kind == "find" and panel.summary["text"] == "Found button"
               and not panel.plan and session.guiding, "Ask finder")
+        panel.quick("Circle Print then underline the Grid checkbox")
+        labels = set()
+        deadline = time.monotonic() + 10
+        while panel.busy:
+            window.update()
+            labels.add(panel.summary["text"])
+            check(time.monotonic() < deadline, "walkthrough timeout")
+            time.sleep(.01)
+        check({"Hint 1 of 2", "Hint 2 of 2", "Finished 2 hints"} <= labels
+              and not panel.plan and panel.apply["state"] == "disabled", "walkthrough progress")
+        observed(app, 1)
+        print("Panel showed two numbered hints, with no approval or action.", flush=True)
         panel.move_button.invoke()
         pump(panel)
         check(panel.ask_mode.get() and panel.work.pid is None and not session.guiding, "Ask grant")

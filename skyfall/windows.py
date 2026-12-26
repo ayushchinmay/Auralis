@@ -72,7 +72,8 @@ def compiled_helper(run, name, *, offscreen_controls=False):
     if name == "ViewFixture":
         extras.extend(["/define:VIEW_LAB", str(source.with_name("ViewBridge.cs"))])
     if name == "ViewVisibility":
-        extras.extend(["/main:ViewVisibility", str(source.with_name("ViewBridge.cs"))])
+        extras.extend(["/main:ViewVisibility", str(source.with_name("ViewBridge.cs")),
+                       str(source.with_name("ControlBridge.cs")), str(source.with_name("CanvasCrop.cs"))])
     if name == "SearchFixture":
         extras = ["/define:SEARCH_LAB", str(source.with_name("FilterBridge.cs"))]
     if name == "VoiceFixture":

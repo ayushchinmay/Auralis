@@ -203,7 +203,20 @@ class Session:
             self.release_model()
             raise
 
-    def preview(self, text, ai, labels=(), *, cancelled=None):
+    def walkthrough(self, steps, guard, progress=None):
+        from .tours import play
+        if not self.finding or self.backend is None:
+            raise ProbeError("tabs_window")
+        self.to_review = self.pending = self.active_review = self.fallback_request = None
+        status = "interrupted"
+        try:
+            result = play(self.backend, steps, guard, progress=progress)
+            status = result["result"]
+            return result
+        finally:
+            self.run.emit(dict(event="tour", status=status))
+
+    def preview(self, text, ai, labels=(), *, cancelled=None, progress=None):
         if self.pending is not None or self.guiding or self.fallback_request or self.active_review:
             self.discard()
         if self.backend is None:
@@ -224,6 +237,13 @@ class Session:
             self.to_review = None
             if not isinstance(request, str):
                 raise ProbeError("control_query")
+            if re.search(r"\bthen\b", text, re.I):
+                from .tours import monitor, parse
+                steps = parse(text, self.config.get("safety", {}).get("max_batch", 8))
+                if not steps:
+                    return {"result": "missing"}
+                with monitor(cancelled) as guard:
+                    return self.walkthrough(steps, guard, progress)
             known = self.hints.get(request)
             start = time.perf_counter_ns()
             result = locate(self.backend, request, tool or "point",

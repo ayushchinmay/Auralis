@@ -333,7 +333,8 @@ internal class InkLayer : Form
         }
     }
 
-    public static InkLayer Present(Ink ink, Rectangle screen, float scale, int lifetime, Func<bool> valid)
+    public static InkLayer Present(Ink ink, Rectangle screen, float scale, int lifetime, Func<bool> valid,
+                                   bool monitorInput = false)
     {
         int minX = ink.Path[0].X, minY = ink.Path[0].Y, maxX = minX, maxY = minY;
         foreach (var pt in ink.Path)
@@ -353,15 +354,17 @@ internal class InkLayer : Form
         var tick = new Timer { Interval = 16 };
         bool animated = (ink.Follow || ink.Tool == "ring" || ink.Tool == "point") &&
             bounds.Width * bounds.Height < 900000;
+        bool painted = false;
         Action update = delegate {
             long ms = clock.ElapsedMilliseconds;
             if (ms >= lifetime || !valid()) { tick.Dispose(); layer.Close(); return; }
             double progress = animated ? Math.Min(1, ms / ink.MotionMs) : 1;
             bool fading = ms > lifetime - 220;
-            if (tick.Interval != 16 && !fading) return;
+            if (painted && !fading) return;
             byte opacity = fading ? (byte)(255 * (lifetime - ms) / 220) : (byte)255;
             layer.Render(g => ink.Paint(g, bounds, scale, progress), opacity);
-            tick.Interval = (progress < 1 || fading) ? 16 : 80;
+            painted = progress >= 1;
+            tick.Interval = (monitorInput || !painted || fading) ? 16 : 80;
         };
         tick.Tick += delegate {
             try { update(); }
