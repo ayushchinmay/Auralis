@@ -423,6 +423,13 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
         return dict(result=outcome, question=True, kind=hit.kind, indicator=state,
                     answer=control_questions.answer(question.goal, state))
     literal = '"' in request
+    if kind == "menu" and not position:
+        from .atspi import LinuxFinder
+        if isinstance(backend, LinuxFinder):
+            from .linux_menus import hint
+            result = hint(backend, name, tool, check)
+            if result is not None:
+                return result
     if kind == "menu" and not position and isinstance(backend, WindowsFinder):
         route = backend.menu_path(name)
         check()

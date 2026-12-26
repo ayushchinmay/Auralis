@@ -146,6 +146,12 @@ def resolve(api, request):
             return None
         node = backend.pending[1][index - 1]
         title = f"Tab {index}"
+    elif "menu_path" in request:
+        from .linux_menus import discover
+        status, path, node = discover(LinuxFinder(pid, api=api), request["menu_path"][-1])
+        if status != "found" or path != tuple(request["menu_path"]) or path[0] != request["name"]:
+            return None
+        title = "Menu"
     else:
         backend = LinuxFinder(pid, api=api)
         if "position" in request or "short" in request:
@@ -202,7 +208,8 @@ def current(api, node, request, *, resolved=False):
     if "index" in request:
         if node.get_role() != api.Role.PAGE_TAB or node.get_index_in_parent() + 1 != request["index"]:
             return False
-    elif "position" in request or "short" in request or request.get("inferred") is True or "goal" in request:
+    elif ("position" in request or "short" in request or request.get("inferred") is True
+          or "goal" in request or "menu_path" in request):
         if not resolved and resolve(api, request) is None:
             return False
     else:
@@ -278,7 +285,7 @@ class Layer:
                          and self.owner == visible_owner(self.display, self.request["box"],
                                                         self.native.get_xid(), self.request["pid"])
                          and self.related_visible(self.native.get_xid()))
-                self.next_check = elapsed + .09
+                self.next_check = time.monotonic() - self.start + .09
             if valid:
                 if not self.final_frame:
                     progress = elapsed / self.duration_scale
@@ -308,10 +315,11 @@ class Layer:
         if request["tool"] not in GUIDES:
             return "hidden"
         if "step" in request:
-            from .linux_input import X11Boundary
             index, count = request["step"]
             if type(index) is not int or type(count) is not int or not 1 <= index <= count <= 6:
                 return "hidden"
+        if "step" in request or "menu_path" in request:
+            from .linux_input import X11Boundary
             self.activity = X11Boundary()
         self.request = request
         resolved = resolve(self.api, request)

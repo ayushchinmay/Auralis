@@ -1,0 +1,164 @@
+"""Verify closed GTK menu discovery on an isolated authenticated X11 display."""
+from contextlib import closing
+from statistics import median
+import sys
+import time
+
+from benchmarks.linux_lab import check, overlay, owned_server, private_x11, process, reply, vanished
+from skyfall.atspi import LinuxFinder
+from skyfall.audit import branch
+from skyfall.finder import locate
+from skyfall.ollama import ProbeError
+
+
+def fixture():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import GLib, Gtk
+
+    win = Gtk.Window(title="Menu lab")
+    win.set_default_size(520, 310)
+    win.move(245, 165)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    win.add(box)
+    bar = Gtk.MenuBar()
+    box.pack_start(bar, False, False, 0)
+    events = []
+
+    def item(parent, name):
+        entry = Gtk.MenuItem(label=name)
+        entry.connect("activate", lambda *_: events.append("activate"))
+        parent.append(entry)
+        return entry
+
+    def branch_menu(parent, name):
+        entry = item(parent, name)
+        sub = Gtk.Menu()
+        sub.connect("map", lambda *_: events.append("popup"))
+        entry.set_submenu(sub)
+        return entry, sub
+
+    _, view = branch_menu(bar, "View")
+    zoom, nested = branch_menu(view, "Zoom")
+    item(nested, "Zoom In")
+    item(nested, "Zoom Out")
+    item(nested, "Unavailable").set_sensitive(False)
+    item(view, "Reset")
+    _, tools = branch_menu(bar, "Tools")
+    item(tools, "Reset")
+    item(tools, "Password")
+    _, private = branch_menu(tools, "Recent")
+    item(private, "Secret Report")
+    duplicate = item(tools, "Other")
+    win.show_all()
+
+    def command(*_):
+        text = sys.stdin.readline().strip()
+        if text == "events":
+            print(len(events), flush=True)
+            return True
+        if text == "rename":
+            zoom.set_label("Magnification")
+        elif text in ("enable", "disable"):
+            zoom.set_sensitive(text == "enable")
+        elif text == "duplicate":
+            duplicate.set_label("Zoom In")
+        else:
+            Gtk.main_quit()
+            return False
+        print("ok", flush=True)
+        return True
+
+    GLib.io_add_watch(sys.stdin, GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, command)
+    GLib.idle_add(lambda: print("ready", flush=True))
+    Gtk.main()
+
+
+def test(editor):
+    from Xlib import X
+    with private_x11() as (server, display, stack):
+        if editor and "--mousepad" in sys.argv and "--compare" in sys.argv:
+            app = stack.enter_context(process("/usr/bin/mousepad"))
+            time.sleep(1)
+        elif editor:
+            app = stack.enter_context(process("/usr/bin/geany", "-i"))
+            time.sleep(1)
+        else:
+            app = stack.enter_context(process(sys.executable, "-m", "benchmarks.linux_menu_lab", "--fixture"))
+            check(reply(app) == "ready", "fixture")
+        for attempt in range(40):
+            try:
+                backend = stack.enter_context(closing(LinuxFinder(app.pid)))
+                break
+            except ProbeError:
+                if attempt == 39:
+                    raise
+                time.sleep(.08)
+
+        if editor and "--compare" in sys.argv:
+            from benchmarks.menu_pairs import compare
+            compare(backend, "mousepad" if "--mousepad" in sys.argv else "geany")
+            return
+
+        owned_server(display, server)
+        window = overlay(display, app)
+        check(window and app.poll() is None, "application")
+        window.set_input_focus(X.RevertToParent, X.CurrentTime)
+        display.sync()
+
+        def find(label):
+            return locate(backend, "Where is the " + label + " menu item?", "ring")
+
+        expected = ("View", "Zoom In") if editor else ("View", "Zoom", "Zoom In")
+        times = []
+        for _ in range(11):
+            start = time.monotonic()
+            result = find("Zoom In")
+            times.append(round((time.monotonic()-start)*1000, 3))
+            check(result.get("menu_path") == expected and result["result"] == "scheduled", str(result))
+        child = backend.guide.child
+        end = time.monotonic() + 1
+        while overlay(display, child) is None:
+            check(time.monotonic() < end, "missing overlay")
+            time.sleep(.01)
+        print("editor" if editor else "fixture", "first ms", times[0], "warm median ms", median(times[1:]), times)
+        check(display.get_input_focus().focus == window, "focus changed")
+        owned_server(display, server)
+        start = time.monotonic()
+        display.xtest_fake_input(X.MotionNotify, x=18, y=19)
+        display.sync()
+        vanished(display, child)
+        print("motion dismissal ms", round((time.monotonic()-start)*1000, 3))
+        check(find("Zoom In")["result"] == "scheduled", "restart after motion")
+        if editor:
+            for label, path in (("Preferences", ("Edit", "Preferences")), ("Zoom Out", ("View", "Zoom Out")),
+                                ("Save As", ("File", "Save As")),
+                                ("Programming Languages", ("Document", "Set Filetype", "Programming Languages"))):
+                route = find(label)
+                check(route.get("menu_path") == path and route["result"] == "scheduled", str(route))
+            print("Verified editor paths and overlays")
+            return
+        start = time.monotonic()
+        check(reply(app, "rename") == "ok", "rename")
+        vanished(display, child)
+        print("rename dismissal ms", round((time.monotonic()-start)*1000, 3))
+        check(find("Zoom In").get("menu_path") == ("View", "Magnification", "Zoom In"), "rename")
+        check(reply(app, "disable") == "ok", "disable")
+        vanished(display, child)
+        check(find("Zoom In")["result"] == "missing", "disabled parent")
+        check(reply(app, "enable") == "ok", "enable")
+        for label, expected in (("Reset", "ambiguous"), ("Unavailable", "missing"),
+                                ("Password", "missing"), ("Secret Report", "missing")):
+            check(find(label)["result"] == expected, label)
+        check(reply(app, "duplicate") == "ok", "duplicate")
+        time.sleep(.1)
+        check(find("Zoom In")["result"] == "ambiguous", "ambiguous")
+        check(reply(app, "events") == "0", "menu opened or command sent")
+        print("Verified hierarchy, duplicates, exclusions and zero menu events")
+
+
+if __name__ == "__main__":
+    if "--fixture" in sys.argv:
+        fixture()
+    elif branch().startswith("lab/"):
+        test("--editor" in sys.argv)

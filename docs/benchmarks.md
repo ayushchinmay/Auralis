@@ -1,5 +1,56 @@
 # Open Computer Use measurements
 
+## Closed GTK menus after 0.40.0
+
+Two blank editors ran on an authenticated Xvfb display in an isolated
+Alpine guest. The goal was to identify a unique menu entry from its label
+or abstain on duplicates. The independent traversal recorded enabled, visible
+menu entries, including children of closed menus. It omitted recent files and
+other potentially private branches. Each distinct English label matching
+`[a-z][a-z0-9 ]{0,39}` after case folding became one test. Punctuation was
+allowed in ancestor names. The lab checked that the layout stayed unchanged.
+
+| Editor and trial | Open Computer Use | Freefall label | Freefall label + menu | Our median lookup |
+| --- | ---: | ---: | ---: | ---: |
+| Geany 2.0, first | 206/238 | 210/238 | 208/238 | 129.116 ms |
+| Geany 2.0, revised | 238/238 | 210/238 | 208/238 | 162.716 ms |
+| Mousepad 0.6.3, held out | 189/189 | 171/189 | 171/189 | 84.930 ms |
+
+The first pass missed 32 entries under parent names containing punctuation.
+The revision allows grouped captions, placeholders and quoted options while
+still filtering private labels. It found 227 unique Geany paths and abstained
+on all 11 repeated labels. Geany was used during development. Mousepad was
+tested afterward without further changes and had no duplicate queries.
+
+Open Computer Use read live AT-SPI paths. The pinned Freefall
+[match_ax function](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+received a flat projection with titles and menu roles in provider order.
+Closed entries had no reliable screen positions, so geometry was omitted.
+Both the bare name and a version with “menu” appended were tested. A returned
+entry counted as correct if its index matched the oracle. Both scorers got
+credit for returning no target on an ambiguous label. These are matcher
+results. Only our lookup was timed. They cannot establish comparative speed,
+command completion, or performance against the full Freefall or Skydive apps.
+
+Separate Geany checks reached the first scheduled Zoom In hint in 803.287 ms,
+then 372.914 ms median over ten repeats including the second path check by
+the guide. The guide verified four more commands including a three-level
+path. Synthetic motion dismissed the overlay in 22.886 ms with 20 ms polling.
+The GTK fixture dismissed a renamed path in 114.336 ms and counted zero
+popups and activations. Windows menu regression checks reported 171.239 ms
+warm median over 20 previews with zero popup or click events. Scheduling
+excludes animation completion. These dismissal samples do not bound physical
+input latency while a provider is stalled.
+
+See [Geany rows](geany-evidence.json), [Mousepad rows](mousepad-evidence.json),
+[scorer](../benchmarks/menu_pairs.py) and [fixture](../benchmarks/linux_menu_lab.py).
+Rows contain candidate indices, expected target, our target, both reference
+targets and our elapsed milliseconds. On an isolated Linux lab branch with
+the same pinned resolver and fixture used by the grounding lab, run
+`python -m benchmarks.linux_menu_lab --editor --compare` and add
+`--mousepad` for the second editor. Omit `--compare` for Geany overlay checks
+or run without flags for the GTK fixture.
+
 ## Local text shortcut in 0.40.0
 
 The [published scenario](https://openskydive.bot/benchmarks-everyday-shortcuts-build.html)

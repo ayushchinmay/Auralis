@@ -233,8 +233,24 @@ class FinderTests(unittest.TestCase):
 
 
 class AtSpiControlTests(unittest.TestCase):
+    def test_paired_geany_evidence(self):
+        import json
+        from pathlib import Path
+        from benchmarks.menu_pairs import paired, score
+        report = json.loads((Path(__file__).parents[1] / "docs/geany-evidence.json").read_bytes())
+        first, revised = paired(report)
+        self.assertEqual(first["correct"], [206, 210, 208])
+        self.assertEqual(revised["correct"], [238, 210, 208])
+        self.assertEqual(revised["collisions"], 11)
+        report["revised"]["rows"].pop()
+        with self.assertRaises(RuntimeError):
+            paired(report)
+        holdout = json.loads((Path(__file__).parents[1] / "docs/mousepad-evidence.json").read_bytes())
+        self.assertEqual(score(holdout)["correct"], [189, 171, 171])
+
     def node(self, role, name, children=(), states=("enabled", "showing"), pid=55):
         node = Mock()
+        node.app = pid
         node.get_role.return_value = role
         node.get_name.return_value = name
         node.get_process_id.return_value = pid
@@ -246,12 +262,55 @@ class AtSpiControlTests(unittest.TestCase):
     def reader(self, *children):
         app = self.node("app", "", children)
         root = self.node("desktop", "", (app,))
-        roles = "PUSH_BUTTON CHECK_BOX RADIO_BUTTON MENU_ITEM LINK PAGE_TAB PASSWORD_TEXT ENTRY TEXT COMBO_BOX SPIN_BUTTON"
-        states = "ENABLED EDITABLE DEFUNCT SHOWING"
+        roles = ("PUSH_BUTTON CHECK_BOX RADIO_BUTTON MENU_ITEM LINK PAGE_TAB PASSWORD_TEXT ENTRY TEXT COMBO_BOX SPIN_BUTTON "
+                 "FRAME PANEL FILLER ROOT_PANE LAYERED_PANE WINDOW DIALOG MENU MENU_BAR CHECK_MENU_ITEM RADIO_MENU_ITEM")
+        states = "ENABLED EDITABLE DEFUNCT SHOWING VISIBLE"
         api = SimpleNamespace(get_desktop=lambda i: root,
-                              Role=SimpleNamespace(**{x: x.lower() for x in roles.split()}),
+                              Role=SimpleNamespace(APPLICATION="app", **{x: x.lower() for x in roles.split()}),
                               StateType=SimpleNamespace(**{x: x.lower() for x in states.split()}))
         return LinuxFinder(55, api=api)
+
+    def test_closed_menu_and_excluded_branches(self):
+        visible = ("enabled", "showing", "visible")
+        closed = ("enabled", "visible")
+        leaf = self.node("menu_item", "Zoom In", states=closed)
+        nested = self.node("menu", "Zoom", (leaf,), closed)
+        excluded = [self.node("password_text", "Password"), self.node("menu_item", "Zoom In", pid=99),
+                    self.node("menu", "Disabled", (leaf,), ("visible",))]
+        private = self.node("menu", "Recent Files", (leaf,), closed)
+        view = self.node("menu", "View", (nested, private, *excluded), visible)
+        backend = self.reader(self.node("menu_bar", "", (view,), visible))
+        query = "Where is the Zoom In menu item?"
+        result = locate(backend, query, "ring")
+        self.assertEqual(result["menu_path"], ("View", "Zoom", "Zoom In"))
+        self.assertEqual(result["result"], "preview")
+        for node in excluded:
+            node.get_name.assert_not_called()
+        private.get_child_count.assert_not_called()
+        nested.get_name.side_effect = ["Zoom", "Magnification"]
+        self.assertEqual(locate(backend, query, "ring"), {"result": "stale"})
+        nested.get_name.side_effect = None
+        nested.get_child_count.return_value = 2000
+        with self.assertRaisesRegex(ProbeError, "control_budget"):
+            locate(backend, query, "ring")
+
+    def test_menu_duplicate_and_cancel(self):
+        visible = ("enabled", "showing", "visible")
+        item = self.node("menu_item", "Reset", states=visible)
+        backend = self.reader(self.node("menu_bar", "", (item, item), visible))
+        self.assertEqual(locate(backend, "Reset menu item", "ring")["result"], "ambiguous")
+        stop = Event()
+        item.get_name.side_effect = lambda: stop.set() or "Reset"
+        with self.assertRaisesRegex(ProbeError, "control_cancelled"):
+            locate(backend, "Reset menu item", "ring", cancelled=stop)
+
+    def test_menu_parent_punctuation(self):
+        from skyfall.linux_menus import allowed
+        for label in ('Insert "include <...>"', "New (with Template)", "Tools & Options"):
+            self.assertTrue(allowed(label, parent=True))
+            self.assertFalse(allowed(label))
+        for label in ("Show (Password)", "Tools (Recent)", "File.txt", "Zoom\nHelp", "Missing ("):
+            self.assertFalse(allowed(label, parent=True))
 
     def test_exclusion_of_unsafe_subtrees_and_foreign_processes(self):
         trap = self.node("push_button", "Print")

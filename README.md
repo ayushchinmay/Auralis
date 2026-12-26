@@ -62,13 +62,20 @@ results are executed and no shortcuts are pressed.
 
 ![Searching the offline app guide](docs/app-guide-preview.png)
 
-### Find a command inside a Windows menu
+### Find a command inside a menu
 
 In **Ask** or **Find controls**, try `Where is the Zoom In menu item?` in
 a trusted app. The **menu item** suffix requests a menu lookup. Open Computer Use
 can read the path inside a standard Windows menu, even with the menu closed.
 For example, it can show **View → Zoom → Zoom In** and the shortcut listed by
 the app. If possible it points to the first menu. It leaves the command to you.
+
+The Linux source build also reads menu entries that GTK exposes through
+AT-SPI while closed. For example, in Geany, ask “Where is the Programming
+Languages menu item?” to see **Document → Set Filetype → Programming Languages**.
+On supported local X11 desktops the hint points at **Document**. Moving
+the mouse dismisses it. The path stays in the panel. The Linux version
+does not infer keyboard shortcuts from the menu.
 
 The path comes from the current window and is checked again before drawing.
 No model, screenshot or stored copy of your menu tree is needed. Repeated
