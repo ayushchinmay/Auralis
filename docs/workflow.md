@@ -1,5 +1,72 @@
 # Offline Git and fixture workflow
 
+## Informal label lab
+
+Use `python -m unittest tests.test_meaning` and
+`python -m benchmarks.compare_meaning` to test the guards and recompute
+the [measurements](benchmarks.md#informal-control-names-and-local-ai)
+from [retained rows](meaning-evidence.json). These commands use no
+desktop or model. The bundle records the SHA-256 of the tested wheel.
+Its `development` results precede the final label prompt and recheck.
+The other runs used the packaged Python and native sources.
+
+For fresh Windows data use a `lab/*` branch, an idle local Ollama
+installation, the checked-in config and disposable fixtures. Run
+`python -m benchmarks.meaning_lab`. The first output line identifies
+the private run folder. The last is JSON. The standard rows follow
+`SEMANTIC + FRESH` in [control_lab.py](../benchmarks/control_lab.py).
+The studio rows and group order follow [meaning_cases.py](../benchmarks/meaning_cases.py).
+Rows contain status, lookup ms and optional replay ms. Groups contain
+three correctness flags and wall time for each strategy. The model
+is released before replay. No labels or screenshots are needed in
+the exported result.
+
+The Linux trials require an unprivileged disposable guest on `lab/*`
+with the [walkthrough setup](#walkthrough-lab). Keep host drives, GUI,
+interop, GPU and networking disconnected. Stage the trusted test files
+and package before starting. For the two matcher trials only, include
+the [verified reference files](#positional-grounding-lab). Keep the
+model on the host. Run each trial separately with a fresh guest process
+whose binary stdin and stdout are pipes to the host. No port forwarding
+is needed.
+
+| Guest process | Host function from `benchmarks` |
+| --- | --- |
+| `python3 -m benchmarks.meaning_tour --pipe` | `meaning_tour.serve(child)` |
+| `python3 -m benchmarks.meaning_pairs --pipe` | `meaning_pairs.serve(child)` |
+| `python3 -m benchmarks.meaning_pairs --pipe --additional` | `meaning_pairs.serve(child, additional=True)` |
+
+For example, given a trusted launcher argument list `argv` that starts
+the first command in the prepared guest, run this on the host from the
+lab checkout. Keep diagnostics on stderr and bound each child lifetime.
+
+```python
+import subprocess
+import threading
+from benchmarks import meaning_tour
+
+with subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+    timer = threading.Timer(105, child.kill)
+    timer.start()
+    try:
+        meaning_tour.serve(child)
+    finally:
+        timer.cancel()
+        if child.poll() is None:
+            child.kill()
+```
+
+Each host function accepts only predeclared synthetic indices for model
+calls. The guest checks the actual prompt against the expected phrase
+or group and applies normal label validation to the reply. The tour
+records mapping times from preview start and elapsed times from injected
+motion through return and layer disappearance. Paired rows contain the
+SkyFall control index, Freefall control index, whether a model call was
+made and SkyFall ms. Indices use `LABELS` in [short_lab.py](../benchmarks/short_lab.py).
+A null index represents a refusal. Keep the `additional` cases separate
+from the original `pairs`. Retain failures and retire the disposable
+guest after verification.
+
 ## Short name lab
 
 Use `python -m unittest tests.test_short` for the offline matcher and

@@ -49,7 +49,7 @@ sealed partial class ControlBridge
         public int[] id;
         public string kind, key, name, queryRole;
         public Rectangle rect;
-        public bool hidden;
+        public bool hidden, inferred;
         public int grade;
         public PositionGroup group;
     }
@@ -406,10 +406,12 @@ sealed partial class ControlBridge
             !Visible(box)) return "hidden";
         var screen = Screen.FromRectangle(box).Bounds;
         var label = query;
+        var requestedRole = role;
         bool viaShortcut = byKey;
         if (!screen.Contains(box) || !Same(hit, label, viaShortcut) ||
-            (stopKey != null && !Exposed(hit))) return "stale";
+            ((stopKey != null || prior.inferred) && !Exposed(hit))) return "stale";
         var caption = approvedCaption ?? (Char.ToUpperInvariant(hit.kind[0]) + hit.kind.Substring(1));
+        if (prior.inferred && approvedCaption == null) caption = "AI · " + caption;
         if (hit.group != null && hit.group.partial) caption = "Possible " + caption;
         else if (hit.key != "-") caption += "  ·  " + hit.key;
         var ink = Ink.ForControl(tool, box, screen, caption);
@@ -422,13 +424,16 @@ sealed partial class ControlBridge
             ControlBridge inspector = null;
             try
             {
-                if (hit.group != null) inspector = new ControlBridge(app.Id, window, aware);
+                if (hit.group != null || prior.inferred)
+                    inspector = new ControlBridge(app.Id, window, aware) { role = requestedRole, query = label };
                 while (current() && clock.ElapsedMilliseconds < 3600)
                 {
                     Thread.Sleep(125);
+                    Hit live;
                     if (!current() || !Same(hit, label, viaShortcut) ||
-                        (inspector != null && inspector.Recheck(hit.group) == null) ||
-                        (stopKey != null && !Exposed(hit))) break;
+                        (hit.group != null && inspector.Recheck(hit.group) == null) ||
+                        (prior.inferred && (inspector.Search(out live) != "found" || !hit.id.SequenceEqual(live.id))) ||
+                        ((stopKey != null || prior.inferred) && !Exposed(hit))) break;
                     Interlocked.Exchange(ref validUntil, clock.ElapsedMilliseconds + 450);
                 }
             }
@@ -491,7 +496,8 @@ sealed partial class ControlBridge
             byKey = false;
             return "bound";
         }
-        if (args.Length == 2 && args[0] == "pin" && Int32.TryParse(args[1], out slot))
+        if ((args.Length == 2 || (args.Length == 3 && args[2] == "ai")) &&
+            args[0] == "pin" && Int32.TryParse(args[1], out slot))
         {
             var saved = pending;
             pending = null;
@@ -502,6 +508,8 @@ sealed partial class ControlBridge
             if (!Same(saved, query, false)) return "stale";
             saved.name = query;
             saved.queryRole = role;
+            saved.inferred = args.Length == 3;
+            if (saved.inferred && saved.group != null) return "stale";
             route.Add(saved);
             return "ready";
         }
@@ -515,6 +523,7 @@ sealed partial class ControlBridge
             role = pending.queryRole;
             byKey = false;
             var label = Char.ToUpperInvariant(pending.kind[0]) + pending.kind.Substring(1);
+            if (pending.inferred) label = "AI · " + label;
             return Show(args[3], token, slot + "/" + count + "  ·  " + label, args[4]);
         }
         if (command == "choices" && missed && !byKey)
@@ -545,9 +554,16 @@ sealed partial class ControlBridge
         if (args.Length == 2 && args[0] == "ocr") return ReadCanvas(args[1]);
         if (args.Length == 4 && args[0] == "mark") return MarkCanvas(args, token);
         reviewedCrop = null;
-        if (args.Length == 2 && args[0] == "show" &&
+        if ((args.Length == 2 || (args.Length == 3 && args[2] == "ai")) && args[0] == "show" &&
             new[] { "point", "ring", "pen", "arrow" }.Contains(args[1]))
+        {
+            if (args.Length == 3)
+            {
+                if (byKey || pending == null || pending.group != null) return "stale";
+                pending.inferred = true;
+            }
             return Show(args[1], token);
+        }
         pending = null;
         query = null;
         if (command == "clear") { route.Clear(); return "cleared"; }

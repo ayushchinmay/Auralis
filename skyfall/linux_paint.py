@@ -61,7 +61,7 @@ def pointer(cr, cairo, px, py, width, height, glide):
     cr.stroke()
 
 
-def paint(bounds, box, title, tool, seconds, rtl=False, step=None, *, partial=False):
+def paint(bounds, box, title, tool, seconds, rtl=False, step=None, *, partial=False, inferred=False):
     import cairo
 
     left, top, width, height = bounds
@@ -127,6 +127,8 @@ def paint(bounds, box, title, tool, seconds, rtl=False, step=None, *, partial=Fa
     cr.set_font_size(13)
     if partial:
         title = "Possible " + title.lower()
+    if inferred:
+        title = "AI · " + title
     caption = f"{step[0]}/{step[1]}  ·  {title}" if step else title
     badge = 38 + cr.text_extents(caption).x_advance
     bx = max(3, min(width - badge - 3, cx - badge / 2))

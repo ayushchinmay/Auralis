@@ -203,14 +203,17 @@ class Session:
             self.release_model()
             raise
 
-    def walkthrough(self, steps, guard, progress=None):
+    def walkthrough(self, steps, guard, progress=None, *, ai=False):
         from .tours import play
+        from .meaning import infer
         if not self.finding or self.backend is None:
             raise ProbeError("tabs_window")
         self.to_review = self.pending = self.active_review = self.fallback_request = None
         status = "interrupted"
         try:
-            result = play(self.backend, steps, guard, progress=progress)
+            def suggest(phrases):
+                return self._infer(lambda router: infer(router, phrases))
+            result = play(self.backend, steps, guard, progress=progress, suggest=suggest if ai is True else None)
             status = result["result"]
             return result
         finally:
@@ -243,7 +246,7 @@ class Session:
                 if not steps:
                     return {"result": "missing"}
                 with monitor(cancelled) as guard:
-                    return self.walkthrough(steps, guard, progress)
+                    return self.walkthrough(steps, guard, progress, ai=ai)
             known = self.hints.get(request)
             start = time.perf_counter_ns()
             result = locate(self.backend, request, tool or "point",

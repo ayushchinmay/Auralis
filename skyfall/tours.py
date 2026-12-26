@@ -5,7 +5,7 @@ import os
 import re
 import time
 
-from . import grounding
+from . import grounding, meaning
 from .finder import eligible_label, lookup, parse_target
 from .interruption import DispatchGuard, input_boundary
 from .ollama import ProbeError
@@ -55,7 +55,7 @@ def monitor(stop):
     return X11Guard(X11Boundary(), stop)
 
 
-def play(backend, steps, guard, *, progress=None):
+def play(backend, steps, guard, *, progress=None, suggest=None):
     """The guard is live before any search. Keep every target bound to its preflight identity."""
     count = len(steps)
     if not 2 <= count <= 6:
@@ -63,6 +63,7 @@ def play(backend, steps, guard, *, progress=None):
     deadline = time.monotonic() + 25
     shown = 0
     possible = 0
+    inferred = {}
 
     def check():
         guard.check()
@@ -71,21 +72,58 @@ def play(backend, steps, guard, *, progress=None):
 
     def report(state, index):
         return dict(result=state, tour=True, step=index, shown=shown, total=count,
+                    **({"inferred": len(inferred)} if inferred else {}),
                     **({"possible": possible} if possible else {}))
 
     pins = []
     try:
+        missing = {}
         for index, item in enumerate(steps, 1):
             check()
             hit = lookup(backend, item.role, item.name, check, allow_short=not item.literal)
+            if (hit.state == "missing" and suggest is not None and not item.literal
+                    and meaning.permitted(item.name)):
+                missing[index] = item.name
+                continue
             if hit.state != "found":
                 return report(hit.state, index)
+            if missing:
+                continue  # The bridge needs consecutive pins. Repeat this search after interpretation.
             possible += int(hit.partial)
             state, pin = backend.pin(index)
             check()
             if state != "ready":
                 return report(state, index)
             pins.append(pin)
+        if missing:
+            check()
+            guesses = suggest(tuple(missing.values()))
+            check()
+            if type(guesses) is not tuple or len(guesses) != len(missing):
+                raise ProbeError("invalid_decision")
+            for (index, phrase), guess in zip(missing.items(), guesses, strict=True):
+                if not meaning.accepted(phrase, guess):
+                    return report("missing", index)
+                inferred[index] = guess
+            for index in range(len(pins)+1, count+1):
+                item = steps[index-1]
+                check()
+                hit = lookup(backend, item.role, item.name, check, allow_short=not item.literal)
+                if index in inferred:
+                    if hit.state != "missing":
+                        return report("stale", index)
+                    hit = backend.find(item.role, inferred[index])
+                    check()
+                    if hit.partial:
+                        return report("stale", index)
+                if hit.state != "found":
+                    return report(hit.state, index)
+                possible += int(hit.partial)
+                state, pin = backend.pin(index, inferred=True) if index in inferred else backend.pin(index)
+                check()
+                if state != "ready":
+                    return report(state, index)
+                pins.append(pin)
         for index, (item, pin) in enumerate(zip(steps, pins), 1):
             check()
             state = backend.show_step(item.tool, index, count, pin, guard)
@@ -106,6 +144,8 @@ def play(backend, steps, guard, *, progress=None):
 
 def summary(result):
     if result["result"] == "verified":
+        if result.get("inferred"):
+            return f"Finished {result['shown']} hints", f"AI suggestions · {result['inferred']}. Nothing activated."
         if result.get("possible"):
             return f"Finished {result['shown']} hints", f"Possible matches · {result['possible']}. Nothing activated."
         return f"Finished {result['shown']} hints", "Visual walkthrough only. No controls activated."

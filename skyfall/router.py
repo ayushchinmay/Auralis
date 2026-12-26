@@ -61,6 +61,26 @@ class ViewerRouter:
         result, generation_ms = self._generate(prompt, schema, self.request)
         return decode_target(result, choices), generation_ms
 
+    def labels(self, prompt, count):
+        """Produce one bounded batch of candidate titles. The caller checks each against its phrase."""
+        if type(count) is not int or not 1 <= count <= 6 or len(prompt.encode()) > 2800:
+            raise ProbeError("control_budget")
+        schema = {"type": "object", "required": ["labels"], "additionalProperties": False,
+                  "properties": {"labels": {"type": "array", "minItems": count, "maxItems": count,
+                                            "items": {"type": "string", "maxLength": 48}}}}
+        request = {**self.request, "options": {**self.request["options"], "num_predict": 16 + 16*count}}
+        result, _ = self._generate(prompt, schema, request)
+        try:
+            obj = json.loads(result["response"], object_pairs_hook=unique_keys)
+            labels = obj["labels"]
+        except (KeyError, ValueError, TypeError, RecursionError):
+            raise ProbeError("invalid_decision") from None
+        if (result.get("done") is not True or set(obj) != {"labels"} or type(labels) is not list
+                or len(labels) != count or any(type(s) is not str or not s.isascii() or
+                                              not s.isprintable() or not 1 <= len(s) <= 48 for s in labels)):
+            raise ProbeError("invalid_decision")
+        return tuple(s.lower() for s in labels)
+
     def directions(self, prompt):
         """Transcribe each word independently of the parser. Zero repetitions means abstain."""
         directions = ["left", "right", "up", "down"]

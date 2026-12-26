@@ -40,12 +40,13 @@ class FinderTests(unittest.TestCase):
 
     def test_fallback_is_bounded_to_one_standard_name(self):
         backend, ai = Mock(), Mock(return_value="print")
-        backend.find.side_effect = [Match("missing"), Match("found", "button", "Alt+P")]
+        backend.find.side_effect = [Match("missing"), Match("missing"), Match("found", "button", "Alt+P")]
         backend.show.return_value = "hidden"
         result = locate(backend, "the paper output button", "point", suggest=ai)
         ai.assert_called_once_with("paper output")
         self.assertEqual(backend.find.call_args_list[0].args[1].name, "paper output")
-        self.assertEqual(backend.find.call_args_list[1].args, ("button", "print"))
+        self.assertEqual(backend.find.call_args_list[0], backend.find.call_args_list[1])
+        self.assertEqual(backend.find.call_args_list[2].args, ("button", "print"))
         self.assertEqual(result["suggestion"], "print")
         backend.find.side_effect = None
         backend.find.return_value = Match("missing")
@@ -149,7 +150,7 @@ class FinderTests(unittest.TestCase):
         session.finding, session.pid, session.backend = True, 8, app
         app.show.return_value = "hidden"
         missing, matched = Match("missing"), Match("found", "button")
-        app.find.side_effect = [missing, matched] * 2 + [missing, Match("ambiguous")]
+        app.find.side_effect = [missing, missing, matched, missing, matched, missing, Match("ambiguous")]
         with patch.object(session, "_suggest", return_value="print") as infer:
             session.preview("Circle the paper output", True)
             session.remember_hint(session.to_review)
@@ -166,7 +167,7 @@ class FinderTests(unittest.TestCase):
         app = Mock()
         session.finding, session.pid, session.backend = True, 8, app
         app.show.return_value = "hidden"
-        app.find.side_effect = [Match("missing"), Match("found", "button")] * 2
+        app.find.side_effect = [Match("missing"), Match("missing"), Match("found", "button")] * 2
         with patch.object(session, "_suggest", return_value="help"):
             session.preview("user documentation", True)
             old = session.to_review

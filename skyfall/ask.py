@@ -29,7 +29,8 @@ def _summary(kind, result, session, inferred):
     if kind == "find":
         if result.get("tour"):
             from .tours import summary
-            return Review(kind, *summary(result), "abstain" if state in ("hidden", "preview") else state)
+            return Review(kind, *summary(result), "abstain" if state in ("hidden", "preview") else state,
+                          bool(result.get("inferred")))
         label = result.get("kind") or "control"
         if result.get("inferred"):
             label = result["suggestion"].title() + " " + label
@@ -199,7 +200,7 @@ class Workspace:
                 with monitor(stop) as guard:
                     self._open(request)
                     self._verify(stop)
-                    result = self.session.walkthrough(request.steps, guard, progress)
+                    result = self.session.walkthrough(request.steps, guard, progress, ai=ai)
                     self._verify(stop)
                 return _summary("find", result, self.session, False)
             if not history:

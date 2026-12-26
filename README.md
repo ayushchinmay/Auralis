@@ -11,7 +11,16 @@ See the [measurements and scope](docs/benchmarks.md).
 This animated illustration uses SkyFall's renderer on synthetic notes. It combines
 three marks in one sequence. [View a still example](docs/guide-preview.png).
 
-SkyFall 0.18 can draw a hint from a partial name. Try `Circle the Pref
+SkyFall 0.19 can use **local AI** to find a control when your wording
+differs from its label. Try `Circle the audio normalization button` in
+an app with a Normalize Audio button. SkyFall checks the suggested
+name against the accessibility tree and marks the hint **AI**.
+It can interpret several missing names together before a walkthrough.
+On [two Linux checks](docs/benchmarks.md#informal-control-names-and-local-ai)
+it scored 53/53 on familiar requests and 16/24 on new ones. The second
+check exposed eight missed targets. AI is optional and off by default.
+
+SkyFall can also draw a hint from a partial name. Try `Circle the Pref
 button` or `Underline the HSL button` for Hue Saturation Lightness.
 It marks these as **Possible** and stops if two names fit. In a
 [53-request check](docs/benchmarks.md#short-names-and-spelling-slips)
@@ -248,8 +257,17 @@ Choose `point to`, `circle`, `draw an arrow to` or `underline` for each one.
 SkyFall checks every target before drawing the first hint. It checks
 each one again when its turn arrives. A missing, ambiguous, covered or
 changed control can stop the sequence. The badge shows the step and role.
-No model, desktop capture, click, selection or approval is needed for
-the walkthrough. Normal input still reaches the underlying application.
+Direct walkthroughs run without AI. Normal input still reaches the
+underlying application. The guide never clicks, selects or captures the screen.
+
+For informal names, enable **Use local AI** or add `--ai` to the CLI.
+For example, try `Circle audio normalization button then underline the
+speed of playback then draw an arrow to image resizing`. An editor would
+need to expose Normalize Audio, Playback Speed and Resize Image. Only
+eligible missing phrases go to the local model, in one request before
+the first hint. A bad guess can stop the whole sequence. If the model is
+still starting or responding when you cancel, SkyFall discards the result
+when it returns. Use exact names in quotes to skip the AI fallback.
 
 ```sh
 python -m skyfall find --pid 1234 --task "Circle Print then underline Settings"
@@ -307,7 +325,11 @@ an uncertain reading order can prevent a hint. SkyFall checks the group
 again while drawing. These lookups use no model or screenshot. To look
 up a literal label like `First Aid`, enter `"First Aid" button` in **Find controls**.
 
-Use **Remember hint** after reviewing a suggested meaning. Up to 24 approved
+The optional local model can suggest a standard command or a short
+English label based on your words. SkyFall checks for one exact match
+of the requested role. A real match can still be the wrong interpretation.
+Check the indicated control. Use **Remember hint** after reviewing
+a single suggested meaning. Up to 24 approved
 phrases stay in memory for that connection. Repeating one checks the controls
 again without inference, even if you turn AI off. **Forget hints**, disconnecting
 or switching modes clears those phrases. A command-line lookup is also available.
@@ -637,7 +659,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── config.py, ollama.py, probe.py, router.py
 │   ├── action.schema.json, safety.py, lab.py
 │   ├── windows.py, ViewerFixture.cs, TabBridge.cs
-│   ├── finder.py, grounding.py, ControlBridge.cs, ControlFixture.cs
+│   ├── finder.py, grounding.py, meaning.py, ControlBridge.cs, ControlFixture.cs
 │   ├── filtering.py, FilterBridge.cs, SearchFixture.cs
 │   ├── voice.py, endpoint.py, VoiceInput.cs, SpeechBridge.cs
 │   ├── SpeechSample.cs, VoiceFixture.cs
@@ -655,6 +677,8 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── tour_lab.py, tour_demo.py, takeover_lab.py, compare_tours.py
 │   ├── grounding_lab.py, compare_grounding.py
 │   ├── short_lab.py, compare_short.py
+│   ├── meaning_cases.py, meaning_lab.py, meaning_tour.py
+│   ├── meaning_pairs.py, compare_meaning.py
 │   ├── guard_lab.py, vision_lab.py, labels_lab.py
 │   ├── voice_lab.py, endpoint_lab.py
 │   ├── tab_lab.py, guide_lab.py, control_lab.py
@@ -665,7 +689,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── first-step-evidence.json, search-evidence.json, voice-evidence.json
 │   ├── photo-evidence.json, direction-evidence.json
 │   ├── tour-evidence.json, takeover-evidence.json, tour-motion.gif
-│   ├── grounding-evidence.json, short-evidence.json
+│   ├── grounding-evidence.json, short-evidence.json, meaning-evidence.json
 │   ├── boundaries.md
 │   └── workflow.md
 ├── tests/
@@ -674,7 +698,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── test_labels.py, test_vision.py, test_filtering.py, test_voice.py
 │   ├── test_probes.py, test_router.py
 │   ├── test_photos.py
-│   ├── test_tours.py, test_grounding.py, test_short.py
+│   ├── test_tours.py, test_grounding.py, test_short.py, test_meaning.py
 │   └── test_safety.py, test_windows.py, test_tabs.py
 └── artifacts/
     ├── critic_packet.md

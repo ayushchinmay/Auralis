@@ -1,5 +1,101 @@
 # SkyFall measurements
 
+## Informal control names and local AI
+
+SkyFall 0.19 recovered the four informal names missed by 0.18 on the
+original GTK fixtures. On **24 new requests**, the pinned Freefall matcher
+found three more intended controls. SkyFall declined all eight negative
+requests. The overall score counts a correct refusal and a correct match
+equally. Which matters more depends on the user's task.
+
+| Linux lookup set | System | Intended control | Other control on a positive | Miss | Correct refusal | Total correct |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Original 53 | SkyFall with local AI | 33/33 | 0 | 0 | 20/20 | 53/53 |
+| Original 53 | Freefall matcher | 21/33 | 2 | 10 | 4/20 | 25/53 |
+| Additional 24 | SkyFall with local AI | 8/16 | 0 | 8 | 8/8 | 16/24 |
+| Additional 24 | Freefall matcher | 11/16 | 4 | 1 | 1/8 | 12/24 |
+
+The original requests were known while building the feature. We wrote
+the [additional requests](../benchmarks/meaning_cases.py) after freezing
+the wheel and scoring the original set. Both use the same familiar
+English GTK color chooser and editing toolbar. This is an authored
+regression test. The new requests include ten informal positives, of
+which SkyFall found five and Freefall found seven. SkyFall missed
+`the blue swatch`, `custom colour`, `a very dark red swatch`, `preview
+before printing`, `how fast playback goes`, `Oran radio button`,
+`Dakr Green radio button` and `Arhcive Message button`. Freefall
+suggested Show Guides for `turn off guides checkbox`. The scoring
+requires a unique correct identity and honors an explicit role.
+
+SkyFall used AT-SPI, a local model only after eligible misses and
+actual X11 overlays. Each displayed hint had to match the indicated
+node's origin, pass through input and leave focus and fixture state
+unchanged. Freefall's [pinned match_ax function](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+received the same requests and matching AX translations of the accessible
+controls. The comparison covers that function alone. It omits Freefall's
+other strategies, and there is no equivalent Skydive run. The older
+[browser keyboard check](#browser-keyboard-comparison) covers both
+products on a different task.
+
+On the original set SkyFall took **35.67 ms median** across the 36
+direct decisions and **349.75 ms** for the 17 using an already loaded
+router. On new requests these medians were 33.21 ms (6) and 355.78 ms
+(18). They include refusals, live lookup and scheduling successful hints.
+The model ran on the Windows host. A bounded lab pipe joined it to an
+isolated Linux guest. Timing includes this connection, excludes model
+startup and stops before the visible dwell. No competitor latency was
+measured here.
+
+### Windows identity checks and reuse
+
+On Windows none of the 60 requests had a direct answer in the fixture.
+The local model and UI Automation verified **38 of 39** intended controls,
+missed one and declined all **21** negatives. Standard commands accounted
+for 18 matches and 10 refusals. The studio contributed 20 matches, one
+miss and 11 refusals. The first development run had only 15 studio
+matches. We revised the prompt for nonstandard labels using these same
+examples. A warm verified lookup took **669.28 ms median** and 728.54 ms
+at p95. A separate first call including private server startup, probe and
+an unrelated request took **11.53 s**. The selected `qwen3.5:4b` had a
+2,048-token context and reported 3,071,289,588 resident GPU bytes with
+no spill. The model load took 3.33 s within that first call.
+
+For each match, disabling only the answer-key control had to invalidate
+the hint and make the name unavailable. The fixture was offscreen.
+These times include lookup through the visibility decision and exclude
+the subsequent identity test. The lab approved the 20 correct studio
+meanings in memory, released the model and repeated those same requests
+with AI off. Every replay resolved the same identity and was faster.
+Median latency fell from **662.28 ms to 271.24 ms** on these pairs.
+No fixture control was activated.
+
+### Three requests at a time
+
+| Warm model strategy | Median per group | Exact labels | Entire groups correct |
+| --- | ---: | ---: | ---: |
+| Separate calls | 948.51 ms | 20/21 | 6/7 |
+| Single batch | 436.44 ms | 19/21 | 5/7 |
+
+We alternated order across seven fixed triples, counting exact accepted
+labels before any UI lookup. Grouping was faster in every pair. Both
+strategies missed Very Light Green. Batching also missed Snap to Grid.
+A failed interpretation blocks the walkthrough before any hints appear.
+
+In a separate live Linux run, an all-AI three-step walkthrough and a
+mixed four-step walkthrough placed seven click-through hints on the
+expected controls. The first hint took 10.63 s including most of the
+cold startup and 687 ms on the next walkthrough. A duplicate appearing
+during the first hint stopped the sequence. Motion on the private X server
+stopped a visible sequence and cleared the overlay in **1.59 ms**.
+Motion while waiting for inference prevented every hint, but return
+took **587 ms** because the local call was still running. These are
+single observations. No pending action, focus change or click occurred.
+
+See the [numeric rows](meaning-evidence.json), [offline scorer](../benchmarks/compare_meaning.py)
+and [lab procedure](workflow.md#informal-label-lab). The results describe
+one laptop, one local model and synthetic controls. They do not measure
+general desktop performance.
+
 ## Short names and spelling slips
 
 SkyFall 0.18 matched **29 of 33 targets** and declined all 20 requests

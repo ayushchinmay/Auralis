@@ -358,7 +358,7 @@ sealed partial class ControlBridge
             if (!bridge.Respond(Lookup("Show gridlines")).StartsWith("found checkbox ") ||
                 bridge.Respond("pin 1") != "ready") return 51;
             if (!bridge.Respond(Lookup("Print")).StartsWith("found button ") ||
-                bridge.Respond("pin 2") != "ready") return 52;
+                bridge.Respond("pin 2 ai") != "ready" || !bridge.route[1].inferred) return 52;
             foreach (var step in new[] { "1 2 ring ", "2 2 arrow " })
             {
                 if (bridge.Respond("step " + step + key) != "scheduled") return 53;

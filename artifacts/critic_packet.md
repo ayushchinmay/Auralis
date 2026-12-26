@@ -6,66 +6,71 @@ A dash denotes an unavailable measurement.
 
 ## Probe timings
 
-No model was requested for these deterministic lookups or viewer actions.
-
 | Role | Rank | Cold ms | Load ms | Warm ms | Spill | Schema | Result | Selected |
 | --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
-
-No candidate measurements for this run.
+| reflex_router | 1 | 3597.404 | 3334.905 | 157.644 | False | True | ok | 1 |
 
 ## Latency by stage
 
 | Stage | Samples | Correct | First ms | p50 ms | p95 ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tree_ms | 48 | 48 | 185.386 | 0.157 | 0.226 |
-| action_ms | 48 | 48 | 221.347 | 10.547 | 13.401 |
+| lookup_ms | 60 | 59 | 728.543 | 646.712 | 716.232 |
+| first_lookup_ms | 20 | 20 | 660.875 | 661.137 | 710.667 |
+| replay_ms | 20 | 20 | 280.655 | 271.176 | 288.253 |
 
-## Short name audit
+First lookup and replay use the same independently verified positive cases.
+Replay starts after model release and repeats accessibility checks.
 
-The stage timings and run slice are from a separate Windows viewer
-fixture. An inactive WPF desktop verified the native possible match,
-duplicate refusal and dismissal after another control began matching.
-The abbreviated names are eligible only for visual hints.
+## Informal label audit
 
-On a GTK color chooser and synthetic editing toolbar in the Linux guest,
-SkyFall matched 29/33 targets, missed 4 informal requests and declined
-20/20 negative cases. The pinned Freefall accessibility matcher matched
-21/33, missed 10, proposed 2 other targets and declined 4/20 negatives.
-Review the role and refusal rules. These authored tests favor explicit
-roles. The first SkyFall pass scored 47/53 before adding missing-letter
-support. Freefall won three of four informal requests.
+The Windows fixture verified 38/39 positive requests and all 21 refusals.
+The single error was a missed target with an intensity qualifier.
+No wrong control was indicated. The initial development prompt scored
+15/21 studio matches and the release reached 20/21.
+The timing table uses nearest-rank percentiles and includes refusals
+in the 60 lookups. The separate report averages the two middle values
+for even samples. Cold startup with the first request took 11529.126 ms.
 
-Two walkthroughs and six individual visual hints preserved focus and
-made no selections. One scan was faster in 54/54 timing pairs.
-Medians were 30.01 ms for one scan and 58.191 ms for two scans
-of the same controls with SkyFall. The competing matcher operated in
-memory. No comparable latency or end-to-end product claim follows.
+One generation for three names took 436.442 ms median versus
+948.512 ms separately, with 19/21 and 20/21 accepted labels.
+Review whether that extra miss warrants offering a user-initiated retry.
+All 20 approved studio replays were faster after model release.
 
-The prior grids scored 72/72. The upstream search field remained excluded.
-See the [methods and remaining misses](../docs/benchmarks.md#short-names-and-spelling-slips).
+On Linux the original comparison scored 53/53 for SkyFall and
+25/53 for the pinned Freefall accessibility matcher. On 24 new
+requests the scores were 16 and 12. The matcher found 11/16 targets
+versus 8/16 for SkyFall. SkyFall declined all eight negatives.
+Review whether conservative abstention fits the user's needs. The
+comparison uses synthetic controls, explicit role rules and one
+component of the competing system. No matched Skydive run here.
+
+The private Linux display showed seven numbered hints. Motion
+during inference prevented all hints but took 587.454 ms to return.
+Motion during a visible guide stopped it in 1.59 ms. A new duplicate
+invalidated the live hint. The tests activated no controls.
+See the [methods and misses](../docs/benchmarks.md#informal-control-names-and-local-ai).
 
 ## Grounding
 
 No window crop events recorded.
-- Verified Windows UIA fixture actions — 48
-- Native fixture passed password, overlay, double-Esc and mouse cancellation checks.
+- Read-only control lookup. Requests, labels, shortcuts, geometry and process IDs omitted.
 - Vision probes using a synthetic crop — 0
 
 ## Redacted run.jsonl slice
 
 ```jsonl
-{"event":"uia","status":"ok","step":38,"tree_ms":0.094,"action_ms":8.97}
-{"event":"uia","status":"ok","step":39,"tree_ms":0.205,"action_ms":10.9}
-{"event":"uia","status":"ok","step":40,"tree_ms":0.138,"action_ms":11.048}
-{"event":"uia","status":"ok","step":41,"tree_ms":0.179,"action_ms":9.268}
-{"event":"uia","status":"ok","step":42,"tree_ms":0.151,"action_ms":10.298}
-{"event":"uia","status":"ok","step":43,"tree_ms":0.153,"action_ms":9.45}
-{"event":"uia","status":"ok","step":44,"tree_ms":0.116,"action_ms":9.877}
-{"event":"uia","status":"ok","step":45,"tree_ms":0.122,"action_ms":11.417}
-{"event":"uia","status":"ok","step":46,"tree_ms":0.124,"action_ms":9.802}
-{"event":"uia","status":"ok","step":47,"tree_ms":0.163,"action_ms":9.408}
-{"event":"uia","status":"ok","step":48,"tree_ms":0.141,"action_ms":10.32}
-{"event":"native_guards","status":"ok"}
+{"event":"control","status":"hidden"}
+{"event":"control_replay","status":"ok","first_lookup_ms":671.546,"replay_ms":263.104}
+{"event":"control","status":"hidden"}
+{"event":"control_replay","status":"ok","first_lookup_ms":653.19,"replay_ms":271.46}
+{"event":"control","status":"hidden"}
+{"event":"control_replay","status":"ok","first_lookup_ms":650.395,"replay_ms":271.176}
+{"event":"control","status":"hidden"}
+{"event":"control_replay","status":"ok","first_lookup_ms":659.223,"replay_ms":288.253}
+{"event":"control","status":"hidden"}
+{"event":"control_replay","status":"ok","first_lookup_ms":672.934,"replay_ms":303.131}
+{"event":"control","status":"hidden"}
+{"event":"control_replay","status":"ok","first_lookup_ms":661.137,"replay_ms":280.877}
 ```
 
 ## Redacted diff
@@ -73,27 +78,29 @@ No window crop events recorded.
 Up to 40 tracked files against HEAD, or the initial index. Paths and text omitted.
 
 ```text
-file 01   +26 -6
-file 02   +86 -0
-file 03   +2 -2
-file 04   +291 -0
-file 05   +91 -0
-file 06   +43 -3
-file 07   +300 -0
-file 08   +28 -0
-file 09   +1 -1
-file 10   +95 -8
-file 11   +34 -0
-file 12   +2 -0
-file 13   +29 -11
-file 14   +25 -5
-file 15   +55 -1
-file 16   +7 -5
-file 17   +3 -1
-file 18   +2 -0
-file 19   +2 -1
-file 20   +11 -6
-file 21   +1 -0
-file 22   +183 -0
-file 23   +2 -1
+file 01   +31 -7
+file 02   +114 -0
+file 03   +73 -0
+file 04   +128 -0
+file 05   +155 -0
+file 06   +198 -0
+file 07   +96 -0
+file 08   +45 -4
+file 09   +494 -0
+file 10   +67 -0
+file 11   +1 -1
+file 12   +23 -7
+file 13   +24 -4
+file 14   +1 -1
+file 15   +3 -2
+file 16   +7 -6
+file 17   +16 -27
+file 18   +2 -2
+file 19   +3 -1
+file 20   +150 -0
+file 21   +20 -0
+file 22   +6 -3
+file 23   +42 -2
+file 24   +5 -4
+file 25   +177 -0
 ```

@@ -11,18 +11,14 @@ import time
 
 from .annotations import GUIDES
 from .advice import SENSITIVE
-from . import grounding
+from . import grounding, meaning
+from .meaning import OPERATIONS
 from .ollama import ProbeError
 from .vision import Crop, Grid
 from .windows import compiled_helper, helper_process
 
 
 KINDS = grounding.ROLES
-OPERATIONS = (
-    "save", "open", "print", "copy", "paste", "cut", "undo", "redo", "search",
-    "refresh", "zoom in", "zoom out", "settings", "help", "previous", "next",
-    "bold", "italic", "underline", "cancel", "abstain",
-)
 HOTKEY = re.compile(r"(?:(?:Ctrl|Shift|Alt)\+){1,3}(?:[A-Z0-9]|F(?:[1-9]|1[0-2]))")
 
 
@@ -123,19 +119,7 @@ def parse_target(text):
 
 def infer_operation(router, request):
     """Classify user words only. The model cannot discover labels in the selected app."""
-    label, _ = router.choose(
-        "You are locating a single toolbar control. Classify the desired function, including indirect "
-        "questions and synonyms. Use this command dictionary: save = persist changes to disk, "
-        "open = load a document, print = paper output, copy = duplicate to clipboard, "
-        "paste = insert from clipboard, cut = remove to clipboard, undo = reverse the last action, "
-        "redo = reapply an undone action, search = look up content, refresh = reload, "
-        "zoom in = enlarge, zoom out = reduce, settings = change preferences, help = support or documentation, "
-        "previous = move back, next = move forward, bold = heavier text, italic = slanted text, "
-        "underline = line below text, cancel = dismiss. "
-        "Use abstain when unrelated, ambiguous or unsupported. Output only JSON with one target. "
-        "Request: " + json.dumps(request),
-        list(OPERATIONS))
-    return label
+    return meaning.infer(router, (request,))[0]
 
 
 def shortcut(text):
@@ -242,10 +226,10 @@ class WindowsFinder:
             raise ProbeError("control_provider")
         return Match("found", items[index].role)
 
-    def show(self, tool):
+    def show(self, tool, *, inferred=False):
         if tool not in GUIDES:
             raise ProbeError("control_query")
-        reply = self._ask(f"show {tool}")
+        reply = self._ask(f"show {tool}" + (" ai" if inferred else ""))
         if reply not in ("stale", "hidden", "scheduled"):
             raise ProbeError("control_provider")
         return reply
@@ -254,8 +238,8 @@ class WindowsFinder:
         if self._ask("clear") != "cleared":
             raise ProbeError("control_provider")
 
-    def pin(self, index):
-        state = self._ask(f"pin {index}")
+    def pin(self, index, *, inferred=False):
+        state = self._ask(f"pin {index}" + (" ai" if inferred else ""))
         if state not in ("hidden", "stale", "ready"):
             raise ProbeError("control_provider")
         return state, index
@@ -369,7 +353,8 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
     # Never turn an unsupported sequence or protected-field request into a single model suggestion.
     if hit.state == "missing" and remembered is not None:
         # Replay the confirmed meaning only. Resolve the label from scratch, including duplicates.
-        if remembered.request != request or remembered.operation not in OPERATIONS[:-1]:
+        if (remembered.request != request or (remembered.operation not in OPERATIONS[:-1]
+                                              and not meaning.accepted(name, remembered.operation))):
             raise ProbeError("control_query")
         command = remembered.operation
         hit = backend.find(kind, command)
@@ -377,16 +362,20 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
         if hit.state == "found" and hit.kind != remembered.kind:
             return {"result": "stale"}
         replayed = True
-    elif hit.state == "missing" and suggest is not None and fallback_allowed(name):
+    elif hit.state == "missing" and suggest is not None and fallback_allowed(name) and meaning.permitted(name):
         command = suggest(name)
         check()
-        if command in OPERATIONS and command != "abstain" and command != name.casefold():
+        if meaning.accepted(name, command):
+            if lookup(backend, kind, name, check).state != "missing":
+                return {"result": "stale"}
             hit = backend.find(kind, command)
+            if hit.partial:
+                return {"result": "stale"}
             inferred = True
             check()
     if hit.state != "found":
         return {"result": hit.state}
-    outcome = backend.show(tool)
+    outcome = backend.show(tool, inferred=True) if inferred else backend.show(tool)
     if cancelled is not None and cancelled.is_set():
         backend.clear()
         check()

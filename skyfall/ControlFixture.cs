@@ -20,7 +20,7 @@ sealed class ControlFixture : Form
         }
     }
 
-    ControlFixture()
+    ControlFixture(bool studio)
     {
         StartPosition = FormStartPosition.Manual;
         Location = new Point(SystemInformation.VirtualScreen.Left - 1320, 0);
@@ -28,6 +28,26 @@ sealed class ControlFixture : Form
         Text = "Synthetic control lab";
         group = new GroupBox { Text = "Page", Bounds = new Rectangle(24, 20, 800, 230) };
         Controls.Add(group);
+        if (studio)
+        {
+            group.Height = 350;
+            foreach (string title in new[] { "Custom Color", "Light Green", "Snap to Grid", "Normalize Audio",
+                "Playback Speed", "Resize Image", "Split Clip", "Freeze Track", "Loop Region", "Invert Selection",
+                "Page Layout", "Adjust Brightness", "Rotate Left", "Rotate Right", "Full Screen", "Color Balance",
+                "Crop Image", "Mix Audio", "Track Volume", "Text Alignment", "Very Light Green", "Light Blue",
+                "Color Balance", "Settings" })
+            {
+                int slot = group.Controls.Count;
+                Control item = new Button();
+                if (slot == 1 || slot == 20 || slot == 21) item = new RadioButton();
+                if (slot == 2) item = new CheckBox();
+                item.Text = item.AccessibleName = title;
+                item.Bounds = new Rectangle(12 + 184 * (slot % 4), 24 + 50 * (slot / 4), 160, 32);
+                item.Click += delegate { presses++; };
+                group.Controls.Add(item);
+            }
+            return;
+        }
         foreach (string name in new[] { "Print", "Save...", "Settings", "Export", "Export", "Undo",
                                        "Next", "Zoom in", "Copy", "Redo", "Help", "Search" })
         {
@@ -61,7 +81,7 @@ sealed class ControlFixture : Form
             index >= 0 && index < group.Controls.Count) group.Controls[index].Enabled = false;
         else if (line == "unmute")
         {
-            for (int i = 0; i < group.Controls.Count; i++) group.Controls[i].Enabled = i != 12;
+            for (int i = 0; i < group.Controls.Count; i++) group.Controls[i].Enabled = print == null || i != 12;
         }
         else if (line == "move") print.Left += 9;
         else if (line == "duplicate") other.Text = other.AccessibleName = "Print";
@@ -88,9 +108,9 @@ sealed class ControlFixture : Form
     }
 
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
         Application.EnableVisualStyles();
-        using (var app = new ControlFixture()) Application.Run(app);
+        using (var app = new ControlFixture(args.Length == 1 && args[0] == "studio")) Application.Run(app);
     }
 }

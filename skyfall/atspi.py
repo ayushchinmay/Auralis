@@ -246,13 +246,14 @@ class LinuxFinder(_AtSpi):
         except Exception:
             raise ProbeError("control_provider") from None
 
-    def pin(self, index):
+    def pin(self, index, *, inferred=False):
         if self.pending is None:
             return "stale", None
         kind, name, match, node = self.pending
         try:
             area = node.get_extents(self.api.CoordType.SCREEN)
-            pin = (kind, name, match, node, node.path, (area.x, area.y, area.width, area.height), self.signature)
+            pin = (kind, name, match, node, node.path, (area.x, area.y, area.width, area.height),
+                   self.signature, inferred)
             state = self._hint(node, "point", probe=True, **self._metadata(kind, name, match))
             return state, pin
         except Exception:
@@ -261,7 +262,7 @@ class LinuxFinder(_AtSpi):
             self.pending = None
 
     def show_step(self, tool, index, count, pin, guard):
-        kind, name, old, node, path, box, prior = pin
+        kind, name, old, node, path, box, prior, inferred = pin
         try:
             if (self.find(kind, name) != old or self.pending[-1] != node or node.path != path
                     or self.signature != prior):
@@ -271,7 +272,7 @@ class LinuxFinder(_AtSpi):
                 return "stale"
             guard.check()
             return self.guide.show(dict(pid=self.pid, path=path, box=list(box), tool=tool,
-                                        **self._metadata(kind, name, old), step=[index, count]))
+                                        **self._metadata(kind, name, old), step=[index, count], inferred=inferred))
         except ProbeError:
             raise
         except Exception:
@@ -282,7 +283,7 @@ class LinuxFinder(_AtSpi):
     def showing(self):
         return self.guide.showing()
 
-    def show(self, tool):
+    def show(self, tool, *, inferred=False):
         if self.pending is None:
             return "stale"
         kind, name, prior, node = self.pending
@@ -291,6 +292,6 @@ class LinuxFinder(_AtSpi):
             match = self.find(kind, name)
             if match != prior or self.pending[-1] != node or signature != self.signature:
                 return "stale"
-            return self._hint(node, tool, **self._metadata(kind, name, match))
+            return self._hint(node, tool, inferred=inferred, **self._metadata(kind, name, match))
         finally:
             self.pending = None

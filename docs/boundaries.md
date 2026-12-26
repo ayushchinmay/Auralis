@@ -1,5 +1,45 @@
 # SkyFall operating boundaries
 
+## Local AI and informal control names
+
+- **Assumptions** • The user wants visual guidance in one trusted app.
+  English labels, short requests, a stable accessibility tree and time
+  for a cold local model to load are needed. The automatic path may
+  transform a user's words into a plausible toolbar label. The app
+  must independently expose one exact matching control of the requested
+  role. A familiar command such as Print can also come from the fixed
+  command dictionary. Only an explicit, separate user review can store
+  a single suggested meaning for that connection.
+- **Permissions** • Use the existing process grant and the optional
+  local AI switch. Only the user's unresolved phrases, a static prompt
+  and a JSON schema go to the loopback router. No screenshots, values,
+  app labels or identifiers enter that prompt. No automatic downloads,
+  external requests, additional UI permissions, microphone, clipboard
+  or key injection. Preflight all steps and use the existing stop
+  monitor. Generated words are only search terms, never click targets,
+  keys, paths, shell commands or approval. A walkthrough cannot arm an
+  action, request a crop, remember guesses or change the selected app.
+  Tests can use an idle verified local Ollama installation with one
+  resident model, the configured context, TTL and eviction safeguards,
+  synthetic offscreen Windows apps and the private Linux fixture guest
+  with its existing isolation and cleanup rules. The guest receives
+  only synthetic test data and code. No personal documents or prompts.
+- **Unresolved risks** • Local inference can misinterpret shorthand,
+  omit modifiers or put steps in the wrong order. Word overlap and
+  exact lookup reduce these errors without proving intent. The user
+  can type private words. Keep sensitive windows and phrases out of
+  guidance. Input during a blocking local model or provider call may
+  leave it running until it returns. Any latched stop must prevent
+  further drawing. Layout changes after a check and failures of the
+  underlying desktop provider remain possible.
+- **Measurement plan** • Recheck the four informal misses in the
+  earlier lab, preserve the standard command cases, and add unrelated
+  wording, distractors and negative requests. Compare grouped and
+  separate generations on the same tasks. Verify timing, residency,
+  exact identity, dismissal, interruption and model-free replay
+  separately. Development examples and synthetic control names do
+  not establish general product performance.
+
 ## Shortened names and spelling slips
 
 - **Assumptions** • The connected app is trusted. The user requests a
@@ -87,8 +127,9 @@
   locate and recheck each target. Allow transient, click-through numbered
   annotations. Monitor input presence and foreground identity during a
   walkthrough without retaining keys, positions, window titles or labels.
-  No app actions, key injection, model load, image capture or image
-  transfer in this path. The offline lab needs synthetic fixture windows,
+  No app actions, key injection, image capture or image transfer in
+  this path. Only [opt-in interpretation](#local-ai-and-informal-control-names)
+  can load a model during preflight. The offline lab needs synthetic fixture windows,
   an inactive Windows desktop, a temporary Alpine guest with signed test
   packages and compiler, a private Xvfb server and isolated session bus.
   Only the lab's own X server may receive synthetic interference.
@@ -260,8 +301,8 @@
   A control label is data. It cannot supply a command. No screen capture,
   shell, system key injection, clipboard, file operation, network search,
   registry change, elevation or password access is part of Ask.
-- Local AI is optional. Only an eligible request or position phrase and
-  fixed vocabulary can reach the router. Filter text must be a quoted
+- Local AI is optional. Only eligible user requests and static instructions
+  can reach the router in Ask. Filter text must be a quoted
   literal supplied by the user. No app content goes to the router.
   Sensitive-word screening is incomplete. Never type secrets or target
   sensitive apps. Model mistakes and language ambiguity can still produce

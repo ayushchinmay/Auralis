@@ -172,7 +172,7 @@ def current(api, node, request, *, resolved=False):
     if "index" in request:
         if node.get_role() != api.Role.PAGE_TAB or node.get_index_in_parent() + 1 != request["index"]:
             return False
-    elif "position" in request or "short" in request:
+    elif "position" in request or "short" in request or request.get("inferred") is True:
         if not resolved and resolve(api, request) is None:
             return False
     else:
@@ -226,7 +226,7 @@ class Layer:
         from .linux_paint import paint
         self.surface = paint(self.bounds, self.request["box"], self.title, self.request["tool"], elapsed,
                              self.window.get_direction() == Gtk.TextDirection.RTL, self.request.get("step"),
-                             partial="short" in self.request)
+                             partial="short" in self.request, inferred=self.request.get("inferred") is True)
         if not self.composited:
             self.native.shape_combine_region(Gdk.cairo_region_create_from_surface(self.surface), 0, 0)
         self.window.queue_draw()
