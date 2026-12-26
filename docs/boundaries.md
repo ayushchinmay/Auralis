@@ -38,6 +38,60 @@
 | Remote services | Require endpoint authorization, transport and credentials, a data policy and human review before sending anything. Git pushes need a chosen remote and write access. Server rules need repository administration. |
 | Recurring tests | Require an explicit schedule and a trusted fixture branch or a resettable VM with no host profile, real credentials or host input. No background job is created. |
 
+## Filter and search assumptions
+
+- A human has identified a trusted local WPF app by PID and knows its filter
+  and list are for navigation only. Preview permits inspecting a dedicated
+  empty Filter edit and up to 64 plain list labels, and displaying the chosen
+  label and optional restore target in the terminal. This adapter assumes English labels and literal
+  case-insensitive substring matching in the existing order. It rejects
+  ambiguous controls, password fields, editable rows and duplicate names.
+- `--ai` permits sending the position request to the local router. No
+  list content or separate filter term is needed for inference. Avoid private
+  information in command lines, terminal history or any on-screen label.
+  `--apply` enables a separate interactive review of the exact destination.
+  Each change still needs a current input boundary. Only the lab build can
+  press buttons, exclusively in its own offscreen executable.
+- The test assumes an idle Windows desktop, local compiler, audited checkout
+  and synthetic inputs. No foreground application is a test target. UIA
+  providers may omit information, race a check or trigger application logic
+  on edit or selection. An interruption can leave a filter applied. Restoring
+  a selection cannot undo app side effects. Discard any unexpected review.
+  No input is injected and no production file write is part of this operation.
+
+The CLI adapter pins the main window, PID, start time and session. It accepts
+one enabled WPF TextBox with a negative password flag and a name of `Filter`,
+`Filter items`, `Filter list`, `Filter results` or `Filter by name`. The field
+must start empty. A single-select WPF list must have a selected item. Every
+row must report a complete set size, consecutive position, distinct runtime
+ID, unique simple label and the expected selection container. Virtualized
+or older providers can fail this check. UIA's offscreen flag does not prove
+a control is visible to a person. No pixels or visual occlusion tests are used.
+
+The bridge keeps its own snapshot in memory. It computes the expected subset
+from the original ordering and returns a single label for review. Relative
+positions can also return a count to Python. The CLI does not send this count,
+filter text or list labels to AI. The local model sees only the position
+request, which can itself contain private text. Model output may be wrong.
+In the live command, a model cannot supply a filter term or grant approval.
+
+The bridge accepts a single-use confirmation and then a second guarded step.
+It rechecks process identity, field state, list membership and input before
+each dispatch. Filtering can recreate the row objects. After the edit the
+complete set of names must match the expected subset, then the new row IDs
+must stay stable through selection. A new approval can reverse the two
+changes only from the verified final state. Clearing the filter can recreate
+the original rows too. A same-name replacement is indistinguishable after
+a rebuild. Neither selection nor edit can guarantee freedom from app-specific
+side effects. Use only an app you know performs a purely local filter.
+
+The separate `SEARCH_LAB` build checks the temporary executable path, window
+ownership and placement outside the desktop before invoking any button. The
+production executable omits the invocation code. The test bridge receives
+only its own offscreen process ID. One model decision in that isolated test
+can select both a token from the synthetic request and a result position.
+The fixture controls contain no commands, personal data or external actions.
+
 ## Action and adapter contracts
 
 The [action schema](../skyfall/action.schema.json) describes a single closed action.

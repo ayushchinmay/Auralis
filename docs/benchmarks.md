@@ -1,5 +1,76 @@
 # SkyFall measurements
 
+## Windows search and selection
+
+On a 6 GiB Windows laptop, a user request led to three native UI Automation
+actions in a separate WPF process. SkyFall set an empty search box, pressed
+Search, waited for the matching results and opened the requested one.
+The app independently checked its final text and counted exactly one edit,
+one search and one open. The public task asks to search for Jev and open
+the second result. The required confirmation reads `Opened Jev result 2`.
+
+| Search run | Correct | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: |
+| Repeated request, deterministic grammar | 20/20 | 513 | 542 |
+| Repeated request, local AI | 20/20 | 862 | 991 |
+| Local AI with two configured 800 ms pauses | 3/3 | 2,431 | 2,540 |
+| Varied requests used in development | 9/9 | 962 | 1,086 |
+| Second set after position handling changes | 9/9 | 903 | 986 |
+| Third set, first attempt | 11/12 | 893 | 957 |
+| Third set, after correcting penultimate | 12/12 | 872 | 1,000 |
+
+See [per-attempt evidence](search-evidence.json) and [reproduction steps](workflow.md#filtering-and-opening-a-result).
+The timer starts before parsing or inference and ends with the final UIA
+verification and pipe reply. All attempts count, including errors in the chosen
+position. An independent state check follows the timer. A fresh bridge process
+is launched before each request. Compilation, fixture creation, bridge launch,
+model setup, human confirmation and voice input are outside the measurement.
+Only the paced row includes deliberate pauses. The public task uses a fixed
+three-step skill with a known layout and three expected rows. No actual
+third-party app was used. A benchmark grant is restricted to the private app.
+
+In the repeated AI run, the selected `qwen3.5:4b` had a 2,048-token context
+and 3,071,289,588 bytes of reported GPU residency without spill. Its cold
+probe took 4,140 ms, including 3,879 ms load time. The repeated warm probe
+took 136 ms. Median request planning took 377 ms. Each AI request selects
+a literal token and a position under a JSON constraint. Explicit relative
+positions are computed from the known result count and validated against
+the actual results. The grading key never goes into inference or selection.
+
+The initial varied run scored 8/9. A prompt change clarified how list size
+differs from the requested position. A second set then scored 6/9. The wrong
+answers had correct terms and incorrect positions. The same relative-position
+calculation used by the live filter corrected those cases. Both sets were
+used in development. The third set exposed a missed penultimate position.
+The first attempt and regression run are separate because tuning on a request
+reduces its value as evidence of generalization.
+
+In the same 20-trial AI session, the **production filter** took a median of
+360 ms and p95 of 386 ms to preview, set a filter, validate the resulting list
+and select the reviewed row, with no model or deliberate pause. All 20
+selections passed. The harness verified all 20 restorations outside the timer.
+The harness also checked a password edit, an occupied field, duplicate names,
+changed rows before selection and undo, stop signals after each intermediate
+step, and a changed search result before opening. It checked the fixture
+counters for unexpected actions. These are synthetic interruptions.
+
+### What can be compared
+
+The [Freefall loop-open scenario](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/scripts/bench_speed.py)
+provides the request, three actions and success condition.
+Its [published simulator run](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/benchmarks/speed-loop-baseline.json)
+records 20/20 success and approximately 4,137 ms median task time. It uses a
+scripted planner, a 1,200 ms model delay and a 400 ms decision delay, plus
+simulated screen rendering and app updates on macOS. SkyFall used live Windows
+accessibility calls, a dedicated search skill and no frame streaming. Treat
+the published timing as a description of that simulation. It cannot establish
+a speed advantage over the live Freefall product. The paired text-only test
+below uses real models on both sides.
+
+[Skydive's published evaluation](https://openai.com/index/meet-skydive/)
+uses OSWorld 2.1. This narrow WPF task does not establish a comparison on
+that suite or a head-to-head advantage in interruption or drawing.
+
 ## Paired first-step comparison
 
 The synthetic [Freefall tasks](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/benchmarks/latency/planner-cases.json)

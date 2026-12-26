@@ -117,6 +117,32 @@ tab window. Any unexpected physical input or focus change may also interrupt a
 test. The harness accepts no external target and checks the independent action
 counter in the test window after every attempted sequence.
 
+### Filtering and opening a result
+
+Use `lab/search-navigation` or a newer lab branch. The harness accepts no
+application IDs or arbitrary requests. It starts a private WPF app in two
+modes, each outside the desktop. Use an idle session. Any intervening
+input can end the run. There is no automatic retry.
+
+```sh
+python -m benchmarks.search_lab --trials 20
+python -m benchmarks.search_lab --trials 20 --ai
+python -m benchmarks.search_lab --trials 3 --ai --paced
+python -m benchmarks.search_lab --trials 2 --ai --variants
+python -m benchmarks.search_lab --trials 2 --ai --fresh
+python -m benchmarks.search_lab --trials 2 --ai --challenge
+```
+
+Every run checks the production filter bridge, including restoration and
+refusals. The lab-only bridge can also invoke its own Search and result
+buttons. The default runs use zero inter-step delay. `--paced` retains the
+configured delay. `--trials` sets the repeat count for the list and the
+standard search. Each variety flag replaces the standard search with one
+pass over its set. Only `--ai` starts inference. A wrong selection or
+abstention counts as a failure and sets exit code 1. An unexpected native
+failure stops the run. Read the private `run.jsonl` and redacted packet
+under the printed directory. See [timing and scoring](benchmarks.md#windows-search-and-selection).
+
 ### Label review tests
 
 Run `python -m benchmarks.labels_lab` on `lab/label-review` or a current lab

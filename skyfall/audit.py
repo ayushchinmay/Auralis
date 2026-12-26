@@ -63,6 +63,9 @@ STATUS_CODES = frozenset("""
     tabs_unverified tabs_invalid_request tabs_preview_only atspi_unavailable tabs_replay_stale tabs_sequence
     control_query control_provider control_budget control_cancelled control_stale ambiguous stale hidden scheduled
     found crop_blocked crop_stale no_vision labels_missing
+    filter_window filter_control filter_protected filter_ambiguous filter_stale filter_cancelled
+    filter_hidden filter_occupied filter_request filter_count filter_selection filter_no_match
+    filter_identity filter_postcondition filter_expired filter_provider
     interrupted abstain out_of_range unchanged verified observed preview suggestion sequence
 """.split())
 
@@ -73,7 +76,7 @@ def public_row(row):
     if row.get("event") in ("probe", "pull", "summary", "fixture", "routing", "uia", "native_guards", "ink",
                             "tabs", "control", "control_lab", "control_replay", "reaction", "interrupt_lab",
                             "crop", "ocr", "roi", "ocr_lab", "vision_lab", "batch", "guard_lab", "advice_lab",
-                            "labels", "label_lab"):
+                            "labels", "label_lab", "filter", "filter_lab", "search_lab", "search_variant"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
@@ -124,6 +127,23 @@ def public_row(row):
         ms = row.get("lookup_ms")
         if type(ms) in (float, int) and 0 <= ms < 1e9:
             public["lookup_ms"] = ms
+    if public.get("event") in ("filter", "filter_lab") and public["status"] == "verified":
+        ms = row.get("filter_ms")
+        if type(ms) in (float, int) and 0 < ms < 1e9:
+            public["filter_ms"] = ms
+    if public.get("event") in ("search_lab", "search_variant"):
+        for key in ("ai", "abstained", "term_ok", "position_ok"):
+            if type(row.get(key)) is bool:
+                public[key] = row[key]
+        for key in ("plan_ms", "search_ms"):
+            ms = row.get(key)
+            if type(ms) in (float, int) and 0 <= ms < 1e9:
+                public[key] = ms
+    if public.get("event") == "summary" and type(row.get("pause_ms")) is int and 0 <= row["pause_ms"] <= 5000:
+        public["pause_ms"] = row["pause_ms"]
+        for key in ("fresh", "challenge"):
+            if type(row.get(key)) is bool:
+                public[key] = row[key]
     if public.get("event") in ("ocr_lab", "vision_lab"):
         key = "ocr_turn_ms" if public["event"] == "ocr_lab" else "vision_turn_ms"
         ms = row.get(key)
@@ -154,7 +174,8 @@ def timings(events):
     stats = {}
     for key in ("generate_ms", "decision_ms", "tree_ms", "action_ms", "end_to_end_ms", "tab_ms",
                 "lookup_ms", "first_lookup_ms", "replay_ms", "reaction_ms", "esc_ms", "mouse_ms",
-                "ocr_turn_ms", "vision_turn_ms", "batch_ms", "stop_ms", "signal_ms"):
+                "ocr_turn_ms", "vision_turn_ms", "batch_ms", "stop_ms", "signal_ms",
+                "filter_ms", "plan_ms", "search_ms"):
         values = sorted(r[key] for r in rows if key in r)
         if values:
             stats[key] = {"n": len(values), "correct": sum(r["status"] in ("ok", "verified") for r in rows if key in r),
@@ -223,15 +244,31 @@ def packet(events):
         lines.append("- Read-only control lookup. Requests, labels, shortcuts, geometry and process IDs omitted.")
     if any(r.get("event") in ("labels", "label_lab") for r in rows):
         lines.append("- Reviewed control labels used for local inference. Contents and selected elements omitted.")
+    if any(r.get("event") == "filter" for r in rows):
+        lines.append("- Reviewed Windows list navigation. Timed operations begin after confirmation.")
+    if any(r.get("event") == "filter_lab" for r in rows):
+        lines.append("- Disposable list, from preview through selection. Independent restore check outside the timer.")
+    searches = [r for r in rows if r.get("event") in ("search_lab", "search_variant")]
+    if searches:
+        correct = sum(r["status"] == "verified" for r in searches)
+        kind = "varied requests" if searches[0]["event"] == "search_variant" else "one repeated request"
+        lines.append(f"- Three-step WPF search, {kind} — {correct}/{len(searches)} verified. "
+                     "Timing starts before planning and ends after native checks or abstention. "
+                     "Model setup and independent scoring are outside the timer.")
+        for r in rows:
+            if "pause_ms" in r:
+                lines.append(f"- Pause between steps — {r['pause_ms']} ms.")
     native = sum(r.get("event") == "uia" and r["status"] == "ok" for r in rows)
-    lines.append(f"- Verified Windows UIA fixture actions — {native}")
+    if native:
+        lines.append(f"- Verified Windows UIA fixture actions — {native}")
     if any(r.get("event") == "native_guards" and r["status"] == "ok" for r in rows):
         lines.append("- Native fixture passed password, overlay, double-Esc and mouse cancellation checks.")
     if any(r.get("event") == "ink" and r["status"] == "ok" for r in rows):
         lines.append("- Offscreen layer passed hit testing, focus and expiry checks.")
     for key, label in (("tree", "Accessibility tree"), ("shortcut", "Shortcut"), ("roi", "ROI")):
         count = sum(e.get("event") == "fixture" and e.get("route") == key for e in events)
-        lines.append(f"- {label} fixture hits — {count}")
+        if count:
+            lines.append(f"- {label} fixture hits — {count}")
     images = sum(r.get("role") == "roi_grounder" and r.get("cold_ms") is not None for r in rows)
     lines += [f"- Vision probes using a synthetic crop — {images}", "",
               "## Redacted run.jsonl slice", "", "```jsonl",

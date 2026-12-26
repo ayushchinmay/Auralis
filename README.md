@@ -1,7 +1,7 @@
 # SkyFall
 
-SkyFall is a local desktop assistant for locating controls, drawing and navigating tabs.
-Windows supports native overlays and tab selection through UI Automation (UIA).
+SkyFall is a local desktop assistant for locating controls, drawing and navigating tabs and lists.
+Windows supports native overlays and reviewed navigation through UI Automation (UIA).
 Linux supports read-only AT-SPI tab and control previews. See the [measurements and scope](docs/benchmarks.md).
 
 ![A dark pointer traces a circle, a coral arrow and a blue underline. Each mark has a short caption.](docs/guide-motion.gif)
@@ -172,6 +172,37 @@ On Linux, use a Python installation with PyGObject and Atspi 2.0 bindings.
 Only preview is enabled. Linux behavior has unit coverage with simulated
 providers and still needs a real desktop run.
 
+### Filter a list on Windows
+
+Use a trusted WPF application with a local list and an empty **Filter**
+field. Replace 1234 with its process ID. The first command previews a match.
+The second enables interactive confirmation.
+
+```sh
+python -m skyfall filter --pid 1234 --query Lake --task "second result"
+python -m skyfall filter --pid 1234 --query Lake --task "second from the end" --apply
+```
+
+SkyFall predicts the matches from the current list. Review the actual label
+and process ID before typing `APPLY`. Enter by itself declines. After applying
+the literal filter, SkyFall checks that the entire list matches the prediction
+in order before selecting the reviewed row. A separate `APPLY` clears the
+filter and restores the original selection. Each approval expires in 30 seconds.
+Input or focus changes during a batch can stop it midway. Check the field and
+selection yourself if that happens.
+
+Try `last`, `middle` or `one above the center`. An even number of matches has
+no unique middle. `--ai` enables local suggestions for unfamiliar position
+phrases. Only the `--task` wording goes to the router. Keep private data out
+of terminal arguments and use this mode only for non-sensitive labels.
+
+This first adapter supports one list of at most 64 items, one initial selection
+and one dedicated, accessible Filter edit. It requires complete row positions
+and a filter that narrows the list by literal substring without reordering.
+It cannot press buttons or open results in another app. The separate
+[search benchmark](docs/benchmarks.md#windows-search-and-selection) tests opening
+one result in a disposable fixture.
+
 ### Reviewed sequences
 
 Try `tab 2 then last tab then previous tab` in practice or in a trusted
@@ -319,23 +350,28 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── action.schema.json, safety.py, lab.py
 │   ├── windows.py, ViewerFixture.cs, TabBridge.cs
 │   ├── finder.py, ControlBridge.cs, ControlFixture.cs
-│   ├── ReactionLab.cs
+│   ├── filtering.py, FilterBridge.cs, SearchFixture.cs
+│   ├── ReactionLab.cs, InkDemo.cs
+│   ├── advice.py, interruption.py, vision.py, CanvasCrop.cs, VisionFixture.cs
 │   ├── panel.py, session.py, local.py
 │   ├── annotations.py, Annotations.cs, Guide.cs
 │   ├── tabs.py, atspi.py
 │   └── audit.py
 ├── benchmarks/
-│   ├── compare_tabs.py
+│   ├── compare_tabs.py, first_step.py, search_lab.py
+│   ├── guard_lab.py, vision_lab.py, labels_lab.py
 │   ├── tab_lab.py, guide_lab.py, control_lab.py
 │   └── ink_lab.py, panel_lab.py, reaction_lab.py
 ├── docs/
 │   ├── benchmarks.md
-│   ├── guide-preview.png
+│   ├── guide-preview.png, guide-motion.gif
+│   ├── first-step-evidence.json, search-evidence.json
 │   ├── boundaries.md
 │   └── workflow.md
 ├── tests/
 │   ├── __init__.py, test_cli.py, test_panel.py, test_finder.py
-│   ├── test_reaction.py
+│   ├── test_reaction.py, test_advice.py, test_batches.py
+│   ├── test_labels.py, test_vision.py, test_filtering.py
 │   ├── test_probes.py, test_router.py
 │   └── test_safety.py, test_windows.py, test_tabs.py
 └── artifacts/
