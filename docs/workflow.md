@@ -8,7 +8,7 @@ without Git metadata, run these commands from the project root.
 ```sh
 git init -b main
 git config --local core.hooksPath .githooks
-git add .gitattributes .gitignore .githooks README.md config.yaml pyproject.toml docs skyfall tests artifacts/critic_packet.md
+git add .gitattributes .gitignore .githooks README.md SkyFall.pyw config.yaml pyproject.toml docs skyfall benchmarks tests artifacts/critic_packet.md
 git update-index --chmod=+x .githooks/commit-msg .githooks/pre-commit .githooks/pre-push
 git diff --cached --check
 git diff --cached --stat
@@ -66,6 +66,23 @@ for 60 selections including undo. Run `python -m benchmarks.tab_lab` to test
 preview, stale-state refusal, 20 tab requests and 10 negative cases. Both start
 only the repository's own disposable window. The latter launches a second helper
 to test concurrent changes. Neither accepts a user-supplied PID.
+
+For the panel use `lab/panel` or a new lab branch based on the current feature.
+
+```sh
+python -m benchmarks.panel_lab
+python -m benchmarks.ink_lab
+python -m benchmarks.guide_lab
+```
+
+The first command runs the panel offscreen and checks preview, refusal, cancellation,
+confirmation and undo. It substitutes a recorder for the manual drawing command.
+The second compiles the real renderer, checks offscreen windows, exercises synthetic
+strokes and saves a generated `guide.png` in that run. Only the reviewed synthetic
+illustration at `docs/guide-preview.png` is eligible for Git. Test images stay private.
+The third command requires an idle GPU and a local installed router. It uses the
+panel's optional inference path against five in-memory tabs. It never sends a
+selection or opens a drawing surface. Each command requires a lab branch.
 
 ## Connect later
 

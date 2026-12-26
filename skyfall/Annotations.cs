@@ -1,0 +1,374 @@
+// Explicit one-stroke annotation mode. All finished drawings are passive, temporary windows.
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+using UITimer = System.Windows.Forms.Timer;
+
+internal sealed class StrokeWindow : InkLayer
+{
+    readonly List<Point> points = new List<Point>();
+    readonly string tool, caption;
+    readonly Color color;
+    readonly UITimer timer = new UITimer { Interval = 32 };
+    readonly System.Diagnostics.Stopwatch life = System.Diagnostics.Stopwatch.StartNew();
+    bool dirty = true, closing;
+    public Ink Result;
+
+    public StrokeWindow(Rectangle bounds, string tool, Color color, string caption) : base(bounds, true)
+    {
+        this.tool = tool;
+        this.color = color;
+        this.caption = caption;
+        Cursor = Cursors.Cross;
+        KeyPreview = true;
+        timer.Tick += delegate {
+            if (life.ElapsedMilliseconds > 15000) { Close(); return; }
+            if (!dirty) return;
+            try { DrawFrame(); }
+            catch (Exception) { Close(); }
+        };
+        FormClosed += delegate { timer.Dispose(); };
+        FormClosing += delegate { closing = true; };
+        Deactivate += delegate { if (!closing && !IsDisposed) Close(); };
+        KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Close(); };
+    }
+
+    void DrawFrame()
+    {
+        dirty = false;
+        Render(g => {
+            // A faint tint marks the explicit drawing surface. It reads no underlying pixels.
+            g.Clear(Color.FromArgb(16, 21, 44, 75));
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            if (points.Count > 0)
+                new Ink(tool, color, caption, points.ToArray()).Paint(g, Bounds, 1, 1);
+            else
+                Ink.Pill(g, (tool == "point" || tool == "text" ? "Click to place" : "Drag to draw") +
+                    "   ·   Esc or right-click cancels", new Point(Left + Width / 2 - 195, Top - 5), Bounds, color, 1);
+        });
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        try
+        {
+            TopMost = true;
+            DrawFrame();
+            timer.Start();
+        }
+        catch (Exception) { Close(); }
+    }
+    Point Bound(Point p)
+    {
+        return new Point(Left + Math.Min(Width - 1, Math.Max(0, p.X)),
+                         Top + Math.Min(Height - 1, Math.Max(0, p.Y)));
+    }
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left) { Close(); return; }
+        Capture = true;
+        points.Add(Bound(e.Location));
+        dirty = true;
+    }
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (points.Count == 0 || e.Button != MouseButtons.Left) return;
+        Extend(e.Location);
+    }
+    void Extend(Point location)
+    {
+        Point p = Bound(location);
+        if (tool == "pen")
+        {
+            if (points.Count < 3000 && p != points[points.Count - 1]) points.Add(p);
+        }
+        else if (points.Count == 1) points.Add(p);
+        else points[1] = p;
+        dirty = true;
+    }
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left || points.Count == 0) { Close(); return; }
+        Capture = false;
+        points.Add(Bound(e.Location));
+        Result = new Ink(tool, color, caption, points.ToArray());
+        Close();
+    }
+
+    // Exercise coordinate conversion and paint without showing a drawing surface or taking capture.
+    internal void TestStroke()
+    {
+        points.Add(Bound(new Point(5, 5)));
+        Extend(new Point(100, 33));
+        Extend(new Point(123, 120));
+        Extend(new Point(Width + 99, Height));
+        if (points.Count != (tool == "pen" ? 4 : 2) ||
+            points[points.Count - 1] != new Point(Right - 1, Bottom - 1)) throw new InvalidOperationException();
+        DrawFrame();
+        if (tool == "ring") OnKeyDown(new KeyEventArgs(Keys.Escape));
+        else if (tool == "arrow") OnMouseDown(new MouseEventArgs(MouseButtons.Right, 1, 0, 0, 0));
+        else OnMouseUp(new MouseEventArgs(MouseButtons.Left, 1, 80, 60, 0));
+        if (!IsDisposed || (Result == null) != (tool == "ring" || tool == "arrow"))
+            throw new InvalidOperationException();
+    }
+}
+
+internal sealed class Annotations : ApplicationContext
+{
+    readonly Control pump = new Control();
+    readonly List<InkLayer> marks = new List<InkLayer>();
+    readonly uint owner;
+    InkLayer practice;
+    StrokeWindow active;
+    static readonly Color Blue = Color.FromArgb(30, 112, 252);
+
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, int msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern IntPtr GetFocus();
+    [DllImport("user32.dll")] static extern IntPtr GetActiveWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Edges rect);
+    [StructLayout(LayoutKind.Sequential)]
+    struct Edges { public int left, top, right, bottom; }
+
+    Annotations(uint owner) { this.owner = owner; }
+
+    bool Owns(IntPtr handle)
+    {
+        uint pid;
+        return handle != IntPtr.Zero && GetWindowThreadProcessId(handle, out pid) != 0 && pid == owner;
+    }
+
+    void HidePractice()
+    {
+        if (practice != null && !practice.IsDisposed) practice.Close();
+        practice = null;
+    }
+
+    bool Guide(string command)
+    {
+        HidePractice();
+        string[] args = command.Split(' ');
+        long id;
+        int index;
+        if (args.Length != 4 || !Int64.TryParse(args[1], out id) || !Int32.TryParse(args[2], out index)
+            || index < 1 || index > 5) throw new InvalidOperationException();
+        var label = new IntPtr(id);
+        Edges box;
+        if (!Owns(label) || !GetWindowRect(label, out box) || !Owns(GetForegroundWindow()) ||
+            !IsWindowVisible(label) || box.right <= box.left || box.bottom <= box.top ||
+            box.right - box.left > 460 || box.bottom - box.top > 180) return false;
+        var rect = Rectangle.FromLTRB(box.left, box.top, box.right, box.bottom);
+        var screen = Screen.FromRectangle(rect).Bounds;
+        if (!screen.Contains(rect)) return false;
+        var ink = Ink.ForTab(args[3], rect, screen, index);
+        practice = InkLayer.Present(ink, screen, 1.12f, 2450, () => {
+            Edges fresh;
+            return Owns(GetForegroundWindow()) && Owns(label) && IsWindowVisible(label) &&
+                GetWindowRect(label, out fresh) && fresh.Equals(box);
+        });
+        return !practice.IsDisposed;
+    }
+
+    void Clear()
+    {
+        HidePractice();
+        if (active != null) active.Close();
+        foreach (var layer in marks.ToArray()) layer.Close();
+    }
+    void Add(Ink ink, Rectangle bounds)
+    {
+        if (ink == null) return;
+        // Cap persistent alpha surfaces and expire unattended annotations.
+        var layer = InkLayer.Present(ink, bounds, 1.12f, 90000, () => true);
+        marks.Add(layer);
+        layer.FormClosed += delegate { marks.Remove(layer); };
+        while (marks.Count > 12 || marks.Sum(x => (long)x.Width * x.Height) > 12000000)
+            marks[0].Close();
+    }
+
+    void Undo()
+    {
+        if (active != null) active.Close();
+        else if (marks.Count > 0) marks[marks.Count - 1].Close();
+    }
+
+    void Command(string line)
+    {
+        if (line == null || line == "quit") { Clear(); ExitThread(); return; }
+        try
+        {
+            if (line == "clear") Clear();
+            else if (line == "dismiss") HidePractice();
+            else if (line.StartsWith("guide "))
+            {
+                Console.WriteLine(Guide(line) ? "ok" : "skipped");
+                return;
+            }
+            else if (line == "undo") Undo();
+            else
+            {
+                var args = line.Split(' ');
+                if (args.Length != 3 || active != null || !Owns(GetForegroundWindow()) ||
+                    !new string[] { "blue", "coral", "mint" }.Contains(args[1]) ||
+                    !new string[] { "point", "ring", "arrow", "pen", "text" }.Contains(args[0]))
+                    throw new InvalidOperationException();
+                var color = args[1] == "coral" ? Color.FromArgb(247, 73, 75) :
+                            args[1] == "mint" ? Color.FromArgb(0, 180, 132) : Blue;
+                string caption = args[2] == "-" ? "" : Encoding.UTF8.GetString(Convert.FromBase64String(args[2]));
+                if (caption.Length > 120 || caption.Any(Char.IsControl) ||
+                    (args[0] == "text" && String.IsNullOrWhiteSpace(caption))) throw new InvalidOperationException();
+                var screen = Screen.FromPoint(Cursor.Position).Bounds;
+                if ((long)screen.Width * screen.Height > 11000000) throw new InvalidOperationException();
+                var stroke = new StrokeWindow(screen, args[0], color, caption);
+                active = stroke;
+                stroke.FormClosed += delegate {
+                    active = null;
+                    if (stroke.Result == null) return;
+                    try { Add(stroke.Result, screen); }
+                    catch (Exception) { Clear(); }
+                };
+                stroke.Show();
+                stroke.Activate();
+                if (!stroke.ContainsFocus) throw new InvalidOperationException();
+            }
+            Console.WriteLine("ok");
+        }
+        catch (Exception)
+        {
+            Clear();
+            Console.WriteLine("error");
+        }
+    }
+
+    void Start()
+    {
+        pump.CreateControl();
+        var reader = new Thread(new ThreadStart(delegate {
+            while (true)
+            {
+                string command = Console.ReadLine();
+                try { pump.BeginInvoke((Action)delegate { Command(command); }); }
+                catch (InvalidOperationException) { return; }
+                if (command == null || command == "quit") return;
+            }
+        })) { IsBackground = true };
+        reader.Start();
+        Console.WriteLine("ready");
+    }
+
+    // A synthetic canvas for design review. No screenshots or host window observations.
+    static void Sample(string path)
+    {
+        using (var bitmap = new Bitmap(1024, 420))
+        using (var g = Graphics.FromImage(bitmap))
+        using (var title = new Font("Segoe UI", 22, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var body = new Font("Segoe UI", 18, GraphicsUnit.Pixel))
+        using (var text = new SolidBrush(Color.FromArgb(35, 46, 65)))
+        using (var muted = new SolidBrush(Color.FromArgb(91, 100, 120)))
+        using (var lines = new Pen(Color.FromArgb(219, 225, 236)))
+        {
+            g.Clear(Color.FromArgb(241, 244, 249));
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.FillRectangle(Brushes.White, 40, 34, 944, 350);
+            g.DrawString("Project notes", title, text, 78, 62);
+            string[] labels = { "Overview", "Timeline", "Files", "People" };
+            int[] x = { 78, 232, 384, 496 };
+            for (int i = 0; i < 4; i++) g.DrawString(labels[i], body, muted, x[i], 120);
+            g.DrawLine(lines, 78, 161, 946, 161);
+            using (var line = new Pen(Blue, 3)) g.DrawLine(line, 78, 160, 161, 160);
+            g.DrawString("Design review", title, text, 78, 222);
+            g.DrawString("Confirm the release date with the team.", body, muted, 78, 262);
+            g.DrawString("Friday, 10 am", body, text, 78, 306);
+            Rectangle area = new Rectangle(0, 0, bitmap.Width, bitmap.Height);
+            new Ink("ring", Blue, "Open the timeline", new Point(206, 100), new Point(332, 161))
+                .Paint(g, area, 1.35f, 1);
+            new Ink("arrow", Color.FromArgb(233, 74, 89), "", new Point(658, 300), new Point(494, 276))
+                .Paint(g, area, 1.36f, 1);
+            new Ink("pen", Blue, "", new Point(80, 338), new Point(103, 335),
+                new Point(154, 333), new Point(207, 334), new Point(166, 339), new Point(119, 343))
+                .Paint(g, area, 1.08f, 1);
+            using (var output = System.IO.File.Open(path, System.IO.FileMode.CreateNew))
+                bitmap.Save(output, ImageFormat.Png);
+        }
+    }
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        try { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
+        catch (EntryPointNotFoundException) { }
+        Application.EnableVisualStyles();
+        if (args.Length == 1 && args[0] == "test")
+        {
+            Sample("guide.png");
+            var area = new Rectangle(SystemInformation.VirtualScreen.Left - 2000, 10, 480, 240);
+            foreach (string tool in new string[] { "point", "pen", "ring", "arrow", "text" })
+                using (var stroke = new StrokeWindow(area, tool, Blue, "Test")) stroke.TestStroke();
+            using (var layer = new InkLayer(area))
+            {
+                IntPtr handle = layer.Handle;
+                if (GetFocus() == handle) return 17;
+                layer.Render(g => Ink.Pointer(g, new PointF(area.X + 100, 90), 1.25f, 0));
+                if (GetFocus() == handle) return 18;
+                layer.ShowPassive();
+                if (GetFocus() == handle) return 19;
+                int flags = 0x08000000 | 0x80000 | 0x20 | 0x08;
+                if ((GetWindowLong(layer.Handle, -20) & flags) != flags) return 11;
+                if ((GetWindowLong(layer.Handle, -16) & 0x08000000) == 0) return 10;
+                if (SendMessage(layer.Handle, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() != -1) return 12;
+                if (GetForegroundWindow() == layer.Handle) return 13;
+                if (GetFocus() == layer.Handle) return 15;
+                if (GetActiveWindow() == layer.Handle) return 16;
+                if (!IsWindowVisible(layer.Handle)) return 14;
+            }
+            var ring = new Ink("ring", Blue, "Tab 2", new Point(area.X + 60, 90), new Point(area.X + 160, 130));
+            using (var layer = InkLayer.Present(ring, area, 1.15f, 750, () => true))
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                while (!layer.IsDisposed && watch.ElapsedMilliseconds < 2000)
+                {
+                    Application.DoEvents();
+                    Thread.Sleep(5);
+                }
+                if (!layer.IsDisposed || watch.ElapsedMilliseconds < 600) return 2;
+            }
+            using (var test = new Annotations(0))
+            {
+                var box = new Rectangle(area.Left + 100, area.Top + 50, 90, 25);
+                var tools = new string[] { "point", "ring", "arrow", "pen" };
+                for (int i = 0; i < 13; i++) test.Add(Ink.ForTab(tools[i % 4], box, area, 3), area);
+                if (test.marks.Count != 12) return 20;
+                var last = test.marks.Last();
+                test.Undo();
+                if (test.marks.Count != 11 || !last.IsDisposed) return 21;
+                test.Clear();
+                if (test.marks.Count != 0) return 22;
+            }
+            Console.WriteLine("pass");
+            return 0;
+        }
+        uint parent;
+        if (args.Length != 1 || !UInt32.TryParse(args[0], out parent) || parent == 0) return 2;
+        using (var context = new Annotations(parent))
+        {
+            context.Start();
+            Application.Run(context);
+        }
+        return 0;
+    }
+}

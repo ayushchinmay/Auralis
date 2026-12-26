@@ -1,0 +1,194 @@
+"""The foreground panel owns exactly one target and one reviewable proposal."""
+
+from contextlib import ExitStack
+import os
+import re
+import time
+from types import MappingProxyType
+
+from .annotations import Annotations
+from .local import panel_client
+from .ollama import ProbeError
+from .router import elapsed, router_session
+from .safety import BargeIn
+from .tabs import Strip, direction, execute, windows_tabs
+
+
+def guidance(text):
+    """Guidance consumes the request. It can never become a pending selection."""
+    if not isinstance(text, str) or not text.isprintable() or len(text) > 240:
+        return None, text
+    match = re.fullmatch(
+        r"(?:(?:please|can you|could you) )*(circle|highlight|point (?:at|to)|show me|"
+        r"underline|(?:draw )?an? arrow (?:at|to)) (.+)", " ".join(text.casefold().split()))
+    if not match:
+        return None, text
+    verb, request = match.groups()
+    tool = ("arrow" if "arrow" in verb else "pen" if verb == "underline" else
+            "ring" if verb in ("circle", "highlight") else "point")
+    return tool, request
+
+
+class Practice:
+    """In-memory onboarding. No OS, model or application is required."""
+
+    def __init__(self):
+        self.active = 1
+        self.previous = None
+
+    def read(self):
+        return Strip(5, self.active)
+
+    def select(self, target, *, boundary=None):
+        if target == "undo":
+            if self.previous is None:
+                raise ProbeError("tabs_stale")
+            self.active, self.previous = self.previous, None
+        else:
+            self.active, self.previous = target, self.active
+        return self.active
+
+
+class Session:
+    def __init__(self, config, run):
+        self.config, self.run = config, run
+        self.app, self.inference = ExitStack(), ExitStack()
+        self.ink = Annotations(run)
+        self.backend = Practice()
+        self.pending = None
+        self.guiding = False
+        self.router = None
+        self.release_at = None
+        self.pid = None
+        self.can_undo = False
+
+    def disconnect(self, error=None):
+        if self.pid is None:
+            self.ink.dismiss()
+        self.pending = None
+        self.guiding = False
+        self.can_undo = False
+        self.backend = None
+        self.pid = None
+        if error is None:
+            self.app.close()
+        else:
+            # Report the provider's actual refusal, even if the bridge also exited nonzero.
+            self.app.__exit__(type(error), error, error.__traceback__)
+
+    def release_model(self):
+        self.router = None
+        self.release_at = None
+        self.inference.close()
+
+    def close(self):
+        try:
+            self.ink.close()
+        finally:
+            try:
+                self.disconnect()
+            finally:
+                self.release_model()
+
+    def discard(self):
+        self.pending = None
+        self.guiding = False
+        if self.pid is not None and os.name == "nt":
+            self.backend.clear()
+        else:
+            self.ink.dismiss()
+
+    def clear_marks(self):
+        try:
+            self.ink.clear()
+        finally:
+            self.discard()
+
+    def attach(self, pid, handle=0):
+        self.disconnect()
+        if pid is None:
+            self.backend = Practice()
+        elif os.name == "nt":
+            self.backend = self.app.enter_context(windows_tabs(self.run, pid, apply=True, handle=handle))
+        else:
+            from .atspi import LinuxTabs
+            self.backend = LinuxTabs(pid)
+        self.pid = pid
+        try:
+            return self.backend.read()
+        except Exception as error:
+            self.disconnect(error)
+            raise
+
+    def _suggest(self, text):
+        try:
+            if self.release_at is not None and time.monotonic() >= self.release_at:
+                self.release_model()
+            if self.router is None:
+                stop = BargeIn(self.config["safety"]["double_esc_ms"])
+                client = self.inference.enter_context(panel_client(self.config["ollama"]))
+                self.router = self.inference.enter_context(router_session(
+                    client, self.config, self.run.directory.parent, self.run.emit, stop))
+            result = direction(self.router, text)
+            ttl = int(self.config["roles"]["reflex_router"]["keep_alive"][:-1])
+            self.release_at = time.monotonic() + max(.25, ttl - 1)
+            return result
+        except Exception:
+            self.release_model()
+            raise
+
+    def preview(self, text, ai, labels=()):
+        if self.pending is not None or self.guiding:
+            self.discard()
+        if self.backend is None:
+            raise ProbeError("tabs_window")
+        tool, request = guidance(text)
+        proposal = execute(self.backend, request, suggest=self._suggest if ai else None)
+        if tool:
+            target = proposal.get("target")
+            if type(target) is not int:
+                return {"result": "abstain"}
+            self.guiding = self._guide(target, tool, labels)
+            return dict(proposal, result="guide" if self.guiding else "hidden")
+        if proposal.get("target") == "undo" and not self.can_undo:
+            return {"result": "no_undo"}
+        if proposal.get("target") == proposal.get("active") and "active" in proposal:
+            proposal["result"] = "unchanged"
+        if (proposal["result"] in ("suggestion", "preview") and
+                (self.pid is None or os.name == "nt")):
+            if type(proposal["target"]) is int:
+                self._guide(proposal["target"], "ring", labels)
+            self.pending = MappingProxyType(proposal.copy())
+        return proposal
+
+    def _guide(self, target, tool, labels):
+        if self.pid is not None:
+            return os.name == "nt" and self.backend.highlight(target, tool)
+        if len(labels) == 5:
+            try:
+                return self.ink.guide(labels[target - 1], target, tool)
+            except ProbeError:
+                # Practice remains available without the optional Windows compiler.
+                pass
+        return False
+
+    def confirm(self, expected, boundary=None):
+        # Consume the proposal even on failure. Never retry a potentially dispatched call.
+        proposal, self.pending = self.pending, None
+        if proposal is None or expected is not proposal or self.backend is None:
+            raise ProbeError("tabs_stale")
+        if self.pid is None:
+            self.ink.dismiss()
+        elif boundary is None or os.name != "nt":
+            raise ProbeError("tabs_input_unavailable")
+        target = proposal["target"]
+        start = time.perf_counter_ns()
+        self.can_undo = False
+        selected = self.backend.select(target, boundary=boundary)
+        if target != "undo" and selected != target:
+            raise ProbeError("tabs_postcondition")
+        view = Strip(proposal["count"], selected)
+        self.can_undo = target != "undo"
+        if self.pid is not None:
+            self.run.emit(dict(event="tabs", status="verified", tab_ms=elapsed(start)))
+        return view

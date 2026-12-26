@@ -15,6 +15,8 @@ sealed class TabBridge
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref InputInfo value);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr handle, out uint pid);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
 
     static void Require(bool valid, string reason)
     {
@@ -44,19 +46,24 @@ sealed class TabBridge
     readonly IntPtr window;
     readonly long started;
     readonly bool canSelect;
+    readonly IntPtr expectedHandle;
     View pending;
     View undo;
     int undoIndex;
     uint lastInput;
     IntPtr foreground;
+    bool pixelCoordinates;
+    volatile int guideVersion;
 
-    TabBridge(int pid, bool apply)
+    TabBridge(int pid, bool apply, IntPtr handle)
     {
         app = Process.GetProcessById(pid);
         window = app.MainWindowHandle;
         started = app.StartTime.Ticks;
         canSelect = apply;
+        expectedHandle = handle;
         Require(window != IntPtr.Zero && app.SessionId == Process.GetCurrentProcess().SessionId, "window");
+        Require(expectedHandle == IntPtr.Zero || window == expectedHandle, "window");
     }
 
     void CheckOwner()
@@ -134,8 +141,61 @@ sealed class TabBridge
         return view;
     }
 
+    bool OwnedPixel(int x, int y)
+    {
+        uint pid;
+        return GetWindowThreadProcessId(WindowFromPoint(new Point(x, y)), out pid) != 0 && pid == app.Id;
+    }
+
+    bool Highlight(int index, string tool)
+    {
+        if (!pixelCoordinates) return false;
+        var item = pending.selectors[index - 1];
+        var children = item.Current.SelectionContainer.FindAll(TreeScope.Children,
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem));
+        if (children.Count != pending.selectors.Length) return false;
+        var target = children[index - 1];
+        if (target.Current.ProcessId != app.Id || !target.GetRuntimeId().SequenceEqual(pending.ids[index - 1]) ||
+            target.Current.IsOffscreen) return false;
+        var rect = target.Current.BoundingRectangle;
+        if (rect.IsEmpty || !(rect.Width >= 14 && rect.Width <= 1200 && rect.Height >= 12 && rect.Height <= 200))
+            return false;
+        var box = new Rectangle((int)rect.Left, (int)rect.Top, (int)rect.Width, (int)rect.Height);
+        if (!SystemInformation.VirtualScreen.Contains(box)) return false;
+        // The helper never takes coordinates from the caller. Suppress if a sampled point is covered.
+        Func<bool> visible = () => OwnedPixel(box.Left + 2, box.Top + 2) &&
+            OwnedPixel(box.Right - 3, box.Top + 2) && OwnedPixel(box.Left + 2, box.Bottom - 3) &&
+            OwnedPixel(box.Right - 3, box.Bottom - 3) && OwnedPixel(box.Left + box.Width/2, box.Top + box.Height/2);
+        if (!visible()) return false;
+        int version = ++guideVersion;
+        var screen = Screen.FromRectangle(box).Bounds;
+        if (!screen.Contains(box)) return false;
+        var ink = Ink.ForTab(tool, box, screen, index);
+        var thread = new Thread(new ThreadStart(delegate {
+            try
+            {
+                if (version != guideVersion || !visible()) return;
+                using (var layer = InkLayer.Present(ink, screen, 1.1f, 3600,
+                    () => version == guideVersion && visible()))
+                {
+                    if (!layer.IsDisposed)
+                    {
+                        layer.FormClosed += delegate { Application.ExitThread(); };
+                        Application.Run();
+                    }
+                }
+            }
+            catch (Exception) { /* An optional drawing failure must never trigger selection. */ }
+        })) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return true;
+    }
+
     void Respond(string command)
     {
+        ++guideVersion;
+        if (command == "clear") { pending = null; Console.WriteLine("cleared"); return; }
         if (command == "read")
         {
             lastInput = InputTick();
@@ -145,9 +205,32 @@ sealed class TabBridge
             return;
         }
         int target;
+        if (command.StartsWith("highlight "))
+        {
+            Require(pending != null, "stale");
+            var args = command.Split(' ');
+            Require(args.Length == 3, "range");
+            Require(Int32.TryParse(args[1], out target) &&
+                    target >= 1 && target <= pending.selectors.Length, "range");
+            CheckOwner();
+            Console.WriteLine(Highlight(target, args[2]) ? "scheduled" : "skipped");
+            return;
+        }
         Require(canSelect && pending != null, "disabled");
         var prior = pending;
         pending = null;
+        if (command.StartsWith("confirm "))
+        {
+            // Preserve the input boundary from the panel click even if a worker was busy.
+            var parts = command.Split(new char[] { ' ' }, 4);
+            long approvedWindow;
+            Require(parts.Length == 4, "input_unavailable");
+            Require(UInt32.TryParse(parts[1], out lastInput), "input_unavailable");
+            Require(Int64.TryParse(parts[2], out approvedWindow), "input_unavailable");
+            foreground = new IntPtr(approvedWindow);
+            Require(GetForegroundWindow() == foreground && InputTick() == lastInput, "cancelled");
+            command = parts[3];
+        }
         if (command == "undo")
         {
             Require(undo != null && prior.SameTabs(undo) && prior.current == undo.current, "stale");
@@ -236,14 +319,29 @@ sealed class TabBridge
             return 0;
         }
         int pid;
-        if (args.Length != 2 || !Int32.TryParse(args[0], out pid) || pid <= 0 ||
+        long expected = 0;
+        if ((args.Length != 2 && args.Length != 3) ||
+                (args.Length == 3 && !Int64.TryParse(args[2], out expected)) ||
+                !Int32.TryParse(args[0], out pid) || pid <= 0 ||
                 (args[1] != "preview" && args[1] != "apply")) return 2;
         try
         {
-            var bridge = new TabBridge(pid, args[1] == "apply");
+            bool aware = false;
+            try { aware = SetProcessDpiAwarenessContext(new IntPtr(-4)); }
+            catch (EntryPointNotFoundException) { }
+            var bridge = new TabBridge(pid, args[1] == "apply", new IntPtr(expected));
+            bridge.pixelCoordinates = aware;
             string command;
             while ((command = Console.ReadLine()) != null)
-                bridge.Respond(command);
+            {
+                try { bridge.Respond(command); }
+                catch (InvalidOperationException error)
+                {
+                    if (error.Message != "cancelled") throw;
+                    bridge.pending = null;
+                    Console.WriteLine("error cancelled");
+                }
+            }
             return 0;
         }
         catch (Exception error)

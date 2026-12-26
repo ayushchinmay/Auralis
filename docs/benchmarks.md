@@ -90,3 +90,24 @@ uses different reaction and OSWorld tasks. The current measurements establish
 neither a head-to-head latency lead nor a general task-success ranking. A fair
 comparison needs matched inputs, starting states, hardware, execution modes,
 and independently verified outcomes. No personal desktop was streamed.
+
+## Guidance and drawing
+
+On the same Windows laptop, `python -m benchmarks.guide_lab` sent 12 relative
+or absolute position descriptions and six unsupported requests through the local
+router. Practice started at tab 3 of 5. The first prompt got 10/18 correct,
+declining eight supported descriptions. Clarifying directions and the reference
+point improved this to 17/18, then 18/18. All cases left the active tab unchanged.
+These are development results on repeated inputs. Generalization remains unmeasured.
+
+The final run selected `qwen3.5:4b` at 2,048 tokens. Its cold probe was 3,540 ms
+with 3,263 ms reported load time, a 172 ms warm smoke probe and no reported spill.
+The 18 warm decisions measured 419.9 ms p50 and 490.7 ms p95, including response
+validation. They exclude UI rendering, application lookup and initial model startup.
+
+The separate offscreen ink test verified topmost, disabled and click-through
+window behavior, keyboard focus, time-limited hints, stroke bounds, Esc, right-click,
+undo, retention and clear. The Tk panel test verified suppression of offscreen
+guides, palette dispatch and cancellation after an input boundary change. These
+tests use synthetic content. A human session with live cross-application clicks,
+multiple DPI settings and different display arrangements remains unverified.

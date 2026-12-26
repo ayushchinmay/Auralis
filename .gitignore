@@ -19,6 +19,8 @@
 *.pth
 *.ckpt
 *.png
+# Synthetic vector-rendered example from benchmarks.ink_lab
+!/docs/guide-preview.png
 *.jpg
 *.jpeg
 *.webp

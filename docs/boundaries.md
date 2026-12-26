@@ -13,7 +13,7 @@
   navigation and ROI and 4,096 for planning. The 512 MiB GPU and 8 GiB RAM reserves
   are provisional. Candidates are screened against reported sizes and a static
   budget. Active memory availability is not reserved.
-- Startup, diagnostics and optional `tabs --ai` suggestions can load models. A smoke test can call the
+- Startup, diagnostics and optional CLI or panel AI suggestions can load models. A smoke test can call the
   image path without a UI miss because it uses a generated blank image. Action
   execution in the Python sandbox and skill replay are in-memory, deterministic and model-free.
 - A human reviews critic packets. There is no outbound critic client, remote URL,
@@ -28,7 +28,9 @@
 | Pulls and packaging | Check model terms, network access, available disk space and download cost before opting in. Package installation needs a writable environment with build tools. |
 | Fixture actions | Preview by default. Applying `ui_nav` or `file_write` requires per-batch grants. A simulated save only toggles fixture state. Privilege requests are always denied. |
 | Native fixture | Explicit `--native` on a lab branch allows a temporary build and a Windows process with its own offscreen viewer and overlay. The checked-in C# source must be trusted. The helper may invoke only its own three buttons. |
-| Other applications | An explicit PID selects one trusted app for tab metadata. Windows `--apply` grants tab selection only. Linux is preview-only. No global hooks or elevation are installed. |
+| Other applications | An explicit PID or the timed Windows picker selects a trusted main window for tab metadata. Windows `--apply` grants tab selection only. The panel requires a separate approval per move. Linux is preview-only. No global hooks or elevation are installed. |
+| Annotation | The Windows palette starts one local process. Selecting a drawing tool grants it one stroke on the current monitor. The panel can grant its child foreground activation for that stroke. No screen reading, global input capture or permanent cursor change is needed. |
+| Optional panel inference | On Windows a refused connection to the default port allows an on-demand, private Ollama process from the standard per-user installation. Only known installed candidates are eligible. No private service is started on custom ports. |
 | Voice | Future microphone use requires consent and OS permission. Streaming ASR, VAD and endpointing must remain on CPU/RAM, outside the GPU inference path. |
 | Remote services | Require endpoint authorization, transport and credentials, a data policy and human review before sending anything. Git pushes need a chosen remote and write access. Server rules need repository administration. |
 | Recurring tests | Require an explicit schedule and a trusted fixture branch or a resettable VM with no host profile, real credentials or host input. No background job is created. |
@@ -62,8 +64,8 @@ For example, the following batch operates on a fixture named `editor`.
    latch invalidates the remaining batch and future work in the same session.
    Check it before dispatch and after each step. Only a fresh session rearms.
 4. The overlay protocol expects a non-activating, click-through surface that can
-   be hidden on cancellation or failure. A Windows implementation lives inside
-   the fixture. Compositor negotiation, global hooks, OCR, audio, system-wide keyboard
+   be hidden on cancellation or failure. The Windows panel and the fixture use
+   separate layered windows. Compositor negotiation, global hooks, OCR, audio, system-wide keyboard
    and pointer injection, file writers and privileged operations remain unimplemented.
 5. A future planner worker may consume a reviewed packet through llama.cpp,
    llama-server or human ChatGPT review. Keep the live cursor path independent.
@@ -124,6 +126,39 @@ and a misbehaving provider could report inconsistent identities. A tab change
 can activate application-specific behavior such as a network request. Use only
 trusted targets. No shell, desktop keyboard input, button invocation or file
 writer is exposed through this command.
+
+The panel holds one immutable proposal for review. Editing the request or PID,
+switching tools and Esc discard it. Applying the move supplies the input timestamp
+and foreground handle observed at approval. The native selector checks those
+values before and after re-reading the original strip. There is no background
+action queue or automatic retry. Esc during a blocking inference discards its
+result once control returns. An already issued OS action cannot be recalled.
+
+## Windows guidance and ink
+
+The native renderer draws its own vectors into transparent surfaces using
+[UpdateLayeredWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-updatelayeredwindow).
+The automatic guide accepts a tab number and a closed set of shapes. It derives
+coordinates from a verified UIA element or a practice label belonging to the panel.
+External targets must fit on one monitor. Visibility checks sample ownership at
+the center and corners of the original bounds. A layout change inside the same
+app can leave a hint displaced until it fades. No input action uses those coordinates.
+
+Only an explicit palette gesture opens a tinted drawing surface. It closes after
+one stroke, 15 seconds, loss of activation, Esc or a right-click. It accepts no
+text input. The caption comes from the panel through a private pipe and stays
+out of audit logs and model prompts. Finished layers are disabled for input,
+use transparent hit testing, and expire after 90 seconds or when their process
+exits. The renderer limits each surface to 11 million pixels and keeps up to 12
+manual marks totaling at most 12 million pixels. It never saves the underlying
+desktop. A screen recorder or someone nearby can still see the overlays.
+
+Model startup and inference run on a single worker. The panel schedules release
+shortly before the configured keep-alive expires. A suspended computer or external
+daemon can still change residency. If a check fails, discard the proposal and
+preview again. An existing service must be trusted and dedicated to the session.
+
+## Linux preview
 
 Linux resolves the explicit PID by inspecting application IDs on the AT-SPI
 desktop. It explores only the matching application's roles and states, skips

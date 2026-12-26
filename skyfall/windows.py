@@ -44,7 +44,7 @@ def compiled_viewer(run):
 
 @contextmanager
 def compiled_helper(run, name):
-    if name not in ("ViewerFixture", "TabBridge"):
+    if name not in ("ViewerFixture", "TabBridge", "Annotations"):
         raise ProbeError("native_blocked")
     if os.name != "nt":
         raise ProbeError("windows_required")
@@ -53,11 +53,12 @@ def compiled_helper(run, name):
     references.extend(str(framework / "WPF" / f"{name}.dll")
                       for name in ("UIAutomationClient", "UIAutomationTypes", "WindowsBase"))
     source = Path(__file__).with_name(name + ".cs")
+    extras = [] if name == "ViewerFixture" else [str(source.with_name("Guide.cs"))]
     try:
         with TemporaryDirectory(dir=run.directory) as temp:
             program = Path(temp).resolve() / (name + ".exe")
             args = [str(framework / "csc.exe"), "/nologo", "/target:exe", "/out:" + str(program),
-                    *("/r:" + ref for ref in references), str(source)]
+                    *("/r:" + ref for ref in references), str(source), *extras]
             options = dict(stdin=subprocess.DEVNULL, capture_output=True,
                            creationflags=subprocess.CREATE_NO_WINDOW)
             if subprocess.run(args, timeout=30, **options).returncode:

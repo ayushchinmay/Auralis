@@ -1,9 +1,46 @@
 # SkyFall
 
-SkyFall is a local desktop agent with process-scoped tab navigation, a warm
-Ollama router and isolated desktop tests. Windows can preview and select tabs
-through UI Automation (UIA). Linux supports a read-only AT-SPI preview. Wider
-desktop control remains disabled. See [measured scope and comparisons](docs/benchmarks.md).
+SkyFall is a local desktop assistant for pointing, drawing and navigating tabs.
+Windows supports native overlays and tab selection through UI Automation (UIA).
+Linux supports read-only AT-SPI tab previews. See the [measurements and scope](docs/benchmarks.md).
+
+![A blue circle around Timeline, a dark pointer and caption, a coral arrow and a freehand underline](docs/guide-preview.png)
+
+The illustration uses SkyFall's renderer and synthetic content.
+
+## Try the panel
+
+Double-click [SkyFall.pyw](SkyFall.pyw) on Windows or run `python -m skyfall panel`
+from this checkout. Use Python 3.11+ with Tk. On Windows, the native tools compile
+on first use with the installed 64-bit .NET Framework. Open a trusted checkout.
+
+1. **Practice** starts with five local tabs. Enter `circle tab 3`, `point to the last tab`,
+   `draw an arrow to tab 2` or `underline the first tab` and press Enter. These
+   requests can show a visual hint only. The Windows cursor glides in as a
+   separate graphic. Your mouse stays under your control.
+2. **Draw on screen** opens the Windows palette. Choose blue, coral or mint.
+   Enter an optional caption of up to 60 characters. Click **Point + text** or
+   **Text only** and click once to place it. Choose **Circle**, **Arrow** or
+   **Freehand** and drag once. Wait for the tinted surface before drawing.
+   Esc or right-click cancels the stroke. The palette can undo the latest mark
+   or clear them all. Completed marks let input pass through and fade after 90 seconds.
+3. **Preview** a move with `next tab` or `tab 3`. **Apply move** confirms that one
+   selection. Esc drops the preview. **Review undo** previews restoring the previous
+   selection. In practice, all selections are confined to the panel.
+4. To attach a trusted window, enter its PID and choose **Connect**. On Windows
+   you can also choose **Pick window** and switch to the app within three seconds.
+   Keep the desired tab visible. A hidden or covered target may suppress the hint.
+   A successful connection requires a single eligible tab strip. Choose **Practice**
+   to detach.
+
+**Use local AI for unfamiliar phrases** is off by default. When enabled, an
+unrecognized request such as `circle the tab just ahead of this one` can ask a
+local router to infer a direction. The first request includes model startup.
+Direct commands and freehand drawing need no inference. The panel never pulls models.
+If the default local port refuses a connection on Windows, the panel can start
+the standard per-user Ollama installation on a temporary loopback port with cloud
+access disabled. Turning off AI, going idle or exiting releases that session.
+Do not enter secrets. A label is visible to people or applications viewing the display.
 
 ## Run from the repository root
 
@@ -178,7 +215,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── commit-msg
 │   ├── pre-commit
 │   └── pre-push
-├── README.md
+├── README.md, SkyFall.pyw
 ├── config.yaml
 ├── pyproject.toml
 ├── skyfall/
@@ -186,17 +223,21 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── config.py, ollama.py, probe.py, router.py
 │   ├── action.schema.json, safety.py, lab.py
 │   ├── windows.py, ViewerFixture.cs, TabBridge.cs
+│   ├── panel.py, session.py, local.py
+│   ├── annotations.py, Annotations.cs, Guide.cs
 │   ├── tabs.py, atspi.py
 │   └── audit.py
 ├── benchmarks/
 │   ├── compare_tabs.py
-│   └── tab_lab.py
+│   ├── tab_lab.py, guide_lab.py
+│   └── ink_lab.py, panel_lab.py
 ├── docs/
 │   ├── benchmarks.md
+│   ├── guide-preview.png
 │   ├── boundaries.md
 │   └── workflow.md
 ├── tests/
-│   ├── __init__.py, test_cli.py
+│   ├── __init__.py, test_cli.py, test_panel.py
 │   ├── test_probes.py, test_router.py
 │   └── test_safety.py, test_windows.py, test_tabs.py
 └── artifacts/

@@ -11,7 +11,7 @@ from .probe import sweep
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="skyfall", description="SkyFall local diagnostics")
-    parser.add_argument("command", choices=("start", "doctor", "bench", "lab", "tabs"), nargs="?", default="start")
+    parser.add_argument("command", choices=("start", "doctor", "bench", "lab", "tabs", "panel"), nargs="?", default="start")
     parser.add_argument("--config", type=Path, default=Path("config.yaml"))
     parser.add_argument("--probe", action="store_true", help="run smoke probes in doctor mode")
     parser.add_argument("--pull", action="store_true", help="opt in to policy-limited Ollama pulls")
@@ -32,6 +32,8 @@ def main(argv=None):
         parser.error("--pid, --task, --apply and --ai are only for the tabs command")
     if args.tabs and args.command != "lab":
         parser.error("--tabs is a lab fixture flag")
+    if args.command == "panel" and (args.pull or args.probe):
+        parser.error("panel never pulls models or runs full sweeps")
     if args.native and (args.command not in ("lab", "bench") or not branch().startswith("lab/")):
         parser.error("--native requires lab or bench on a lab/* branch")
     if args.command == "lab":
@@ -53,7 +55,15 @@ def main(argv=None):
     selected = dict.fromkeys(ROLES)
     exit_code = 0
     try:
-        if args.command == "tabs":
+        if args.command == "panel":
+            from .panel import launch
+
+            launch(config, run)
+            for row in run.events:
+                if row.get("event") == "probe" and row.get("selected_model"):
+                    selected[row["role"]] = row["selected_model"]
+            status = "complete"
+        elif args.command == "tabs":
             from .tabs import command
 
             selected["reflex_router"] = command(args, config, run)

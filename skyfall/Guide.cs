@@ -1,0 +1,339 @@
+// Per-pixel alpha drawing shared by UIA hints and the desktop annotation tool.
+// The DIB contains SkyFall's own ink only. No background image is acquired.
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+internal sealed class Ink
+{
+    public string Tool, Caption;
+    public Color Color;
+    public Point[] Path;
+
+    public Ink(string tool, Color color, string caption, params Point[] path)
+    {
+        Tool = tool;
+        Color = color;
+        Caption = caption;
+        Path = path;
+    }
+
+    public static Ink ForTab(string tool, Rectangle box, Rectangle screen, int index)
+    {
+        var blue = System.Drawing.Color.FromArgb(30, 112, 252);
+        var caption = "Tab " + index;
+        int mid = box.Left + box.Width / 2;
+        int baseline = box.Bottom + 3;
+        switch (tool)
+        {
+            case "ring":
+                return new Ink("ring", blue, caption, new Point(box.Left - 4, box.Top - 3),
+                    new Point(box.Right + 4, baseline));
+            case "point":
+                return new Ink("point", blue, caption, new Point(mid, box.Bottom - 2));
+            case "arrow":
+                int dx = mid + 116 < screen.Right ? 108 : -108;
+                bool above = box.Bottom + 125 > screen.Bottom;
+                int end = above ? box.Top - 4 : baseline + 1;
+                return new Ink("arrow", blue, caption, new Point(mid + dx, end + (above ? -82 : 82)),
+                    new Point(mid, end));
+            case "pen":
+                return new Ink("pen", blue, caption, new Point(box.Left, baseline + 3),
+                    new Point(mid, baseline), new Point(box.Right, baseline + 1),
+                    new Point(mid, baseline + 5));
+            default: throw new InvalidOperationException("tool");
+        }
+    }
+
+    static GraphicsPath Round(float x, float y, float width, float height, float radius)
+    {
+        var p = new GraphicsPath();
+        float d = radius * 2;
+        p.AddArc(x, y, d, d, 180, 90);
+        p.AddArc(x + width - d, y, d, d, 270, 90);
+        p.AddArc(x + width - d, y + height - d, d, d, 0, 90);
+        p.AddArc(x, y + height - d, d, d, 90, 90);
+        p.CloseFigure();
+        return p;
+    }
+
+    public static void Pointer(Graphics g, PointF tip, float scale, float rotation)
+    {
+        var state = g.Save();
+        g.TranslateTransform(tip.X, tip.Y);
+        g.RotateTransform(rotation);
+        g.ScaleTransform(scale, scale);
+        using (var p = new GraphicsPath())
+        {
+            // A small, scooped dart with a rounded tip and two soft lower lobes.
+            p.AddBezier(0, 3, -0.6f, 0.9f, 0.9f, -0.6f, 3, 0);
+            p.AddLine(3, 0, 22, 6.6f);
+            p.AddBezier(22, 6.6f, 25, 7.8f, 25, 11, 22, 12.3f);
+            p.AddLine(22, 12.3f, 16, 14.4f);
+            p.AddBezier(16, 14.4f, 14.9f, 14.8f, 14.6f, 15.3f, 14.2f, 16.4f);
+            p.AddLine(14.2f, 16.4f, 12, 22.2f);
+            p.AddBezier(12, 22.2f, 10.9f, 25.1f, 7.6f, 25.1f, 6.6f, 22);
+            p.CloseFigure();
+            g.TranslateTransform(0, 2);
+            for (int i = 8; i > 1; i -= 2)
+                using (var shadow = new Pen(System.Drawing.Color.FromArgb(24, 2, 10, 30), i))
+                    g.DrawPath(shadow, p);
+            g.TranslateTransform(0, -2);
+            using (var fill = new LinearGradientBrush(new Point(0, 0), new Point(15, 24),
+                System.Drawing.Color.FromArgb(34, 35, 43), System.Drawing.Color.FromArgb(4, 7, 13)))
+                g.FillPath(fill, p);
+            using (var edge = new Pen(System.Drawing.Color.White, 1.9f) { LineJoin = LineJoin.Round })
+                g.DrawPath(edge, p);
+        }
+        g.Restore(state);
+    }
+
+    public static void Pill(Graphics g, string text, PointF anchor, Rectangle bounds, Color ink, float scale)
+    {
+        if (String.IsNullOrWhiteSpace(text)) return;
+        using (var font = new Font("Segoe UI", 14 * scale, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var fmt = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center,
+            FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter })
+        {
+            float width = Math.Min(bounds.Width - 16, g.MeasureString(text, font).Width + 42 * scale);
+            float height = 36 * scale;
+            float x = anchor.X + 26 * scale;
+            float y = anchor.Y + 29 * scale;
+            if (x + width > bounds.Right - 6) x = anchor.X - width - 15 * scale;
+            if (y + height > bounds.Bottom - 8) y = anchor.Y - height - 16 * scale;
+            x = Math.Max(bounds.Left + 8, Math.Min(x, bounds.Right - width - 8));
+            y = Math.Max(bounds.Top + 8, Math.Min(y, bounds.Bottom - height - 8));
+            for (int n = 5; n >= 1; n--)
+                using (var p = Round(x - n, y + 3 - n, width + n * 2, height + n * 2, height / 2 + n))
+                using (var shadow = new SolidBrush(System.Drawing.Color.FromArgb(12, 10, 15, 30)))
+                    g.FillPath(shadow, p);
+            using (var p = Round(x, y, width, height, height / 2))
+            using (var bg = new SolidBrush(System.Drawing.Color.FromArgb(247, 20, 23, 32)))
+            using (var edge = new Pen(System.Drawing.Color.FromArgb(140, 255, 255, 255), 1))
+            {
+                g.FillPath(bg, p);
+                g.DrawPath(edge, p);
+            }
+            using (var dot = new SolidBrush(ink))
+                g.FillEllipse(dot, x + 13 * scale, y + 14 * scale, scale * 8, scale * 8);
+            g.DrawString(text, font, Brushes.White,
+                new RectangleF(x + 28 * scale, y, width - 36 * scale, height), fmt);
+        }
+    }
+
+    static void Stroke(Graphics g, GraphicsPath path, Color ink, float size)
+    {
+        using (var pen = new Pen(System.Drawing.Color.FromArgb(212, 255, 255, 255), size + 2.0f)
+            { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+        {
+            g.DrawPath(pen, path);
+            pen.Width = size;
+            pen.Color = ink;
+            g.DrawPath(pen, path);
+        }
+    }
+
+    public void Paint(Graphics g, Rectangle screen, float scale, double progress)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        var first = Path[0];
+        var last = Path[Path.Length - 1];
+        PointF tip = last;
+        using (var p = new GraphicsPath())
+        {
+            if (Tool == "ring")
+            {
+                float cx = (first.X + last.X) / 2f, cy = (first.Y + last.Y) / 2f;
+                float rx = Math.Max(20 * scale, Math.Abs(last.X - first.X) / 2f);
+                float ry = Math.Max(13 * scale, Math.Abs(last.Y - first.Y) / 2f);
+                var points = new List<PointF>();
+                int n = Math.Max(1, (int)(96 * progress));
+                for (int i = 0; i <= n; i++)
+                {
+                    double a = -1.12 + 6.67 * i / 96;
+                    float x = (float)(rx * Math.Cos(a) + scale * 1.7 * Math.Sin(3 * a));
+                    float y = (float)(ry * Math.Sin(a) + scale * 1.2 * Math.Cos(4 * a) - x * .045);
+                    points.Add(new PointF(cx + x, cy + y + (float)(i / 96.0 - .5) * scale * 3));
+                }
+                p.AddLines(points.ToArray());
+                tip = new PointF(cx + rx * .64f, cy + ry * .73f);
+            }
+            else if (Tool == "arrow")
+            {
+                float dx = last.X - first.X, dy = last.Y - first.Y;
+                float length = (float)Math.Sqrt(dx * dx + dy * dy);
+                if (length > 5)
+                {
+                    float bend = Math.Min(.2f, 32 * scale / length);
+                    p.AddBezier(first, new PointF(first.X + .3f * dx - dy * bend, first.Y + .3f * dy + dx * bend),
+                        new PointF(first.X + .7f * dx - dy * bend, first.Y + .7f * dy + dx * bend), last);
+                    double angle = Math.Atan2(.3f * dy - dx * bend, .3f * dx + dy * bend);
+                    foreach (double wing in new double[] { -.54, .54 })
+                    {
+                        double l = Math.Min(18 * scale, .32 * length);
+                        p.StartFigure();
+                        p.AddLine(last.X, last.Y, (float)(last.X - l * Math.Cos(angle + wing)),
+                            (float)(last.Y - l * Math.Sin(angle + wing)));
+                    }
+                }
+            }
+            else if (Tool == "pen")
+            {
+                if (Path.Length > 2) p.AddCurve(Path, .35f);
+                else p.AddLine(first, new Point(last.X + 1, last.Y));
+            }
+            if (p.PointCount > 0) Stroke(g, p, Color, 3.6f * scale);
+        }
+        if (Tool == "ring" || Tool == "point")
+        {
+            double t = Math.Pow(1 - progress, 3);
+            float sx = tip.X + 130 * scale > screen.Right ? -1 : 1;
+            tip.X += (float)(sx * 108 * scale * t);
+            tip.Y += (float)(scale * (62 * t - 22 * Math.Sin(t * Math.PI)));
+            Pointer(g, tip, scale, (float)(-13 * t));
+        }
+        if (Tool == "text") tip = new PointF(tip.X - 26 * scale, tip.Y - 29 * scale);
+        if (progress > .67) Pill(g, Caption, tip, screen, Color, scale);
+    }
+}
+
+internal class InkLayer : Form
+{
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    struct Blend { public byte operation, flags, opacity, alpha; }
+    [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr window, IntPtr dst,
+        ref Point origin, ref Size size, IntPtr source, ref Point from, int key, ref Blend mix, int flags);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr source);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr bitmap);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr bitmap);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after,
+        int x, int y, int width, int height, uint flags);
+    readonly bool interactive;
+    public InkLayer(Rectangle bounds, bool interactive = false)
+    {
+        this.interactive = interactive;
+        FormBorderStyle = FormBorderStyle.None;
+        AutoScaleMode = AutoScaleMode.None;
+        Enabled = interactive;
+        ShowInTaskbar = false;
+        // WinForms TopMost=true can assign thread focus during handle creation.
+        // Set the Z order only when showing the appropriate type of layer.
+        StartPosition = FormStartPosition.Manual;
+        Bounds = bounds;
+    }
+    protected override bool ShowWithoutActivation { get { return !interactive; } }
+    public void ShowPassive()
+    {
+        // SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOMOVE | SWP_NOSIZE.
+        if (interactive || !SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x53))
+            throw new InvalidOperationException("show");
+    }
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var p = base.CreateParams;
+            p.ExStyle |= 0x80000 | 0x80;
+            if (!interactive)
+            {
+                p.Style |= 0x08000000; // WS_DISABLED, no keyboard or mouse input
+                p.ExStyle |= 0x08000000 | 0x20;
+            }
+            return p;
+        }
+    }
+    protected override void WndProc(ref Message m)
+    {
+        if (!interactive && m.Msg == 0x84) { m.Result = new IntPtr(-1); return; }
+        base.WndProc(ref m);
+    }
+    public void Render(Action<Graphics> paint, byte opacity = 255)
+    {
+        using (var bitmap = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb))
+        {
+            using (var g = Graphics.FromImage(bitmap))
+            {
+                g.TranslateTransform(-Left, -Top);
+                paint(g);
+            }
+            var pixels = bitmap.GetHbitmap(System.Drawing.Color.FromArgb(0));
+            var dc = CreateCompatibleDC(IntPtr.Zero);
+            if (dc == IntPtr.Zero)
+            {
+                DeleteObject(pixels);
+                throw new InvalidOperationException("dc");
+            }
+            var old = SelectObject(dc, pixels);
+            try
+            {
+                var mix = new Blend { opacity = opacity, alpha = 1 };
+                var origin = Location;
+                var size = Size;
+                var blank = Point.Empty;
+                if (!UpdateLayeredWindow(Handle, IntPtr.Zero, ref origin, ref size, dc, ref blank, 0, ref mix, 2))
+                    throw new InvalidOperationException("layer");
+            }
+            finally { SelectObject(dc, old); DeleteObject(pixels); DeleteDC(dc); }
+        }
+    }
+
+    public static InkLayer Present(Ink ink, Rectangle screen, float scale, int lifetime, Func<bool> valid)
+    {
+        int minX = ink.Path[0].X, minY = ink.Path[0].Y, maxX = minX, maxY = minY;
+        foreach (var pt in ink.Path)
+        {
+            minX = Math.Min(minX, pt.X); maxX = Math.Max(maxX, pt.X);
+            minY = Math.Min(minY, pt.Y); maxY = Math.Max(maxY, pt.Y);
+        }
+        int padX = (int)(Math.Min(560, 70 + ink.Caption.Length * 15) * scale);
+        padX = Math.Max(padX, (int)(165 * scale));
+        int padY = (int)(125 * scale);
+        var bounds = Rectangle.Intersect(screen, Rectangle.FromLTRB(
+            minX - padX, minY - padY, maxX + padX, maxY + padY));
+        if (bounds.Width <= 0 || bounds.Height <= 0 || (long)bounds.Width * bounds.Height > 11000000)
+            throw new InvalidOperationException("bounds");
+        var layer = new InkLayer(bounds);
+        var clock = Stopwatch.StartNew();
+        var tick = new Timer { Interval = 16 };
+        bool animated = (ink.Tool == "ring" || ink.Tool == "point") && bounds.Width * bounds.Height < 900000;
+        Action update = delegate {
+            long ms = clock.ElapsedMilliseconds;
+            if (ms >= lifetime || !valid()) { tick.Dispose(); layer.Close(); return; }
+            double progress = animated ? Math.Min(1, ms / 300.0) : 1;
+            bool fading = ms > lifetime - 220;
+            if (tick.Interval != 16 && !fading) return;
+            byte opacity = fading ? (byte)(255 * (lifetime - ms) / 220) : (byte)255;
+            layer.Render(g => ink.Paint(g, bounds, scale, progress), opacity);
+            tick.Interval = (progress < 1 || fading) ? 16 : 80;
+        };
+        tick.Tick += delegate {
+            try { update(); }
+            catch (Exception) { layer.Close(); }
+        };
+        layer.FormClosed += delegate { tick.Dispose(); };
+        try
+        {
+            update();
+            if (!layer.IsDisposed)
+            {
+                layer.ShowPassive();
+                tick.Start();
+            }
+        }
+        catch
+        {
+            tick.Dispose();
+            layer.Dispose();
+            throw;
+        }
+        return layer;
+    }
+}

@@ -12,7 +12,7 @@ from .config import ROLES
 
 def git(*args):
     result = subprocess.run(["git", "-c", "core.fsmonitor=false", *args], capture_output=True,
-                            timeout=10, check=True)
+                            timeout=10, check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return result.stdout
 
 
@@ -68,7 +68,7 @@ STATUS_CODES = frozenset("""
 def public_row(row):
     """Build from scratch. Even config-supplied local tag names may be private."""
     public = {}
-    if row.get("event") in ("probe", "pull", "summary", "fixture", "routing", "uia", "native_guards", "tabs"):
+    if row.get("event") in ("probe", "pull", "summary", "fixture", "routing", "uia", "native_guards", "ink", "tabs"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
@@ -140,6 +140,8 @@ def packet(events):
     lines.append(f"- Verified Windows UIA fixture actions — {native}")
     if any(r.get("event") == "native_guards" and r["status"] == "ok" for r in rows):
         lines.append("- Native fixture passed password, overlay, double-Esc and mouse cancellation checks.")
+    if any(r.get("event") == "ink" and r["status"] == "ok" for r in rows):
+        lines.append("- Offscreen layer passed hit testing, focus and expiry checks.")
     for key, label in (("tree", "Accessibility tree"), ("shortcut", "Shortcut"), ("roi", "ROI")):
         count = sum(e.get("event") == "fixture" and e.get("route") == key for e in events)
         lines.append(f"- {label} fixture hits — {count}")

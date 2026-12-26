@@ -1,0 +1,132 @@
+"""Offscreen panel tests. Only the child fixture started in this file may be attached."""
+
+from pathlib import Path
+import os
+import time
+import tkinter as tk
+from unittest.mock import patch
+
+from skyfall.audit import Run, branch
+from skyfall.config import load_config
+from skyfall.panel import Panel, input_boundary
+from skyfall.session import Session
+from skyfall.windows import compiled_helper, helper_process
+
+
+def check(condition, reason):
+    if not condition:
+        raise RuntimeError(reason)
+
+
+def pump(panel):
+    stop = time.monotonic() + 18
+    while True:
+        panel.root.update()
+        if not panel.busy:
+            return
+        if time.monotonic() > stop:
+            raise TimeoutError("panel test timeout")
+        time.sleep(.01)
+
+
+def verify(panel):
+    for text in ("circle tab 1", "underline the last tab", "point to tab 2", "draw an arrow to tab 4"):
+        panel.quick(text)
+        pump(panel)
+        check(panel.plan is None and panel.apply["state"] == "disabled", "guidance selected")
+        check("No overlay shown" in panel.detail["text"], "offscreen suppression")
+    panel.quick("next tab")
+    panel.cancel()
+    pump(panel)
+    check(panel.plan is None, "ignore cancelled reply")
+    panel.quick("next tab")
+    pump(panel)
+    check(panel.plan and panel.plan["target"] == 2, "preview")
+    panel.cancel()
+    panel.confirm()
+    check(panel.session.backend.read().active == 1, "cancel")
+    panel.quick("next tab")
+    pump(panel)
+    panel.text.set("last tab")
+    panel.confirm()
+    check(panel.session.backend.read().active == 1, "changed text")
+    panel.preview()
+    pump(panel)
+    panel.apply.invoke()
+    pump(panel)
+    check(panel.session.backend.read().active == 5, "apply")
+    panel.undo.invoke()
+    pump(panel)
+    panel.confirm()
+    pump(panel)
+    check(panel.session.backend.read().active == 1, "undo")
+    panel.quick("close all tabs")
+    pump(panel)
+    check(panel.plan is None and panel.session.backend.read().active == 1, "refusal")
+
+
+def palette(panel):
+    panel.toggle.invoke()
+    pump(panel)
+    check(panel.drawing and panel.caption.winfo_ismapped(), "open palette")
+    print("Palette", panel.root.winfo_width(), panel.root.winfo_height())
+    panel.caption.insert(0, "Meet here")
+    panel.color.set("coral")
+    # Verify button routing without opening an interactive surface on the host display.
+    with patch.object(panel.session.ink, "draw") as draw:
+        for name, button in panel.tool_buttons.items():
+            button.invoke()
+            pump(panel)
+            draw.assert_called_with(name, "coral", "Meet here")
+        check(draw.call_count == 5, "tool buttons")
+    panel.undo_mark()
+    pump(panel)
+    panel.cancel()
+    pump(panel)
+    panel.toggle.invoke()
+    pump(panel)
+    check(not panel.drawing and panel.entry.winfo_ismapped(), "close palette")
+
+
+def main():
+    if not branch().startswith("lab/"):
+        raise SystemExit("Run on a lab/* branch.")
+    run = Run()
+    session = Session(load_config(Path("config.yaml")), run)
+    root = tk.Tk()
+    root.geometry("+-8000+20")
+    panel = Panel(root, session)
+    try:
+        pump(panel)
+        print("Panel", root.winfo_width(), root.winfo_height())
+        verify(panel)
+        if os.name == "nt":
+            check(session.ink.pipe is not None, "practice guide pipe")
+            palette(panel)
+            with (compiled_helper(run, "TabBridge") as program,
+                  helper_process(program, "fixture") as (app, ready)):
+                check(ready() == "ready", "test window")
+                panel.attach(app.pid)
+                pump(panel)
+                check(session.pid == app.pid, "attach")
+                panel.quick("next tab")
+                pump(panel)
+                tick, window = input_boundary()
+                with patch("skyfall.panel.input_boundary", return_value=(tick, window ^ 1)):
+                    panel.apply.invoke()
+                    pump(panel)
+                check("Input changed" in panel.detail["text"], "changed input boundary")
+                check(session.backend.read().active == 1, "changed input moved tab")
+                verify(panel)
+                panel.attach(None)
+                pump(panel)
+        print("Panel checks passed")
+    finally:
+        panel.close()
+        session.close()
+    run.emit(dict(event="summary", status="complete"))
+    run.finish(False)
+
+
+if __name__ == "__main__":
+    main()
