@@ -15,6 +15,8 @@ internal sealed class Ink
     public string Tool, Caption;
     public Color Color;
     public Point[] Path;
+    public bool Follow;
+    public double MotionMs { get { return Follow ? (Tool == "ring" ? 640 : 490) : 300; } }
 
     public Ink(string tool, Color color, string caption, params Point[] path)
     {
@@ -38,7 +40,7 @@ internal sealed class Ink
         {
             case "ring":
                 return new Ink("ring", blue, caption, new Point(box.Left - 4, box.Top - 3),
-                    new Point(box.Right + 4, baseline));
+                    new Point(box.Right + 4, baseline)) { Follow = true };
             case "point":
                 return new Ink("point", blue, caption, new Point(mid, box.Bottom - 2));
             case "arrow":
@@ -46,11 +48,11 @@ internal sealed class Ink
                 bool above = box.Bottom + 125 > screen.Bottom;
                 int end = above ? box.Top - 4 : baseline + 1;
                 return new Ink("arrow", blue, caption, new Point(mid + dx, end + (above ? -82 : 82)),
-                    new Point(mid, end));
+                    new Point(mid, end)) { Follow = true };
             case "pen":
                 return new Ink("pen", blue, caption, new Point(box.Left, baseline + 3),
                     new Point(mid, baseline), new Point(box.Right, baseline + 1),
-                    new Point(mid, baseline + 5));
+                    new Point(mid, baseline + 5)) { Follow = true };
             default: throw new InvalidOperationException("tool");
         }
     }
@@ -143,13 +145,50 @@ internal sealed class Ink
         }
     }
 
-    public void Paint(Graphics g, Rectangle screen, float scale, double progress)
+    static double Ease(double fraction)
+    {
+        double t = Math.Max(0, Math.Min(1, fraction));
+        return t * t * (3 - 2 * t);
+    }
+
+    // Reveal a curve by arc length. The pointer sits at the moving end even on uneven pen samples.
+    static PointF Trace(GraphicsPath curve, double fraction)
+    {
+        if (curve.PointCount == 0) return PointF.Empty;
+        if (fraction >= 1) return curve.GetLastPoint();
+        curve.Flatten(null, .33f);
+        var points = curve.PathPoints;
+        double total = 0;
+        var lengths = new double[points.Length];
+        for (int i = 1; i < points.Length; i++)
+        {
+            double x = points[i].X - points[i - 1].X, y = points[i].Y - points[i - 1].Y;
+            total += lengths[i] = Math.Sqrt(x * x + y * y);
+        }
+        curve.Reset();
+        double remaining = total * fraction;
+        PointF tip = points[0];
+        for (int i = 1; i < points.Length && remaining > 0; i++)
+        {
+            if (lengths[i] <= 0) continue;
+            var origin = points[i - 1];
+            float t = (float)Math.Min(1, remaining / lengths[i]);
+            tip = new PointF(origin.X + t * (points[i].X - origin.X), origin.Y + t * (points[i].Y - origin.Y));
+            curve.AddLine(origin, tip);
+            remaining -= lengths[i];
+        }
+        return tip;
+    }
+
+    public PointF Paint(Graphics g, Rectangle screen, float scale, double progress, bool pointer = true,
+                        PointF? approach = null)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         var first = Path[0];
         var last = Path[Path.Length - 1];
         PointF tip = last;
+        double trace = Follow ? Ease((progress - .28) / .62) : progress;
         using (var p = new GraphicsPath())
         {
             if (Tool == "ring")
@@ -158,16 +197,16 @@ internal sealed class Ink
                 float rx = Math.Max(20 * scale, Math.Abs(last.X - first.X) / 2f);
                 float ry = Math.Max(13 * scale, Math.Abs(last.Y - first.Y) / 2f);
                 var points = new List<PointF>();
-                int n = Math.Max(1, (int)(96 * progress));
-                for (int i = 0; i <= n; i++)
+                for (int i = 0; i <= 96; i++)
                 {
-                    double a = -1.12 + 6.67 * i / 96;
+                    double a = (Follow ? .47 : -1.12) + 6.67 * i / 96;
                     float x = (float)(rx * Math.Cos(a) + scale * 1.7 * Math.Sin(3 * a));
                     float y = (float)(ry * Math.Sin(a) + scale * 1.2 * Math.Cos(4 * a) - x * .045);
                     points.Add(new PointF(cx + x, cy + y + (float)(i / 96.0 - .5) * scale * 3));
                 }
                 p.AddLines(points.ToArray());
-                tip = new PointF(cx + rx * .64f, cy + ry * .73f);
+                PointF edge = Trace(p, trace);
+                tip = Follow ? edge : new PointF(cx + rx * .64f, cy + ry * .73f);
             }
             else if (Tool == "arrow")
             {
@@ -178,10 +217,12 @@ internal sealed class Ink
                     float bend = Math.Min(.2f, 32 * scale / length);
                     p.AddBezier(first, new PointF(first.X + .3f * dx - dy * bend, first.Y + .3f * dy + dx * bend),
                         new PointF(first.X + .7f * dx - dy * bend, first.Y + .7f * dy + dx * bend), last);
+                    if (Follow) tip = Trace(p, trace);
                     double angle = Math.Atan2(.3f * dy - dx * bend, .3f * dx + dy * bend);
-                    foreach (double wing in new double[] { -.54, .54 })
+                    double head = Follow ? Ease((progress - .88) / .12) : 1;
+                    if (head > 0) foreach (double wing in new double[] { -.54, .54 })
                     {
-                        double l = Math.Min(18 * scale, .32 * length);
+                        double l = Math.Min(18 * scale, .32 * length) * head;
                         p.StartFigure();
                         p.AddLine(last.X, last.Y, (float)(last.X - l * Math.Cos(angle + wing)),
                             (float)(last.Y - l * Math.Sin(angle + wing)));
@@ -192,19 +233,22 @@ internal sealed class Ink
             {
                 if (Path.Length > 2) p.AddCurve(Path, .35f);
                 else p.AddLine(first, new Point(last.X + 1, last.Y));
+                if (Follow) tip = Trace(p, trace);
             }
             if (p.PointCount > 0) Stroke(g, p, Color, 3.6f * scale);
         }
-        if (Tool == "ring" || Tool == "point")
+        if (pointer && (Follow || Tool == "ring" || Tool == "point"))
         {
-            double t = Math.Pow(1 - progress, 3);
+            double t = Follow ? 1 - Ease(progress / .28) : Math.Pow(1 - progress, 3);
             float sx = tip.X + 130 * scale > screen.Right ? -1 : 1;
-            tip.X += (float)(sx * 108 * scale * t);
-            tip.Y += (float)(scale * (62 * t - 22 * Math.Sin(t * Math.PI)));
+            var origin = approach ?? new PointF(tip.X + sx * 108 * scale, tip.Y + 62 * scale);
+            tip.X += (float)((origin.X - tip.X) * t);
+            tip.Y += (float)((origin.Y - tip.Y) * t - scale * 22 * Math.Sin(t * Math.PI));
             Pointer(g, tip, scale, (float)(-13 * t));
         }
         if (Tool == "text") tip = new PointF(tip.X - 26 * scale, tip.Y - 29 * scale);
-        if (progress > .67) Pill(g, Caption, tip, screen, Color, scale);
+        if (pointer && progress > (Follow ? .92 : .67)) Pill(g, Caption, tip, screen, Color, scale);
+        return tip;
     }
 }
 
@@ -307,11 +351,12 @@ internal class InkLayer : Form
         var layer = new InkLayer(bounds);
         var clock = Stopwatch.StartNew();
         var tick = new Timer { Interval = 16 };
-        bool animated = (ink.Tool == "ring" || ink.Tool == "point") && bounds.Width * bounds.Height < 900000;
+        bool animated = (ink.Follow || ink.Tool == "ring" || ink.Tool == "point") &&
+            bounds.Width * bounds.Height < 900000;
         Action update = delegate {
             long ms = clock.ElapsedMilliseconds;
             if (ms >= lifetime || !valid()) { tick.Dispose(); layer.Close(); return; }
-            double progress = animated ? Math.Min(1, ms / 300.0) : 1;
+            double progress = animated ? Math.Min(1, ms / ink.MotionMs) : 1;
             bool fading = ms > lifetime - 220;
             if (tick.Interval != 16 && !fading) return;
             byte opacity = fading ? (byte)(255 * (lifetime - ms) / 220) : (byte)255;

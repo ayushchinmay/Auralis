@@ -72,15 +72,19 @@ For the panel use `lab/panel` or a new lab branch based on the current feature.
 ```sh
 python -m benchmarks.panel_lab
 python -m benchmarks.ink_lab
+python -m benchmarks.ink_lab --motion
 python -m benchmarks.guide_lab
 ```
 
 The first command runs the panel offscreen and checks preview, refusal, cancellation,
 confirmation and undo. It substitutes a recorder for the manual drawing command.
-The second compiles the real renderer, checks offscreen windows, exercises synthetic
-strokes and saves a generated `guide.png` in that run. Only the reviewed synthetic
-illustration at `docs/guide-preview.png` is eligible for Git. Test images stay private.
-The third command requires an idle GPU and a local installed router. It uses the
+The optional `--motion` run also renders a 6.3-second GIF on a synthetic canvas.
+Its transitions and hold times illustrate three separate hints in sequence.
+The ink lab compiles the real renderer, checks offscreen windows, exercises synthetic
+strokes and saves a generated `guide.png` in that run. Only the two reviewed
+illustrations at `docs/guide-preview.png` and `docs/guide-motion.gif` are eligible
+for Git. Test images stay private.
+The last command requires an idle GPU and a local installed router. It uses the
 panel's optional inference path against five in-memory tabs. It never sends a
 selection or opens a drawing surface. Each command requires a lab branch.
 

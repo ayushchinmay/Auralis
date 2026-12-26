@@ -271,10 +271,8 @@ internal sealed class Annotations : ApplicationContext
     }
 
     // A synthetic canvas for design review. No screenshots or host window observations.
-    static void Sample(string path)
+    internal static void SampleBackground(Graphics g, int bottom = 384)
     {
-        using (var bitmap = new Bitmap(1024, 420))
-        using (var g = Graphics.FromImage(bitmap))
         using (var title = new Font("Segoe UI", 22, FontStyle.Bold, GraphicsUnit.Pixel))
         using (var body = new Font("Segoe UI", 18, GraphicsUnit.Pixel))
         using (var text = new SolidBrush(Color.FromArgb(35, 46, 65)))
@@ -284,7 +282,7 @@ internal sealed class Annotations : ApplicationContext
             g.Clear(Color.FromArgb(241, 244, 249));
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.FillRectangle(Brushes.White, 40, 34, 944, 350);
+            g.FillRectangle(Brushes.White, 40, 34, 944, bottom - 34);
             g.DrawString("Project notes", title, text, 78, 62);
             string[] labels = { "Overview", "Timeline", "Files", "People" };
             int[] x = { 78, 232, 384, 496 };
@@ -294,6 +292,15 @@ internal sealed class Annotations : ApplicationContext
             g.DrawString("Design review", title, text, 78, 222);
             g.DrawString("Confirm the release date with the team.", body, muted, 78, 262);
             g.DrawString("Friday, 10 am", body, text, 78, 306);
+        }
+    }
+
+    static void Sample(string path)
+    {
+        using (var bitmap = new Bitmap(1024, 420))
+        using (var g = Graphics.FromImage(bitmap))
+        {
+            SampleBackground(g);
             Rectangle area = new Rectangle(0, 0, bitmap.Width, bitmap.Height);
             new Ink("ring", Blue, "Open the timeline", new Point(206, 100), new Point(332, 161))
                 .Paint(g, area, 1.35f, 1);
@@ -317,6 +324,23 @@ internal sealed class Annotations : ApplicationContext
         {
             Sample("guide.png");
             var area = new Rectangle(SystemInformation.VirtualScreen.Left - 2000, 10, 480, 240);
+            if (SystemInformation.VirtualScreen.IntersectsWith(area)) return 23;
+            using (var image = new Bitmap(area.Width, area.Height))
+            using (var g = Graphics.FromImage(image))
+            {
+                g.TranslateTransform(-area.Left, -area.Top);
+                foreach (string tool in new[] { "ring", "arrow", "pen" })
+                {
+                    var target = new Rectangle(area.Left + 120, area.Top + 55, 90, 24);
+                    var guide = Ink.ForControl(tool, target, area, "Example");
+                    var start = guide.Paint(g, area, 1, .28);
+                    var mid = guide.Paint(g, area, 1, .59);
+                    var end = guide.Paint(g, area, 1, 1);
+                    if (!guide.Follow || start == mid || mid == end ||
+                        !area.Contains(Point.Round(mid)) || !area.Contains(Point.Round(end))) return 24;
+                    if (tool != "ring" && Point.Round(end) != guide.Path.Last()) return 25;
+                }
+            }
             foreach (string tool in new string[] { "point", "pen", "ring", "arrow", "text" })
                 using (var stroke = new StrokeWindow(area, tool, Blue, "Test")) stroke.TestStroke();
             using (var layer = new InkLayer(area))

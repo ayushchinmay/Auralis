@@ -45,9 +45,9 @@ def compiled_viewer(run):
 @contextmanager
 def compiled_helper(run, name):
     if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture",
-                    "ReactionLab", "VisionFixture"):
+                    "ReactionLab", "VisionFixture", "InkDemo"):
         raise ProbeError("native_blocked")
-    if name in ("ControlFixture", "ReactionLab", "VisionFixture") and not branch().startswith("lab/"):
+    if name in ("ControlFixture", "ReactionLab", "VisionFixture", "InkDemo") and not branch().startswith("lab/"):
         raise ProbeError("native_blocked")
     if os.name != "nt":
         raise ProbeError("windows_required")
@@ -59,6 +59,9 @@ def compiled_helper(run, name):
     extras = [str(source.with_name("Guide.cs"))] if name in ("TabBridge", "Annotations", "ControlBridge") else []
     if name == "ReactionLab":
         extras = ["/main:ReactionLab", str(source.with_name("Guide.cs")), str(source.with_name("ControlBridge.cs"))]
+    if name == "InkDemo":
+        references.extend([str(framework / "WPF/PresentationCore.dll"), "System.Xaml.dll"])
+        extras = ["/main:InkDemo", str(source.with_name("Guide.cs")), str(source.with_name("Annotations.cs"))]
     if name in ("ControlBridge", "ReactionLab"):
         extras.append(str(source.with_name("CanvasCrop.cs")))
     try:

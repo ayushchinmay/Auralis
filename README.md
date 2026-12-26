@@ -4,9 +4,10 @@ SkyFall is a local desktop assistant for locating controls, drawing and navigati
 Windows supports native overlays and tab selection through UI Automation (UIA).
 Linux supports read-only AT-SPI tab and control previews. See the [measurements and scope](docs/benchmarks.md).
 
-![A blue circle around Timeline, a dark pointer and caption, a coral arrow and a freehand underline](docs/guide-preview.png)
+![A dark pointer traces a circle, a coral arrow and a blue underline. Each mark has a short caption.](docs/guide-motion.gif)
 
-The illustration uses SkyFall's renderer and synthetic content.
+This animated illustration uses SkyFall's renderer on synthetic notes. It combines
+three marks in one sequence. [View a still example](docs/guide-preview.png).
 
 ## Try the panel
 
@@ -16,8 +17,8 @@ on first use with the installed 64-bit .NET Framework. Open a trusted checkout.
 
 1. **Practice** starts with five local tabs. Enter `circle tab 3`, `point to the last tab`,
    `draw an arrow to tab 2` or `underline the first tab` and press Enter. These
-   requests can show a visual hint only. The Windows cursor glides in as a
-   separate graphic. Your mouse stays under your control.
+   requests can show a visual hint only. SkyFall's pointer glides in and traces
+   the requested shape. Your mouse stays under your control.
 2. **Draw on screen** opens the Windows palette. Choose blue, coral or mint.
    Enter an optional caption of up to 60 characters. Click **Point + text** or
    **Text only** and click once to place it. Choose **Circle**, **Arrow** or

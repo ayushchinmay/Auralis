@@ -19,8 +19,10 @@
 *.pth
 *.ckpt
 *.png
+*.gif
 # Synthetic vector-rendered example from benchmarks.ink_lab
 !/docs/guide-preview.png
+!/docs/guide-motion.gif
 *.jpg
 *.jpeg
 *.webp
