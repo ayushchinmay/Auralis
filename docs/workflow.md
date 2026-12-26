@@ -1,5 +1,40 @@
 # Offline Git and fixture workflow
 
+## Phrase lookup lab
+
+Use `python -m unittest tests.test_phrasing` and
+`python -m benchmarks.compare_phrases` to verify the current rules
+and rescore [0.20 evidence](phrasing-evidence.json) alongside the
+[0.19 rows](meaning-evidence.json). These commands need no desktop
+or model. The two recorded SHA-256 values identify the tested wheels.
+Each Linux matcher row contains the SkyFall slot, Freefall slot, AI
+call flag and SkyFall ms. Slots start at zero. The scorer verifies the
+same control order and reference decision across versions.
+
+For Windows run `python -m benchmarks.meaning_lab --phrases` on an
+offline `lab/*` branch with a local router available. The `direct`
+rows represent possible matches in a lab-only build. It restricts
+those matches to synthetic controls entirely outside the desktop and
+returns hidden before arming any hint. The harness disables the
+answer-key slot, repeats the lookup and restores the slot. For a
+visible production check, also run the [private desktop visibility
+test](#walkthrough-lab). Use the run with `--phrases` for comparisons
+that include the alternate titles. Older production offscreen tests
+skip possible matches outside the desktop.
+
+Follow the [fixed test pipe procedure](#informal-label-lab) with the
+0.20 package to repeat the original, additional and walkthrough runs.
+For the mixer, use `python3 -m benchmarks.meaning_pairs --pipe --mixer`
+in the guest and `meaning_pairs.serve(child, mixer=True)` on the host.
+Use the pinned reference files for this run as well. The mixer uses
+the [same 36 requests](../benchmarks/mixer_cases.py) with both versions
+and the same 0.20 benchmark drivers. Run once with 0.19 on both ends
+and then with 0.20 on both ends. Verify that the selected wheel supplies
+all runtime modules, without mixing in files from the working tree.
+The host and guest send synthetic indices and model suggestions only.
+Both runs should have the same accessible controls and order. Record
+the earlier result as `mixer_prior` and the later as `mixer`.
+
 ## Informal label lab
 
 Use `python -m unittest tests.test_meaning` and

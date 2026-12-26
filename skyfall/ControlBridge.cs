@@ -56,7 +56,7 @@ sealed partial class ControlBridge
 
     sealed class PositionGroup
     {
-        public string role, target, anchorRole, anchor;
+        public string role, target, anchorRole, anchor, alternate;
         public Regex phrase;
         public bool partial, repeated;
         public int selected;
@@ -68,7 +68,7 @@ sealed partial class ControlBridge
             if ((anchorRole == "any" || kind == anchorRole) && text == anchor) return 4;
             if (role != "any" && kind != role) return 0;
             if (text == target) return 2;
-            if (partial) return ShortMatch(target, text) ? 1 : 0;
+            if (partial) return text == alternate || (role != "any" && ShortMatch(target, text)) ? 1 : 0;
             return phrase != null && phrase.IsMatch(text) ? 1 : 0;
         }
     }
@@ -92,7 +92,22 @@ sealed partial class ControlBridge
         if ((" " + title).Contains(" " + target)) return true;
         if (title.Contains(" ") && new string(title.Split(' ').Select(w => w[0]).ToArray()) == target)
             return true;
-        if (target.Length < 5 || target.Contains(" ") || title.Contains(" ")) return false;
+        if (Math.Abs(target.Length - title.Length) > 1) return false;
+        var source = target.Split(' ');
+        var words = title.Split(' ');
+        if (source.Length != words.Length) return false;
+        int changed = -1;
+        bool anchored = false;
+        for (int i = 0; i < words.Length; i++)
+        {
+            if (source[i] == words[i]) anchored |= words[i].Length >= 3;
+            else if (changed != -1) return false;
+            else changed = i;
+        }
+        if (changed == -1) return false;
+        target = source[changed];
+        title = words[changed];
+        if (target.Length < (anchored ? 4 : 5)) return false;
         if (target.Length+1 == title.Length)
         {
             for (int j = 1; j+1 < title.Length; j++)
@@ -252,8 +267,14 @@ sealed partial class ControlBridge
                     bool exact = byKey ? Shortcut(node) == query : label == query;
                     if (!exact)
                     {
-                        if (fallback == null || fallback.repeated || match != null || meta.IsOffscreen ||
-                            !ShortMatch(query, label)) continue;
+                        if (fallback == null || fallback.repeated || match != null) continue;
+#if OFFSCREEN_FIXTURE
+                        var synthetic = Bounds(meta.BoundingRectangle);
+                        if (synthetic.IsEmpty || SystemInformation.VirtualScreen.IntersectsWith(synthetic)) continue;
+#else
+                        if (meta.IsOffscreen) continue;
+#endif
+                        if (fallback.Grade(kind, label) != 1) continue;
                         if (fallback.items.Count != 0)
                         {
                             fallback.repeated = true;
@@ -280,12 +301,15 @@ sealed partial class ControlBridge
         return match == null ? "missing" : "found";
     }
 
-    string Short()
+    string Short(string alternate)
     {
-        if (role == "any" || query.Length < 3 || query.Length > 40 || !Words.IsMatch(query) ||
+        if ((role == "any" && alternate == null) || query.Length < 3 || query.Length > 40 || !Words.IsMatch(query) ||
             Excluded.IsMatch(query) || Sensitive.IsMatch(query) || query.Split(' ').Last().Length < 3)
             return "stale";
-        var group = new PositionGroup { role = role, target = query, anchor = "", partial = true };
+        if (alternate != null && (alternate.Length < 3 || alternate.Length > 48 || alternate == query ||
+            !Words.IsMatch(alternate) || Excluded.IsMatch(alternate) || Sensitive.IsMatch(alternate))) return "stale";
+        var group = new PositionGroup { role = role, target = query, anchor = "", partial = true,
+                                        alternate = alternate };
         Hit exact;
         string state = Search(out exact, fallback: group);
         if (state == "found")
@@ -300,13 +324,18 @@ sealed partial class ControlBridge
             allowCrop = true;
             return "missing";
         }
+#if OFFSCREEN_FIXTURE
+        // Lab only. Report the match but never arm a partial hint in this build.
+        return "hidden";
+#else
         var box = group.items[0].rect;
         if (!aware || box.IsEmpty || !Screen.FromRectangle(box).Bounds.Contains(box) ||
             !Visible(box) || !Exposed(group.items[0])) return "hidden";
         pending = group.items[0];
         pending.group = group;
         query = pending.name;
-        return "possible";
+        return role == "any" ? "possible " + pending.kind : "possible";
+#endif
     }
 
     string Positions(string[] args)
@@ -568,13 +597,15 @@ sealed partial class ControlBridge
         query = null;
         if (command == "clear") { route.Clear(); return "cleared"; }
         byKey = args[0] == "key";
-        if (args.Length != 3 || (!byKey && args[0] != "find" && args[0] != "hint") || args[2].Length > 768 ||
+        bool other = args.Length == 4 && args[0] == "hint" && args[3].Length <= 64;
+        if ((!other && args.Length != 3) || (!byKey && args[0] != "find" && args[0] != "hint") || args[2].Length > 768 ||
             (args[1] != "any" && !Roles.ContainsValue(args[1]))) return "invalid";
         role = args[1];
         var text = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(args[2]));
         query = byKey ? text : Normalize(text);
         if (query.Length == 0 || (byKey && !Hotkey.IsMatch(query))) return "invalid";
-        if (args[0] == "hint") return Short();
+        if (args[0] == "hint")
+            return Short(other ? Normalize(new UTF8Encoding(false, true).GetString(Convert.FromBase64String(args[3]))) : null);
         Hit hit;
         string state = Search(out hit);
         allowCrop = state == "missing";

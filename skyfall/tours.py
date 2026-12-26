@@ -6,7 +6,7 @@ import re
 import time
 
 from . import grounding, meaning
-from .finder import eligible_label, lookup, parse_target
+from .finder import can_interpret, eligible_label, lookup, parse_target
 from .interruption import DispatchGuard, input_boundary
 from .ollama import ProbeError
 
@@ -82,7 +82,7 @@ def play(backend, steps, guard, *, progress=None, suggest=None):
             check()
             hit = lookup(backend, item.role, item.name, check, allow_short=not item.literal)
             if (hit.state == "missing" and suggest is not None and not item.literal
-                    and meaning.permitted(item.name)):
+                    and can_interpret(item.name)):
                 missing[index] = item.name
                 continue
             if hit.state != "found":

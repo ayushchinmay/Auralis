@@ -11,7 +11,7 @@ import time
 
 from .annotations import GUIDES
 from .advice import SENSITIVE
-from . import grounding, meaning
+from . import grounding, meaning, phrasing
 from .meaning import OPERATIONS
 from .ollama import ProbeError
 from .vision import Crop, Grid
@@ -169,9 +169,11 @@ class WindowsFinder:
                 raise ProbeError("control_query")
             return self._position(name)
         partial = isinstance(name, grounding.ShortLabel)
+        other = None
         if partial:
             if by_key or grounding.shortened(kind, name.name) != name:
                 raise ProbeError("control_query")
+            other = name.alternate
             name = name.name
         if (kind not in ("any", *KINDS) or not isinstance(name, str) or not name.isprintable()
                 or not 1 <= len(name) <= 120):
@@ -179,10 +181,14 @@ class WindowsFinder:
         if by_key and not HOTKEY.fullmatch(name):
             raise ProbeError("control_query")
         payload = b64encode(name.encode("utf-8")).decode("ascii")
+        if other:
+            payload += " " + b64encode(other.encode("ascii")).decode("ascii")
         command = "key" if by_key else "hint" if partial else "find"
         reply = self._ask(f"{command} {kind} {payload}")
-        if partial and reply == "possible":
+        if partial and kind != "any" and reply == "possible":
             return Match("found", kind, partial=True)
+        if partial and kind == "any" and reply.startswith("possible ") and reply[9:] in KINDS:
+            return Match("found", reply[9:], partial=True)
         if partial and reply == "hidden":
             return Match("hidden", kind, partial=True)
         if reply in ("missing", "ambiguous", "stale"):
@@ -324,6 +330,12 @@ def lookup(backend, kind, name, check, *, allow_short=True):
     return hit
 
 
+def can_interpret(name):
+    """Never weaken a recognized phrase into a different model guess after a miss."""
+    return (meaning.permitted(name) and fallback_allowed(name)
+            and not phrasing.structured(grounding.normalize(name)))
+
+
 def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=None):
     if tool not in GUIDES:
         raise ProbeError("control_query")
@@ -362,7 +374,7 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
         if hit.state == "found" and hit.kind != remembered.kind:
             return {"result": "stale"}
         replayed = True
-    elif hit.state == "missing" and suggest is not None and fallback_allowed(name) and meaning.permitted(name):
+    elif hit.state == "missing" and suggest is not None and can_interpret(name):
         command = suggest(name)
         check()
         if meaning.accepted(name, command):

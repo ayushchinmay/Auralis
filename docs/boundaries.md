@@ -1,5 +1,32 @@
 # SkyFall operating boundaries
 
+## Resolving phrases before inference
+
+- **Assumptions** • A user asks for a temporary visual guide in a trusted
+  app. Short English phrases can express an existing control title using
+  a property, a color swatch or an alternate spelling. An explicit role
+  may help resolve a one-word spelling slip within a longer name. The
+  literal name takes priority. Quoted lookups stay exact. A transformed
+  name has to match a unique eligible control and remains a possible
+  match even when it seems obvious.
+- **Permissions** • Use the same per-process read-only accessibility
+  connection and temporary click-through overlay. The new rules run on
+  CPU and need no model, screen capture, microphone or file permissions.
+  User opt-in still governs local AI after eligible misses. No new
+  actions, persistent aliases or additional app data in prompts.
+  Test only on lab branches, with synthetic controls on an inactive
+  Windows desktop and in a disposable Linux guest. The guest may
+  install signed Alpine test packages before isolation. Use the
+  existing private X server, test pipe, single-model limits, eviction
+  and removal of the verified temporary guest after testing.
+- **Unresolved risks** • An apparently unique completion can still
+  describe the wrong thing. Words can denote roles or literal text.
+  British and American spellings can coexist. A changed label, duplicate,
+  hidden control or delayed accessibility update can invalidate a match.
+  Avoid sensitive apps and requests. A supported phrase may be declined.
+  The known misses influence development. Report those separately from
+  new cases and keep the latency and scope of each comparator explicit.
+
 ## Local AI and informal control names
 
 - **Assumptions** • The user wants visual guidance in one trusted app.

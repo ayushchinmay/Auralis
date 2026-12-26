@@ -97,7 +97,7 @@ CASES = {
 GUIDES = {"palette": (5, 11, 12), "tools": (5, 10, 4)}
 
 
-def fixture(key):
+def fixture(key, labels=LABELS, roles=ROLES):
     import gi
     gi.require_version("Gtk", "3.0")
     from gi.repository import Gtk, GLib
@@ -111,8 +111,8 @@ def fixture(key):
         window = Gtk.Window(title="Synthetic editor")
         grid = Gtk.Grid(column_spacing=8, row_spacing=14)
         window.add(grid)
-        for i, label in enumerate(TOOLS):
-            cls = Gtk.Button if ROLES[key][i] == "button" else Gtk.CheckButton
+        for i, label in enumerate(labels[key]):
+            cls = Gtk.Button if roles[key][i] == "button" else Gtk.CheckButton
             button = cls(label=label)
             button.set_size_request(194, 42)
             button.connect("clicked", lambda *_: actions.append("click"))
@@ -142,7 +142,7 @@ def fixture(key):
     Gtk.main()
 
 
-def snapshot(finder, key):
+def snapshot(finder, key, titles=LABELS, expected_roles=ROLES):
     api, nodes = finder.api, []
     roles, flags = control_roles(api.Role), api.StateType
     stack = [finder.app]
@@ -160,9 +160,9 @@ def snapshot(finder, key):
                                           w=rect.width, h=rect.height)))
         if not role or role in ("tab", "menu"):
             stack.extend(node.get_child_at_index(i) for i in range(node.get_child_count()))
-    check(len(nodes) == len(LABELS[key]) == len(set(path for path, _ in nodes)), "unexpected count")
+    check(len(nodes) == len(titles[key]) == len(set(path for path, _ in nodes)), "unexpected count")
     check({(row["title"], row["role"]) for _, row in nodes} ==
-          {(title, AX[kind]) for title, kind in zip(LABELS[key], ROLES[key], strict=True)}, "unexpected controls")
+          {(title, AX[kind]) for title, kind in zip(titles[key], expected_roles[key], strict=True)}, "unexpected controls")
     return nodes
 
 

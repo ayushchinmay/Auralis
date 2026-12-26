@@ -11,13 +11,19 @@ See the [measurements and scope](docs/benchmarks.md).
 This animated illustration uses SkyFall's renderer on synthetic notes. It combines
 three marks in one sequence. [View a still example](docs/guide-preview.png).
 
-SkyFall 0.19 can use **local AI** to find a control when your wording
+SkyFall 0.20 recognizes phrases such as `volume of this track`, `a very
+dark red swatch` and `custom colour` directly in the accessibility
+tree. It also handles a single spelling slip within a longer name.
+These hints work with **AI off** and are marked **Possible**.
+See the [mixer and toolbar tests](docs/benchmarks.md#phrase-lookup-before-inference).
+
+SkyFall can use **local AI** to find a control when your wording
 differs from its label. Try `Circle the audio normalization button` in
 an app with a Normalize Audio button. SkyFall checks the suggested
 name against the accessibility tree and marks the hint **AI**.
 It can interpret several missing names together before a walkthrough.
-On [two Linux checks](docs/benchmarks.md#informal-control-names-and-local-ai)
-it scored 53/53 on familiar requests and 16/24 on new ones. The second
+On [two earlier Linux checks](docs/benchmarks.md#informal-control-names-and-local-ai)
+version 0.19 scored 53/53 on familiar requests and 16/24 on new ones. The second
 check exposed eight missed targets. AI is optional and off by default.
 
 SkyFall can also draw a hint from a partial name. Try `Circle the Pref
@@ -308,11 +314,22 @@ in **Ask SkyFall** or **Find controls**. The app's exact label always
 wins. If there is no exact match, SkyFall can use a word prefix, a
 contiguous phrase, initials or a spelling slip. Single-word requests
 of five or more letters can swap two neighbors or omit one internal
-letter. These rules cover simple English labels, with common action
+letter. In a longer name, one word of at least four letters can have
+one of those slips when another word of at least three letters stays
+unchanged. These rules cover simple English labels, with common action
 words and sensitive labels restricted. A possible match never clicks
 the control or authorizes a change. A new competing label dismisses the
 hint. For exact-only lookup use `"Pref" button` in **Find controls**.
 Full names are best when the screen contains similar controls.
+
+**Alternate phrasing.** SkyFall can check one alternate title in the
+same scan. Try `Circle the gain of the bass track` for Bass Track Gain,
+`Point to the dark blue swatch` for Dark Blue or `Underline favourite
+plugins` for Favorite Plugins. Without a stated role, only the exact
+original or exact alternate can match. An explicit role also enables
+the short-name rules above. When a recognized property, color or preview
+is missing, the automatic search ends. For instance, `preview before
+printing` can find Print Preview but cannot fall back to Print.
 
 Position works in **Ask SkyFall**, **Find controls** and numbered
 walkthroughs. Use first through tenth, 1st through 10th, last, leftmost,
@@ -659,7 +676,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── config.py, ollama.py, probe.py, router.py
 │   ├── action.schema.json, safety.py, lab.py
 │   ├── windows.py, ViewerFixture.cs, TabBridge.cs
-│   ├── finder.py, grounding.py, meaning.py, ControlBridge.cs, ControlFixture.cs
+│   ├── finder.py, grounding.py, phrasing.py, meaning.py, ControlBridge.cs, ControlFixture.cs
 │   ├── filtering.py, FilterBridge.cs, SearchFixture.cs
 │   ├── voice.py, endpoint.py, VoiceInput.cs, SpeechBridge.cs
 │   ├── SpeechSample.cs, VoiceFixture.cs
@@ -679,6 +696,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── short_lab.py, compare_short.py
 │   ├── meaning_cases.py, meaning_lab.py, meaning_tour.py
 │   ├── meaning_pairs.py, compare_meaning.py
+│   ├── mixer_cases.py, compare_phrases.py
 │   ├── guard_lab.py, vision_lab.py, labels_lab.py
 │   ├── voice_lab.py, endpoint_lab.py
 │   ├── tab_lab.py, guide_lab.py, control_lab.py
@@ -690,6 +708,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── photo-evidence.json, direction-evidence.json
 │   ├── tour-evidence.json, takeover-evidence.json, tour-motion.gif
 │   ├── grounding-evidence.json, short-evidence.json, meaning-evidence.json
+│   ├── phrasing-evidence.json
 │   ├── boundaries.md
 │   └── workflow.md
 ├── tests/
@@ -698,7 +717,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── test_labels.py, test_vision.py, test_filtering.py, test_voice.py
 │   ├── test_probes.py, test_router.py
 │   ├── test_photos.py
-│   ├── test_tours.py, test_grounding.py, test_short.py, test_meaning.py
+│   ├── test_tours.py, test_grounding.py, test_short.py, test_meaning.py, test_phrasing.py
 │   └── test_safety.py, test_windows.py, test_tabs.py
 └── artifacts/
     ├── critic_packet.md

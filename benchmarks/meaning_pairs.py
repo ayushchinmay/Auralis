@@ -1,4 +1,4 @@
-"""Compare a full SkyFall hint lookup and a pinned matcher over the same 53 synthetic requests."""
+"""Compare live SkyFall hint lookups and a pinned matcher on the same synthetic requests."""
 
 from contextlib import closing
 import json
@@ -10,7 +10,8 @@ import time
 from benchmarks.grounding_lab import COMMIT, FIXTURE, RESOLVER, read_reference
 from benchmarks.linux_lab import check, overlay, owned_server, private_x11, process, reply, vanished
 from benchmarks.meaning_cases import ADDITIONAL
-from benchmarks.short_lab import CASES, LABELS, snapshot
+from benchmarks import mixer_cases
+from benchmarks.short_lab import CASES, LABELS, ROLES, snapshot, fixture
 from skyfall import meaning
 from skyfall.audit import Run, branch
 from skyfall.config import load_config
@@ -19,14 +20,16 @@ from skyfall.ollama import ProbeError
 from skyfall.router import elapsed
 from skyfall.session import Session
 
+
 def names(cases):
-    return tuple(parse_target(text)[1] for key in LABELS for _, text, _ in cases[key])
+    return tuple(parse_target(text)[1] for key in cases for _, text, _ in cases[key])
 
 
-def serve(child, *, additional=False):
+def serve(child, *, additional=False, mixer=False):
     """A test-only pipe. Each eligible case index may be sent at most once, in order."""
     check(branch().startswith("lab/"), "lab only")
-    phrases = names(ADDITIONAL if additional else CASES)
+    check(not (additional and mixer), "choose one fixture")
+    phrases = names(mixer_cases.CASES if mixer else ADDITIONAL if additional else CASES)
     run = Run()
     previous = -1
     with closing(Session(load_config(Path("config.yaml")), run)) as session:
@@ -74,7 +77,8 @@ def trial(key, session, relay, matcher, server, display):
     from Xlib import X
     from Xlib.ext import shape
 
-    with process(sys.executable, "-m", "benchmarks.short_lab", "--fixture", key) as app:
+    labels, roles = (mixer_cases.LABELS, mixer_cases.ROLES) if key == "mixer" else (LABELS, ROLES)
+    with process(sys.executable, "-m", "benchmarks.meaning_pairs", "--fixture", key) as app:
         ready, xid = reply(app).split()
         check(ready == "ready", "fixture not ready")
         owned_server(display, server)
@@ -86,13 +90,13 @@ def trial(key, session, relay, matcher, server, display):
             try:
                 session.attach(app.pid, find=True)
                 finder = session.backend
-                nodes = snapshot(finder, key)
+                nodes = snapshot(finder, key, labels, roles)
                 break
             except (ProbeError, RuntimeError):
                 if time.monotonic() >= deadline:
                     raise
                 time.sleep(.12)
-        paths = {path: LABELS[key].index(cell["title"]) for path, cell in nodes}
+        paths = {path: labels[key].index(cell["title"]) for path, cell in nodes}
         frame = [cell for _, cell in nodes]
         original, seen = finder._hint, []
 
@@ -129,23 +133,29 @@ def trial(key, session, relay, matcher, server, display):
             session.discard()
             vanished(display, finder.guide.child)
             rows.append([actual, other, relay.called, took])
-        check(snapshot(finder, key) == nodes and reply(app, "state") == "0", "fixture changed")
+        check(snapshot(finder, key, labels, roles) == nodes and reply(app, "state") == "0", "fixture changed")
         session.disconnect()
         return dict(rows=rows, order=list(paths.values()), activations=0)
 
 
 def main():
-    if (sys.platform != "linux" or os.getuid() == 0 or not branch().startswith("lab/")
-            or sys.argv[1:] not in (["--pipe"], ["--pipe", "--additional"])):
+    if sys.platform != "linux" or os.getuid() == 0 or not branch().startswith("lab/"):
         raise SystemExit("Use a disposable unprivileged Linux lab guest with the fixed case pipe.")
+    if sys.argv[1:] == ["--fixture", "mixer"]:
+        return fixture("mixer", mixer_cases.LABELS, mixer_cases.ROLES)
+    if len(sys.argv) == 3 and sys.argv[1] == "--fixture" and sys.argv[2] in LABELS:
+        return fixture(sys.argv[2])
+    if sys.argv[1:] not in (["--pipe"], ["--pipe", "--additional"], ["--pipe", "--mixer"]):
+        raise SystemExit("Select a supported fixed case pipe.")
     matcher, _, _ = read_reference()
     result = dict(commit=COMMIT, resolver=RESOLVER, fixture=FIXTURE)
     run = Run()
     check(sys.stdin.readline(10).strip() == "ready", "no host")
     with private_x11() as (server, display, _), closing(Session(load_config(Path("config.yaml")), run)) as session:
         os.environ.update(GSETTINGS_BACKEND="memory", GIO_USE_VFS="local")
-        relay = session.router = Relay(ADDITIONAL if "--additional" in sys.argv else CASES)
-        for key in LABELS:
+        cases = mixer_cases.CASES if "--mixer" in sys.argv else ADDITIONAL if "--additional" in sys.argv else CASES
+        relay = session.router = Relay(cases)
+        for key in cases:
             result[key] = trial(key, session, relay, matcher, server, display)
     run.finish(False)
     print("skyfall-result", json.dumps(result, allow_nan=False), flush=True)

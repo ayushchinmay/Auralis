@@ -127,6 +127,11 @@ static class ViewVisibility
                     duplicate.Click += delegate { pressed = true; };
                     root.Children.Add(duplicate);
                 }
+                var volume = new Button { Content = "Track volume", Width = 86, Height = 29,
+                    VerticalAlignment = System.Windows.VerticalAlignment.Bottom,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
+                volume.Click += delegate { pressed = true; };
+                root.Children.Add(volume);
                 host.RootVisual = root;
                 if (!Isolated(name)) return 12;
                 ShowWindow(host.Handle, 4);
@@ -140,7 +145,7 @@ static class ViewVisibility
                         host.Dispatcher.InvokeShutdown();
                         return;
                     }
-                    if (cover.WaitOne(0) && root.Children.Count == 5)
+                    if (cover.WaitOne(0) && root.Children.Count == 6)
                     {
                         changes++;
                         if (changes < 3)
@@ -330,6 +335,25 @@ sealed partial class ControlBridge
         if (!ShortMatch("HSL", "HUE SATURATION LIGHTNESS") || !ShortMatch("PALE", "COLOR PALETTE") ||
             ShortMatch("SET", "RESET") || ShortMatch("ALLOW", "ALLOW ACCESS") ||
             ShortMatch("CRED", "CREDENTIALS") || ShortMatch("SET", "SECRET SETTINGS")) return 72;
+        if (!ShortMatch("DAKR GREEN", "DARK GREEN") || !ShortMatch("ARHCIVE MESSAGE", "ARCHIVE MESSAGE") ||
+            ShortMatch("TRCAK VLOUME", "TRACK VOLUME") || ShortMatch("MUTE LEFT", "MUTE RIGHT") ||
+            ShortMatch("TRAK", "TRACK") || ShortMatch("TRAK VOLUME", "TRACK VOLUME DOWN")) return 79;
+        Func<string, string> encoded = s => Convert.ToBase64String(Encoding.ASCII.GetBytes(s));
+        string phrase = encoded("volume of this track") + " " + encoded("track volume");
+        if (bridge.Respond("hint checkbox " + phrase) != "missing" ||
+            bridge.Respond("hint any " + encoded("x test") + " " + encoded("secret settings")) != "stale" ||
+            bridge.Respond("hint any " + encoded("x test") + " " + encoded("Export")) != "ambiguous" ||
+            lookup("button", "Track Voume") != "possible" || bridge.pending.name != "TRACK VOLUME" ||
+            bridge.Respond("hint any " + phrase) != "possible button" ||
+            bridge.pending.name != "TRACK VOLUME" || bridge.Respond("show ring") != "scheduled") return 80;
+        var wait = Stopwatch.StartNew();
+        while (!visible() && wait.ElapsedMilliseconds < 1200) Thread.Sleep(10);
+        Thread.Sleep(340);
+        if (!visible() || bridge.Respond("showing") != "visible") return 81;
+        bridge.Respond("clear");
+        wait.Restart();
+        while (visible() && wait.ElapsedMilliseconds < 1200) Thread.Sleep(10);
+        if (visible()) return 82;
         if (!lookup("button", "Settings").StartsWith("found button ") ||
             lookup("button", "Setings") != "possible" || lookup("button", "Export") != "ambiguous" ||
             lookup("button", "Exp") != "ambiguous" || lookup("button", "Gri") != "missing" ||

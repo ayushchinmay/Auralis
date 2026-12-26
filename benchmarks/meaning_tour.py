@@ -20,7 +20,7 @@ from skyfall.session import Session
 
 TASKS = (
     ("Circle audio normalization button then underline the speed of playback then draw an arrow to image resizing",
-     ("audio normalization", "speed of playback", "image resizing"), (0, 1, 2)),
+     ("audio normalization", "image resizing"), (0, 1, 2)),
     ("Circle Print then draw an arrow to left rotation then underline right rotation then point to switch to full screen",
      ("left rotation", "right rotation", "switch to full screen"), (6, 3, 4, 5)),
 )

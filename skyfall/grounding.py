@@ -1,11 +1,13 @@
 """Read-only matching of named controls using labels and accessibility geometry."""
 
 from dataclasses import dataclass
+from functools import cached_property
 import re
 import unicodedata
 
 from .advice import SENSITIVE
 from .ollama import ProbeError
+from .phrasing import alternate
 
 ROLES = ("button", "checkbox", "radio", "link", "menu", "tab")
 LIMIT = 32
@@ -39,15 +41,35 @@ _RESERVED = frozenset("save open close new print copy paste cut undo redo cancel
 
 
 def shortened(kind, name):
-    """Conservative fallback only after a plain, explicitly role-scoped exact miss."""
-    if kind not in ROLES or type(name) is not str or not name.isascii():
+    """Role-free phrases only get an exact alternate. Partial words always require a role."""
+    if kind not in ("any", *ROLES) or type(name) is not str or not name.isascii():
         return None
     label = normalize(name)
     if (not 3 <= len(label) <= 40 or not _WORDS.fullmatch(label) or len(label.split()[-1]) < 3
             or label in _RESERVED or _EXCLUDED.search(label) or SENSITIVE.search(label)
             or label.split()[0] in (*_NUMBERS, *_EDGES)):
         return None
-    return ShortLabel(kind, label)
+    query = ShortLabel(kind, label)
+    return query if kind != "any" or query.alternate else None
+
+
+def spelling_slip(request, title):
+    """One adjacent swap or missing interior letter in exactly one word."""
+    parts, words = request.split(), title.split()
+    if len(words) != len(parts) or abs(len(request)-len(title)) > 1:
+        return False
+    changed = [(a, b) for a, b in zip(parts, words) if a != b]
+    if len(changed) != 1:
+        return False
+    source, target = changed[0]
+    anchored = any(a == b and len(a) >= 3 for a, b in zip(parts, words))
+    if len(source) < (4 if anchored else 5):
+        return False
+    if len(source) == len(target):
+        i = next(i for i, (a, b) in enumerate(zip(source, target)) if a != b)
+        return i+1 < len(target) and source == target[:i] + target[i:i+2][::-1] + target[i+2:]
+    return len(source)+1 == len(target) and any(
+        target[:i] + target[i+1:] == source for i in range(1, len(target)-1))
 
 
 @dataclass(frozen=True, repr=False)
@@ -55,29 +77,32 @@ class ShortLabel:
     kind: str
     name: str
 
+    @cached_property
+    def alternate(self):
+        other = alternate(self.name)
+        if (other and other != self.name and len(other) <= 48 and _WORDS.fullmatch(other)
+                and not _EXCLUDED.search(other) and not SENSITIVE.search(other) and other not in _RESERVED):
+            return other
+        return None
+
     def grade(self, role, label):
         """All plausible completions have equal weight. Two candidates always stop the hint."""
-        if role != self.kind or type(label) is not str or not label.isascii():
+        if role not in ROLES or self.kind not in ("any", role) or type(label) is not str or not label.isascii():
             return 0
         title = normalize(label)
         if title == self.name:
             return 2
         if len(title) > 48 or not _WORDS.fullmatch(title) or _EXCLUDED.search(title) or SENSITIVE.search(title):
             return 0
+        if title == self.alternate:
+            return 1
+        if self.kind == "any":
+            return 0
         if (" " + self.name) in (" " + title):
             return 1
         if " " in title and "".join(word[0] for word in title.split()) == self.name:
             return 1
-        if len(self.name) < 5 or " " in title or " " in self.name:
-            return 0
-        # One adjacent letter swap, or one omitted interior letter. Never substitute a word.
-        if len(self.name) == len(title):
-            i = next(i for i, (a, b) in enumerate(zip(self.name, title)) if a != b)
-            if i+1 < len(title) and self.name == title[:i] + title[i:i+2][::-1] + title[i+2:]:
-                return 1
-        if len(self.name)+1 == len(title) and self.name[0] == title[0] and self.name[-1] == title[-1]:
-            return int(any(title[:i] + title[i+1:] == self.name for i in range(1, len(title)-1)))
-        return 0
+        return int(spelling_slip(self.name, title))
 
 
 @dataclass(frozen=True, repr=False)

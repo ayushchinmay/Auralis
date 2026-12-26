@@ -31,26 +31,30 @@ def untouched(data):
     check(type(data["activations"]) is int and not data["activations"], "activation")
 
 
-def windows(run):
+def windows(run, *, phrases=False):
     untouched(run)
     out = {"first_ms": elapsed(run["first_ms"])}
-    initial, replay, verified = [], [], []
+    initial, replay, verified, direct = [], [], [], []
     for key, cases in (("standard", SEMANTIC+FRESH), ("studio", STUDIO)):
         counts = Counter()
         for case, row in zip(cases, run[key], strict=True):
             status, ms, *repeat = row
             elapsed(ms)
-            check(status in (("miss", "verified", "wrong") if case[1] else ("refused", "wrong")),
-                  "invalid decision")
+            positive = ("miss", "verified", "wrong", "direct") if phrases else ("miss", "verified", "wrong")
+            check(status in (positive if case[1] else ("refused", "wrong")), "invalid decision")
             counts[status] += 1
             if status == "verified":
                 verified.append(ms)
+            if status == "direct":
+                direct.append(ms)
             check(len(repeat) == int(status == "verified" and key == "studio"), "missing replay")
             if repeat:
                 initial.append(ms)
                 replay.append(elapsed(repeat[0]))
         out[key] = counts
     out["verified"] = stats(verified)
+    if direct:
+        out["direct"] = stats(direct)
     out["initial"], out["replay"] = stats(initial), stats(replay)
     out["faster_replays"] = sum(a > b for a, b in zip(initial, replay, strict=True))
     for arm in ("joint", "separate"):
@@ -66,7 +70,7 @@ def windows(run):
     return out
 
 
-def pairs(run, suite):
+def pairs(run, suite, labels=LABELS):
     check((run["commit"], run["resolver"], run["fixture"]) == (COMMIT, RESOLVER, FIXTURE), "reference")
     result = {side: Counter() for side in ("skyfall", "freefall")}
     timed = {"direct": [], "model": []}
@@ -74,11 +78,11 @@ def pairs(run, suite):
         data = run[key]
         untouched(data)
         order = data["order"]
-        check(all(type(n) is int for n in order) and sorted(order) == list(range(len(LABELS[key]))), "order")
+        check(all(type(n) is int for n in order) and sorted(order) == list(range(len(labels[key]))), "order")
         for (category, _, label), (sky, other, ai, ms) in zip(cases, data["rows"], strict=True):
             check(type(ai) is bool, "model flag")
             timed["model" if ai else "direct"].append(elapsed(ms))
-            expected = LABELS[key].index(label) if label else None
+            expected = labels[key].index(label) if label else None
             for side, actual in (("skyfall", sky), ("freefall", other)):
                 check(actual is None or type(actual) is int and actual in order, "invalid index")
                 if label is None:
@@ -92,11 +96,7 @@ def pairs(run, suite):
     return {**result, **{k: stats(v) for k, v in timed.items()}}
 
 
-def score(data):
-    check(re.fullmatch("[0-9a-f]{64}", data["wheel_sha256"]), "missing wheel")
-    check(len({probe(data[k]) for k in ("release", "development", "tour", "pairs", "additional")}) == 1,
-          "model changed")
-    tour = data["tour"]
+def walkthrough(tour):
     untouched(tour)
     check(tour["duplicate"] == "stale" and len(tour["relay_ms"]) == 5
           and len(tour["cancel_return_ms"]) == 2, "incomplete takeover evidence")
@@ -105,9 +105,16 @@ def score(data):
     for sequence, n in zip(tour["mapped_ms"], (3, 4), strict=True):
         check(len(sequence) == n and all(elapsed(a) < elapsed(b) for a, b in zip(sequence, sequence[1:])),
               "wrong hint sequence")
+    return {k: v for k, v in tour.items() if k != "probes"}
+
+
+def score(data):
+    check(re.fullmatch("[0-9a-f]{64}", data["wheel_sha256"]), "missing wheel")
+    check(len({probe(data[k]) for k in ("release", "development", "tour", "pairs", "additional")}) == 1,
+          "model changed")
     return {"development": windows(data["development"]), "release": windows(data["release"]),
             "pairs": pairs(data["pairs"], CASES), "additional": pairs(data["additional"], ADDITIONAL),
-            "tour": {k: v for k, v in tour.items() if k != "probes"}}
+            "tour": walkthrough(data["tour"])}
 
 
 if __name__ == "__main__":

@@ -93,8 +93,8 @@ def main():
             with open_finder(run, app.pid) as production:
                 check(production.find("any", "paper output").state == "missing", "production miss")
                 check(not production.choices(), "production must exclude offscreen controls")
-            # This build replaces only the viewport test for membership of the review list.
-            # Its elements must be entirely offscreen. The separate drawing checks stay active.
+            # This build confines partial matches and review list elements to offscreen controls.
+            # Partial matches cannot be displayed. The separate drawing checks stay active.
             with (compiled_helper(run, "ControlBridge", offscreen_controls=True) as program,
                   helper_process(program, str(app.pid), "0") as (child, reply)):
                 check(reply() == "ready", "review helper")

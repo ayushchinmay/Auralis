@@ -200,7 +200,7 @@ class LinuxFinder(_AtSpi):
                         result = (Match("found", label), node)
                     elif partial and result is None and not repeated and partial.grade(label, title) == 1:
                         repeated = possible is not None
-                        possible = node, title
+                        possible = node, title, label
                 if label not in ("tab", "menu"):
                     continue
             count = node.get_child_count()
@@ -218,11 +218,11 @@ class LinuxFinder(_AtSpi):
         if result is None and possible:
             if repeated:
                 return Match("ambiguous"), None
-            node, title = possible
+            node, title, actual_role = possible
             rect = node.get_extents(self.api.CoordType.SCREEN)
             box = (rect.x, rect.y, rect.width, rect.height)
-            self.signature = sha256(json.dumps((node.path, title, kind, box)).encode("ascii")).hexdigest()
-            return Match("found", kind, partial=True), node
+            self.signature = sha256(json.dumps((node.path, title, actual_role, box)).encode("ascii")).hexdigest()
+            return Match("found", actual_role, partial=True), node
         return result or (Match("missing"), None)
 
     def _metadata(self, kind, name, match):

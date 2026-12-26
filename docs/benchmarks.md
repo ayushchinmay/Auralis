@@ -1,5 +1,91 @@
 # SkyFall measurements
 
+## Phrase lookup before inference
+
+SkyFall 0.20 made **31 of 36 correct decisions on a new mixer fixture**.
+Version 0.19 and the pinned Freefall matcher each made 20. We froze
+the 0.20 wheel before writing the [mixer cases](../benchmarks/mixer_cases.py)
+and ran both wheels against the same synthetic GTK layout with 28
+controls. The fixture exercises control lookup and visual guidance.
+It does not play audio or test a full DAW workflow.
+
+| Mixer result | SkyFall 0.19 | SkyFall 0.20 | Freefall matcher |
+| --- | ---: | ---: | ---: |
+| Intended controls found | 8/24 | 19/24 | 17/24 |
+| Wrong controls on positive requests | 0 | 0 | 2 |
+| Correct refusals | 12/12 | 12/12 | 3/12 |
+| Median lookup | 347.68 ms | 53.14 ms | Unmeasured |
+| p95 lookup | 406.01 ms | 389.38 ms | Unmeasured |
+| Requests that used local AI | 29/36 | 12/36 | Outside scope |
+
+The largest timing change came from avoiding model calls. On the 17
+requests that switched from AI to a direct decision, the median fell
+from **348.38 ms to 46.90 ms**. All 17 were faster. The slower tail
+still includes model calls. The five misses were `fav plu button`,
+`AS button`, `where do I change audio preferences`, `play the audio
+backwards` and `listen to the mix before I export`. SkyFall declined
+all five. Neither wheel pointed to a wrong mixer control.
+
+### Repeated palette and editor requests
+
+These requests informed development. The 0.19 rows come from the
+[prior runs](meaning-evidence.json). The 0.20 repetitions used the
+same accessible roles, names and order. The offline scorer verifies
+the same Freefall result per request. Scores include correct refusals.
+
+| Request set | SkyFall 0.19 | SkyFall 0.20 | Freefall matcher | Local calls, old → new | SkyFall median, old → new |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original 53 | 53 | 53 | 25 | 17 → 16 | 95.30 → 95.86 ms |
+| Additional 24 | 16 | 23 | 12 | 18 → 8 | 339.04 → 102.81 ms |
+
+The new version recovered seven misses without losing a correct
+decision. On the additional 24, SkyFall found 15/16 intended targets
+and declined 8/8 negatives. `Oran radio button` still matches five
+orange shades. The current rules decline it. The original 53 show
+no median speed gain.
+
+The Linux clock starts with the request and ends at refusal or hint
+scheduling. Each successful hint also had to land on the selected
+control, keep focus and allow pointer input through. The tests used
+an isolated X server and a fixed-case pipe to a warm local router.
+We timed one pass per set, including refusals. The mixer ran 0.19
+first. We do not estimate statistical significance. The authored
+requests test the new grammar as well as less structured language.
+Each correct refusal is worth one match. Freefall's
+[pinned match_ax function](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+received the same text and equivalent control metadata in memory.
+This is a component comparison. It excludes the rest of Freefall
+and provides no matched Skydive result. For a different task with
+both products see the [browser keyboard comparison](#browser-keyboard-comparison).
+
+### Windows fixtures and live interruption
+
+The Windows run verified 39/39 intended targets and declined 21/21
+negative requests. Seven matched by the new rules, including Very
+Light Green. Median time was **92.66 ms** for these seven and
+**676.26 ms** across 32 different successful AI lookups. The benchmark
+build restricts possible matches to fully offscreen fixture controls
+and disables rendering those matches. Muting the expected control
+had to invalidate the match. The production bridge skips offscreen
+possible matches. A separate inactive Windows desktop check observed
+the production hint for `volume of this track`, its click-through
+window flags, dismissal, role checks and duplicate refusal.
+
+The initial Windows request including server startup took 10.47 s.
+The rank-one local model `qwen3.5:4b` used a 2,048-token context and
+reported 3,071,289,588 resident GPU bytes without spill. No model
+remained loaded for replay. All 14 reviewed AI meanings were faster
+to replay, with paired medians of 662.53 ms and 270.43 ms.
+
+The two live Linux walkthroughs verified seven click-through hints.
+The first now obtains Playback Speed directly, leaving two names
+for the model. Motion during a displayed sequence stopped it and
+cleared the overlay in 1.82 ms. Motion during generation prevented
+all drawing but took 604 ms to return. A duplicate interrupted the
+guide. These are single trials. The controls recorded zero activations.
+See [numeric evidence](phrasing-evidence.json), [scoring code](../benchmarks/compare_phrases.py)
+and [reproduction steps](workflow.md#phrase-lookup-lab).
+
 ## Informal control names and local AI
 
 SkyFall 0.19 recovered the four informal names missed by 0.18 on the
