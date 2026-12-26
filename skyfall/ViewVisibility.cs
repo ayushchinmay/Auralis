@@ -111,6 +111,10 @@ static class ViewVisibility
             {
                 var root = new Grid();
                 var target = new CheckBox { Content = "Show gridlines", Width = 200, Height = 36 };
+                var tabs = new TabControl { Width = 270, Height = 44, SelectedIndex = 0 };
+                tabs.Items.Add(new TabItem { Header = "Overview", Width = 112 });
+                tabs.Items.Add(new TabItem { Header = "Timeline", Width = 112 });
+                var radio = new RadioButton { Content = "Preview", Width = 170, Height = 24 };
                 root.Children.Add(target);
                 var button = new Button { Content = "Print", Width = 160, Height = 30,
                     VerticalAlignment = System.Windows.VerticalAlignment.Bottom };
@@ -139,7 +143,7 @@ static class ViewVisibility
                 int changes = 0;
                 var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
                 timer.Tick += delegate {
-                    if (done.WaitOne(0) || clock.ElapsedMilliseconds > 16000 || !Isolated(name))
+                    if (done.WaitOne(0) || clock.ElapsedMilliseconds > 28000 || !Isolated(name))
                     {
                         timer.Stop();
                         host.Dispatcher.InvokeShutdown();
@@ -152,6 +156,18 @@ static class ViewVisibility
                             ((Button)root.Children[3]).Content = changes == 1 ? "Different" : "Settings";
                         else if (changes < 5)
                             ((Button)root.Children[2]).Content = changes == 3 ? "Setup" : "Export";
+                        else if (changes <= 7)
+                            target.IsChecked = changes == 6 ? (bool?)null : changes == 5;
+                        else if (changes == 8 || changes == 11 || changes == 14)
+                        {
+                            root.Children.RemoveAt(0);
+                            root.Children.Insert(0, changes == 8 ? (System.Windows.UIElement)tabs :
+                                changes == 11 ? (System.Windows.UIElement)radio : target);
+                        }
+                        else if (changes <= 10)
+                            tabs.SelectedIndex = changes == 9 ? 1 : 0;
+                        else if (changes <= 13)
+                            radio.IsChecked = changes == 12;
                         else
                             root.Children.Add(new Button { Content = "Cover" });
                         root.UpdateLayout();
@@ -186,6 +202,9 @@ static class ViewVisibility
                 stage = 71;
                 int shorthand = ControlBridge.CheckShort(fixture.Id, Layer, cover, ready);
                 if (shorthand != 0) return shorthand;
+                stage = 83;
+                int states = ControlBridge.CheckIndicators(fixture.Id, Layer, cover, ready);
+                if (states != 0) return states;
                 stage = 21;
                 var app = new ViewBridge(fixture.Id, 0, false);
                 var output = new StringWriter();
@@ -237,7 +256,7 @@ static class ViewVisibility
                 try
                 {
                     using (var worker = Start(desk, "observe"))
-                        return worker.WaitForExit(23000) ? worker.ExitCode : 11;
+                        return worker.WaitForExit(31000) ? worker.ExitCode : 11;
                 }
                 finally { CloseDesktop(handle); }
             }
@@ -383,6 +402,42 @@ sealed partial class ControlBridge
         return ready.WaitOne(1500) && lookup("button", "Set") == "possible" ? 0 : 78;
     }
 
+    string lastHint;
+    partial void ObserveHint(string caption) { lastHint = caption; }
+
+    public static int CheckIndicators(int pid, Func<bool> visible, EventWaitHandle change, EventWaitHandle ready)
+    {
+        var bridge = new ControlBridge(pid, IntPtr.Zero, true);
+        if (Describe("button", "PRIVATE DOCUMENT", false, false, null, null) != "Button" ||
+            Describe("button", "PRINT", false, true, null, null) != "Possible button" ||
+            Describe("button", "PRINT", false, false, null, null) != "Print button") return 84;
+        Func<bool> changeFixture = () => { change.Set(); return ready.WaitOne(1500); };
+        foreach (var item in new[] {
+            new { name = "Show gridlines", kind = "checkbox", states = new[] { "Unchecked", "Checked", "Mixed" } },
+            new { name = "Timeline", kind = "tab", states = new[] { "Not selected", "Selected" } },
+            new { name = "Preview", kind = "radio", states = new[] { "Not selected", "Selected" } }
+        })
+        {
+            foreach (var state in item.states)
+            {
+                if (!bridge.Respond(Lookup(item.name)).StartsWith("found " + item.kind + " ")) return 85;
+                if (bridge.Respond("show ring") != "scheduled") return 90;
+                string role = item.kind == "radio" ? "radio button" : item.kind;
+                if (bridge.lastHint != item.name + " " + role + "\n" + state) return 91;
+                var mapped = Stopwatch.StartNew();
+                while (!visible() && mapped.ElapsedMilliseconds < 1200) Thread.Sleep(10);
+                if (!CompletedHint(bridge, visible)) return 86;
+                var clock = Stopwatch.StartNew();
+                if (!changeFixture()) return 87;
+                while ((visible() || bridge.Respond("showing") == "visible") && clock.ElapsedMilliseconds < 500)
+                    Thread.Sleep(5);
+                if (clock.ElapsedMilliseconds >= 500) return 88;
+            }
+            if (!changeFixture()) return 92;
+        }
+        return 0;
+    }
+
     public static int CheckTour(int pid, Func<bool> visible)
     {
         var bridge = new ControlBridge(pid, IntPtr.Zero, true);
@@ -396,6 +451,8 @@ sealed partial class ControlBridge
             foreach (var step in new[] { "1 2 ring ", "2 2 arrow " })
             {
                 if (bridge.Respond("step " + step + key) != "scheduled") return 53;
+                if (bridge.lastHint != (step[0] == '1' ? "Step 1 of 2\nShow gridlines checkbox · Unchecked"
+                                                       : "Step 2 of 2\nAI suggestion · button")) return 89;
                 var timer = Stopwatch.StartNew();
                 while (bridge.Respond("showing") != "visible" && timer.ElapsedMilliseconds < 1800) Thread.Sleep(10);
                 Thread.Sleep(600);

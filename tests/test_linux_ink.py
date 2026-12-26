@@ -10,14 +10,39 @@ from unittest.mock import MagicMock, Mock, patch
 
 from skyfall.audit import public_row, timings
 from skyfall.config import load_config, validate_config
-from skyfall.linux_ink import X11Guide, current
-from skyfall.linux_paint import canvas
+from skyfall.linux_ink import X11Guide, current, indicator
+from skyfall.linux_paint import canvas, describe
 from skyfall.ollama import ProbeError
 from skyfall.session import Session
 from skyfall.tabs import Strip
 
 
 class GuideTests(unittest.TestCase):
+    def test_only_fixed_names_and_states_in_captions(self):
+        self.assertEqual(describe("Button", "Personal report", None, None, False, False), ("Button", None))
+        self.assertEqual(describe("Button", "Print\nDelete", None, None, False, False), ("Button", None))
+        self.assertEqual(describe("Button", "print...", None, None, False, False), ("Print button", None))
+        self.assertEqual(describe("Tab", "Preview", "Selected", (2, 3), False, False),
+                         ("Step 2 of 3", "Preview tab · Selected"))
+        self.assertEqual(describe("Checkbox", "Grid", "Checked", None, True, False),
+                         ("Possible checkbox", None))
+        self.assertEqual(describe("Checkbox", "Grid", "Checked", None, False, True),
+                         ("AI suggestion · checkbox", None))
+
+    def test_state_uses_role_and_skips_uncertain_controls(self):
+        api = SimpleNamespace(StateType=SimpleNamespace(CHECKED=1, SELECTED=2, INDETERMINATE=3))
+        node = Mock()
+        for request in ({"index": 1}, {"role": "button"}, {"role": "checkbox", "inferred": True},
+                        {"role": "tab", "short": {}}):
+            self.assertIsNone(indicator(api, node, request))
+        node.get_state_set.assert_not_called()
+        for role, states, expected in (("checkbox", {1, 3}, "Mixed"), ("radio", {1}, "Selected"),
+                                       ("checkbox", set(), "Unchecked"), ("tab", {1}, "Not selected"),
+                                       ("checkbox", {1}, "Checked"), ("tab", {2}, "Selected")):
+            node.get_state_set.return_value.contains.side_effect = states.__contains__
+            self.assertEqual(indicator(api, node, {"role": role}), expected)
+        node.get_name.assert_not_called()
+
     def test_motion_config_migrates_without_changing_safety(self):
         config = load_config(Path("config.yaml"))
         safety = config["safety"].copy()

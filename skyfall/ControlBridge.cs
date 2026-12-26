@@ -435,7 +435,52 @@ sealed partial class ControlBridge
         return false;
     }
 
-    string Show(string tool, int token, string approvedCaption = null, string stopKey = null)
+    // Only fixed display strings can enter automatic captions. Never echo provider or model text.
+    static readonly Dictionary<string, string> KnownControls = new[] {
+        "Print", "Preview", "Save", "Save as", "Open", "New", "Close", "Cancel", "Apply", "Settings",
+        "Preferences", "Help", "Home", "View", "File", "Edit", "Insert", "Format", "Tools", "Window",
+        "Search", "Find", "Replace", "Undo", "Redo", "Copy", "Paste", "Zoom in", "Zoom out",
+        "Show gridlines", "Grid", "Gridlines", "Snap to grid", "Show ruler", "Show hidden files",
+        "Dark mode", "Full screen", "Play", "Pause", "Stop", "Mute", "Mixer", "Track volume",
+        "Export", "Import", "Timeline", "Overview", "Files", "Layers", "Properties", "Extensions"
+    }.ToDictionary(s => s.ToUpperInvariant(), s => s, StringComparer.Ordinal);
+
+    static string ReadIndicator(Hit hit)
+    {
+        if (hit.kind == "checkbox")
+        {
+            object value = hit.element.GetCurrentPropertyValue(TogglePattern.ToggleStateProperty, true);
+            if (value is ToggleState)
+                switch ((ToggleState)value)
+                {
+                    case ToggleState.On: return "Checked";
+                    case ToggleState.Off: return "Unchecked";
+                    case ToggleState.Indeterminate: return "Mixed";
+                }
+        }
+        if (hit.kind == "tab" || hit.kind == "radio")
+        {
+            object value = hit.element.GetCurrentPropertyValue(SelectionItemPattern.IsSelectedProperty, true);
+            if (value is bool) return (bool)value ? "Selected" : "Not selected";
+        }
+        return null;
+    }
+
+    static string Describe(string kind, string exact, bool ai, bool partial, string state, string step)
+    {
+        string name;
+        string role = kind == "radio" ? "radio button" : kind;
+        string title = Char.ToUpperInvariant(role[0]) + role.Substring(1);
+        if (partial) title = "Possible " + role;
+        else if (ai) title = "AI suggestion · " + role;
+        else if (exact != null && KnownControls.TryGetValue(exact, out name)) title = name + " " + role;
+        if (step != null) return step + "\n" + title + (state == null ? "" : " · " + state);
+        return title + (state == null ? "" : "\n" + state);
+    }
+
+    partial void ObserveHint(string caption);
+
+    string Show(string tool, int token, string approvedCaption = null, string stopKey = null, string step = null)
     {
         var prior = pending;
         pending = null;
@@ -455,10 +500,11 @@ sealed partial class ControlBridge
         bool viaShortcut = byKey;
         if (!screen.Contains(box) || !Same(hit, label, viaShortcut) ||
             ((stopKey != null || prior.inferred) && !Exposed(hit))) return "stale";
-        var caption = approvedCaption ?? (Char.ToUpperInvariant(hit.kind[0]) + hit.kind.Substring(1));
-        if (prior.inferred && approvedCaption == null) caption = "AI · " + caption;
-        if (hit.group != null && hit.group.partial) caption = "Possible " + caption;
-        else if (hit.key != "-") caption += (caption.Contains("\n") ? "   ·   " : "\nShortcut   ") + hit.key;
+        bool uncertain = hit.group != null && hit.group.partial;
+        var state = approvedCaption == null && !uncertain && !prior.inferred ? ReadIndicator(hit) : null;
+        var caption = approvedCaption ?? Describe(hit.kind, viaShortcut || hit.group != null ? null : label,
+                                                  prior.inferred, uncertain, state, step);
+        if (!uncertain && hit.key != "-") caption += (caption.Contains("\n") ? "   ·   " : "\nShortcut   ") + hit.key;
         if (prior.menuResult != null)
         {
             if (MenuPath(prior.menuRequest) != prior.menuResult) return "stale";
@@ -470,6 +516,7 @@ sealed partial class ControlBridge
             if (hint.Length > 0) caption += "\n" + hint;
         }
         var ink = Ink.ForControl(tool, box, screen, caption);
+        ObserveHint(caption);
         // A separate MTA watches the provider. The overlay expires even if the provider hangs.
         var clock = Stopwatch.StartNew();
         long validUntil = 450;
@@ -486,6 +533,7 @@ sealed partial class ControlBridge
                     Thread.Sleep(125);
                     Hit live;
                     if (!current() || !Same(hit, label, viaShortcut) ||
+                        (state != null && ReadIndicator(hit) != state) ||
                         (prior.menuResult != null && inspector.MenuPath(prior.menuRequest) != prior.menuResult) ||
                         (hit.group != null && inspector.Recheck(hit.group) == null) ||
                         (prior.inferred && (inspector.Search(out live) != "found" || !hit.id.SequenceEqual(live.id))) ||
@@ -649,9 +697,7 @@ sealed partial class ControlBridge
             query = pending.name;
             role = pending.queryRole;
             byKey = false;
-            var label = Char.ToUpperInvariant(pending.kind[0]) + pending.kind.Substring(1);
-            if (pending.inferred) label = "AI · " + label;
-            return Show(args[3], token, "Step " + slot + " of " + count + "\n" + label, args[4]);
+            return Show(args[3], token, null, args[4], "Step " + slot + " of " + count);
         }
         if (command == "choices" && missed && !byKey)
         {

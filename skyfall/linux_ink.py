@@ -166,6 +166,24 @@ def resolve(api, request):
     return node, title
 
 
+def indicator(api, node, request):
+    """Read only the selected or checked bit on a verified, unambiguous control."""
+    if "short" in request or request.get("inferred") or "index" in request:
+        return None
+    role = request.get("role")
+    if role not in ("checkbox", "radio", "tab"):
+        return None
+    flags = node.get_state_set()
+    state = api.StateType
+    if role == "tab":
+        return "Selected" if flags.contains(state.SELECTED) else "Not selected"
+    if flags.contains(state.INDETERMINATE):
+        return "Mixed"
+    if role == "radio":
+        return "Selected" if flags.contains(state.CHECKED) else "Not selected"
+    return "Checked" if flags.contains(state.CHECKED) else "Unchecked"
+
+
 def current(api, node, request, *, resolved=False):
     from .atspi import _normalize, control_roles
     state, flags = api.StateType, node.get_state_set()
@@ -234,7 +252,8 @@ class Layer:
         from .linux_paint import paint
         self.surface = paint(self.bounds, self.request["box"], self.title, self.request["tool"], elapsed,
                              self.window.get_direction() == Gtk.TextDirection.RTL, self.request.get("step"),
-                             partial="short" in self.request, inferred=self.request.get("inferred") is True)
+                             partial="short" in self.request, inferred=self.request.get("inferred") is True,
+                             name=self.request.get("name"), state=self.indicator)
         if not self.composited:
             self.native.shape_combine_region(Gdk.cairo_region_create_from_surface(self.surface), 0, 0)
         self.window.queue_draw()
@@ -247,6 +266,7 @@ class Layer:
             valid = elapsed < 3.55
             if valid and elapsed >= self.next_check:
                 valid = (current(self.api, self.node, self.request)
+                         and self.indicator == indicator(self.api, self.node, self.request)
                          and self.owner == visible_owner(self.display, self.request["box"],
                                                         self.native.get_xid(), self.request["pid"])
                          and self.related_visible(self.native.get_xid()))
@@ -298,6 +318,7 @@ class Layer:
             return "hidden"
         if request.get("probe") is True:
             return "ready"
+        self.indicator = indicator(self.api, self.node, request)
         screen = self.display.screen()
         self.bounds = canvas(screen.width_in_pixels, screen.height_in_pixels, request["box"])
         left, top, width, height = self.bounds

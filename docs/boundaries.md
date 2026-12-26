@@ -1101,7 +1101,10 @@ control label or coordinate is saved by the guide.
 The helper verifies the screen bounds, owner PID property, visible
 rectangle, scale and X input region. GTK [pass-through](https://docs.gtk.org/gdk3/method.Window.set_pass_through.html)
 and an [empty input shape](https://docs.gtk.org/gdk3/method.Window.input_shape_combine_region.html)
-are set before mapping. The temporary drawing contains a role or ordinal.
+are set before mapping. The temporary drawing uses a role, tab
+ordinal or a fixed name for a familiar exact match, and can show the current
+checked or selected state. Partial matches and inferred suggestions omit
+the state. The renderer gets no arbitrary text to display from the provider.
 While visible it rechecks the node, geometry and window ownership about
 every 100 ms. Changes can occur between checks. The hint normally expires
 after 3.55 seconds, with a five-second process alarm for stalled native

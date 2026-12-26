@@ -127,6 +127,13 @@ class GroundingTests(unittest.TestCase):
         rows[2]["title"] = "Magnify"
         self.assertEqual(backend.show("ring"), "stale")
 
+    def test_caption_release_paired_grounding(self):
+        result = score(json.loads(EVIDENCE.with_name("caption-evidence.json").read_bytes()))
+        self.assertEqual(result["upstream_correct"], {"skyfall": 5, "freefall": 6})
+        a, b = (result["grids"][key]["all"] for key in ("skyfall", "freefall"))
+        self.assertEqual((a["hit"], a["refused"], a["n"]), (57, 15, 72))
+        self.assertEqual((b["hit"], b["wrong"], b["false_target"], b["refused"]), (44, 13, 9, 6))
+
     def test_recompute_paired_scores_and_reject_corruption(self):
         raw = EVIDENCE.read_bytes()
         result = score(json.loads(raw))

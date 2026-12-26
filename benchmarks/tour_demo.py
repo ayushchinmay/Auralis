@@ -59,9 +59,9 @@ def scene(index, seconds):
     color("086654")
     cr.fill()
     line(42, 24, 48, 34, "92f0ce", 4)
-    label(72, 40, "SkyFall", 20, bold=True)
-    line(172, 23, 172, 43)
-    label(193, 39, "Control walkthrough", 16, "4d6175")
+    label(72, 40, "Open Computer Use", 18, bold=True)
+    line(295, 23, 295, 43)
+    label(316, 39, "Control walkthrough", 16, "4d6175")
     for i in range(3):
         box(710+i*50, 30, 42, 6, 3, "086654" if i <= index else "cad8df")
 
@@ -84,7 +84,8 @@ def scene(index, seconds):
 
     rect, role, tool = STEPS[index]
     bounds = canvas(W, H, rect)
-    layer = paint(bounds, rect, role, tool, seconds, step=(index+1, len(STEPS)))
+    layer = paint(bounds, rect, role, tool, seconds, step=(index+1, len(STEPS)),
+                  name=("Print", "Grid", "Preview")[index], state=(None, "Unchecked", "Not selected")[index])
     cr.set_source_surface(layer, bounds[0], bounds[1])
     cr.paint()
     return page

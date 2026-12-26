@@ -61,7 +61,34 @@ def pointer(cr, cairo, px, py, width, height, glide):
     cr.stroke()
 
 
-def paint(bounds, box, title, tool, seconds, rtl=False, step=None, *, partial=False, inferred=False):
+KNOWN = {s.casefold(): s for s in (
+    "Print", "Preview", "Save", "Save as", "Open", "New", "Close", "Cancel", "Apply", "Settings",
+    "Preferences", "Help", "Home", "View", "File", "Edit", "Insert", "Format", "Tools", "Window",
+    "Search", "Find", "Replace", "Undo", "Redo", "Copy", "Paste", "Zoom in", "Zoom out",
+    "Show gridlines", "Grid", "Gridlines", "Snap to grid", "Show ruler", "Show hidden files",
+    "Dark mode", "Full screen", "Play", "Pause", "Stop", "Mute", "Mixer", "Track volume",
+    "Export", "Import", "Timeline", "Overview", "Files", "Layers", "Properties", "Extensions"
+)}
+
+
+def describe(title, name, state, step, partial, inferred):
+    from .grounding import normalize
+    role = "Radio button" if title == "Radio" else title
+    known = KNOWN.get(normalize(name))
+    if partial:
+        role = "Possible " + role.lower()
+    elif inferred:
+        role = "AI suggestion · " + role.lower()
+    elif known:
+        role = known + " " + role.lower()
+    detail = state if not partial and not inferred else None
+    if step:
+        return f"Step {step[0]} of {step[1]}", role + (" · " + detail if detail else "")
+    return role, detail
+
+
+def paint(bounds, box, title, tool, seconds, rtl=False, step=None, *, partial=False, inferred=False,
+          name=None, state=None):
     import cairo
 
     left, top, width, height = bounds
@@ -122,22 +149,21 @@ def paint(bounds, box, title, tool, seconds, rtl=False, step=None, *, partial=Fa
             cr.line_to(cx + dx * 17, cy + dy * 15)
         outline(color, size)
 
-    # A rounded badge only ever contains a role or a tab ordinal.
+    # Do not echo arbitrary text received from the desktop.
+    caption, detail = describe(title, name, state, step, partial, inferred)
     cr.select_font_face("DejaVu Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     cr.set_font_size(13)
-    if partial:
-        title = "Possible " + title.lower()
-    if inferred:
-        title = "AI · " + title
-    caption = f"{step[0]}/{step[1]}  ·  {title}" if step else title
-    badge = 38 + cr.text_extents(caption).x_advance
+    badge = 38 + max(cr.text_extents(line).x_advance for line in (caption, detail or ""))
+    bh = 50 if detail else 28
     bx = max(3, min(width - badge - 3, cx - badge / 2))
     if w >= badge:
         bx = max(x, min(x + w - badge, bx))
-    by = y - 47 if y >= 50 else y + h + 15
-    if by + 30 <= height:
-        cr.arc(bx + badge - 14, by + 14, 14, -pi / 2, pi / 2)
-        cr.arc(bx + 14, by + 14, 14, pi / 2, 3 * pi / 2)
+    by = y - bh - 19 if y >= bh + 22 else y + h + 15
+    if badge + 6 <= width and by + bh + 3 <= height:
+        cr.arc(bx + badge - 14, by + 14, 14, -pi / 2, 0)
+        cr.arc(bx + badge - 14, by + bh - 14, 14, 0, pi / 2)
+        cr.arc(bx + 14, by + bh - 14, 14, pi / 2, pi)
+        cr.arc(bx + 14, by + 14, 14, pi, 3 * pi / 2)
         cr.close_path()
         cr.set_source_rgb(*ink)
         cr.fill_preserve()
@@ -150,6 +176,11 @@ def paint(bounds, box, title, tool, seconds, rtl=False, step=None, *, partial=Fa
         cr.move_to(bx + 25, by + 18.5)
         cr.set_source_rgb(*paper)
         cr.show_text(caption)
+        if detail:
+            cr.select_font_face("DejaVu Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+            cr.move_to(bx + 25, by + 38)
+            cr.set_source_rgb(*mint)
+            cr.show_text(detail)
 
     pointer(cr, cairo, px, py, width, height, glide)
     return surface

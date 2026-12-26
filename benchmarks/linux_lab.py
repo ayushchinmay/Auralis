@@ -67,6 +67,9 @@ def fixture():
         elif text in ("disable", "enable"):
             button.set_sensitive(text == "enable")
             print("ok", flush=True)
+        elif text == "toggle-grid":
+            grid.set_active(not grid.get_active())
+            print("ok", flush=True)
         elif text == "move":
             window.move(530, 215)
             print("ok", flush=True)
@@ -359,6 +362,22 @@ def exercise(run, server, display, app, xid, trials):
             if index < trials:
                 run.emit(dict(event="linux_lab", status="verified", guide_ms=took, dismiss_ms=elapsed(start)))
         print("Four guide styles, input shape, dismissal and focus verified.", flush=True)
+        from skyfall.linux_ink import indicator
+        for expected in ("Unchecked", "Checked"):
+            backend = session.backend
+            check(backend.find("checkbox", "Grid").state == "found", "fixture checkbox lookup")
+            check(indicator(backend.api, backend.pending[-1], {"role": "checkbox"}) == expected,
+                  "unexpected AT-SPI checkbox state")
+            backend.clear()
+            check(session.preview("Grid checkbox", False)["result"] == "scheduled", "checkbox hint")
+            time.sleep(.25)
+            check(overlay(display, guide.child), "missing initial checkbox hint")
+            started = time.monotonic()
+            check(reply(app, "toggle-grid") == "ok", "fixture state change")
+            vanished(display, guide.child, timeout=.5)
+            print(expected, "hint cleared after fixture change ms",
+                  round((time.monotonic() - started)*1000, 2), flush=True)
+            session.discard()
         cover = display.screen().root.create_window(box[0], box[1], 24, 24, 0, X.CopyFromParent)
         cover.map()
         display.sync()

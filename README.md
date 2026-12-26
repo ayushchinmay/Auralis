@@ -9,7 +9,7 @@ See the [measurements and scope](docs/benchmarks.md).
 ## Install, configure and maintain Open Computer Use
 
 Download the bundle for your platform from a trusted distributor. Compare its SHA-256
-with the [release checksums](docs/SHA256SUMS-0.35.0.txt) and extract it first.
+with the [release checksums](docs/SHA256SUMS-0.36.0.txt) and extract it first.
 
 - **Windows x64** — Run `.\Install.ps1` in PowerShell from the extracted Windows folder.
   Setup reuses compatible Python or installs a private copy. For a double-click
@@ -79,7 +79,11 @@ walkthroughs show a step number and a control label. A native menu hint can
 show the first menu, the remaining path and a reported keyboard shortcut.
 The card moves to avoid the target or stays hidden if it cannot fit. Other
 nearby text may be covered and long labels can be shortened. The pointer
-and caption let clicks through. Linux X11 uses a compact label.
+and caption let clicks through. On Windows and Linux X11, exact matches for familiar controls such as Print
+and Grid get a name from a fixed list. Other automatic control hints use a
+role. Checkboxes, radio buttons and tabs can also show their current state.
+If a displayed state changes the hint disappears on recheck. Possible matches
+and AI suggestions omit the state. No control is activated by a hint.
 
 Choose **Prepare AI** in the panel or in **Write**
 to load a local model while you type. Direct commands still work.

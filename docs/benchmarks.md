@@ -1826,3 +1826,35 @@ live microphone. They do not establish real-room false activation rates
 or end-to-end speech latency. Guide tests covered local lookup across 100
 profiles and simulated browser approval. Vendor apps, versions, custom
 bindings and real search results were outside this test.
+
+## Control state captions in 0.36.0
+
+The Windows private desktop fixture checked seven UI Automation states.
+Off, on and mixed checkboxes and selected and unselected tabs and radio
+buttons showed the expected captions. Each change cleared the overlay
+within a 500 ms test limit, measured from the request to change the
+fixture. Separate checks covered unknown labels, uncertain matches and a
+numbered AI suggestion. Normalized exact names use a fixed display list.
+20 warm menu lookups took 199.244 ms median and 223.769 ms p95.
+
+In an isolated X11 guest, both GTK checkbox states matched the accessibility
+tree. The visible guide disappeared 44.56 and 44.60 ms after asking the
+fixture to toggle. GTK warned about a missing theme icon. The test checks
+accessibility state and dismissal, not the appearance of the GTK checkmark.
+Three-step walkthroughs preserved focus. Nine motion, button and Escape
+interruptions each stopped the sequence. Small samples do not set latency
+guarantees. A slow or inaccurate provider can still cause stale hints.
+
+The packaged Linux build repeated the paired matcher test across three
+synthetic development grids. Open Computer Use matched 57 targets and
+correctly refused 15 ambiguous or missing requests (72/72). The pinned
+Freefall matcher matched 44 targets, picked 13 wrong targets, refused
+six correctly and made nine false matches (50/72). On the six upstream
+cases Freefall scored 6/6 and Open Computer Use scored 5/6 because the
+editable search field is excluded. Live AT-SPI lookup took 6.439 ms
+median and 7.909 ms p95. Only Open Computer Use lookup was timed.
+The reference received a projection of the same tree. All twelve
+overlay checks passed with zero fixture actions. See the [paired
+rows](caption-evidence.json) and [offline scorer](../benchmarks/compare_grounding.py).
+This compares a single Freefall matcher. It excludes model routing,
+end-to-end product use, and Skydive.
