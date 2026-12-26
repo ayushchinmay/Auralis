@@ -1,5 +1,40 @@
 # Offline Git and fixture workflow
 
+## Startup and preparation lab
+
+Run `python -m unittest tests.test_startup` for socket, GPU, ownership,
+cancellation and evidence checks. To rescore offline, run
+`python -m benchmarks.compare_startup`. It checks the prior package
+against the [earlier letter record](letter-evidence.json), validates
+the [startup traces](startup-evidence.json) and scores the Writer
+observations independently of the Windows draft timings.
+
+On a trusted `lab/*` branch, use an offscreen Windows test session
+or an isolated Linux X11 guest for `python -m benchmarks.prepare_lab`.
+The default is a simulated service. The test holds the first probe,
+stops preparation, retries, previews a tab move while loading, opens
+Write, drafts a synthetic letter, waits for expiry and checks a manual
+release. It discards its own unsaved text.
+
+The following two runs use real local inference. Use a dedicated Windows
+lab with the per-user Ollama installation, a configured model already
+on disk, no other model jobs and no listener on port 11434. Do not stop
+a shared service to run these checks.
+
+```powershell
+python -m benchmarks.startup_lab --trials 3
+python -m benchmarks.prepare_lab --ai
+```
+
+For the comparison, load each wheel's `skyfall` package first on the
+Python import path, keep the same checkout's benchmark drivers and
+`config.yaml` and verify the import location. Record the SHA-256 of each
+wheel and the final JSON line of each command. Keep failed readiness
+attempts. The draft timer starts before creating the model worker. The
+panel timer includes Tk's readiness polling. The live preparation check
+uses a five-second test TTL and skips the artificial delays. For the
+independent Writer check use the primary `--pipe` group below.
+
 ## New document lab
 
 Run these checks from the checkout. The scorer reads only stored

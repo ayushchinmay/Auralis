@@ -9,18 +9,22 @@ import subprocess
 import time
 
 from .ollama import Ollama, ProbeError, check_model_stop
+from .startup import backend, single_attempt
 
 
 def offline(port):
     # Only refusal is evidence for starting a server. Timeouts fail closed.
     with socket.socket() as sock:
         sock.settimeout(4)
+        single_attempt(sock)
         return sock.connect_ex(("127.0.0.1", port)) in (errno.ECONNREFUSED, 10061)
 
 
 @contextmanager
 def private_server(settings, executable):
     """Use a private loopback port and stop only the process we spawned."""
+    library, free = backend(executable, os.environ, settings.get("windows_auto_cuda", False))
+    check_model_stop()
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -28,6 +32,8 @@ def private_server(settings, executable):
     env = dict(os.environ, OLLAMA_HOST=f"127.0.0.1:{port}", OLLAMA_NO_CLOUD="1",
                OLLAMA_MAX_LOADED_MODELS="1", OLLAMA_NUM_PARALLEL="1",
                OLLAMA_NOPRUNE="1", OLLAMA_NOHISTORY="1")
+    if library:
+        env["OLLAMA_LLM_LIBRARY"] = library
     try:
         child = subprocess.Popen(
             [str(executable), "serve"], cwd=str(executable.parent), env=env,
@@ -46,7 +52,9 @@ def private_server(settings, executable):
                 time.sleep(.25)
                 continue
             if child.poll() is None and isinstance(ready.get("version"), str):
-                yield Ollama(dict(settings, url=url))
+                client = Ollama(dict(settings, url=url))
+                client.free_vram = free
+                yield client
                 return
             break
         raise ProbeError("unavailable")

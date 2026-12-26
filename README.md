@@ -11,12 +11,17 @@ See the [measurements and scope](docs/benchmarks.md).
 This animated illustration uses SkyFall's renderer on synthetic notes. It combines
 three marks in one sequence. [View a still example](docs/guide-preview.png).
 
-SkyFall 0.22 adds [**Write**](#create-a-document). Draft a note with
+In SkyFall 0.23, choose **Prepare AI** in the panel or in **Write**
+to load a local model while you type. Direct commands still work.
+The [median cold draft](docs/benchmarks.md#local-ai-startup) took
+6.76 s on the test laptop, down from 11.28 s across three runs per build.
+
+Choose [**Write**](#create-a-document) to draft a note with
 the local model or write it yourself. Edit the text and review where
 to save a new Word document. Existing files are never replaced.
 See the [live Writer comparison](docs/benchmarks.md#creating-an-editable-document).
 
-In SkyFall 0.21, press **Esc** in the panel to cancel an AI preview.
+Press **Esc** in the panel to cancel an AI preview.
 You can try a direct command such as `next tab` while the previous
 model unloads. Wait for cleanup to finish before requesting AI again.
 See the [interruption tests](docs/benchmarks.md#interrupting-local-inference).
@@ -94,6 +99,26 @@ on first use with the installed 64-bit .NET Framework. Open a trusted checkout.
    you want to change tabs. Keep the entire strip visible beside SkyFall.
    A successful connection requires a single eligible tab strip. Choose **Practice**
    to detach.
+
+### Prepare local AI
+
+**Prepare AI** is optional. It runs two small synthetic checks on a
+candidate before admitting it. You can type a draft request or preview
+`next tab` while it loads. Preparation leaves **Use local AI for
+unfamiliar phrases** off unless you already enabled it. It does not
+submit your request or grant access to the screen or app labels.
+
+- Press **Loading · Stop** or Esc in the idle panel to cancel. Cleanup
+  can take longer than cancellation. Requests made too early are refused.
+  Try again when the button shows the **Release** countdown.
+- Click **Release** to free the model or let the timer run out. The
+  default router stays ready for about 29 seconds after the last AI
+  request. The model and private server take additional time to exit.
+- Use an idle, trusted [local Ollama installation](#dedicated-ollama-process).
+  On Windows the shipped `ollama.windows_auto_cuda` setting lets SkyFall
+  select a compatible installed CUDA runtime for its own private process.
+  Set it to `false` or omit it for Ollama's normal discovery. This does
+  not change an existing server, driver or system settings.
 
 ### Create a document
 
@@ -721,7 +746,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── SpeechSample.cs, VoiceFixture.cs
 │   ├── ReactionLab.cs, InkDemo.cs
 │   ├── advice.py, interruption.py, vision.py, CanvasCrop.cs, VisionFixture.cs
-│   ├── panel.py, session.py, local.py
+│   ├── panel.py, session.py, local.py, startup.py
 │   ├── photos.py, photo_dialog.py, photo_store.py
 │   ├── documents.py, document_dialog.py
 │   ├── tours.py, linux_ink.py, linux_paint.py
@@ -732,6 +757,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── compare_tabs.py, first_step.py, search_lab.py
 │   ├── photo_lab.py, photo_panel_lab.py, compare_photos.py
 │   ├── letter_lab.py, document_panel_lab.py, compare_letters.py
+│   ├── startup_lab.py, prepare_lab.py, compare_startup.py
 │   ├── tour_lab.py, tour_demo.py, takeover_lab.py, compare_tours.py
 │   ├── grounding_lab.py, compare_grounding.py
 │   ├── short_lab.py, compare_short.py
@@ -748,6 +774,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── guide-preview.png, guide-motion.gif
 │   ├── first-step-evidence.json, search-evidence.json, voice-evidence.json
 │   ├── photo-evidence.json, direction-evidence.json, letter-evidence.json
+│   ├── startup-evidence.json
 │   ├── tour-evidence.json, takeover-evidence.json, tour-motion.gif
 │   ├── grounding-evidence.json, short-evidence.json, meaning-evidence.json
 │   ├── phrasing-evidence.json, interruption-evidence.json

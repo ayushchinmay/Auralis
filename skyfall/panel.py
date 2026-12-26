@@ -60,6 +60,7 @@ ERRORS = {
     "tabs_stale_after": "The layout changed during selection. Check the app.",
     "no_router": "No suitable local model. Direct commands still work.",
     "model_draining": "The previous model is being released. Direct commands still work. Try AI again shortly.",
+    "model_preparing": "Local AI is still loading. Ask again when ready. Direct commands still work.",
     "daemon_busy": "Ollama is busy. Direct commands still work.",
     "unavailable": "Ollama is unavailable. Try a direct command.",
     "unexpected_residency": "The local model expired. Preview again to reconnect.",
@@ -104,6 +105,8 @@ class Panel:
         self.work = Workspace(session)
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="desktop")
         self.release_job = None
+        self.preparing = None
+        self.preparation_error = ""
         self.reported_release_failure = False
         self.busy = self.closing = False
         self.photos = self.documents = None
@@ -159,7 +162,55 @@ class Panel:
                 and deadline is not None and time.monotonic() >= deadline):
             # A cancelled model worker owns cleanup. Keep the reviewed proposal intact.
             self.release_job = self.executor.submit(self.session.release_model)
+        self.model_controls()
         self.idle_check = self.root.after(500, self.check_idle)
+
+    def model_controls(self):
+        if self.preparing and self.preparing.done.is_set():
+            reason = self.preparing.error
+            self.preparing = None
+            self.preparation_error = (ERRORS.get(reason, ERRORS["unavailable"])
+                                      if reason not in (None, "control_cancelled") else "")
+        deadline = self.session.release_at
+        disabled = False
+        if self.session.models.failed.is_set():
+            label, disabled = "Check Ollama", True
+        elif self.release_job is not None:
+            label, disabled = "Releasing…", True
+        elif self.preparing:
+            disabled = self.preparing.signal.cancelled.is_set()
+            label = "Stopping…" if disabled else "Loading · Stop"
+        elif self.session.models.busy:
+            label, disabled = "AI busy", True
+        elif deadline is not None:
+            label = f"Release · {max(0, int(deadline-time.monotonic()+.99))}s"
+            self.preparation_error = ""
+        else:
+            label = "Prepare AI"
+        self.prepare_button.configure(text=label, state="disabled" if disabled or self.busy else "normal")
+        self.ai_note.configure(text=self.preparation_error or "App labels and images require separate approval.")
+        if self.documents:
+            self.documents.prepare_button.configure(text=label,
+                state="disabled" if disabled or self.documents.busy else "normal")
+            self.documents.ai_note.configure(text=self.preparation_error or self.documents.explanation)
+
+    def cancel_preparation(self):
+        return self.preparing is not None and self.preparing.cancel()
+
+    def toggle_preparation(self):
+        if (self.closing or self.release_job is not None
+                or (self.documents.busy if self.documents else self.busy)):
+            return
+        self.preparation_error = ""
+        if not self.cancel_preparation() and not self.session.models.busy:
+            if self.session.release_at is not None:
+                self.release_job = self.executor.submit(self.session.release_model)
+            else:
+                try:
+                    self.preparing = self.session.prepare_model()
+                except (ProbeError, RuntimeError) as error:
+                    self.preparation_error = ERRORS.get(str(error), ERRORS["unavailable"])
+        self.model_controls()
 
     def label(self, parent, text, size=10, color=INK, bold=False, **kwargs):
         return tk.Label(parent, text=text, fg=color, bg=parent["bg"], anchor="w",
@@ -288,11 +339,16 @@ class Panel:
         self.crop_button = self.button(actions, "Review crop", self.pick_crop, MINT, GREEN)
         self.names_button = self.button(actions, "Review labels", self.pick_labels, MINT, GREEN)
         self.forget = self.button(actions, "Forget hints", self.forget_hints, "#314453", "white")
-        self.checkbox = tk.Checkbutton(outer, text="Use local AI for unfamiliar phrases", variable=self.ai,
+        ai_row = tk.Frame(outer, bg=BG)
+        ai_row.pack(fill="x", pady=(10, 1))
+        self.prepare_button = self.button(ai_row, "Prepare AI", self.toggle_preparation, MINT, GREEN, x=8, y=4)
+        self.prepare_button.pack(side="right")
+        self.checkbox = tk.Checkbutton(ai_row, text="Use local AI for unfamiliar phrases", variable=self.ai,
                                        font=(FONT, 10, "bold"), fg=INK, bg=BG, activebackground=BG,
                                        command=self.change_ai, cursor="hand2", anchor="w", padx=0)
-        self.checkbox.pack(fill="x", pady=(12, 1))
-        self.label(outer, "App labels and images require separate approval.", 9, GRAY).pack(fill="x")
+        self.checkbox.pack(side="left")
+        self.ai_note = self.label(outer, "", 9, GRAY, wraplength=420, justify="left")
+        self.ai_note.pack(fill="x")
         if os.name == "nt":
             self.voice_card = card = tk.Frame(outer, bg=INK, padx=16, pady=13)
             self.voice_title = self.label(card, "", 14, MINT, True)
@@ -542,6 +598,7 @@ class Panel:
             self.remember.configure(state="disabled")
         if not self.session.hints:
             self.forget.configure(state="disabled")
+        self.model_controls()
 
     def reset(self):
         if (self.plan is not None or self.review_hint is not None or self.session.guiding or self.review_ticket
@@ -657,6 +714,10 @@ class Panel:
         self.root.after(25, poll)
 
     def cancel(self, _=None):
+        if not self.busy and self.cancel_preparation():
+            self.model_controls()
+            self.reset()
+            return
         if self.documents:
             self.documents.cancel()
             return
@@ -687,7 +748,7 @@ class Panel:
 
     def change_ai(self):
         self.reset()
-        if not self.ai.get() and not self.session.models.busy:
+        if not self.ai.get() and not self.cancel_preparation() and not self.session.models.busy:
             self.dispatch(self.session.release_model, lambda _: self.reset())
 
     def quick(self, text):
@@ -1147,6 +1208,7 @@ class Panel:
     def close(self):
         self.closing = True
         self.stop.set()
+        self.cancel_preparation()
         self.root.after_cancel(self.idle_check)
         if self.documents:
             self.documents.close()

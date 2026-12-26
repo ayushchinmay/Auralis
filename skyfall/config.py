@@ -33,6 +33,7 @@ def load_config(path: Path) -> dict:
     match = re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):([0-9]{1,5})", server["url"])
     require(match and 0 < int(match[1]) <= 65535, "ollama.url")
     require(type(server["auto_pull"]) is bool, "auto_pull")
+    require(type(server.get("windows_auto_cuda", False)) is bool, "windows_auto_cuda")
     require(server["pull_policy"] == "first_if_role_missing", "pull_policy")
     integer(server, "timeout_s", 1, 600)
     integer(server, "pull_timeout_s", 1, 7200)

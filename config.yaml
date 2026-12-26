@@ -1,6 +1,7 @@
 {
   "ollama": {
     "url": "http://127.0.0.1:11434",
+    "windows_auto_cuda": true,
     "timeout_s": 120,
     "eviction_timeout_s": 10,
     "auto_pull": false,

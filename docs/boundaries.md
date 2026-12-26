@@ -1,5 +1,51 @@
 # SkyFall operating boundaries
 
+## Local startup and cold latency
+
+- **Assumptions** • On a single-user laptop the default Windows
+  loopback port may be closed. An installed, trusted Ollama executable
+  may serve a private session only after an explicit refusal. A reachable
+  configured server remains authoritative. Port activity alone does
+  not imply that a server is ready to process a model request.
+- **Permissions** • Time only this application's connections to the
+  configured loopback endpoint and its own child. Any Windows socket
+  options apply to that socket only. No firewall, registry, service,
+  boot or global network changes. No listening on external interfaces.
+  Use the existing per-user installation with cloud access disabled
+  for private service launches. Use the installed, dynamically selected
+  model, explicit context, keep-alive and unload. No pulls or training.
+  The optional Windows fast path may query NVIDIA's system management
+  library for a single device, driver version, capability and free
+  memory. It may select an installed CUDA backend only for its own
+  child. Keep existing GPU overrides and fall back to ordinary discovery
+  when the installed combination cannot be identified. No driver or
+  binary changes. A free-memory sample is a conservative preflight
+  estimate and can become stale. Keep the post-load checks.
+  **Prepare AI** is opt-in for one bounded session. Its only prompts are
+  synthetic smoke checks. Preparation grants no access to the current
+  brief, app, screen, files, microphone or other controls and does not
+  enable AI routing. Retain the configured TTL, manual release, Esc
+  cancellation and the admission lock. Do not queue a user request
+  behind this work. The user must be able to keep typing or use direct
+  commands. Stop or expiry can precede actual server cleanup. Closing
+  waits for release. Never register a background Windows service.
+  Use synthetic prompts on a local lab branch and temporary folders.
+  For end-to-end comparisons use the isolated Writer guest described
+  below, then retire only that verified lab instance.
+- **Unresolved risks** • OS scheduling and retries, GPU discovery,
+  antivirus and disk caching can affect startup. An existing or
+  concurrently started service may be busy. A timeout cannot prove
+  that the daemon is absent. A listener is not an identity guarantee.
+  Loopback services and the local account must be trusted. Restrict
+  private-process cleanup to the exact child launched here. Keep the
+  model slot exclusive and avoid introducing concurrent loads, including
+  while a cancelled request drains.
+- **Verification** • Compare the same cold tasks with both packages.
+  Separate service startup, load, generation, warm throughput and
+  release. Verify real responses, admission, cancellation and cleanup.
+  Report the cold intervals even if they remain slower than the
+  published comparison. Verify degraded paths with synthetic tests.
+
 ## Creating a new document
 
 - **Assumptions** • The user wants one new editable DOCX in a trusted,

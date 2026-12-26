@@ -55,9 +55,13 @@ class DocumentDialog:
                              bg=INK if primary else MINT, fg="white" if primary else GREEN,
                              cursor="hand2", padx=12, pady=7)
 
-        panel.label(w, "New document", 16, INK, True).pack(fill="x")
-        panel.label(w, "Type your own text below or describe a draft. Only the request goes to local AI.",
-                    10, GRAY, wraplength=550, justify="left").pack(fill="x")
+        title = row()
+        panel.label(title, "New document", 16, INK, True).pack(side="left")
+        self.prepare_button = button(title, "Prepare AI", panel.toggle_preparation)
+        self.prepare_button.pack(side="right")
+        self.explanation = "Type your own text below or describe a draft. Only the request goes to local AI."
+        self.ai_note = panel.label(w, self.explanation, 10, GRAY, wraplength=550, justify="left")
+        self.ai_note.pack(fill="x")
         line = row()
         self.entry = tk.Entry(line, textvariable=self.task, font=(FONT, 11), relief="flat",
                               width=40, exportselection=False)
@@ -111,6 +115,8 @@ class DocumentDialog:
         self.accept_box.configure(state="normal" if ready else "disabled")
         self.save.configure(state="normal" if ready and self.accept.get() else "disabled")
         self.dismiss.configure(text="Stop" if self.busy else "Close", command=self.cancel if self.busy else self.close)
+        if self.panel.documents is self:
+            self.panel.model_controls()
 
     def edited(self, _):
         if self.body.edit_modified():
@@ -231,6 +237,7 @@ class DocumentDialog:
         self.win.after(20, poll)
 
     def cancel(self):
+        self.panel.cancel_preparation()
         if self.busy:
             self.stop.set()
             self.status.configure(text="Stopping…")
@@ -253,6 +260,7 @@ class DocumentDialog:
                 self.panel.check_idle()
             return
         self.invalidate()
+        self.panel.cancel_preparation()
         self.win.destroy()
         self.panel.documents = None
         self.panel.busy = False

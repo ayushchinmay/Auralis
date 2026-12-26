@@ -55,6 +55,15 @@ def budget(hardware, kind):
     return (hardware[f"{kind}_mib"] - hardware[f"{kind}_reserve_mib"]) * MIB
 
 
+def gpu_budget(client, config):
+    hardware = config["hardware"]
+    ceiling = budget(hardware, "vram")
+    free = getattr(client, "free_vram", None)
+    if type(free) is int:
+        ceiling = min(ceiling, max(0, free - hardware["vram_reserve_mib"] * MIB))
+    return ceiling
+
+
 def check_residency(client, row, config):
     running = client.models("ps")
     tag = row["candidate"]
@@ -75,7 +84,7 @@ def check_residency(client, row, config):
             return "planner_used_gpu"
         if size > budget(config["hardware"], "ram"):
             return "ram_budget"
-    elif gpu < size or gpu > budget(config["hardware"], "vram"):
+    elif gpu < size or gpu > gpu_budget(client, config):
         return "spill" if gpu < size else "vram_budget"
     return "ok"
 
@@ -87,6 +96,9 @@ def eligibility(client, config, row, manifest):
         return "ram_budget"
     if manifest.get("remote_host") or manifest.get("remote_model"):
         return "remote_disabled"
+    # On-disk size is a prefilter only. The loaded model and KV still have to fit.
+    if role != "planner_critic" and size > gpu_budget(client, config):
+        return "vram_budget"
     metadata = client.call("show", {"model": tag})
     if metadata.get("remote_host") or metadata.get("remote_model"):
         return "remote_disabled"

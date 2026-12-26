@@ -52,7 +52,7 @@ def redacted_diff():
 STATUS_CODES = frozenset("""
     missing ok ram_budget remote_disabled missing_completion missing_vision schema_failed
     unknown_residency context_unverified planner_used_gpu spill vram_budget latency_budget
-    unexpected_residency daemon_busy model_draining eviction_failed unavailable http_error oversize_reply
+    unexpected_residency daemon_busy model_preparing model_draining eviction_failed unavailable http_error oversize_reply
     bad_reply bad_inventory probe_busy pull_failed degraded complete failed inventory
     invalid_decision invalid_observation no_router wrong
     windows_required native_incomplete native_blocked native_build_failed native_failed

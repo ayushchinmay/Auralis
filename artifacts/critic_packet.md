@@ -8,49 +8,45 @@ A dash denotes an unavailable measurement.
 
 | Role | Rank | Cold ms | Load ms | Warm ms | Spill | Schema | Result | Selected |
 | --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
-| reflex_router | 1 | 4207.42 | 3951.445 | 153.418 | False | True | ok | 1 |
+| reflex_router | 1 | 3466.08 | 3202.578 | 148.201 | False | True | ok | 1 |
+| reflex_router | 1 | 3610.558 | 3345.254 | 144.726 | False | True | ok | 1 |
+| reflex_router | 1 | 3503.658 | 3251.851 | 145.713 | False | True | ok | 1 |
 
-## Document audit
+## Local AI startup audit
 
-One Windows panel run used the local router and a new temporary file.
-The cold draft took 12500.762 ms. The test edited the text before saving.
-A text change, a destination change and cancellation each revoked approval.
-The saved paragraphs matched the edited text. The expected name collision
-was refused. No host word processor was launched. The offscreen Windows
-test simulated the foreground token.
+The table and event slice cover three cold starts of the new Windows
+package. Each generated a letter twice and verified release. Across
+three trials per build the median cold draft time fell from
+11276.477 to 6763.564 ms. Warm time changed from
+640.305 to 645.651 ms. The older build ran first.
+Check for effects of OS caching, driver version, remaining GPU memory
+and competing clients. Reported residency does not measure peak usage.
 
-A separate private Linux desktop verified editable paragraphs in Writer.
-The same brief passed once cold and three times warm. The first passing
-accessibility poll began after 13376.773 ms cold and 760.924 ms warm
-median. Full readback took 14587.061 ms and 1792.586 ms respectively.
-Only the warm result was faster than both published macOS observations.
-The application and hardware differed. The lab approved synthetic examples
-immediately, excluding human review time.
+A separate panel test previewed a direct command in 350.853 ms while
+loading. No selection changed. Preparation took 7026.334 ms.
+The requested draft took 725.108 ms after readiness. No file was
+saved. A short test timeout triggered release. The model list was empty.
+Artificial delays covered cancellation and late replies. Review what
+happens if a server stalls during release or a concurrent client arrives.
 
-The first package refused three of nine additional documents. The final
-package passed all nine and six new ones. Three synthetic requests were
-blocked before accessing the model. Two partial runs had observer errors.
-Keep those visible. Check for changed meaning, fabricated names or numbers
-assigned to the wrong event. The checks cannot establish factual accuracy.
-See [method and failures](../docs/benchmarks.md#creating-an-editable-document).
+The independent Writer trial observed editable text after 8090.363 ms
+cold and 759.146 ms warm median. Full readback took 9181.641 and
+1815.215 ms respectively. The cold result fell inside the tie window
+of both published observations. The warm result was faster. The platforms
+and applications differed and the lab approved synthetic text immediately.
+See [method and limitations](../docs/benchmarks.md#local-ai-startup).
 
 ## Grounding
 
 No window crop events recorded.
-- New document. Requests, drafts, filenames and destinations omitted.
 - Vision probes using a synthetic crop — 0
 
 ## Redacted run.jsonl slice
 
 ```jsonl
-{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":4207.42,"probe_ms":153.418,"load_ms":3951.445,"schema_ok":true,"vram_spill":false,"selected_model":1}
-{"event":"document","status":"preview"}
-{"event":"document","status":"preview"}
-{"event":"document","status":"preview"}
-{"event":"document","status":"preview"}
-{"event":"document","status":"preview"}
-{"event":"document","status":"verified"}
-{"event":"document","status":"document_exists"}
+{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":3466.08,"probe_ms":148.201,"load_ms":3202.578,"schema_ok":true,"vram_spill":false,"selected_model":1}
+{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":3610.558,"probe_ms":144.726,"load_ms":3345.254,"schema_ok":true,"vram_spill":false,"selected_model":1}
+{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":3503.658,"probe_ms":145.713,"load_ms":3251.851,"schema_ok":true,"vram_spill":false,"selected_model":1}
 ```
 
 ## Redacted diff
@@ -58,19 +54,24 @@ No window crop events recorded.
 Up to 40 tracked files against HEAD, or the initial index. Paths and text omitted.
 
 ```text
-file 01   +1 -0
-file 02   +39 -3
-file 03   +107 -0
-file 04   +126 -0
-file 05   +271 -0
-file 06   +99 -0
-file 07   +41 -0
-file 08   +843 -0
-file 09   +53 -0
+file 01   +30 -3
+file 02   +71 -0
+file 03   +157 -0
+file 04   +100 -0
+file 05   +1 -0
+file 06   +72 -0
+file 07   +46 -0
+file 08   +417 -0
+file 09   +35 -0
 file 10   +1 -1
-file 11   +5 -1
-file 12   +262 -0
-file 13   +224 -0
-file 14   +20 -2
-file 15   +244 -0
+file 11   +1 -1
+file 12   +1 -0
+file 13   +11 -3
+file 14   +58 -2
+file 15   +9 -1
+file 16   +66 -4
+file 17   +13 -1
+file 18   +9 -0
+file 19   +81 -0
+file 20   +279 -0
 ```

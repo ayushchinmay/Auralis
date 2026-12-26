@@ -98,7 +98,16 @@ class Session:
             # Report the provider's actual refusal, even if the bridge also exited nonzero.
             self.app.__exit__(type(error), error, error.__traceback__)
 
+    def prepare_model(self):
+        """Use the normal router's synthetic admission checks, with no user request."""
+        self.models.available()
+        if self.router is not None:
+            raise ProbeError("daemon_busy")
+        return self.models.prepare(lambda: self._infer(lambda router: None), self._unload)
+
     def release_model(self):
+        if self.models.preparation:
+            self.models.preparation.cancel()
         self.models.join()
         self._unload()
         self.models.available()

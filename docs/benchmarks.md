@@ -1,5 +1,77 @@
 # SkyFall measurements
 
+## Local AI startup
+
+SkyFall 0.23.0 reduced the median time to a cold Windows draft by
+**40.02%**. A warm request took about the same time in both builds.
+These are three trials per package on one RTX 3060 laptop with 6 GiB
+of VRAM. Each trial started with no Ollama service, ran the same
+[letter request](#creating-an-editable-document) twice and checked for
+an empty model list before closing the private server. The previous
+build ran first. Disk caches were left intact.
+
+| Windows measurement, median | 0.22.1 | 0.23.0 |
+| --- | ---: | ---: |
+| Closed default port check | 2,041 ms | 11 ms |
+| Startup calls including port check | 6,489 ms | 2,274 ms |
+| First draft including startup and admission | 11,276 ms | 6,764 ms |
+| Repeat draft | 640 ms | 646 ms |
+| Explicit release and cleanup | 113 ms | 125 ms |
+
+Startup calls sum the default port check, device inspection if enabled
+and version requests. The first draft includes process creation, waits
+between checks, discovery, both model probes and generation. Its three
+durations were 7.257, 6.764 and 6.723 seconds. All six trials selected
+`qwen3.5:4b` at 2,048 tokens. Ollama reported 3,071,289,588 GPU bytes
+and no spill. The free memory sample preceded loading. It cannot predict
+other applications' allocations or measure peak VRAM.
+
+On Windows the port check requests [one connection attempt](https://learn.microsoft.com/en-us/windows/win32/api/mstcpip/ns-mstcpip-tcp_initial_rto_parameters)
+for just that socket. Only refusal permits a private launch. For a single
+supported NVIDIA GPU, SkyFall checks the [driver](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlSystemQueries.html),
+[device and memory](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html)
+and installed libraries before suggesting a [runtime to Ollama 0.40.12](https://github.com/ollama/ollama/blob/v0.40.12/discover/runner.go).
+All three new trials used `cuda_v13`. Unknown combinations and existing
+GPU overrides retain normal discovery. These measurements evaluate the
+two changes together. They do not establish the benefit on a running
+server, a different driver or another GPU.
+
+### Preparing while typing
+
+In a separate offscreen Windows test, the panel showed readiness at
+7.026 s. A direct preview completed in 351 ms during loading and left
+the active tab unchanged. After readiness, the Write window returned
+editable text in 725 ms. This excludes the preparation time. The lab
+used a shortened five-second keep-alive. Automatic release and the
+empty list check completed about 4.81 s after the draft appeared.
+The test issued exactly two synthetic probes and one draft request.
+No document was saved. Simulated delays on Windows and Linux covered
+cancellation before readiness and manual release.
+
+### Editable letter comparison
+
+Using the [same method](#what-the-clock-measures) with the new package,
+the original invitation passed once cold and three times warm. Three
+other development requests also passed. This test used local Windows
+inference and an isolated Linux Writer desktop. It did not use
+**Prepare AI** before the cold request.
+
+| Result | First passing poll started | Full readback finished |
+| --- | ---: | ---: |
+| SkyFall 0.23.0 cold | 8.090 s | 9.182 s |
+| SkyFall 0.23.0 warm median | 0.759 s | 1.815 s |
+| [Skydive Default in Pages](https://openskydive.bot/benchmarks-everyday-pages-letter.html) | 10.160 s | Unreported |
+| [Freefall 0.3.0 in Pages](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json) | 7.005 s | Unreported |
+
+The cold result falls between the two published macOS observations.
+Both differences fall inside the publisher's five-second tie window.
+The warm result was faster than both. The comparison uses different
+applications, hardware and input methods, one published trial per
+product and automated approval in SkyFall. It excludes time a person
+would spend reviewing the text and destination. It cannot establish
+an overall ranking. [Timings and probes](startup-evidence.json) ·
+[Reproduction](workflow.md#startup-and-preparation-lab)
+
 ## Creating an editable document
 
 The [public letter task](https://openskydive.bot/benchmarks-everyday-pages-letter.html)

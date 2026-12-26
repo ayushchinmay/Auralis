@@ -1,0 +1,157 @@
+"""Check the Prepare AI button without applying a command, choosing a folder or saving a file."""
+
+import argparse
+from contextlib import closing, nullcontext
+import json
+import os
+from pathlib import Path
+from threading import Event
+import time
+import tkinter as tk
+from unittest.mock import patch
+
+from benchmarks.letter_lab import TASK
+from benchmarks.linux_lab import check, private_x11
+from skyfall.audit import Run, branch
+from skyfall.config import load_config
+from skyfall.ollama import Ollama, probe_lock
+from skyfall.panel import Panel
+from skyfall.router import elapsed
+from skyfall.session import Session
+
+
+def wait(root, condition, seconds=15):
+    limit = time.monotonic() + seconds
+    while True:
+        root.update()
+        if condition():
+            return
+        check(time.monotonic() < limit, "preparation timeout")
+        time.sleep(.01)
+
+
+def stop_test(panel, hold, entered):
+    panel.prepare_button.invoke()
+    wait(panel.root, entered.is_set)
+    handle = panel.preparing
+    panel.cancel()
+    check(handle.signal.cancelled.is_set(), "Escape did not cancel")
+    hold.set()
+    wait(panel.root, lambda: not panel.preparing and not panel.session.models.busy)
+    check(not panel.session.router and not panel.session.release_at, "late result accepted")
+    hold.clear()
+    entered.clear()
+
+
+def exercise(panel, ai, hold, entered, calls):
+    root, session = panel.root, panel.session
+    if not ai:
+        stop_test(panel, hold, entered)
+        check(calls == ["probe", "release", "empty"], "incomplete cancelled release")
+        calls.clear()
+    begin = time.perf_counter_ns()
+    panel.prepare_button.invoke()
+    check(panel.preparing and not panel.ai.get(), "unexpected AI activation")
+    if not ai:
+        wait(root, entered.is_set)
+    start = time.perf_counter_ns()
+    panel.quick("next tab")
+    wait(root, lambda: not panel.busy)
+    direct_ms = elapsed(start)
+    check(session.models.busy and panel.plan and panel.plan["target"] == 2, "blocked direct preview")
+    check(session.backend.read().active == 1 and not panel.ai.get(), "unexpected action")
+    panel.reset()
+    panel.document_button.invoke()
+    dialog = panel.documents
+    if os.name == "nt":
+        dialog.win.geometry("+-8000+20")
+    dialog.task.set(TASK)
+    root.update()
+    check(dialog.prepare_button["text"].startswith("Loading") and not dialog.busy, "loading state")
+    hold.set()
+    wait(root, lambda: not panel.preparing and not session.models.busy, 60)
+    ready_ms = elapsed(begin)
+    check(session.release_at and dialog.prepare_button["text"].startswith("Release"), "not ready")
+    check(not dialog.text() and dialog.task.get() == TASK and calls == ["probe", "probe"], "unexpected work")
+    start = time.perf_counter_ns()
+    dialog.generate.invoke()
+    wait(root, lambda: not dialog.busy, 60)
+    draft_ms = elapsed(start)
+    text = dialog.text().lower()
+    check(all(word in text for word in ("alex", "friday", "3 pm", "demo")), "incomplete draft")
+    check(not dialog.accept.get() and not dialog.review and not panel.ai.get(), "unexpected approval")
+    check(calls == ["probe", "probe", "draft"], "unexpected inference")
+    wait(root, lambda: session.release_at is None and panel.release_job is None)
+    idle_ms = elapsed(start) - draft_ms
+    check(dialog.prepare_button["text"] == "Prepare AI" and not session.router, "missing release")
+    check(calls[-2:] == ["release", "empty"] and not session.models.failed.is_set(), "failed eviction")
+    check(dialog.text().lower() == text, "draft lost")
+    flow = calls.copy()
+    if not ai:
+        dialog.prepare_button.invoke()
+        wait(root, lambda: not panel.preparing and not session.models.busy)
+        dialog.prepare_button.invoke()
+        wait(root, lambda: panel.release_job is None)
+        check(not session.router and calls[len(flow):] == ["probe", "probe", "release", "empty"],
+              "manual release failed")
+    return dict(ai=ai, ready_ms=ready_ms, direct_ms=direct_ms, draft_ms=draft_ms,
+                idle_ms=round(idle_ms, 3), calls=flow, preview_only=True, verified=True)
+
+
+def main(ai=False):
+    if not branch().startswith("lab/") or (ai and os.name != "nt"):
+        raise SystemExit("Requires a lab branch. Live local AI here is Windows only.")
+    run, config = Run(), load_config(Path("config.yaml"))
+    config["roles"]["reflex_router"]["keep_alive"] = "5s"
+    hold, entered, calls = Event(), Event(), []
+    if not ai:
+        from tests.test_router import ViewerClient
+        fake = ViewerClient(config)
+    cls = Ollama if ai else type(fake)
+    original = cls.call
+
+    def call(client, endpoint, body=None):
+        result = original(client, endpoint, body)
+        if endpoint == "generate":
+            if body["keep_alive"] == 0:
+                calls.append("release")
+            elif "text" in body["format"]["properties"]:
+                calls.append("draft")
+                if not ai:
+                    result["response"] = json.dumps({"text": "Hi Alex,\nPlease join Friday's demo at 3 PM."})
+            else:
+                calls.append("probe")
+                if not ai:
+                    entered.set()
+                    check(hold.wait(15), "missing test signal")
+        elif endpoint == "ps" and calls and calls[-1] == "release" and not result["models"]:
+            calls.append("empty")
+        return result
+
+    with (nullcontext() if os.name == "nt" else private_x11(),
+          nullcontext() if ai else patch("skyfall.session.panel_client", return_value=nullcontext(fake)),
+          patch.object(cls, "call", call), closing(Session(config, run)) as session):
+        root = tk.Tk()
+        if os.name == "nt":
+            root.geometry("+-8000+20")
+        panel = Panel(root, session)
+        try:
+            root.update()
+            result = exercise(panel, ai, hold, entered, calls)
+            check(not any(v in str(run.events) for v in ("Alex", "Friday")), "private log")
+        finally:
+            hold.set()
+            with patch("tkinter.messagebox.askyesno", return_value=True):
+                panel.close()
+    with probe_lock(run.directory.parent):
+        pass
+    run.finish(False)
+    result["probes"] = [e for e in run.events if e["event"] == "probe"]
+    print(run.directory.name, flush=True)
+    print(json.dumps(result, allow_nan=False))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ai", action="store_true")
+    main(parser.parse_args().ai)
