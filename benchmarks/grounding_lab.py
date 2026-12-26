@@ -103,15 +103,21 @@ def recorded(rows):
                             CHECK_BOX="AXCheckBox", RADIO_BUTTON="AXRadioButton", MENU_ITEM="AXMenuItem",
                             LINK="AXLink", PAGE_TAB="AXTab", PASSWORD_TEXT="AXSecureTextField",
                             COMBO_BOX="AXComboBox", SPIN_BUTTON="AXSpinButton")
-    flags = SimpleNamespace(EDITABLE=1, DEFUNCT=2, ENABLED=3, SHOWING=4)
+    flags = SimpleNamespace(EDITABLE=1, DEFUNCT=2, ENABLED=3, SHOWING=4, SINGLE_LINE=5, MULTI_LINE=6)
 
     def node(info, children):
+        # AXTextField maps to a single-line editable entry. Expose only the fixture's actual placeholder.
+        states = (1, 3, 4, 5) if info.get("role") == roles.ENTRY else (3, 4)
+        def attributes():
+            check(info.get("role") == roles.ENTRY, "unexpected attribute read")
+            return {"placeholder-text": info.get("placeholder")}
         def name():
             check(info.get("role") == roles.PUSH_BUTTON, "unexpected field read")
             return info.get("title") or info.get("label")
         return SimpleNamespace(path=info.get("id"), get_child_count=lambda: len(children),
             get_child_at_index=children.__getitem__, get_process_id=lambda: 111, get_name=name,
-            get_role=lambda: info.get("role"), get_state_set=lambda: SimpleNamespace(contains=(3, 4).__contains__),
+            get_role=lambda: info.get("role"), get_state_set=lambda: SimpleNamespace(contains=states.__contains__),
+            get_attributes=attributes,
             get_extents=lambda _: SimpleNamespace(x=info["x"], y=info["y"], width=info["w"], height=info["h"]))
     root = node({}, [node({}, [node(row, []) for row in rows])])
     api = SimpleNamespace(Role=roles, StateType=flags, CoordType=SimpleNamespace(SCREEN=0), get_desktop=lambda _: root)

@@ -115,6 +115,15 @@ static class ViewVisibility
                 tabs.Items.Add(new TabItem { Header = "Overview", Width = 112 });
                 tabs.Items.Add(new TabItem { Header = "Timeline", Width = 112 });
                 var radio = new RadioButton { Content = "Preview", Width = 170, Height = 24 };
+                var fields = new StackPanel { Orientation = Orientation.Horizontal, Height = 32 };
+                var search = new TextBox { Width = 146, Text = "synthetic query" };
+                var decoy = new PasswordBox { Width = 80 };
+                var second = new TextBox { Width = 92 };
+                System.Windows.Automation.AutomationProperties.SetAutomationId(search, "SearchBox");
+                System.Windows.Automation.AutomationProperties.SetAutomationId(decoy, "SearchBox");
+                fields.Children.Add(search);
+                fields.Children.Add(decoy);
+                fields.Children.Add(second);
                 root.Children.Add(target);
                 var button = new Button { Content = "Print", Width = 160, Height = 30,
                     VerticalAlignment = System.Windows.VerticalAlignment.Bottom };
@@ -168,6 +177,18 @@ static class ViewVisibility
                             tabs.SelectedIndex = changes == 9 ? 1 : 0;
                         else if (changes <= 13)
                             radio.IsChecked = changes == 12;
+                        else if (changes == 15 || changes == 18)
+                        {
+                            root.Children.RemoveAt(0);
+                            root.Children.Insert(0, changes == 15 ? (System.Windows.UIElement)fields : target);
+                        }
+                        else if (changes == 16 || changes == 17)
+                        {
+                            System.Windows.Automation.AutomationProperties.SetAutomationId(second,
+                                changes == 16 ? "SearchField" : "Other");
+                            if (changes == 17)
+                                System.Windows.Automation.AutomationProperties.SetAutomationId(search, "Filter");
+                        }
                         else
                             root.Children.Add(new Button { Content = "Cover" });
                         root.UpdateLayout();
@@ -177,7 +198,7 @@ static class ViewVisibility
                 timer.Start();
                 host.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, (Action)delegate { ready.Set(); });
                 Dispatcher.Run();
-                return target.IsChecked == false && !pressed ? 0 : 13;
+                return target.IsChecked == false && !pressed && search.Text == "synthetic query" ? 0 : 13;
             }
         }
     }
@@ -435,6 +456,16 @@ sealed partial class ControlBridge
             }
             if (!changeFixture()) return 92;
         }
+        if (!changeFixture() || bridge.Respond("searchbox") != "found searchbox -") return 93;
+        if (bridge.Respond("show ring") != "scheduled" || bridge.lastHint != "Search box") return 94;
+        var searchClock = Stopwatch.StartNew();
+        while (!visible() && searchClock.ElapsedMilliseconds < 1200) Thread.Sleep(10);
+        if (!CompletedHint(bridge, visible) || !changeFixture()) return 95;
+        searchClock.Restart();
+        while (visible() && searchClock.ElapsedMilliseconds < 800) Thread.Sleep(10);
+        if (visible() || bridge.Respond("searchbox") != "ambiguous") return 96;
+        if (!changeFixture() || bridge.Respond("searchbox") != "missing" ||
+            bridge.Respond("show ring") == "scheduled" || !changeFixture()) return 97;
         return 0;
     }
 

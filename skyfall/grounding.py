@@ -148,6 +148,8 @@ def parse(text):
         if len(parts) == 3:
             kind, name = parse_target(parts[0])
             ref, reference = parse_target(parts[2])
+            if "searchbox" in (kind, ref):
+                return None
             name, reference = normalize(name), normalize(reference)
             if not eligible_label(name) or not eligible_label(reference) or name == reference:
                 return None

@@ -104,6 +104,8 @@ def parse_target(text):
     name = " ".join(text.split())
     name = re.sub(r"^(?:(?:please|could you|can you) )*(?:where is |locate |find |show )?(?:the )?",
                   "", name, flags=re.I).rstrip("?.! ")
+    if name.casefold() in ("search field", "search box", "search bar"):
+        return "searchbox", "Search"
     kind = "any"
     suffix = re.search(r" (radio button|check box|checkbox|button|link|menu item|menu|tab)$", name, flags=re.I)
     if suffix:
@@ -187,6 +189,15 @@ class WindowsFinder:
         return dict(result="preview", kind="menu", menu_path=path, shortcut="" if parts[1] == "-" else parts[1])
 
     def find(self, kind, name, *, by_key=False):
+        if kind == "searchbox":
+            if name != "Search" or by_key:
+                raise ProbeError("control_query")
+            result = self._ask("searchbox")
+            if result in ("missing", "ambiguous", "stale"):
+                return Match(result)
+            if result != "found searchbox -":
+                raise ProbeError("control_provider")
+            return Match("found", kind)
         if isinstance(name, grounding.Position):
             if kind != name.kind or by_key:
                 raise ProbeError("control_query")
@@ -403,12 +414,12 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
                 route["result"] = state
             return route
     hit = lookup(backend, kind, name, check, allow_short=not literal and remembered is None)
-    if position or literal or hit.partial:
+    if position or literal or hit.partial or kind == "searchbox":
         outcome = backend.show(tool) if hit.state == "found" else hit.state
         if cancelled is not None and cancelled.is_set():
             backend.clear()
             check()
-        marker = "positioned" if position else "literal" if literal else "partial"
+        marker = "positioned" if position else "literal" if literal or kind == "searchbox" else "partial"
         if hit.partial and kind in ("any", "button", "menu") and (label := phrasing.command(grounding.normalize(name))):
             return {"result": outcome, "kind": hit.kind, "partial": True, "suggestion": label}
         return {"result": outcome, "kind": hit.kind, marker: True}

@@ -154,6 +154,8 @@ class Panel:
         root.bind("<Escape>", self.cancel)
         root.bind("<KeyRelease-Return>", self.enter)
         self.draw()
+        self.reminder_store = self.next_due = None
+        self.init_reminders(getattr(session.run, "preferences", None))
         self.show_view(Strip(5, 1))
         self.reset()
         self.text.trace_add("write", lambda *_: self.reset() if not self.busy else None)
@@ -182,6 +184,10 @@ class Panel:
     def check_idle(self):
         if self.closing:
             return
+        if getattr(self, "next_due", None) is not None:
+            from datetime import datetime
+            if datetime.now() >= self.next_due:
+                self.update_due(self.open_items)
         self.inventory_update()
         if not self.reported_release_failure and not self.busy and self.session.models.failed.is_set():
             self.reported_release_failure = True
@@ -268,6 +274,41 @@ class Panel:
         from .app_guide import GuideDialog
         self.reset()
         GuideDialog(self.root, initial)
+
+    def init_reminders(self, path):
+        if path is None:
+            return
+        from .maintenance import profile, safe
+        from .reminders import Reminders
+        try:
+            data = profile() / "data"
+            if data / "config.local.yaml" != path:
+                return
+            safe(data.parent / ".owner")
+            self.reminder_store = Reminders(data)
+            self.update_due(self.reminder_store.read()[1])
+        except (OSError, ValueError, ProbeError, RecursionError):
+            self.reminder_button.configure(text="Check reminders")
+
+    def update_due(self, items):
+        from datetime import datetime
+        now = datetime.now()
+        self.open_items = tuple(i for i in items if not i.done)
+        due = sum(i.due <= now for i in self.open_items)
+        self.next_due = min((i.due for i in self.open_items if i.due > now), default=None)
+        self.reminder_button.configure(text=f"{due} due" if due else "Reminders",
+                                       bg=MINT if due else BG)
+        self.root.title(f"Open Computer Use · {due} due" if due else "Open Computer Use")
+
+    def open_reminders(self, request=""):
+        if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
+            return
+        self.reset()
+        if self.reminder_store is None:
+            self.message("Reminders unavailable", "Use the installed panel with its default data folder.")
+            return
+        from .reminder_dialog import ReminderDialog
+        return ReminderDialog(self.root, self.reminder_store, self.update_due, request)
 
     def open_settings(self):
         if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
@@ -359,6 +400,8 @@ class Panel:
         self.question = self.label(heading, "Where should I point or move?", 11, bold=True)
         self.question.pack(side="left")
         self.button(heading, "App guide", self.open_guide, BG, GREEN, y=4).pack(side="right")
+        self.reminder_button = self.button(heading, "Reminders", self.open_reminders, BG, GREEN, x=6, y=4)
+        self.reminder_button.pack(side="right")
         if os.name == "nt":
             self.voice_button = self.button(heading, "Voice", self.offer_voice, MINT, GREEN, y=4)
             self.voice_button.pack(side="right")
@@ -683,7 +726,7 @@ class Panel:
             self.apply.configure(text="Apply")
             self.detail.configure(height=3)
             if self.work.pid is None:
-                self.message("Choose a trusted app", "Connect to preview tabs and control labels. On Windows you can also review display settings and local list filters.")
+                self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
             else:
                     self.message("Ask", "Try “next tab then circle the Print button”. Changing task type clears the previous undo.")
         elif self.view_mode.get():
@@ -926,6 +969,9 @@ class Panel:
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        from .reminders import TASK
+        if TASK.match(" ".join(text.split())):
+            return self.open_reminders(text)
         from .app_guide import question, lookup
         topic = question(text)
         if not self.work.pid or self.pid_text.get().strip() != str(self.work.pid) or not text:
@@ -996,11 +1042,13 @@ class Panel:
                 return
             messages = {"ambiguous": ("Multiple matches", "Try a role or position, such as “circle the second Copy button”."),
                         "stale": ("Window changed", "The control changed before the hint. Preview again."),
-                        "missing": ("No eligible match", "Check the label. Text inputs and protected controls are excluded.")}
+                        "missing": ("No eligible match", "Check the label. Protected controls are excluded.")}
             if state in messages:
                 self.message(*messages[state])
                 return
             title = "Found " + result["kind"] if result["kind"] else "No visible match"
+            if result["kind"] == "searchbox":
+                title = "Found search box"
             if result.get("partial"):
                 title = "Possible match · " + (result.get("suggestion") or result["kind"]).title()
             if result.get("inferred"):

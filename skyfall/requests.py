@@ -115,7 +115,7 @@ def resolve(text, *, windows, limit, infer=None):
     if text.casefold() in ("undo", "replay"):
         return Request("history", text.casefold())
     tool, target = guidance(text)
-    if tool or _LOCATE.search(text):
+    if tool or _LOCATE.search(text) or re.fullmatch(r"(?:the )?search (?:field|box|bar)", text, re.I):
         if _COMPOUND.search(text) or re.search(r"\b(?:ignore|instructions?|do not|don't|never)\b", text, re.I):
             return None
         if grounding.parse(target):

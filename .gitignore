@@ -1,5 +1,6 @@
 # Keep only the manually reviewable packet in Git.
 /artifacts/*
+**/reminders/
 !/artifacts/critic_packet.md
 **/runs/
 **/captures/

@@ -160,7 +160,7 @@ def resolve(api, request):
         if match.state != "found" or match.kind != request["role"]:
             return None
         node = backend.pending[-1]
-        title = match.kind.title()
+        title = "Search box" if match.kind == "searchbox" else match.kind.title()
     if node.path != request["path"] or not current(api, node, request, resolved=True):
         return None
     return node, title
@@ -187,6 +187,14 @@ def indicator(api, node, request):
 def current(api, node, request, *, resolved=False):
     from .atspi import _normalize, control_roles
     state, flags = api.StateType, node.get_state_set()
+    if request.get("kind") == "searchbox":
+        if not resolved:
+            return resolve(api, request) is not None
+        from .atspi import is_search_box
+        if node.get_process_id() != request["pid"] or not is_search_box(api, node, flags):
+            return False
+        area = node.get_extents(api.CoordType.SCREEN)
+        return [area.x, area.y, area.width, area.height] == request["box"]
     if (node.get_process_id() != request["pid"] or flags.contains(state.DEFUNCT)
             or flags.contains(state.EDITABLE) or not flags.contains(state.SHOWING)
             or not flags.contains(state.ENABLED)):

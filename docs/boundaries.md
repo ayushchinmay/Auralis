@@ -1032,6 +1032,24 @@ before a hint is requested. Switching windows, changing controls or cancelling
 can invalidate results. The code-checking and suggestion path is independent
 of the synthetic macOS first-step benchmark. The latter has no actuator.
 
+## Search box guidance
+
+For explicit requests for a search box, field or bar, permit a read-only
+hint on one visible, enabled search entry in the connected application.
+All other finder requests still skip editable text. Never read a field's
+value, name, text, selection or clipboard, or use a search lookup failure
+to enable image capture, model inference, typing or a browser search.
+
+Windows requires an Edit with an explicit false IsPassword property and
+an allowlisted automation ID. Missing protection metadata blocks the hint.
+Linux checks the accessibility role and state before requesting the
+attribute map for editable single-line text or entry controls. It rejects
+password roles, non-search input types other than ordinary text, and
+placeholders that do not normalize to Search. The AT-SPI attribute map
+can contain additional app metadata. The finder does not log that map.
+A provider could mislabel a control or omit a password flag. Use trusted
+apps. If a second match appears, the helper drops the hint on recheck.
+
 ## Windows visual fallback
 
 An eligible missed label grants one chance to **request** a crop. A direct
@@ -1091,7 +1109,7 @@ management, screen recorders and crash dumps are outside Open Computer Use's log
 Linux resolves the explicit PID by inspecting application IDs on the AT-SPI
 desktop. It explores only the matching application's roles and states, skips
 password and text subtrees and enforces a traversal budget. The default
-preview adapter cannot select tabs. The control finder also checks enabled, showing, non-editable roles,
+preview adapter cannot select tabs. The ordinary control finder checks enabled, showing, non-editable roles,
 rejects defunct elements, and resolves identity twice. When the X11 guide
 is enabled, a local helper receives the target query and accessibility
 identity through a private pipe and rechecks the match. A numbered tab
@@ -1234,3 +1252,23 @@ history, identify the user, open a window instead of a tab, or apply their
 own settings. Simple filters catch some sensitive terms and paths but cannot
 detect every secret. Never approve a private query. No browser content is
 read back, installed, trusted as instructions, or used to authorize actions.
+
+## Local reminders
+
+Only the installed profile with its default configuration gets a reminder
+store. The launcher holds its ordinary profile lock. The parser accepts
+a single local wall time and title, with no model access, file choice,
+app lookup, messaging, calendar sync or OS scheduling. A user must review
+and save each change. Editing the request invalidates review. The save
+reparses relative dates and checks the displayed history against disk.
+Each record is created exclusively and read back. Existing history stays
+in place when completing or reopening an item. The panel refuses linked
+or malformed history, unexpected files and writes beyond 1,024 records.
+
+Titles remain in local plain text under data/reminders after uninstall.
+Keep the user profile private. The sensitive-word filter is incomplete.
+A damaged or interrupted write may prevent reopening the list. Another
+process running as the user can modify local data. A local time has no
+fixed UTC offset. Travel, daylight saving changes, sleep and clock changes
+can advance or delay the count. Only the running panel signals due items.
+This feature is unsuitable for critical alerts.

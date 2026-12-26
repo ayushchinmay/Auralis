@@ -122,13 +122,26 @@ class LinuxTabs(_AtSpi):
                           count=view.count) == "scheduled"
 
 
+def is_search_box(api, node, flags):
+    """Only a fixed placeholder on a non-password, single-line text entry. Never request its name or text."""
+    state = api.StateType
+    if (node.get_role() not in (api.Role.ENTRY, api.Role.TEXT) or not flags.contains(state.EDITABLE)
+            or not flags.contains(state.SINGLE_LINE) or flags.contains(state.MULTI_LINE)
+            or flags.contains(state.DEFUNCT) or not flags.contains(state.SHOWING)
+            or not flags.contains(state.ENABLED)):
+        return False
+    attrs = node.get_attributes()
+    return (attrs.get("text-input-type", "text") in ("text", "search")
+            and _normalize(attrs.get("placeholder-text")) == "search")
+
+
 def control_roles(role):
     return {role.PUSH_BUTTON: "button", role.CHECK_BOX: "checkbox", role.RADIO_BUTTON: "radio",
             role.MENU_ITEM: "menu", role.LINK: "link", role.PAGE_TAB: "tab"}
 
 
 class LinuxFinder(_AtSpi):
-    """Match names only on non-editable, visible controls. No input or coordinate fallback."""
+    """Match non-editable names or a search placeholder. No input or coordinate fallback."""
 
     def __init__(self, pid, *, api=None, run=None):
         super().__init__(pid, api=api, run=run)
@@ -152,6 +165,8 @@ class LinuxFinder(_AtSpi):
 
     def _search(self, kind, name):
         self.signature, self.rectangles = "", ()
+        if kind == "searchbox" and name != "Search":
+            raise ProbeError("control_query")
         if self._application() != self.app:
             return Match("stale"), None
         role, state = self.api.Role, self.api.StateType
@@ -174,6 +189,12 @@ class LinuxFinder(_AtSpi):
             if node.get_process_id() != self.pid:
                 continue
             category = node.get_role()
+            if kind == "searchbox" and category in (role.ENTRY, role.TEXT):
+                if is_search_box(self.api, node, node.get_state_set()):
+                    if result is not None:
+                        return Match("ambiguous"), None
+                    result = (Match("found", kind), node)
+                continue
             if category in excluded:
                 continue
             flags = node.get_state_set()

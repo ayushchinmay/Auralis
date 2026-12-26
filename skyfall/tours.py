@@ -44,7 +44,7 @@ def parse(text, limit):
             return None
         if not eligible_label(name):
             return None
-        steps.append(Step(tool, role, name, '"' in request))
+        steps.append(Step(tool, role, name, role == "searchbox" or '"' in request))
     return tuple(steps)
 
 

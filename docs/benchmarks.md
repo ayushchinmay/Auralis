@@ -1858,3 +1858,56 @@ overlay checks passed with zero fixture actions. See the [paired
 rows](caption-evidence.json) and [offline scorer](../benchmarks/compare_grounding.py).
 This compares a single Freefall matcher. It excludes model routing,
 end-to-end product use, and Skydive.
+
+## Search box grounding in 0.37.0
+
+The packaged build and the pinned Freefall matcher each passed the six
+upstream cases. The previous build scored 5/6. The source fixture, requests,
+scorer and expected answers are unchanged. The adapter now maps an AXTextField
+to an editable single-line entry and exposes its existing placeholder as
+AT-SPI metadata. It raises if the matcher asks for a field name or password
+attributes. This is a projection of the public fixture, not a native macOS run.
+
+On the separate three GTK development grids the packaged build found 57/57
+targets and refused 15/15 missing or ambiguous requests. The reference found
+44/57 and correctly refused 6/15. The 72 lookups used live AT-SPI with a
+median of 6.486 ms and p95 of 9.679 ms. Timing excludes drawing. Only our
+lookup was timed. The reference used a projection of the same labels, roles
+and geometry. Twelve overlay checks passed. No fixture actions occurred.
+See the [paired evidence](searchbox-evidence.json) and
+[scorer](../benchmarks/compare_grounding.py). These results cover control
+matching only. There is no comparable Skydive run for this task.
+
+The private Windows desktop and GTK fixture separately verified populated
+search entries, password decoys and duplicate dismissal. The Windows
+fixture removed the eligible automation ID. The GTK fixture changed the
+placeholder. Both stopped guidance. Twenty warm Windows menu lookups had
+a median of 173.633 ms and p95 of 193.284 ms. No popup or click occurred.
+
+## Local reminder comparison in 0.38.0
+
+The [published task](https://openskydive.bot/benchmarks-everyday-reminder.html)
+asks for an open reminder titled “Call the dentist” due tomorrow at 09:00.
+The [reference dataset](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+reports one macOS run per product using Apple Reminders. Skydive passed
+in 10.439 s with voice input. Freefall did not create the reminder by
+the 180 s timeout with typed input and confirmations disabled.
+
+The Windows wheel passed ten trials using the same request in its own
+local list. Each started with a fresh temporary profile and an open,
+withdrawn Tk panel. The timer began with setting the request. Median
+preview took 6.878 ms. An immediate automated approval and durable save
+finished at 24.252 ms median. All ten passed the first 250 ms poll.
+Median readback completion was 251.099 ms. The observer compared the
+open list row with the exact stored title, date, time and completion flag.
+After timing, the lab recreated the panel, simulated the due clock,
+checked its count, completed the item and reopened it. Before timing
+it verified that changing a draft revoked approval.
+
+This measures a deterministic shortcut with no inference. The platforms,
+input, reminder stores and approval timing differ. The panel must be open
+to show a due count. These results do not measure background notifications,
+human review time or a head-to-head speedup in the same application.
+See [observations](reminder-evidence.json) and [test code](../benchmarks/reminder_lab.py).
+To repeat, run `python -m benchmarks.reminder_lab everyday.json output.json`
+on a Windows lab branch with the pinned reference JSON and a fresh output path.

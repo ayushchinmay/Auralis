@@ -44,6 +44,15 @@ def drive(root):
             press('Uninstall')
         assert not (profile/'app').exists()
     elif mode == 'settings':
+        press('Reminders')
+        dialog, = [w for w in children(root) if w.winfo_class() == 'Toplevel' and 'Reminders' in w.title()]
+        task, = [w for w in children(dialog) if w.winfo_class() == 'Entry']
+        task.insert(0, 'Remind me to check the test mix tomorrow at 9 AM')
+        press('Review')
+        assert not (profile/'data/reminders').exists()
+        press('Save reminder')
+        assert (profile/'data/reminders/0001.json').is_file()
+        press('Close')
         press('App guide')
         guide, = [w for w in children(root) if w.winfo_class() == 'Toplevel' and 'App guide' in w.title()]
         search, = [w for w in children(guide) if w.winfo_class() == 'Entry']
@@ -99,6 +108,10 @@ def drive(root):
         assert (profile/'data/config.local.yaml').is_file()
         press('Close')
     else:
+        press('Reminders')
+        items, = [w for w in children(root) if w.winfo_class() == 'Listbox']
+        assert items.size() == 1 and items.get(0).endswith('check the test mix')
+        press('Close')
         press('Settings')
         assert any(w.winfo_class() == 'TEntry' and w.get() == 'http://127.0.0.1:11555' for w in children(root))
         press('Close')
@@ -114,7 +127,7 @@ with patch.object(tk.Tk,'mainloop',drive), patch('tkinter.messagebox.showerror',
 def main():
     if not branch().startswith("lab/"):
         raise SystemExit("Use a lab branch.")
-    setup = Path("artifacts/distributions/Open-Computer-Use-0.36.0-Setup.pyw").resolve(strict=True)
+    setup = Path("artifacts/distributions/Open-Computer-Use-0.38.0-Setup.pyw").resolve(strict=True)
     with (nullcontext() if os.name == "nt" else private_x11()), TemporaryDirectory() as temp:
         home = Path(temp).resolve()
         env = dict(os.environ, LOCALAPPDATA=str(home), HOME=str(home), USERPROFILE=str(home))
@@ -130,7 +143,7 @@ def main():
 
         check(invoke(setup, "status") == "Not installed" and not root.exists(), "profile")
         invoke("-c", DRIVER, setup, "install", root)
-        check(invoke(setup, "status") == "Installed 0.36.0", "version")
+        check(invoke(setup, "status") == "Installed 0.38.0", "version")
         config = root/"data/config.yaml"
         data = json.loads(config.read_bytes())
         data["ollama"]["panel_inventory"] = False
@@ -148,7 +161,7 @@ def main():
         prior["version"] = "0.28.0"
         record.write_text(json.dumps(prior), encoding="utf8")
         invoke("-c", DRIVER, setup, "update", root)
-        check(invoke(setup, "status") == "Installed 0.36.0", "update")
+        check(invoke(setup, "status") == "Installed 0.38.0", "update")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke("-c", DRIVER, setup, "uninstall", root)
         check(invoke(setup, "status") == "Not installed", "uninstall")

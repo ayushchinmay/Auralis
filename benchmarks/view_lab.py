@@ -215,6 +215,7 @@ def visibility(run):
         check(result.returncode == 0, f"private desktop visibility check failed at {result.returncode}")
     print("Inactive desktop verified the production popup, dismissal and same-window obstruction.", flush=True)
     print("Seven checkbox, tab and radio captions matched. Each state change cleared the hint within 500 ms.", flush=True)
+    print("Search box, password decoy, duplicate dismissal and missing ID verified.", flush=True)
 
 
 def batch(exe, config, run, trials):

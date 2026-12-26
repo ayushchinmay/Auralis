@@ -197,6 +197,20 @@ sealed partial class ControlBridge
         return key.Length <= 24 && Hotkey.IsMatch(key) ? key : "-";
     }
 
+    // No Name, Value, Text, HelpText, placeholder content or pattern reads from edits.
+    static bool SearchBox(AutomationElement node)
+    {
+        if (node.Current.ControlType != ControlType.Edit ||
+            !Object.Equals(node.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty, true), false))
+            return false;
+        switch (node.Current.AutomationId)
+        {
+            case "SearchBox": case "SearchField": case "SearchTextBox":
+            case "search-box": case "search-field": case "search": return true;
+            default: return false;
+        }
+    }
+
     // Cache only non-content metadata. Do not walk editable, password or foreign subtrees.
     string Search(out Hit match, List<Hit> collect = null, PositionGroup group = null,
                   PositionGroup fallback = null)
@@ -221,8 +235,18 @@ sealed partial class ControlBridge
                 {
                     if (clock.ElapsedMilliseconds > 3500) return "budget";
                     var meta = node.Cached;
-                    if (meta.ProcessId != app.Id || meta.IsPassword || !meta.IsEnabled ||
-                        Leaves.Contains(meta.ControlType)) continue;
+                    if (meta.ProcessId != app.Id || meta.IsPassword || !meta.IsEnabled) continue;
+                    if (role == "searchbox" && group == null && collect == null &&
+                        meta.ControlType == ControlType.Edit && !meta.IsOffscreen && SearchBox(node))
+                    {
+                        if (match != null) return "ambiguous";
+                        var identity = (int[])node.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty);
+                        if (identity == null || identity.Length == 0) return "stale";
+                        match = new Hit { element = node, kind = "searchbox", key = "-", id = identity,
+                                          rect = Bounds(meta.BoundingRectangle) };
+                        continue;
+                    }
+                    if (Leaves.Contains(meta.ControlType)) continue;
                     string kind;
                     if (!Roles.TryGetValue(meta.ControlType, out kind))
                     {
@@ -414,6 +438,10 @@ sealed partial class ControlBridge
     bool Same(Hit hit, string label, bool viaShortcut)
     {
         var node = hit.element;
+        if (hit.kind == "searchbox")
+            return !viaShortcut && node.Current.ProcessId == app.Id && node.Current.IsEnabled &&
+                !node.Current.IsOffscreen && SearchBox(node) && hit.id.SequenceEqual(node.GetRuntimeId()) &&
+                hit.rect == Bounds(node.Current.BoundingRectangle);
         string kind;
         return node.Current.ProcessId == app.Id && node.Current.IsEnabled && !node.Current.IsOffscreen &&
             Roles.TryGetValue(node.Current.ControlType, out kind) && hit.kind == kind && Safe(node, false) &&
@@ -468,6 +496,7 @@ sealed partial class ControlBridge
 
     static string Describe(string kind, string exact, bool ai, bool partial, string state, string step)
     {
+        if (kind == "searchbox") return step == null ? "Search box" : step + "\nSearch box";
         string name;
         string role = kind == "radio" ? "radio button" : kind;
         string title = Char.ToUpperInvariant(role[0]) + role.Substring(1);
@@ -498,8 +527,9 @@ sealed partial class ControlBridge
         var label = query;
         var requestedRole = role;
         bool viaShortcut = byKey;
+        bool recheckSearch = prior.inferred || hit.kind == "searchbox";
         if (!screen.Contains(box) || !Same(hit, label, viaShortcut) ||
-            ((stopKey != null || prior.inferred) && !Exposed(hit))) return "stale";
+            ((stopKey != null || recheckSearch) && !Exposed(hit))) return "stale";
         bool uncertain = hit.group != null && hit.group.partial;
         var state = approvedCaption == null && !uncertain && !prior.inferred ? ReadIndicator(hit) : null;
         var caption = approvedCaption ?? Describe(hit.kind, viaShortcut || hit.group != null ? null : label,
@@ -526,7 +556,7 @@ sealed partial class ControlBridge
             ControlBridge inspector = null;
             try
             {
-                if (hit.group != null || prior.inferred || prior.menuResult != null)
+                if (hit.group != null || recheckSearch || prior.menuResult != null)
                     inspector = new ControlBridge(app.Id, window, aware) { role = requestedRole, query = label };
                 while (current() && clock.ElapsedMilliseconds < 3600)
                 {
@@ -536,8 +566,8 @@ sealed partial class ControlBridge
                         (state != null && ReadIndicator(hit) != state) ||
                         (prior.menuResult != null && inspector.MenuPath(prior.menuRequest) != prior.menuResult) ||
                         (hit.group != null && inspector.Recheck(hit.group) == null) ||
-                        (prior.inferred && (inspector.Search(out live) != "found" || !hit.id.SequenceEqual(live.id))) ||
-                        ((stopKey != null || prior.inferred) && !Exposed(hit))) break;
+                        (recheckSearch && (inspector.Search(out live) != "found" || !hit.id.SequenceEqual(live.id))) ||
+                        ((stopKey != null || recheckSearch) && !Exposed(hit))) break;
                     Interlocked.Exchange(ref validUntil, clock.ElapsedMilliseconds + 450);
                 }
             }
@@ -684,7 +714,7 @@ sealed partial class ControlBridge
             saved.name = query;
             saved.queryRole = role;
             saved.inferred = args.Length == 3;
-            if (saved.inferred && saved.group != null) return "stale";
+            if (saved.inferred && (saved.group != null || saved.kind == "searchbox")) return "stale";
             route.Add(saved);
             return "ready";
         }
@@ -732,7 +762,7 @@ sealed partial class ControlBridge
         {
             if (args.Length == 3)
             {
-                if (byKey || pending == null || pending.group != null) return "stale";
+                if (byKey || pending == null || pending.group != null || pending.kind == "searchbox") return "stale";
                 pending.inferred = true;
             }
             return Show(args[1], token);
@@ -751,6 +781,15 @@ sealed partial class ControlBridge
         pending = null;
         query = null;
         if (command == "clear") { route.Clear(); return "cleared"; }
+        if (command == "searchbox")
+        {
+            role = "searchbox";
+            query = "SEARCH";
+            byKey = false;
+            string status = Search(out pending);
+            if (status != "found") { pending = null; return status; }
+            return "found searchbox -";
+        }
         byKey = args[0] == "key";
         bool description = args[0] == "describe";
         bool other = args.Length == 4 && (args[0] == "hint" || description) && args[3].Length <= 64;

@@ -43,7 +43,15 @@ def fixture():
     items = (button, grid, Gtk.Button(label="Export"), Gtk.Button(label="Export"))
     password = Gtk.Entry()
     password.set_visibility(False)
+    password.set_placeholder_text("Search")
     password.get_accessible().set_name("Password")
+    field = Gtk.SearchEntry()
+    field.set_placeholder_text("Search")
+    field.set_text("synthetic query")
+    other = Gtk.Entry()
+    other.set_placeholder_text("Filter")
+    for widget in (field, other):
+        box.pack_start(widget, False, False, 0)
     for widget in (*items, password):
         box.pack_start(widget, False, False, 0)
     clicks = []
@@ -67,6 +75,10 @@ def fixture():
         elif text in ("disable", "enable"):
             button.set_sensitive(text == "enable")
             print("ok", flush=True)
+        elif text in ("duplicate-search", "remove-search", "restore-search"):
+            other.set_placeholder_text("Search" if text == "duplicate-search" else "Filter")
+            field.set_placeholder_text("Filter" if text == "remove-search" else "Search")
+            print("ok" if field.get_text() == "synthetic query" and not field.has_focus() else "changed", flush=True)
         elif text == "toggle-grid":
             grid.set_active(not grid.get_active())
             print("ok", flush=True)
@@ -362,6 +374,17 @@ def exercise(run, server, display, app, xid, trials):
             if index < trials:
                 run.emit(dict(event="linux_lab", status="verified", guide_ms=took, dismiss_ms=elapsed(start)))
         print("Four guide styles, input shape, dismissal and focus verified.", flush=True)
+        for change, outcome in (("duplicate-search", "ambiguous"), ("remove-search", "missing")):
+            result = session.preview("Circle the search box", True)
+            check(result["result"] == "scheduled" and session.pending is None, "search hint " + str(result))
+            time.sleep(.25)
+            check(overlay(display, guide.child), "search hint absent")
+            check(reply(app, change) == "ok", "search field altered")
+            vanished(display, guide.child)
+            check(session.preview("Search field", True)["result"] == outcome, "unsafe search fallback")
+            check(reply(app, "restore-search") == "ok", "restore fixture")
+            session.discard()
+        print("Search entry, duplicate, placeholder change and password decoy verified.", flush=True)
         from skyfall.linux_ink import indicator
         for expected in ("Unchecked", "Checked"):
             backend = session.backend

@@ -9,7 +9,7 @@ See the [measurements and scope](docs/benchmarks.md).
 ## Install, configure and maintain Open Computer Use
 
 Download the bundle for your platform from a trusted distributor. Compare its SHA-256
-with the [release checksums](docs/SHA256SUMS-0.36.0.txt) and extract it first.
+with the [release checksums](docs/SHA256SUMS-0.38.0.txt) and extract it first.
 
 - **Windows x64** — Run `.\Install.ps1` in PowerShell from the extracted Windows folder.
   Setup reuses compatible Python or installs a private copy. For a double-click
@@ -25,6 +25,21 @@ Save and restart. Close the panel and reopen Setup to **Update** or **Uninstall*
 Setup retains your data and a recovery copy of the previous application.
 
 ![Open Computer Use settings](docs/settings-preview.png)
+
+### Local reminders
+
+In the installed panel choose **Reminders**, or enter
+`Remind me to review the mix tomorrow at 9 AM` in **Ask** and choose
+**Preview**. You do not need a connected window or local model. Review the
+exact date, local time and title, then choose **Save reminder**. You can
+also specify today or a date such as 2030-04-18 and a time such as 16:30.
+
+The panel shows a due count while open and reloads overdue items on
+restart. Select an item to mark it done or reopen it. The list uses the
+computer's local clock. It does not schedule background alarms or sync
+with a calendar. Keep sensitive details out of titles. Reminder history
+stays as plain text in the installed profile's data/reminders folder,
+including after uninstall.
 
 ### App guide
 
@@ -469,7 +484,14 @@ eligible control labels in the chosen app. It has no activation command.
 On Windows and local X11, the cursor and ink appear only when visibility checks pass. An
 offscreen or covered control can be found without drawing anything. A shortcut
 shown by the app is informational. Without an eligible display, Linux still reports the role.
-The finder does not inspect text inputs or activate the matched control.
+The finder never activates the matched control.
+
+**Search boxes.** In Ask or Find controls, try `Where is the search box?`
+or `Circle the search field`. An explicit search box, field or bar request
+checks a fixed Windows automation ID or a Linux single-line entry's Search
+placeholder. This read-only hint never requests the field value or name.
+It skips password controls and stops on duplicates. An unsupported app can
+return no match. The lookup does not use a model, screenshot or web search.
 
 **Short names.** Include the role and at least three letters. For
 example, `Circle the Pref button then underline the STG checkbox` works
