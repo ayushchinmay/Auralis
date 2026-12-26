@@ -7,6 +7,7 @@ import time
 from types import MappingProxyType
 
 from .annotations import Annotations
+from .finder import Hint, infer_operation, locate, open_finder
 from .local import panel_client
 from .ollama import ProbeError
 from .router import elapsed, router_session
@@ -57,16 +58,21 @@ class Session:
         self.backend = Practice()
         self.pending = None
         self.guiding = False
+        self.finding = False
+        self.hints = {}
+        self.to_review = None
         self.router = None
         self.release_at = None
         self.pid = None
         self.can_undo = False
 
     def disconnect(self, error=None):
+        self.forget_hints()
         if self.pid is None:
             self.ink.dismiss()
         self.pending = None
         self.guiding = False
+        self.finding = False
         self.can_undo = False
         self.backend = None
         self.pid = None
@@ -91,6 +97,7 @@ class Session:
                 self.release_model()
 
     def discard(self):
+        self.to_review = None
         self.pending = None
         self.guiding = False
         if self.pid is not None and os.name == "nt":
@@ -104,8 +111,26 @@ class Session:
         finally:
             self.discard()
 
-    def attach(self, pid, handle=0):
+    def remember_hint(self, expected):
+        if not self.finding or expected is None or self.to_review is not expected:
+            raise ProbeError("control_stale")
+        self.to_review = None
+        self.hints[expected.request] = expected
+        if len(self.hints) > 24:
+            self.hints.pop(next(iter(self.hints)))
+
+    def forget_hints(self):
+        self.hints.clear()
+        self.to_review = None
+
+    def attach(self, pid, handle=0, *, find=False):
         self.disconnect()
+        if find:
+            self.finding = True
+            if pid is not None:
+                self.backend = self.app.enter_context(open_finder(self.run, pid, handle))
+                self.pid = pid
+            return None
         if pid is None:
             self.backend = Practice()
         elif os.name == "nt":
@@ -129,7 +154,7 @@ class Session:
                 client = self.inference.enter_context(panel_client(self.config["ollama"]))
                 self.router = self.inference.enter_context(router_session(
                     client, self.config, self.run.directory.parent, self.run.emit, stop))
-            result = direction(self.router, text)
+            result = infer_operation(self.router, text) if self.finding else direction(self.router, text)
             ttl = int(self.config["roles"]["reflex_router"]["keep_alive"][:-1])
             self.release_at = time.monotonic() + max(.25, ttl - 1)
             return result
@@ -137,12 +162,27 @@ class Session:
             self.release_model()
             raise
 
-    def preview(self, text, ai, labels=()):
+    def preview(self, text, ai, labels=(), *, cancelled=None):
         if self.pending is not None or self.guiding:
             self.discard()
         if self.backend is None:
             raise ProbeError("tabs_window")
         tool, request = guidance(text)
+        if self.finding:
+            self.to_review = None
+            if not isinstance(request, str):
+                raise ProbeError("control_query")
+            known = self.hints.get(request)
+            start = time.perf_counter_ns()
+            result = locate(self.backend, request, tool or "point",
+                            suggest=self._suggest if ai else None, cancelled=cancelled, remembered=known)
+            self.guiding = result["result"] == "scheduled"
+            if result.get("inferred"):
+                self.to_review = Hint(request, result["suggestion"], result["kind"])
+            elif known and not result.get("replayed"):
+                self.hints.pop(request, None)
+            self.run.emit(dict(event="control", status=result["result"], lookup_ms=elapsed(start)))
+            return result
         proposal = execute(self.backend, request, suggest=self._suggest if ai else None)
         if tool:
             target = proposal.get("target")
@@ -175,7 +215,7 @@ class Session:
     def confirm(self, expected, boundary=None):
         # Consume the proposal even on failure. Never retry a potentially dispatched call.
         proposal, self.pending = self.pending, None
-        if proposal is None or expected is not proposal or self.backend is None:
+        if self.finding or proposal is None or expected is not proposal or self.backend is None:
             raise ProbeError("tabs_stale")
         if self.pid is None:
             self.ink.dismiss()

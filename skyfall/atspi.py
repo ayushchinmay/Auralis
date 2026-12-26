@@ -1,10 +1,14 @@
 """Optional Linux AT-SPI preview. Enumerate app PIDs, then inspect only the requested app."""
 
+import time
+import unicodedata
+
+from .finder import Match
 from .ollama import ProbeError
 from .tabs import Strip
 
 
-class LinuxTabs:
+class _AtSpi:
     def __init__(self, pid, *, api=None):
         if type(pid) is not int or not 0 < pid < 2**31:
             raise ProbeError("tabs_window")
@@ -19,6 +23,8 @@ class LinuxTabs:
         self.api = api
         self.pid = pid
 
+
+class LinuxTabs(_AtSpi):
     def read(self):
         try:
             return self._read()
@@ -68,3 +74,100 @@ class LinuxTabs:
         if len(active) != 1:
             raise ProbeError("tabs_unverified")
         return Strip(len(items), active[0])
+
+
+def _normalize(name):
+    if not isinstance(name, str) or len(name) > 160 or not name.isprintable():
+        return ""
+    name = " ".join(unicodedata.normalize("NFC", name).split())
+    return name.removesuffix("...").removesuffix("…").rstrip().casefold()
+
+
+class LinuxFinder(_AtSpi):
+    """Match names only on non-editable, visible controls. No input or coordinate fallback."""
+
+    def __init__(self, pid, *, api=None):
+        super().__init__(pid, api=api)
+        self.pending = None
+        self.app = self._application()
+
+    def _application(self):
+        try:
+            desktop = self.api.get_desktop(0)
+            count = desktop.get_child_count()
+            if not 0 <= count <= 1200:
+                raise ProbeError("control_budget")
+            apps = (desktop.get_child_at_index(i) for i in range(count))
+            matching = [app for app in apps if app.get_process_id() == self.pid]
+            if len(matching) != 1:
+                raise ProbeError("tabs_window")
+            return matching[0]
+        except ProbeError:
+            raise
+        except Exception:
+            raise ProbeError("control_provider") from None
+
+    def _search(self, kind, name):
+        if self._application() != self.app:
+            return Match("stale"), None
+        role, state = self.api.Role, self.api.StateType
+        roles = {role.PUSH_BUTTON: "button", role.CHECK_BOX: "checkbox", role.RADIO_BUTTON: "radio",
+                 role.MENU_ITEM: "menu", role.LINK: "link", role.PAGE_TAB: "tab"}
+        excluded = (role.PASSWORD_TEXT, role.ENTRY, role.TEXT, role.COMBO_BOX, role.SPIN_BUTTON)
+        target = _normalize(name)
+        if not target:
+            raise ProbeError("control_query")
+        deadline = time.monotonic() + 3.5
+        stack, budget, result = [self.app], 1200, None
+        while stack:
+            if time.monotonic() > deadline:
+                raise ProbeError("control_budget")
+            node = stack.pop()
+            if node.get_process_id() != self.pid:
+                continue
+            category = node.get_role()
+            if category in excluded:
+                continue
+            flags = node.get_state_set()
+            if flags.contains(state.EDITABLE) or flags.contains(state.DEFUNCT):
+                continue
+            label = roles.get(category)
+            if label:
+                if (kind in ("any", label) and flags.contains(state.ENABLED)
+                        and flags.contains(state.SHOWING) and _normalize(node.get_name()) == target):
+                    if result is not None:
+                        return Match("ambiguous"), None
+                    result = (Match("found", label), node)
+                if label not in ("tab", "menu"):
+                    continue
+            count = node.get_child_count()
+            if not 0 <= count <= budget:
+                raise ProbeError("control_budget")
+            budget -= count
+            stack.extend(node.get_child_at_index(i) for i in range(count))
+        return result or (Match("missing"), None)
+
+    def find(self, kind, name):
+        self.pending = None
+        try:
+            match, node = self._search(kind, name)
+            if node is not None:
+                self.pending = (kind, name, match, node)
+            return match
+        except ProbeError:
+            raise
+        except Exception:
+            raise ProbeError("control_provider") from None
+
+    def show(self, tool):
+        if self.pending is None:
+            return "stale"
+        kind, name, prior, node = self.pending
+        try:
+            match = self.find(kind, name)
+            return "preview" if match == prior and self.pending[-1] == node else "stale"
+        finally:
+            self.clear()
+
+    def clear(self):
+        self.pending = None

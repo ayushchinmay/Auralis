@@ -26,8 +26,12 @@ internal sealed class Ink
 
     public static Ink ForTab(string tool, Rectangle box, Rectangle screen, int index)
     {
+        return ForControl(tool, box, screen, "Tab " + index);
+    }
+
+    public static Ink ForControl(string tool, Rectangle box, Rectangle screen, string caption)
+    {
         var blue = System.Drawing.Color.FromArgb(30, 112, 252);
-        var caption = "Tab " + index;
         int mid = box.Left + box.Width / 2;
         int baseline = box.Bottom + 3;
         switch (tool)

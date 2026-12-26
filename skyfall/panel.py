@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import os
 import time
+from threading import Event
 import tkinter as tk
 
 from .annotations import COLORS, TOOLS
@@ -23,6 +24,11 @@ ERRORS = {
     "tabs_window": "Choose a running app's main window.",
     "tabs_ambiguous_strip": "Choose a window with exactly one accessible tab strip.",
     "tabs_cancelled": "Input changed. Review the destination again.",
+    "control_query": "Enter one visible control label, up to 120 characters.",
+    "control_provider": "The accessibility provider changed or stopped responding. Reconnect to try again.",
+    "control_cancelled": "Lookup cancelled.",
+    "control_stale": "That hint expired. Preview the request again.",
+    "control_budget": "The window was too large or slow to verify. Try a smaller window.",
     "tabs_stale": "The tab layout changed. Reconnect and try again.",
     "tabs_protected": "This tab strip has a protected or editable item.",
     "tabs_postcondition": "Selection uncertain. Check the app before retrying.",
@@ -74,8 +80,11 @@ class Panel:
         self.busy = self.closing = False
         self.drawing = self.discard_result = False
         self.plan = self.countdown = None
+        self.review_hint = None
         self.buttons = []
         self.ai = tk.BooleanVar(value=False)
+        self.find_mode = tk.BooleanVar(value=False)
+        self.stop = Event()
         self.text = tk.StringVar()
         root.title("SkyFall")
         root.configure(bg=BG)
@@ -155,7 +164,12 @@ class Panel:
         self.pid = tk.Entry(row, width=7, textvariable=self.pid_text, bg=BG, relief="flat", fg=INK, font=(FONT, 11))
         self.pid.pack(side="left", ipady=6)
         self.button(row, "Connect", self.connect, BG, GREEN, x=8).pack(side="left", padx=(4, 0))
-        self.button(row, "Practice", lambda: self.attach(None), "white", GRAY, x=6).pack(side="right")
+        self.button(row, "Practice", self.practice, "white", GRAY, x=6).pack(side="right")
+        self.mode_button = tk.Checkbutton(card, text="Find controls by label  ·  read only",
+                                          variable=self.find_mode, command=self.mode_changed,
+                                          font=(FONT, 10, "bold"), fg=GREEN, bg="white",
+                                          activebackground="white", anchor="w", padx=0, cursor="hand2")
+        self.mode_button.pack(fill="x", pady=(9, 0))
         self.strip = tk.Frame(card, bg="white")
         self.labels = []
         for i in range(1, 6):
@@ -163,7 +177,8 @@ class Panel:
             tab.configure(anchor="center")
             tab.pack(side="left", padx=2, fill="x", expand=True)
             self.labels.append(tab)
-        self.label(outer, "Where should I point or move?", 11, bold=True).pack(fill="x", pady=(19, 5))
+        self.question = self.label(outer, "Where should I point or move?", 11, bold=True)
+        self.question.pack(fill="x", pady=(16, 5))
         field = tk.Frame(outer, bg="white", highlightbackground=LINE, highlightthickness=1)
         field.pack(fill="x")
         self.entry = tk.Entry(field, textvariable=self.text, width=26, font=(FONT, 12),
@@ -172,9 +187,11 @@ class Panel:
         self.button(field, "Preview", self.preview, INK, "white", x=16, y=12).pack(side="right")
         quick = tk.Frame(outer, bg=BG)
         quick.pack(fill="x", pady=(9, 16))
+        self.shortcuts = []
         for i, key in enumerate(("First", "Previous", "Next", "Last")):
-            self.button(quick, key, lambda k=key: self.quick(k.lower() + " tab"),
-                        "white", GREEN, x=8).pack(side="left", expand=True, fill="x", padx=(0, 5 if i < 3 else 0))
+            button = self.button(quick, key, lambda n=i: self.shortcut(n), "white", GREEN, x=8)
+            button.pack(side="left", expand=True, fill="x", padx=(0, 5 if i < 3 else 0))
+            self.shortcuts.append(button)
         note = tk.Frame(outer, bg=INK, padx=16, pady=13)
         note.pack(fill="x")
         self.summary = self.label(note, "", 14, MINT, True, width=33)
@@ -187,6 +204,8 @@ class Panel:
         self.undo.pack(side="left")
         self.apply = self.button(actions, "Apply move", self.confirm, MINT, GREEN)
         self.apply.pack(side="right")
+        self.remember = self.button(actions, "Remember hint", self.save_hint, MINT, GREEN)
+        self.forget = self.button(actions, "Forget hints", self.forget_hints, "#314453", "white")
         self.checkbox = tk.Checkbutton(outer, text="Use local AI for unfamiliar phrases", variable=self.ai,
                                        font=(FONT, 10, "bold"), fg=INK, bg=BG, activebackground=BG,
                                        command=self.change_ai, cursor="hand2", anchor="w", padx=0)
@@ -292,7 +311,7 @@ class Panel:
         state = "disabled" if self.busy else "normal"
         for button in self.buttons:
             button.configure(state=state)
-        for widget in (self.entry, self.pid, self.checkbox):
+        for widget in (self.entry, self.pid, self.checkbox, self.mode_button):
             widget.configure(state=state)
         if os.name == "nt":
             for widget in (self.caption, *self.swatches):
@@ -301,14 +320,24 @@ class Panel:
             self.apply.configure(state="disabled")
         if not self.session.can_undo:
             self.undo.configure(state="disabled")
+        if self.review_hint is None:
+            self.remember.configure(state="disabled")
+        if not self.session.hints:
+            self.forget.configure(state="disabled")
 
     def reset(self):
-        if self.plan is not None or self.session.guiding:
+        if self.plan is not None or self.review_hint is not None or self.session.guiding:
             # This worker is serialized ahead of any subsequent preview or confirmation.
             self.executor.submit(self.session.discard)
         self.plan = None
+        self.review_hint = None
         self.controls()
-        if self.session.backend is None:
+        if self.find_mode.get():
+            if self.session.backend is None:
+                self.message("Choose a window", "Connect to a trusted app to look up its control labels. No clicks are sent.")
+            else:
+                self.message("Ready to point", "Try “circle the Print button” or type a label. No controls will be activated.")
+        elif self.session.backend is None:
             self.message("Choose an app", "Connect by PID or return to the practice viewer.")
         elif self.session.pid is None:
             self.message("Practice safely", "Try “circle tab 3” or “next tab”. Practice changes stay in this panel.")
@@ -321,6 +350,7 @@ class Panel:
         self.busy = True
         self.discard_result = False
         self.plan = None
+        self.review_hint = None
         self.controls()
         future = self.executor.submit(job)
 
@@ -358,6 +388,7 @@ class Panel:
             self.busy = False
         if self.busy:
             self.discard_result = True
+            self.stop.set()
         elif self.drawing:
             self.clear_marks()
         else:
@@ -372,8 +403,48 @@ class Panel:
         self.text.set(text)
         self.preview()
 
+    def shortcut(self, index):
+        if self.find_mode.get():
+            prefix = ("Point to ", "Circle ", "Draw an arrow to ", "Underline ")[index]
+            self.text.set(prefix)
+            self.entry.focus_set()
+            self.entry.icursor("end")
+        else:
+            self.quick(("first tab", "previous tab", "next tab", "last tab")[index])
+
+    def practice(self):
+        self.find_mode.set(False)
+        self.mode_changed()
+
+    def mode_changed(self):
+        find = self.find_mode.get()
+        for button in (self.undo, self.apply, self.forget, self.remember):
+            button.pack_forget()
+        (self.forget if find else self.undo).pack(side="left")
+        (self.remember if find else self.apply).pack(side="right")
+        labels = ("Point", "Circle", "Arrow", "Underline") if find else ("First", "Previous", "Next", "Last")
+        for button, label in zip(self.shortcuts, labels):
+            button.configure(text=label)
+        self.question.configure(text="Which control should I find?" if find else "Where should I point or move?")
+        # The user chooses a window again for the different accessibility permission.
+        self.attach(None)
+
+    def save_hint(self):
+        hint = self.review_hint
+        if hint is None or self.busy:
+            return
+        self.dispatch(lambda: self.session.remember_hint(hint),
+                      lambda _: self.message("Hint remembered", "This phrase will reuse the meaning until you disconnect."))
+
+    def forget_hints(self):
+        self.dispatch(self.session.forget_hints,
+                      lambda _: self.message("Hints cleared", "All remembered phrases for this connection were removed."))
+
     def preview(self):
         if self.busy:
+            return
+        if self.session.backend is None or self.session.finding != self.find_mode.get():
+            self.reset()
             return
         if self.pid_text.get().strip() != (str(self.session.pid) if self.session.pid else ""):
             self.reset()
@@ -385,12 +456,32 @@ class Panel:
             return
         self.message("Checking request…", "Waiting for a verified preview. No selection has been sent.")
         labels = tuple(tab.winfo_id() for tab in self.labels) if os.name == "nt" and self.session.pid is None else ()
-        self.dispatch(lambda: self.session.preview(text, ai, labels), self.review, cancellable=True)
+        self.stop.clear()
+        self.dispatch(lambda: self.session.preview(text, ai, labels, cancelled=self.stop), self.review, cancellable=True)
 
     def review(self, result):
         if "active" in result:
             self.show_view(Strip(result["count"], result["active"]))
         state = result["result"]
+        if self.session.finding:
+            messages = {"ambiguous": ("Multiple matches", "Try the exact label and role, such as “Copy button”."),
+                        "stale": ("Window changed", "The control changed before the hint. Preview again."),
+                        "missing": ("No eligible match", "Check the label. Text inputs and protected controls are excluded.")}
+            if state in messages:
+                self.message(*messages[state])
+                return
+            title = "Found " + result["kind"]
+            if result.get("inferred"):
+                title = "AI suggestion · " + result["suggestion"].title()
+                self.review_hint = self.session.to_review
+            elif result.get("replayed"):
+                title = "Remembered · " + result["suggestion"].title()
+            note = {"hidden": "The target is offscreen or covered.", "preview": "AT-SPI preview only.",
+                    "scheduled": "Hint requested. The control stays untouched."}[state]
+            if result.get("shortcut"):
+                note += " Shortcut reported by app · " + result["shortcut"]
+            self.message(title, note)
+            return
         if state in ("guide", "hidden"):
             note = ("Visual hint only. The selection stays where it is." if state == "guide"
                     else "No overlay shown. The target must be visible on Windows.")
@@ -432,15 +523,21 @@ class Panel:
         self.attach(int(value))
 
     def attach(self, pid, handle=0):
+        find = self.find_mode.get()
         self.pid.delete(0, "end")
         if pid:
             self.pid.insert(0, str(pid))
         self.text.set("")
-        self.message("Checking window…", "Reading tab metadata only.")
+        self.message("Checking window…", "Connecting for read-only guidance." if find else "Reading tab metadata only.")
         def complete(view):
-            self.show_view(view)
+            if find:
+                self.strip.pack_forget()
+                self.target.configure(text=f"Process {pid}" if pid else "No target")
+                self.position.configure(text="Control finder")
+            else:
+                self.show_view(view)
             self.reset()
-        self.dispatch(lambda: self.session.attach(pid, handle), complete)
+        self.dispatch(lambda: self.session.attach(pid, handle, find=find), complete)
 
     def pick_window(self, remaining=3):
         self.plan = None
@@ -460,6 +557,7 @@ class Panel:
 
     def close(self):
         self.closing = True
+        self.stop.set()
         self.root.after_cancel(self.idle_check)
         if self.countdown is not None:
             self.cancel()

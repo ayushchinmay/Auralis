@@ -111,3 +111,35 @@ undo, retention and clear. The Tk panel test verified suppression of offscreen
 guides, palette dispatch and cancellation after an input boundary change. These
 tests use synthetic content. A human session with live cross-application clicks,
 multiple DPI settings and different display arrangements remains unverified.
+
+## Cross-process control finder
+
+The Windows control fixture has enabled and disabled buttons, editable and
+password inputs, duplicate labels, a radio button and checkboxes. Each timed
+positive includes UIA query and identity revalidation. The fixture lives outside
+the visible desktop, so these measurements exclude rendering, mouse travel and
+provider startup. An independent mutation of the expected control verifies each
+answer outside the timing window. No fixture button was pressed.
+
+| Measurement | Correct | Median ms | p95 ms |
+| --- | ---: | ---: | ---: |
+| Exact label or role, no model | 13/13 | 180.7 | 302.9 |
+| New wording, local routing enabled | 14/14 | 534.6 | 666.4 |
+| Same run, nine successful positive lookups only | 9/9 | 549.9 | 666.4 |
+| Those nine after approval and model release | 9/9 | 290.7 | 415.0 |
+
+The direct run separately refused 12/12 negative or ambiguous cases. Moving,
+duplicating or disabling a target and clearing a pending hint all blocked drawing.
+An app-reported Alt+P matched only while its button was enabled. The harness
+never sends that key combination.
+
+The first semantic prompt scored 6/14 on the development cases. An explicit
+command dictionary and filtering for compounds and protected-field requests
+raised that to 14/14. A separate set of 14 developer-written requests produced
+14/14 on the first run and again with replay timing above. Each set has nine
+positives and five refusals. Deterministic refusals are included. The first
+warm-up request took 11.02 seconds including the private service, local model
+startup and probes. The 2,048-token `qwen3.5:4b` probe reported 3,566 ms cold,
+3,312 ms model load and 132 ms warm with no spill. The small samples, repeated
+fixture and shared vocabulary limit generalization. The medians compare SkyFall
+paths on one machine. No matched competitor results are available for this task.

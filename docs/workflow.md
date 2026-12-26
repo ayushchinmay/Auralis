@@ -84,6 +84,22 @@ The third command requires an idle GPU and a local installed router. It uses the
 panel's optional inference path against five in-memory tabs. It never sends a
 selection or opens a drawing surface. Each command requires a lab branch.
 
+The `lab/control-guidance` branch also includes a synthetic control window
+with duplicate labels, text fields and independently mutable buttons.
+
+```sh
+python -m benchmarks.control_lab
+python -m benchmarks.control_lab --ai
+python -m benchmarks.control_lab --fresh
+```
+
+The first run uses no model. The second exercises the prompt development
+cases and the third uses different wording. Both AI runs require an idle local
+router. Each positive is verified outside the timed lookup by disabling the
+expected fixture control and checking that a fresh lookup fails. The harness
+approves only verified meanings, evicts the model, and times replay with
+inference off. It checks the fixture button activation count is zero.
+
 ## Connect later
 
 For a new, empty remote, replace the placeholder in your shell before running

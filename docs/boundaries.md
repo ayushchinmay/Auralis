@@ -29,6 +29,7 @@
 | Fixture actions | Preview by default. Applying `ui_nav` or `file_write` requires per-batch grants. A simulated save only toggles fixture state. Privilege requests are always denied. |
 | Native fixture | Explicit `--native` on a lab branch allows a temporary build and a Windows process with its own offscreen viewer and overlay. The checked-in C# source must be trusted. The helper may invoke only its own three buttons. |
 | Other applications | An explicit PID or the timed Windows picker selects a trusted main window for tab metadata. Windows `--apply` grants tab selection only. The panel requires a separate approval per move. Linux is preview-only. No global hooks or elevation are installed. |
+| Control finder | Explicit finder mode or the `find` command permits eligible accessibility labels and filtered shortcut metadata for one chosen application. Results are hints only. The finder exposes no click, key injection or focus operation. |
 | Annotation | The Windows palette starts one local process. Selecting a drawing tool grants it one stroke on the current monitor. The panel can grant its child foreground activation for that stroke. No screen reading, global input capture or permanent cursor change is needed. |
 | Optional panel inference | On Windows a refused connection to the default port allows an on-demand, private Ollama process from the standard per-user installation. Only known installed candidates are eligible. No private service is started on custom ports. |
 | Voice | Future microphone use requires consent and OS permission. Streaming ASR, VAD and endpointing must remain on CPU/RAM, outside the GPU inference path. |
@@ -158,12 +159,39 @@ shortly before the configured keep-alive expires. A suspended computer or extern
 daemon can still change residency. If a check fails, discard the proposal and
 preview again. An existing service must be trusted and dedicated to the session.
 
+## Named controls
+
+Switching modes detaches the previous provider and discards any move awaiting
+confirmation. The Windows finder pins PID, process start, session and main HWND.
+It traverses up to 1,200 descendants with a 3.5 second budget per search, checked
+between provider calls. WinForms can omit false flags. Eligible typed buttons,
+checkboxes, radio buttons, menu items, links and tabs must have no positive
+password flag and no text or value pattern before a name is requested. Name
+comparison folds case and whitespace and tolerates terminal ellipses. Only an
+exact, unique match can proceed. An unknown or unresponsive provider can still
+block native calls, and a large collection can cost time before the next check.
+
+The finder resolves the same query twice and compares runtime identity, role,
+shortcut, bounds and offscreen flags. A visible match requires five ownership
+samples and a single display. A background watcher rechecks the control while
+the layer is active. A stale check or stalled watcher ends the hint. The
+`scheduled` result means rendering was requested. Display lag, occlusion and
+provider races can still prevent a visible hint. Only exact, filtered modifier
+shortcuts can cross the pipe. Application labels and values are never sent to
+the model. Only a user's unmatched phrase can enter the optional local router.
+The phrase itself may contain private information. The model may guess wrong.
+Remembered meanings require explicit review and are scoped to the same
+connection. Each replay repeats the lookup and ambiguity checks. No control
+handles, paths or actions are stored as part of an approved hint.
+
 ## Linux preview
 
 Linux resolves the explicit PID by inspecting application IDs on the AT-SPI
 desktop. It explores only the matching application's roles and states, skips
 password and text subtrees and enforces a traversal budget. It does not select
-tabs. This adapter still requires verification on a real Linux desktop.
+tabs. The control finder also checks enabled, showing, non-editable roles,
+rejects defunct elements, and resolves identity twice. Both adapters still
+require verification on a real Linux desktop.
 
 ## Unresolved risks
 

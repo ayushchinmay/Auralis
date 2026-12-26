@@ -88,6 +88,51 @@ def palette(panel):
     check(not panel.drawing and panel.entry.winfo_ismapped(), "close palette")
 
 
+def finder(panel, run):
+    panel.quick("next tab")
+    pump(panel)
+    panel.mode_button.invoke()
+    pump(panel)
+    check(panel.find_mode.get() and panel.plan is None, "finder did not clear proposal")
+    with (compiled_helper(run, "ControlFixture") as program, helper_process(program) as (app, ready)):
+        check(ready() == "ready", "control fixture")
+        panel.attach(app.pid)
+        pump(panel)
+        check(panel.session.finding and panel.session.pid == app.pid, "finder attach")
+        panel.shortcuts[1].invoke()
+        panel.entry.insert("end", "the Print button")
+        panel.preview()
+        pump(panel)
+        check(panel.summary["text"] == "Found button" and panel.apply["state"] == "disabled", "button hint")
+        panel.ai.set(True)
+        with patch.object(panel.session, "_suggest", return_value="print") as infer:
+            panel.quick("show me the paper output")
+            pump(panel)
+            check(panel.remember["state"] == "normal", "no review button")
+            panel.remember.invoke()
+            pump(panel)
+            panel.ai.set(False)
+            panel.quick("show me the paper output")
+            pump(panel)
+            check(panel.summary["text"] == "Remembered · Print" and infer.call_count == 1, "replay")
+            panel.forget.invoke()
+            pump(panel)
+            check(not panel.session.hints, "forget hints")
+        panel.quick("circle Export")
+        pump(panel)
+        check(panel.summary["text"] == "Multiple matches", "ambiguous hint")
+        panel.quick("point to Password")
+        pump(panel)
+        check(panel.summary["text"] == "No eligible match", "password hint")
+        panel.quick("Print")
+        panel.cancel()
+        pump(panel)
+        check(panel.plan is None and not panel.session.guiding, "cancelled control lookup")
+        panel.practice()
+        pump(panel)
+        check(not panel.session.finding and panel.session.pid is None, "return to practice")
+
+
 def main():
     if not branch().startswith("lab/"):
         raise SystemExit("Run on a lab/* branch.")
@@ -103,6 +148,7 @@ def main():
         if os.name == "nt":
             check(session.ink.pipe is not None, "practice guide pipe")
             palette(panel)
+            finder(panel, run)
             with (compiled_helper(run, "TabBridge") as program,
                   helper_process(program, "fixture") as (app, ready)):
                 check(ready() == "ready", "test window")

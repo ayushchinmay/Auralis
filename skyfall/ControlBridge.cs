@@ -1,0 +1,292 @@
+// Read-only control finder. Names stay in this process and no Value or Text is requested.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Automation;
+using System.Windows.Forms;
+
+sealed class ControlBridge
+{
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint flags);
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+
+    static readonly Dictionary<ControlType, string> Roles = new Dictionary<ControlType, string> {
+        {ControlType.Button, "button"}, {ControlType.SplitButton, "button"},
+        {ControlType.CheckBox, "checkbox"}, {ControlType.RadioButton, "radio"},
+        {ControlType.MenuItem, "menu"}, {ControlType.Hyperlink, "link"},
+        {ControlType.TabItem, "tab"}
+    };
+    static readonly ControlType[] Leaves = { ControlType.Edit, ControlType.ComboBox, ControlType.Text,
+        ControlType.Spinner, ControlType.Slider, ControlType.Image };
+    static readonly Regex Hotkey = new Regex(@"^(?:(?:Ctrl|Shift|Alt)\+){1,3}(?:[A-Z0-9]|F(?:[1-9]|1[0-2]))$");
+    readonly Process app;
+    readonly IntPtr window;
+    readonly long birth;
+    readonly bool aware;
+    readonly CacheRequest cache = new CacheRequest { TreeScope = TreeScope.Element };
+    int version;
+    Hit pending;
+    string query, role;
+    bool byKey;
+
+    sealed class Hit
+    {
+        public AutomationElement element;
+        public int[] id;
+        public string kind, key;
+        public Rectangle rect;
+        public bool hidden;
+    }
+
+    ControlBridge(int pid, IntPtr expected, bool aware)
+    {
+        this.aware = aware;
+        app = Process.GetProcessById(pid);
+        birth = app.StartTime.Ticks;
+        window = app.MainWindowHandle;
+        if (window == IntPtr.Zero || (expected != IntPtr.Zero && expected != window) ||
+            app.SessionId != Process.GetCurrentProcess().SessionId) throw new InvalidOperationException();
+        Owner();
+        foreach (var prop in new[] { AutomationElement.ControlTypeProperty,
+            AutomationElement.ProcessIdProperty, AutomationElement.IsEnabledProperty,
+            AutomationElement.IsPasswordProperty, AutomationElement.IsValuePatternAvailableProperty,
+            AutomationElement.IsTextPatternAvailableProperty, AutomationElement.IsOffscreenProperty,
+            AutomationElement.BoundingRectangleProperty, AutomationElement.RuntimeIdProperty })
+            cache.Add(prop);
+    }
+
+    void Owner()
+    {
+        uint pid;
+        app.Refresh();
+        if (app.HasExited || window != app.MainWindowHandle || birth != app.StartTime.Ticks ||
+            GetWindowThreadProcessId(window, out pid) == 0 || pid != app.Id)
+            throw new InvalidOperationException();
+    }
+
+    static string Normalize(string name)
+    {
+        if (String.IsNullOrWhiteSpace(name) || name.Length > 160 || name.Any(Char.IsControl)) return "";
+        name = Regex.Replace(name.Normalize(NormalizationForm.FormC).Trim(), @"\s+", " ");
+        return Regex.Replace(name, @"(?:\.\.\.|…)$", "").TrimEnd().ToUpperInvariant();
+    }
+
+    static bool Safe(AutomationElement node, bool cached)
+    {
+        foreach (var prop in new[] { AutomationElement.IsPasswordProperty,
+            AutomationElement.IsValuePatternAvailableProperty, AutomationElement.IsTextPatternAvailableProperty })
+        {
+            object value = cached ? node.GetCachedPropertyValue(prop, true) : node.GetCurrentPropertyValue(prop, true);
+            if (Object.Equals(value, false)) continue;
+            if (value != AutomationElement.NotSupported) return false;
+            // Only allow listed, non-editable roles can reach this check. Some providers
+            // omit false flags. Double-check pattern availability before requesting a name.
+            object ignored;
+            if (prop != AutomationElement.IsPasswordProperty &&
+                node.TryGetCurrentPattern(prop == AutomationElement.IsValuePatternAvailableProperty ?
+                    ValuePattern.Pattern : TextPattern.Pattern, out ignored)) return false;
+        }
+        return true;
+    }
+
+    static Rectangle Bounds(System.Windows.Rect rect)
+    {
+        if (rect.IsEmpty || !(rect.Width >= 8 && rect.Width <= 1600 &&
+            rect.Height >= 8 && rect.Height <= 480 && Math.Abs(rect.Left) < 100000 &&
+            Math.Abs(rect.Top) < 100000)) return Rectangle.Empty;
+        return new Rectangle((int)rect.Left, (int)rect.Top, (int)rect.Width, (int)rect.Height);
+    }
+
+    static string Shortcut(AutomationElement node)
+    {
+        string key = node.Current.AcceleratorKey ?? "";
+        if (String.IsNullOrEmpty(key)) key = node.Current.AccessKey ?? "";
+        return key.Length <= 24 && Hotkey.IsMatch(key) ? key : "-";
+    }
+
+    // Cache only non-content metadata. Do not walk editable, password or foreign subtrees.
+    string Search(out Hit match)
+    {
+        match = null;
+        Owner();
+        var clock = Stopwatch.StartNew();
+        var root = AutomationElement.FromHandle(window);
+        if (root.Current.ProcessId != app.Id || root.Current.IsPassword) return "stale";
+        var queue = new Queue<AutomationElement>();
+        queue.Enqueue(root);
+        int remaining = 1200;
+        using (cache.Activate())
+        {
+            while (queue.Count > 0)
+            {
+                if (clock.ElapsedMilliseconds > 3500) return "budget";
+                var children = queue.Dequeue().FindAll(TreeScope.Children, Automation.ControlViewCondition);
+                remaining -= children.Count;
+                if (remaining < 0) return "budget";
+                foreach (AutomationElement node in children)
+                {
+                    if (clock.ElapsedMilliseconds > 3500) return "budget";
+                    var meta = node.Cached;
+                    if (meta.ProcessId != app.Id || meta.IsPassword || !meta.IsEnabled ||
+                        Leaves.Contains(meta.ControlType)) continue;
+                    string kind;
+                    if (!Roles.TryGetValue(meta.ControlType, out kind))
+                    {
+                        queue.Enqueue(node);
+                        continue;
+                    }
+                    if (!Safe(node, true)) continue;
+                    if (kind == "tab" || kind == "menu") queue.Enqueue(node);
+                    if (role != "any" && kind != role) continue;
+                    if (byKey ? Shortcut(node) != query : Normalize(node.Current.Name) != query) continue;
+                    if (match != null) return "ambiguous";
+                    var id = (int[])node.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty);
+                    if (id == null || id.Length == 0) return "stale";
+                    match = new Hit { element = node, kind = kind, id = id, key = Shortcut(node),
+                                      rect = Bounds(meta.BoundingRectangle), hidden = meta.IsOffscreen };
+                }
+            }
+        }
+        Owner();
+        return match == null ? "missing" : "found";
+    }
+
+    bool Owned(int x, int y)
+    {
+        uint pid;
+        var child = WindowFromPoint(new Point(x, y));
+        return child != IntPtr.Zero && GetAncestor(child, 2) == window &&
+            GetWindowThreadProcessId(child, out pid) != 0 && pid == app.Id;
+    }
+
+    bool Visible(Rectangle b)
+    {
+        return Owned(b.Left + 2, b.Top + 2) && Owned(b.Right - 3, b.Top + 2) &&
+               Owned(b.Left + 2, b.Bottom - 3) && Owned(b.Right - 3, b.Bottom - 3) &&
+               Owned(b.Left + b.Width / 2, b.Top + b.Height / 2);
+    }
+
+    bool Same(Hit hit, string label, bool viaShortcut)
+    {
+        var node = hit.element;
+        string kind;
+        return node.Current.ProcessId == app.Id && node.Current.IsEnabled && !node.Current.IsOffscreen &&
+            Roles.TryGetValue(node.Current.ControlType, out kind) && hit.kind == kind && Safe(node, false) &&
+            hit.id.SequenceEqual(node.GetRuntimeId()) && hit.rect == Bounds(node.Current.BoundingRectangle) &&
+            (viaShortcut || Normalize(node.Current.Name) == label) && Shortcut(node) == hit.key;
+    }
+
+    string Show(string tool, int token)
+    {
+        var prior = pending;
+        pending = null;
+        if (prior == null) return "stale";
+        Hit hit;
+        if (Search(out hit) != "found" || !hit.id.SequenceEqual(prior.id) ||
+            hit.rect != prior.rect || hit.kind != prior.kind || hit.key != prior.key ||
+            hit.hidden != prior.hidden) return "stale";
+        var box = hit.rect;
+        if (!aware || hit.hidden || box.IsEmpty || !SystemInformation.VirtualScreen.Contains(box) ||
+            !Visible(box)) return "hidden";
+        var screen = Screen.FromRectangle(box).Bounds;
+        var label = query;
+        bool viaShortcut = byKey;
+        if (!screen.Contains(box) || !Same(hit, label, viaShortcut)) return "stale";
+        var caption = Char.ToUpperInvariant(hit.kind[0]) + hit.kind.Substring(1);
+        if (hit.key != "-") caption += "  ·  " + hit.key;
+        var ink = Ink.ForControl(tool, box, screen, caption);
+        // A separate MTA watches the provider. The overlay expires even if the provider hangs.
+        var clock = Stopwatch.StartNew();
+        long validUntil = 450;
+        Func<bool> current = () => Volatile.Read(ref version) == token &&
+            clock.ElapsedMilliseconds < Interlocked.Read(ref validUntil);
+        var watchdog = new Thread(new ThreadStart(delegate {
+            try
+            {
+                while (current() && clock.ElapsedMilliseconds < 3600)
+                {
+                    Thread.Sleep(125);
+                    if (!current() || !Same(hit, label, viaShortcut)) break;
+                    Interlocked.Exchange(ref validUntil, clock.ElapsedMilliseconds + 450);
+                }
+            }
+            catch (Exception) { }
+            finally { Interlocked.Exchange(ref validUntil, 0); }
+        })) { IsBackground = true };
+        var draw = new Thread(new ThreadStart(delegate {
+            try
+            {
+                using (var layer = InkLayer.Present(ink, screen, 1.12f, 3600, () => current() && Visible(box)))
+                {
+                    if (layer.IsDisposed) return;
+                    layer.FormClosed += delegate { Application.ExitThread(); };
+                    Application.Run();
+                }
+            }
+            catch (Exception) { }
+        })) { IsBackground = true };
+        draw.SetApartmentState(ApartmentState.STA);
+        watchdog.SetApartmentState(ApartmentState.MTA);
+        watchdog.Start();
+        draw.Start();
+        return "scheduled";
+    }
+
+    string Respond(string command)
+    {
+        int token = Interlocked.Increment(ref version);
+        var args = command.Split(' ');
+        if (args.Length == 2 && args[0] == "show" &&
+            new[] { "point", "ring", "pen", "arrow" }.Contains(args[1]))
+            return Show(args[1], token);
+        pending = null;
+        query = null;
+        if (command == "clear") return "cleared";
+        byKey = args[0] == "key";
+        if (args.Length != 3 || (!byKey && args[0] != "find") || args[2].Length > 768 ||
+            (args[1] != "any" && !Roles.ContainsValue(args[1]))) return "invalid";
+        role = args[1];
+        var text = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(args[2]));
+        query = byKey ? text : Normalize(text);
+        if (query.Length == 0 || (byKey && !Hotkey.IsMatch(query))) return "invalid";
+        Hit hit;
+        string state = Search(out hit);
+        if (state != "found") return state;
+        pending = hit;
+        return "found " + hit.kind + " " + hit.key;
+    }
+
+    [MTAThread]
+    static int Main(string[] args)
+    {
+        int pid;
+        long handle;
+        if (args.Length != 2 || !Int32.TryParse(args[0], out pid) || pid <= 0 ||
+            !Int64.TryParse(args[1], out handle)) return 2;
+        ControlBridge bridge;
+        try
+        {
+            bool aware = false;
+            try { aware = SetProcessDpiAwarenessContext(new IntPtr(-4)); }
+            catch (EntryPointNotFoundException) { }
+            bridge = new ControlBridge(pid, new IntPtr(handle), aware);
+        }
+        catch (Exception) { Console.WriteLine("window"); return 0; }
+        Console.WriteLine("ready");
+        string line;
+        while ((line = Console.ReadLine()) != null)
+        {
+            try { Console.WriteLine(bridge.Respond(line)); }
+            catch (Exception) { bridge.pending = null; Console.WriteLine("provider"); }
+        }
+        return 0;
+    }
+}

@@ -1,8 +1,8 @@
 # SkyFall
 
-SkyFall is a local desktop assistant for pointing, drawing and navigating tabs.
+SkyFall is a local desktop assistant for locating controls, drawing and navigating tabs.
 Windows supports native overlays and tab selection through UI Automation (UIA).
-Linux supports read-only AT-SPI tab previews. See the [measurements and scope](docs/benchmarks.md).
+Linux supports read-only AT-SPI tab and control previews. See the [measurements and scope](docs/benchmarks.md).
 
 ![A blue circle around Timeline, a dark pointer and caption, a coral arrow and a freehand underline](docs/guide-preview.png)
 
@@ -27,11 +27,43 @@ on first use with the installed 64-bit .NET Framework. Open a trusted checkout.
 3. **Preview** a move with `next tab` or `tab 3`. **Apply move** confirms that one
    selection. Esc drops the preview. **Review undo** previews restoring the previous
    selection. In practice, all selections are confined to the panel.
-4. To attach a trusted window, enter its PID and choose **Connect**. On Windows
+4. To navigate tabs in a trusted window, enter its PID and choose **Connect**. On Windows
    you can also choose **Pick window** and switch to the app within three seconds.
    Keep the desired tab visible. A hidden or covered target may suppress the hint.
    A successful connection requires a single eligible tab strip. Choose **Practice**
    to detach.
+
+### Find controls in a trusted app
+
+Check **Find controls by label** and then choose a window by PID or **Pick window**.
+This mode also works in applications without tabs. Selecting it grants access to
+eligible control labels in the chosen app. It has no activation command.
+
+| Try | What happens |
+| --- | --- |
+| `Circle the Print button` | Find one enabled button by accessible name and request a temporary ring. |
+| `Point to the Grid checkbox` | Check the role as well as the name. |
+| `Underline Alt+P` | On Windows, look for a matching label, then an app-reported accelerator or access key. No keys are sent. |
+| `Draw an arrow to Export` | Stop on multiple matches. A more specific role can narrow the search. |
+| `Where can I magnify this page?` | With local AI enabled, suggest a standard command after a miss and verify it against the same app. |
+
+On Windows, the cursor and ink appear only when visibility checks pass. An
+offscreen or covered control can be found without drawing anything. A shortcut
+shown by the app is informational. In Linux preview mode only the role is reported.
+The finder does not inspect text inputs or activate the matched control.
+
+Use **Remember hint** after reviewing a suggested meaning. Up to 24 approved
+phrases stay in memory for that connection. Repeating one checks the controls
+again without inference, even if you turn AI off. **Forget hints**, disconnecting
+or switching modes clears those phrases. A command-line lookup is also available.
+
+```sh
+python -m skyfall find --pid 1234 --task "Circle the Print button"
+python -m skyfall find --pid 1234 --task "Where can I magnify this page?" --ai
+```
+
+Replace 1234 with the app's process ID. Command-line text may appear in shell
+history. Avoid entering secrets.
 
 **Use local AI for unfamiliar phrases** is off by default. When enabled, an
 unrecognized request such as `circle the tab just ahead of this one` can ask a
@@ -223,13 +255,14 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── config.py, ollama.py, probe.py, router.py
 │   ├── action.schema.json, safety.py, lab.py
 │   ├── windows.py, ViewerFixture.cs, TabBridge.cs
+│   ├── finder.py, ControlBridge.cs, ControlFixture.cs
 │   ├── panel.py, session.py, local.py
 │   ├── annotations.py, Annotations.cs, Guide.cs
 │   ├── tabs.py, atspi.py
 │   └── audit.py
 ├── benchmarks/
 │   ├── compare_tabs.py
-│   ├── tab_lab.py, guide_lab.py
+│   ├── tab_lab.py, guide_lab.py, control_lab.py
 │   └── ink_lab.py, panel_lab.py
 ├── docs/
 │   ├── benchmarks.md
@@ -237,7 +270,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── boundaries.md
 │   └── workflow.md
 ├── tests/
-│   ├── __init__.py, test_cli.py, test_panel.py
+│   ├── __init__.py, test_cli.py, test_panel.py, test_finder.py
 │   ├── test_probes.py, test_router.py
 │   └── test_safety.py, test_windows.py, test_tabs.py
 └── artifacts/
