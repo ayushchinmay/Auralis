@@ -153,6 +153,27 @@ On Linux, use a Python installation with PyGObject and Atspi 2.0 bindings.
 Only preview is enabled. Linux behavior has unit coverage with simulated
 providers and still needs a real desktop run.
 
+### Reviewed sequences
+
+Try `tab 2 then last tab then previous tab` in practice or in a trusted
+Windows app. The panel shows every destination before **Apply 3 moves**.
+Every part must resolve to a distinct move from the preceding position.
+The default is at most eight moves with 800 ms between them. Change
+`safety.max_batch` and `safety.step_pause_ms` in a private config to adjust
+these values. Sequences use no model and reject mixed instructions.
+
+During a Windows sequence, move the mouse, press Esc, give another app
+focus or close the panel to cancel remaining work. The panel also accepts
+Esc during practice. A dispatched selection might still finish. Review the
+last verified tab and use **Review undo** to restore the starting selection
+if it is still safe. The panel never automatically overrides your input.
+**Replay** previews the last completed sequence for this connection. It
+requires the original tab identities and starting position, then a new approval.
+
+The `tabs` CLI accepts the same syntax. Omit `--apply` to preview.
+`--apply` authorizes every explicit destination in the request. Interactive
+sessions retain replay and undo while the connection remains open.
+
 ### Dedicated Ollama process
 
 Use an idle local daemon with no other clients. For an isolated session start Ollama

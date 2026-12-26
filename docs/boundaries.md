@@ -132,9 +132,29 @@ writer is exposed through this command.
 The panel holds one immutable proposal for review. Editing the request or PID,
 switching tools and Esc discard it. Applying the move supplies the input timestamp
 and foreground handle observed at approval. The native selector checks those
-values before and after re-reading the original strip. There is no background
-action queue or automatic retry. Esc during a blocking inference discards its
+values before and after re-reading the original strip. There is no automatic
+retry. Esc during a blocking inference discards its
 result once control returns. An already issued OS action cannot be recalled.
+
+Both Windows front ends use one stop event per approval, shared with the local
+helper through a random session-local name. The helper has wait permission only.
+During dispatch a worker requests a session timestamp and foreground handle
+every 5 ms. This is a polling target. Scheduling and timestamp resolution affect
+actual detection. The first observed change latches cancellation, including a
+single observable Esc press. No keyboard or mouse hook is installed. A focus
+change caused by an app itself can also stop the sequence. Windows may coalesce
+input or report the same timestamp for separate events. The guard cannot prove
+that an event came from hardware.
+
+The native helper accepts one destination per request. For a sequence it binds
+the original reviewed list, input boundary, event and next index, retains each
+verified snapshot for comparison and checks the event immediately before the
+selection call. A stalled preflight or a broken pipe aborts further work. A
+selection already issued cannot be retracted. The restore point is the initial
+selection for the verified prefix. Restoration needs separate approval and
+fresh checks. A change in tab identities or selection blocks replay and undo.
+Replay stores one sequence per connection in memory. A normal client can never
+promote a model-generated direction into a multi-step command.
 
 ## Windows guidance and ink
 

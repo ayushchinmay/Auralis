@@ -60,10 +60,10 @@ STATUS_CODES = frozenset("""
     native_invoke native_stale native_target native_owner native_bounds native_post
     tabs_cancelled tabs_stale tabs_stale_after tabs_postcondition tabs_window
     tabs_ambiguous_strip tabs_protected tabs_provider tabs_input_unavailable
-    tabs_unverified tabs_invalid_request tabs_preview_only atspi_unavailable
+    tabs_unverified tabs_invalid_request tabs_preview_only atspi_unavailable tabs_replay_stale tabs_sequence
     control_query control_provider control_budget control_cancelled control_stale ambiguous stale hidden scheduled
     found crop_blocked crop_stale no_vision
-    interrupted abstain out_of_range unchanged verified observed preview suggestion
+    interrupted abstain out_of_range unchanged verified observed preview suggestion sequence
 """.split())
 
 
@@ -72,7 +72,7 @@ def public_row(row):
     public = {}
     if row.get("event") in ("probe", "pull", "summary", "fixture", "routing", "uia", "native_guards", "ink",
                             "tabs", "control", "control_lab", "control_replay", "reaction", "interrupt_lab",
-                            "crop", "ocr", "roi", "ocr_lab", "vision_lab"):
+                            "crop", "ocr", "roi", "ocr_lab", "vision_lab", "batch", "guard_lab"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
@@ -96,6 +96,19 @@ def public_row(row):
         ms = row.get("tab_ms")
         if type(ms) in (float, int) and 0 <= ms < 1e9:
             public["tab_ms"] = ms
+    if public.get("event") == "batch":
+        total, completed = row.get("steps"), row.get("completed")
+        if type(total) is int and type(completed) is int and 0 <= completed <= total <= 16:
+            public.update(steps=total, completed=completed)
+            ms = row.get("batch_ms")
+            if (public["status"] == "verified" and total == completed and total > 1
+                    and type(ms) in (float, int) and 0 < ms < 1e9):
+                public.update(batch_ms=ms, replayed=row.get("replayed") is True)
+    if public.get("event") == "guard_lab" and public["status"] == "verified":
+        for key in ("stop_ms", "signal_ms"):
+            ms = row.get(key)
+            if type(ms) in (float, int) and 0 < ms < 10000:
+                public[key] = ms
     if public.get("event") == "control_lab":
         ms = row.get("lookup_ms")
         if type(ms) in (float, int) and 0 <= ms < 1e9:
@@ -130,7 +143,7 @@ def timings(events):
     stats = {}
     for key in ("generate_ms", "decision_ms", "tree_ms", "action_ms", "end_to_end_ms", "tab_ms",
                 "lookup_ms", "first_lookup_ms", "replay_ms", "reaction_ms", "esc_ms", "mouse_ms",
-                "ocr_turn_ms", "vision_turn_ms"):
+                "ocr_turn_ms", "vision_turn_ms", "batch_ms", "stop_ms", "signal_ms"):
         values = sorted(r[key] for r in rows if key in r)
         if values:
             stats[key] = {"n": len(values), "correct": sum(r["status"] in ("ok", "verified") for r in rows if key in r),
@@ -184,6 +197,11 @@ def packet(events):
         lines.append("- Cancellation uses synthetic fixture messages, timed from posting the second Esc or a mouse press through rejection of a queued action.")
     if any(r.get("event") == "tabs" for r in rows):
         lines.append("- Tab metadata only. Names, page content and process IDs omitted.")
+    if any(r.get("event") == "batch" for r in rows):
+        lines.append("- Batch time includes inter-step pauses. Interrupted sequences count verified steps only.")
+    if any(r.get("event") == "guard_lab" for r in rows):
+        lines.append("- Synthetic timestamp changes during pauses and manual stop signals during native checks. "
+                     "Times end after the helper clears the queue. Physical-device latency is unmeasured.")
     if any(r.get("event") in ("control", "control_lab") for r in rows):
         lines.append("- Read-only control lookup. Requests, labels, shortcuts, geometry and process IDs omitted.")
     native = sum(r.get("event") == "uia" and r["status"] == "ok" for r in rows)

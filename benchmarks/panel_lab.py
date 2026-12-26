@@ -63,6 +63,33 @@ def verify(panel):
     panel.quick("close all tabs")
     pump(panel)
     check(panel.plan is None and panel.session.backend.read().active == 1, "refusal")
+    panel.quick("tab 2 then last tab then previous tab")
+    pump(panel)
+    check(panel.plan["targets"] == (2, 5, 4) and panel.apply["text"] == "Apply 3 moves", "route plan")
+    panel.apply.invoke()
+    pump(panel)
+    check(panel.session.backend.read().active == 4 and panel.session.completed == 3, "sequence")
+    panel.undo.invoke()
+    pump(panel)
+    panel.apply.invoke()
+    pump(panel)
+    check(panel.session.backend.read().active == 1, "sequence undo")
+    panel.replay.invoke()
+    pump(panel)
+    check(panel.plan["replayed"] and panel.session.backend.read().active == 1, "replay approval")
+    panel.apply.invoke()
+    deadline = time.monotonic() + 8
+    while panel.busy and "Verified 1 of 3" != panel.summary["text"] and time.monotonic() < deadline:
+        panel.root.update()
+        time.sleep(.01)
+    panel.cancel()
+    pump(panel)
+    check(panel.session.completed == 1 and panel.session.backend.read().active == 2, "stop replay")
+    panel.undo.invoke()
+    pump(panel)
+    panel.apply.invoke()
+    pump(panel)
+    check(panel.session.backend.read().active == 1, "interrupted sequence undo")
 
 
 def palette(panel):

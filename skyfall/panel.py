@@ -2,11 +2,13 @@
 
 from concurrent.futures import ThreadPoolExecutor
 import os
+from queue import Empty, SimpleQueue
 import time
 from threading import Event
 import tkinter as tk
 
 from .annotations import COLORS, TOOLS
+from .interruption import input_boundary
 from .ollama import ProbeError
 from .session import Session
 from .tabs import Strip
@@ -24,6 +26,9 @@ ERRORS = {
     "tabs_window": "Choose a running app's main window.",
     "tabs_ambiguous_strip": "Choose a window with exactly one accessible tab strip.",
     "tabs_cancelled": "Input changed. Review the destination again.",
+    "tabs_sequence": "Use distinct destinations, such as “tab 2 then last tab”. Check the tab count and batch limit.",
+    "tabs_replay_stale": "No verified sequence starts here. Restore the starting tab or preview a new sequence.",
+    "tabs_input_unavailable": "Windows input state could not be verified. Try again with the panel in focus.",
     "control_query": "Enter one visible control label, up to 120 characters.",
     "control_provider": "The accessibility provider changed or stopped responding. Reconnect to try again.",
     "control_cancelled": "Lookup cancelled.",
@@ -63,18 +68,6 @@ def foreground():
     return pid.value, handle
 
 
-def input_boundary():
-    """Observe a tick and handle at approval, before any work can queue."""
-    import ctypes
-    user = ctypes.WinDLL("user32", use_last_error=True)
-    user.GetForegroundWindow.restype = ctypes.c_void_p
-    info = (ctypes.c_uint32 * 2)()
-    info[0] = ctypes.sizeof(info)
-    if not user.GetLastInputInfo(ctypes.byref(info)):
-        raise ProbeError("tabs_input_unavailable")
-    return info[1], user.GetForegroundWindow() or 0
-
-
 class Panel:
     def __init__(self, root, session):
         self.root, self.session = root, session
@@ -89,6 +82,8 @@ class Panel:
         self.ai = tk.BooleanVar(value=False)
         self.find_mode = tk.BooleanVar(value=False)
         self.stop = Event()
+        self.progress = SimpleQueue()
+        self.applying = False
         self.text = tk.StringVar()
         root.title("SkyFall")
         root.configure(bg=BG)
@@ -206,6 +201,8 @@ class Panel:
         actions.pack(fill="x")
         self.undo = self.button(actions, "Review undo", lambda: self.quick("undo"), "#314453", "white")
         self.undo.pack(side="left")
+        self.replay = self.button(actions, "Replay", lambda: self.quick("replay"), "#314453", "white", x=9)
+        self.replay.pack(side="left", padx=(6, 0))
         self.apply = self.button(actions, "Apply move", self.confirm, MINT, GREEN)
         self.apply.pack(side="right")
         self.remember = self.button(actions, "Remember hint", self.save_hint, MINT, GREEN)
@@ -332,6 +329,8 @@ class Panel:
             self.apply.configure(state="disabled")
         if not self.session.can_undo:
             self.undo.configure(state="disabled")
+        if self.session.last_route is None:
+            self.replay.configure(state="disabled")
         if self.review_hint is None:
             self.remember.configure(state="disabled")
         if not self.session.hints:
@@ -344,6 +343,8 @@ class Panel:
         self.plan = None
         self.review_hint = None
         self.crop_ticket = None
+        self.apply.configure(text="Apply move")
+        self.detail.configure(height=2)
         self.controls()
         if self.find_mode.get():
             if self.session.backend is None:
@@ -353,7 +354,7 @@ class Panel:
         elif self.session.backend is None:
             self.message("Choose an app", "Connect by PID or return to the practice viewer.")
         elif self.session.pid is None:
-            self.message("Practice safely", "Try “circle tab 3” or “next tab”. Practice changes stay in this panel.")
+            self.message("Practice safely", "Try “circle tab 3” or “tab 2 then last tab”. Practice changes stay in this panel.")
         else:
             self.message("Ready to preview", "Try “point to tab 2” or “next tab”. Esc discards the preview.")
 
@@ -369,10 +370,19 @@ class Panel:
         future = self.executor.submit(job)
 
         def poll():
+            while self.applying:
+                try:
+                    view, index, total = self.progress.get_nowait()
+                except Empty:
+                    break
+                self.show_view(view)
+                if not self.stop.is_set():
+                    self.message(f"Verified {index} of {total}", f"Tab {view.active} selected. Move the mouse or press Esc to stop.")
             if not future.done():
                 self.root.after(25, poll)
                 return
             self.busy = False
+            applied, self.applying = self.applying, False
             if self.closing:
                 self.close()
                 return
@@ -388,7 +398,11 @@ class Panel:
                     self.strip.pack_forget()
                     self.target.configure(text="No target")
                     self.position.configure(text="")
-                if self.drawing:
+                if applied and str(error) == "tabs_cancelled" and self.session.completed:
+                    self.show_view(self.session.verified_view)
+                    note = "Review undo to restore the starting tab." if self.session.can_undo else "No moves remain queued."
+                    self.message(f"Stopped after {self.session.completed} moves", note)
+                elif self.drawing:
                     self.ink_note.configure(text=ERRORS.get(str(error), "Drawing stopped. Try reopening the panel."))
                 else:
                     self.message("Operation stopped", ERRORS.get(str(error), "Check the app and reconnect before retrying."))
@@ -406,6 +420,8 @@ class Panel:
         if self.busy:
             self.discard_result = True
             self.stop.set()
+            if self.applying:
+                self.message("Stopping…", "No more moves will be queued. Checking the current selection.")
         elif self.drawing:
             self.clear_marks()
         else:
@@ -435,9 +451,11 @@ class Panel:
 
     def mode_changed(self):
         find = self.find_mode.get()
-        for button in (self.undo, self.apply, self.forget, self.remember, self.crop_button):
+        for button in (self.undo, self.replay, self.apply, self.forget, self.remember, self.crop_button):
             button.pack_forget()
         (self.forget if find else self.undo).pack(side="left")
+        if not find:
+            self.replay.pack(side="left", padx=(6, 0))
         (self.remember if find else self.apply).pack(side="right")
         labels = ("Point", "Circle", "Arrow", "Underline") if find else ("First", "Previous", "Next", "Last")
         for button, label in zip(self.shortcuts, labels):
@@ -503,7 +521,17 @@ class Panel:
                 note += " Shortcut reported by app · " + result["shortcut"]
             self.message(title, note)
             return
-        if state in ("guide", "hidden"):
+        if state == "sequence":
+            self.plan = self.session.pending
+            count = len(result["targets"])
+            route = " → ".join(map(str, (result["active"], *result["targets"])))
+            title = "Replay" if result["replayed"] else "Review"
+            self.apply.configure(text=f"Apply {count} moves")
+            self.detail.configure(height=4 if count > 7 else 3)
+            note = ("Input or a change of focus stops remaining moves." if self.session.pid else
+                    "Practice only. Esc stops the remaining moves.") if self.plan else "Preview only on this platform."
+            self.message(f"{title} {count} tab moves", f"{route}\n{note}")
+        elif state in ("guide", "hidden"):
             note = ("Visual hint only. The selection stays where it is." if state == "guide"
                     else "No overlay shown. The target must be visible on Windows.")
             self.message(f"Tab {result['target']} of {result['count']}", note)
@@ -615,9 +643,17 @@ class Panel:
             return
         def complete(view):
             self.show_view(view)
-            self.message("Selection verified", f"Tab {view.active} is now selected.")
+            if self.session.completed > 1:
+                self.message(f"Verified {self.session.completed} moves", f"Tab {view.active} selected. Replay requires the original starting tab.")
+            else:
+                self.message("Selection verified", f"Tab {view.active} is now selected.")
+        self.stop.clear()
+        self.applying = True
+        self.progress = SimpleQueue()
+        def progress(view, index, total):
+            self.progress.put((view, index, total))
         self.message("Verifying selection…", "Checking the original tab strip and the resulting selection.")
-        self.dispatch(lambda: self.session.confirm(plan, boundary), complete)
+        self.dispatch(lambda: self.session.confirm(plan, boundary, stop=self.stop, progress=progress), complete)
 
     def connect(self):
         value = self.pid.get().strip()

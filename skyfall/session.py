@@ -8,11 +8,12 @@ from types import MappingProxyType
 
 from .annotations import Annotations
 from .finder import Hint, WindowsFinder, fallback_allowed, infer_operation, locate, open_finder, parse_target
+from .interruption import DispatchGuard
 from .local import panel_client
 from .ollama import ProbeError
 from .router import elapsed, router_session
 from .safety import BargeIn
-from .tabs import Strip, direction, execute, windows_tabs
+from .tabs import Strip, direction, execute, sequence, windows_tabs
 from .vision import Request, Review, check_cancelled, ground
 
 
@@ -67,6 +68,9 @@ class Session:
         self.release_at = None
         self.pid = None
         self.can_undo = False
+        self.last_route = None
+        self.completed = 0
+        self.verified_view = None
 
     def disconnect(self, error=None):
         self.forget_hints()
@@ -76,6 +80,8 @@ class Session:
         self.guiding = False
         self.finding = False
         self.can_undo = False
+        self.last_route = None
+        self.verified_view = None
         self.backend = None
         self.pid = None
         if error is None:
@@ -192,6 +198,8 @@ class Session:
                 self.hints.pop(request, None)
             self.run.emit(dict(event="control", status=result["result"], lookup_ms=elapsed(start)))
             return result
+        if isinstance(text, str) and (re.search(r"\bthen\b", text, re.I) or text.strip().casefold() == "replay"):
+            return self._route(text)
         proposal = execute(self.backend, request, suggest=self._suggest if ai else None)
         if tool:
             target = proposal.get("target")
@@ -209,6 +217,26 @@ class Session:
                 self._guide(proposal["target"], "ring", labels)
             self.pending = MappingProxyType(proposal.copy())
         return proposal
+
+    def _route(self, text):
+        # Keep compound requests away from the single-action model even on a parse failure.
+        replay = text.strip().casefold() == "replay"
+        limit = self.config.get("safety", {}).get("max_batch", 8)
+        if replay:
+            if self.last_route is None:
+                raise ProbeError("tabs_replay_stale")
+            origin, targets = self.last_route
+            view = self.backend.read(replay=targets) if self.pid is not None else self.backend.read()
+            if origin != view or len(targets) > limit:
+                raise ProbeError("tabs_replay_stale")
+        else:
+            view = self.backend.read()
+            targets = sequence(text, limit, view)
+        result = dict(result="sequence", count=view.count, active=view.active,
+                      targets=targets, replayed=replay)
+        if self.pid is None or os.name == "nt":
+            self.pending = MappingProxyType(result.copy())
+        return result
 
     def capture_crop(self, ticket, cancelled=None):
         request, self.crop_request = self.crop_request, None
@@ -265,23 +293,65 @@ class Session:
                 pass
         return False
 
-    def confirm(self, expected, boundary=None):
+    def confirm(self, expected, boundary=None, *, stop=None, progress=None):
         # Consume the proposal even on failure. Never retry a potentially dispatched call.
         proposal, self.pending = self.pending, None
+        self.completed = 0
+        self.verified_view = None
         if self.finding or proposal is None or expected is not proposal or self.backend is None:
             raise ProbeError("tabs_stale")
         if self.pid is None:
             self.ink.dismiss()
         elif boundary is None or os.name != "nt":
             raise ProbeError("tabs_input_unavailable")
-        target = proposal["target"]
+        return self._dispatch(proposal, boundary, stop, progress)
+
+    def _dispatch(self, proposal, boundary, stop, progress):
+        targets = proposal["targets"] if "targets" in proposal else (proposal["target"],)
+        safety = self.config.get("safety", {})
+        if not 1 <= len(targets) <= safety.get("max_batch", 8):
+            raise ProbeError("tabs_sequence")
+        origin = Strip(proposal["count"], proposal["active"])
+        view = origin
         start = time.perf_counter_ns()
-        self.can_undo = False
-        selected = self.backend.select(target, boundary=boundary)
-        if target != "undo" and selected != target:
-            raise ProbeError("tabs_postcondition")
-        view = Strip(proposal["count"], selected)
-        self.can_undo = target != "undo"
-        if self.pid is not None:
-            self.run.emit(dict(event="tabs", status="verified", tab_ms=elapsed(start)))
+        try:
+            with DispatchGuard(boundary, stop) as guard:
+                for index, target in enumerate(targets):
+                    if index:
+                        guard.dwell(safety.get("step_pause_ms", 800) / 1000)
+                    step_start = time.perf_counter_ns()
+                    guard.check()
+                    if self.pid is None:
+                        if self.backend.read() != view:
+                            raise ProbeError("tabs_stale")
+                        selected = self.backend.select(target)
+                        if len(targets) > 1:
+                            self.backend.previous = origin.active if selected != origin.active else None
+                    else:
+                        selected = self.backend.guarded(targets, index, guard)
+                    if target != "undo" and selected != target:
+                        raise ProbeError("tabs_postcondition")
+                    view = self.verified_view = Strip(origin.count, selected)
+                    self.completed = index + 1
+                    self.can_undo = target != "undo" and selected != origin.active
+                    if self.pid is not None:
+                        self.run.emit(dict(event="tabs", status="verified", tab_ms=elapsed(step_start)))
+                    if progress:
+                        progress(view, index + 1, len(targets))
+                    if index + 1 < len(targets):
+                        guard.check()
+        except BaseException as error:
+            if self.pid is not None:
+                if isinstance(error, ProbeError) and str(error) == "tabs_cancelled":
+                    self.backend.clear()
+                else:
+                    self.can_undo = False
+                self.run.emit(dict(event="batch", status="interrupted" if str(error) == "tabs_cancelled"
+                                   else "failed", completed=self.completed, steps=len(targets)))
+            raise
+        if len(targets) > 1:
+            self.last_route = (origin, targets)
+            if self.pid is not None:
+                self.run.emit(dict(event="batch", status="verified", completed=self.completed,
+                                   steps=len(targets), batch_ms=elapsed(start), replayed=proposal["replayed"]))
         return view

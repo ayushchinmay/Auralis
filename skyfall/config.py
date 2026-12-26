@@ -63,4 +63,6 @@ def load_config(path: Path) -> dict:
     require(safety["exclude_password_fields"] is True, "exclude_password_fields")
     integer(safety, "double_esc_ms", 100, 1000)
     integer(safety, "max_batch", 1, 16)
+    if "step_pause_ms" in safety:
+        integer(safety, "step_pause_ms", 0, 5000)
     return config

@@ -39,6 +39,7 @@
     "dry_run": true,
     "exclude_password_fields": true,
     "double_esc_ms": 350,
-    "max_batch": 8
+    "max_batch": 8,
+    "step_pause_ms": 800
   }
 }

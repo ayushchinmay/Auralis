@@ -111,6 +111,12 @@ grid, times moving targets, then exercises two cancellation paths in a separate
 viewer. Changing physical input or foreground focus stops the grid run and
 records the verified subset. A stopped run never retries or resumes automatically.
 
+Run `python -m benchmarks.guard_lab --trials 40` on `lab/interruptible-navigation`
+or a newer lab branch to test both interruptions against the offscreen WPF
+tab window. Any unexpected physical input or focus change may also interrupt a
+test. The harness accepts no external target and checks the independent action
+counter in the test window after every attempted sequence.
+
 ### Cropped image tests
 
 On `lab/roi-grounding` or a current lab branch, run these from the checkout.

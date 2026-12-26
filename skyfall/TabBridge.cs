@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Threading;
 using System.Windows.Automation;
 using System.Windows.Forms;
@@ -54,6 +55,18 @@ sealed class TabBridge
     IntPtr foreground;
     bool pixelCoordinates;
     volatile int guideVersion;
+    string walkKey, walkPath;
+    int walkNext, walkStart;
+    View completedStart, walkOrigin;
+    string completedPath;
+
+    void EndWalk()
+    {
+        walkKey = walkPath = null;
+        walkOrigin = null;
+        walkNext = walkStart = 0;
+        pending = null;
+    }
 
     TabBridge(int pid, bool apply, IntPtr handle)
     {
@@ -87,7 +100,7 @@ sealed class TabBridge
         CheckOwner();
         var root = AutomationElement.FromHandle(window);
         Require(root.Current.ProcessId == app.Id, "owner");
-        var strips = root.FindAll(TreeScope.Descendants,
+        var strips = root.FindAll(TreeScope.Subtree,
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Tab));
         Require(strips.Count == 1, "ambiguous_strip");
         var strip = strips[0];
@@ -195,7 +208,23 @@ sealed class TabBridge
     void Respond(string command)
     {
         ++guideVersion;
-        if (command == "clear") { pending = null; Console.WriteLine("cleared"); return; }
+        if (command == "clear") { EndWalk(); Console.WriteLine("cleared"); return; }
+        if (command.StartsWith("guard ", StringComparison.Ordinal))
+        {
+            Guarded(command);
+            return;
+        }
+        if (command.StartsWith("replay ", StringComparison.Ordinal))
+        {
+            EndWalk();
+            var current = Read();
+            Require(completedStart != null && completedPath == command.Substring(7) &&
+                current.SameTabs(completedStart) && current.current == completedStart.current, "replay_stale");
+            pending = current;
+            Console.WriteLine("view {0} {1}", current.selectors.Length, current.current);
+            return;
+        }
+        if (walkKey != null) EndWalk();
         if (command == "read")
         {
             lastInput = InputTick();
@@ -231,6 +260,68 @@ sealed class TabBridge
             Require(GetForegroundWindow() == foreground && InputTick() == lastInput, "cancelled");
             command = parts[3];
         }
+        Select(command, prior, null, false, false);
+    }
+
+    void Guarded(string command)
+    {
+        // Bind each successive request to the approved list, the original input boundary,
+        // and the last independently verified UIA result. No unattended native loop.
+        var fields = command.Split(' ');
+        Guid token;
+        long handle;
+        uint tick;
+        int index;
+        Require(canSelect && pending != null && fields.Length == 6, "stale");
+        Require(Guid.TryParseExact(fields[1], "N", out token), "input_unavailable");
+        Require(UInt32.TryParse(fields[2], out tick), "input_unavailable");
+        Require(Int64.TryParse(fields[3], out handle) && handle > 0, "input_unavailable");
+        Require(Int32.TryParse(fields[4], out index), "range");
+        var path = fields[5].Split(',');
+        Require(path.Length >= 1 && path.Length <= 16 && index >= 0 && index < path.Length, "range");
+        if (fields[5] != "undo")
+        {
+            int last = index == 0 ? pending.current : walkStart;
+            foreach (string step in path)
+            {
+                int number;
+                Require(Int32.TryParse(step, out number) && number != last && number >= 1 &&
+                    number <= pending.selectors.Length, "range");
+                last = number;
+            }
+        }
+        if (index == 0)
+        {
+            Require(walkKey == null, "stale");
+            walkStart = pending.current;
+            walkOrigin = pending;
+            walkPath = fields[5];
+            walkKey = fields[1];
+            foreground = new IntPtr(handle);
+            lastInput = tick;
+        }
+        Require(walkNext == index && walkPath == fields[5] && walkKey == fields[1] &&
+            lastInput == tick && foreground == new IntPtr(handle), "stale");
+        var prior = pending;
+        pending = null;
+        using (var stop = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + walkKey,
+                                                       EventWaitHandleRights.Synchronize))
+        {
+            CheckInput(stop);
+            Select(fields[5] == "undo" ? "undo" : "select " + path[index],
+                   prior, stop, path.Length > 1, index + 1 == path.Length);
+        }
+    }
+
+    void CheckInput(EventWaitHandle stop)
+    {
+        Require(GetForegroundWindow() == foreground && InputTick() == lastInput &&
+            (stop == null || !stop.WaitOne(0)), "cancelled");
+    }
+
+    void Select(string command, View prior, EventWaitHandle stop, bool batch, bool last)
+    {
+        int target;
         if (command == "undo")
         {
             Require(undo != null && prior.SameTabs(undo) && prior.current == undo.current, "stale");
@@ -242,10 +333,12 @@ sealed class TabBridge
             Require(Int32.TryParse(command.Substring(7), out target) &&
                     target >= 1 && target <= prior.selectors.Length, "range");
         }
+        var age = Stopwatch.StartNew();
         var fresh = Read();
         Require(prior.SameTabs(fresh) && fresh.current == prior.current, "stale");
         CheckOwner();
-        Require(GetForegroundWindow() == foreground && InputTick() == lastInput, "cancelled");
+        Require(age.ElapsedMilliseconds < 5000, "cancelled");
+        CheckInput(stop);
         if (target != fresh.current) fresh.selectors[target - 1].Select();
         var timer = Stopwatch.StartNew();
         do
@@ -255,7 +348,21 @@ sealed class TabBridge
             if (after.current == target)
             {
                 if (command == "undo") undo = null;
-                else if (target != prior.current) { undo = after; undoIndex = prior.current; }
+                else if (target != prior.current)
+                {
+                    undoIndex = batch ? walkStart : prior.current;
+                    undo = after.current == undoIndex ? null : after;
+                }
+                if (stop != null)
+                {
+                    if (batch && last)
+                    {
+                        completedStart = walkOrigin;
+                        completedPath = walkPath;
+                    }
+                    if (last) EndWalk();
+                    else { pending = after; walkNext++; }
+                }
                 Console.WriteLine("selected {0}", target);
                 return;
             }
@@ -264,43 +371,62 @@ sealed class TabBridge
         throw new InvalidOperationException("postcondition");
     }
 
-    // The lab window runs in a separate process. The bridge never receives its control handles.
-    sealed class LabWindow : Form
+    // WPF selection updates its model without the WinForms proxy bringing the host to front.
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int mode);
+    static void Fixture()
     {
-        protected override bool ShowWithoutActivation { get { return true; } }
-        protected override CreateParams CreateParams
+        var options = new System.Windows.Interop.HwndSourceParameters("SkyFall tabs", 600, 240);
+        options.WindowStyle = unchecked((int)0x80000000); // WS_POPUP, initially hidden
+        options.ExtendedWindowStyle = 0x08000080; // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+        options.SetPosition(SystemInformation.VirtualScreen.Left - 1600, 0);
+        using (var host = new System.Windows.Interop.HwndSource(options))
         {
-            get
-            {
-                var p = base.CreateParams;
-                p.ExStyle = (p.ExStyle & ~0x40000) | 0x80 | 0x08000000;
-                return p;
-            }
-        }
-        public LabWindow()
-        {
-            Text = "SkyFall tab fixture";
-            StartPosition = FormStartPosition.Manual;
-            Location = new Point(SystemInformation.VirtualScreen.Left - 900, 0);
-            ClientSize = new Size(600, 240);
-            var tabs = new TabControl { Dock = DockStyle.Fill };
+            var tabs = new System.Windows.Controls.TabControl();
             for (int i = 0; i < 5; i++)
-            {
-                var page = new TabPage("Example " + i);
-                page.Controls.Add(new TextBox { UseSystemPasswordChar = true });
-                tabs.TabPages.Add(page);
-            }
-            Controls.Add(tabs);
-        }
-        protected override void OnShown(EventArgs e)
-        {
-            base.OnShown(e);
-            Console.WriteLine("ready");
-            var listener = new Thread(new ThreadStart(delegate {
-                Console.ReadLine();
-                BeginInvoke((Action)delegate { Close(); });
-            })) { IsBackground = true };
-            listener.Start();
+                tabs.Items.Add(new System.Windows.Controls.TabItem {
+                    Header = "Example " + i, Content = new System.Windows.Controls.PasswordBox()
+                });
+            tabs.SelectedIndex = 0;
+            int changes = 0;
+            tabs.SelectionChanged += delegate { changes++; };
+            host.RootVisual = tabs;
+            ShowWindow(host.Handle, 4);
+            var dispatcher = host.Dispatcher;
+            var resume = new ManualResetEvent(false);
+            dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle,
+                (Action)delegate {
+                    if (GetForegroundWindow() == host.Handle) { dispatcher.InvokeShutdown(); return; }
+                    Console.WriteLine("ready");
+                    new Thread(new ThreadStart(delegate {
+                        while (true)
+                        {
+                            string line = Console.ReadLine();
+                            if (line == null) { dispatcher.BeginInvoke((Action)dispatcher.InvokeShutdown); return; }
+                            if (line == "resume") { resume.Set(); continue; }
+                            if (line == "hold")
+                            {
+                                resume.Reset();
+                                dispatcher.BeginInvoke((Action)delegate {
+                                    Console.WriteLine("held");
+                                    // Simulate a slow UIA provider without waiting indefinitely.
+                                    resume.WaitOne(1500);
+                                });
+                                continue;
+                            }
+                            dispatcher.Invoke((Action)delegate {
+                                if (line == "state")
+                                    Console.WriteLine("state {0} {1}", tabs.SelectedIndex + 1, changes);
+                                else if (line == "replace")
+                                {
+                                    tabs.Items[4] = new System.Windows.Controls.TabItem { Header = "Replacement" };
+                                    Console.WriteLine("ok");
+                                }
+                                else Console.WriteLine("invalid");
+                            });
+                        }
+                    })) { IsBackground = true }.Start();
+                });
+            System.Windows.Threading.Dispatcher.Run();
         }
     }
 
@@ -310,8 +436,9 @@ sealed class TabBridge
         if (args.Length == 1 && args[0] == "fixture")
         {
             var thread = new Thread(new ThreadStart(delegate {
-                Application.EnableVisualStyles();
-                using (var form = new LabWindow()) Application.Run(form);
+                try { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
+                catch (EntryPointNotFoundException) { }
+                Fixture();
             }));
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
@@ -337,9 +464,9 @@ sealed class TabBridge
                 try { bridge.Respond(command); }
                 catch (InvalidOperationException error)
                 {
-                    if (error.Message != "cancelled") throw;
-                    bridge.pending = null;
-                    Console.WriteLine("error cancelled");
+                    if (error.Message != "cancelled" && error.Message != "replay_stale") throw;
+                    bridge.EndWalk();
+                    Console.WriteLine("error " + error.Message);
                 }
             }
             return 0;

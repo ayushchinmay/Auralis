@@ -10,6 +10,7 @@ import time
 
 from .audit import branch
 from .annotations import GUIDES
+from .interruption import input_boundary
 from .ollama import Ollama, ProbeError
 from .router import elapsed, router_session
 from .safety import BargeIn
@@ -63,21 +64,34 @@ def position(view, operation):
 class WinTabs:
     def __init__(self, process, receive):
         self.process, self.receive = process, receive
+        self.closed = False
 
     def _ask(self, command):
-        self.process.stdin.write((command + "\n").encode("ascii"))
-        self.process.stdin.flush()
-        line = self.receive()
+        if self.closed:
+            raise ProbeError("tabs_provider")
+        try:
+            self.process.stdin.write((command + "\n").encode("ascii"))
+            self.process.stdin.flush()
+            line = self.receive()
+        except (OSError, ValueError, ProbeError) as error:
+            # A late acknowledgement cannot count as the next action. Stop only our own bridge.
+            self.closed = True
+            if self.process.poll() is None:
+                self.process.kill()
+            if isinstance(error, ProbeError):
+                raise
+            raise ProbeError("tabs_provider") from None
         if line.startswith("error "):
             code = line[6:]
             if code in {"cancelled", "stale", "stale_after", "postcondition", "window",
-                        "ambiguous_strip", "protected", "provider", "input_unavailable"}:
+                        "ambiguous_strip", "protected", "provider", "input_unavailable", "replay_stale"}:
                 raise ProbeError("tabs_" + code)
             raise ProbeError("tabs_unverified")
         return line
 
-    def read(self):
-        match = re.fullmatch(r"view ([0-9]{1,2}) ([0-9]{1,2})", self._ask("read"))
+    def read(self, *, replay=None):
+        command = "read" if replay is None else "replay " + path_string(replay)
+        match = re.fullmatch(r"view ([0-9]{1,2}) ([0-9]{1,2})", self._ask(command))
         if not match:
             raise ProbeError("tabs_unverified")
         return Strip(int(match[1]), int(match[2]))
@@ -102,15 +116,60 @@ class WinTabs:
         else:
             raise ProbeError("tabs_unverified")
         if boundary is not None:
-            if (type(boundary) is not tuple or len(boundary) != 2
-                    or any(type(value) is not int for value in boundary)
-                    or not 0 <= boundary[0] < 2**32 or not 0 <= boundary[1] < 2**63):
-                raise ProbeError("tabs_input_unavailable")
-            command = f"confirm {boundary[0]} {boundary[1]} {command}"
+            command = f"confirm {boundary_string(boundary)} {command}"
+        return self._selected(command, target)
+
+    def guarded(self, targets, index, guard):
+        path = path_string(targets)
+        if type(index) is not int or not 0 <= index < len(targets):
+            raise ProbeError("tabs_unverified")
+        if guard.signal is None or not re.fullmatch("[a-f0-9]{32}", guard.signal.key):
+            raise ProbeError("tabs_input_unavailable")
+        boundary = boundary_string(guard.boundary)
+        guard.check()
+        return self._selected(f"guard {guard.signal.key} {boundary} {index} {path}", targets[index])
+
+    def _selected(self, command, target):
         match = re.fullmatch(r"selected ([0-9]{1,2})", self._ask(command))
         if not match or not 1 <= int(match[1]) <= 64 or (target != "undo" and int(match[1]) != target):
             raise ProbeError("tabs_postcondition")
         return int(match[1])
+
+
+def path_string(targets):
+    if type(targets) is not tuple or not 1 <= len(targets) <= 16:
+        raise ProbeError("tabs_unverified")
+    if targets == ("undo",):
+        return "undo"
+    if any(type(x) is not int or not 1 <= x <= 64 for x in targets):
+        raise ProbeError("tabs_unverified")
+    return ",".join(map(str, targets))
+
+
+def boundary_string(boundary):
+    if (type(boundary) is not tuple or len(boundary) != 2
+            or any(type(value) is not int for value in boundary)
+            or not 0 <= boundary[0] < 2**32 or not 0 < boundary[1] < 2**63):
+        raise ProbeError("tabs_input_unavailable")
+    return f"{boundary[0]} {boundary[1]}"
+
+
+def sequence(text, limit, view):
+    """Resolve every destination before arming any application change."""
+    if not isinstance(text, str) or not text.isprintable() or not 1 <= len(text) <= 240:
+        raise ProbeError("tabs_invalid_request")
+    parts = re.split(r"\s+then\s+", text, flags=re.I)
+    if not 2 <= len(parts) <= min(16, limit):
+        raise ProbeError("tabs_sequence")
+    targets = []
+    for part in parts:
+        op = intent(part)
+        target = position(view, op)
+        if target is None or target == view.active:
+            raise ProbeError("tabs_sequence")
+        targets.append(target)
+        view = Strip(view.count, target)
+    return tuple(targets)
 
 
 @contextmanager
@@ -172,6 +231,8 @@ def direction(router, text):
 
 def command(args, config, run):
     """Only explicit grammar can dispatch. An AI suggestion always needs a new command."""
+    from .session import Session
+
     with ExitStack() as stack:
         if os.name == "nt":
             backend = stack.enter_context(windows_tabs(run, args.pid, apply=args.apply))
@@ -181,6 +242,9 @@ def command(args, config, run):
             backend = LinuxTabs(args.pid)
         else:
             raise ProbeError("tabs_preview_only")
+        session = Session(config, run)
+        session.backend, session.pid = backend, args.pid
+        stack.callback(session.close)
         router = None
 
         def suggest(text):
@@ -196,7 +260,7 @@ def command(args, config, run):
             if not sys.stdin.isatty():
                 raise ProbeError("tabs_invalid_request")
             print("Tab session (" + ("apply" if args.apply else "preview") +
-                  "). Try status, next tab, tab 3, last tab, undo or exit.")
+                  "). Try status, next tab, tab 3 then last tab, undo, replay or exit.")
         while True:
             try:
                 text = input("SkyFall > ") if interactive else args.task
@@ -207,9 +271,24 @@ def command(args, config, run):
             if not text and interactive:
                 continue
             start = time.perf_counter_ns()
-            result = execute(backend, text, apply=args.apply, suggest=suggest if args.ai else None)
+            boundary = input_boundary() if args.apply else None
+            if session.pending is not None:
+                session.discard()
+            if re.search(r"\bthen\b", text, re.I) or text.strip().casefold() == "replay":
+                result = session.preview(text, False)
+            else:
+                result = execute(backend, text, suggest=suggest if args.ai else None)
+                if result.get("target") == result.get("active") and "target" in result:
+                    result["result"] = "unchanged"
+                if result["result"] == "preview" and args.apply:
+                    from types import MappingProxyType
+                    session.pending = MappingProxyType(result.copy())
+            if args.apply and session.pending is not None:
+                view = session.confirm(session.pending, boundary)
+                result = {**result, "result": "verified", "target": view.active}
             took = elapsed(start)
-            run.emit(dict(event="tabs", status=result["result"], tab_ms=took))
+            if result["result"] != "verified":
+                run.emit(dict(event="tabs", status=result["result"], tab_ms=took))
             print(json.dumps({**result, "elapsed_ms": took}))
             if not interactive:
                 break

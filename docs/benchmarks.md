@@ -202,3 +202,26 @@ load, probes, generation and eviction per image. The installed `qwen3.5:4b`
 used 2,048 context tokens with no reported spill. The harness also checked
 that a password control, moved window, changed pixels, stale review and blank
 surface block the expected operations. See [reproduction steps](workflow.md).
+
+## Input interruption during real tab selection
+
+The original WinForms tab proxy changed foreground focus after a selection.
+The new guard detected the change and stopped the sequence. The current lab
+uses an offscreen WPF tab control in a separate process. Its selection-change
+handler counts actual changes independently. A successful test requires
+exactly one verified selection before interruption, no second selection and
+a separate verified restore to the starting tab. The same harness checks a
+completed three-move sequence, replay and rejection after replacing a tab.
+
+| Stop condition | Passed | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: |
+| Simulated change of last-input time during pause | 40/40 | 8.487 | 16.599 |
+| Stop requested while the native UIA provider was held | 40/40 | 27.245 | 37.787 |
+
+These intervals start at the synthetic interruption and end after cancellation
+and helper acknowledgement. The second case lets the provider resume after
+the native event is signalled. Timings include the outstanding UIA check.
+No real keystrokes or mouse actions were generated. The 168 verified tab
+selections including undo measured 32.778 ms p50 and 41.214 ms p95. This
+fixture differs from the prior WinForms runs. Its timings are not evidence
+of a speedup in third-party applications.

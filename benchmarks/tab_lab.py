@@ -25,6 +25,13 @@ def exercise(run):
           helper_process(program, "fixture") as (app, ready)):
         check(ready() == "ready", "fixture startup")
         pid = str(app.pid)
+        base = [sys.executable, "-m", "skyfall", "tabs", "--pid", pid, "--task", "tab 2 then last tab then first tab"]
+        for args, expected, observed in ((base, "sequence", "state 1 0"), (base + ["--apply"], "verified", "state 1 3")):
+            result = subprocess.run(args, capture_output=True, text=True, check=True, timeout=25)
+            check(json.loads(result.stdout.splitlines()[0])["result"] == expected, "batch command mode")
+            app.stdin.write(b"state\n")
+            app.stdin.flush()
+            check(ready() == observed, "CLI step count")
         with helper_process(program, pid, "apply") as primary:
             bridge = WinTabs(*primary)
             check(bridge.read() == Strip(5, 1), "unexpected initial state")

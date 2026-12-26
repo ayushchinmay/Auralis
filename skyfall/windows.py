@@ -56,6 +56,9 @@ def compiled_helper(run, name):
     references.extend(str(framework / "WPF" / f"{name}.dll")
                       for name in ("UIAutomationClient", "UIAutomationTypes", "WindowsBase"))
     source = Path(__file__).with_name(name + ".cs")
+    if name == "TabBridge":
+        references.extend([str(framework / "WPF/PresentationCore.dll"),
+                           str(framework / "WPF/PresentationFramework.dll"), "System.Xaml.dll"])
     extras = [str(source.with_name("Guide.cs"))] if name in ("TabBridge", "Annotations", "ControlBridge") else []
     if name == "ReactionLab":
         extras = ["/main:ReactionLab", str(source.with_name("Guide.cs")), str(source.with_name("ControlBridge.cs"))]
