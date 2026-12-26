@@ -7,12 +7,13 @@ import time
 from types import MappingProxyType
 
 from .annotations import Annotations
-from .finder import Hint, infer_operation, locate, open_finder
+from .finder import Hint, WindowsFinder, fallback_allowed, infer_operation, locate, open_finder, parse_target
 from .local import panel_client
 from .ollama import ProbeError
 from .router import elapsed, router_session
 from .safety import BargeIn
 from .tabs import Strip, direction, execute, windows_tabs
+from .vision import Request, Review, check_cancelled, ground
 
 
 def guidance(text):
@@ -61,6 +62,7 @@ class Session:
         self.finding = False
         self.hints = {}
         self.to_review = None
+        self.crop_request = self.crop_review = None
         self.router = None
         self.release_at = None
         self.pid = None
@@ -98,6 +100,7 @@ class Session:
 
     def discard(self):
         self.to_review = None
+        self.crop_request = self.crop_review = None
         self.pending = None
         self.guiding = False
         if self.pid is not None and os.name == "nt":
@@ -122,6 +125,7 @@ class Session:
     def forget_hints(self):
         self.hints.clear()
         self.to_review = None
+        self.crop_request = self.crop_review = None
 
     def attach(self, pid, handle=0, *, find=False):
         self.disconnect()
@@ -163,7 +167,7 @@ class Session:
             raise
 
     def preview(self, text, ai, labels=(), *, cancelled=None):
-        if self.pending is not None or self.guiding:
+        if self.pending is not None or self.guiding or self.crop_request or self.crop_review:
             self.discard()
         if self.backend is None:
             raise ProbeError("tabs_window")
@@ -177,6 +181,11 @@ class Session:
             result = locate(self.backend, request, tool or "point",
                             suggest=self._suggest if ai else None, cancelled=cancelled, remembered=known)
             self.guiding = result["result"] == "scheduled"
+            if result["result"] == "missing" and isinstance(self.backend, WindowsFinder):
+                _, name = parse_target(request)
+                if (fallback_allowed(name) and re.fullmatch(r"[\w .'+-]{1,60}", name)
+                        and not re.search(r"\d{4,}", name)):
+                    self.crop_request = Request(name, tool or "point")
             if result.get("inferred"):
                 self.to_review = Hint(request, result["suggestion"], result["kind"])
             elif known and not result.get("replayed"):
@@ -200,6 +209,50 @@ class Session:
                 self._guide(proposal["target"], "ring", labels)
             self.pending = MappingProxyType(proposal.copy())
         return proposal
+
+    def capture_crop(self, ticket, cancelled=None):
+        request, self.crop_request = self.crop_request, None
+        if (ticket is None or ticket is not request or not self.finding
+                or not isinstance(self.backend, WindowsFinder)):
+            raise ProbeError("crop_stale")
+        check_cancelled(cancelled)
+        self.run.emit(dict(event="crop", status="preview"))
+        crop = self.backend.capture()
+        check_cancelled(cancelled)
+        self.crop_review = Review(request, crop, time.monotonic() + 30)
+        return self.crop_review
+
+    def analyze_crop(self, review, *, approved=False, ai=False, cancelled=None):
+        prior, self.crop_review = self.crop_review, None
+        if (not self.finding or not isinstance(self.backend, WindowsFinder)
+                or prior is None or review is not prior or approved is not True
+                or time.monotonic() >= prior.expires):
+            raise ProbeError("crop_stale")
+        try:
+            check_cancelled(cancelled)
+            start = time.perf_counter_ns()
+            state, point, grid = self.backend.ocr(review)
+            self.run.emit(dict(event="ocr", status=state, ocr_ms=elapsed(start)))
+            check_cancelled(cancelled)
+            source = "ocr"
+            if state in ("missing", "unavailable") and ai is True:
+                source = "vision"
+                self.release_model()
+                check_cancelled(cancelled)
+                # The approval must arrive within 30s. Allow for cold model startup after consent.
+                turn = Review(prior.request, prior.crop, prior.expires + 85)
+                with panel_client(self.config["ollama"]) as client:
+                    point = ground(client, self.config, self.run, turn, cancelled, grid)
+                state = "abstain" if point is None else "found"
+            check_cancelled(cancelled)
+            if point is not None:
+                state = self.backend.mark(review.request.tool, point)
+                check_cancelled(cancelled)
+                self.guiding = state == "scheduled"
+            return dict(result=state, source=source)
+        finally:
+            if not self.guiding and not self.backend.closed:
+                self.backend.clear()
 
     def _guide(self, target, tool, labels):
         if self.pid is not None:

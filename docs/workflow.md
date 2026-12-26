@@ -107,6 +107,23 @@ grid, times moving targets, then exercises two cancellation paths in a separate
 viewer. Changing physical input or foreground focus stops the grid run and
 records the verified subset. A stopped run never retries or resumes automatically.
 
+### Cropped image tests
+
+On `lab/roi-grounding` or a current lab branch, run these from the checkout.
+
+```sh
+python -m benchmarks.vision_lab
+python -m benchmarks.vision_lab --fresh
+python -m benchmarks.vision_lab --ai
+python -m benchmarks.vision_lab --ai --fresh
+```
+
+The helper opens a borderless, offscreen synthetic canvas and rejects external
+PIDs. The first two commands test installed Windows OCR. The AI runs use a
+deliberately absent OCR query so the model must read the labels itself. Each
+turn includes a residency check and confirmed unload. One daemon serves the
+suite. No weights are pulled and no images enter the review packet.
+
 ## Connect later
 
 For a new, empty remote, replace the placeholder in your shell before running

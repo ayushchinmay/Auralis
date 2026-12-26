@@ -1,4 +1,4 @@
-# Slice 1 measurements
+# SkyFall measurements
 
 The test host used Windows, a 6 GiB RTX 3060 Laptop GPU and Ollama 0.40.12.
 The first installed passing router was `gemma4:e4b` at 2,048 context tokens.
@@ -172,3 +172,33 @@ measures a visual model reacting to new information and clicking. It does not
 supply a score on this grid. [Freefall's published model trials](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/BENCHMARKS.md)
 use separate planner tasks. No speed ratio against either product follows from
 the grid or cancellation numbers.
+
+## Painted controls and visual fallback
+
+The Windows lab uses a 480 × 240 custom-drawn canvas with no accessible button
+labels. The original layout has six buttons, one missing-label request and a
+duplicate-label trial. The second set uses new labels, two columns and a vertical
+list. Every positive point must fall inside the correct button. Negative cases
+require no point. The offscreen guard must suppress the actual drawing.
+
+| After approval | Correct | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: |
+| Windows OCR, original | 8/8 | 62.0 | 75.1 |
+| Windows OCR, alternate | 6/6 | 68.6 | 75.3 |
+| Local vision, original | 8/8 | 5659.3 | 6486.9 |
+| Local vision, alternate | 6/6 | 5746.5 | 6245.7 |
+| Local vision, alternate repeat | 6/6 | 5601.4 | 6467.5 |
+
+Direct model coordinates scored 6/8 on the original layout. Both errors were
+left-column buttons. For detected grids the current code asks for labels in
+reading order and uses locally measured centers. This improved the original
+score to 8/8. These are small, clean fixtures and do not establish accuracy on
+irregular, photographic or animated surfaces. Direct coordinates remain estimates.
+
+Timers start at approval and end after rejection or the native visibility
+check. Initial UIA lookup, preview, human review, daemon startup and actual
+display are excluded. The model trials force a miss in OCR and include model
+load, probes, generation and eviction per image. The installed `qwen3.5:4b`
+used 2,048 context tokens with no reported spill. The harness also checked
+that a password control, moved window, changed pixels, stale review and blank
+surface block the expected operations. See [reproduction steps](workflow.md).

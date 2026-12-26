@@ -62,6 +62,7 @@ STATUS_CODES = frozenset("""
     tabs_ambiguous_strip tabs_protected tabs_provider tabs_input_unavailable
     tabs_unverified tabs_invalid_request tabs_preview_only atspi_unavailable
     control_query control_provider control_budget control_cancelled control_stale ambiguous stale hidden scheduled
+    found crop_blocked crop_stale no_vision
     interrupted abstain out_of_range unchanged verified observed preview suggestion
 """.split())
 
@@ -70,7 +71,8 @@ def public_row(row):
     """Build from scratch. Even config-supplied local tag names may be private."""
     public = {}
     if row.get("event") in ("probe", "pull", "summary", "fixture", "routing", "uia", "native_guards", "ink",
-                            "tabs", "control", "control_lab", "control_replay", "reaction", "interrupt_lab"):
+                            "tabs", "control", "control_lab", "control_replay", "reaction", "interrupt_lab",
+                            "crop", "ocr", "roi", "ocr_lab", "vision_lab"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
@@ -98,6 +100,11 @@ def public_row(row):
         ms = row.get("lookup_ms")
         if type(ms) in (float, int) and 0 <= ms < 1e9:
             public["lookup_ms"] = ms
+    if public.get("event") in ("ocr_lab", "vision_lab"):
+        key = "ocr_turn_ms" if public["event"] == "ocr_lab" else "vision_turn_ms"
+        ms = row.get(key)
+        if type(ms) in (float, int) and 0 < ms < 1e9:
+            public[key] = ms
     if public.get("event") == "control_replay":
         for key in ("first_lookup_ms", "replay_ms"):
             ms = row.get(key)
@@ -122,7 +129,8 @@ def timings(events):
     rows = [public_row(event) for event in events]
     stats = {}
     for key in ("generate_ms", "decision_ms", "tree_ms", "action_ms", "end_to_end_ms", "tab_ms",
-                "lookup_ms", "first_lookup_ms", "replay_ms", "reaction_ms", "esc_ms", "mouse_ms"):
+                "lookup_ms", "first_lookup_ms", "replay_ms", "reaction_ms", "esc_ms", "mouse_ms",
+                "ocr_turn_ms", "vision_turn_ms"):
         values = sorted(r[key] for r in rows if key in r)
         if values:
             stats[key] = {"n": len(values), "correct": sum(r["status"] in ("ok", "verified") for r in rows if key in r),
@@ -159,7 +167,14 @@ def packet(events):
         if "replay_ms" in metrics:
             lines += ["", "First lookup and replay use the same independently verified positive cases.",
                       "Replay starts after model release and repeats accessibility checks."]
-    lines += ["", "## Grounding", "", "No desktop pixels captured."]
+    lines += ["", "## Grounding", ""]
+    if any(r.get("event") in ("crop", "ocr", "roi", "ocr_lab", "vision_lab") for r in rows):
+        lines.append("Window crop requested. Pixels, labels, OCR content and coordinates omitted.")
+        if any(r.get("event") in ("ocr_lab", "vision_lab") for r in rows):
+            lines.append("Offscreen synthetic labels only. Each timed turn starts after crop review. "
+                         "Vision trials force an OCR miss to measure fallback separately and include model unload.")
+    else:
+        lines.append("No window crop events recorded.")
     for row in rows:
         if row.get("event") == "summary" and "trials" in row:
             verified = sum("reaction_ms" in sample for sample in rows)

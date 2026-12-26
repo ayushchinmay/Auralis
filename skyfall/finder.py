@@ -1,4 +1,4 @@
-"""Read-only, per-window control lookup. No actuator or application content reaches the model."""
+"""Read-only per-window lookup. Separate preview and approval gate optional visual hints."""
 
 from base64 import b64encode
 from contextlib import contextmanager
@@ -10,6 +10,7 @@ import time
 
 from .annotations import GUIDES
 from .ollama import ProbeError
+from .vision import Crop, Grid
 from .windows import compiled_helper, helper_process
 
 
@@ -80,16 +81,31 @@ def shortcut(text):
     return None
 
 
+def fallback_allowed(name):
+    return not shortcut(name) and not re.search(
+        r"[;\x26|]|\b(?:and|or|then|password|passcode|pin|secret|token|credential|otp)\b", name, re.I)
+
+
 class WindowsFinder:
     def __init__(self, process, receive):
         self.process, self.receive = process, receive
+        self.closed = False
 
     def _ask(self, request):
+        if self.closed:
+            raise ProbeError("control_provider")
         try:
             self.process.stdin.write((request + "\n").encode("ascii"))
             self.process.stdin.flush()
             reply = self.receive()
+        except ProbeError:
+            # Never accept a delayed image as a reply to the next command.
+            self.closed = True
+            if self.process.poll() is None:
+                self.process.kill()
+            raise
         except (ValueError, OSError):
+            self.closed = True
             raise ProbeError("control_provider") from None
         if reply in ("provider", "budget"):
             raise ProbeError("control_" + reply)
@@ -124,6 +140,35 @@ class WindowsFinder:
     def clear(self):
         if self._ask("clear") != "cleared":
             raise ProbeError("control_provider")
+
+    def capture(self):
+        return Crop.from_bridge(self._ask("crop"))
+
+    def ocr(self, review):
+        payload = b64encode(review.request.name.encode("utf-8")).decode("ascii")
+        result = self._ask("ocr " + payload)
+        if result == "stale":
+            raise ProbeError("crop_stale")
+        if result in ("ambiguous", "missing", "unavailable"):
+            return result, None, None
+        if result.startswith(("missing ", "unavailable ")):
+            state, fields = result.split(" ", 1)
+            return state, None, Grid.parse(fields, review.crop)
+        match = re.fullmatch(r"point (\d{1,3}) (\d{1,3})", result)
+        if match:
+            x, y = map(int, match.groups())
+            if x < review.crop.width and y < review.crop.height:
+                return "found", (x, y), None
+        raise ProbeError("control_provider")
+
+    def mark(self, tool, point):
+        if (tool not in GUIDES or len(point) != 2
+                or not all(type(i) is int and 0 <= i < 512 for i in point)):
+            raise ProbeError("control_query")
+        reply = self._ask(f"mark {tool} {point[0]} {point[1]}")
+        if reply not in ("stale", "hidden", "scheduled"):
+            raise ProbeError("control_provider")
+        return reply
 
 
 @contextmanager
@@ -160,8 +205,6 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
     inferred = False
     replayed = False
     # Never turn an unsupported sequence or protected-field request into a single model suggestion.
-    skip = re.search(r"[;\x26|]|\b(?:and|or|then|password|passcode|pin|secret|token|credential|otp)\b",
-                     name, re.I)
     if hit.state == "missing" and remembered is not None:
         # Replay the confirmed meaning only. Resolve the label from scratch, including duplicates.
         if remembered.request != request or remembered.operation not in OPERATIONS[:-1]:
@@ -172,7 +215,7 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
         if hit.state == "found" and hit.kind != remembered.kind:
             return {"result": "stale"}
         replayed = True
-    elif hit.state == "missing" and suggest is not None and not skip and not key:
+    elif hit.state == "missing" and suggest is not None and fallback_allowed(name):
         command = suggest(name)
         check()
         if command in OPERATIONS and command != "abstain" and command != name.casefold():

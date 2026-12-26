@@ -1,0 +1,141 @@
+"""Score pixel locations against synthetic controls. Never attach to a user-supplied process."""
+
+import argparse
+from contextlib import nullcontext
+import json
+from pathlib import Path
+import time
+from unittest.mock import patch
+
+from skyfall.audit import Run, branch, timings
+from skyfall.config import load_config
+from skyfall.local import panel_client
+from skyfall.ollama import ProbeError
+from skyfall.router import elapsed
+from skyfall.session import Session
+from skyfall.vision import Request, Review
+from skyfall.windows import compiled_helper, helper_process
+
+
+# Layout, requested label, independent answer key. One positive per grid position.
+CASES = ((0, "Publish", 0), (3, "Zoom", 1), (5, "Open", 2),
+         (0, "History", 3), (4, "Cancel", 4), (0, "Refresh", 5),
+         (1, "Export", None), (7, "Publish", None))
+FRESH = ((9, "Reset", 1), (9, "Layout", 4), (10, "Browse", 0), (10, "Options", 2),
+         (10, "Stop", 5), (9, "Help", None))
+
+
+def require(value, message):
+    if not value:
+        raise RuntimeError(message)
+
+
+def inside(slot, point, layout):
+    if slot is None or point is None:
+        return slot is point
+    x, y = point
+    left, top = 18 + slot % 3 * 151, 52 + slot // 3 * 89
+    width, height = 140, 72
+    if layout == 9:
+        left, top, width, height = 31 + slot % 2 * 218, 42 + slot // 2 * 65, 201, 54
+    elif layout == 10:
+        left, top, width, height = 128, 40 + slot * 33, 224, 28
+    return left <= x < left + width and top <= y < top + height
+
+
+def suite(session, fixture, receive, ai, cases):
+    def send(command):
+        fixture.stdin.write((command + "\n").encode("ascii"))
+        fixture.stdin.flush()
+        require(receive() == "ok", "fixture mutation")
+
+    def capture(name):
+        result = session.preview("circle the " + name + " button", False)
+        require(result == {"result": "missing"} and session.crop_request, "expected a UIA miss")
+        return session.capture_crop(session.crop_request)
+
+    def rejected(job, reason):
+        try:
+            job()
+        except ProbeError as exc:
+            require(str(exc) == reason, "unexpected refusal")
+            return
+        raise RuntimeError("expected refusal")
+
+    bridge = session.backend
+    rejected(bridge.capture, "control_provider")
+    for command in ("protect", "8"):
+        send(command)
+        rejected(lambda: capture("Zoom"), "crop_blocked")
+        send("unprotect" if command == "protect" else "0")
+    for command in ("move", "protect", "1"):
+        review = capture("Publish")
+        send(command)
+        rejected(lambda: session.analyze_crop(review, approved=True), "crop_stale")
+        send("unprotect" if command == "protect" else "0")
+    review = capture("Publish")
+    bridge.ocr(review)
+    send("2")
+    require(bridge.mark("point", (88, 88)) == "stale", "changed pixels at mark")
+    session.discard()
+    correct = 0
+    connection = panel_client(session.config["ollama"]) if ai else nullcontext(None)
+    with connection as client, patch("skyfall.session.panel_client", side_effect=lambda _: nullcontext(client)):
+        original = bridge.ocr
+
+        def force_miss(review):
+            # Keep native identity and digest checks, withhold OCR output from the model.
+            absent = Request("Fixture sentinel", review.request.tool)
+            return original(Review(absent, review.crop, review.expires))
+
+        for case, (layout, label, expected) in enumerate(cases, 1):
+            send(str(layout))
+            review = capture(label)
+            require((review.crop.width, review.crop.height) == (480, 240), "unexpected dimensions")
+            with (patch.object(bridge, "ocr", side_effect=force_miss if ai else original),
+                  patch.object(bridge, "mark", wraps=bridge.mark) as mark):
+                start = time.perf_counter_ns()
+                result = session.analyze_crop(review, approved=True, ai=ai)
+                ms = elapsed(start)
+                point = mark.call_args.args[1] if mark.called else None
+                state = result["result"]
+                ok = inside(expected, point, layout) and (
+                    state == "hidden" if expected is not None else state in ("ambiguous", "missing", "abstain"))
+                require(not session.pending and not session.can_undo and not session.guiding, "armed action")
+                if client:
+                    require(not client.models("ps"), "vision was not evicted")
+                correct += int(ok)
+                mode = "vision" if result["source"] == "vision" else "ocr"
+                session.run.emit({"event": mode + "_lab", "status": "verified" if ok else "wrong",
+                                  mode + "_turn_ms": ms})
+                print(case, mode, state, "ok" if ok else "wrong", ms, flush=True)
+    return correct == len(cases)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ai", action="store_true", help="exercise installed visual models on synthetic crops")
+    parser.add_argument("--fresh", action="store_true", help="alternate labels, sizes, rows and columns")
+    args = parser.parse_args()
+    if not branch().startswith("lab/"):
+        raise SystemExit("Run on a lab/* branch.")
+    run = Run()
+    session = Session(load_config(Path("config.yaml")), run)
+    passed = False
+    try:
+        with compiled_helper(run, "VisionFixture") as program, helper_process(program) as (app, ready):
+            require(ready() == "ready", "offscreen fixture")
+            try:
+                session.attach(app.pid, find=True)
+                passed = suite(session, app, ready, args.ai, FRESH if args.fresh else CASES)
+            finally:
+                session.close()
+    finally:
+        run.emit(dict(event="summary", status="complete" if passed else "failed"))
+        run.finish(False)
+        print(run.directory, json.dumps(timings(run.events)))
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -18,11 +18,11 @@ def check(condition, reason):
         raise RuntimeError(reason)
 
 
-def pump(panel):
+def pump(panel, *, wait_for_review=False):
     stop = time.monotonic() + 18
     while True:
         panel.root.update()
-        if not panel.busy:
+        if (panel.crop_frame is not None if wait_for_review else not panel.busy):
             return
         if time.monotonic() > stop:
             raise TimeoutError("panel test timeout")
@@ -133,6 +133,41 @@ def finder(panel, run):
         check(not panel.session.finding and panel.session.pid is None, "return to practice")
 
 
+def crop_preview(panel, run):
+    with (compiled_helper(run, "VisionFixture") as program, helper_process(program) as (app, ready),
+          patch("skyfall.session.panel_client") as local):
+        check(ready() == "ready", "vision fixture")
+        panel.mode_button.invoke()
+        pump(panel)
+        panel.attach(app.pid)
+        pump(panel)
+        panel.quick("circle Publish")
+        pump(panel)
+        check(panel.crop_button.winfo_ismapped(), "missing review option")
+        panel.crop_button.invoke()
+        panel.cancel()
+        pump(panel)
+        check(not panel.crop_button.winfo_ismapped(), "stale crop offer")
+        for confirm in (False, True):
+            panel.quick("circle Publish")
+            pump(panel)
+            panel.pick_crop(0)
+            pump(panel, wait_for_review=True)
+            check(not panel.vision_opt_in.get(), "vision must be optional")
+            check(panel.apply["state"] == "disabled", "review armed action")
+            if confirm:
+                panel.finish_crop(True)
+                pump(panel)
+                check(panel.summary["text"] == "Windows OCR", "wrong recognition path")
+            else:
+                panel.cancel()
+                pump(panel)
+            check(panel.crop_frame is None and panel.navigator.winfo_ismapped(), "crop not closed")
+        local.assert_not_called()
+        panel.practice()
+        pump(panel)
+
+
 def main():
     if not branch().startswith("lab/"):
         raise SystemExit("Run on a lab/* branch.")
@@ -149,6 +184,7 @@ def main():
             check(session.ink.pipe is not None, "practice guide pipe")
             palette(panel)
             finder(panel, run)
+            crop_preview(panel, run)
             with (compiled_helper(run, "TabBridge") as program,
                   helper_process(program, "fixture") as (app, ready)):
                 check(ready() == "ready", "test window")

@@ -30,6 +30,7 @@
 | Native fixture | Explicit `--native` on a lab branch allows a temporary build and a Windows process with its own offscreen viewer and overlay. The checked-in C# source must be trusted. The helper may invoke only its own three buttons. |
 | Other applications | An explicit PID or the timed Windows picker selects a trusted main window for tab metadata. Windows `--apply` grants tab selection only. The panel requires a separate approval per move. Linux is preview-only. No global hooks or elevation are installed. |
 | Control finder | Explicit finder mode or the `find` command permits eligible accessibility labels and filtered shortcut metadata for one chosen application. Results are hints only. The finder exposes no click, key injection or focus operation. |
+| Visual fallback | In the Windows panel, **Review crop** grants an app render. **Check label** grants local OCR and a fresh render for comparison. Only the separate checkbox allows a single image request to the local vision model after an OCR miss. |
 | Annotation | The Windows palette starts one local process. Selecting a drawing tool grants it one stroke on the current monitor. The panel can grant its child foreground activation for that stroke. No screen reading, global input capture or permanent cursor change is needed. |
 | Optional panel inference | On Windows a refused connection to the default port allows an on-demand, private Ollama process from the standard per-user installation. Only known installed candidates are eligible. No private service is started on custom ports. |
 | Voice | Future microphone use requires consent and OS permission. Streaming ASR, VAD and endpointing must remain on CPU/RAM, outside the GPU inference path. |
@@ -53,7 +54,7 @@ For example, the following batch operates on a fixture named `editor`.
    A protected or unknown password flag blocks even inspection. Prefer a
    Windows UIA or Linux AT-SPI observation, then a verified hotkey or command
    palette. Only a specifically cleared crop of up to 512 × 512 may yield an
-   ROI route. A future adapter must check the whole crop and redact neighbors.
+   ROI route. The panel requires manual review of neighboring content.
 2. For non-preview execution, snapshot immutable fixture state before each
    change. A stale invariant, cancellation or exception reverts the batch in
    reverse order. Macros enter the in-memory cache only after successful applied
@@ -66,7 +67,7 @@ For example, the following batch operates on a fixture named `editor`.
    Check it before dispatch and after each step. Only a fresh session rearms.
 4. The overlay protocol expects a non-activating, click-through surface that can
    be hidden on cancellation or failure. The Windows panel and the fixture use
-   separate layered windows. Compositor negotiation, global hooks, OCR, audio, system-wide keyboard
+   separate layered windows. Compositor negotiation, global hooks, audio, system-wide keyboard
    and pointer injection, file writers and privileged operations remain unimplemented.
 5. A future planner worker may consume a reviewed packet through llama.cpp,
    llama-server or human ChatGPT review. Keep the live cursor path independent.
@@ -177,12 +178,49 @@ samples and a single display. A background watcher rechecks the control while
 the layer is active. A stale check or stalled watcher ends the hint. The
 `scheduled` result means rendering was requested. Display lag, occlusion and
 provider races can still prevent a visible hint. Only exact, filtered modifier
-shortcuts can cross the pipe. Application labels and values are never sent to
-the model. Only a user's unmatched phrase can enter the optional local router.
+shortcuts can cross the pipe. The router does not receive accessibility labels
+or values. Only a user's unmatched phrase can enter the optional local router.
 The phrase itself may contain private information. The model may guess wrong.
 Remembered meanings require explicit review and are scoped to the same
 connection. Each replay repeats the lookup and ambiguity checks. No control
 handles, paths or actions are stored as part of an approved hint.
+
+## Windows visual fallback
+
+An eligible missed label grants one chance to **request** a crop. A direct
+match, ambiguous answer, shortcut query, cancellation or provider error cannot
+authorize one. The native helper checks the miss again. It requests a client
+render with [PrintWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-printwindow)
+into a bounded, offset bitmap. It never reads the desktop framebuffer. A small
+client can fill the preview. For a large client the pointer must be over the
+chosen app. The selected surface must be owned by that process, visible,
+enabled, free of child windows, and report an eligible non-editable UIA role.
+Only non-overlapping title chrome is tolerated among UIA children. A protected
+flag, text or value pattern, invalid bounds, flat render or changed identity
+stops the request. Some providers omit false flags and some paint private data
+without any associated controls. Never request a preview from an untrusted app.
+
+The bridge retains a digest and identity. The panel holds the PNG in memory.
+An approval applies once to that exact preview and expires after 30 seconds.
+The helper re-renders and compares it before [Windows OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine)
+and again before drawing. OCR output stays inside the helper. OCR availability
+depends on WinRT metadata and installed language support. An OCR duplicate
+blocks further processing. With separate consent, a miss or unavailable OCR
+can release the router, probe installed vision candidates on a blank image,
+and send the reviewed PNG once via [Ollama vision](https://docs.ollama.com/capabilities/vision).
+No image retry is permitted. The panel waits for verified unload before using
+any point. Esc suppresses pending output. It cannot recall a request in flight.
+
+For a regular grid of 2–16 flat buttons the helper estimates cell centers. The
+model transcribes labels in reading order and Python accepts only a unique exact
+match in a complete list. For other images, the model receives the label and
+returns a match count and a normalized point. Only a unique, bounded answer can
+request a hint. Neither path validates the actual function of a painted area.
+Rendering offsets, animation, missing text, prompt injection, partial occlusion
+and model errors can all produce wrong or stale hints. A native review expires
+after 120 seconds even if the service is slow. A hung provider can force helper
+termination. The program never kills the observed app. Local services, OS memory
+management, screen recorders and crash dumps are outside SkyFall's log policy.
 
 ## Linux preview
 

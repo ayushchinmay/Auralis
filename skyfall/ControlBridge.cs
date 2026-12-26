@@ -244,6 +244,12 @@ sealed partial class ControlBridge
     {
         int token = Interlocked.Increment(ref version);
         var args = command.Split(' ');
+        bool missed = allowCrop;
+        allowCrop = false;
+        if (command == "crop" && missed) return CaptureCanvas();
+        if (args.Length == 2 && args[0] == "ocr") return ReadCanvas(args[1]);
+        if (args.Length == 4 && args[0] == "mark") return MarkCanvas(args, token);
+        reviewedCrop = null;
         if (args.Length == 2 && args[0] == "show" &&
             new[] { "point", "ring", "pen", "arrow" }.Contains(args[1]))
             return Show(args[1], token);
@@ -259,6 +265,7 @@ sealed partial class ControlBridge
         if (query.Length == 0 || (byKey && !Hotkey.IsMatch(query))) return "invalid";
         Hit hit;
         string state = Search(out hit);
+        allowCrop = state == "missing";
         if (state != "found") return state;
         pending = hit;
         return "found " + hit.kind + " " + hit.key;
@@ -285,7 +292,13 @@ sealed partial class ControlBridge
         while ((line = Console.ReadLine()) != null)
         {
             try { Console.WriteLine(bridge.Respond(line)); }
-            catch (Exception) { bridge.pending = null; Console.WriteLine("provider"); }
+            catch (Exception)
+            {
+                bridge.pending = null;
+                bridge.allowCrop = false;
+                bridge.reviewedCrop = null;
+                Console.WriteLine("provider");
+            }
         }
         return 0;
     }

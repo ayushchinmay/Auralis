@@ -44,9 +44,10 @@ def compiled_viewer(run):
 
 @contextmanager
 def compiled_helper(run, name):
-    if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture", "ReactionLab"):
+    if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture",
+                    "ReactionLab", "VisionFixture"):
         raise ProbeError("native_blocked")
-    if name in ("ControlFixture", "ReactionLab") and not branch().startswith("lab/"):
+    if name in ("ControlFixture", "ReactionLab", "VisionFixture") and not branch().startswith("lab/"):
         raise ProbeError("native_blocked")
     if os.name != "nt":
         raise ProbeError("windows_required")
@@ -58,6 +59,8 @@ def compiled_helper(run, name):
     extras = [str(source.with_name("Guide.cs"))] if name in ("TabBridge", "Annotations", "ControlBridge") else []
     if name == "ReactionLab":
         extras = ["/main:ReactionLab", str(source.with_name("Guide.cs")), str(source.with_name("ControlBridge.cs"))]
+    if name in ("ControlBridge", "ReactionLab"):
+        extras.append(str(source.with_name("CanvasCrop.cs")))
     try:
         with TemporaryDirectory(dir=run.directory) as temp:
             program = Path(temp).resolve() / (name + ".exe")
@@ -65,6 +68,18 @@ def compiled_helper(run, name):
                     *("/r:" + ref for ref in references), str(source), *extras]
             options = dict(stdin=subprocess.DEVNULL, capture_output=True,
                            creationflags=subprocess.CREATE_NO_WINDOW)
+            if name == "ControlBridge":
+                # Missing WinRT metadata must never disable the accessibility path.
+                metadata = Path(os.environ["WINDIR"]) / "System32/WinMetadata"
+                winrt = [framework / ref for ref in ("System.Runtime.dll", "System.Runtime.WindowsRuntime.dll",
+                         "System.Runtime.InteropServices.WindowsRuntime.dll")]
+                winrt += [metadata / f"Windows.{ref}.winmd" for ref in
+                          ("Foundation", "Graphics", "Media", "Storage", "Globalization")]
+                if all(p.is_file() for p in winrt):
+                    ocr = [*args, "/define:LOCAL_OCR", *("/r:" + str(p) for p in winrt)]
+                    if not subprocess.run(ocr, timeout=30, **options).returncode:
+                        yield str(program)
+                        return
             if subprocess.run(args, timeout=30, **options).returncode:
                 raise ProbeError("native_build_failed")
             yield str(program)
@@ -106,6 +121,7 @@ def helper_process(program, *args):
         def read_lines():
             for data in process.stdout:
                 lines.put(data.decode("ascii", "replace").strip())
+                del data  # Do not retain a previous crop while waiting for the next response.
             lines.put(None)
 
         def receive():

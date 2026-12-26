@@ -1,0 +1,199 @@
+from base64 import b64encode
+from contextlib import nullcontext
+from dataclasses import replace
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Event
+import unittest
+from unittest.mock import Mock, patch
+
+from skyfall.audit import Run, packet
+from skyfall.config import load_config
+from skyfall.finder import Match, WindowsFinder
+from skyfall.ollama import ProbeError
+from skyfall.session import Session
+from skyfall.vision import Crop, Grid, decode_point, ground
+from tests.test_probes import CONFIG, FakeOllama
+
+
+class LocalVision(FakeOllama):
+    response = '{"count":1,"x":500,"y":500}'
+
+    def call(self, endpoint, body=None):
+        result = super().call(endpoint, body)
+        if endpoint == "generate" and body.get("images") == ["private-pixels"]:
+            result["response"] = self.response
+        return result
+
+    def crop_calls(self):
+        return [body for endpoint, body in self.calls if endpoint == "generate"
+                and body.get("images") == ["private-pixels"]]
+
+
+class VisionTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.run = Run(Path(temp.name))
+        self.config = load_config(CONFIG)
+        self.model = LocalVision(self.config)
+        self.session = Session(self.config, self.run)
+        self.addCleanup(self.session.close)
+        self.finder = WindowsFinder(Mock(), Mock())
+        self.finder.find = Mock(return_value=Match("missing"))
+        self.finder.clear = Mock()
+        self.crop = Crop(120, 80, "private-pixels")
+        self.finder.capture = Mock(return_value=self.crop)
+        self.finder.ocr = Mock(return_value=("missing", None, None))
+        self.finder.mark = Mock(return_value="scheduled")
+        self.session.finding = True
+        self.session.backend = self.finder
+        self.session.pid = 17
+
+    def review(self):
+        self.session.preview("underline Workshop", False)
+        return self.session.capture_crop(self.session.crop_request)
+
+    def test_only_eligible_misses_may_offer_a_crop(self):
+        for key in ("Ctrl+P", "password", "Save then Print", "123456", "key@site", "Token"):
+            self.session.preview(key, False)
+            self.assertIsNone(self.session.crop_request)
+        for state in ("ambiguous", "stale"):
+            self.finder.find.return_value = Match(state)
+            self.session.preview("Profile", False)
+            self.assertIsNone(self.session.crop_request)
+        with self.assertRaisesRegex(ProbeError, "crop_stale"):
+            self.session.capture_crop(None)
+        self.finder.capture.assert_not_called()
+
+    def test_discard_reconnect_and_modified_ticket(self):
+        for action in (self.session.discard, lambda: self.session.preview("else", False), self.session.disconnect):
+            self.session.preview("Workshop", False)
+            old = self.session.crop_request
+            action()
+            with self.assertRaisesRegex(ProbeError, "crop_stale"):
+                self.session.capture_crop(old)
+        self.finder.capture.assert_not_called()
+
+    def test_review_cannot_be_replaced_replayed_or_implied(self):
+        for approve in (False, 1, True):
+            current = self.review()
+            review = replace(current) if approve is True else current
+            with self.assertRaisesRegex(ProbeError, "crop_stale"):
+                self.session.analyze_crop(review, approved=approve)
+            with self.assertRaisesRegex(ProbeError, "crop_stale"):
+                self.session.analyze_crop(current, approved=True)
+        current = self.review()
+        with patch("skyfall.session.time.monotonic", return_value=current.expires):
+            with self.assertRaisesRegex(ProbeError, "crop_stale"):
+                self.session.analyze_crop(current, approved=True)
+        self.finder.ocr.assert_not_called()
+        self.finder.mark.assert_not_called()
+
+    def test_ocr_priority_and_ambiguity(self):
+        with patch("skyfall.session.panel_client") as client:
+            for state, allow in (("missing", False), ("unavailable", False), ("ambiguous", True)):
+                self.finder.ocr.return_value = state, None, None
+                result = self.session.analyze_crop(self.review(), approved=True, ai=allow)
+                self.assertEqual(result, {"result": state, "source": "ocr"})
+            self.finder.mark.assert_not_called()
+            self.finder.ocr.return_value = "found", (15, 33), None
+            self.session.analyze_crop(self.review(), approved=True, ai=True)
+            self.finder.mark.assert_called_once_with("pen", (15, 33))
+            client.assert_not_called()
+            self.assertIsNone(self.session.pending)
+
+    def test_model_released_before_mark_and_no_content_in_packet(self):
+        def mark(tool, point):
+            self.assertFalse(self.model.running)
+            self.assertEqual((tool, point), ("pen", (60, 40)))
+            return "scheduled"
+        self.finder.mark.side_effect = mark
+        with patch("skyfall.session.panel_client", return_value=nullcontext(self.model)):
+            result = self.session.analyze_crop(self.review(), approved=True, ai=True)
+        self.assertEqual(result, {"result": "scheduled", "source": "vision"})
+        calls = self.model.crop_calls()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["options"]["num_ctx"], 2048)
+        self.assertEqual(calls[0]["keep_alive"], "15s")
+        self.assertIsNone(self.session.pending)
+        text = packet(self.run.events) + (self.run.directory / "run.jsonl").read_text()
+        for item in ("private-pixels", "workshop", "No desktop pixels captured"):
+            self.assertNotIn(item, text)
+
+    def test_busy_spill_and_expired_review_send_no_data(self):
+        review = self.review()
+        self.model.running["other"] = {"name": "other"}
+        with self.assertRaisesRegex(ProbeError, "daemon_busy"):
+            ground(self.model, self.config, self.run, review, None)
+        self.assertIn("other", self.model.running)
+        self.model.running.clear()
+        self.model.spill.update(self.model.tags)
+        with self.assertRaisesRegex(ProbeError, "no_vision"):
+            ground(self.model, self.config, self.run, review, None)
+        self.model.spill.clear()
+        with self.assertRaisesRegex(ProbeError, "crop_stale"):
+            ground(self.model, self.config, self.run, replace(review, expires=0), None)
+        self.assertFalse(self.model.crop_calls())
+        self.assertFalse(self.model.running)
+
+    def test_cancellation_and_unload_failure_suppress_hint(self):
+        stop = Event()
+        real = self.model.call
+        def cancel(endpoint, request=None):
+            result = real(endpoint, request)
+            if self.model.crop_calls():
+                stop.set()
+            return result
+        with (patch("skyfall.session.panel_client", return_value=nullcontext(self.model)),
+              patch.object(self.model, "call", side_effect=cancel)):
+            with self.assertRaisesRegex(ProbeError, "control_cancelled"):
+                self.session.analyze_crop(self.review(), approved=True, ai=True, cancelled=stop)
+        self.assertFalse(self.model.running)
+        self.model.settings["eviction_timeout_s"] = 0
+        self.model.stuck = True
+        with patch("skyfall.session.panel_client", return_value=nullcontext(self.model)):
+            with self.assertRaisesRegex(ProbeError, "eviction_failed"):
+                self.session.analyze_crop(self.review(), approved=True, ai=True)
+        self.finder.mark.assert_not_called()
+
+    def test_reject_malformed_answers_without_retrying_the_image(self):
+        for response in ('{"count":1,"x":true,"y":2}', '{"count":1,"x":9.9,"y":2}',
+                         '{"count":1,"x":1,"x":5,"y":2}', '{"count":1,"x":1001,"y":0}',
+                         '{"count":1,"x":33,"y":4,"action":"click"}', '[]'):
+            self.model.response = response
+            self.model.calls.clear()
+            with self.assertRaisesRegex(ProbeError, "invalid_decision"):
+                ground(self.model, self.config, self.run, self.review(), None)
+            self.assertEqual(len(self.model.crop_calls()), 1)
+            self.assertFalse(self.model.running)
+        for count in (0, 2):
+            result = json.dumps(dict(count=count, x=100, y=100))
+            self.assertIsNone(decode_point(dict(response=result, done=True), self.crop))
+
+    def test_grid_checks_shape_and_uses_only_exact_unique_labels(self):
+        grid = Grid.parse("2 20,25 75,25 20,55 75,55", self.crop)
+        for bad in ("3 20,25 75,25", "2 25,12 25,12", "1 10,25 10,93", "1 75,55 75,25"):
+            with self.assertRaises(ProbeError):
+                Grid.parse(bad, self.crop)
+        self.assertEqual(grid.resolve({"labels": ["Print", "Cancel", "Open", "Zoom"]}, "OPEN"), (20, 55))
+        for text in ("Open", ""):
+            self.assertIsNone(grid.resolve({"labels": [text, "Cancel", "Open", "Zoom"]}, "Open"))
+        with self.assertRaises(ProbeError):
+            grid.resolve({"labels": ["Print"]}, "Print")
+
+    def test_untrusted_bridge_bounds_and_timeout(self):
+        for value in ("png 8192 56 X", "png 80 64 $$$$", "png 120 120 " + b64encode(b"hi").decode(),
+                      "png 200 200 " + "A" * 1_200_000, "provider", "stale", "blocked"):
+            with self.assertRaises(ProbeError):
+                Crop.from_bridge(value)
+        child = Mock()
+        child.poll.return_value = None
+        finder = WindowsFinder(child, Mock(side_effect=ProbeError("native_timeout")))
+        with self.assertRaisesRegex(ProbeError, "native_timeout"):
+            finder.capture()
+        child.kill.assert_called_once()
+        with self.assertRaisesRegex(ProbeError, "control_provider"):
+            finder.find("any", "Closed")
+        self.assertEqual(child.stdin.write.call_count, 1)

@@ -65,6 +65,28 @@ python -m skyfall find --pid 1234 --task "Where can I magnify this page?" --ai
 Replace 1234 with the app's process ID. Command-line text may appear in shell
 history. Avoid entering secrets.
 
+### Find a painted label on Windows
+
+Use the panel in a trusted, non-sensitive app. If a short label has no accessible
+match, **Review crop** requests an image from the selected app. For a large
+window, hover over the canvas during the three-second countdown. A small window
+can provide its entire client area. The limit is 512 × 512 pixels. SkyFall
+rejects editable controls, child controls, blank responses and unsupported surfaces.
+
+Inspect the picture and label before pressing **Check label**. Esc, **Discard**
+or 30 seconds of inactivity closes the review. Windows OCR runs first. To allow
+one additional lookup if OCR misses or is unavailable, check the separate
+Ollama option **in that preview**. A duplicate OCR result stops the search.
+The vision model can take several seconds to load. A visual match can only
+request a temporary hint. Check its position yourself.
+
+The model can see everything in an approved image. Apps can misreport sensitive
+content. Discard the preview if it includes anything private. SkyFall keeps
+the image out of run logs, critic packets, hint memory and files. Use only a
+trusted local service. See [permission and privacy details](docs/boundaries.md).
+
+### Optional local language routing
+
 **Use local AI for unfamiliar phrases** is off by default. When enabled, an
 unrecognized request such as `circle the tab just ahead of this one` can ask a
 local router to infer a direction. The first request includes model startup.

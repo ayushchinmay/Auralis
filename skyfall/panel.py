@@ -29,6 +29,9 @@ ERRORS = {
     "control_cancelled": "Lookup cancelled.",
     "control_stale": "That hint expired. Preview the request again.",
     "control_budget": "The window was too large or slow to verify. Try a smaller window.",
+    "crop_blocked": "Choose a non-editable canvas without child controls. Some apps cannot render a crop.",
+    "crop_stale": "The preview expired or the window changed. Look up the label again.",
+    "no_vision": "No local vision model passed the checks. Try a different label.",
     "tabs_stale": "The tab layout changed. Reconnect and try again.",
     "tabs_protected": "This tab strip has a protected or editable item.",
     "tabs_postcondition": "Selection uncertain. Check the app before retrying.",
@@ -81,6 +84,7 @@ class Panel:
         self.drawing = self.discard_result = False
         self.plan = self.countdown = None
         self.review_hint = None
+        self.crop_ticket = self.crop_frame = self.crop_timer = None
         self.buttons = []
         self.ai = tk.BooleanVar(value=False)
         self.find_mode = tk.BooleanVar(value=False)
@@ -205,12 +209,13 @@ class Panel:
         self.apply = self.button(actions, "Apply move", self.confirm, MINT, GREEN)
         self.apply.pack(side="right")
         self.remember = self.button(actions, "Remember hint", self.save_hint, MINT, GREEN)
+        self.crop_button = self.button(actions, "Review crop", self.pick_crop, MINT, GREEN)
         self.forget = self.button(actions, "Forget hints", self.forget_hints, "#314453", "white")
         self.checkbox = tk.Checkbutton(outer, text="Use local AI for unfamiliar phrases", variable=self.ai,
                                        font=(FONT, 10, "bold"), fg=INK, bg=BG, activebackground=BG,
                                        command=self.change_ai, cursor="hand2", anchor="w", padx=0)
         self.checkbox.pack(fill="x", pady=(12, 1))
-        self.label(outer, "Starts local Ollama if needed on Windows. No titles or pixels.", 9, GRAY).pack(fill="x")
+        self.label(outer, "Uses your words only. Vision needs separate approval.", 9, GRAY).pack(fill="x")
 
     def palette(self, body):
         tools = tk.Frame(body, bg=BG)
@@ -309,6 +314,13 @@ class Panel:
 
     def controls(self):
         state = "disabled" if self.busy else "normal"
+        if self.find_mode.get() and self.crop_ticket:
+            self.remember.pack_forget()
+            self.crop_button.pack(side="right")
+        elif self.crop_button.winfo_manager():
+            self.crop_button.pack_forget()
+            if self.find_mode.get():
+                self.remember.pack(side="right")
         for button in self.buttons:
             button.configure(state=state)
         for widget in (self.entry, self.pid, self.checkbox, self.mode_button):
@@ -326,11 +338,12 @@ class Panel:
             self.forget.configure(state="disabled")
 
     def reset(self):
-        if self.plan is not None or self.review_hint is not None or self.session.guiding:
+        if self.plan is not None or self.review_hint is not None or self.session.guiding or self.crop_ticket:
             # This worker is serialized ahead of any subsequent preview or confirmation.
             self.executor.submit(self.session.discard)
         self.plan = None
         self.review_hint = None
+        self.crop_ticket = None
         self.controls()
         if self.find_mode.get():
             if self.session.backend is None:
@@ -351,6 +364,7 @@ class Panel:
         self.discard_result = False
         self.plan = None
         self.review_hint = None
+        self.crop_ticket = None
         self.controls()
         future = self.executor.submit(job)
 
@@ -382,6 +396,9 @@ class Panel:
         self.root.after(25, poll)
 
     def cancel(self, _=None):
+        if self.crop_frame is not None:
+            self.finish_crop(False)
+            return
         if self.countdown is not None:
             self.root.after_cancel(self.countdown)
             self.countdown = None
@@ -418,7 +435,7 @@ class Panel:
 
     def mode_changed(self):
         find = self.find_mode.get()
-        for button in (self.undo, self.apply, self.forget, self.remember):
+        for button in (self.undo, self.apply, self.forget, self.remember, self.crop_button):
             button.pack_forget()
         (self.forget if find else self.undo).pack(side="left")
         (self.remember if find else self.apply).pack(side="right")
@@ -464,6 +481,10 @@ class Panel:
             self.show_view(Strip(result["count"], result["active"]))
         state = result["result"]
         if self.session.finding:
+            if state == "missing" and self.session.crop_request is not None:
+                self.crop_ticket = self.session.crop_request
+                self.message("No accessible match", "Review a small image from this app if the label is drawn on a canvas. Skip sensitive windows.")
+                return
             messages = {"ambiguous": ("Multiple matches", "Try the exact label and role, such as “Copy button”."),
                         "stale": ("Window changed", "The control changed before the hint. Preview again."),
                         "missing": ("No eligible match", "Check the label. Text inputs and protected controls are excluded.")}
@@ -497,6 +518,90 @@ class Panel:
             title = {"out_of_range": "Tab out of range", "unchanged": "Already selected",
                      "observed": "Selection checked", "no_undo": "No move to undo"}.get(state, "No safe match")
             self.message(title, "No changes made. Try a tab number or a direction.")
+
+    def pick_crop(self, remaining=3):
+        if self.crop_ticket is None or self.closing:
+            return
+        if remaining:
+            self.busy = True
+            self.controls()
+            self.message(f"App crop in {remaining}…", "Hover over the canvas in the connected app. Esc cancels while this panel has focus.")
+            self.countdown = self.root.after(1000, lambda: self.pick_crop(remaining - 1))
+            return
+        self.countdown = None
+        self.busy = False
+        ticket = self.crop_ticket
+        self.stop.clear()
+        self.message("Preparing preview…", "Waiting for the app to render its own content.")
+        self.dispatch(lambda: self.session.capture_crop(ticket, self.stop), self.show_crop, cancellable=True)
+
+    def show_crop(self, review):
+        try:
+            photo = tk.PhotoImage(data=review.crop.png)
+        except tk.TclError:
+            self.executor.submit(self.session.discard)
+            raise ProbeError("crop_blocked") from None
+        self.busy = True
+        self.navigator.pack_forget()
+        self.crop_frame = frame = tk.Frame(self.navigator.master, bg=BG)
+        frame.pack(fill="x")
+        self.label(frame, f"Find “{review.request.name}”", 14, bold=True, wraplength=440,
+                   justify="left").pack(fill="x")
+        self.label(frame, "Skip sensitive content. This preview closes in 30 seconds.",
+                   10, GRAY).pack(fill="x", pady=(2, 8))
+        # Keep the full image visible on short displays without cropping it again.
+        if photo.height() + 340 > self.root.winfo_screenheight():
+            photo = photo.subsample(2)
+        picture = tk.Label(frame, image=photo, bg="white", bd=1, relief="solid")
+        picture.image = photo
+        picture.pack(pady=(0, 10))
+        self.label(frame, "Check with Windows OCR. SkyFall will recheck the area\nbefore drawing a hint. No clicks.",
+                   10, GRAY, justify="left").pack(fill="x")
+        self.vision_opt_in = tk.BooleanVar(value=False)
+        tk.Checkbutton(frame, variable=self.vision_opt_in, bg=BG, activebackground=BG, fg=INK,
+                       text="If OCR misses, send this crop and label to local Ollama",
+                       font=(FONT, 10, "bold"), anchor="w").pack(fill="x", pady=10)
+        row = tk.Frame(frame, bg=BG)
+        row.pack(fill="x")
+        for approve, label in ((False, "Discard"), (True, "Check label")):
+            button = tk.Button(row, text=label, command=lambda yes=approve: self.finish_crop(yes),
+                               bg=GREEN if approve else "white", fg="white" if approve else INK,
+                               relief="flat", padx=14, pady=9, font=(FONT, 10, "bold"))
+            button.pack(side="right" if approve else "left")
+            if not approve:
+                button.focus_set()
+        self.crop_timer = self.root.after(30000, lambda: self.finish_crop(False))
+
+    def finish_crop(self, approve):
+        if self.crop_frame is None:
+            return
+        self.root.after_cancel(self.crop_timer)
+        self.crop_frame.destroy()
+        self.crop_frame = self.crop_timer = None
+        self.navigator.pack(fill="x")
+        self.busy = False
+        if not approve:
+            self.executor.submit(self.session.discard)
+            self.reset()
+            return
+        ai = self.vision_opt_in.get()
+        review = self.session.crop_review
+        self.stop.clear()
+        self.message("Checking locally…", "Esc discards the result. A cold model may take several seconds.")
+        def complete(result):
+            state = result["result"]
+            title = "Windows OCR" if result["source"] == "ocr" else "Local vision"
+            self.message(title, {
+                "scheduled": "Estimated position marked. Verify the label before using it.",
+                "hidden": "The spot is covered, offscreen or too near the edge.",
+                "stale": ERRORS["crop_stale"],
+                "ambiguous": "Several labels matched. No hint drawn.",
+                "missing": "No matching label detected. Try a clearer region.",
+                "unavailable": "Windows OCR is unavailable. No hint drawn.",
+                "abstain": "No unique visual match. No hint drawn.",
+            }[state])
+        self.dispatch(lambda: self.session.analyze_crop(review, approved=True, ai=ai, cancelled=self.stop),
+                      complete, cancellable=True)
 
     def confirm(self):
         if self.busy or not self.plan:
@@ -559,7 +664,7 @@ class Panel:
         self.closing = True
         self.stop.set()
         self.root.after_cancel(self.idle_check)
-        if self.countdown is not None:
+        if self.countdown is not None or self.crop_frame is not None:
             self.cancel()
         if self.busy:
             self.message("Finishing safely…", "Waiting for the current operation before releasing resources.")
