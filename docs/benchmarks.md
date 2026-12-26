@@ -1,5 +1,67 @@
 # SkyFall measurements
 
+## Finding controls by position
+
+SkyFall 0.17 and Freefall's [accessibility matcher](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+both found all 15 exact labels and all 15 numbered controls. Position
+relative to a second control helped SkyFall distinguish repeated names.
+Freefall handled shorter names better. Each row counts correct decisions.
+
+| Three synthetic GTK toolbars | Cases | SkyFall | Freefall `match_ax` |
+| --- | ---: | ---: | ---: |
+| Exact label with role | 15 | 15 | 15 |
+| Numbered duplicate or last | 15 | 15 | 15 |
+| Left, right, above or below a reference | 18 | 18 | 5 |
+| Partial word or short phrase | 9 | 0 | 9 |
+| **All requests with a target** | **57** | **48** | **44** |
+| Expected refusal | 15 | 15 | 6 |
+| **Total including refusals** | **72** | **63** | **50** |
+
+SkyFall withheld nine hints on valid targets and pointed to no wrong
+targets. Freefall returned a different target on 13 valid requests and
+supplied one on nine requests we marked ambiguous, absent or the wrong
+role. A return value represents a proposed match. Neither matcher
+activated a control. On the separate [six upstream cases](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/tests/test_live.py#L27)
+Freefall scored **6/6** and SkyFall scored **5/6**. SkyFall excluded the
+editable search field, a miss under that test's rules. For this part we
+adapted the seven published records to the AT-SPI accessors in memory.
+
+The GTK comparison repeats 24 English prompts on one 3 × 3 layout
+with three vocabulary sets and different tree orders. Four buttons
+share a name, also used by a checkbox. A prompt such as “Export button
+to the right of the Print button” requires distinguishing two labels and
+checking their geometry. The expected slots come from the grid layout.
+SkyFall looked up each request through AT-SPI on a private Xvfb display.
+Freefall received the same nine controls from a fixed snapshot, with
+their roles translated to AX roles, names as titles and measured bounds.
+We verified the snapshot before and after. Both matchers ran without
+images, retry or model fallback. The source run and two wheel runs agreed
+on every decision. These development cases heavily sample repeated names.
+They are correlated and give no estimate of general desktop success.
+
+Across the final 72 lookups the SkyFall median was **5.76 ms** and p95
+was **7.03 ms**. The timer spans prompt parsing and the warm accessibility
+query through return of the selected path or refusal. It excludes opening
+the provider, drawing, verification and any speech or AI. The upstream
+matcher operated in memory, so we make no latency comparison.
+
+Separately, 12 Linux click-through hints appeared at the expected
+positions. Renaming an earlier duplicate or the reference dismissed the
+active layer in all six checks. Three two-step Ask walkthroughs finished
+without inference, focus loss or clicks. On an inactive Windows desktop,
+a WPF fixture verified the native bridge's duplicate refusal, geometry
+and binding on either side of a reference. The ring and arrow displayed
+and changing the reference dismissed the arrow. The Python ranking rule
+was tested separately on Windows. These exercises cover components of
+the products. There is no matching Skydive run on this fixture.
+
+See the [paired rows](grounding-evidence.json), [case definitions](../benchmarks/grounding_lab.py)
+and [reproduction steps](workflow.md#positional-grounding-lab). Each grid
+row stores the group, expected slot, SkyFall slot, Freefall slot and
+SkyFall milliseconds. Slots start at zero and `null` means no target.
+Upstream triples indicate whether a target was expected, whether SkyFall
+was correct and whether Freefall was correct.
+
 ## Numbered overlays and interruption
 
 SkyFall 0.16 checked three controls through AT-SPI, showed three separate

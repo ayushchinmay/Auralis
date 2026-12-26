@@ -117,10 +117,21 @@ static class ViewVisibility
                 bool pressed = false;
                 button.Click += delegate { pressed = true; };
                 root.Children.Add(button);
+                foreach (var align in new[] { System.Windows.HorizontalAlignment.Right,
+                                              System.Windows.HorizontalAlignment.Center,
+                                              System.Windows.HorizontalAlignment.Left })
+                {
+                    var duplicate = new Button { Width = 96, Height = 29,
+                        Content = align == System.Windows.HorizontalAlignment.Center ? "Settings" : "Export",
+                        HorizontalAlignment = align, VerticalAlignment = System.Windows.VerticalAlignment.Top };
+                    duplicate.Click += delegate { pressed = true; };
+                    root.Children.Add(duplicate);
+                }
                 host.RootVisual = root;
                 if (!Isolated(name)) return 12;
                 ShowWindow(host.Handle, 4);
                 var clock = Stopwatch.StartNew();
+                int changes = 0;
                 var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
                 timer.Tick += delegate {
                     if (done.WaitOne(0) || clock.ElapsedMilliseconds > 16000 || !Isolated(name))
@@ -129,9 +140,13 @@ static class ViewVisibility
                         host.Dispatcher.InvokeShutdown();
                         return;
                     }
-                    if (cover.WaitOne(0) && root.Children.Count == 2)
+                    if (cover.WaitOne(0) && root.Children.Count == 5)
                     {
-                        root.Children.Add(new Button { Content = "Cover" });
+                        changes++;
+                        if (changes < 3)
+                            ((Button)root.Children[3]).Content = changes == 1 ? "Different" : "Settings";
+                        else
+                            root.Children.Add(new Button { Content = "Cover" });
                         root.UpdateLayout();
                         ready.Set();
                     }
@@ -158,6 +173,9 @@ static class ViewVisibility
                 stage = 50;
                 int tour = ControlBridge.CheckTour(fixture.Id, Layer);
                 if (tour != 0) return tour;
+                stage = 60;
+                int position = ControlBridge.CheckPosition(fixture.Id, Layer, cover, ready);
+                if (position != 0) return position;
                 stage = 21;
                 var app = new ViewBridge(fixture.Id, 0, false);
                 var output = new StringWriter();
@@ -248,6 +266,53 @@ sealed partial class ControlBridge
         var bridge = new ControlBridge(pid, IntPtr.Zero, true);
         return bridge.Respond(Lookup("Show gridlines")).StartsWith("found ") &&
                bridge.Respond("pin 1") == "hidden";
+    }
+
+    public static int CheckPosition(int pid, Func<bool> visible, EventWaitHandle change, EventWaitHandle ready)
+    {
+        var bridge = new ControlBridge(pid, IntPtr.Zero, true);
+        if (bridge.Respond(Lookup("Export")) != "ambiguous") return 61;
+        var request = "positions button " + Convert.ToBase64String(Encoding.UTF8.GetBytes("Export")) +
+            " button " + Convert.ToBase64String(Encoding.UTF8.GetBytes("Settings")) + " 0";
+        var reply = bridge.Respond(request).Split(' ');
+        if (reply.Length != 4 || reply[0] != "positions") return 62;
+        // Declaration order is right, center, left. Verify the wire metadata independently.
+        int anchor = -1, left = -1, right = -1;
+        for (int i = 1; i < reply.Length; i++)
+        {
+            var data = reply[i].Split(':');
+            if (data.Length != 6 || data[0] != "button") return 63;
+            int x = Int32.Parse(data[2]);
+            if (data[1] == "4") anchor = x;
+        }
+        for (int i = 1; i < reply.Length; i++)
+        {
+            var data = reply[i].Split(':');
+            if (data[1] != "2") continue;
+            if (Int32.Parse(data[2]) < anchor) left = i-1; else right = i-1;
+        }
+        if (left < 0 || right < 0 || bridge.Respond("bind " + right) != "bound" ||
+            bridge.pending.rect.X <= anchor || bridge.Respond("show ring") != "scheduled") return 64;
+        var timer = Stopwatch.StartNew();
+        while (!visible() && timer.ElapsedMilliseconds < 1400) Thread.Sleep(15);
+        Thread.Sleep(650);
+        if (!visible() || bridge.Respond("showing") != "visible") return 65;
+        bridge.Respond("clear");
+        timer.Restart();
+        while (visible() && timer.ElapsedMilliseconds < 800) Thread.Sleep(10);
+        if (visible() || bridge.Respond(request).Split(' ').Length != 4 ||
+            bridge.Respond("bind " + left) != "bound" || bridge.pending.rect.X >= anchor ||
+            bridge.Respond("show arrow") != "scheduled") return 66;
+        timer.Restart();
+        while (!visible() && timer.ElapsedMilliseconds < 1400) Thread.Sleep(15);
+        if (!visible()) return 67;
+        change.Set();
+        if (!ready.WaitOne(1500)) return 68;
+        timer.Restart();
+        while (visible() && timer.ElapsedMilliseconds < 1200) Thread.Sleep(10);
+        if (visible() || bridge.Respond(request).Split(' ').Length != 3) return 69;
+        change.Set();
+        return ready.WaitOne(1500) ? 0 : 70;
     }
 
     public static int CheckTour(int pid, Func<bool> visible)

@@ -1,5 +1,38 @@
 # Offline Git and fixture workflow
 
+## Positional grounding lab
+
+Run `python -m unittest tests.test_grounding` and
+`python -m benchmarks.compare_grounding` to check the rules and
+rescore [saved data](grounding-evidence.json) offline. The native Windows
+test is part of `visibility` in the walkthrough lab below.
+
+To collect new data, use a disposable Linux guest with the walkthrough
+dependencies below and a `lab/*` branch. Isolate its network, host drives,
+interop, GPU, session bus and display. Use an unprivileged account.
+Supply only the inspected source from the pinned Freefall commit.
+For the recorded comparison we used
+[resolve.py](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py)
+and [test_live.py](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/tests/test_live.py).
+Prepare these two temporary files at the guest checkout root, with
+UTF-8 and LF endings. Each range includes the first marker and excludes
+the last. Strip outer whitespace after joining and end with one LF.
+
+| Temporary file | Source ranges |
+| --- | --- |
+| `resolver.txt` | From `TEXT_ROLES =` to `class ProviderGrounder:` |
+| `fixture.txt` | From `FIXTURE =` to `def tone(`, immediately followed by `def test_match_ax_targets` to `def test_voiced_and_resample` |
+
+Run `python3 -m benchmarks.grounding_lab` inside the guest. It checks
+both SHA-256 digests before loading the reference definitions. Only
+constant assignments and functions from the matching slice are loaded.
+The external test supplies literal rows and assertions. It must pass
+all six cases before the driver runs any grid. Keep the temporary files
+out of the distribution. The command emits JSON on stdout. For a wheel
+test use the verified wheel's Python modules in the guest checkout and
+record its host SHA-256 as `wheel_sha256` alongside that output.
+See [results and limitations](benchmarks.md#finding-controls-by-position).
+
 ## Walkthrough lab
 
 `python -m benchmarks.compare_tours` scores the checked-in decision

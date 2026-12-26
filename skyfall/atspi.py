@@ -1,10 +1,13 @@
 """Linux AT-SPI observation. Enumerate app PIDs, then inspect only the requested app."""
 
+from dataclasses import asdict
+from hashlib import sha256
+import json
 import time
-import unicodedata
 
 from .annotations import GUIDES
 from .finder import Match
+from .grounding import Candidate, LIMIT, Position, choose, normalize as _normalize
 from .linux_ink import X11Guide
 from .ollama import ProbeError
 from .tabs import Strip
@@ -119,13 +122,6 @@ class LinuxTabs(_AtSpi):
                           count=view.count) == "scheduled"
 
 
-def _normalize(name):
-    if not isinstance(name, str) or len(name) > 160 or not name.isprintable():
-        return ""
-    name = " ".join(unicodedata.normalize("NFC", name).split())
-    return name.removesuffix("...").removesuffix("…").rstrip().casefold()
-
-
 def control_roles(role):
     return {role.PUSH_BUTTON: "button", role.CHECK_BOX: "checkbox", role.RADIO_BUTTON: "radio",
             role.MENU_ITEM: "menu", role.LINK: "link", role.PAGE_TAB: "tab"}
@@ -155,13 +151,16 @@ class LinuxFinder(_AtSpi):
             raise ProbeError("control_provider") from None
 
     def _search(self, kind, name):
+        self.signature, self.rectangles = "", ()
         if self._application() != self.app:
             return Match("stale"), None
         role, state = self.api.Role, self.api.StateType
         roles = control_roles(role)
         excluded = (role.PASSWORD_TEXT, role.ENTRY, role.TEXT, role.COMBO_BOX, role.SPIN_BUTTON)
-        target = _normalize(name)
-        if not target:
+        position = name if isinstance(name, Position) else None
+        target = position.name if position else _normalize(name)
+        candidates, nodes, identities = [], [], []
+        if not target or (position and position.kind != kind):
             raise ProbeError("control_query")
         deadline = time.monotonic() + 3.5
         stack, budget, result = [self.app], 1200, None
@@ -179,7 +178,19 @@ class LinuxFinder(_AtSpi):
                 continue
             label = roles.get(category)
             if label:
-                if (kind in ("any", label) and flags.contains(state.ENABLED)
+                if position and flags.contains(state.ENABLED) and flags.contains(state.SHOWING):
+                    if kind in ("any", label) or position.anchor and position.anchor_kind in ("any", label):
+                        title = _normalize(node.get_name())
+                        grade = position.grade(label, title)
+                        if grade:
+                            if len(nodes) >= LIMIT:
+                                return Match("ambiguous"), None
+                            rect = node.get_extents(self.api.CoordType.SCREEN)
+                            box = (rect.x, rect.y, rect.width, rect.height)
+                            candidates.append(Candidate(label, grade, box))
+                            nodes.append(node)
+                            identities.append((node.path, title, label, box))
+                elif (not position and kind in ("any", label) and flags.contains(state.ENABLED)
                         and flags.contains(state.SHOWING) and _normalize(node.get_name()) == target):
                     if result is not None:
                         return Match("ambiguous"), None
@@ -191,7 +202,19 @@ class LinuxFinder(_AtSpi):
                 raise ProbeError("control_budget")
             budget -= count
             stack.extend(node.get_child_at_index(i) for i in range(count))
+        if position:
+            state, index = choose(position, candidates)
+            if index is None:
+                return Match(state), None
+            self.signature = sha256(json.dumps(identities, ensure_ascii=True).encode("ascii")).hexdigest()
+            self.rectangles = tuple(c.box for c in candidates)
+            return Match("found", candidates[index].role), nodes[index]
         return result or (Match("missing"), None)
+
+    def _metadata(self, kind, name, match):
+        if isinstance(name, Position):
+            return dict(kind=kind, position=asdict(name), signature=self.signature, role=match.kind)
+        return dict(kind=kind, name=name, role=match.kind)
 
     def find(self, kind, name):
         self.pending = None
@@ -211,8 +234,8 @@ class LinuxFinder(_AtSpi):
         kind, name, match, node = self.pending
         try:
             area = node.get_extents(self.api.CoordType.SCREEN)
-            pin = (kind, name, match, node, node.path, (area.x, area.y, area.width, area.height))
-            state = self._hint(node, "point", kind=kind, name=name, role=match.kind, probe=True)
+            pin = (kind, name, match, node, node.path, (area.x, area.y, area.width, area.height), self.signature)
+            state = self._hint(node, "point", probe=True, **self._metadata(kind, name, match))
             return state, pin
         except Exception:
             raise ProbeError("control_provider") from None
@@ -220,16 +243,17 @@ class LinuxFinder(_AtSpi):
             self.pending = None
 
     def show_step(self, tool, index, count, pin, guard):
-        kind, name, old, node, path, box = pin
+        kind, name, old, node, path, box, prior = pin
         try:
-            if self.find(kind, name) != old or self.pending[-1] != node or node.path != path:
+            if (self.find(kind, name) != old or self.pending[-1] != node or node.path != path
+                    or self.signature != prior):
                 return "stale"
             area = node.get_extents(self.api.CoordType.SCREEN)
             if box != (area.x, area.y, area.width, area.height):
                 return "stale"
             guard.check()
             return self.guide.show(dict(pid=self.pid, path=path, box=list(box), tool=tool,
-                                        kind=kind, name=name, role=old.kind, step=[index, count]))
+                                        **self._metadata(kind, name, old), step=[index, count]))
         except ProbeError:
             raise
         except Exception:
@@ -244,10 +268,11 @@ class LinuxFinder(_AtSpi):
         if self.pending is None:
             return "stale"
         kind, name, prior, node = self.pending
+        signature = self.signature
         try:
             match = self.find(kind, name)
-            if match != prior or self.pending[-1] != node:
+            if match != prior or self.pending[-1] != node or signature != self.signature:
                 return "stale"
-            return self._hint(node, tool, kind=kind, name=name, role=match.kind)
+            return self._hint(node, tool, **self._metadata(kind, name, match))
         finally:
             self.pending = None

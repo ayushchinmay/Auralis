@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 import re
 
-from . import filtering, views
+from . import filtering, grounding, views
 from .advice import SENSITIVE
 from .directions import check_meaning, interpret, tab_sequence
 from .finder import eligible_label, parse_target, shortcut
@@ -92,6 +92,8 @@ def resolve(text, *, windows, limit, infer=None):
     if tool or _LOCATE.search(text):
         if _COMPOUND.search(text) or re.search(r"\b(?:ignore|instructions?|do not|don't|never)\b", text, re.I):
             return None
+        if grounding.parse(target):
+            return Request("find", text)
         if tool and intent(target) not in (None, "undo", "status"):
             return Request("tabs", text)
         try:

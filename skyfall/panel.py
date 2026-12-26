@@ -825,13 +825,13 @@ class Panel:
                 self.review_ticket = self.session.fallback_request
                 self.message("No exact match", "Review available controls or an image from a canvas. Skip sensitive windows.")
                 return
-            messages = {"ambiguous": ("Multiple matches", "Try the exact label and role, such as “Copy button”."),
+            messages = {"ambiguous": ("Multiple matches", "Try a role or position, such as “circle the second Copy button”."),
                         "stale": ("Window changed", "The control changed before the hint. Preview again."),
                         "missing": ("No eligible match", "Check the label. Text inputs and protected controls are excluded.")}
             if state in messages:
                 self.message(*messages[state])
                 return
-            title = "Found " + result["kind"]
+            title = "Found " + result["kind"] if result["kind"] else "No visible match"
             if result.get("inferred"):
                 title = "AI suggestion · " + result["suggestion"].title()
                 self.review_hint = self.session.to_review

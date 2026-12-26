@@ -38,6 +38,7 @@ sealed partial class ControlBridge
     readonly List<Hit> route = new List<Hit>();
     Hit pending;
     List<Hit> choices;
+    PositionGroup positions;
     Stopwatch choiceClock;
     string query, role;
     bool byKey;
@@ -49,7 +50,28 @@ sealed partial class ControlBridge
         public string kind, key, name, queryRole;
         public Rectangle rect;
         public bool hidden;
+        public int grade;
+        public PositionGroup group;
     }
+
+    sealed class PositionGroup
+    {
+        public string role, target, anchorRole, anchor;
+        public Regex phrase;
+        public int selected;
+        public List<Hit> items = new List<Hit>();
+
+        public int Grade(string kind, string text)
+        {
+            if (text.Length == 0 || Sensitive.IsMatch(text)) return 0;
+            if ((anchorRole == "any" || kind == anchorRole) && text == anchor) return 4;
+            if (role != "any" && kind != role) return 0;
+            return text == target ? 2 : (phrase != null && phrase.IsMatch(text) ? 1 : 0);
+        }
+    }
+
+    static readonly Regex Sensitive = new Regex(
+        @"\b(?:PASS(?:WORD|CODE|PHRASE)S?|PIN|2FA|MFA|OTP|CODES?|CREDENTIALS?|TOKENS?|SECRETS?|LOGIN|LOG IN|SIGN IN|SECURITY KEY|API KEY|CREDIT CARD|CARD NUMBER)\b");
 
     ControlBridge(int pid, IntPtr expected, bool aware)
     {
@@ -118,7 +140,7 @@ sealed partial class ControlBridge
     }
 
     // Cache only non-content metadata. Do not walk editable, password or foreign subtrees.
-    string Search(out Hit match, List<Hit> collect = null)
+    string Search(out Hit match, List<Hit> collect = null, PositionGroup group = null)
     {
         match = null;
         Owner();
@@ -150,6 +172,25 @@ sealed partial class ControlBridge
                     }
                     if (!Safe(node, true)) continue;
                     if (kind == "tab" || kind == "menu") queue.Enqueue(node);
+                    if (group != null)
+                    {
+                        if (meta.IsOffscreen || (group.role != "any" && group.role != kind &&
+                            (group.anchor == "" || (group.anchorRole != "any" && group.anchorRole != kind)))) continue;
+                        var title = Normalize(node.Current.Name);
+                        int grade = group.Grade(kind, title);
+                        if (grade == 0) continue;
+                        if (collect.Count >= 32) return "ambiguous";
+                        var bounds = Bounds(meta.BoundingRectangle);
+                        if (!aware || bounds.IsEmpty || !Screen.FromRectangle(bounds).Bounds.Contains(bounds) ||
+                            !Visible(bounds)) return "hidden";
+                        var identity = (int[])node.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty);
+                        if (identity == null || identity.Length == 0) return "stale";
+                        var item = new Hit { element = node, kind = kind, name = title, grade = grade, rect = bounds,
+                                             id = identity, key = Shortcut(node) };
+                        if (!Exposed(item)) return "hidden";
+                        collect.Add(item);
+                        continue;
+                    }
                     if (role != "any" && kind != role) continue;
                     if (collect != null)
                     {
@@ -179,7 +220,50 @@ sealed partial class ControlBridge
             }
         }
         Owner();
+        if (group != null) return collect.Count > 0 ? "ready" : "missing";
         return match == null ? "missing" : "found";
+    }
+
+    string Positions(string[] args)
+    {
+        pending = null;
+        byKey = false;
+        if (args.Length != 6 || args[2].Length > 512 || args[4].Length > 512 ||
+            (args[5] != "0" && args[5] != "1") ||
+            (args[1] != "any" && !Roles.ContainsValue(args[1])) ||
+            (args[3] != "any" && !Roles.ContainsValue(args[3]))) return "invalid";
+        var utf8 = new UTF8Encoding(false, true);
+        var group = new PositionGroup {
+            role = args[1], target = Normalize(utf8.GetString(Convert.FromBase64String(args[2]))),
+            anchorRole = args[3],
+            anchor = args[4] == "-" ? "" : Normalize(utf8.GetString(Convert.FromBase64String(args[4])))
+        };
+        if (group.target.Length == 0 || group.target.Length > 96 || group.anchor.Length > 96 ||
+            group.target == group.anchor || (args[4] != "-" && group.anchor.Length == 0)) return "invalid";
+        if (args[5] == "1") group.phrase = new Regex(@"(?<!\w)" + Regex.Escape(group.target) + @"(?!\w)");
+        Hit ignored;
+        var result = Search(out ignored, group.items, group);
+        if (result != "ready") return result;
+        positions = group;
+        return "positions" + String.Concat(group.items.Select(h => " " + h.kind + ":" + h.grade + ":" +
+            h.rect.X + ":" + h.rect.Y + ":" + h.rect.Width + ":" + h.rect.Height));
+    }
+
+    Hit Recheck(PositionGroup group)
+    {
+        Hit ignored;
+        var current = new List<Hit>();
+        if (Search(out ignored, current, group) != "ready" || current.Count != group.items.Count) return null;
+        for (int i = 0; i < current.Count; i++)
+        {
+            var old = group.items[i];
+            var live = current[i];
+            if (!old.id.SequenceEqual(live.id) || old.rect != live.rect || old.kind != live.kind ||
+                old.name != live.name || old.key != live.key || old.grade != live.grade) return null;
+        }
+        var hit = current[group.selected];
+        hit.group = group;
+        return hit;
     }
 
     bool Owned(int x, int y)
@@ -227,7 +311,9 @@ sealed partial class ControlBridge
         pending = null;
         if (prior == null) return "stale";
         Hit hit;
-        if (Search(out hit) != "found" || !hit.id.SequenceEqual(prior.id) ||
+        if (prior.group != null) hit = Recheck(prior.group);
+        else if (Search(out hit) != "found") return "stale";
+        if (hit == null || !hit.id.SequenceEqual(prior.id) ||
             hit.rect != prior.rect || hit.kind != prior.kind || hit.key != prior.key ||
             hit.hidden != prior.hidden) return "stale";
         var box = hit.rect;
@@ -247,18 +333,25 @@ sealed partial class ControlBridge
         Func<bool> current = () => Volatile.Read(ref version) == token &&
             clock.ElapsedMilliseconds < Interlocked.Read(ref validUntil);
         var watchdog = new Thread(new ThreadStart(delegate {
+            ControlBridge inspector = null;
             try
             {
+                if (hit.group != null) inspector = new ControlBridge(app.Id, window, aware);
                 while (current() && clock.ElapsedMilliseconds < 3600)
                 {
                     Thread.Sleep(125);
                     if (!current() || !Same(hit, label, viaShortcut) ||
+                        (inspector != null && inspector.Recheck(hit.group) == null) ||
                         (stopKey != null && !Exposed(hit))) break;
                     Interlocked.Exchange(ref validUntil, clock.ElapsedMilliseconds + 450);
                 }
             }
             catch (Exception) { }
-            finally { Interlocked.Exchange(ref validUntil, 0); }
+            finally
+            {
+                Interlocked.Exchange(ref validUntil, 0);
+                if (inspector != null) inspector.app.Dispose();
+            }
         })) { IsBackground = true };
         var draw = new Thread(new ThreadStart(delegate {
             try
@@ -295,7 +388,23 @@ sealed partial class ControlBridge
         allowCrop = false;
         var reviewed = choices;
         choices = null;
+        var options = positions;
+        positions = null;
         int slot, count;
+        if (args[0] == "positions") return Positions(args);
+        if (args.Length == 2 && args[0] == "bind")
+        {
+            pending = null;
+            if (options == null || !Int32.TryParse(args[1], out slot) || slot < 0 ||
+                slot >= options.items.Count) return "stale";
+            options.selected = slot;
+            pending = Recheck(options);
+            if (pending == null) return "stale";
+            role = pending.kind;
+            query = pending.name;
+            byKey = false;
+            return "bound";
+        }
         if (args.Length == 2 && args[0] == "pin" && Int32.TryParse(args[1], out slot))
         {
             var saved = pending;
@@ -396,6 +505,7 @@ sealed partial class ControlBridge
             {
                 bridge.pending = null;
                 bridge.choices = null;
+                bridge.positions = null;
                 bridge.allowCrop = false;
                 bridge.reviewedCrop = null;
                 Console.WriteLine("provider");

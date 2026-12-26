@@ -11,12 +11,13 @@ import time
 
 from .annotations import GUIDES
 from .advice import SENSITIVE
+from . import grounding
 from .ollama import ProbeError
 from .vision import Crop, Grid
 from .windows import compiled_helper, helper_process
 
 
-KINDS = ("button", "checkbox", "radio", "link", "menu", "tab")
+KINDS = grounding.ROLES
 OPERATIONS = (
     "save", "open", "print", "copy", "paste", "cut", "undo", "redo", "search",
     "refresh", "zoom in", "zoom out", "settings", "help", "previous", "next",
@@ -178,6 +179,10 @@ class WindowsFinder:
         return self._ask("validate")
 
     def find(self, kind, name, *, by_key=False):
+        if isinstance(name, grounding.Position):
+            if kind != name.kind or by_key:
+                raise ProbeError("control_query")
+            return self._position(name)
         if (kind not in ("any", *KINDS) or not isinstance(name, str) or not name.isprintable()
                 or not 1 <= len(name) <= 120):
             raise ProbeError("control_query")
@@ -194,6 +199,37 @@ class WindowsFinder:
                 or by_key and parts[2] != name):
             raise ProbeError("control_provider")
         return Match("found", parts[1], "" if parts[2] == "-" else parts[2])
+
+    def _position(self, spec):
+        def encoded(text):
+            return b64encode(text.encode("utf-8")).decode("ascii") or "-"
+
+        ordinal = int(type(spec.order) is int)
+        reply = self._ask(f"positions {spec.kind} {encoded(spec.name)} {spec.anchor_kind} "
+                          f"{encoded(spec.anchor)} {ordinal}")
+        if reply in ("hidden", "missing", "stale", "ambiguous"):
+            return Match(reply)
+        fields = reply.split(" ")
+        if fields[0] != "positions" or not 1 <= len(fields)-1 <= grounding.LIMIT:
+            raise ProbeError("control_provider")
+        items = []
+        for data in fields[1:]:
+            match = re.fullmatch(r"([a-z]+):([124]):(-?\d{1,6}):(-?\d{1,6}):(\d{1,5}):(\d{1,5})", data)
+            if not match or match[1] not in KINDS:
+                raise ProbeError("control_provider")
+            if (spec.anchor_kind if match[2] == "4" else spec.kind) not in ("any", match[1]):
+                raise ProbeError("control_provider")
+            items.append(grounding.Candidate(match[1], int(match[2]), tuple(map(int, match.groups()[2:]))))
+        status, index = grounding.choose(spec, items)
+        if status != "found":
+            self.clear()
+            return Match(status)
+        result = self._ask(f"bind {index}")
+        if result in ("hidden", "stale"):
+            return Match(result)
+        if result != "bound":
+            raise ProbeError("control_provider")
+        return Match("found", items[index].role)
 
     def show(self, tool):
         if tool not in GUIDES:
@@ -288,7 +324,8 @@ def open_finder(run, pid, handle=0):
 def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=None):
     if tool not in GUIDES:
         raise ProbeError("control_query")
-    kind, name = parse_target(request)
+    position = grounding.parse(request)
+    kind, name = (position.kind, position) if position else parse_target(request)
 
     def check():
         if cancelled is not None and cancelled.is_set():
@@ -297,6 +334,12 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
     check()
     hit = backend.find(kind, name)
     check()
+    if position:
+        outcome = backend.show(tool) if hit.state == "found" else hit.state
+        if cancelled is not None and cancelled.is_set():
+            backend.clear()
+            check()
+        return dict(result=outcome, kind=hit.kind, positioned=True)
     key = shortcut(name)
     if hit.state == "missing" and key and isinstance(backend, WindowsFinder):
         hit = backend.find(kind, key, by_key=True)

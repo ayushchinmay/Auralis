@@ -11,7 +11,13 @@ See the [measurements and scope](docs/benchmarks.md).
 This animated illustration uses SkyFall's renderer on synthetic notes. It combines
 three marks in one sequence. [View a still example](docs/guide-preview.png).
 
-SkyFall 0.16 can now give a [numbered walkthrough](#numbered-walkthroughs)
+SkyFall 0.17 can point to a control by position. Try `Circle the second
+Export button` or `Underline the Export button to the right of Print`.
+In a [paired test on three synthetic toolbars](docs/benchmarks.md#finding-controls-by-position),
+SkyFall matched all 18 relative requests and missed all nine abbreviated
+or partial labels. Use the full label whenever possible.
+
+SkyFall can also give a [numbered walkthrough](#numbered-walkthroughs)
 of visible controls on Windows and local Linux X11. Moving the mouse or
 pressing a key ends the sequence. See the [interruption tests](docs/benchmarks.md#numbered-overlays-and-interruption).
 
@@ -261,12 +267,26 @@ eligible control labels in the chosen app. It has no activation command.
 | `Point to the Grid checkbox` | Check the role as well as the name. |
 | `Underline Alt+P` | On Windows, look for a matching label, then an app-reported accelerator or access key. No keys are sent. |
 | `Draw an arrow to Export` | Stop on multiple matches. A more specific role can narrow the search. |
+| `Circle the second Export button` | Count matching buttons in reading order, starting at one. |
+| `Point to the Copy button below Paste` | Find the nearest aligned Copy button below one Paste control. |
+| `Underline the rightmost Help link` | Stop if two Help links overlap at that edge. |
 | `Where can I magnify this page?` | With local AI enabled, suggest a standard command after a miss and verify it against the same app. |
 
 On Windows and local X11, the cursor and ink appear only when visibility checks pass. An
 offscreen or covered control can be found without drawing anything. A shortcut
 shown by the app is informational. Without an eligible display, Linux still reports the role.
 The finder does not inspect text inputs or activate the matched control.
+
+Position works in **Ask SkyFall**, **Find controls** and numbered
+walkthroughs. Use first through tenth, 1st through 10th, last, leftmost,
+rightmost, topmost or bottommost with a name. Numbered requests use
+top-to-bottom, left-to-right order. Exact names take priority. If there
+are no exact matches, a numbered request can match whole words within
+longer names. For `left of`, `right of`, `above` and `below` use the full
+names of both controls. A missing reference, overlapping candidates or
+an uncertain reading order can prevent a hint. SkyFall checks the group
+again while drawing. These lookups use no model or screenshot. To look
+up a literal label like `First Aid`, enter `"First Aid" button` in **Find controls**.
 
 Use **Remember hint** after reviewing a suggested meaning. Up to 24 approved
 phrases stay in memory for that connection. Repeating one checks the controls
@@ -598,7 +618,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── config.py, ollama.py, probe.py, router.py
 │   ├── action.schema.json, safety.py, lab.py
 │   ├── windows.py, ViewerFixture.cs, TabBridge.cs
-│   ├── finder.py, ControlBridge.cs, ControlFixture.cs
+│   ├── finder.py, grounding.py, ControlBridge.cs, ControlFixture.cs
 │   ├── filtering.py, FilterBridge.cs, SearchFixture.cs
 │   ├── voice.py, endpoint.py, VoiceInput.cs, SpeechBridge.cs
 │   ├── SpeechSample.cs, VoiceFixture.cs
@@ -614,6 +634,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── compare_tabs.py, first_step.py, search_lab.py
 │   ├── photo_lab.py, photo_panel_lab.py, compare_photos.py
 │   ├── tour_lab.py, tour_demo.py, takeover_lab.py, compare_tours.py
+│   ├── grounding_lab.py, compare_grounding.py
 │   ├── guard_lab.py, vision_lab.py, labels_lab.py
 │   ├── voice_lab.py, endpoint_lab.py
 │   ├── tab_lab.py, guide_lab.py, control_lab.py
@@ -624,6 +645,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── first-step-evidence.json, search-evidence.json, voice-evidence.json
 │   ├── photo-evidence.json, direction-evidence.json
 │   ├── tour-evidence.json, takeover-evidence.json, tour-motion.gif
+│   ├── grounding-evidence.json
 │   ├── boundaries.md
 │   └── workflow.md
 ├── tests/
@@ -632,7 +654,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── test_labels.py, test_vision.py, test_filtering.py, test_voice.py
 │   ├── test_probes.py, test_router.py
 │   ├── test_photos.py
-│   ├── test_tours.py
+│   ├── test_tours.py, test_grounding.py
 │   └── test_safety.py, test_windows.py, test_tabs.py
 └── artifacts/
     ├── critic_packet.md

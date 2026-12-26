@@ -144,17 +144,24 @@ def resolve(api, request):
         title = f"Tab {index}"
     else:
         backend = LinuxFinder(pid, api=api)
-        match = backend.find(request["kind"], request["name"])
+        if "position" in request:
+            from .grounding import Position
+            match = backend.find(request["kind"], Position(**request["position"]))
+            if backend.signature != request["signature"]:
+                return None
+            request["related"] = backend.rectangles
+        else:
+            match = backend.find(request["kind"], request["name"])
         if match.state != "found" or match.kind != request["role"]:
             return None
         node = backend.pending[-1]
         title = match.kind.title()
-    if node.path != request["path"] or not current(api, node, request):
+    if node.path != request["path"] or not current(api, node, request, resolved=True):
         return None
     return node, title
 
 
-def current(api, node, request):
+def current(api, node, request, *, resolved=False):
     from .atspi import _normalize, control_roles
     state, flags = api.StateType, node.get_state_set()
     if (node.get_process_id() != request["pid"] or flags.contains(state.DEFUNCT)
@@ -163,6 +170,9 @@ def current(api, node, request):
         return False
     if "index" in request:
         if node.get_role() != api.Role.PAGE_TAB or node.get_index_in_parent() + 1 != request["index"]:
+            return False
+    elif "position" in request:
+        if not resolved and resolve(api, request) is None:
             return False
     else:
         if (control_roles(api.Role).get(node.get_role()) != request["role"]
@@ -206,6 +216,10 @@ class Layer:
         cr.paint()
         return True
 
+    def related_visible(self, own):
+        return all(self.owner == visible_owner(self.display, box, own, self.request["pid"])
+                   for box in self.request.get("related", ()) if list(box) != self.request["box"])
+
     def frame(self, elapsed):
         from gi.repository import Gdk, Gtk
         from .linux_paint import paint
@@ -224,7 +238,8 @@ class Layer:
             if valid and elapsed >= self.next_check:
                 valid = (current(self.api, self.node, self.request)
                          and self.owner == visible_owner(self.display, self.request["box"],
-                                                        self.native.get_xid(), self.request["pid"]))
+                                                        self.native.get_xid(), self.request["pid"])
+                         and self.related_visible(self.native.get_xid()))
                 self.next_check = elapsed + .09
             if valid:
                 if not self.painted:
@@ -264,7 +279,8 @@ class Layer:
         self.node, self.title = resolved
         self.owner = visible_owner(self.display, request["box"], None, request["pid"])
         gdk = Gdk.Display.get_default()
-        if (not self.owner or gdk.get_n_monitors() != 1 or gdk.get_monitor(0).get_scale_factor() != 1
+        if (not self.owner or not self.related_visible(None)
+                or gdk.get_n_monitors() != 1 or gdk.get_monitor(0).get_scale_factor() != 1
                 or not gdk.supports_input_shapes() or not gdk.supports_shapes()):
             return "hidden"
         if request.get("probe") is True:

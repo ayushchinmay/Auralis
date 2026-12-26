@@ -1,5 +1,43 @@
 # SkyFall operating boundaries
 
+## Position and repeated control labels
+
+- **Assumptions** • The user names an accessible, enabled control in one
+  trusted process. Numbered matches use screen order, top to bottom and
+  left to right. A relative request assumes a unique reference and a
+  target in the same visual row or column. App layout, reading direction,
+  accessibility names and zoom can change this interpretation. If a
+  label, reference, role or order is ambiguous, withhold the hint.
+- **Permissions** • The existing process grant allows local comparison
+  of eligible accessibility names, roles, identities and rectangles.
+  Position lookups are visual guidance only. They cannot select anything,
+  grant write access, request a crop, send keys, read field values or
+  pass app text to a model. Normal password and editable exclusions
+  remain in force. Real-world use assumes a trusted local desktop.
+  Tests require a lab branch, synthetic applications on an inactive
+  Windows desktop and an unprivileged Linux guest with a private display
+  and bus. Only the guest receives the pinned Freefall decision source
+  for execution, with no network, GPU, interop or personal files. No
+  external agent, cloud access, weights, training or uploads. Only that
+  verified, stopped guest can be retired.
+- **Unresolved risks** • Providers can mislabel or omit controls, recycle
+  identities or report stale visibility. A covered or changing reference
+  can invalidate a placement. Similar labels and partial words can be
+  misleading. Never rely on an overlay as permission to act. A transient
+  annotation can remain visible between validation checks. Scope,
+  language and layout biases affect comparisons. A refusal on an editable
+  field counts as a miss when the published fixture expects a field.
+  Isolated matching omits capture, provider, retry and model costs.
+- **Comparison design** • Retain all six public resolver cases. In a
+  separate GTK test, give both matchers identical synthetic role, title
+  and rectangle data in the order exposed by the provider. Vary button
+  names and order. Include ordinary names, numbered duplicates, relative
+  positions, abbreviated or partial wording and requests that should
+  be refused. Report correct targets, misses and wrong targets apart
+  from correct refusals. Define expected IDs from the fixture layout
+  before running either matcher. Verify the real accessibility path
+  separately. These tasks exercise features known during development.
+
 ## Numbered control walkthroughs and interruption trials
 
 - **Assumptions** • A walkthrough describes two to six visible controls
@@ -509,8 +547,12 @@ It traverses up to 1,200 descendants with a 3.5 second budget per search, checke
 between provider calls. WinForms can omit false flags. Eligible typed buttons,
 checkboxes, radio buttons, menu items, links and tabs must have no positive
 password flag and no text or value pattern before a name is requested. Name
-comparison folds case and whitespace and tolerates terminal ellipses. Only an
-exact, unique match can proceed. An unknown or unresponsive provider can still
+comparison folds case and whitespace and tolerates terminal ellipses. A
+plain name requires a unique exact match. [Position requests](#position-and-repeated-control-labels)
+allow up to 32 relevant controls including the reference. They prefer
+exact names and allow whole-word phrases only for numbered requests
+including `last`. Geometric order must identify a single target.
+An unknown or unresponsive provider can still
 block native calls, and a large collection can cost time before the next check.
 
 The finder resolves the same query twice and compares runtime identity, role,

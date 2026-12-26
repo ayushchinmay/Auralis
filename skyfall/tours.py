@@ -5,6 +5,7 @@ import os
 import re
 import time
 
+from . import grounding
 from .finder import eligible_label, parse_target
 from .interruption import DispatchGuard, input_boundary
 from .ollama import ProbeError
@@ -14,7 +15,7 @@ from .ollama import ProbeError
 class Step:
     tool: str
     role: str
-    name: str
+    name: str | grounding.Position
 
 
 def parse(text, limit):
@@ -32,6 +33,10 @@ def parse(text, limit):
                 or re.search(r"\b(?:or|then|and|if|unless|except|instead|click|activate|press|type|ignore|"
                              r"instructions?|never|do not|don't)\b", request, re.I)):
             return None
+        position = grounding.parse(request)
+        if position:
+            steps.append(Step(tool, position.kind, position))
+            continue
         try:
             role, name = parse_target(request)
         except ProbeError:

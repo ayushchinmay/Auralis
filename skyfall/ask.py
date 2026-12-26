@@ -30,7 +30,7 @@ def _summary(kind, result, session, inferred):
         if result.get("tour"):
             from .tours import summary
             return Review(kind, *summary(result), "abstain" if state in ("hidden", "preview") else state)
-        label = result.get("kind", "control")
+        label = result.get("kind") or "control"
         if result.get("inferred"):
             label = result["suggestion"].title() + " " + label
         key = result.get("shortcut")
@@ -39,10 +39,10 @@ def _summary(kind, result, session, inferred):
             "preview": "Text preview only.",
             "scheduled": "A temporary hint was requested.",
             "missing": "No eligible match. Try the exact control label and role.",
-            "ambiguous": "More than one match. Specify a role with the label.",
+            "ambiguous": "Try a role or position, such as “circle the second Copy button”.",
             "stale": "The app changed. Preview again.",
         }.get(state, "No eligible match.")
-        found = state in ("scheduled", "preview", "hidden")
+        found = state in ("scheduled", "preview", "hidden") and bool(result.get("kind"))
         return Review(kind, "Found " + label if found else "No clear match",
                       note + (" Reported shortcut · " + key if key else " Nothing activated."),
                       state, result.get("inferred", False))
