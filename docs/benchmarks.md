@@ -1,5 +1,44 @@
 # Open Computer Use measurements
 
+## Windows walkthrough interruption in 0.43.0
+
+In [the Chrome lab](../benchmarks/chrome_tours.py), the agent circled Solo
+in Vocals, pointed to Solo in Drums and underlined Align in Formatting.
+The three click-through windows had to appear in the correct rows.
+A missing second group and an ambiguous second control each prevented
+the first hint. Another run renamed the second group after preflight
+while preserving the button. The agent stopped at step two before drawing it.
+
+The Windows input monitor samples a timestamp and a foreground window handle.
+On a separate inactive desktop, a timer changed one of these two values in
+the test sampler during the first or second hint. No input was injected.
+The real guard, Windows event, UI Automation bridge and drawing thread ran
+against Chrome 159.0.8154.113 with a temporary profile and instant hints.
+Both versions stopped all 24 trials without a later step or page activation.
+
+| Time from simulated change, ms | Trials per version | Previous median | New median | Previous maximum | New maximum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Layer gone while caller held | 12 | 22.79 | 2.95 | 48.46 | 17.43 |
+| Caller returned and layer gone, ordinary dwell | 12 | 3.46 | 5.43 | 25.12 | 18.88 |
+
+The [two runs per version](chrome-tour-evidence.json) used the same new
+Python walkthrough support. The earlier C# helper polled the stop event
+on a drawing timer. The revised helper also registers a one-shot wait.
+In the held trials the callback prevented the caller's cleanup until
+the native layer closed. Only these rows have a native_ms value. The
+ordinary dwell rows include cleanup in total_ms. The baseline ran first.
+The timings cover a small synthetic workload and exclude physical device
+latency, delivery to Windows and monitor refresh. Run
+`python -m benchmarks.chrome_lab` on a Windows lab branch to repeat it.
+
+In a separate Linux regression check, the packaged Python code ran an
+unscoped GTK walkthrough on an isolated X server. All 12 simulated input
+events stopped the remaining hints. The [recorded times](linux-tour-043-evidence.json)
+range from 2.23 to 6.96 ms with zero activations. To repeat the four
+trials per event, run `python -m benchmarks.tour_lab --trials 4` as an
+unprivileged user in a Linux lab guest. This checks the existing Linux
+walkthrough path. Named parent matching is Windows-only.
+
 ## Clearing Windows hints in 0.42.1
 
 The control, crop, tab and display preference helpers can now ask their

@@ -179,6 +179,8 @@ def plan(text, *, windows, limit, infer=None):
     """Compile all clauses before opening a helper. A final annotation has no write path."""
     from .tours import parse
     if steps := parse(text, limit):
+        if not windows and any(step.within for step in steps):
+            return None
         return Request("find", text, steps=steps)
     direct = resolve(text, windows=windows, limit=limit, infer=infer)
     if direct is not None:

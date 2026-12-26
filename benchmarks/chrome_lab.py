@@ -243,9 +243,16 @@ def observe(name, home):
                 dismiss = round(gone-changed[1], 3)
                 check(changed[0] == current[0]+1 and -2 <= dismiss < 650, "rename timing %s" % dismiss)
                 find("Monitor in the " + group + " group", "missing")
+                from benchmarks.chrome_tours import exercise
+
+                def verify():
+                    isolated(desk, name)
+                    return phase()
+
+                tours = exercise(session, lambda: layers(desk, helper), verify)
                 phase()
                 with (home/"results.json").open("x") as output:
-                    json.dump(dict(rows=rows, dismiss_ms=dismiss, clear_ms=clears), output)
+                    json.dump(dict(rows=rows, dismiss_ms=dismiss, clear_ms=clears, tours=tours), output)
             run.finish(False)
         finally:
             isolated(desk, name)

@@ -32,6 +32,56 @@ def fixture():
 
 
 class WalkthroughTests(unittest.TestCase):
+    def test_windows_parent_identity_survives_preflight(self):
+        text = ("Circle Solo in the Vocals group then point to Solo in Drums group "
+                "then underline Zoom In button on the View tab")
+        steps = plan(text, windows=True, limit=3, infer=self.fail).steps
+        self.assertIsNone(plan(text, windows=False, limit=3, infer=self.fail))
+        self.assertEqual(steps, (Step("ring", "any", "solo", True, ("group", "vocals")),
+                                 Step("point", "any", "solo", True, ("group", "drums")),
+                                 Step("pen", "button", "zoom in", True, ("tab", "view"))))
+        backend = Mock(spec=WindowsFinder)
+        backend.find.return_value = Match("found", "button")
+        backend.pin.side_effect = lambda index: ("ready", index)
+        backend.show_step.return_value = "scheduled"
+        backend.showing.return_value = True
+        self.assertEqual(play(backend, steps, Mock(), suggest=self.fail)["result"], "verified")
+        self.assertEqual(backend.find.call_args_list, [
+            call("any", "solo", within=("group", "vocals")),
+            call("any", "solo", within=("group", "drums")),
+            call("button", "zoom in", within=("tab", "view"))])
+
+    def test_scoped_tour_cannot_fall_back(self):
+        for part in ("Password in Editing group", "Solo in Account group", "Align in Recent toolbar",
+                     "Search box in Layout group", "Open menu in Layout group"):
+            self.assertIsNone(parse("Circle Print then underline " + part, 2))
+        steps = parse("Circle Print then underline Align in Formatting toolbar", 2)
+        other = fixture()
+        self.assertEqual(play(other, steps, Mock(), suggest=self.fail)["result"], "missing")
+        other.find.assert_not_called()
+        backend = Mock(spec=WindowsFinder)
+        backend.pin.return_value = ("ready", 1)
+        backend.find.side_effect = (Match("found", "button"), Match("missing"))
+        result = play(backend, steps, Mock(), suggest=self.fail)
+        self.assertEqual((result["result"], result["shown"]), ("missing", 0))
+        self.assertEqual(backend.find.call_count, 2)
+        backend.show_step.assert_not_called()
+        backend.clear.assert_called_once()
+
+    def test_scoped_step_is_rechecked_exactly_after_other_step_inference(self):
+        backend = Mock(spec=WindowsFinder)
+        steps = parse("Circle image resizing then underline Solo in the Vocals group", 2)
+        backend.find.side_effect = (Match("missing"), Match("found", "button"),
+                                    Match("missing"), Match("found", "button"), Match("stale"))
+        backend.pin.return_value = "ready", 1
+        suggest = Mock(return_value=("resize image",))
+        result = play(backend, steps, Mock(), suggest=suggest)
+        self.assertEqual((result["result"], result["step"], result["shown"]), ("stale", 2, 0))
+        suggest.assert_called_once_with(("image resizing",))
+        self.assertEqual(backend.find.call_args_list[1], call("any", "solo", within=("group", "vocals")))
+        self.assertEqual(backend.find.call_args_list[1], backend.find.call_args_list[-1])
+        backend.show_step.assert_not_called()
+
     def test_supported_roles_and_prescribed_steps(self):
         self.assertEqual(parse(TASK, 3), (Step("ring", "button", "print"),
                                          Step("arrow", "checkbox", "grid"), Step("pen", "tab", "third")))

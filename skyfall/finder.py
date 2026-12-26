@@ -46,6 +46,16 @@ def parent_label(parent, value):
     return (parent == "group" and value.casefold() == "clipboard") or container_label(value)
 
 
+def scoped_target(match):
+    """Bind an exact label to a named parent. Never shorten either one."""
+    kind, target = parse_target(match[1])
+    parent, title = match[3].lower(), match[2]
+    if (kind not in ("any", *_SCOPED_ROLES) or not container_label(target)
+            or not parent_label(parent, title)):
+        return None
+    return kind, target, (parent, title)
+
+
 @dataclass(frozen=True)
 class Match:
     state: str
@@ -442,12 +452,11 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
     check()
     scoped = within_request(request)
     if scoped:
-        kind, target = parse_target(scoped[1])
-        parent, title = scoped[3].lower(), scoped[2]
-        if (not isinstance(backend, WindowsFinder) or kind not in ("any", *_SCOPED_ROLES) or not container_label(target)
-                or not parent_label(parent, title)):
+        binding = scoped_target(scoped)
+        if not isinstance(backend, WindowsFinder) or not binding:
             return dict(result="missing", scoped=True)
-        hit = backend.find(kind, target, within=(parent, title))
+        kind, target, within = binding
+        hit = backend.find(kind, target, within=within)
         check()
         if hit.state != "found":
             return dict(result=hit.state, scoped=True)

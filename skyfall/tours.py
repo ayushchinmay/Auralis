@@ -6,7 +6,8 @@ import re
 import time
 
 from . import grounding, meaning
-from .finder import can_interpret, eligible_label, lookup, parse_target
+from .finder import (WindowsFinder, can_interpret, eligible_label, lookup, parse_target,
+                     scoped_target, within_request)
 from .interruption import DispatchGuard, input_boundary
 from .ollama import ProbeError
 
@@ -17,6 +18,7 @@ class Step:
     role: str
     name: str | grounding.Position
     literal: bool = False
+    within: tuple[str, str] | None = None
 
 
 def parse(text, limit):
@@ -34,6 +36,16 @@ def parse(text, limit):
                 or re.search(r"\b(?:or|then|and|if|unless|except|instead|click|activate|press|type|ignore|"
                              r"instructions?|never|do not|don't)\b", request, re.I)):
             return None
+        if match := within_request(request):
+            try:
+                binding = scoped_target(match)
+            except ProbeError:
+                return None
+            if not binding:
+                return None
+            role, name, within = binding
+            steps.append(Step(tool, role, name, literal=True, within=within))
+            continue
         position = grounding.parse(request)
         if position:
             steps.append(Step(tool, position.kind, position))
@@ -75,13 +87,24 @@ def play(backend, steps, guard, *, progress=None, suggest=None, wait=None):
                     **({"inferred": len(inferred)} if inferred else {}),
                     **({"possible": possible} if possible else {}))
 
+    def search(item):
+        if item.within is None:
+            return lookup(backend, item.role, item.name, check, allow_short=not item.literal)
+        hit = backend.find(item.role, item.name, within=item.within)
+        check()
+        return hit
+
     pins = []
     try:
+        if not isinstance(backend, WindowsFinder):
+            for index, item in enumerate(steps, 1):
+                if item.within is not None:
+                    return report("missing", index)
         missing = {}
         for index, item in enumerate(steps, 1):
             check()
-            hit = lookup(backend, item.role, item.name, check, allow_short=not item.literal)
-            if (hit.state == "missing" and suggest is not None and not item.literal
+            hit = search(item)
+            if (hit.state == "missing" and suggest is not None and not item.literal and item.within is None
                     and can_interpret(item.name)):
                 missing[index] = item.name
                 continue
@@ -109,7 +132,7 @@ def play(backend, steps, guard, *, progress=None, suggest=None, wait=None):
             for index in range(len(pins)+1, count+1):
                 item = steps[index-1]
                 check()
-                hit = lookup(backend, item.role, item.name, check, allow_short=not item.literal)
+                hit = search(item)
                 if index in inferred:
                     if hit.state != "missing":
                         return report("stale", index)

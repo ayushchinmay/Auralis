@@ -667,7 +667,12 @@ sealed partial class ControlBridge
                     if (layer.Finished) finished();
                     else layer.FinishedDrawing += finished;
                     layer.FormClosed += delegate { Application.ExitThread(); };
-                    Application.Run();
+                    // Wake the drawing thread even while the Python caller is blocked.
+                    // Keep the per-frame event check as a fallback during thread-pool delays.
+                    var wake = stop == null ? null : ThreadPool.RegisterWaitForSingleObject(
+                        stop, delegate { dismissal.Cancel(); }, null, Timeout.Infinite, true);
+                    try { Application.Run(); }
+                    finally { if (wake != null) wake.Unregister(null); }
                 }
             }
             catch (Exception) { }
