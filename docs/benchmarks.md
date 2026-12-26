@@ -1,5 +1,32 @@
 # Open Computer Use measurements
 
+## Windows ribbon and toolbar lookup in 0.41.0
+
+The [Windows lab](../benchmarks/ribbon_lab.py) ran the packaged UI Automation
+bridge against a separate WPF process on a new non-input desktop. A Microsoft
+Ribbon had a Home tab with two Copy buttons in different groups. An unqualified
+request was ambiguous. Both group queries resolved to the correct side, and
+Paste matched the selected Home tab only. A separate toolbar had an Align
+button and a password control with the same accessible name. The test also
+checked missing, disabled, renamed and duplicate groups. No buttons fired,
+and Home remained selected at exit. It verified the Copy caption and the
+click-through overlay through the final frame.
+
+The packaged wheel measured **59.900 ms median** over ten repeated Copy
+lookups after preparation. Samples in ms were 60.608, 58.193, 63.518,
+59.191, 51.296, 81.197, 91.483, 75.547, 52.620 and 48.213. These time
+the native request handler including the cross-process tree walk. They
+exclude startup, the Python pipe, user input and drawing. The overlay
+disappeared 203.532 ms after asking the fixture to rename the group.
+The lab uses a framework control and synthetic names. It does not establish
+Office compatibility or a competitor speed advantage. To repeat on Windows
+use a lab branch and `python -m benchmarks.ribbon_lab`.
+
+In the separate Linux guest, the 0.41.0 wheel scheduled the Geany Zoom In
+hint in 940.012 ms on the first call and 455.111 ms median over ten repeats.
+Motion dismissed it in 23.394 ms. The GTK fixture recorded no menu events.
+These times include the X11 guide process and its independent path check.
+
 ## Closed GTK menus after 0.40.0
 
 Two blank editors ran on an authenticated Xvfb display in an isolated

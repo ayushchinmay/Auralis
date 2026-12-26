@@ -136,6 +136,8 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     if name == "ViewFixture":
         extras.extend(["/define:VIEW_LAB", str(source.with_name("ViewBridge.cs"))])
     if name == "ViewVisibility":
+        references.append(str(framework / "WPF/System.Windows.Controls.Ribbon.dll"))
+        extras.append(str(source.with_name("RibbonLab.cs")))
         extras.extend(["/main:ViewVisibility", str(source.with_name("ViewBridge.cs")),
                        str(source.with_name("ControlBridge.cs")), str(source.with_name("CanvasCrop.cs"))])
     if name == "SearchFixture":

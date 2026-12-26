@@ -1052,6 +1052,11 @@ class Panel:
                 self.message("No clear change", "Try “show line numbers” or choose a checkbox from Settings.")
             return
         if self.session.finding:
+            if result.get("scoped"):
+                from .finder import scoped_note
+                if note := scoped_note(result):
+                    self.message("No clear match", note)
+                    return
             if result.get("question"):
                 from .control_questions import summary
                 self.message(*summary(result))

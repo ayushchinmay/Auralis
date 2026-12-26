@@ -6,7 +6,7 @@ import re
 from . import control_questions, filtering, grounding, views
 from .advice import SENSITIVE
 from .directions import check_meaning, interpret, tab_sequence
-from .finder import eligible_label, parse_target, shortcut
+from .finder import WITHIN, eligible_label, parse_target, shortcut
 from .ollama import ProbeError
 from .session import guidance
 from .tabs import direction, intent
@@ -112,11 +112,13 @@ def resolve(text, *, windows, limit, infer=None):
         return Request("find", text) if control_questions.parse(text) else None
     if match := _FILTER.fullmatch(text):
         return _filter(match, infer) if windows and limit >= 2 else None
+    tool, target = guidance(text)
+    if WITHIN.fullmatch(" ".join(target.split())):
+        return Request("find", text) if windows and not _COMPOUND.search(text) else None
     if re.search(r'\bfilter\b|"', text, re.I):
         return None
     if text.casefold() in ("undo", "replay"):
         return Request("history", text.casefold())
-    tool, target = guidance(text)
     if tool or _LOCATE.search(text) or re.fullmatch(r"(?:the )?search (?:field|box|bar)", text, re.I):
         if _COMPOUND.search(text) or re.search(r"\b(?:ignore|instructions?|do not|don't|never)\b", text, re.I):
             return None

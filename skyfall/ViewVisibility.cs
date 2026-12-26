@@ -11,7 +11,7 @@ using System.Windows.Threading;
 
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
-static class ViewVisibility
+static partial class ViewVisibility
 {
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct Startup
@@ -267,7 +267,8 @@ static class ViewVisibility
         int at = args.Length == 0 ? 40 : 45;
         try
         {
-            if (args.Length == 0)
+            bool ribbon = args.Length == 1 && args[0] == "--ribbon";
+            if (args.Length == 0 || ribbon)
             {
                 string desk = "SkyFall-" + Guid.NewGuid().ToString("N");
                 // Create, read and enumerate. Never request the right to switch the input desktop.
@@ -276,6 +277,7 @@ static class ViewVisibility
                 at = 41;
                 try
                 {
+                    if (ribbon) return RunRibbon(desk);
                     using (var worker = Start(desk, "observe"))
                         return worker.WaitForExit(31000) ? worker.ExitCode : 11;
                 }
@@ -288,10 +290,11 @@ static class ViewVisibility
                 !SetProcessDpiAwarenessContext(new IntPtr(-4))) return 12;
             at = 47;
             if (args[1] == "fixture") return Fixture(args[0]);
-            if (args[1] != "observe") return 14;
+            if (args[1] == "ribbon") return RibbonFixture(args[0]);
+            if (args[1] != "observe" && args[1] != "observe-ribbon") return 14;
             int result = 15;
             var reader = new Thread(new ThreadStart(delegate {
-                try { if (Isolated(args[0])) result = Observe(args[0]); }
+                try { if (Isolated(args[0])) result = args[1] == "observe" ? Observe(args[0]) : ObserveRibbon(args[0]); }
                 catch (Exception) { result = 16; }
             }));
             reader.SetApartmentState(ApartmentState.MTA);

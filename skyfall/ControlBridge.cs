@@ -49,6 +49,13 @@ sealed partial class ControlBridge
     string query, role;
     bool byKey;
 
+    sealed class Container
+    {
+        public ControlType type;
+        public string name;
+        public int[] id;
+    }
+
     sealed class Hit
     {
         public AutomationElement element;
@@ -59,6 +66,7 @@ sealed partial class ControlBridge
         public bool hidden, inferred;
         public int grade;
         public PositionGroup group;
+        public Container scope;
     }
 
     sealed class PositionGroup
@@ -213,7 +221,7 @@ sealed partial class ControlBridge
 
     // Cache only non-content metadata. Do not walk editable, password or foreign subtrees.
     string Search(out Hit match, List<Hit> collect = null, PositionGroup group = null,
-                  PositionGroup fallback = null)
+                  PositionGroup fallback = null, Container scope = null)
     {
         match = null;
         Owner();
@@ -221,6 +229,9 @@ sealed partial class ControlBridge
         var root = AutomationElement.FromHandle(window);
         if (root.Current.ProcessId != app.Id || root.Current.IsPassword) return "stale";
         var queue = new Queue<AutomationElement>();
+        var inside = scope == null ? null : new Queue<bool>();
+        if (inside != null) inside.Enqueue(false);
+        int[] containerId = null;
         queue.Enqueue(root);
         int remaining = 1200;
         using (cache.Activate())
@@ -228,6 +239,7 @@ sealed partial class ControlBridge
             while (queue.Count > 0)
             {
                 if (clock.ElapsedMilliseconds > 3500) return "budget";
+                bool inScope = inside == null || inside.Dequeue();
                 var children = queue.Dequeue().FindAll(TreeScope.Children, Automation.ControlViewCondition);
                 remaining -= children.Count;
                 if (remaining < 0) return "budget";
@@ -247,14 +259,39 @@ sealed partial class ControlBridge
                         continue;
                     }
                     if (Leaves.Contains(meta.ControlType)) continue;
+                    bool descend = inScope;
+                    if (scope != null && meta.ControlType == scope.type)
+                    {
+                        if (meta.IsOffscreen || !Safe(node, true)) continue;
+                        if (Normalize(node.Current.Name) == scope.name)
+                        {
+                            if (containerId != null) return "ambiguous";
+                            containerId = (int[])node.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty);
+                            if (containerId == null || containerId.Length == 0 ||
+                                (scope.id != null && !scope.id.SequenceEqual(containerId))) return "stale";
+                            if (scope.type == ControlType.TabItem)
+                            {
+                                object selection;
+                                if (!node.TryGetCurrentPattern(SelectionItemPattern.Pattern, out selection) ||
+                                    !((SelectionItemPattern)selection).Current.IsSelected) continue;
+                            }
+                            descend = true;
+                        }
+                    }
                     string kind;
                     if (!Roles.TryGetValue(meta.ControlType, out kind))
                     {
                         queue.Enqueue(node);
+                        if (inside != null) inside.Enqueue(descend);
                         continue;
                     }
                     if (!Safe(node, true)) continue;
-                    if (kind == "tab" || kind == "menu") queue.Enqueue(node);
+                    if (kind == "tab" || kind == "menu")
+                    {
+                        queue.Enqueue(node);
+                        if (inside != null) inside.Enqueue(descend);
+                    }
+                    if (!inScope) continue;
                     if (group != null)
                     {
                         if (meta.IsOffscreen || (group.role != "any" && group.role != kind &&
@@ -329,6 +366,12 @@ sealed partial class ControlBridge
             }
         }
         Owner();
+        if (scope != null && match != null)
+        {
+            if (containerId == null) return "stale";
+            if (scope.id == null) scope.id = containerId;
+            match.scope = scope;
+        }
         if (group != null) return collect.Count > 0 ? "ready" : "missing";
         return match == null ? "missing" : "found";
     }
@@ -529,7 +572,7 @@ sealed partial class ControlBridge
         if (prior == null) return "stale";
         Hit hit;
         if (prior.group != null) hit = Recheck(prior.group);
-        else if (Search(out hit) != "found") return "stale";
+        else if (Search(out hit, scope: prior.scope) != "found") return "stale";
         if (hit == null || !hit.id.SequenceEqual(prior.id) ||
             hit.rect != prior.rect || hit.kind != prior.kind || hit.key != prior.key ||
             hit.hidden != prior.hidden) return "stale";
@@ -540,7 +583,7 @@ sealed partial class ControlBridge
         var label = query;
         var requestedRole = role;
         bool viaShortcut = byKey;
-        bool recheckSearch = prior.inferred || hit.kind == "searchbox" || goal != null;
+        bool recheckSearch = prior.inferred || hit.kind == "searchbox" || goal != null || prior.scope != null;
         if (!screen.Contains(box) || !Same(hit, label, viaShortcut) ||
             ((stopKey != null || recheckSearch) && !Exposed(hit))) return "stale";
         bool uncertain = hit.group != null && hit.group.partial;
@@ -584,7 +627,8 @@ sealed partial class ControlBridge
                         (state != null && ReadIndicator(hit) != state) ||
                         (prior.menuResult != null && inspector.MenuPath(prior.menuRequest) != prior.menuResult) ||
                         (hit.group != null && inspector.Recheck(hit.group) == null) ||
-                        (recheckSearch && (inspector.Search(out live) != "found" || !hit.id.SequenceEqual(live.id))) ||
+                        (recheckSearch && (inspector.Search(out live, scope: prior.scope) != "found" ||
+                                           !hit.id.SequenceEqual(live.id))) ||
                         ((stopKey != null || recheckSearch) && !Exposed(hit))) break;
                     Interlocked.Exchange(ref validUntil, clock.ElapsedMilliseconds + 450);
                 }
@@ -813,6 +857,25 @@ sealed partial class ControlBridge
         pending = null;
         query = null;
         if (command == "clear") { route.Clear(); return "cleared"; }
+        if (args.Length == 5 && args[0] == "within" && args[2].Length <= 256 && args[4].Length <= 256 &&
+            new[] { "button", "checkbox", "radio", "link" }.Contains(args[1]))
+        {
+            var type = args[3] == "group" ? ControlType.Group : args[3] == "toolbar" ? ControlType.ToolBar :
+                       args[3] == "tab" ? ControlType.TabItem : null;
+            var utf = new UTF8Encoding(false, true);
+            var parent = Normalize(utf.GetString(Convert.FromBase64String(args[4])));
+            query = Normalize(utf.GetString(Convert.FromBase64String(args[2])));
+            if (type == null || !MenuLabel.IsMatch(query) || Sensitive.IsMatch(query) || PrivateMenu.IsMatch(query) ||
+                !MenuLabel.IsMatch(parent) || Sensitive.IsMatch(parent) ||
+                (PrivateMenu.IsMatch(parent) && !(type == ControlType.Group && parent == "CLIPBOARD"))) return "invalid";
+            role = args[1];
+            byKey = false;
+            Hit scoped;
+            string result = Search(out scoped, scope: new Container { type = type, name = parent });
+            if (result != "found") return result;
+            pending = scoped;
+            return "found " + scoped.kind + " " + scoped.key;
+        }
         if (command == "searchbox")
         {
             role = "searchbox";

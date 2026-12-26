@@ -27,6 +27,10 @@ class Review:
 def _summary(kind, result, session, inferred):
     state = result["result"]
     if kind == "find":
+        if result.get("scoped"):
+            from .finder import scoped_note
+            if note := scoped_note(result):
+                return Review(kind, "No clear match", note, "abstain")
         if result.get("question"):
             from .control_questions import summary
             return Review(kind, *summary(result), state if "answer" in result else "abstain")

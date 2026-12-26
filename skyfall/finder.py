@@ -20,6 +20,20 @@ from .windows import compiled_helper, helper_process
 
 KINDS = grounding.ROLES
 HOTKEY = re.compile(r"(?:(?:Ctrl|Shift|Alt)\+){1,3}(?:[A-Z0-9]|F(?:[1-9]|1[0-2]))")
+WITHIN = re.compile(r"^(.+? (?:button|checkbox|check box|link)) (?:in|on|under) (?:the )?"
+                    r"(.+?) (group|toolbar|tab)$", re.I)
+
+
+def container_label(value):
+    return (eligible_label(value) and "_" not in value and re.fullmatch(r"[^\W_][\w '+-]{0,39}", value)
+            and not re.search(
+                r"\b(?:recent|history|account|ignore|instructions?|then|and|or|if|never|click|press|type)\b",
+                value, re.I))
+
+
+def parent_label(parent, value):
+    # The fixed ribbon group title never grants access to the system clipboard.
+    return (parent == "group" and value.casefold() == "clipboard") or container_label(value)
 
 
 @dataclass(frozen=True)
@@ -188,7 +202,13 @@ class WindowsFinder:
             raise ProbeError("control_provider")
         return dict(result="preview", kind="menu", menu_path=path, shortcut="" if parts[1] == "-" else parts[1])
 
-    def find(self, kind, name, *, by_key=False):
+    def find(self, kind, name, *, by_key=False, within=None):
+        if within is not None:
+            parent, title = within
+            if (kind not in ("button", "checkbox", "radio", "link") or by_key
+                    or parent not in ("group", "tab", "toolbar")
+                    or not container_label(name) or not parent_label(parent, title)):
+                raise ProbeError("control_query")
         if kind == "searchbox":
             if name != "Search" or by_key:
                 raise ProbeError("control_query")
@@ -219,6 +239,9 @@ class WindowsFinder:
         if other:
             payload += " " + b64encode(other.encode("ascii")).decode("ascii")
         command = "key" if by_key else "describe" if description else "hint" if partial else "find"
+        if within is not None:
+            command = "within"
+            payload += " " + parent + " " + b64encode(title.encode()).decode("ascii")
         reply = self._ask(f"{command} {kind} {payload}")
         if partial and kind != "any" and reply == "possible":
             return Match("found", kind, partial=True)
@@ -389,6 +412,12 @@ def menu_note(result):
     return text + "\nApp-reported path. No menu item activated."
 
 
+def scoped_note(result):
+    return {"missing": "Check the exact names and make sure the group or toolbar is visible and the tab is selected.",
+            "stale": "The container or control changed. Preview again.",
+            "ambiguous": "More than one group or control matched. Try a more specific location."}.get(result["result"])
+
+
 def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=None):
     if tool not in GUIDES:
         raise ProbeError("control_query")
@@ -400,6 +429,22 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
             raise ProbeError("control_cancelled")
 
     check()
+    scoped = WITHIN.fullmatch(" ".join(request.split()).rstrip("?.! "))
+    if scoped:
+        kind, target = parse_target(scoped[1])
+        parent, title = scoped[3].lower(), scoped[2]
+        if (not isinstance(backend, WindowsFinder) or not container_label(target)
+                or not parent_label(parent, title)):
+            return dict(result="missing", scoped=True)
+        hit = backend.find(kind, target, within=(parent, title))
+        check()
+        if hit.state != "found":
+            return dict(result=hit.state, scoped=True)
+        outcome = backend.show(tool)
+        if cancelled is not None and cancelled.is_set():
+            backend.clear()
+            check()
+        return dict(result=outcome, kind=kind, shortcut=hit.shortcut, scoped=True)
     if control_questions.starts(request):
         question = control_questions.parse(request)
         if question is None:
