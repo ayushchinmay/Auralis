@@ -67,6 +67,8 @@ STATUS_CODES = frozenset("""
     filter_hidden filter_occupied filter_request filter_count filter_selection filter_no_match
     filter_identity filter_postcondition filter_expired filter_provider
     voice_engine voice_device voice_cancelled draft timeout empty
+    view_window view_control view_ambiguous view_missing view_stale view_request view_provider
+    view_budget view_hidden view_expired view_postcondition
     interrupted abstain out_of_range unchanged verified observed preview suggestion sequence
 """.split())
 
@@ -78,7 +80,7 @@ def public_row(row):
                             "tabs", "control", "control_lab", "control_replay", "reaction", "interrupt_lab",
                             "crop", "ocr", "roi", "ocr_lab", "vision_lab", "batch", "guard_lab", "advice_lab",
                             "labels", "label_lab", "filter", "filter_lab", "search_lab", "search_variant",
-                            "voice", "voice_lab", "endpoint_lab", "linux_lab"):
+                            "voice", "voice_lab", "endpoint_lab", "linux_lab", "views", "view_lab"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
@@ -130,6 +132,20 @@ def public_row(row):
             ms = row.get(key)
             if type(ms) in (float, int) and 0 < ms < 10000:
                 public[key] = ms
+    if public.get("event") in ("views", "view_lab"):
+        total, completed = row.get("steps"), row.get("completed")
+        if type(total) is int and type(completed) is int and 0 <= completed <= total <= 4:
+            public.update(steps=total, completed=completed)
+        for key in ("view_ms", "view_turn_ms", "view_ai_ms", "view_replay_ms"):
+            ms = row.get(key)
+            if type(ms) in (float, int) and 0 < ms < 120000:
+                public[key] = ms
+        if public.get("event") == "view_lab" and "view_ai_ms" in public:
+            if type(row.get("case")) is int and 1 <= row["case"] <= 100:
+                public["case"] = row["case"]
+            for key in ("positive", "abstained"):
+                if type(row.get(key)) is bool:
+                    public[key] = row[key]
     if public.get("event") in ("control_lab", "label_lab"):
         ms = row.get("lookup_ms")
         if type(ms) in (float, int) and 0 <= ms < 1e9:
@@ -199,7 +215,8 @@ def timings(events):
     for key in ("generate_ms", "decision_ms", "tree_ms", "action_ms", "end_to_end_ms", "tab_ms",
                 "lookup_ms", "first_lookup_ms", "replay_ms", "reaction_ms", "esc_ms", "mouse_ms",
                 "ocr_turn_ms", "vision_turn_ms", "batch_ms", "stop_ms", "signal_ms", "guide_ms", "dismiss_ms",
-                "filter_ms", "plan_ms", "search_ms", "after_speech_ms", "finish_ms", "turn_ms"):
+                "filter_ms", "plan_ms", "search_ms", "after_speech_ms", "finish_ms", "turn_ms",
+                "view_ms", "view_turn_ms", "view_ai_ms", "view_replay_ms"):
         values = sorted(r[key] for r in rows if key in r)
         if values:
             stats[key] = {"n": len(values), "correct": sum(r["status"] in ("ok", "verified") for r in rows if key in r),
@@ -269,6 +286,8 @@ def packet(events):
     if any(r.get("event") == "linux_lab" for r in rows):
         lines.append("- Private Xvfb fixture. Guide time ends when X11 maps the overlay. "
                      "Dismissal ends when the popup disappears. Animation time is excluded.")
+    if any(r.get("event") in ("views", "view_lab") for r in rows):
+        lines.append("- Reviewed display preferences. Window, checkbox names and values omitted.")
     if any(r.get("event") in ("labels", "label_lab") for r in rows):
         lines.append("- Reviewed control labels used for local inference. Contents and selected elements omitted.")
     if any(r.get("event") == "filter" for r in rows):

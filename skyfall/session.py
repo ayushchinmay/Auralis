@@ -16,6 +16,7 @@ from .router import elapsed, router_session
 from .safety import BargeIn
 from .tabs import Strip, direction, execute, sequence, windows_tabs
 from .vision import Request, Review, check_cancelled, ground
+from . import views
 
 
 def guidance(text):
@@ -62,6 +63,7 @@ class Session:
         self.pending = None
         self.guiding = False
         self.finding = False
+        self.settings = False
         self.hints = {}
         self.to_review = None
         self.fallback_request = self.active_review = None
@@ -80,6 +82,7 @@ class Session:
         self.pending = None
         self.guiding = False
         self.finding = False
+        self.settings = False
         self.can_undo = False
         self.last_route = None
         self.verified_view = None
@@ -134,8 +137,21 @@ class Session:
         self.to_review = None
         self.fallback_request = self.active_review = None
 
-    def attach(self, pid, handle=0, *, find=False):
+    def attach(self, pid, handle=0, *, find=False, settings=False, writable=False):
         self.disconnect()
+        if settings:
+            if find:
+                raise ProbeError("view_request")
+            self.settings = True
+            if pid is None:
+                return None
+            try:
+                self.backend = self.app.enter_context(views.connect(self.run, pid, handle, writable=writable))
+                self.pid = pid
+                return self.backend.read()
+            except Exception as error:
+                self.disconnect(error)
+                raise
         if find:
             self.finding = True
             if pid is not None:
@@ -182,6 +198,17 @@ class Session:
             self.discard()
         if self.backend is None:
             raise ProbeError("tabs_window")
+        if self.settings:
+            def suggest(request):
+                return self._infer(lambda router: views.infer(request, router))
+            try:
+                result = self.backend.preview(text, self.config["safety"], suggest=suggest if ai else None,
+                                              cancelled=cancelled)
+                self.pending = self.backend.pending
+                self.run.emit(dict(event="views", status=result["result"]))
+                return result
+            finally:
+                self.can_undo = self.backend.undo is not None
         tool, request = guidance(text)
         if self.finding:
             self.to_review = None
@@ -355,6 +382,25 @@ class Session:
             self.ink.dismiss()
         elif boundary is None or os.name != "nt":
             raise ProbeError("tabs_input_unavailable")
+        if self.settings:
+            start = time.perf_counter_ns()
+            status = "failed"
+            try:
+                result = self.backend.confirm(proposal, boundary, self.config["safety"], stop=stop,
+                                              progress=progress)
+                status = "verified"
+                return result
+            except ProbeError as error:
+                if str(error) == "tabs_cancelled":
+                    status = "interrupted"
+                raise
+            finally:
+                self.completed = self.backend.completed
+                self.verified_view = self.backend.current
+                self.can_undo = self.backend.undo is not None
+                self.last_route = self.backend.replay
+                self.run.emit(dict(event="views", status=status, steps=len(proposal.changes),
+                                   completed=self.completed, view_ms=elapsed(start)))
         return self._dispatch(proposal, boundary, stop, progress)
 
     def _dispatch(self, proposal, boundary, stop, progress):

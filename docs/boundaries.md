@@ -30,6 +30,7 @@
 | Native fixture | Explicit `--native` on a lab branch allows a temporary build and a Windows process with its own offscreen viewer and overlay. The checked-in C# source must be trusted. The helper may invoke only its own three buttons. |
 | Other applications | An explicit PID or the timed Windows picker selects a trusted main window for tab metadata. Windows `--apply` grants tab selection only. The panel requires a separate approval per move. Linux is preview-only. No global hooks or elevation are installed. |
 | Control finder | Explicit finder mode or the `find` command permits eligible accessibility labels and filtered shortcut metadata for one chosen application. Results are hints only. The finder exposes no click, key injection or focus operation. |
+| View settings | The separate Windows mode reads eligible display checkboxes. Each approval permits up to four reviewed `ui_nav` changes in a trusted main window. The CLI defaults to preview and `--apply` requires interactive confirmation. |
 | Label review | **Review labels** brings a filtered set of control names into the panel. The separate approval button sends the displayed list, roles and request to local Ollama. A hint may show the chosen name on screen. |
 | Visual fallback | In the Windows panel, **Review crop** grants an app render. **Check label** grants local OCR and a fresh render for comparison. Only the separate checkbox allows a single image request to the local vision model after an OCR miss. |
 | Annotation | The Windows palette starts one local process. Selecting a drawing tool grants it one stroke on the current monitor. The panel can grant its child foreground activation for that stroke. No screen reading, global input capture or permanent cursor change is needed. |
@@ -37,6 +38,49 @@
 | Voice | Each microphone turn needs the user to start it in the focused Windows panel and OS permission for desktop microphone access. Recognition, voice activity detection and endpointing use local CPU and RAM. |
 | Remote services | Require endpoint authorization, transport and credentials, a data policy and human review before sending anything. Git pushes need a chosen remote and write access. Server rules need repository administration. |
 | Recurring tests | Require an explicit schedule and a trusted fixture branch or a resettable VM with no host profile, real credentials or host input. No background job is created. |
+
+## Windows view settings
+
+- Assume a trusted, non-elevated, same-session application with a single
+  visible main window. The user must know its checkboxes change display
+  preferences only. An app can attach arbitrary effects to a checkbox,
+  misreport its state, or persist a preference on disk. A label and UIA
+  role cannot prove an app is safe. Avoid security settings, private data,
+  account dialogs, installers, sync and privileged windows.
+- Connecting in view settings mode permits reading UIA roles, protection,
+  names of eligible checkboxes, geometry and toggle states in one chosen
+  window. No edit content, key injection, screenshots or mouse input are
+  needed. An explicit user request for local inference can send the task
+  and known display concepts to the selected local router. Never include
+  secrets. The request and app text stay out of diagnostics.
+- Preview is read-only. Each approval grants only the shown changes to
+  a bounded set of recognized display checkboxes. A fresh review is
+  needed to restore the verified starting choices. Interruption prevents
+  queued changes. The last in-flight change may have taken effect. The
+  app may move elements, rebuild its tree or delay state reporting and
+  make verification or restoration impossible. Inspect the app after
+  any uncertain result. Closing the session loses the undo record.
+- The bridge checks the account and elevation through Windows
+  [token information](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-gettokeninformation).
+  The reviewed settings must agree on runtime IDs, labels, order, bounds,
+  enabled status and values. A point check rejects a different accessible
+  control covering the center. The [UIA toggle pattern](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-implementingtoggle)
+  cycles a checkbox. It cannot directly set a desired state. SkyFall
+  skips a mixed state, issues at most one toggle per change and reads the
+  whole eligible set back. A binary-looking control may still cycle into
+  a third state. Such a failure requires inspection, with no automatic retry.
+- Native testing needs only a synthetic fixture on a lab branch,
+  launched without activation. Only that fixture may receive test actions.
+  The ordinary tests position the fixture outside all monitor bounds.
+  A separate visibility test may create a uniquely named Windows desktop
+  with no input, start the fixture and read-only production helper there
+  and inspect their own windows. Never switch to that desktop, attach to
+  a pre-existing desktop, pass the helper a personal PID, copy desktop
+  pixels or send system input. If isolation or placement fails, stop the
+  test. This tests UI separation only. A Windows desktop shares the host
+  user and filesystem. It cannot serve as a sandbox for untrusted code.
+  Use synthetic prompts and one local model at a time. No outside account,
+  personal window, network service or training job is required.
 
 ## Voice assumptions and permissions
 

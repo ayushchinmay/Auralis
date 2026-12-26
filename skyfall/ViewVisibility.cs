@@ -1,0 +1,227 @@
+// Read-only visibility test. Its only target is a child of this binary on a fresh, inactive desktop.
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Threading;
+
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+
+static class ViewVisibility
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct Startup
+    {
+        public uint size;
+        public string reserved, desktop, title;
+        public uint x, y, width, height, xCount, yCount, fill, flags;
+        public ushort show, bytes;
+        public IntPtr data, stdin, stdout, stderr;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Child { public IntPtr process, thread; public int pid, tid; }
+    delegate bool Visit(IntPtr hwnd, IntPtr arg);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    static extern IntPtr CreateDesktopW(string name, IntPtr device, IntPtr mode, uint flags, uint access, IntPtr sd);
+    [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] static extern IntPtr GetThreadDesktop(uint id);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    static extern bool GetUserObjectInformationW(IntPtr h, int index, StringBuilder buffer, int bytes, out int size);
+    [DllImport("user32.dll", EntryPoint="GetUserObjectInformationW")]
+    static extern bool ReadInputFlag(IntPtr h, int index, out int value, int bytes, out int size);
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern bool CreateProcessW(string file, StringBuilder args, IntPtr processAttributes,
+        IntPtr threadAttributes, bool inherit, uint flags, IntPtr env, string cwd, ref Startup start, out Child child);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint milliseconds);
+    [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr h, out int code);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int state);
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] static extern bool EnumDesktopWindows(IntPtr desktop, Visit callback, IntPtr value);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    static IntPtr Desktop { get { return GetThreadDesktop(GetCurrentThreadId()); } }
+
+    static bool Isolated(string name)
+    {
+        int bytes, input;
+        var text = new StringBuilder(128);
+        return GetUserObjectInformationW(Desktop, 2, text, 256, out bytes) && text.ToString() == name &&
+            ReadInputFlag(Desktop, 6, out input, 4, out bytes) && bytes == 4 && input == 0;
+    }
+
+    sealed class Worker : IDisposable
+    {
+        readonly IntPtr handle;
+        public readonly int Id;
+        public Worker(IntPtr h, int pid) { handle = h; Id = pid; }
+        public bool WaitForExit(uint ms) { return WaitForSingleObject(handle, ms) == 0; }
+        public int ExitCode
+        {
+            get { int code; return GetExitCodeProcess(handle, out code) ? code : 18; }
+        }
+        public void Dispose() { CloseHandle(handle); }
+    }
+
+    static Worker Start(string name, string role)
+    {
+        string exe = Process.GetCurrentProcess().MainModule.FileName;
+        var args = new StringBuilder("\"" + exe + "\" " + name + " " + role);
+        var start = new Startup { size = (uint)Marshal.SizeOf(typeof(Startup)), desktop = name };
+        Child child;
+        if (!CreateProcessW(exe, args, IntPtr.Zero, IntPtr.Zero, false, 0x08000000,
+                    IntPtr.Zero, null, ref start, out child)) throw new System.ComponentModel.Win32Exception();
+        CloseHandle(child.thread);
+        return new Worker(child.process, child.pid);
+    }
+
+    static bool Layer()
+    {
+        int owner = Process.GetCurrentProcess().Id;
+        bool visible = false;
+        Visit visit = (h, _) => {
+            uint pid;
+            const int passive = 0x80000 | 0x08000000 | 0x20;
+            if (GetWindowThreadProcessId(h, out pid) != 0 && pid == owner && IsWindowVisible(h) &&
+                (GetWindowLong(h, -20) & passive) == passive && (GetWindowLong(h, -16) & 0x08000000) != 0)
+                visible = true;
+            return true;
+        };
+        if (!EnumDesktopWindows(Desktop, visit, IntPtr.Zero)) throw new InvalidOperationException();
+        return visible;
+    }
+
+    static int Fixture(string name)
+    {
+        using (var ready = EventWaitHandle.OpenExisting(@"Local\" + name + "-ready"))
+        using (var cover = EventWaitHandle.OpenExisting(@"Local\" + name + "-cover"))
+        using (var done = EventWaitHandle.OpenExisting(@"Local\" + name + "-done"))
+        {
+            var options = new HwndSourceParameters("SkyFall isolated visibility", 340, 130);
+            options.WindowStyle = unchecked((int)0x80000000);
+            options.ExtendedWindowStyle = 0x08000080;
+            options.SetPosition(80, 80);
+            using (var host = new HwndSource(options))
+            {
+                var root = new Grid();
+                var target = new CheckBox { Content = "Show gridlines", Width = 200, Height = 36 };
+                root.Children.Add(target);
+                host.RootVisual = root;
+                if (!Isolated(name)) return 12;
+                ShowWindow(host.Handle, 4);
+                var clock = Stopwatch.StartNew();
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+                timer.Tick += delegate {
+                    if (done.WaitOne(0) || clock.ElapsedMilliseconds > 16000 || !Isolated(name))
+                    {
+                        timer.Stop();
+                        host.Dispatcher.InvokeShutdown();
+                        return;
+                    }
+                    if (cover.WaitOne(0) && root.Children.Count == 1)
+                    {
+                        root.Children.Add(new Button { Content = "Cover" });
+                        root.UpdateLayout();
+                        ready.Set();
+                    }
+                };
+                timer.Start();
+                host.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, (Action)delegate { ready.Set(); });
+                Dispatcher.Run();
+                return target.IsChecked == false ? 0 : 13;
+            }
+        }
+    }
+
+    static int Observe(string name)
+    {
+        using (var ready = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + name + "-ready"))
+        using (var cover = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + name + "-cover"))
+        using (var done = new EventWaitHandle(false, EventResetMode.ManualReset, @"Local\" + name + "-done"))
+        using (var fixture = Start(name, "fixture"))
+        {
+            int stage = 20;
+            try
+            {
+                if (!ready.WaitOne(5000) || !Isolated(name) || fixture.WaitForExit(0)) return stage;
+                stage = 21;
+                var app = new ViewBridge(fixture.Id, 0, false);
+                var output = new StringWriter();
+                Console.SetOut(output);
+                stage = 22;
+                app.Respond("read");
+                if (output.ToString().Trim() != "view 1 show_gridlines:0") return stage;
+                stage = 23;
+                app.Respond("prepare 1 show_gridlines:1");
+                var timer = Stopwatch.StartNew();
+                while (!Layer() && timer.ElapsedMilliseconds < 2000) Thread.Sleep(20);
+                if (!Layer()) return 24;
+                app.Respond("clear");
+                timer.Restart();
+                while (Layer() && timer.ElapsedMilliseconds < 1200) Thread.Sleep(20);
+                if (Layer()) return 25;
+                cover.Set();
+                if (!ready.WaitOne(2000) || !Isolated(name)) return 26;
+                stage = 27;
+                app.Respond("read");
+                try { app.Respond("prepare 1 show_gridlines:1"); }
+                catch (InvalidOperationException e)
+                {
+                    if (e.Message != "hidden" || Layer()) return 28;
+                    done.Set();
+                    return fixture.WaitForExit(3000) && fixture.ExitCode == 0 ? 0 : 29;
+                }
+                return 30;
+            }
+            catch (Exception) { return stage; }
+            finally { done.Set(); }
+        }
+    }
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        int at = args.Length == 0 ? 40 : 45;
+        try
+        {
+            if (args.Length == 0)
+            {
+                string desk = "SkyFall-" + Guid.NewGuid().ToString("N");
+                // Create, read and enumerate. Never request the right to switch the input desktop.
+                var handle = CreateDesktopW(desk, IntPtr.Zero, IntPtr.Zero, 0, 0x00c7, IntPtr.Zero);
+                if (handle == IntPtr.Zero) return 10;
+                at = 41;
+                try
+                {
+                    using (var worker = Start(desk, "observe"))
+                        return worker.WaitForExit(23000) ? worker.ExitCode : 11;
+                }
+                finally { CloseDesktop(handle); }
+            }
+            Guid nonce;
+            at = 46;
+            if (args.Length != 2 || !args[0].StartsWith("SkyFall-") ||
+                !Guid.TryParseExact(args[0].Substring(8), "N", out nonce) || !Isolated(args[0]) ||
+                !SetProcessDpiAwarenessContext(new IntPtr(-4))) return 12;
+            at = 47;
+            if (args[1] == "fixture") return Fixture(args[0]);
+            if (args[1] != "observe") return 14;
+            int result = 15;
+            var reader = new Thread(new ThreadStart(delegate {
+                try { if (Isolated(args[0])) result = Observe(args[0]); }
+                catch (Exception) { result = 16; }
+            }));
+            reader.SetApartmentState(ApartmentState.MTA);
+            reader.Start();
+            reader.Join();
+            return result;
+        }
+        catch (Exception) { return at; }
+    }
+}

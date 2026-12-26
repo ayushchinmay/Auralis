@@ -1,7 +1,7 @@
 # SkyFall
 
 SkyFall is a local desktop assistant for locating controls, drawing and navigating tabs and lists.
-Windows supports native overlays and reviewed navigation through UI Automation (UIA).
+Windows supports native overlays, reviewed navigation and display preferences through UI Automation (UIA).
 Linux supports read-only AT-SPI previews and click-through hints on local X11.
 See the [measurements and scope](docs/benchmarks.md).
 
@@ -39,6 +39,46 @@ on first use with the installed 64-bit .NET Framework. Open a trusted checkout.
    Keep the desired tab visible. A hidden or covered target may suppress the hint.
    A successful connection requires a single eligible tab strip. Choose **Practice**
    to detach.
+
+### Change display preferences on Windows
+
+Choose **View settings** and connect by PID or **Pick window**. Use a trusted
+app with ordinary two-state checkboxes visible in its main window. Leave the
+panel beside those checkboxes. **Settings** lists recognized controls and
+their last observed values. Pick one to preview the opposite state, or type
+a request.
+
+| Request | Effect after approval |
+| --- | --- |
+| `Show gridlines and hide the ruler` | Change only the preferences that differ. |
+| `Turn on line numbers, word wrap and syntax highlighting` | Review all three in one batch. |
+| `Make long lines fit inside the editor window` | With local AI enabled, suggest word wrap if supported. |
+| `Undo` | Review restoring the last verified changes in reverse order. |
+| `Replay` | Review the last completed request if the original layout and values match. |
+
+SkyFall marks the first target and lists every change. Check the direction
+of each arrow before choosing **Apply changes** within 30 seconds. Esc,
+typing, mouse movement or a focus change during execution stops queued
+steps. Verify the app if interrupted. **Review undo** can restore confirmed
+changes while the connection and layout remain valid. Changing modes clears
+this history. A checkbox can have side effects or save preferences in its
+app. Use only controls you know are safe.
+
+Direct requests and replay use zero model tokens. Up to four independent
+preferences can change per review, subject to `safety.max_batch`. Local AI
+can propose one unfamiliar change using the typed request and a fixed
+vocabulary. The app's labels, checkbox states and coordinates stay out of
+the prompt. This mode uses typed input. Voice drafting remains available
+for tabs and the control finder.
+
+```sh
+python -m skyfall views --pid 1234 --task "Show gridlines and hide the ruler"
+python -m skyfall views --pid 1234 --task "Show line numbers" --apply
+```
+
+Replace 1234 with the trusted app's PID. The first command previews.
+The second asks for `APPLY` in a terminal and offers a separately reviewed
+undo. Add `--ai` for indirect wording. See the [measured scope and limitations](docs/benchmarks.md#windows-display-preferences).
 
 ### Speak a command on Windows
 

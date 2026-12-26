@@ -14,6 +14,7 @@ from .ollama import ProbeError
 from .session import Session
 from .tabs import Strip
 from .voice import listen
+from .views import Settings, label as view_label, meaning
 
 
 BG = "#f4f6f8"
@@ -58,6 +59,15 @@ ERRORS = {
     "voice_engine": "The offline Windows US English recognizer is unavailable. You can still type.",
     "voice_cancelled": "The voice request was discarded. Keep SkyFall in focus while speaking.",
     "voice_device": "Check the default microphone and Windows permission for desktop apps.",
+    "view_window": "Choose a visible, trusted window with display checkboxes.",
+    "view_missing": "No matching display checkbox. Check the visible settings in this window.",
+    "view_ambiguous": "Multiple checkboxes match. No changes made.",
+    "view_stale": "The layout or values changed, or the review expired. Preview again.",
+    "view_expired": "Review expired. Check the app and preview again.",
+    "view_hidden": "Uncover the checkbox and reconnect. Keep the panel beside the target.",
+    "view_postcondition": "Unexpected change. Check the app before doing anything else.",
+    "view_provider": "The app stopped responding or changed. Check its settings before reconnecting.",
+    "view_request": "Use up to four distinct display settings per request.",
 }
 
 
@@ -87,6 +97,7 @@ class Panel:
         self.buttons = []
         self.ai = tk.BooleanVar(value=False)
         self.find_mode = tk.BooleanVar(value=False)
+        self.view_mode = tk.BooleanVar(value=False)
         self.stop = Event()
         self.progress = SimpleQueue()
         self.applying = False
@@ -173,11 +184,23 @@ class Panel:
         self.pid.pack(side="left", ipady=6)
         self.button(row, "Connect", self.connect, BG, GREEN, x=8).pack(side="left", padx=(4, 0))
         self.button(row, "Practice", self.practice, "white", GRAY, x=6).pack(side="right")
-        self.mode_button = tk.Checkbutton(card, text="Find controls by label  ·  read only",
-                                          variable=self.find_mode, command=self.mode_changed,
-                                          font=(FONT, 10, "bold"), fg=GREEN, bg="white",
-                                          activebackground="white", anchor="w", padx=0, cursor="hand2")
-        self.mode_button.pack(fill="x", pady=(9, 0))
+        modes = tk.Frame(card, bg="white")
+        modes.pack(fill="x", pady=(9, 0))
+
+        def option(title, variable, other):
+            def choose():
+                other.set(False)
+                self.mode_changed()
+            control = tk.Checkbutton(modes, text=title, variable=variable, command=choose,
+                                     font=(FONT, 10, "bold"), fg=GREEN, bg="white",
+                                     activebackground="white", anchor="w", padx=0, cursor="hand2")
+            control.pack(side="left")
+            return control
+        self.mode_button = option("Find controls by label" if os.name == "nt" else "Find controls by label  ·  read only",
+                                  self.find_mode, self.view_mode)
+        if os.name == "nt":
+            self.view_button = option("View settings", self.view_mode, self.find_mode)
+            self.view_menu = tk.Menu(self.root, tearoff=False)
         self.strip = tk.Frame(card, bg="white")
         self.labels = []
         for i in range(1, 6):
@@ -245,7 +268,7 @@ class Panel:
             self.voice_start.pack(side="right")
 
     def offer_voice(self):
-        if self.busy or self.drawing or self.closing or os.name != "nt":
+        if self.busy or self.drawing or self.closing or self.view_mode.get() or os.name != "nt":
             return
         self.reset()
         self.busy = self.voice_open = True
@@ -402,6 +425,10 @@ class Panel:
     def show_view(self, view):
         pid = self.session.pid
         self.target.configure(text=f"Process {pid}" if pid else "Practice viewer")
+        if isinstance(view, Settings):
+            self.strip.pack_forget()
+            self.position.configure(text=f"{len(view.items)} view settings")
+            return
         self.position.configure(text=f"Tab {view.active} of {view.count}")
         if pid is None:
             self.strip.pack(fill="x", pady=(10, 0))
@@ -434,6 +461,9 @@ class Panel:
         for widget in (self.entry, self.pid, self.checkbox, self.mode_button):
             widget.configure(state=state)
         if os.name == "nt":
+            self.view_button.configure(state=state)
+            if self.view_mode.get():
+                self.voice_button.configure(state="disabled")
             for widget in (self.caption, *self.swatches):
                 widget.configure(state=state)
         if not self.plan:
@@ -454,10 +484,15 @@ class Panel:
         self.plan = None
         self.review_hint = None
         self.review_ticket = None
-        self.apply.configure(text="Apply move")
+        self.apply.configure(text="Apply changes" if self.view_mode.get() else "Apply move")
         self.detail.configure(height=2)
         self.controls()
-        if self.find_mode.get():
+        if self.view_mode.get():
+            if self.session.backend is None:
+                self.message("Choose a trusted app", "Connect to a window with display checkboxes. Only use local view preferences.")
+            else:
+                self.message("Review a view change", "Open Settings to pick a checkbox, or try “show gridlines and hide the ruler”.")
+        elif self.find_mode.get():
             if self.session.backend is None:
                 self.message("Choose a window", "Connect to a trusted app to look up its control labels. No clicks are sent.")
             else:
@@ -490,7 +525,8 @@ class Panel:
                     break
                 self.show_view(view)
                 if not self.stop.is_set():
-                    self.message(f"Verified {index} of {total}", f"Tab {view.active} selected. Move the mouse or press Esc to stop.")
+                    note = "" if self.session.settings else f"Tab {view.active} selected. "
+                    self.message(f"Verified {index} of {total}", note + "Move the mouse or press Esc to stop.")
             if not future.done():
                 self.root.after(25, poll)
                 return
@@ -513,7 +549,14 @@ class Panel:
                     self.strip.pack_forget()
                     self.target.configure(text="No target")
                     self.position.configure(text="")
-                if applied and str(error) == "tabs_cancelled" and self.session.completed:
+                if applied and self.session.settings:
+                    if self.session.verified_view is not None:
+                        self.show_view(self.session.verified_view)
+                    n = self.session.completed
+                    note = ("Check the app. Review undo can restore verified changes."
+                            if self.session.can_undo else "Check the app before retrying. A change may have taken effect.")
+                    self.message(f"Stopped · {n} verified", note)
+                elif applied and str(error) == "tabs_cancelled" and self.session.completed:
                     self.show_view(self.session.verified_view)
                     note = "Review undo to restore the starting tab." if self.session.can_undo else "No moves remain queued."
                     n = self.session.completed
@@ -542,7 +585,7 @@ class Panel:
             self.discard_result = True
             self.stop.set()
             if self.applying:
-                self.message("Stopping…", "No more moves will be queued. Checking the current selection.")
+                self.message("Stopping…", "No more actions will be queued. Checking the current state.")
         elif self.drawing:
             self.clear_marks()
         else:
@@ -558,7 +601,23 @@ class Panel:
         self.preview()
 
     def shortcut(self, index):
-        if self.find_mode.get():
+        if self.view_mode.get():
+            if index == 0:
+                if not self.session.settings or self.session.backend is None:
+                    self.reset()
+                    return
+                self.view_menu.delete(0, "end")
+                for key, on in self.session.backend.current.items:
+                    title = f"{view_label(key)}    ·    {'On' if on else 'Off'}"
+                    request = ("Hide " if on else "Show ") + meaning(key)
+                    self.view_menu.add_command(label=title, command=lambda s=request: self.quick(s))
+                anchor = self.shortcuts[0]
+                self.view_menu.tk_popup(anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height())
+                return
+            self.text.set(("", "Show ", "Hide ", self.text.get().rstrip() + " then ")[index])
+            self.entry.focus_set()
+            self.entry.icursor("end")
+        elif self.find_mode.get():
             prefix = ("Point to ", "Circle ", "Draw an arrow to ", "Underline ")[index]
             self.text.set(prefix)
             self.entry.focus_set()
@@ -568,6 +627,7 @@ class Panel:
 
     def practice(self):
         self.find_mode.set(False)
+        self.view_mode.set(False)
         self.mode_changed()
 
     def mode_changed(self):
@@ -579,9 +639,13 @@ class Panel:
             self.replay.pack(side="left", padx=(6, 0))
         (self.remember if find else self.apply).pack(side="right")
         labels = ("Point", "Circle", "Arrow", "Underline") if find else ("First", "Previous", "Next", "Last")
+        if self.view_mode.get():
+            labels = ("Settings ▾", "Show", "Hide", "Then")
         for button, label in zip(self.shortcuts, labels):
             button.configure(text=label)
         self.question.configure(text="Which control should I find?" if find else "Where should I point or move?")
+        if self.view_mode.get():
+            self.question.configure(text="Which view settings should change?")
         # The user chooses a window again for the different accessibility permission.
         self.attach(None)
 
@@ -599,7 +663,8 @@ class Panel:
     def preview(self):
         if self.busy:
             return
-        if self.session.backend is None or self.session.finding != self.find_mode.get():
+        if (self.session.backend is None or self.session.finding != self.find_mode.get()
+                or self.session.settings != self.view_mode.get()):
             self.reset()
             return
         if self.pid_text.get().strip() != (str(self.session.pid) if self.session.pid else ""):
@@ -619,6 +684,20 @@ class Panel:
         if "active" in result:
             self.show_view(Strip(result["count"], result["active"]))
         state = result["result"]
+        if self.session.settings:
+            self.show_view(self.session.backend.current)
+            self.plan = self.session.pending
+            if self.plan:
+                title = {"ai": "Review AI suggestion", "direct": "Review changes",
+                         "replay": "Review replay", "undo": "Review restoration"}[self.plan.source]
+                lines = self.plan.lines()
+                self.detail.configure(height=len(lines) + 1)
+                self.message(title, "\n".join([*lines, "Apply within 30 seconds. Esc cancels."]))
+            elif state == "unchanged":
+                self.message("Already set", "All requested display preferences match. No change needed.")
+            else:
+                self.message("No clear change", "Try “show line numbers” or choose a checkbox from Settings.")
+            return
         if self.session.finding:
             if state == "missing" and self.session.fallback_request is not None:
                 self.review_ticket = self.session.fallback_request
@@ -813,6 +892,12 @@ class Panel:
             return
         def complete(view):
             self.show_view(view)
+            if self.session.settings:
+                self.detail.configure(height=2)
+                self.message(f"Verified · {self.session.completed} changed",
+                             "Review undo to restore previous values." if self.session.can_undo
+                             else "Restored previous values. Replay requires another review.")
+                return
             if self.session.completed > 1:
                 self.message(f"Verified {self.session.completed} moves", f"Tab {view.active} selected. Replay requires the original starting tab.")
             else:
@@ -822,7 +907,10 @@ class Panel:
         self.progress = SimpleQueue()
         def progress(view, index, total):
             self.progress.put((view, index, total))
-        self.message("Verifying selection…", "Checking the original tab strip and the resulting selection.")
+        if self.session.settings:
+            self.message("Verifying changes…", "Checking each setting. Move the mouse or press Esc to stop.")
+        else:
+            self.message("Verifying selection…", "Checking the original tab strip and the resulting selection.")
         self.dispatch(lambda: self.session.confirm(plan, boundary, stop=self.stop, progress=progress), complete)
 
     def connect(self):
@@ -835,20 +923,26 @@ class Panel:
 
     def attach(self, pid, handle=0):
         find = self.find_mode.get()
+        settings = self.view_mode.get()
         self.pid.delete(0, "end")
         if pid:
             self.pid.insert(0, str(pid))
         self.text.set("")
-        self.message("Checking window…", "Connecting for read-only guidance." if find else "Reading tab metadata only.")
+        self.message("Checking window…", "Looking for display checkboxes." if settings else
+                     "Connecting for read-only guidance." if find else "Reading tab metadata only.")
         def complete(view):
-            if find:
+            if settings and pid is None:
+                self.strip.pack_forget()
+                self.target.configure(text="No target")
+                self.position.configure(text="View settings")
+            elif find:
                 self.strip.pack_forget()
                 self.target.configure(text=f"Process {pid}" if pid else "No target")
                 self.position.configure(text="Control finder")
             else:
                 self.show_view(view)
             self.reset()
-        self.dispatch(lambda: self.session.attach(pid, handle, find=find), complete)
+        self.dispatch(lambda: self.session.attach(pid, handle, find=find, settings=settings, writable=settings), complete)
 
     def pick_window(self, remaining=3):
         self.plan = None

@@ -1,5 +1,74 @@
 # SkyFall measurements
 
+## Windows display preferences
+
+A separate WPF app exposed eleven eligible checkboxes and decoys. Its
+state flags and change counter independently checked the results. The
+four-change task turned on gridlines, turned off the ruler and enabled
+word wrap and line numbers. Each direct request, replay and restoration
+ended in the expected state with exactly four changes.
+
+| Request to verified fourth change | Trials | Median | p95 |
+| --- | ---: | ---: | ---: |
+| Direct, default pause | 3/3 | 2,869 ms | 2,896 ms |
+| Replay, default pause | 3/3 | 2,841 ms | 2,870 ms |
+| Direct, no pause in fixture | 10/10 | 463 ms | 712 ms |
+| Replay, no pause in fixture | 10/10 | 460 ms | 600 ms |
+
+These requests used no model. The default includes three 800 ms pauses
+for interruption. Timers include parsing, preview, automatic fixture
+approval and UIA checks. Connection, real user review time, independent
+scoring and restoration are outside the timer. Each p95 is the maximum
+of a small sample. Replay requires the same identity checks as a direct
+request. These results show little difference in speed.
+
+### Local language requests
+
+The [redacted measurements](view-evidence.json) preserve four runs,
+including the development errors. Each run has eleven positive tasks and
+five unsupported or sensitive requests. A positive needs the correct
+setting and direction, a verified native change and an independent fixture
+check. Wrong suggestions count against accuracy and receive no grant.
+For a negative, only an explicit refusal counts. Each verified change
+is restored before the next task.
+
+| Run | Changes | Refusals | Total |
+| --- | ---: | ---: | ---: |
+| Initial prompt | 6/11 | 5/5 | 11/16 |
+| Expanded definitions and editor terminology | 11/11 | 2/5 | 13/16 |
+| Added evidence checks for each proposed setting | 11/11 | 5/5 | 16/16 |
+| First pass on a second set of phrases | 9/11 | 5/5 | 14/16 |
+
+On the second set, the parser split a phrase describing adjacent cells
+at “and” and refused the request. The word-wrap request about avoiding
+sideways scrolling returned an unchanged state. Neither produced an action.
+The nine verified positive requests took **522 ms median, 596 ms p95**
+from warm request through verification. The distribution including
+refusals and misses measured 506 ms median. Deterministic filtering
+can reject unsupported requests before inference. The selected local
+`qwen3.5:4b` router used 2,048 context tokens with no reported spill.
+Its separate cold probe took 4.21 s including 3.93 s reported model load.
+The warm probe took 156 ms. Both sets are developer-written and share
+the same controls. These scores do not establish general app accuracy.
+
+### Isolation and interruption
+
+The offscreen action lab rejected disabled, password, mixed-state,
+duplicate, substituted, moved and stale controls. It stopped a coupled
+change after detecting an unexpected second value. Cancelling after
+the first verified step preserved a one-step restore and no replay.
+An early run found a failure when constructing that undo preview. The
+full runs above include the fix. Panel tests covered editing, cancellation,
+the settings menu, explicit review and switching modes.
+
+The offscreen action build accepts only its own test executable, outside
+all monitors. A separate read-only run used a new non-input Windows desktop
+to exercise production visibility checks. It verified a click-through,
+non-activating layer, dismissal, and refusal when another control in the
+same window covered the target. The checkbox stayed unchanged. These
+tests do not combine a live user's input, a third-party app and a visible
+write. No matched Skydive or Freefall measurements exist in this test.
+
 ## Linux guidance
 
 In a disposable Alpine Linux 3.22 environment under WSL 2, SkyFall

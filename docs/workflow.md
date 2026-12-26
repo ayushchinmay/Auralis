@@ -72,6 +72,33 @@ Stop on any failure and restore the guest before the next run.
 
 ## Windows integration tests
 
+For display preferences use a current `lab/*` checkout. The following
+commands exercise an offscreen WPF application with independent counters.
+
+```sh
+python -m benchmarks.view_lab --trials 6
+python -m benchmarks.view_lab --trials 20 --no-pause --panel
+python -m benchmarks.view_lab --trials 2 --no-pause --panel --visibility
+python -m benchmarks.view_lab --ai
+python -m benchmarks.view_lab --ai --fresh
+```
+
+The direct run alternates new requests and replays. It restores the
+fixture after every trial. `--no-pause` changes only this process's
+fixture configuration. The optional visibility check uses a fresh
+[Windows desktop](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createdesktopw)
+without switching the input desktop. Both child processes check their
+desktop name and input status before creating UI. The helper uses the
+production visibility code in read-only mode. It verifies the layer's
+styles and removal, then rejects a checkbox covered by a sibling control.
+The ordinary offscreen action tests cannot exercise that point check.
+
+The separate AI runs select a local router from installed tags. Every
+case has a fixed expected change or refusal. Only a correct proposal can
+be applied to the fixture. Each failure remains in the score. Compare
+the run's `view_lab` events with [the redacted results](view-evidence.json).
+No branch switch, training, system input or outside target is part of the tests.
+
 For Slice 1, use `lab/windows-uia` or create a lab branch from the current feature
 commit. The older `lab/fixture-smoke` branch points to the Slice 0 baseline.
 Run `python -m skyfall lab --native --cycles 25` to exercise the viewer without a
