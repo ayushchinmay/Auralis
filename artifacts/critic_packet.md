@@ -8,48 +8,28 @@ A dash denotes an unavailable measurement.
 
 | Role | Rank | Cold ms | Load ms | Warm ms | Spill | Schema | Result | Selected |
 | --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
+| reflex_router | 1 | 3882.842 | 3628.053 | 134.939 | False | True | ok | 1 |
 
-No candidate measurements for this run.
+## Ownership audit
 
-## Latency by stage
-
-| Stage | Samples | Correct | First ms | p50 ms | p95 ms |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| tab_ms | 44 | 44 | 49.187 | 35.916 | 42.46 |
-| batch_ms | 12 | 12 | 894.351 | 879.925 | 894.351 |
-
-## Tab replay review
-
-Four paired trials on the packaged Windows fixture measured 882 ms
-median at the original pace and 484 ms with the shorter replay pause.
-Four stops during the pause prevented the queued move. Independent
-counts included every approved undo. The stop signal was synthetic.
-Check the shorter reaction window and remaining in-flight provider
-risk before adopting the faster pace. [Evidence](../docs/replay-evidence.json)
+The Windows router remained resident during 100 rejected admissions
+from another process. A Linux synthetic owner also blocked 100 attempts.
+Both allowed 100 subsequent acquisitions after normal release.
+Median refusal took under 0.03 ms on both systems. Check the remaining
+risks of an orphaned daemon or a separate network namespace. A test
+worker exited abruptly with no model loaded. The subsequent acquisition
+proves only that the OS reservation was released.
+[Evidence](../docs/slot-evidence.json)
 
 ## Grounding
 
 No window crop events recorded.
-- Tab metadata only. Names, page content and process IDs omitted.
-- Ask previews omit the request, selected app, filter term, labels and destinations.
-- Batch time includes inter-step pauses. Interrupted sequences count verified steps only.
 - Vision probes using a synthetic crop — 0
 
 ## Redacted run.jsonl slice
 
 ```jsonl
-{"event":"tabs","status":"verified","tab_ms":30.668}
-{"event":"ask","status":"sequence","ask_ms":14.592}
-{"event":"tabs","status":"verified","tab_ms":32.519}
-{"event":"tabs","status":"verified","tab_ms":40.08}
-{"event":"batch","status":"verified","steps":2,"completed":2,"batch_ms":879.925,"replayed":true}
-{"event":"ask","status":"preview","ask_ms":15.284}
-{"event":"tabs","status":"verified","tab_ms":31.469}
-{"event":"ask","status":"sequence","ask_ms":15.494}
-{"event":"tabs","status":"verified","tab_ms":33.905}
-{"event":"batch","status":"interrupted","steps":2,"completed":1}
-{"event":"ask","status":"preview","ask_ms":23.403}
-{"event":"tabs","status":"verified","tab_ms":30.762}
+{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":3882.842,"probe_ms":134.939,"load_ms":3628.053,"schema_ok":true,"vram_spill":false,"selected_model":1}
 ```
 
 ## Redacted diff
@@ -57,21 +37,17 @@ No window crop events recorded.
 Up to 40 tracked files against HEAD, or the initial index. Paths and text omitted.
 
 ```text
-file 01   +5 -0
-file 02   +96 -0
-file 03   +2 -1
-file 04   +25 -0
-file 05   +13 -0
-file 06   +43 -0
-file 07   +6 -0
-file 08   +1 -1
-file 09   +2 -0
-file 10   +2 -0
-file 11   +3 -1
-file 12   +4 -2
-file 13   +4 -1
-file 14   +6 -1
-file 15   +2 -0
-file 16   +45 -0
-file 17   +45 -0
+file 01   +10 -1
+file 02   +86 -0
+file 03   +33 -0
+file 04   +18 -0
+file 05   +50 -0
+file 06   +1 -1
+file 07   +2 -2
+file 08   +61 -3
+file 09   +1 -0
+file 10   +3 -3
+file 11   +4 -5
+file 12   +3 -3
+file 13   +124 -0
 ```

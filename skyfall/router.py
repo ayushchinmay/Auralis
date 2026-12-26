@@ -5,7 +5,7 @@ import json
 import time
 
 from .config import unique_keys
-from .ollama import ProbeError, check_model_stop, generate, probe_lock
+from .ollama import ProbeError, admitted, check_model_stop, generate
 from .probe import ABORT, check_residency, probe_row, verified_candidate
 from .safety import Action, BargeIn, Blocked, Control, Fixture
 
@@ -135,9 +135,9 @@ class ViewerRouter:
 
 
 @contextmanager
-def router_session(client, config, lock_dir, emit, stop):
+def router_session(client, config, lock_dir, emit, stop, *, source=None):
     """Probe in rank order until a router passes. Never pull, adopt or silently reload."""
-    with probe_lock(lock_dir):
+    with admitted(client, lock_dir, source) as client:
         installed = client.models("tags")
         policy = config["roles"]["reflex_router"]
         for rank, tag in enumerate(policy["candidates"], 1):

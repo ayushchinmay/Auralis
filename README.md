@@ -661,6 +661,15 @@ See the [Ollama service settings](https://docs.ollama.com/faq). SkyFall cannot
 enforce these settings on a separately managed daemon. Keep other inference processes
 off the GPU. Use Ctrl+C in the dedicated terminal when finished.
 
+SkyFall 0.26 reserves one local model slot across copies of the app.
+If **Prepare AI** reports that the slot is busy, select **Release**
+in the other window or wait for cleanup. Direct commands remain
+available. The reservation covers cooperating Windows processes on the
+same host or Linux processes sharing one network namespace. It cannot
+coordinate other applications, separate containers or a Windows and
+WSL pair. After a crash, check that the dedicated daemon is idle
+and GPU memory is free. [Ownership tests](docs/benchmarks.md#model-ownership)
+
 ### Selection and artifacts
 
 1. Read [installed tags](https://docs.ollama.com/api/tags). Match exact configured
@@ -671,7 +680,7 @@ off the GPU. Use Ctrl+C in the dedicated terminal when finished.
    of just the first candidate of each empty, allowed role. Refresh inventory after
    success. A shared tag is attempted once per sweep. The planner disallows pulls
    by default. A slow or unsuitable installed tag does not authorize a download.
-3. Hold a checkout-wide process lock. Require an empty [running model list](https://docs.ollama.com/api/ps)
+3. Hold the shared OS reservation and the checkout lock. Require an empty [running model list](https://docs.ollama.com/api/ps)
    before each load. Send two [structured requests](https://docs.ollama.com/api/generate)
    with explicit `options.num_ctx`, bounded `keep_alive`, no streaming, and a 32-token cap.
    Both replies must be exactly the JSON object `{"ok":true}` after decoding.

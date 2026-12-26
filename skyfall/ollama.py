@@ -1,12 +1,14 @@
 """Local transport and the one-model-at-a-time lifecycle."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import http.client
 import io
 import json
 import os
 from pathlib import Path
 import select
+import socket
+import sys
 from threading import Event, local
 import time
 
@@ -141,9 +143,53 @@ class Ollama:
 
 
 @contextmanager
+def _model_slot():
+    """Fail immediately on contention. Handles can be closed from a different thread."""
+    if os.name == "nt":
+        import ctypes as c
+
+        api = c.WinDLL("kernel32.dll", use_last_error=True, winmode=0x800)
+        create = api.CreateEventW
+        create.argtypes = (c.c_void_p, c.c_int, c.c_int, c.c_wchar_p)
+        create.restype = c.c_void_p
+        api.CloseHandle.argtypes = (c.c_void_p,)
+        c.set_last_error(0)
+        handle = create(None, True, False, "Global\\SkyFall-Model-Slot-v1")
+        if not handle:
+            raise ProbeError("probe_busy")
+        try:
+            # CreateEvent also succeeds when it opens an existing event.
+            if c.get_last_error() != 0:
+                raise ProbeError("probe_busy")
+            yield
+        finally:
+            api.CloseHandle(handle)
+    elif sys.platform == "linux":
+        try:
+            slot = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        except OSError:
+            raise ProbeError("probe_busy") from None
+        with slot:
+            try:
+                slot.bind(b"\0skyfall-model-slot-v1")
+            except OSError:
+                raise ProbeError("probe_busy") from None
+            yield
+    else:
+        raise ProbeError("probe_busy")
+
+
+def _lock_file(directory):
+    try:
+        return (directory / "probe.lock").open("a+b")
+    except OSError:
+        raise ProbeError("probe_busy") from None
+
+
+@contextmanager
 def probe_lock(directory: Path):
-    """An OS lock survives file reuse and is released if a process dies."""
-    with (directory / "probe.lock").open("a+b") as handle:
+    """Reserve the host first, then interoperate with earlier builds in this checkout."""
+    with _model_slot(), _lock_file(directory) as handle:
         try:
             if os.name == "nt":
                 import msvcrt
@@ -157,6 +203,18 @@ def probe_lock(directory: Path):
         except OSError:
             raise ProbeError("probe_busy") from None
         yield
+
+
+@contextmanager
+def admitted(client, directory, source=None):
+    """Delay entering a private server context until the full turn is reserved."""
+    if (client is None) == (source is None):
+        raise ProbeError("unavailable")
+    with probe_lock(directory):
+        check_model_stop()
+        with (source if source is not None else nullcontext(client)) as active:
+            check_model_stop()
+            yield active
 
 
 @contextmanager

@@ -9,7 +9,7 @@ import time
 import unicodedata
 
 from .config import unique_keys
-from .ollama import ProbeError, check_model_stop, generate, probe_lock
+from .ollama import ProbeError, admitted, check_model_stop, generate
 from .probe import ABORT, check_residency, probe_row, verified_candidate
 from .router import elapsed
 
@@ -131,10 +131,10 @@ def check_cancelled(cancelled):
         raise ProbeError("control_cancelled")
 
 
-def ground(client, config, run, review, cancelled, grid=None):
+def ground(client, config, run, review, cancelled, grid=None, *, source=None):
     """Probe in order. Never resend an approved crop, including after failure."""
     policy = config["roles"]["roi_grounder"]
-    with probe_lock(run.directory.parent):
+    with admitted(client, run.directory.parent, source) as client:
         check_cancelled(cancelled)
         installed = client.models("tags")
         for rank, tag in enumerate(policy["candidates"], 1):

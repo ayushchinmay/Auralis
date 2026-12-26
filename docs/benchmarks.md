@@ -1,5 +1,38 @@
 # SkyFall measurements
 
+## Model ownership
+
+The 0.26.0 package reserved the model slot before entering the private
+server context. A second Python process in another directory attempted
+admission 100 times. All attempts were refused before entering that
+process's simulated client context or opening its local lock file.
+After release the original process successfully acquired and closed
+the slot 100 times using the second directory.
+
+| Owner | Refusal median / p95 | Acquire and release median / p95 |
+| --- | ---: | ---: |
+| Windows, live Ollama | 0.028 / 0.039 ms | 0.167 / 0.268 ms |
+| Linux, synthetic owner | 0.012 / 0.088 ms | 0.016 / 0.024 ms |
+
+Times exclude Python startup and model loading. One Windows cold
+preparation took 6.329 s. The router selected `qwen3.5:4b` with a
+2,048-token context. It verified 3,071,289,588 GPU bytes with no spill
+after contention. A direct tab preview left the starting tab selected.
+The Linux test ran without a GPU inside an isolated guest.
+
+Windows holds a [named event](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventw)
+in the [global namespace](https://learn.microsoft.com/en-us/windows/win32/termserv/kernel-object-namespaces).
+Linux binds an [abstract Unix socket](https://man7.org/linux/man-pages/man7/unix.7.html)
+without listening. The holder can release from a different thread.
+An abrupt synthetic process exit freed the reservation. This test
+does not establish that a crashed inference server releases VRAM.
+See [operating limits](boundaries.md#model-ownership-across-installations).
+
+Run `python -m unittest tests.test_model_slot` with other SkyFall
+model sessions closed. On a lab branch run `python -m benchmarks.slot_lab`.
+Add `--ai` only in a Windows lab with a dedicated idle Ollama installation.
+[Recorded checks](slot-evidence.json)
+
 ## Reviewed tab replay
 
 On the Windows 0.25.0 wheel, replaying a previously verified two-move

@@ -1,5 +1,23 @@
 # SkyFall operating boundaries
 
+## Model ownership across installations
+
+Assume a shared GPU within one Windows host or Linux network namespace.
+Acquire a nonblocking OS resource before starting a private daemon,
+inventory for inference, model loads and swaps. Hold it through normal
+unload and private child cleanup. Retain the checkout lock for older
+copies using the same runs folder. No elevation, network listener,
+system changes, background service or persistent credential is needed.
+Use a named Windows event or an abstract Linux Unix-domain socket.
+Only handle lifetime matters. No data crosses it. Deny admission when
+unavailable. Another process can reserve the name and deny service.
+Older builds in different folders, separate Linux network namespaces,
+other applications and orphaned model servers do not honor this lock.
+An owner crash releases the OS resource but cannot prove GPU cleanup.
+Require idle Ollama, retain the residency checks and keep the service
+dedicated. Test owner exit with synthetic workers only. Never kill
+another application or unload an unrelated model.
+
 ## Reviewed tab replay
 
 Only an explicitly requested, previously verified tab route from the

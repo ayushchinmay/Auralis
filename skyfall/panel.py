@@ -62,6 +62,7 @@ ERRORS = {
     "model_draining": "The previous model is being released. Direct commands still work. Try AI again shortly.",
     "model_preparing": "Local AI is still loading. Ask again when ready. Direct commands still work.",
     "daemon_busy": "Ollama is busy. Direct commands still work.",
+    "probe_busy": "The model slot is busy or unavailable. Release AI in other SkyFall windows. Direct commands still work.",
     "unavailable": "Ollama is unavailable. Try a direct command.",
     "unexpected_residency": "The local model expired. Preview again to reconnect.",
     "eviction_failed": "Could not confirm model release. Check Ollama.",

@@ -219,8 +219,8 @@ def command(args, config, run):
     inferred = position is None and expression is None
     if inferred and args.ai:
         stop = BargeIn(config["safety"]["double_esc_ms"])
-        with panel_client(config["ollama"]) as client, router_session(
-            client, config, run.directory.parent, run.emit, stop
+        with router_session(
+            None, config, run.directory.parent, run.emit, stop, source=panel_client(config["ollama"])
         ) as router:
             position = ordinal(args.task, router)
     if position is None and expression is None:

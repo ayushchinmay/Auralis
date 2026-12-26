@@ -221,10 +221,9 @@ class Session:
             check_model_stop()
             if self.router is None:
                 stop = BargeIn(self.config["safety"]["double_esc_ms"])
-                client = self.inference.enter_context(panel_client(self.config["ollama"]))
-                check_model_stop()
                 self.router = self.inference.enter_context(router_session(
-                    client, self.config, self.run.directory.parent, self.run.emit, stop))
+                    None, self.config, self.run.directory.parent, self.run.emit, stop,
+                    source=panel_client(self.config["ollama"])))
             check_model_stop()
             result = route(self.router)
             check_model_stop()
@@ -426,8 +425,8 @@ class Session:
                 def vision():
                     self._unload()
                     check_cancelled(cancelled)
-                    with panel_client(self.config["ollama"]) as client:
-                        return ground(client, self.config, self.run, turn, cancelled, grid)
+                    return ground(None, self.config, self.run, turn, cancelled, grid,
+                                  source=panel_client(self.config["ollama"]))
                 point = self.model_call(vision, cancelled)
                 state = "abstain" if point is None else "found"
             check_cancelled(cancelled)
