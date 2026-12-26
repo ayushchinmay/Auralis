@@ -11,36 +11,33 @@ A dash denotes an unavailable measurement.
 
 No candidate measurements for this run.
 
-## Cursor motion in 0.32
+## Closed Windows menu discovery in 0.33
 
-All four modes drew the same ring. Each column gives the median of three
-trials in milliseconds. The Windows fixture times a passive layer from
-creation through the final UpdateLayeredWindow call and window display.
-The Linux fixture times a warm request through AT-SPI lookup, GTK drawing
-and polling for completion in a private Xvfb display. These are different
-measurement boundaries. Neither measures physical monitor refresh.
+Run `python -m benchmarks.menu_lab` on a Windows lab branch. The fixture
+owns a standard three-level menu. Popup and command counters must stay
+at zero. A second check in `benchmarks.windows_setup_lab` uses the actual
+installed build with its private runtime.
 
-| Fixture | Slow | Standard | Fast | Instant |
-| --- | ---: | ---: | ---: | ---: |
-| Windows offscreen | 992 | 662 | 352 | 6 |
-| Linux X11 | 1003.9 | 685.5 | 366.3 | 33.4 |
+| Scope | First pass | Repeat pass |
+| --- | ---: | ---: |
+| Attach including helper startup | 685.6 ms | 761.0 ms |
+| First lookup after attach | 297.9 ms | 387.7 ms |
+| Warm lookup median, 20 requests | 165.9 ms | 200.1 ms |
+| Warm lookup p95, 20 requests | 180.0 ms | 227.0 ms |
 
-The Windows fixture checked click-through and forced target invalidation.
-Dismissal took 7–45 ms. Instant completed in its first rendered frame in
-all three runs. A separate inactive desktop checked actual UIA hints and
-obstruction. The test waits for completed strokes, replacing the original
-fixed 340 ms wait that sampled a ring mid-draw. In Linux the panel covered
-the edge of a target during the first test. The exposure check refused it.
-The fixture now keeps the panel beside the target. Movement, Escape and a
-button press each stopped an active walkthrough three times out of three.
-No later hint or action occurred. The completion check treats a drawing
-still in progress as cancellable.
+The repeat pass added 20 direct path reads and an Ask verification.
+Path reads include interprocess transport and two native hierarchy scans.
+The median was 0.281 ms and p95 was 0.423 ms. The full lookup also
+locates the first menu through UI Automation and checks its identity.
+The fixture is offscreen, so the drawing guard returned hidden.
+These measurements exclude physical navigation, drawing time and command
+execution. They cover a small synthetic menu on one computer.
 
-Reproduce on lab branches with `python -m benchmarks.ink_lab` on Windows
-and `python3 -m benchmarks.linux_lab --trials 4` followed by
-`python3 -m benchmarks.tour_lab --trials 3` in the isolated Linux guest.
-These synthetic timings cannot be compared directly with a competitor's
-model reaction time.
+The same query found the renamed parent on the next lookup. Disabling
+the parent and introducing an identical leaf each stopped guidance.
+The fixture also checked an unavailable leaf, a duplicate across
+branches and a protected label. Ask returned a path and the fixture's
+shortcut without arming an action. No model was loaded.
 
 ## Grounding
 
@@ -57,36 +54,22 @@ No window crop events recorded.
 Up to 40 tracked files against HEAD, or the initial index. Paths and text omitted.
 
 ```text
-file 01   +1 -0
-file 02   +11 -1
-file 03   +12 -0
-file 04   +2 -2
-file 05   +32 -2
-file 06   +13 -5
-file 07   +3 -3
-file 08   +1 -0
-file 09   +31 -0
-file 10   binary
-file 11   +9 -7
-file 12   +1 -1
-file 13   +1 -1
-file 14   +1 -1
-file 15   +36 -0
-file 16   +5 -1
-file 17   +24 -7
-file 18   +16 -6
-file 19   +1 -1
-file 20   +4 -4
-file 21   +1 -0
-file 22   +5 -0
-file 23   +2 -2
-file 24   +23 -10
-file 25   +2 -2
-file 26   +63 -2
-file 27   +2 -2
-file 28   +3 -3
-file 29   +1 -1
-file 30   +3 -2
-file 31   +34 -0
-file 32   +2 -1
+file 01   +14 -1
+file 02   +2 -2
+file 03   +3 -3
+file 04   +10 -5
+file 05   +28 -0
+file 06   +16 -0
+file 07   +10 -6
+file 08   +1 -1
+file 09   +1 -1
+file 10   +1 -1
+file 11   +75 -0
+file 12   +25 -1
+file 13   +3 -0
+file 14   +52 -0
+file 15   +4 -0
+file 16   +1 -1
+file 17   +1 -1
+file 18   +40 -0
 ```

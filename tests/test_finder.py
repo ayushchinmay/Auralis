@@ -15,6 +15,46 @@ from skyfall.windows import compiled_helper
 
 
 class FinderTests(unittest.TestCase):
+    def test_menu_map_exact_path_and_recheck(self):
+        wire = "path Ctrl+I Vmlldw== Wm9vbQ== Wm9vbSBJbg=="
+        ai = Mock()
+        for update in (wire, "stale", "ambiguous", "path - Vmlldw== Wm9vbSBJbg=="):
+            child = Mock()
+            replies = iter((wire, "found menu Alt+V", update, "scheduled"))
+            backend = WindowsFinder(child, lambda: next(replies))
+            result = locate(backend, "Where is the Zoom In menu item?", "ring", suggest=ai)
+            calls = [x.args[0] for x in child.stdin.write.call_args_list]
+            self.assertEqual(calls[:3], [b"menupath Wm9vbSBJbg==\n", b"find menu Vmlldw==\n", calls[0]])
+            if update == wire:
+                self.assertEqual(result["menu_path"], ("View", "Zoom", "Zoom In"))
+                self.assertEqual(result["shortcut"], "Ctrl+I")
+                self.assertEqual(calls[3:], [b"show ring\n"])
+            else:
+                self.assertEqual(result, {"result": "stale"})
+                self.assertEqual(len(calls), 3)
+        ai.assert_not_called()
+
+    def test_menu_map_denies_untrusted_labels_and_keys(self):
+        for reply in ("path - UGlu Wm9vbQ==", "path - UmVjZW50 Wm9vbQ==", "path - ???", "path - Vmlldw==",
+                      "path Ctrl+X+Y Wm9vbQ==", "path - " + "Wm9vbQ== " * 7, "path - Vmlldwo= Wm9vbQ=="):
+            with self.assertRaisesRegex(ProbeError, "control_provider"):
+                WindowsFinder(Mock(), lambda: reply).menu_path("Zoom")
+        backend = WindowsFinder(Mock(), lambda: self.fail("protected search reached provider"))
+        self.assertEqual(backend.menu_path("Password")["result"], "missing")
+
+    def test_menu_unsupported_uses_visible_uia_and_cancel_blocks_guide(self):
+        replies = iter(("unsupported", "found menu Alt+V", "hidden"))
+        backend = WindowsFinder(Mock(), lambda: next(replies))
+        self.assertEqual(locate(backend, '"View" menu', "ring")["result"], "hidden")
+        stop = Event()
+        def cancel():
+            stop.set()
+            return "path - Vmlldw=="
+        backend = WindowsFinder(Mock(), cancel)
+        with self.assertRaisesRegex(ProbeError, "control_cancelled"):
+            locate(backend, "View menu", "ring", cancelled=stop)
+        self.assertEqual(backend.process.stdin.write.call_count, 1)
+
     def test_parse_control_words_and_reject_control_chars(self):
         self.assertEqual(parse_target("please find the Copy button"), ("button", "Copy"))
         self.assertEqual(parse_target("Grid check box"), ("checkbox", "Grid"))

@@ -27,6 +27,9 @@ class Review:
 def _summary(kind, result, session, inferred):
     state = result["result"]
     if kind == "find":
+        if result.get("menu_path"):
+            from .finder import menu_note
+            return Review(kind, "Menu path", menu_note(result), state)
         if result.get("tour"):
             from .tours import summary
             return Review(kind, *summary(result), "abstain" if state in ("hidden", "preview") else state,

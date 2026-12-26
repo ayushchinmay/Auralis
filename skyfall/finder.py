@@ -163,6 +163,29 @@ class WindowsFinder:
     def validate(self):
         return self._ask("validate")
 
+    def menu_path(self, name):
+        """Return only the requested path. A native menu is independent of UIA visibility."""
+        if not eligible_label(name):
+            return {"result": "missing", "menu_lookup": True}
+        reply = self._ask("menupath " + b64encode(name.encode()).decode("ascii"))
+        if reply == "unsupported":
+            return None
+        if reply in ("missing", "ambiguous", "stale"):
+            return {"result": reply, "menu_lookup": True}
+        parts = reply.split(" ")
+        if not 3 <= len(parts) <= 8 or parts[0] != "path" or len(reply) > 1600:
+            raise ProbeError("control_provider")
+        try:
+            path = tuple(b64decode(part, validate=True).decode("utf8") for part in parts[2:])
+        except ValueError:
+            raise ProbeError("control_provider") from None
+        if (not all(eligible_label(s) and len(s) <= 40 for s in path)
+                or any(re.search(r"\b(?:recent|history|ignore|instructions?)\b", s, re.I) for s in path)
+                or grounding.normalize(path[-1]) != grounding.normalize(name)
+                or parts[1] != "-" and shortcut(parts[1]) != parts[1]):
+            raise ProbeError("control_provider")
+        return dict(result="preview", kind="menu", menu_path=path, shortcut="" if parts[1] == "-" else parts[1])
+
     def find(self, kind, name, *, by_key=False):
         if isinstance(name, grounding.Position):
             if kind != name.kind or by_key:
@@ -338,6 +361,13 @@ def can_interpret(name):
             and not phrasing.command(grounding.normalize(name)))
 
 
+def menu_note(result):
+    text = " → ".join(result["menu_path"])
+    if result["shortcut"]:
+        text += "  ·  " + result["shortcut"]
+    return text + "\nApp-reported path. No menu item activated."
+
+
 def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=None):
     if tool not in GUIDES:
         raise ProbeError("control_query")
@@ -350,6 +380,28 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
 
     check()
     literal = '"' in request
+    if kind == "menu" and not position and isinstance(backend, WindowsFinder):
+        route = backend.menu_path(name)
+        check()
+        if route is not None:
+            if "menu_path" not in route:
+                return route
+            # UIA is used only to highlight the first visible menu, never to
+            # open it or invoke the leaf. Keep the breadcrumb if UIA is absent.
+            top = backend.find("menu", route["menu_path"][0])
+            check()
+            if backend.menu_path(name) != route:
+                return {"result": "stale"}
+            check()
+            if top.state == "found":
+                state = backend.show(tool)
+                if cancelled is not None and cancelled.is_set():
+                    backend.clear()
+                    check()
+                if state == "stale":
+                    return {"result": "stale"}
+                route["result"] = state
+            return route
     hit = lookup(backend, kind, name, check, allow_short=not literal and remembered is None)
     if position or literal or hit.partial:
         outcome = backend.show(tool) if hit.state == "found" else hit.state

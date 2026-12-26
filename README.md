@@ -9,7 +9,7 @@ See the [measurements and scope](docs/benchmarks.md).
 ## Install, configure and maintain Open Computer Use
 
 Download the bundle for your platform from a trusted distributor. Compare its SHA-256
-with the [release checksums](docs/SHA256SUMS-0.32.0.txt) and extract it first.
+with the [release checksums](docs/SHA256SUMS-0.33.0.txt) and extract it first.
 
 - **Windows x64** — Run `.\Install.ps1` in PowerShell from the extracted Windows folder.
   Setup reuses compatible Python or installs a private copy. For a double-click
@@ -25,6 +25,19 @@ Save and restart. Close the panel and reopen Setup to **Update** or **Uninstall*
 Setup retains your data and a recovery copy of the previous application.
 
 ![Open Computer Use settings](docs/settings-preview.png)
+
+### Find a command inside a Windows menu
+
+In **Ask** or **Find controls**, try `Where is the Zoom In menu item?` in
+a trusted app. The **menu item** suffix requests a menu lookup. Open Computer Use
+can read the path inside a standard Windows menu, even with the menu closed.
+For example, it can show **View → Zoom → Zoom In** and the shortcut listed by
+the app. If possible it points to the first menu. It leaves the command to you.
+
+The path comes from the current window and is checked again before drawing.
+No model, screenshot or stored copy of your menu tree is needed. Repeated
+names and disabled branches can prevent a match. Menus populated only after
+opening, custom ribbons and web apps may need a visible control lookup instead.
 
 ### Cursor and overlays
 

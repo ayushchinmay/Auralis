@@ -1196,3 +1196,19 @@ global keyboard hook is outside this measurement.
   staging. Review timing metadata and diffs before sharing. Set retention
   limits before recurring runs. Branch hooks are bypassable. Sandbox escape,
   VM snapshot correctness and CI trust require separate validation.
+
+## Standard Windows menu paths
+
+The desktop user selects a trusted app by PID. Menu lookup reads the attached
+window's native menu metadata, including entries in closed submenus. It uses
+the session's normal desktop access. No input, admin rights, model context,
+new network access or screenshots are involved. It examines up to six levels
+and 512 items per pass. Only an exact route and recognized shortcut leave
+the helper. They appear in local UI or command output and are excluded from
+run events. Menu paths are advisory and untrusted. Applications can supply
+misleading text, expose private content under an unexpected label, change
+items after verification, or create entries only when a menu opens. The
+helper skips unsupported labels and common sensitive branches. It cannot
+guarantee the route is unique among unexposed or unsupported controls.
+Do not use this feature on sensitive windows. A label or displayed shortcut
+never grants permission to invoke anything.

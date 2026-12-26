@@ -9,6 +9,21 @@ sealed class ControlFixture : Form
     readonly Button print, other;
     readonly GroupBox group;
     int presses;
+    int expansions;
+    MenuItem zoom, extra;
+
+    void AddMenus()
+    {
+        zoom = new MenuItem("&Zoom", new[] {
+            new MenuItem("Zoom &In", delegate { presses++; }, Shortcut.CtrlI),
+            new MenuItem("Zoom &Out", delegate { presses++; }),
+            new MenuItem("Unavailable") { Enabled = false } });
+        extra = new MenuItem("Other");
+        var view = new MenuItem("&View", new[] { zoom, new MenuItem("Reset"), extra });
+        var tools = new MenuItem("&Tools", new[] { new MenuItem("Reset"), new MenuItem("Password") });
+        foreach (var menu in new[] { view, zoom, tools }) menu.Popup += delegate { expansions++; };
+        Menu = new MainMenu(new[] { view, tools });
+    }
     protected override bool ShowWithoutActivation { get { return true; } }
     protected override CreateParams CreateParams
     {
@@ -89,6 +104,11 @@ sealed class ControlFixture : Form
         else if (line == "disable") print.Enabled = false;
         else if (line == "enable") print.Enabled = true;
         else if (line == "count") { Console.WriteLine(presses); return; }
+        else if (line == "opened") { Console.WriteLine(expansions); return; }
+        else if (line == "disable-menu") zoom.Enabled = false;
+        else if (line == "enable-menu") zoom.Enabled = true;
+        else if (line == "rename-menu") zoom.Text = "Magnification";
+        else if (line == "duplicate-menu") extra.Text = "Zoom In";
         else { Console.WriteLine("error"); return; }
         Console.WriteLine("ok");
     }
@@ -111,6 +131,10 @@ sealed class ControlFixture : Form
     static void Main(string[] args)
     {
         Application.EnableVisualStyles();
-        using (var app = new ControlFixture(args.Length == 1 && args[0] == "studio")) Application.Run(app);
+        using (var app = new ControlFixture(args.Length == 1 && args[0] == "studio"))
+        {
+            if (args.Length == 1 && args[0] == "menus") app.AddMenus();
+            Application.Run(app);
+        }
     }
 }

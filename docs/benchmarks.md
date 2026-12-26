@@ -1776,3 +1776,31 @@ and `python3 -m benchmarks.linux_lab --trials 4` followed by
 `python3 -m benchmarks.tour_lab --trials 3` in the isolated Linux guest.
 These synthetic timings cannot be compared directly with a competitor's
 model reaction time.
+
+## Closed Windows menu discovery in 0.33
+
+Run `python -m benchmarks.menu_lab` on a Windows lab branch. The fixture
+owns a standard three-level menu. Popup and command counters must stay
+at zero. A second check in `benchmarks.windows_setup_lab` uses the actual
+installed build with its private runtime.
+
+| Scope | First pass | Repeat pass |
+| --- | ---: | ---: |
+| Attach including helper startup | 685.6 ms | 761.0 ms |
+| First lookup after attach | 297.9 ms | 387.7 ms |
+| Warm lookup median, 20 requests | 165.9 ms | 200.1 ms |
+| Warm lookup p95, 20 requests | 180.0 ms | 227.0 ms |
+
+The repeat pass added 20 direct path reads and an Ask verification.
+Path reads include interprocess transport and two native hierarchy scans.
+The median was 0.281 ms and p95 was 0.423 ms. The full lookup also
+locates the first menu through UI Automation and checks its identity.
+The fixture is offscreen, so the drawing guard returned hidden.
+These measurements exclude physical navigation, drawing time and command
+execution. They cover a small synthetic menu on one computer.
+
+The same query found the renamed parent on the next lookup. Disabling
+the parent and introducing an identical leaf each stopped guidance.
+The fixture also checked an unavailable leaf, a duplicate across
+branches and a protected label. Ask returned a path and the fixture's
+shortcut without arming an action. No model was loaded.

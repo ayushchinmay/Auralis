@@ -18,6 +18,12 @@ sealed partial class ControlBridge
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint flags);
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] static extern IntPtr GetMenu(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr menu);
+    [DllImport("user32.dll")] static extern IntPtr GetSubMenu(IntPtr menu, int position);
+    [DllImport("user32.dll")] static extern uint GetMenuState(IntPtr menu, uint position, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetMenuString(IntPtr menu, uint position, StringBuilder buffer, int size, uint flags);
 
     static readonly Dictionary<ControlType, string> Roles = new Dictionary<ControlType, string> {
         {ControlType.Button, "button"}, {ControlType.SplitButton, "button"},
@@ -510,6 +516,73 @@ sealed partial class ControlBridge
         return "scheduled";
     }
 
+    // Standard Win32 menus expose their closed hierarchy via HMENU. Never send
+    // WM_COMMAND, synthesize input, or open a submenu just to discover its children.
+    static readonly Regex MenuLabel = new Regex(@"^[\p{L}\p{M}0-9][\p{L}\p{M}0-9 '+-]{0,39}$");
+    static readonly Regex PrivateMenu = new Regex(@"\d{4}|\b(?:RECENT|HISTORY|CLIPBOARD|ACCOUNT|PRIVATE|IGNORE|INSTRUCTIONS?)\b");
+
+    string ReadMenuPath(IntPtr root, string wanted)
+    {
+        const uint ByPosition = 0x400;
+        var clock = Stopwatch.StartNew();
+        var visited = new HashSet<IntPtr>();
+        var todo = new Queue<Tuple<IntPtr, string[]>>();
+        todo.Enqueue(Tuple.Create(root, new string[0]));
+        string found = null;
+        int remaining = 512;
+        var buffer = new StringBuilder(164);
+        while (todo.Count != 0)
+        {
+            var entry = todo.Dequeue();
+            var parent = entry.Item1;
+            var path = entry.Item2;
+            int count = GetMenuItemCount(parent);
+            if (!visited.Add(parent) || count < 0 || (remaining -= count) < 0 || path.Length >= 6)
+                return "stale";
+            for (int index = 0; index < count; index++)
+            {
+                if (clock.ElapsedMilliseconds > 250) return "stale";
+                uint flags = GetMenuState(parent, (uint)index, ByPosition);
+                if (flags == UInt32.MaxValue) return "stale";
+                // Disabled, grayed, bitmap and owner-drawn items have no reliable route.
+                // For popups the high byte is a child count, not an item style.
+                if ((flags & 7) != 0 || ((flags & 0x10) == 0 && (flags & 0x900) != 0)) continue;
+                buffer.Clear();
+                int length = GetMenuString(parent, (uint)index, buffer, buffer.Capacity, ByPosition);
+                if (length <= 0 || length >= buffer.Capacity - 1) continue;
+                var parts = buffer.ToString().Split('\t');
+                if (parts.Length > 2 || parts[0].Contains("&&")) continue;
+                var label = parts[0].Replace("&", "").Trim();
+                if (label.EndsWith("...")) label = label.Substring(0, label.Length - 3).TrimEnd();
+                else label = label.TrimEnd('…').TrimEnd();
+                string name = Normalize(label);
+                if (!MenuLabel.IsMatch(label) || Sensitive.IsMatch(name) || PrivateMenu.IsMatch(name)) continue;
+                var next = path.Concat(new[] { Convert.ToBase64String(Encoding.UTF8.GetBytes(label)) }).ToArray();
+                var child = GetSubMenu(parent, index);
+                if (child != IntPtr.Zero) todo.Enqueue(Tuple.Create(child, next));
+                if (name != wanted) continue;
+                if (found != null) return "ambiguous";
+                string key = parts.Length == 2 && Hotkey.IsMatch(parts[1]) ? parts[1] : "-";
+                found = "path " + key + " " + String.Join(" ", next);
+            }
+        }
+        return found ?? "missing";
+    }
+
+    string MenuPath(string encoded)
+    {
+        Owner();
+        var root = GetMenu(window);
+        if (root == IntPtr.Zero) return "unsupported";
+        string wanted = Normalize(new UTF8Encoding(false, true).GetString(Convert.FromBase64String(encoded)));
+        if (!MenuLabel.IsMatch(wanted) || Sensitive.IsMatch(wanted) || PrivateMenu.IsMatch(wanted))
+            return "missing";
+        var first = ReadMenuPath(root, wanted);
+        if (first.StartsWith("path ") && ReadMenuPath(root, wanted) != first) return "stale";
+        Owner();
+        return GetMenu(window) == root ? first : "stale";
+    }
+
     string Respond(string command)
     {
         if (command == "validate") { Owner(); return "window " + window.ToInt64(); }
@@ -606,6 +679,8 @@ sealed partial class ControlBridge
             }
             return Show(args[1], token);
         }
+        if (args.Length == 2 && args[0] == "menupath" && args[1].Length <= 768)
+            return MenuPath(args[1]);
         pending = null;
         query = null;
         if (command == "clear") { route.Clear(); return "cleared"; }
