@@ -1,0 +1,569 @@
+"""Offline Windows defaults. This module has no dispatch capability."""
+from dataclasses import dataclass
+import re
+
+
+@dataclass(frozen=True)
+class Profile:
+    title: str
+    binaries: tuple[str, ...]
+    keywords: str
+    commands: tuple[tuple[str, str, str], ...]
+    context: str = ""
+    website: str = ""
+
+
+# See docs/app-guide.md for the sources and scope of each default.
+PROFILES = (
+    Profile("Google Chrome", ("chrome.exe",), "chrome browser", (
+        ("Downloads", "Ctrl+J", ""),
+        ("History", "Ctrl+H", "browsing history"),
+        ("Bookmark manager", "Ctrl+Shift+O", "bookmarks"),
+        ("Bookmarks bar", "Ctrl+Shift+B", ""),
+    )),
+    Profile("Microsoft Word", ("winword.exe",), "office word", (
+        ("Ribbon search", "Alt+Q", "search|tell me|find command"),
+        ("Home tab", "Alt+H", "home"),
+    )),
+    Profile("Microsoft Excel", ("excel.exe",), "office excel", (
+        ("Ribbon search", "Alt+Q", "search|tell me|find command"),
+        ("Home tab", "Alt+H", "home"),
+    )),
+    Profile("Microsoft PowerPoint", ("powerpnt.exe",), "office powerpoint", (
+        ("Ribbon search", "Alt+Q", "search|tell me|find command"),
+        ("Home tab", "Alt+H", "home"),
+    )),
+    Profile("Microsoft Outlook", ("outlook.exe",), "office outlook classic", (
+        ("Search mail", "Ctrl+E", "search|find mail"),
+        ("Calendar", "Ctrl+2", ""),
+    ), "Classic Outlook for Windows"),
+    Profile("Microsoft OneNote", ("onenote.exe",), "office onenote", (
+        ("Search all notebooks", "Ctrl+E", "search"),
+        ("Find on page", "Ctrl+F", "find"),
+    )),
+    Profile("Microsoft Teams", ("ms-teams.exe", "teams.exe"), "office teams", (
+        ("Search", "Ctrl+E", ""),
+    ), "Desktop app, personal account"),
+    Profile("Paint", ("mspaint.exe",), "ms paint microsoft paint", (
+        ("Gridlines", "Ctrl+G", "grid|show gridlines"),
+        ("Resize and skew", "Ctrl+W", "resize|resize image"),
+    ), "Classic Paint. Check the current version."),
+    Profile("File Explorer", ("explorer.exe",), "windows explorer", (
+        ("Address bar", "Alt+D", "location bar"),
+        ("Preview pane", "Alt+P", "preview"),
+        ("Search", "Ctrl+E", "search box"),
+        ("Parent folder", "Alt+Up", "up one level"),
+    ), "In a File Explorer window"),
+    Profile("Adobe Photoshop", ("photoshop.exe",), "photoshop ps", (
+        ("Layers panel", "F7", "layers"),
+        ("Color panel", "F6", "color"),
+        ("Info panel", "F8", "info"),
+    )),
+    Profile("Adobe Illustrator", ("illustrator.exe",), "illustrator", (
+        ("Layers panel", "F7", "layers"),
+        ("Color settings", "Ctrl+Shift+K", ""),
+    )),
+    Profile("Adobe Premiere Pro", ("adobe premiere pro.exe",), "premiere premiere pro", (
+        ("Effect controls", "Shift+5", "effects|effect controls panel"),
+        ("Audio clip mixer", "Shift+6", "mixer|audio mixer"),
+        ("Keyboard shortcuts", "Ctrl+Alt+K", "hotkeys"),
+    )),
+    Profile("Adobe After Effects", ("afterfx.exe",), "after effects", (
+        ("Project panel", "Ctrl+0", "project"),
+        ("Effects and presets", "Ctrl+5", "effects|presets"),
+        ("Effect controls", "F3", ""),
+    ), "Effect controls requires a selected layer."),
+    Profile("Adobe Acrobat", ("acrobat.exe", "acrord32.exe"), "reader acrobat pdf", (
+        ("Find in PDF", "Ctrl+F", "find|search"),
+    )),
+    Profile("FL Studio", ("fl64.exe", "fl.exe"), "fruity loops fl studio", (
+        ("Mixer", "F9", "audio mixer"),
+        ("Piano roll", "F7", ""),
+        ("Playlist", "F5", ""),
+        ("Channel rack", "F6", "channels"),
+    )),
+    Profile("Windows Settings", ("systemsettings.exe",), "windows settings", (
+        ("Open Settings", "Win+I", "settings"),
+        ("Search settings", "Ctrl+E", "search|find a setting"),
+    ), "Focus Settings before using search."),
+    Profile("Autodesk Fusion", ("fusion360.exe",), "fusion 360 fusion360", (
+        ("Model toolbox", "S", "toolbox|command search"),
+        ("Browser", "Ctrl+Alt+B", "model browser"),
+        ("Cycle documents", "Ctrl+Tab", "next document"),
+    ), "Model workspace"),
+    Profile("KiCad PCB Editor", ("pcbnew.exe",), "kicad pcb editor", (
+        ("Hotkey list", "Ctrl+F1", "keyboard shortcuts|hotkeys"),
+        ("Search panel", "Ctrl+G", "search"),
+    ), "PCB Editor. Other editors can differ."),
+    Profile("LTspice", ("ltspice.exe", "ltspicexvii.exe", "xviix64.exe"), "lt spice", (
+        ("SPICE log", "Ctrl+L", "error log|log"),
+        ("Zoom area", "Z", "zoom"),
+    ), "LTspice 26 schematic editor"),
+    Profile("Visual Studio Code", ("code.exe", "code - insiders.exe"), "vs code vscode", (
+        ("Command palette", "Ctrl+Shift+P", "commands"),
+        ("Quick open", "Ctrl+P", "go to file|find file"),
+        ("Recent editors", "Ctrl+Tab", "cycle editors"),
+    )),
+    Profile("PowerToys", ("powertoys.exe", "powertoys.settings.exe", "powertoys.powerlauncher.exe"), "power toys microsoft powertoys", (
+        ("PowerToys Run", "Alt+Space", "run|launcher"),
+        ("Command palette", "Win+Alt+Space", "commands"),
+    ), "The utility must be enabled and running."),
+    Profile("Steam", ("steam.exe", "steamwebhelper.exe"), "steam valve", (
+        ("In-game overlay", "Shift+Tab", "overlay|steam overlay"),
+        ("Overlay settings", "Steam → Settings → In Game", "in game settings"),
+    ), "The overlay shortcut requires a supported game."),
+    Profile("Microsoft Edge", ("msedge.exe",), "edge browser", (
+        ("History", "Ctrl+H", ""),
+        ("Downloads", "Ctrl+J", ""),
+    )),
+    Profile("Mozilla Firefox", ("firefox.exe",), "firefox browser", (
+        ("Address bar", "Alt+D", ""),
+        ("Bookmark page", "Ctrl+D", ""),
+    )),
+    Profile("Brave", ("brave.exe",), "brave browser", (
+        ("Keyboard shortcuts", "Settings → System → Shortcuts", "hotkeys"),
+        ("Previous tab", "Ctrl+Shift+Tab", ""),
+    )),
+    Profile("Opera", ("opera.exe",), "opera browser", (
+        ("Downloads", "Ctrl+J", ""),
+    )),
+    Profile("Windows Terminal", ("windowsterminal.exe",), "terminal", (
+        ("Command palette", "Ctrl+Shift+P", "commands"),
+    )),
+    Profile("Notepad", ("notepad.exe",), "windows notepad", (
+        ("Page setup", "File → Page Setup", "headers|footers"),
+    ), "Classic Notepad menus"),
+    Profile("Snipping Tool", ("snippingtool.exe",), "snip screenshot", (
+        ("Screenshot tool", "Win+Shift+S", "snip"),
+        ("Recording tool", "Win+Shift+R", "screen recording"),
+    )),
+    Profile("Task Manager", ("taskmgr.exe",), "windows processes", (
+        ("Open Task Manager", "Ctrl+Shift+Esc", "processes"),
+    )),
+    Profile("Windows Calculator", ("calculatorapp.exe",), "windows calculator", (
+        ("Scientific mode", "Menu → Scientific", "scientific"),
+        ("Programmer mode", "Menu → Programmer", "programmer"),
+    )),
+    Profile("Microsoft Photos", ("photos.exe",), "windows photos", (
+        ("Next picture", "Right arrow", ""),
+        ("Previous picture", "Left arrow", ""),
+        ("Thumbnails", "Filmstrip", ""),
+    ), "Photo viewing mode"),
+    Profile("OneDrive", ("onedrive.exe",), "cloud microsoft", (
+        ("Sync folders", "Settings → Account → Choose folders", "choose folders"),
+    ), "Use the OneDrive cloud icon first."),
+    Profile("Microsoft Store", ("winstore.app.exe",), "windows store", (
+        ("App library", "Library", "my library"),
+    )),
+    Profile("Spotify", ("spotify.exe",), "music spotify", (
+        ("Search", "Ctrl+L", ""),
+        ("Help", "Ctrl+/", "shortcuts"),
+    )),
+    Profile("WhatsApp Desktop", ("whatsapp.exe",), "whatsapp desktop", (
+        ("Chat search", "Ctrl+Shift+F", "search chat"),
+    )),
+    Profile("Discord", ("discord.exe",), "discord desktop", (
+        ("Quick switcher", "Ctrl+K", "channel search"),
+    )),
+    Profile("Zoom Workplace", ("zoom.exe",), "zoom meetings", (
+        ("Keyboard shortcuts", "Settings → Keyboard shortcuts", "hotkeys"),
+    )),
+    Profile("Slack Desktop", ("slack.exe",), "slack desktop", (
+        ("Keyboard shortcuts", "Ctrl+/", "hotkeys"),
+    )),
+    Profile("VLC media player", ("vlc.exe",), "videolan vlc", (
+        ("Preferences", "Tools → Preferences", "settings"),
+        ("Preferences shortcut", "Ctrl+P", ""),
+    )),
+    Profile("OBS Studio", ("obs64.exe",), "open broadcaster software", (
+        ("Setup wizard", "Tools → Auto-Configuration Wizard", "auto configuration"),
+        ("Audio meters", "Audio Mixer", "audio mixer"),
+    )),
+    Profile("Blender", ("blender.exe",), "3d blender", (
+        ("Menu search", "F3", "search|operator search"),
+    ), "Default Blender keymap"),
+    Profile("GIMP", ("gimp-3.0.exe", "gimp-2.10.exe"), "image editor", (
+        ("Keyboard shortcuts", "Edit → Keyboard Shortcuts", "hotkeys"),
+    )),
+    Profile("Inkscape", ("inkscape.exe",), "svg vector", (
+        ("Keyboard shortcuts", "Edit → Preferences → Interface → Keyboard Shortcuts", "hotkeys"),
+        ("Icon theme", "Edit → Preferences → Interface → Icon theme", ""),
+    )),
+    Profile("Notepad++", ("notepad++.exe",), "notepad plus plus", (
+        ("Find in files", "Ctrl+Shift+F", "search files"),
+    )),
+    Profile("Visual Studio", ("devenv.exe",), "microsoft visual studio ide", (
+        ("Go to all", "Edit → Go To → Go To All", "go to"),
+        ("Code search", "Ctrl+T", "search"),
+    )),
+    Profile("PyCharm", ("pycharm64.exe",), "jetbrains python", (
+        ("Search everywhere", "Shift twice", "search"),
+        ("Find action", "Ctrl+Shift+A", "commands"),
+        ("Go to file", "Ctrl+Shift+N", "find file"),
+    )),
+    Profile("IntelliJ IDEA", ("idea64.exe",), "jetbrains java", (
+        ("Search everywhere", "Shift twice", "search"),
+        ("Keymap", "Settings → Keymap", "shortcuts"),
+    )),
+    Profile("Docker Desktop", ("docker desktop.exe",), "docker containers", (
+        ("Quick search", "Dashboard → Search", "search"),
+        ("Volumes", "Dashboard → Volumes", ""),
+    )),
+    Profile("GitHub Desktop", ("githubdesktop.exe",), "github desktop", (
+        ("Options", "Ctrl+,", "settings"),
+    )),
+    Profile("Google Search", (), "google search engine", (
+        ("Advanced search", "Results → Tools → Advanced Search", "filters"),
+    ), website="google.com"),
+    Profile("YouTube", (), "youtube videos", (
+        ("Keyboard shortcuts", "Profile → Keyboard shortcuts", "hotkeys"),
+    ), website="youtube.com"),
+    Profile("Gmail", (), "google mail gmail", (
+        ("All settings", "Settings → See all settings", "settings"),
+        ("Keyboard shortcuts", "Settings → See all settings → General", ""),
+    ), website="mail.google.com"),
+    Profile("Google Drive", (), "drive files", (
+        ("Search", "/", "file search"),
+    ), website="drive.google.com"),
+    Profile("Google Docs", (), "documents", (
+        ("Tool finder", "Alt+/", "menu search"),
+        ("Keyboard shortcuts", "Ctrl+/", "hotkeys"),
+    ), website="docs.google.com/document"),
+    Profile("Google Sheets", (), "spreadsheet", (
+        ("Tool finder", "Alt+/", "menu search"),
+        ("Keyboard shortcuts", "Ctrl+/", "hotkeys"),
+    ), website="docs.google.com/spreadsheets"),
+    Profile("Google Slides", (), "presentations", (
+        ("Tool finder", "Alt+/", "menu search"),
+        ("Keyboard shortcuts", "Ctrl+/", "hotkeys"),
+    ), website="docs.google.com/presentation"),
+    Profile("Google Calendar", (), "calendar", (
+        ("Search", "/", "search calendar"),
+    ), "Enable Calendar keyboard shortcuts first.", website="calendar.google.com"),
+    Profile("Google Maps", (), "directions", (
+        ("Satellite view", "Layers → Satellite", "layers"),
+    ), website="maps.google.com"),
+    Profile("Google Meet", (), "video meetings", (
+        ("Keyboard shortcuts", "Shift+?", "hotkeys"),
+    ), "During a video meeting", website="meet.google.com"),
+    Profile("Google Photos", (), "photo library", (
+        ("Photo search", "Search → people, places or things", "search"),
+    ), website="photos.google.com"),
+    Profile("Google Translate", (), "translator", (
+        ("Document translation", "Documents → Browse", "documents"),
+        ("Website translation", "Websites", "websites"),
+    ), website="translate.google.com"),
+    Profile("Microsoft 365", (), "office web", (
+        ("Office apps", "App launcher", "launcher"),
+    ), website="microsoft365.com"),
+    Profile("Outlook on the web", (), "hotmail outlook web", (
+        ("Mail search", "Search at top of page", "search|people"),
+    ), website="outlook.live.com"),
+    Profile("OneDrive web", (), "microsoft web files", (
+        ("File permissions", "Select file → Share → Manage access", "manage access"),
+    ), website="onedrive.live.com"),
+    Profile("Teams web", (), "teams browser", (
+        ("Search", "Ctrl+Alt+E", ""),
+    ), "Personal Teams web app", website="teams.microsoft.com"),
+    Profile("Bing", (), "bing search microsoft", (
+        ("File type", "Search with filetype:pdf", "pdf search"),
+        ("Site search", "Search with site:example.com", "domain search"),
+    ), website="bing.com"),
+    Profile("Microsoft Copilot", (), "bing chat", (
+        ("Conversation history", "Upper-left sidebar → History", "history"),
+    ), website="copilot.microsoft.com"),
+    Profile("ChatGPT", (), "openai chatgpt", (
+        ("Chat search", "Ctrl+K", "search|history"),
+    ), website="chatgpt.com"),
+    Profile("Claude", (), "anthropic claude", (
+        ("Projects", "Library → Projects", "project list"),
+        ("New project", "Create → Project", ""),
+    ), website="claude.ai"),
+    Profile("Gemini", (), "google gemini", (
+        ("Recent chats", "Menu → Recent", "history"),
+    ), website="gemini.google.com"),
+    Profile("Perplexity", (), "perplexity search", (
+        ("History search", "Ctrl+K", "history|search"),
+    ), website="perplexity.ai"),
+    Profile("GitHub", (), "github web code", (
+        ("Find file", "T in a repository", "file finder|go to file"),
+    ), "When viewing repository files", website="github.com"),
+    Profile("GitLab", (), "gitlab web", (
+        ("Keyboard shortcuts", "Help → Keyboard shortcuts", "hotkeys"),
+    ), website="gitlab.com"),
+    Profile("Stack Overflow", (), "stack overflow code", (
+        ("Tag search", "Search using [tag]", "tags"),
+    ), website="stackoverflow.com"),
+    Profile("Wikipedia", (), "wikipedia encyclopedia", (
+        ("Article search", "Search box → article title", "search"),
+    ), website="wikipedia.org"),
+    Profile("Reddit", (), "reddit communities", (
+        ("Find a community", "Sidebar → Explore Communities", "communities"),
+        ("Search", "Top search bar", ""),
+    ), website="reddit.com"),
+    Profile("Facebook", (), "meta facebook", (
+        ("Activity log", "Settings and privacy → Activity log", "activity"),
+    ), website="facebook.com"),
+    Profile("Instagram", (), "instagram meta", (
+        ("Find accounts", "Search → account or hashtag", "hashtags|search"),
+    ), website="instagram.com"),
+    Profile("X", (), "twitter x social", (
+        ("Advanced search", "Results → Search filters → Advanced search", "filters"),
+    ), website="x.com"),
+    Profile("LinkedIn", (), "linkedin jobs", (
+        ("Saved jobs", "Jobs → Job tracker → Saved", "jobs"),
+    ), website="linkedin.com"),
+    Profile("WhatsApp Web", (), "whatsapp web", (
+        ("Search messages", "Chats → Search", "search"),
+    ), website="web.whatsapp.com"),
+    Profile("Discord web", (), "discord web", (
+        ("Author search", "Search with from:", "from"),
+        ("Channel search", "Search with in:", "channel"),
+    ), website="discord.com"),
+    Profile("Slack web", (), "slack web", (
+        ("Channel search", "Search with in:", "channel"),
+        ("Author search", "Search with from:", "from"),
+    ), website="app.slack.com"),
+    Profile("Zoom web", (), "zoom web meetings", (
+        ("Upcoming meetings", "Meetings → Upcoming", "meetings"),
+    ), website="zoom.us"),
+    Profile("Netflix", (), "netflix streaming", (
+        ("Play or pause", "Space", "pause"),
+        ("Exit full screen", "Esc", "exit fullscreen"),
+    ), "While playing a video", website="netflix.com"),
+    Profile("Prime Video", (), "amazon prime video", (
+        ("Subtitles", "Playback controls → Subtitles", "captions"),
+    ), "For titles with subtitles", website="primevideo.com"),
+    Profile("Spotify web", (), "spotify web", (
+        ("Artist search", "Search with artist:", "artist"),
+        ("Album search", "Search with album:", "album"),
+    ), website="open.spotify.com"),
+    Profile("Twitch", (), "twitch livestream", (
+        ("Theater mode", "Player → icon beside Settings", "theater"),
+    ), website="twitch.tv"),
+    Profile("Amazon", (), "amazon shopping", (
+        ("Package tracking", "Your Orders → Track package", "track package"),
+    ), website="amazon.com"),
+    Profile("eBay", (), "ebay shopping", (
+        ("Advanced search", "Advanced beside search", "filters"),
+    ), website="ebay.com"),
+    Profile("Canva", (), "design canva", (
+        ("Select all", "Ctrl+A", ""),
+    ), "Focus the editor first.", website="canva.com"),
+    Profile("Figma", (), "design figma", (
+        ("Actions menu", "Ctrl+K", "quick actions|actions"),
+    ), website="figma.com"),
+    Profile("Notion", (), "notes notion", (
+        ("Workspace search", "Ctrl+P", "search"),
+    ), "Outside a text block", website="notion.so"),
+    Profile("Trello", (), "atlassian trello", (
+        ("Board search", "B", "boards"),
+    ), "While viewing a board", website="trello.com"),
+    Profile("Jira", (), "atlassian jira", (
+        ("Quick search", "/", "search"),
+    ), website="atlassian.net"),
+    Profile("Confluence", (), "atlassian wiki", (
+        ("Advanced search", "Search → Enter", "search"),
+    ), website="atlassian.net/wiki"),
+    Profile("Dropbox", (), "dropbox files", (
+        ("Search by folder", "Search → Folder", "folder filter"),
+    ), website="dropbox.com"),
+    Profile("Adobe Acrobat web", (), "pdf online", (
+        ("Export PDF", "Export a PDF → format", "convert pdf"),
+    ), website="acrobat.adobe.com"),
+    Profile("Pinterest", (), "pinterest pins", (
+        ("Find boards", "Search → Boards", "boards"),
+    ), website="pinterest.com"),
+)
+
+
+def search(query):
+    """Filter by app and command together. Preserve context for duplicates."""
+    terms = query.casefold().split()
+    preferred = ALIASES.get(" ".join(terms), " ".join(terms)).casefold()
+    for app in sorted(PROFILES, key=lambda p: p.title.casefold() != preferred):
+        matches = []
+        for title, keys, aliases in app.commands:
+            haystack = f"{app.title} {app.keywords} {app.website} {title} {keys} {aliases}".casefold()
+            if all(term in haystack for term in terms):
+                matches.append((title, keys))
+        if matches:
+            yield app, matches
+
+
+ALIASES = {"chrome": "Google Chrome", "edge": "Microsoft Edge", "word": "Microsoft Word",
+           "excel": "Microsoft Excel", "powerpoint": "Microsoft PowerPoint", "outlook": "Microsoft Outlook",
+           "teams": "Microsoft Teams", "ms paint": "Paint", "photoshop": "Adobe Photoshop",
+           "illustrator": "Adobe Illustrator", "premiere": "Adobe Premiere Pro", "premiere pro": "Adobe Premiere Pro",
+           "after effects": "Adobe After Effects", "acrobat": "Adobe Acrobat", "fusion 360": "Autodesk Fusion",
+           "fusion360": "Autodesk Fusion", "kicad": "KiCad PCB Editor", "lt spice": "LTspice",
+           "vs code": "Visual Studio Code", "vscode": "Visual Studio Code", "power toys": "PowerToys",
+           "twitter": "X", "docs": "Google Docs", "sheets": "Google Sheets"}
+
+
+def lookup(binary, topic):
+    """Prefer an explicitly named profile. Never guess a website from a browser PID."""
+    topic = " ".join(topic.casefold().split()).removeprefix("the ")
+    command, sep, name = topic.rpartition(" in ")
+    name = ALIASES.get(name, name).casefold()
+    if sep and name in {p.title.casefold() for p in PROFILES}:
+        candidates = [p for p in PROFILES if p.title.casefold() == name]
+        topic = command
+    elif type(binary) is str:
+        candidates = [p for p in PROFILES if binary.casefold() in p.binaries]
+    else:
+        return None
+    found = [(app, title, keys) for app in candidates
+             for title, keys, aliases in app.commands
+             if topic and topic in (title.casefold(), *aliases.split("|"))]
+    return found[0] if len(found) == 1 else None
+
+
+def question(text):
+    if type(text) is str and text.isprintable() and len(text) <= 120:
+        match = re.fullmatch(r"(?:(?:what is|what's) (?:the )?)?(?:shortcut|hotkey|keyboard shortcut|guide) for (.+?)\??",
+                             text.strip(), re.I)
+        if match:
+            return match[1]
+        named = re.fullmatch(r"(?:where is|where's|how do I find|how can I find) (.+ in (.+?))\??",
+                             text.strip(), re.I)
+        if named and (named[2].casefold() in ALIASES or any(p.title.casefold() == named[2].casefold()
+                                                             for p in PROFILES)):
+            return named[1]
+
+
+def web_query(text):
+    """Never append a PID, process name, screenshot, page URL or inferred text."""
+    from .advice import SENSITIVE
+    if (not isinstance(text, str) or not 2 <= len(text) <= 100 or not text.isprintable()
+            or not re.fullmatch(r"[\w +#-]+", text) or SENSITIVE.search(text)
+            or re.search(r"\d{5}|\w{25}|\b(?:private|bank|address|recovery|auth|bearer|cookie|ssn)\b", text, re.I)):
+        return None
+    topic = " ".join(text.split())
+    return f"{topic} Windows help" if len(topic) >= 2 else None
+
+
+def search_web(text, approve):
+    from urllib.parse import urlencode
+    import webbrowser
+    query = web_query(text)
+    if not query:
+        return "invalid"
+    if approve(query) is not True:
+        return "cancelled"
+    try:
+        opened = webbrowser.open_new_tab("https://www.google.com/search?" + urlencode({"q": query}))
+    except (OSError, webbrowser.Error):
+        opened = False
+    return "requested" if opened else "failed"
+
+
+class GuideDialog:
+    """Search shipped defaults without enumerating installed or open apps."""
+
+    def __init__(self, parent, initial=""):
+        import tkinter as tk
+        from tkinter import messagebox, ttk
+        from .preferences import ACCENT, BORDER, FONT, INK, MUTED, NAV, PAPER, WHITE, label
+
+        win = self.win = tk.Toplevel(parent, bg=PAPER)
+        win.withdraw()
+        win.transient(parent)
+        win.title("Open Computer Use · App guide")
+        scale = min(1.6, max(1, win.winfo_fpixels("1i") / 96))
+        win.geometry(f"{min(int(785*scale), win.winfo_screenwidth()-32)}x"
+                     f"{min(int(560*scale), win.winfo_screenheight()-84)}")
+        header = tk.Frame(win, bg=NAV, padx=22, pady=16)
+        header.pack(fill="x")
+        label(header, "App guide", 17, WHITE, True).pack(side="left")
+        label(header, "APPS & WEBSITES", 9, "#86e5c6", True).pack(side="right")
+        bar = tk.Frame(win, bg=PAPER, padx=20, pady=14)
+        bar.pack(fill="x")
+        label(bar, "Find an app, site or command", 10, INK, True).pack(side="left", padx=(0, 14))
+        query = self.query = tk.StringVar(master=win, value=initial)
+        entry = tk.Entry(bar, textvariable=query, width=15, relief="flat", font=(FONT, 11),
+                         bg=WHITE, fg=INK, highlightthickness=1, highlightbackground=BORDER, highlightcolor=ACCENT)
+        entry.pack(side="left", fill="x", expand=True, ipady=7)
+        tk.Button(bar, text="Clear", font=(FONT, 10, "bold"), bd=0, bg=PAPER, fg=ACCENT, cursor="hand2",
+                  command=lambda: query.set("")).pack(side="right", padx=(10, 0))
+        footer = tk.Frame(win, bg=PAPER, padx=20, pady=13)
+        footer.pack(side="bottom", fill="x")
+        tk.Button(footer, text="Close", bg=ACCENT, fg=WHITE, bd=0, padx=18, pady=7, cursor="hand2",
+                  command=win.destroy, font=(FONT, 10, "bold")).pack(side="right")
+        note = label(footer, "Windows defaults. No keys sent. Searches require review.", 9, MUTED,
+                     wraplength=int(375*scale))
+        note.pack(side="left")
+
+        def browse():
+            def approve(words):
+                return messagebox.askyesno("Search Google in your browser?",
+                    f"Send this search to Google?\n\n{words}\n\nYour browser may save it in history. "
+                    "Check for personal information first.", parent=win, default="no")
+            state = search_web(query.get(), approve)
+            note.configure(text={"invalid": "Enter a short, public topic using words. Omit URLs and personal data.",
+                                 "cancelled": "Cancelled. No search was sent.",
+                                 "requested": "Search requested in your default browser.",
+                                 "failed": "Could not open your browser."}[state])
+        tk.Button(footer, text="Review web search", command=browse, cursor="hand2", bd=0, bg=PAPER,
+                  fg=ACCENT, padx=8, pady=7, font=(FONT, 10, "bold")).pack(side="right", padx=6)
+        body = tk.Frame(win, bg=PAPER)
+        body.pack(fill="both", expand=True, padx=20)
+        side = tk.Frame(body, bg=WHITE)
+        side.pack(side="left", fill="y", padx=(0, 12))
+        count = label(side, "", 9, MUTED, True)
+        count.pack(anchor="w", padx=14, pady=11)
+        apps = self.apps = tk.Listbox(side, bg=WHITE, fg=INK, bd=0, width=25, font=(FONT, 11),
+                                     activestyle="none", exportselection=False, selectbackground="#d7f2e9",
+                                     selectforeground=ACCENT, highlightthickness=0, selectborderwidth=4)
+        scroll = ttk.Scrollbar(side, command=apps.yview)
+        scroll.pack(side="right", fill="y")
+        apps.configure(yscrollcommand=scroll.set)
+        apps.pack(side="left", fill="both", expand=True)
+        detail = tk.Frame(body, bg=WHITE, padx=18, pady=14)
+        detail.pack(fill="both", expand=True)
+        matches = []
+
+        def show(_=None):
+            for child in detail.winfo_children():
+                child.destroy()
+            if not apps.curselection():
+                label(detail, "No local match", 14, INK, True).pack(anchor="w")
+                label(detail, "Try a shorter name, or use Review web search to look up this topic in a new tab.",
+                      10, MUTED, wraplength=int(350*scale)).pack(anchor="w", pady=8)
+                return
+            profile, commands = matches[apps.curselection()[0]]
+            label(detail, profile.title, 15, INK, True).pack(anchor="w")
+            subtitle = "  ·  ".join(filter(None, (profile.website, profile.context)))
+            if subtitle:
+                label(detail, subtitle, 9, MUTED, wraplength=int(400*scale)).pack(anchor="w", pady=(5, 0))
+            for title, binding in commands:
+                tk.Frame(detail, bg=BORDER, height=1).pack(fill="x", pady=(14, 8))
+                row = tk.Frame(detail, bg=WHITE)
+                row.pack(fill="x")
+                badge = tk.Frame(row, bg=PAPER, padx=9, pady=5)
+                badge.pack(side="right")
+                label(badge, binding, 10, ACCENT, True, wraplength=int(215*scale)).pack()
+                label(row, title, 10, INK, True, wraplength=int(161*scale)).pack(side="left")
+            label(detail, f'In Ask, try “Guide for {commands[0][0].lower()} in {profile.title}”.',
+                  9, MUTED, wraplength=int(375*scale)).pack(anchor="w", pady=(20, 0))
+
+        def refresh(*_):
+            matches[:] = search(query.get()[:120])
+            count.configure(text=f"{len(matches)} of {len(PROFILES)} guides")
+            apps.delete(0, "end")
+            for profile, _ in matches:
+                apps.insert("end", "  " + profile.title)
+            if matches:
+                apps.selection_set(0)
+                apps.see(0)
+            show()
+
+        query.trace_add("write", refresh)
+        apps.bind("<<ListboxSelect>>", show)
+        win.bind("<Escape>", lambda _: win.destroy())
+        win.bind("<Control-f>", lambda _: entry.focus_set())
+        entry.bind("<Down>", lambda _: apps.focus_set())
+        refresh()
+        win.deiconify()
+        win.grab_set()
+        win.after_idle(entry.focus_set)

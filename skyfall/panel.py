@@ -262,6 +262,13 @@ class Panel:
         self.buttons.append(button)
         return button
 
+    def open_guide(self, initial=""):
+        if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
+            return
+        from .app_guide import GuideDialog
+        self.reset()
+        GuideDialog(self.root, initial)
+
     def open_settings(self):
         if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
             return
@@ -351,6 +358,7 @@ class Panel:
         heading.pack(fill="x", pady=(12, 5))
         self.question = self.label(heading, "Where should I point or move?", 11, bold=True)
         self.question.pack(side="left")
+        self.button(heading, "App guide", self.open_guide, BG, GREEN, y=4).pack(side="right")
         if os.name == "nt":
             self.voice_button = self.button(heading, "Voice", self.offer_voice, MINT, GREEN, y=4)
             self.voice_button.pack(side="right")
@@ -410,6 +418,10 @@ class Panel:
             self.voice_start = tk.Button(row, text="Listen once", command=self.start_voice, bg=MINT, fg=GREEN,
                                          relief="flat", padx=14, pady=8, font=(FONT, 10, "bold"))
             self.voice_start.pack(side="right")
+            self.voice_wake = tk.Button(row, text="Arm wake phrase", command=lambda: self.start_voice(wake=True),
+                                        bg="#314453", fg="white", relief="flat", padx=12, pady=8,
+                                        font=(FONT, 10, "bold"))
+            self.voice_wake.pack(side="right", padx=10)
 
     def offer_voice(self):
         if self.busy or self.drawing or self.closing or self.view_mode.get() or os.name != "nt":
@@ -420,13 +432,14 @@ class Panel:
         self.note.pack_forget()
         self.voice_card.pack(fill="x", before=self.checkbox)
         self.voice_start.configure(state="normal")
+        self.voice_wake.configure(state="normal")
         self.voice_back.focus_set()
         self.voice_title.configure(text="One voice request", fg=MINT)
-        self.voice_detail.configure(text=(
-            "Use the default microphone for up to 7 seconds. "
-            "Offline English recognition replaces the request with an editable draft. No audio is saved."))
+        phrase = self.session.config.get("voice", {}).get("wake_phrase", "Hey cursor")
+        self.voice_detail.configure(text=f'Listen once for 7 seconds or wait up to 2 minutes for “{phrase}” first. '
+                                         'Local microphone only. No audio saved. Stay in this window.')
 
-    def start_voice(self):
+    def start_voice(self, *, wake=False):
         if not self.voice_open or self.voice_focus is not None or self.closing:
             return
         try:
@@ -438,13 +451,14 @@ class Panel:
         find = self.find_mode.get()
         self.voice_back.focus_set()
         self.voice_start.configure(state="disabled")
+        self.voice_wake.configure(state="disabled")
         self.voice_title.configure(text="Preparing microphone…")
         self.voice_detail.configure(text="Wait for Listening. Press Esc or leave the panel to cancel.")
         self.stop.clear()
         self.voice_updates = SimpleQueue()
         self.busy = False
         self.dispatch(lambda: listen(self.session.run, self.session.config, approved=True, focus=focus,
-                                     finder=find, stop=self.stop, update=self.voice_updates.put),
+                                     finder=find, stop=self.stop, update=self.voice_updates.put, wake=wake),
                       self.voice_draft, cancellable=True)
 
     def voice_progress(self):
@@ -461,7 +475,15 @@ class Panel:
                 stage = self.voice_updates.get_nowait()
             except Empty:
                 return
-            if stage == "listening":
+            if stage == "armed":
+                phrase = self.session.config["voice"]["wake_phrase"]
+                self.voice_title.configure(text="●  Microphone on", fg="#ffb5a5")
+                self.voice_detail.configure(text=f'Say “{phrase}”, then wait for Listening before your command. '
+                                                 'Esc or switching windows stops the microphone.')
+            elif stage == "awake":
+                self.voice_title.configure(text="Wake phrase heard", fg=MINT)
+                self.voice_detail.configure(text="Wait for Listening before speaking your command.")
+            elif stage == "listening":
                 example = ("“circle print” or “point to settings”" if self.find_mode.get() else
                            "“next tab” or “circle tab three”")
                 self.voice_title.configure(text="●  Listening", fg="#ffb5a5")
@@ -904,8 +926,19 @@ class Panel:
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        from .app_guide import question, lookup
+        topic = question(text)
         if not self.work.pid or self.pid_text.get().strip() != str(self.work.pid) or not text:
             self.reset()
+            if topic:
+                match = lookup(None, topic)
+                if not match:
+                    self.open_guide(topic)
+                    return
+                profile, command, keys = match
+                self.message(profile.title + " · Default", f"{command}  ·  {keys}\n"
+                             + (profile.context or "Windows default. No keys sent."))
+                return
             if text:
                 self.message("Connect first", "Connect to the trusted app before asking.")
             return
@@ -926,6 +959,8 @@ class Panel:
                 detail += "\nPreview only. Allow tab moves and reconnect to apply."
             self.detail.configure(height=0)
             self.message(title, detail)
+            if result.kind == "reference" and result.outcome == "abstain" and topic:
+                self.root.after_idle(lambda: self.open_guide(topic))
         self.dispatch(lambda: self.work.preview(text, ai, stop=self.stop, progress=self.tour_progress), review, cancellable=True)
 
     def review(self, result):

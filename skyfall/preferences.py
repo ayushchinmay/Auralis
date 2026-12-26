@@ -120,7 +120,7 @@ class SettingsDialog:
         logo.create_polygon(11, 21, 31, 4, 15, 17, fill=NAV)
         label(brand, "Open\nComputer Use", 11, WHITE, True).pack(side="left")
         label(sidebar, "SETTINGS", 8, "#9bb3c6", True).pack(anchor="w", padx=12, pady=(0, 10))
-        label(sidebar, "Version 0.33.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
+        label(sidebar, "Version 0.35.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
         label(sidebar, "Desktop agent", 10, WHITE, True).pack(side="bottom", anchor="w", padx=12, pady=4)
         main = tk.Frame(win, bg=PAPER)
         main.pack(fill="both", expand=True)
@@ -158,6 +158,7 @@ class SettingsDialog:
                 ("Connection", "Choose how to connect to Ollama on this computer.", self.connection),
                 ("Models", "Put your preferred local model first in each list.", self.models),
                 ("Cursor & overlays", "Choose how quickly the guide draws a hint.", self.overlays),
+                ("Voice", "Set a wake phrase for the Windows desktop panel.", self.voice),
                 ("Limits & safety", "Adjust response time, memory use and interruption controls.", self.limits),
                 ("Installation", "Set up local AI and manage this copy of Open Computer Use.", self.installation)):
             page = self.pages[title] = tk.Frame(self.body, bg=PAPER)
@@ -324,6 +325,21 @@ class SettingsDialog:
         label(page, "Instant shows the complete hint without animation. The guide never moves your mouse.",
               9, MUTED, wraplength=int(450*self.scale)).pack(anchor="w")
 
+    def voice(self, page):
+        box = card(page)
+        self.entry(box, "voice", "wake_phrase", "Wake phrase", "2–4 English words")
+        label(box, "Use letters and single spaces. For example, Hey cursor or Hello studio.",
+              9, MUTED, wraplength=int(420*self.scale)).pack(anchor="w", pady=(10, 0))
+        for heading, text in (("Microphone off by default",
+                               "Choose Voice, then Arm wake phrase. Stay in the panel and say the phrase. "
+                               "Wait for Listening, then say one command. Press Esc to cancel."),
+                              ("Local recognition",
+                               "Windows listens on the CPU for up to two minutes. A command creates an editable "
+                               "draft only. No microphone audio is saved.")):
+            box = card(page)
+            label(box, heading, 10, ACCENT, True).pack(anchor="w")
+            label(box, text, 9, MUTED, wraplength=int(435*self.scale)).pack(anchor="w", pady=(7, 0))
+
     def limits(self, page):
         for pair in ((("reflex_router", "num_ctx", "Context", "512–4096 tokens"),
                       ("reflex_router", "keep_alive", "Keep loaded", "1s–60s")),
@@ -376,11 +392,14 @@ class SettingsDialog:
         except (OSError, ValueError, KeyError, TypeError, RecursionError) as error:
             if current in self.entries:
                 entry, title, hint = self.entries[current]
-                self.select("Connection" if key == "url" else "Models" if key == "candidates" else "Limits & safety")
+                self.select({"url": "Connection", "candidates": "Models",
+                             "wake_phrase": "Voice"}.get(key, "Limits & safety"))
                 entry.focus_set()
                 entry.selection_range(0, "end")
                 entry.master.configure(bg=RED)
-                if key == "url":
+                if key == "wake_phrase":
+                    note = "Use 2–4 words of 2–16 letters, up to 36 characters."
+                elif key == "url":
                     note = "Use http://127.0.0.1 and a port from 1 to 65535."
                 elif key == "candidates":
                     note = title + " needs unique local tags such as qwen3.5:4b."

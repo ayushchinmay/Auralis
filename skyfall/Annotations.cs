@@ -290,7 +290,7 @@ internal sealed class Annotations : ApplicationContext
             g.DrawLine(lines, 78, 161, 946, 161);
             using (var line = new Pen(Blue, 3)) g.DrawLine(line, 78, 160, 161, 160);
             g.DrawString("Design review", title, text, 78, 222);
-            g.DrawString("Confirm the release date with the team.", body, muted, 78, 262);
+            g.DrawString("Confirm the release date.", body, muted, 78, 262);
             g.DrawString("Friday, 10 am", body, text, 78, 306);
         }
     }
@@ -324,6 +324,14 @@ internal sealed class Annotations : ApplicationContext
         {
             var area = new Rectangle(SystemInformation.VirtualScreen.Left - 2000, 10, 480, 240);
             if (SystemInformation.VirtualScreen.IntersectsWith(area)) return 23;
+            foreach (int x in new[] { area.Left, area.Right - 90, area.Left + 170 })
+                foreach (int y in new[] { area.Top, area.Bottom - 26, area.Top + 90 })
+                {
+                    var target = new Rectangle(x, y, 90, 26);
+                    var caption = Ink.CaptionBounds(new PointF(x + 45, y + 25), area, target, 214, 58, 1);
+                    if (caption.IsEmpty || !((RectangleF)area).Contains(caption) ||
+                        caption.IntersectsWith(target)) return 29;
+                }
             var box = new Rectangle(area.Left + 120, area.Top + 55, 90, 24);
             var ink = Ink.ForControl("ring", box, area, "Example");
             for (int i = 0; i < 3; i++)

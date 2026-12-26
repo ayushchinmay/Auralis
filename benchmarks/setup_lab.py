@@ -26,7 +26,7 @@ def drive(root):
             yield from children(c)
     def press(label):
         button, = [b for b in children(root) if b.winfo_class() in ('Button', 'TButton')
-                   and b.cget('text') == label and (label != 'Preview' or b.winfo_toplevel() != root)]
+                   and b.cget('text') == label and (label not in ('Preview', 'Voice') or b.winfo_toplevel() != root)]
         assert str(button.cget('state')) != 'disabled'
         button.invoke()
         root.update()
@@ -44,10 +44,34 @@ def drive(root):
             press('Uninstall')
         assert not (profile/'app').exists()
     elif mode == 'settings':
+        press('App guide')
+        guide, = [w for w in children(root) if w.winfo_class() == 'Toplevel' and 'App guide' in w.title()]
+        search, = [w for w in children(guide) if w.winfo_class() == 'Entry']
+        apps, = [w for w in children(guide) if w.winfo_class() == 'Listbox']
+        assert apps.size() == 100
+        search.insert(0, 'FL Studio mixer')
+        root.update()
+        assert apps.size() == 1 and any(w.winfo_class() == "Label" and w.cget("text") == "F9"
+                                       for w in children(guide))
+        search.delete(0, 'end')
+        search.insert(0, 'Unknown synthetic app')
+        root.update()
+        assert apps.size() == 0
+        with patch('webbrowser.open_new_tab', return_value=True) as browser:
+            with patch('tkinter.messagebox.askyesno', return_value=False):
+                press('Review web search')
+            browser.assert_not_called()
+            with patch('tkinter.messagebox.askyesno', return_value=True):
+                press('Review web search')
+            browser.assert_called_once_with('https://www.google.com/search?q=Unknown+synthetic+app+Windows+help')
+        press('Close')
         press('Settings')
         entries = [w for w in children(root) if w.winfo_class() == 'TEntry']
-        assert len(entries)==8
-        for tab in ('Models', 'Limits & safety', 'Installation', 'Connection', 'Cursor & overlays'):
+        assert len(entries)==9
+        phrase, = [w for w in entries if w.get() == 'Hey cursor']
+        phrase.delete(0, 'end')
+        phrase.insert(0, 'Hello studio')
+        for tab in ('Models', 'Voice', 'Limits & safety', 'Installation', 'Connection', 'Cursor & overlays'):
             press(tab)
             assert any(w.winfo_class()=='Label' and w.cget('text')==tab and w.winfo_ismapped() for w in children(root))
         choices = [w for w in children(root) if w.winfo_class() == 'Radiobutton' and w.winfo_ismapped()]
@@ -90,7 +114,7 @@ with patch.object(tk.Tk,'mainloop',drive), patch('tkinter.messagebox.showerror',
 def main():
     if not branch().startswith("lab/"):
         raise SystemExit("Use a lab branch.")
-    setup = Path("artifacts/distributions/Open-Computer-Use-0.33.0-Setup.pyw").resolve(strict=True)
+    setup = Path("artifacts/distributions/Open-Computer-Use-0.35.0-Setup.pyw").resolve(strict=True)
     with (nullcontext() if os.name == "nt" else private_x11()), TemporaryDirectory() as temp:
         home = Path(temp).resolve()
         env = dict(os.environ, LOCALAPPDATA=str(home), HOME=str(home), USERPROFILE=str(home))
@@ -106,7 +130,7 @@ def main():
 
         check(invoke(setup, "status") == "Not installed" and not root.exists(), "profile")
         invoke("-c", DRIVER, setup, "install", root)
-        check(invoke(setup, "status") == "Installed 0.33.0", "version")
+        check(invoke(setup, "status") == "Installed 0.35.0", "version")
         config = root/"data/config.yaml"
         data = json.loads(config.read_bytes())
         data["ollama"]["panel_inventory"] = False
@@ -114,6 +138,7 @@ def main():
         invoke("-c", DRIVER, launcher, "settings", root)
         check(json.loads((root/"data/config.local.yaml").read_bytes())["safety"]["max_batch"] == 4, "settings")
         check(json.loads((root/"data/config.local.yaml").read_bytes())["overlay"]["motion"] == "instant", "motion")
+        check(json.loads((root/"data/config.local.yaml").read_bytes())["voice"]["wake_phrase"] == "Hello studio", "wake")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke(setup, "update", expected=2)
         note = root/"data/personal note.txt"
@@ -123,7 +148,7 @@ def main():
         prior["version"] = "0.28.0"
         record.write_text(json.dumps(prior), encoding="utf8")
         invoke("-c", DRIVER, setup, "update", root)
-        check(invoke(setup, "status") == "Installed 0.33.0", "update")
+        check(invoke(setup, "status") == "Installed 0.35.0", "update")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke("-c", DRIVER, setup, "uninstall", root)
         check(invoke(setup, "status") == "Not installed", "uninstall")

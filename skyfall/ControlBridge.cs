@@ -54,6 +54,7 @@ sealed partial class ControlBridge
         public AutomationElement element;
         public int[] id;
         public string kind, key, name, queryRole;
+        public string menuRequest, menuResult;
         public Rectangle rect;
         public bool hidden, inferred;
         public int grade;
@@ -457,7 +458,17 @@ sealed partial class ControlBridge
         var caption = approvedCaption ?? (Char.ToUpperInvariant(hit.kind[0]) + hit.kind.Substring(1));
         if (prior.inferred && approvedCaption == null) caption = "AI · " + caption;
         if (hit.group != null && hit.group.partial) caption = "Possible " + caption;
-        else if (hit.key != "-") caption += "  ·  " + hit.key;
+        else if (hit.key != "-") caption += (caption.Contains("\n") ? "   ·   " : "\nShortcut   ") + hit.key;
+        if (prior.menuResult != null)
+        {
+            if (MenuPath(prior.menuRequest) != prior.menuResult) return "stale";
+            var parts = prior.menuResult.Split(' ');
+            var labels = parts.Skip(2).Select(s => Encoding.UTF8.GetString(Convert.FromBase64String(s))).ToArray();
+            caption = "Menu   ·   " + labels[0];
+            string hint = String.Join("  ›  ", labels.Skip(1));
+            if (parts[1] != "-") hint += (hint.Length > 0 ? "     " : "Shortcut   ") + parts[1];
+            if (hint.Length > 0) caption += "\n" + hint;
+        }
         var ink = Ink.ForControl(tool, box, screen, caption);
         // A separate MTA watches the provider. The overlay expires even if the provider hangs.
         var clock = Stopwatch.StartNew();
@@ -468,13 +479,14 @@ sealed partial class ControlBridge
             ControlBridge inspector = null;
             try
             {
-                if (hit.group != null || prior.inferred)
+                if (hit.group != null || prior.inferred || prior.menuResult != null)
                     inspector = new ControlBridge(app.Id, window, aware) { role = requestedRole, query = label };
                 while (current() && clock.ElapsedMilliseconds < 3600)
                 {
                     Thread.Sleep(125);
                     Hit live;
                     if (!current() || !Same(hit, label, viaShortcut) ||
+                        (prior.menuResult != null && inspector.MenuPath(prior.menuRequest) != prior.menuResult) ||
                         (hit.group != null && inspector.Recheck(hit.group) == null) ||
                         (prior.inferred && (inspector.Search(out live) != "found" || !hit.id.SequenceEqual(live.id))) ||
                         ((stopKey != null || prior.inferred) && !Exposed(hit))) break;
@@ -639,7 +651,7 @@ sealed partial class ControlBridge
             byKey = false;
             var label = Char.ToUpperInvariant(pending.kind[0]) + pending.kind.Substring(1);
             if (pending.inferred) label = "AI · " + label;
-            return Show(args[3], token, slot + "/" + count + "  ·  " + label, args[4]);
+            return Show(args[3], token, "Step " + slot + " of " + count + "\n" + label, args[4]);
         }
         if (command == "choices" && missed && !byKey)
         {
@@ -680,7 +692,16 @@ sealed partial class ControlBridge
             return Show(args[1], token);
         }
         if (args.Length == 2 && args[0] == "menupath" && args[1].Length <= 768)
-            return MenuPath(args[1]);
+        {
+            var answer = MenuPath(args[1]);
+            if (pending != null && pending.kind == "menu" && answer.StartsWith("path ") &&
+                Normalize(Encoding.UTF8.GetString(Convert.FromBase64String(answer.Split(' ')[2]))) == query)
+            {
+                pending.menuRequest = args[1];
+                pending.menuResult = answer;
+            }
+            return answer;
+        }
         pending = null;
         query = null;
         if (command == "clear") { route.Clear(); return "cleared"; }

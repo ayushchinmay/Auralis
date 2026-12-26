@@ -47,10 +47,11 @@ internal static class InkDemo
     {
         var blue = Color.FromArgb(30, 112, 252);
         var strokes = new[] {
-            new Ink("ring", blue, "Open the timeline", new Point(206, 100), new Point(332, 161)),
-            new Ink("arrow", Color.FromArgb(233, 74, 89), "Check the date",
-                new Point(658, 300), new Point(421, 276)),
-            new Ink("pen", blue, "Friday at ten", new Point(81, 334), new Point(109, 332),
+            new Ink("ring", blue, "Step 1 of 3\nOpen the timeline", new Point(206, 100), new Point(332, 161))
+                { Target = new Rectangle(206, 100, 126, 61) },
+            new Ink("arrow", Color.FromArgb(233, 74, 89), "Step 2 of 3\nCheck the date",
+                new Point(658, 300), new Point(303, 276)),
+            new Ink("pen", blue, "Step 3 of 3\nFriday at ten", new Point(81, 334), new Point(109, 332),
                 new Point(155, 331), new Point(203, 332), new Point(176, 336), new Point(123, 339)),
         };
         var scales = new[] { 1.35f, 1.28f, 1.10f };

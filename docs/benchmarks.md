@@ -1804,3 +1804,25 @@ the parent and introducing an identical leaf each stopped guidance.
 The fixture also checked an unavailable leaf, a duplicate across
 branches and a protected label. Ask returned a path and the fixture's
 shortcut without arming an action. No model was loaded.
+
+## Cursor captions, app guides and wake phrases in 0.35.0
+
+In a synthetic Windows menu, 20 warm lookups including UI Automation
+had a median of 165.91 ms and p95 of 188.785 ms. Reading the path alone
+took 0.2305 ms at the median. No clicks or menu openings were requested.
+Nine edge and interior placements kept the caption inside the test area
+and clear of the target. A private desktop tested dismissal and obstruction.
+Fast Windows strokes ended in 345–354 ms across three trials. Instant
+rendered a complete first frame in each trial. These times exclude model
+loading. The demo uses scripted captions and synthetic notes.
+
+The Linux X11 fixture verified click-through, renamed targets and all
+four speeds. Nine interruptions by motion, Escape or a button dismissed
+a three-step tour in 2.79–10.431 ms. No application action was taken.
+
+The offline Windows recognizer passed 16 synthetic wake cases and 28
+command cases. These separate tests used two synthetic speakers and no
+live microphone. They do not establish real-room false activation rates
+or end-to-end speech latency. Guide tests covered local lookup across 100
+profiles and simulated browser approval. Vendor apps, versions, custom
+bindings and real search results were outside this test.

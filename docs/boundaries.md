@@ -736,8 +736,10 @@ stop during an unverified write, may prevent restoration.
   64-bit .NET Framework and a default input device supporting mono 16 kHz
   PCM. Do not install voices, start an always-on listener or change system
   audio and privacy settings. No model pulls or network services are needed.
-- A single explicit gesture allows one bounded utterance while the panel
-  has focus. The microphone stays closed on startup. Give a visible listening
+- The user can arm a foreground wake phrase for up to two minutes before
+  one seven-second command. This requires microphone access throughout the
+  wait. A recording or another speaker could trigger a draft. The panel
+  must retain focus. The microphone stays closed on startup. Give a visible listening
   indication, allow cancellation and drop late results. A command becomes
   editable text only. A user must preview and review it before acting.
 - The user controls the room, recording consent and the default device.
@@ -1212,3 +1214,20 @@ helper skips unsupported labels and common sensitive branches. It cannot
 guarantee the route is unique among unexposed or unsupported controls.
 Do not use this feature on sensitive windows. A label or displayed shortcut
 never grants permission to invoke anything.
+
+## Offline app guide and reviewed search
+
+The Windows helper may read only the selected process's image basename for
+guide selection using its existing same-user, unelevated handle. A name
+can be spoofed, so this never grants authority or dispatches a shortcut.
+A named app or site can be looked up offline without reading a process.
+Local reference entries describe documented defaults and may be stale.
+
+A browser search is a separate external disclosure. It requires an explicit
+review and confirmation of the exact terms. No browsing occurs for a local
+miss alone. The fixed Google search URL contains only the approved query.
+The default browser, operating system and search provider may retain
+history, identify the user, open a window instead of a tab, or apply their
+own settings. Simple filters catch some sensitive terms and paths but cannot
+detect every secret. Never approve a private query. No browser content is
+read back, installed, trusted as instructions, or used to authorize actions.

@@ -27,7 +27,9 @@ Open-Computer-Use-undo-*.json
 !/docs/guide-preview.png
 !/docs/settings-preview.png
 !/docs/cursor-preview.png
+!/docs/app-guide-preview.png
 !/docs/guide-motion.gif
+!/docs/cursor-captions.gif
 !/docs/tour-motion.gif
 *.jpg
 *.jpeg

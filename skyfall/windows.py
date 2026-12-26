@@ -102,10 +102,10 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture",
                     "ReactionLab", "VisionFixture", "InkDemo", "FilterBridge", "SearchFixture",
                     "SpeechBridge", "SpeechSample", "VoiceInput", "VoiceFixture", "ViewBridge", "ViewFixture",
-                    "ViewVisibility"):
+                    "ViewVisibility", "WakeBridge", "WakeSample"):
         raise ProbeError("native_blocked")
     lab = ("ControlFixture", "ReactionLab", "VisionFixture", "InkDemo", "SearchFixture",
-           "SpeechSample", "VoiceFixture", "ViewFixture", "ViewVisibility")
+           "SpeechSample", "VoiceFixture", "ViewFixture", "ViewVisibility", "WakeSample")
     if name in lab and not branch().startswith("lab/"):
         raise ProbeError("native_blocked")
     if os.name != "nt":
@@ -123,13 +123,16 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     references.extend(str(framework / "WPF" / f"{name}.dll")
                       for name in ("UIAutomationClient", "UIAutomationTypes", "WindowsBase"))
     source = Path(__file__).with_name(name + ".cs")
-    if name in ("SpeechBridge", "SpeechSample", "VoiceFixture"):
+    if name in ("SpeechBridge", "SpeechSample", "VoiceFixture", "WakeBridge", "WakeSample"):
         references.append(str(framework / "WPF/System.Speech.dll"))
     if name in ("TabBridge", "FilterBridge", "SearchFixture", "ViewFixture", "ViewVisibility"):
         references.extend([str(framework / "WPF/PresentationCore.dll"),
                            str(framework / "WPF/PresentationFramework.dll"), "System.Xaml.dll"])
     ink = ("TabBridge", "Annotations", "ControlBridge", "ViewBridge", "ViewFixture", "ViewVisibility")
     extras = [str(source.with_name("Guide.cs"))] if name in ink else []
+    if name == "WakeSample":
+        source = source.with_name("WakeBridge.cs")
+        extras = ["/define:WAKE_SAMPLE"]
     if name == "ViewFixture":
         extras.extend(["/define:VIEW_LAB", str(source.with_name("ViewBridge.cs"))])
     if name == "ViewVisibility":

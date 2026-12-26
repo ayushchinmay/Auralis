@@ -16,6 +16,7 @@ internal sealed class Ink
     public Color Color;
     public Point[] Path;
     public bool Follow;
+    public Rectangle Target;
     public static double DurationScale(string mode)
     {
         switch (mode)
@@ -50,19 +51,19 @@ internal sealed class Ink
         {
             case "ring":
                 return new Ink("ring", blue, caption, new Point(box.Left - 4, box.Top - 3),
-                    new Point(box.Right + 4, baseline)) { Follow = true };
+                    new Point(box.Right + 4, baseline)) { Follow = true, Target = box };
             case "point":
-                return new Ink("point", blue, caption, new Point(mid, box.Bottom - 2));
+                return new Ink("point", blue, caption, new Point(mid, box.Bottom - 2)) { Target = box };
             case "arrow":
                 int dx = mid + 116 < screen.Right ? 108 : -108;
                 bool above = box.Bottom + 125 > screen.Bottom;
                 int end = above ? box.Top - 4 : baseline + 1;
                 return new Ink("arrow", blue, caption, new Point(mid + dx, end + (above ? -82 : 82)),
-                    new Point(mid, end)) { Follow = true };
+                    new Point(mid, end)) { Follow = true, Target = box };
             case "pen":
                 return new Ink("pen", blue, caption, new Point(box.Left, baseline + 3),
                     new Point(mid, baseline), new Point(box.Right, baseline + 1),
-                    new Point(mid, baseline + 5)) { Follow = true };
+                    new Point(mid, baseline + 5)) { Follow = true, Target = box };
             default: throw new InvalidOperationException("tool");
         }
     }
@@ -110,36 +111,68 @@ internal sealed class Ink
         g.Restore(state);
     }
 
-    public static void Pill(Graphics g, string text, PointF anchor, Rectangle bounds, Color ink, float scale)
+    internal static RectangleF CaptionBounds(PointF tip, Rectangle screen, Rectangle target,
+                                            float width, float height, float scale)
+    {
+        var safe = RectangleF.Inflate(screen, -8, -8);
+        if (width < 60 || height > safe.Height || width > safe.Width) return RectangleF.Empty;
+        var cursor = new RectangleF(tip.X - 4, tip.Y - 4, 34 * scale, 34 * scale);
+        var avoid = target.IsEmpty ? cursor : RectangleF.Inflate(target, 7 * scale, 7 * scale);
+        float x = Math.Max(safe.Left, Math.Min(tip.X + 20 * scale, safe.Right - width));
+        float y = Math.Max(safe.Top, Math.Min(tip.Y + 25 * scale, safe.Bottom - height));
+        float gap = 6 * scale;
+        foreach (var pos in new[] {
+            new PointF(x, Math.Max(avoid.Bottom, cursor.Bottom) + gap),
+            new PointF(x, Math.Min(avoid.Top, cursor.Top) - gap - height),
+            new PointF(Math.Max(avoid.Right, cursor.Right) + gap, y),
+            new PointF(Math.Min(avoid.Left, cursor.Left) - gap - width, y),
+            new PointF(x, avoid.Bottom + gap), new PointF(x, avoid.Top - gap - height)
+        })
+        {
+            var box = new RectangleF(pos.X, pos.Y, width, height);
+            if (safe.Contains(box) && !box.IntersectsWith(avoid) && !box.IntersectsWith(cursor)) return box;
+        }
+        return RectangleF.Empty;
+    }
+
+    public static void Pill(Graphics g, string text, PointF anchor, Rectangle bounds, Color ink, float scale,
+                            Rectangle target = default(Rectangle))
     {
         if (String.IsNullOrWhiteSpace(text)) return;
+        var lines = text.Split('\n');
+        bool detail = lines.Length > 1;
         using (var font = new Font("Segoe UI", 14 * scale, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var small = new Font("Segoe UI", 13 * scale, FontStyle.Regular, GraphicsUnit.Pixel))
         using (var fmt = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center,
             FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter })
         {
-            float width = Math.Min(bounds.Width - 16, g.MeasureString(text, font).Width + 42 * scale);
-            float height = 36 * scale;
-            float x = anchor.X + 26 * scale;
-            float y = anchor.Y + 29 * scale;
-            if (x + width > bounds.Right - 6) x = anchor.X - width - 15 * scale;
-            if (y + height > bounds.Bottom - 8) y = anchor.Y - height - 16 * scale;
-            x = Math.Max(bounds.Left + 8, Math.Min(x, bounds.Right - width - 8));
-            y = Math.Max(bounds.Top + 8, Math.Min(y, bounds.Bottom - height - 8));
+            float measured = Math.Max(g.MeasureString(lines[0], font).Width,
+                detail ? g.MeasureString(lines[1], small).Width : 0);
+            float width = Math.Min(bounds.Width - 16, Math.Min(390 * scale, measured + 48 * scale));
+            float height = (detail ? 58 : 36) * scale;
+            var box = CaptionBounds(anchor, bounds, target, width, height, scale);
+            if (box.IsEmpty) return;
+            float x = box.Left, y = box.Top;
+            float radius = (detail ? 14 : 18) * scale;
             for (int n = 5; n >= 1; n--)
-                using (var p = Round(x - n, y + 3 - n, width + n * 2, height + n * 2, height / 2 + n))
+                using (var p = Round(x - n, y + 3 - n, width + n * 2, height + n * 2, radius + n))
                 using (var shadow = new SolidBrush(System.Drawing.Color.FromArgb(12, 10, 15, 30)))
                     g.FillPath(shadow, p);
-            using (var p = Round(x, y, width, height, height / 2))
-            using (var bg = new SolidBrush(System.Drawing.Color.FromArgb(247, 20, 23, 32)))
-            using (var edge = new Pen(System.Drawing.Color.FromArgb(140, 255, 255, 255), 1))
+            using (var p = Round(x, y, width, height, radius))
+            using (var bg = new SolidBrush(System.Drawing.Color.FromArgb(250, 17, 30, 46)))
+            using (var edge = new Pen(System.Drawing.Color.FromArgb(148, 255, 255, 255), 1))
             {
                 g.FillPath(bg, p);
                 g.DrawPath(edge, p);
             }
             using (var dot = new SolidBrush(ink))
                 g.FillEllipse(dot, x + 13 * scale, y + 14 * scale, scale * 8, scale * 8);
-            g.DrawString(text, font, Brushes.White,
-                new RectangleF(x + 28 * scale, y, width - 36 * scale, height), fmt);
+            g.DrawString(lines[0], font, Brushes.White,
+                new RectangleF(x + 29 * scale, y, width - 40 * scale, 36 * scale), fmt);
+            if (detail)
+                using (var hint = new SolidBrush(System.Drawing.Color.FromArgb(142, 239, 212)))
+                    g.DrawString(lines[1], small, hint,
+                        new RectangleF(x + 29 * scale, y + 26 * scale, width - 40 * scale, 26 * scale), fmt);
         }
     }
 
@@ -257,7 +290,7 @@ internal sealed class Ink
             Pointer(g, tip, scale, (float)(-13 * t));
         }
         if (Tool == "text") tip = new PointF(tip.X - 26 * scale, tip.Y - 29 * scale);
-        if (pointer && progress > (Follow ? .92 : .67)) Pill(g, Caption, tip, screen, Color, scale);
+        if (pointer && progress > (Follow ? .92 : .67)) Pill(g, Caption, tip, screen, Color, scale, Target);
         return tip;
     }
 }
@@ -353,6 +386,11 @@ internal class InkLayer : Form
         {
             minX = Math.Min(minX, pt.X); maxX = Math.Max(maxX, pt.X);
             minY = Math.Min(minY, pt.Y); maxY = Math.Max(maxY, pt.Y);
+        }
+        if (!ink.Target.IsEmpty)
+        {
+            minY = Math.Min(minY, ink.Target.Top);
+            maxY = Math.Max(maxY, ink.Target.Bottom);
         }
         int padX = (int)(Math.Min(560, 70 + ink.Caption.Length * 15) * scale);
         padX = Math.Max(padX, (int)(165 * scale));

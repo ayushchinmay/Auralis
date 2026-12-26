@@ -7,6 +7,13 @@ import re
 # Duration multipliers for the visual guide only. Never scale input or safety timers.
 MOTION = {"slow": 1.5, "standard": 1.0, "fast": .5, "instant": 0.0}
 ROLES = ("reflex_router", "roi_grounder", "planner_critic")
+VOICE_DEFAULTS = {"activation": "once", "device": "cpu", "silence_ms": 520, "min_confidence": 65,
+                  "wake_phrase": "Hey cursor"}
+
+
+def valid_phrase(value):
+    return (type(value) is str and len(value) <= 36
+            and re.fullmatch(r"[a-zA-Z]{2,16}( [a-zA-Z]{2,16}){1,3}", value) is not None)
 
 
 def require(condition: bool, key: str) -> None:
@@ -67,12 +74,14 @@ def validate_config(config):
         require(re.fullmatch(r"(?:[1-9]|[1-5][0-9]|60)s", role["keep_alive"]), "keep_alive")
     integer(roles["reflex_router"], "max_probe_ms", 1, 1000)
 
-    if "voice" in config:
-        voice = config["voice"]
-        require(set(voice) == {"activation", "device", "silence_ms", "min_confidence"}, "voice")
-        require(voice["device"] == "cpu" and voice["activation"] == "once", "voice.policy")
-        require(integer(voice, "silence_ms", 320, 1200) % 20 == 0, "voice.silence_ms")
-        integer(voice, "min_confidence", 50, 100)
+    voice = config.setdefault("voice", VOICE_DEFAULTS.copy())
+    require(isinstance(voice, dict), "voice")
+    voice.setdefault("wake_phrase", VOICE_DEFAULTS["wake_phrase"])
+    require(set(voice) == set(VOICE_DEFAULTS), "voice")
+    require(valid_phrase(voice["wake_phrase"]), "voice.wake_phrase")
+    require(voice["device"] == "cpu" and voice["activation"] == "once", "voice.policy")
+    require(integer(voice, "silence_ms", 320, 1200) % 20 == 0, "voice.silence_ms")
+    integer(voice, "min_confidence", 50, 100)
     overlay = config.setdefault("overlay", {"motion": "standard"})
     require(isinstance(overlay, dict) and isinstance(overlay.get("motion"), str)
             and overlay["motion"] in MOTION, "overlay.motion")

@@ -184,6 +184,20 @@ class Workspace:
         start = time.perf_counter_ns()
         self.discard()
         self._verify(stop)
+        from .app_guide import lookup, question
+        topic = question(text)
+        if topic is not None:
+            image = getattr(self.check, "image_name", None)
+            match = lookup(None, topic)
+            if not match and callable(image):
+                match = lookup(image(), topic)
+            self._verify(stop)
+            if match is None:
+                return Review("reference", "No local match",
+                              "Open App guide to review a web search. No keys sent.", "abstain")
+            profile, command, keys = match
+            note = f"{command}  ·  {keys}\n{profile.context or 'Windows default. Check custom bindings.'} No keys sent."
+            return Review("reference", profile.title + " · Default", note, "preview")
         safety = self.session.config["safety"]
 
         def infer(route):

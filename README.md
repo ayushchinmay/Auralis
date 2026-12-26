@@ -9,7 +9,7 @@ See the [measurements and scope](docs/benchmarks.md).
 ## Install, configure and maintain Open Computer Use
 
 Download the bundle for your platform from a trusted distributor. Compare its SHA-256
-with the [release checksums](docs/SHA256SUMS-0.33.0.txt) and extract it first.
+with the [release checksums](docs/SHA256SUMS-0.35.0.txt) and extract it first.
 
 - **Windows x64** — Run `.\Install.ps1` in PowerShell from the extracted Windows folder.
   Setup reuses compatible Python or installs a private copy. For a double-click
@@ -25,6 +25,22 @@ Save and restart. Close the panel and reopen Setup to **Update** or **Uninstall*
 Setup retains your data and a recovery copy of the previous application.
 
 ![Open Computer Use settings](docs/settings-preview.png)
+
+### App guide
+
+Search the [100 offline profiles](docs/app-guide.md) for 50 Windows applications
+and 50 websites. These are curated defaults. Use **App guide** beside the
+request field, or choose **Ask** and try `Where is the mixer in FL Studio?`,
+`Guide for tool finder in Google Sheets` or `Shortcut for commands in VSCode`.
+The panel can answer named guide requests before you connect. It does not
+read the active browser tab. Specify the website in the request.
+
+When a guide request has no local match, the panel offers **Review web search**.
+Check the exact search terms and remove any private details. Confirming asks
+your browser for a new Google search tab. Cancel to stay offline. No search
+results are executed and no shortcuts are pressed.
+
+![Searching the offline app guide](docs/app-guide-preview.png)
 
 ### Find a command inside a Windows menu
 
@@ -55,10 +71,15 @@ build dependencies described in [the workflow](docs/workflow.md).
 Use `python tools/build_windows.py` for the standalone Windows edition.
 Setup appears in `artifacts/distributions/`.
 
-![A dark pointer traces a circle, a coral arrow and a blue underline. Each mark has a short caption.](docs/guide-motion.gif)
+![A dark pointer traces a circle, a coral arrow and a blue underline. Each mark has a short caption.](docs/cursor-captions.gif)
 
 This animated illustration uses Open Computer Use's renderer on synthetic notes. It combines
-three marks in one sequence. [View a still example](docs/guide-preview.png).
+three marks in one sequence. The demo instructions are scripted. Live Windows
+walkthroughs show a step number and a control label. A native menu hint can
+show the first menu, the remaining path and a reported keyboard shortcut.
+The card moves to avoid the target or stays hidden if it cannot fit. Other
+nearby text may be covered and long labels can be shortened. The pointer
+and caption let clicks through. Linux X11 uses a compact label.
 
 Choose **Prepare AI** in the panel or in **Write**
 to load a local model while you type. Direct commands still work.
@@ -352,9 +373,14 @@ undo. Add `--ai` for indirect wording. See the [measured scope and limitations](
 ### Speak a command on Windows
 
 Choose **Voice** above the request field. The microphone stays off until
-you choose **Listen once**. Wait for **Listening**, say one short command
+you choose **Listen once** or **Arm wake phrase**. With the latter, keep the
+Windows panel focused and say “Hey cursor” within two minutes. Wait for **Listening**, say one short command
 and pause. The microphone closes automatically. Press Esc, choose **Cancel**
 or leave the panel to discard the turn.
+
+Change the phrase under **Settings → Voice**, save and restart. Use two to four
+English words of 2–16 letters each, up to 36 characters including spaces.
+Each activation is good for one draft.
 
 | Mode | Examples |
 | --- | --- |
@@ -370,7 +396,7 @@ The optional recognizer uses the installed Windows US English desktop speech
 engine on the CPU. It supports a small command vocabulary, including tab
 numbers one through ten. The default input device must support 16 kHz mono
 PCM, and Windows must allow microphone access for desktop apps. There is
-no continuous listener. A turn ends after three seconds without speech or
+no continuous listener. The command window ends after three seconds without speech or
 seven seconds total. Open Computer Use stores no microphone recording or transcript in
 its logs. Leave local AI off if you do not want a later manual preview to
 send unrecognized request text to Ollama.
@@ -839,7 +865,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── windows.py, ViewerFixture.cs, TabBridge.cs
 │   ├── finder.py, grounding.py, phrasing.py, meaning.py, ControlBridge.cs, ControlFixture.cs
 │   ├── filtering.py, FilterBridge.cs, SearchFixture.cs
-│   ├── voice.py, endpoint.py, VoiceInput.cs, SpeechBridge.cs
+│   ├── voice.py, endpoint.py, VoiceInput.cs, SpeechBridge.cs, WakeBridge.cs
 │   ├── SpeechSample.cs, VoiceFixture.cs
 │   ├── ReactionLab.cs, InkDemo.cs
 │   ├── advice.py, interruption.py, vision.py, CanvasCrop.cs, VisionFixture.cs
@@ -868,7 +894,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   └── ink_lab.py, panel_lab.py, reaction_lab.py
 ├── docs/
 │   ├── benchmarks.md
-│   ├── guide-preview.png, guide-motion.gif
+│   ├── guide-preview.png, cursor-captions.gif
 │   ├── first-step-evidence.json, search-evidence.json, voice-evidence.json
 │   ├── photo-evidence.json, direction-evidence.json, letter-evidence.json
 │   ├── startup-evidence.json

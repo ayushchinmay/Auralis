@@ -9,13 +9,13 @@ from threading import Event, Thread
 import time
 
 from .endpoint import Endpoint
+from .config import VOICE_DEFAULTS as DEFAULTS, valid_phrase
 from .finder import OPERATIONS
 from .ollama import ProbeError
 from .windows import compiled_helper
 
 
 NUMBERS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
-DEFAULTS = {"activation": "once", "device": "cpu", "silence_ms": 520, "min_confidence": 65}
 PREFIXES = ("circle", "point to", "underline", "draw an arrow to")
 
 
@@ -171,7 +171,28 @@ def transcribe(program, source, finder, settings, stop):
             reader.join(timeout=1)
 
 
-def listen(run, config, *, approved=False, focus, finder, stop, update):
+def await_wake(program, phrase, focus, stop, update):
+    if not valid_phrase(phrase):
+        raise ProbeError("voice_cancelled")
+    with child(program, (str(os.getpid()), str(focus)), stop, 122) as proc:
+        check(stop)
+        proc.stdin.write(("arm " + phrase.lower() + "\n").encode("ascii"))
+        proc.stdin.flush()
+        if proc.stdout.readline(32).strip() != b"armed":
+            check(stop)
+            raise ProbeError("voice_device")
+        update("armed")
+        result = proc.stdout.readline(32).strip()
+        check(stop)
+        if result == b"expired":
+            return False
+        if result != b"awake" or proc.wait(timeout=2) != 0:
+            raise ProbeError("voice_cancelled")
+        update("awake")
+        return True
+
+
+def listen(run, config, *, approved=False, focus, finder, stop, update, wake=False):
     settings = config.get("voice", DEFAULTS)
     if (approved is not True or settings["activation"] != "once" or settings["device"] != "cpu"
             or type(focus) is not int or not 0 < focus < 2**63):
@@ -179,6 +200,11 @@ def listen(run, config, *, approved=False, focus, finder, stop, update):
     check(stop)
     try:
         with compiled_helper(run, "SpeechBridge") as engine, compiled_helper(run, "VoiceInput") as device:
+            if wake:
+                with compiled_helper(run, "WakeBridge") as program:
+                    if not await_wake(program, settings.get("wake_phrase", DEFAULTS["wake_phrase"]), focus, stop, update):
+                        return Draft(None, "timeout", 0, 0, False)
+                check(stop)
             result = transcribe(engine, lambda: microphone(device, focus, stop, update), finder, settings, stop)
         check(stop)
     except (OSError, subprocess.SubprocessError, ProbeError) as error:

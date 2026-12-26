@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.33.0
+# Install Open Computer Use 0.35.0
 
 ## Automatic setup
 
@@ -7,8 +7,8 @@ Run these commands from that folder. Keep the scripts with their original setup 
 
 | Bundle | Install or update | Install without opening the app |
 | --- | --- | --- |
-| Open-Computer-Use-0.33.0-Windows-x64.zip | `.\Install.ps1` in PowerShell | `.\Install.ps1 -NoLaunch` |
-| Open-Computer-Use-0.33.0-Linux.zip | `sh ./install.sh` | `sh ./install.sh --no-launch` |
+| Open-Computer-Use-0.35.0-Windows-x64.zip | `.\Install.ps1` in PowerShell | `.\Install.ps1 -NoLaunch` |
+| Open-Computer-Use-0.35.0-Linux.zip | `sh ./install.sh` | `sh ./install.sh --no-launch` |
 
 Windows checks for 64-bit Python 3.11+ with Tk. When found, use that interpreter to run
 `Open Computer Use.pyw` in the installed app folder. Otherwise setup installs private Python
@@ -27,7 +27,7 @@ The first launch does not install Ollama or download models.
 Choose the installer for your system. Both work offline without
 administrator rights, Git, pip, Docker or model downloads.
 
-- On 64-bit Windows use Open-Computer-Use-0.33.0-Windows-x64-Setup.exe. It includes
+- On 64-bit Windows use Open-Computer-Use-0.35.0-Windows-x64-Setup.exe. It includes
   a private Python 3.14.11 runtime with Tk. You need .NET Framework 4.8.
   Open Computer Use does not require Python on PATH or change another installation.
   The build is unsigned. Only use a file from a trusted source and
@@ -45,8 +45,8 @@ distributor. The embedded check alone cannot authenticate a download.
 
 | Platform | Check file | Start Setup |
 | --- | --- | --- |
-| Windows PowerShell | `Get-FileHash .\Open-Computer-Use-0.33.0-Windows-x64-Setup.exe` | `.\Open-Computer-Use-0.33.0-Windows-x64-Setup.exe` |
-| Linux terminal | `sha256sum Open-Computer-Use-0.33.0-Setup.pyw` | `python3 -I Open-Computer-Use-0.33.0-Setup.pyw` |
+| Windows PowerShell | `Get-FileHash .\Open-Computer-Use-0.35.0-Windows-x64-Setup.exe` | `.\Open-Computer-Use-0.35.0-Windows-x64-Setup.exe` |
+| Linux terminal | `sha256sum Open-Computer-Use-0.35.0-Setup.pyw` | `python3 -I Open-Computer-Use-0.35.0-Setup.pyw` |
 
 On Windows you can double-click the EXE. Choose **Install**, then
 **Launch**. Existing users should close the panel and choose
@@ -81,6 +81,12 @@ service, desktop shortcut or system PATH entry is created.
 On Windows, use **Find controls** with a trusted app and ask `Where is the Zoom In menu item?`
 Use the exact item name. For standard menus the panel shows the path and any recognized
 shortcut. It does not open submenus, type the shortcut or activate the command.
+
+Open **App guide** and search for an app, website or command. The 100
+reference profiles work offline. **Review web search** shows the exact
+query before sending it to Google through the default browser. Check for
+private details before approving. The browser may reuse a window or keep
+the query in history. Cancel to keep the query local.
 
 ## Reopen and diagnose
 
@@ -126,3 +132,13 @@ Keep these files private.
 For terminal maintenance, append exactly one of `status`, `install`,
 `update` or `uninstall` to the Start Setup command above. These commands
 act directly. Only the graphical uninstaller asks for confirmation.
+
+## Optional Windows voice activation
+
+Open Settings → Voice, choose a phrase such as “Hey cursor” or “Hello studio”,
+save and restart. Enable desktop microphone access in Windows only if you
+intend to use voice. The local US English recognizer needs to be installed.
+Open Voice → Arm wake phrase and keep the panel focused. Say the phrase
+within two minutes, wait for Listening, then say “circle tab three” in Tabs.
+Review the draft. Esc or switching away cancels listening. Each request
+requires a fresh activation. Linux users can type the same request.
