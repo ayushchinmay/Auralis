@@ -143,3 +143,32 @@ startup and probes. The 2,048-token `qwen3.5:4b` probe reported 3,566 ms cold,
 3,312 ms model load and 132 ms warm with no spill. The small samples, repeated
 fixture and shared vocabulary limit generalization. The medians compare SkyFall
 paths on one machine. No matched competitor results are available for this task.
+
+## Randomized reaction and interruption
+
+The target is a 3 × 3 grid in a separate Windows process. After a random delay,
+one of nine buttons changes from Wait to Go. Consecutive trials cannot use the
+same button. A disabled button and a protected field also advertise Go. The
+observer polls accessibility metadata without receiving the reveal time or
+correct location. Only the fixture knows the expected button and records both
+timestamps. Time starts just before updating the label and ends at its click
+handler. The grid is offscreen. The measurement includes tree lookup, checks
+and internal pipe dispatch, and excludes model generation and cursor travel.
+
+| Windows lab measurement | Verified | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: |
+| Target update to button handler | 40/40 | 38.482 | 85.169 |
+| Second Esc to queued action rejection | 40/40 | 0.0233 | 0.1106 |
+| Mouse press to queued action rejection | 40/40 | 0.0187 | 0.0332 |
+
+The separate cancellation checks post synthetic messages to the viewer's UI
+thread, then verify that its revision did not change. Esc repeats are ignored.
+The interval between the two presses is excluded. The maximum first-trial
+Esc measurement was 1.2442 ms. A prior complete 40-trial grid run measured
+42.107 ms p50 and 85.656 ms p95. Interrupted development runs are excluded.
+
+[Skydive's published reaction comparison](https://openai.com/index/meet-skydive/)
+measures a visual model reacting to new information and clicking. It does not
+supply a score on this grid. [Freefall's published model trials](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/BENCHMARKS.md)
+use separate planner tasks. No speed ratio against either product follows from
+the grid or cancellation numbers.

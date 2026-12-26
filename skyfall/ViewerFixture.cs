@@ -80,7 +80,7 @@ internal sealed class Viewer : Form
     readonly Marker marker = new Marker();
     readonly AutoResetEvent changed = new AutoResetEvent(false);
     readonly AutoResetEvent barrier = new AutoResetEvent(false);
-    readonly int cycles, gap;
+    readonly int cycles, gap, interruptions;
     readonly int pid = Process.GetCurrentProcess().Id;
     readonly IntPtr[] handles = new IntPtr[3];
     readonly AutomationElement[] targets = new AutomationElement[3];
@@ -94,10 +94,11 @@ internal sealed class Viewer : Form
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
     protected override bool ShowWithoutActivation { get { return true; } }
 
-    Viewer(int cycles, int gap)
+    Viewer(int cycles, int gap, int interruptions = 0)
     {
         this.cycles = cycles;
         this.gap = gap;
+        this.interruptions = interruptions;
         gate = new InputGate(gap);
         Text = "SkyFall private UIA fixture";
         ShowInTaskbar = false;
@@ -233,7 +234,7 @@ internal sealed class Viewer : Form
     {
         Require(PostMessage(root, kind, new IntPtr(key), new IntPtr(flags)), "post");
     }
-    void CheckCancellation(bool escape)
+    double CheckCancellation(bool escape)
     {
         int before = revision;
         Invoke((Action)delegate {
@@ -249,11 +250,14 @@ internal sealed class Viewer : Form
             Post(CheckQueue, 0, 0);
             Require(barrier.WaitOne(1000) && !gate.Stopped, "repeat");
             Post(0x101, 27, 0);
-            Post(0x100, 27, 1);
         }
+        // Start at the cancelling input, excluding the interval between Esc presses.
+        var watch = Stopwatch.StartNew();
+        if (escape) Post(0x100, 27, 1);
         else Post(0x201, 0, 0);
         Post(CheckQueue, 1, 0);
         Require(barrier.WaitOne(1000) && gate.Stopped && revision == before, "barge_in");
+        return watch.Elapsed.TotalMilliseconds;
     }
 
     void Run()
@@ -261,6 +265,17 @@ internal sealed class Viewer : Form
         try
         {
             int step = 0;
+            if (interruptions > 0)
+            {
+                for (int i = 1; i <= interruptions; i++)
+                {
+                    double esc = CheckCancellation(true);
+                    double mouse = CheckCancellation(false);
+                    Console.WriteLine(String.Format(CultureInfo.InvariantCulture, "stop {0} {1:F6} {2:F6}", i, esc, mouse));
+                }
+                exitCode = 0;
+                return;
+            }
             if (cycles == 0)
             {
                 // The private pipe accepts only the three fixture button indices.
@@ -295,10 +310,12 @@ internal sealed class Viewer : Form
     static int Main(string[] args)
     {
         int cycles, gap;
-        if (args.Length != 2 || !Int32.TryParse(args[0], out cycles) || cycles < 0 || cycles > 100 ||
+        bool stopTest = args.Length == 3 && args[2] == "interrupt";
+        if ((!stopTest && args.Length != 2) || !Int32.TryParse(args[0], out cycles) ||
+            cycles < (stopTest ? 1 : 0) || cycles > 100 ||
             !Int32.TryParse(args[1], out gap) || gap < 100 || gap > 1000) return 2;
         Application.EnableVisualStyles();
-        using (var form = new Viewer(cycles, gap))
+        using (var form = new Viewer(cycles, gap, stopTest ? cycles : 0))
         {
             Application.Run(form);
             Application.RemoveMessageFilter(form.gate);

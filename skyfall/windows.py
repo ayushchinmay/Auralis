@@ -44,9 +44,9 @@ def compiled_viewer(run):
 
 @contextmanager
 def compiled_helper(run, name):
-    if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture"):
+    if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture", "ReactionLab"):
         raise ProbeError("native_blocked")
-    if name == "ControlFixture" and not branch().startswith("lab/"):
+    if name in ("ControlFixture", "ReactionLab") and not branch().startswith("lab/"):
         raise ProbeError("native_blocked")
     if os.name != "nt":
         raise ProbeError("windows_required")
@@ -56,6 +56,8 @@ def compiled_helper(run, name):
                       for name in ("UIAutomationClient", "UIAutomationTypes", "WindowsBase"))
     source = Path(__file__).with_name(name + ".cs")
     extras = [str(source.with_name("Guide.cs"))] if name in ("TabBridge", "Annotations", "ControlBridge") else []
+    if name == "ReactionLab":
+        extras = ["/main:ReactionLab", str(source.with_name("Guide.cs")), str(source.with_name("ControlBridge.cs"))]
     try:
         with TemporaryDirectory(dir=run.directory) as temp:
             program = Path(temp).resolve() / (name + ".exe")

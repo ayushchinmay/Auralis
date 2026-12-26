@@ -100,6 +100,13 @@ expected fixture control and checking that a fresh lookup fails. The harness
 approves only verified meanings, evicts the model, and times replay with
 inference off. It checks the fixture button activation count is zero.
 
+Run `python -m benchmarks.reaction_lab --trials 40` from the same branch for
+the Windows reaction and interruption checks. The command takes 1 to 100 trials
+and accepts no application or target arguments. It starts its own offscreen
+grid, times moving targets, then exercises two cancellation paths in a separate
+viewer. Changing physical input or foreground focus stops the grid run and
+records the verified subset. A stopped run never retries or resumes automatically.
+
 ## Connect later
 
 For a new, empty remote, replace the placeholder in your shell before running

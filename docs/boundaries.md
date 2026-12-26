@@ -193,6 +193,24 @@ tabs. The control finder also checks enabled, showing, non-editable roles,
 rejects defunct elements, and resolves identity twice. Both adapters still
 require verification on a real Linux desktop.
 
+## Reaction fixture
+
+Only the lab build compiles `ReactionLab.cs` together with the control finder.
+The lab entry point creates a separate copy of its own executable on an
+offscreen rectangle. It takes no target PID, coordinates or external executable.
+The shared finder must identify a unique enabled button. The lab additionally
+checks the child process start time, window ownership, runtime ID, button HWND,
+live name and current input boundary. The discovered handle goes to the
+fixture through its private pipe. The receiver accepts only one of its own
+nine registered buttons and verifies the clicked index inside the handler.
+
+An early experiment using cross-process UIA Invoke stopped on a foreground
+change after one trial. The current grid uses the fixture's own PerformClick
+method and retains foreground and input checks. It never injects a mouse or
+keyboard event into the desktop. The separate interruption benchmark posts
+synthetic messages to a private form only. Time from a hardware interrupt or
+global keyboard hook is outside this measurement.
+
 ## Unresolved risks
 
 - External clients and other checkouts can race the local lock. The Ollama API

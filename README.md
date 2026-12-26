@@ -256,6 +256,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── action.schema.json, safety.py, lab.py
 │   ├── windows.py, ViewerFixture.cs, TabBridge.cs
 │   ├── finder.py, ControlBridge.cs, ControlFixture.cs
+│   ├── ReactionLab.cs
 │   ├── panel.py, session.py, local.py
 │   ├── annotations.py, Annotations.cs, Guide.cs
 │   ├── tabs.py, atspi.py
@@ -263,7 +264,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 ├── benchmarks/
 │   ├── compare_tabs.py
 │   ├── tab_lab.py, guide_lab.py, control_lab.py
-│   └── ink_lab.py, panel_lab.py
+│   └── ink_lab.py, panel_lab.py, reaction_lab.py
 ├── docs/
 │   ├── benchmarks.md
 │   ├── guide-preview.png
@@ -271,6 +272,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   └── workflow.md
 ├── tests/
 │   ├── __init__.py, test_cli.py, test_panel.py, test_finder.py
+│   ├── test_reaction.py
 │   ├── test_probes.py, test_router.py
 │   └── test_safety.py, test_windows.py, test_tabs.py
 └── artifacts/

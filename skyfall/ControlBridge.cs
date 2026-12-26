@@ -11,7 +11,7 @@ using System.Threading;
 using System.Windows.Automation;
 using System.Windows.Forms;
 
-sealed class ControlBridge
+sealed partial class ControlBridge
 {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);

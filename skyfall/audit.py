@@ -70,7 +70,7 @@ def public_row(row):
     """Build from scratch. Even config-supplied local tag names may be private."""
     public = {}
     if row.get("event") in ("probe", "pull", "summary", "fixture", "routing", "uia", "native_guards", "ink",
-                            "tabs", "control", "control_lab", "control_replay"):
+                            "tabs", "control", "control_lab", "control_replay", "reaction", "interrupt_lab"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
@@ -103,6 +103,17 @@ def public_row(row):
             ms = row.get(key)
             if type(ms) in (float, int) and 0 <= ms < 1e9:
                 public[key] = ms
+    if public.get("event") == "reaction" and public["status"] == "verified":
+        ms = row.get("reaction_ms")
+        if type(ms) in (float, int) and 0 < ms < 10000:
+            public["reaction_ms"] = ms
+    if public.get("event") == "interrupt_lab" and public["status"] == "verified":
+        for key in ("esc_ms", "mouse_ms"):
+            ms = row.get(key)
+            if type(ms) in (float, int) and 0 < ms <= 1500:
+                public[key] = ms
+    if public.get("event") == "summary" and type(row.get("trials")) is int and 1 <= row["trials"] <= 100:
+        public["trials"] = row["trials"]
     return public
 
 
@@ -111,7 +122,7 @@ def timings(events):
     rows = [public_row(event) for event in events]
     stats = {}
     for key in ("generate_ms", "decision_ms", "tree_ms", "action_ms", "end_to_end_ms", "tab_ms",
-                "lookup_ms", "first_lookup_ms", "replay_ms"):
+                "lookup_ms", "first_lookup_ms", "replay_ms", "reaction_ms", "esc_ms", "mouse_ms"):
         values = sorted(r[key] for r in rows if key in r)
         if values:
             stats[key] = {"n": len(values), "correct": sum(r["status"] in ("ok", "verified") for r in rows if key in r),
@@ -149,6 +160,13 @@ def packet(events):
             lines += ["", "First lookup and replay use the same independently verified positive cases.",
                       "Replay starts after model release and repeats accessibility checks."]
     lines += ["", "## Grounding", "", "No desktop pixels captured."]
+    for row in rows:
+        if row.get("event") == "summary" and "trials" in row:
+            verified = sum("reaction_ms" in sample for sample in rows)
+            lines.append(f"- Reaction run {row['status']} — {verified}/{row['trials']} verified.")
+            lines.append("- Target update through the button handler in the offscreen fixture. Only verified trials enter percentiles.")
+    if any("esc_ms" in row and "mouse_ms" in row for row in rows):
+        lines.append("- Cancellation uses synthetic fixture messages, timed from posting the second Esc or a mouse press through rejection of a queued action.")
     if any(r.get("event") == "tabs" for r in rows):
         lines.append("- Tab metadata only. Names, page content and process IDs omitted.")
     if any(r.get("event") in ("control", "control_lab") for r in rows):
