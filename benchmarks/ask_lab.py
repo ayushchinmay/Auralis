@@ -142,10 +142,13 @@ def language(run, config, ai, cases):
                 print("Miss", case, "declined" if actual is None else "incorrect proposal", flush=True)
 
 
-def grounding(run, config):
+def grounding(run, config, *, prepare=None, guards=None):
     """Score actual app bindings without sending any selection, filter, click or toggle."""
     with closing(Session(config, run)) as session, closing(Workspace(session)) as work:
-        session._infer(lambda router: router.row["status"])
+        if prepare is None:
+            session._infer(lambda router: router.row["status"])
+        else:
+            prepare(session)
         number = 0
 
         def score(text, correct):
@@ -161,7 +164,7 @@ def grounding(run, config):
             if not passed:
                 print("Grounding miss", number, result.outcome, flush=True)
 
-        with compiled_helper(run, "TabBridge") as exe, helper_process(exe, "fixture") as (app, reply):
+        with compiled_helper(run, "TabBridge", fresh=True) as exe, helper_process(exe, "fixture") as (app, reply):
             check(reply() == "ready", "tabs")
             work.connect(app.pid)
             for text, expected, ai in (("Move ahead by a single tab", 2, False),
@@ -215,6 +218,9 @@ def grounding(run, config):
                                 ('Filter for "Lake" then choose the row directly below the first', "Lake shore")):
                 score(text, lambda r: r.kind == "filter" and work.listing.pending.label == label)
             check(send("state").startswith("state 0 0 0 0 ||Notes|"), "filter mutated")
+        if guards:
+            work.close()
+            guards(session)
 
 
 def filters(run, config):

@@ -1,5 +1,21 @@
 # SkyFall operating boundaries
 
+## Preparing Windows helpers
+
+Assume the installed package, framework compiler, Windows directory,
+temporary directories and current user account are trusted. The main
+panel's Prepare AI button may compile the four desktop bridges and ink
+helper in parallel with model loading. This needs local process creation
+and temporary file access. No administrator rights, network access,
+desktop inspection or control permission is needed for compilation.
+Document-only preparation skips this work. Keep executable bytes only
+in the current run's memory until release. Use a fresh private directory
+per invocation. Never cache PIDs, controls, permissions, fixture builds
+or overlay content. Compilation can compete for CPU and trigger antivirus
+scans. A running compiler may finish after cancellation. Never wait on it
+for a direct lookup or defer model eviction behind it. A compromised
+same-user process or writable installation remains outside this boundary.
+
 ## Local interpretation shortcuts
 
 Assume one-tab relative directions describe navigation. A request to

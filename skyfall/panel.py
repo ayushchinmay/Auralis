@@ -245,7 +245,7 @@ class Panel:
                 self.release_job = self.executor.submit(self.session.release_model)
             else:
                 try:
-                    self.preparing = self.session.prepare_model()
+                    self.preparing = self.session.prepare_model(helpers=self.documents is None)
                 except (ProbeError, RuntimeError) as error:
                     self.preparation_error = ERRORS.get(str(error), ERRORS["unavailable"])
         self.model_controls()

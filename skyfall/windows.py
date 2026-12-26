@@ -6,11 +6,64 @@ import os
 from pathlib import Path
 from queue import Empty, Queue
 import subprocess
+import stat
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Event, Lock, Thread
 
 from .audit import branch
 from .ollama import ProbeError
+
+
+class PreparedHelpers:
+    """One sequential compiler worker. A missing build always takes the normal path."""
+
+    names = ("ControlBridge", "TabBridge", "ViewBridge", "FilterBridge", "Annotations")
+
+    def __init__(self, run, cancelled):
+        self.run, self.cancelled = run, cancelled
+        self.lock, self.stop = Lock(), Event()
+        self.images = {}
+        self.thread = Thread(target=self._build, name="skyfall-compiler", daemon=False)
+
+    def start(self):
+        self.thread.start()
+
+    def get(self, name):
+        with self.lock:
+            if not self.cancelled.is_set() and not self.stop.is_set():
+                return self.images.get(name)
+
+    def close(self):
+        self.stop.set()
+        with self.lock:
+            self.images.clear()
+        if self.thread.ident is not None:
+            self.thread.join()
+
+    def _build(self):
+        for name in self.names:
+            if self.cancelled.is_set() or self.stop.is_set():
+                return
+            try:
+                with compiled_helper(self.run, name, fresh=True) as program:
+                    path = Path(program)
+                    info = path.lstat()
+                    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                            or not 0 < info.st_size <= 2**20):
+                        continue
+                    with path.open("rb") as source:
+                        if not os.path.samestat(info, os.fstat(source.fileno())):
+                            continue
+                        image = source.read(info.st_size + 1)
+                    if len(image) != info.st_size or not image.startswith(b"MZ"):
+                        continue
+                with self.lock:
+                    if self.cancelled.is_set() or self.stop.is_set():
+                        return
+                    self.images[name] = image
+            except (ProbeError, OSError):
+                continue
 
 
 def parse_step(line, index, number):
@@ -43,7 +96,7 @@ def compiled_viewer(run):
 
 
 @contextmanager
-def compiled_helper(run, name, *, offscreen_controls=False):
+def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     if offscreen_controls and (name != "ControlBridge" or not branch().startswith("lab/")):
         raise ProbeError("native_blocked")
     if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture",
@@ -57,6 +110,14 @@ def compiled_helper(run, name, *, offscreen_controls=False):
         raise ProbeError("native_blocked")
     if os.name != "nt":
         raise ProbeError("windows_required")
+    prepared = getattr(run, "prepared_helpers", None)
+    if (not fresh and not offscreen_controls and name in PreparedHelpers.names
+            and isinstance(prepared, PreparedHelpers)):
+        image = prepared.get(name)
+        if image is not None:
+            with materialize(run, name, image) as program:
+                yield program
+            return
     framework = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319"
     references = ["System.Drawing.dll", "System.Windows.Forms.dll"]
     references.extend(str(framework / "WPF" / f"{name}.dll")
@@ -94,6 +155,7 @@ def compiled_helper(run, name, *, offscreen_controls=False):
                     *("/r:" + ref for ref in references), str(source), *extras]
             options = dict(stdin=subprocess.DEVNULL, capture_output=True,
                            creationflags=subprocess.CREATE_NO_WINDOW)
+            timeout = 6 if fresh and name in PreparedHelpers.names and prepared is not None else 30
             if name == "ControlBridge":
                 # Missing WinRT metadata must never disable the accessibility path.
                 metadata = Path(os.environ["WINDIR"]) / "System32/WinMetadata"
@@ -103,14 +165,28 @@ def compiled_helper(run, name, *, offscreen_controls=False):
                           ("Foundation", "Graphics", "Media", "Storage", "Globalization")]
                 if all(p.is_file() for p in winrt):
                     ocr = [*args, "/define:LOCAL_OCR", *("/r:" + str(p) for p in winrt)]
-                    if not subprocess.run(ocr, timeout=30, **options).returncode:
+                    if not subprocess.run(ocr, timeout=timeout, **options).returncode:
                         yield str(program)
                         return
-            if subprocess.run(args, timeout=30, **options).returncode:
+            if subprocess.run(args, timeout=timeout, **options).returncode:
                 raise ProbeError("native_build_failed")
             yield str(program)
     except subprocess.TimeoutExpired:
         raise ProbeError("native_timeout") from None
+    except OSError:
+        raise ProbeError("native_unavailable") from None
+
+
+@contextmanager
+def materialize(run, name, image):
+    if name not in PreparedHelpers.names:
+        raise ProbeError("native_blocked")
+    try:
+        with TemporaryDirectory(dir=run.directory) as temp:
+            path = Path(temp).resolve() / (name + ".exe")
+            with path.open("xb") as target:
+                target.write(image)
+            yield str(path)
     except OSError:
         raise ProbeError("native_unavailable") from None
 

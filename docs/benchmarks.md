@@ -1,5 +1,33 @@
 # SkyFall measurements
 
+## Preparing Windows helpers
+
+The 0.28.0 wheel ran four passes on this laptop with the same Qwen 3.5
+4B router. The two middle passes compiled desktop helpers while loading
+the model. The first and last compiled them on demand. Both modes
+started with an empty model slot and passed all 16 read-only preview
+checks per pass. [Individual measurements](preparation-evidence.json)
+
+| Mean time in ms, two passes per mode | On demand | Prepared |
+| --- | ---: | ---: |
+| Model ready | 6,253 | 6,053 |
+| First tab preview | 627 | 462 |
+| First AI control hint | 1,674 | 1,429 |
+| First filtered-list preview | 571 | 327 |
+| Open and dismiss drawing helper | 484 | 287 |
+| Sum of 16 preview times | 6,991 | 6,253 |
+
+All five helper images were available when the model became ready
+in both prepared passes. The scored display preferences used the
+offscreen fixture bridge. A separate production check refused that
+hidden window in every pass. Drawing startup excludes placing a stroke.
+The preview sum excludes model load, ink startup and fixture setup.
+Each AI control hint still reads the live tree and checks for changes.
+The slowest preview exceeded one second in every pass. Two samples per
+mode cannot establish an improvement in model startup. Background CPU
+load, including temporary Linux lab setup, was not held constant.
+No competing application was timed in these runs.
+
 ## Routing shortcuts and model choice
 
 On the Windows laptop, each pass interpreted 60 synthetic requests in

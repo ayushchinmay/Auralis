@@ -1,5 +1,13 @@
 # Offline Git and fixture workflow
 
+On Windows with a local router installed and a `lab/*` branch, run
+`python -m benchmarks.prepare_ground_lab` for a comparison of model
+preparation alone and model preparation with native helpers. Use a
+trusted checkout with private temporary storage. Allow four model
+loads. The harness launches offscreen apps, checks live control
+identity and hidden-window refusal, opens and dismisses the ink
+process without placing a stroke, and releases the model each time.
+
 On a `lab/*` branch, use `python -m benchmarks.prepare_lab` for a
 synthetic panel check with a stalled inventory. For the Windows
 comparison, verify both configured router ranks are installed locally

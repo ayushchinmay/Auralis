@@ -17,6 +17,7 @@ from .router import elapsed, router_session
 from .safety import BargeIn
 from .tabs import Strip, direction, execute, sequence, windows_tabs
 from .vision import Request, Review, check_cancelled, ground
+from .windows import PreparedHelpers
 from . import views
 
 
@@ -60,6 +61,7 @@ class Session:
         self.config, self.run = config, run
         self.app, self.inference = ExitStack(), ExitStack()
         self.models = ModelWait()
+        self.helpers = None
         self.ink = Annotations(run)
         self.backend = Practice()
         self.pending = None
@@ -98,12 +100,21 @@ class Session:
             # Report the provider's actual refusal, even if the bridge also exited nonzero.
             self.app.__exit__(type(error), error, error.__traceback__)
 
-    def prepare_model(self):
+    def prepare_model(self, *, helpers=False):
         """Use the normal router's synthetic admission checks, with no user request."""
         self.models.available()
         if self.router is not None:
             raise ProbeError("daemon_busy")
-        return self.models.prepare(lambda: self._infer(lambda router: None), self._unload)
+        def prepare():
+            if helpers and os.name == "nt" and self.helpers is None:
+                self.helpers = PreparedHelpers(self.run, self.models.preparation.signal.cancelled)
+                self.run.prepared_helpers = self.helpers
+                try:
+                    self.helpers.start()
+                except RuntimeError:
+                    self.run.prepared_helpers = self.helpers = None
+            self._infer(lambda router: None)
+        return self.models.prepare(prepare, self._unload)
 
     def release_model(self):
         if self.models.preparation:
@@ -120,6 +131,11 @@ class Session:
         except BaseException:
             self.models.failed.set()
             raise
+        finally:
+            if self.helpers is not None:
+                helpers = self.helpers
+                self.run.prepared_helpers = self.helpers = None
+                helpers.close()
 
     def model_call(self, compute, cancelled=None, *, check=None):
         if check is None and cancelled is not None:

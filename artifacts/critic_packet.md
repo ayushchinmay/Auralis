@@ -8,43 +8,46 @@ A dash denotes an unavailable measurement.
 
 | Role | Rank | Cold ms | Load ms | Warm ms | Spill | Schema | Result | Selected |
 | --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
-| reflex_router | 1 | 3317.315 | 3061.633 | 132.547 | False | True | ok | 1 |
-| reflex_router | 2 | 5271.521 | 5098.794 | 88.684 | False | True | ok | - |
-| reflex_router | 3 | - | - | - | - | - | vram_budget | - |
-| roi_grounder | 1 | - | - | - | - | - | missing | - |
-| roi_grounder | 2 | 3856.47 | 3339.094 | 158.074 | False | True | ok | 2 |
-| roi_grounder | 3 | 3440.177 | 3097.78 | 120.315 | False | True | ok | - |
-| roi_grounder | 4 | - | - | - | - | - | vram_budget | - |
-| planner_critic | 1 | - | - | - | - | - | missing | - |
-| planner_critic | 2 | - | - | - | - | - | missing | - |
+| reflex_router | 1 | 4323.304 | 4033.573 | 165.706 | False | True | ok | 1 |
 
-## Interpretation audit
+## Latency by stage
 
-Both routers passed all 60 development cases twice after the shortcut
-change. The earlier four runs missed one or five cases each. Check for
-unseen ambiguous tab movement and view toggles before changing model
-priority. The separate Windows fixture passed 16 previews with p95
-of 1,695 ms. The missing planner keeps the sweep degraded. No desktop
-content was used in the model probes.
+| Stage | Samples | Correct | First ms | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ground_ms | 16 | 16 | 488.628 | 368.193 | 1457.806 |
+
+## Windows helper audit
+
+This slice is the first prepared pass. Across four passes all 64
+preview checks passed. Mean opening time for the ink helper fell
+from 484 to 287 ms. The first AI control hint still averaged 1,429 ms
+with preparation. Review temporary file trust, cancellation and
+compiler contention before enabling wider reuse. No competitor ran.
 
 ## Grounding
 
 No window crop events recorded.
-- Vision probes using a synthetic crop — 2
+- Ask previews omit the request, selected app, filter term, labels and destinations.
+- Offscreen accessibility previews. Includes routing and opening each required helper. Independent checks and human review excluded. No approval issued.
+- Read-only control lookup. Requests, labels, shortcuts, geometry and process IDs omitted.
+- Reviewed display preferences. Window, checkbox names and values omitted.
+- Vision probes using a synthetic crop — 0
 
 ## Redacted run.jsonl slice
 
 ```jsonl
-{"event":"probe","role":"reflex_router","status":"ok","rank":1,"num_ctx":2048,"cold_ms":3317.315,"probe_ms":132.547,"load_ms":3061.633,"schema_ok":true,"vram_spill":false,"selected_model":1}
-{"event":"probe","role":"reflex_router","status":"ok","rank":2,"num_ctx":2048,"cold_ms":5271.521,"probe_ms":88.684,"load_ms":5098.794,"schema_ok":true,"vram_spill":false,"selected_model":null}
-{"event":"probe","role":"reflex_router","status":"vram_budget","rank":3,"num_ctx":2048,"cold_ms":null,"probe_ms":null,"load_ms":null,"schema_ok":null,"vram_spill":null,"selected_model":null}
-{"event":"probe","role":"roi_grounder","status":"missing","rank":1,"num_ctx":2048,"cold_ms":null,"probe_ms":null,"load_ms":null,"schema_ok":null,"vram_spill":null,"selected_model":null}
-{"event":"probe","role":"roi_grounder","status":"ok","rank":2,"num_ctx":2048,"cold_ms":3856.47,"probe_ms":158.074,"load_ms":3339.094,"schema_ok":true,"vram_spill":false,"selected_model":2}
-{"event":"probe","role":"roi_grounder","status":"ok","rank":3,"num_ctx":2048,"cold_ms":3440.177,"probe_ms":120.315,"load_ms":3097.78,"schema_ok":true,"vram_spill":false,"selected_model":null}
-{"event":"probe","role":"roi_grounder","status":"vram_budget","rank":4,"num_ctx":2048,"cold_ms":null,"probe_ms":null,"load_ms":null,"schema_ok":null,"vram_spill":null,"selected_model":null}
-{"event":"probe","role":"planner_critic","status":"missing","rank":1,"num_ctx":4096,"cold_ms":null,"probe_ms":null,"load_ms":null,"schema_ok":null,"vram_spill":null,"selected_model":null}
-{"event":"probe","role":"planner_critic","status":"missing","rank":2,"num_ctx":4096,"cold_ms":null,"probe_ms":null,"load_ms":null,"schema_ok":null,"vram_spill":null,"selected_model":null}
-{"event":"summary","status":"degraded"}
+{"event":"ask_ground","status":"verified","ground_ms":102.763,"case":11,"abstained":false}
+{"event":"views","status":"preview"}
+{"event":"ask","status":"preview","ask_ms":510.517}
+{"event":"ask_ground","status":"verified","ground_ms":510.73,"case":12,"abstained":false}
+{"event":"ask","status":"abstain"}
+{"event":"ask_ground","status":"verified","ground_ms":0.375,"case":13,"abstained":true}
+{"event":"ask","status":"preview","ask_ms":367.714}
+{"event":"ask_ground","status":"verified","ground_ms":368.193,"case":14,"abstained":false}
+{"event":"ask","status":"preview","ask_ms":67.23}
+{"event":"ask_ground","status":"verified","ground_ms":67.645,"case":15,"abstained":false}
+{"event":"ask","status":"preview","ask_ms":513.397}
+{"event":"ask_ground","status":"verified","ground_ms":513.816,"case":16,"abstained":false}
 ```
 
 ## Redacted diff
@@ -52,25 +55,16 @@ No window crop events recorded.
 Up to 40 tracked files against HEAD, or the initial index. Paths and text omitted.
 
 ```text
-file 01   +15 -1
-file 02   +8 -7
-file 03   +25 -0
-file 04   +57 -0
-file 05   +2 -0
-file 06   +28 -0
-file 07   +30 -0
-file 08   +232 -0
-file 09   +9 -0
-file 10   +1 -1
-file 11   +3 -1
-file 12   +15 -11
-file 13   +2 -0
-file 14   +8 -3
-file 15   +43 -4
-file 16   +15 -8
-file 17   +28 -0
-file 18   +23 -3
-file 19   +1 -0
-file 20   +124 -0
-file 21   +1 -1
+file 01   +7 -1
+file 02   +9 -3
+file 03   +71 -0
+file 04   +28 -0
+file 05   +16 -0
+file 06   +140 -0
+file 07   +8 -0
+file 08   +1 -1
+file 09   +1 -1
+file 10   +18 -2
+file 11   +80 -4
+file 12   +116 -0
 ```

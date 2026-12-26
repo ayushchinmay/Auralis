@@ -11,8 +11,14 @@ See the [measurements and scope](docs/benchmarks.md).
 This animated illustration uses SkyFall's renderer on synthetic notes. It combines
 three marks in one sequence. [View a still example](docs/guide-preview.png).
 
-In SkyFall 0.23, choose **Prepare AI** in the panel or in **Write**
+Choose **Prepare AI** in the panel or in **Write**
 to load a local model while you type. Direct commands still work.
+On Windows the main panel also builds helpers for finding controls,
+tabs, display settings, filtered lists and drawing. Preparation uses
+the local .NET compiler without opening a target window. Each request
+still checks the live app. **Release** drops the prepared copies.
+Use **Write** to prepare just the model.
+
 The [median cold draft](docs/benchmarks.md#local-ai-startup) took
 6.76 s on the test laptop, down from 11.28 s across three runs per build.
 
