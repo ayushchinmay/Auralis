@@ -1,6 +1,7 @@
 # SkyFall
 
-SkyFall is a local desktop assistant for locating controls, drawing and navigating tabs and lists.
+SkyFall is a local desktop assistant for finding controls, drawing on screen,
+navigating tabs and lists, and reviewing photo renames.
 Windows supports native overlays, reviewed navigation and display preferences through UI Automation (UIA).
 Linux supports AT-SPI previews, click-through hints and opt-in tab moves on local X11.
 See the [measurements and scope](docs/benchmarks.md).
@@ -9,6 +10,12 @@ See the [measurements and scope](docs/benchmarks.md).
 
 This animated illustration uses SkyFall's renderer on synthetic notes. It combines
 three marks in one sequence. [View a still example](docs/guide-preview.png).
+
+On a [five-photo rename task](docs/benchmarks.md#photo-renaming-comparison),
+SkyFall 0.15 verified all five originals and restored their names in nine
+packaged trials. The median time to a passing observation was **3.35 s**
+on Windows, **3.85 s** with a warm local AI count check, and **3.26 s**
+on Linux. These times exclude human review, model loading and undo.
 
 On a [public browser keyboard task](docs/benchmarks.md#browser-keyboard-comparison),
 SkyFall 0.14 completed three runs in **4.25 seconds median** with direct
@@ -47,6 +54,37 @@ on first use with the installed 64-bit .NET Framework. Open a trusted checkout.
    you want to change tabs. Keep the entire strip visible beside SkyFall.
    A successful connection requires a single eligible tab strip. Choose **Practice**
    to detach.
+
+### Rename photos and review undo
+
+Choose **Photos** in the header. Use a private, local folder with only the
+photos you want to rename. Keep its parent private and writable too. Try
+this first on a few disposable copies. Leave the folder alone during the run.
+
+1. Choose the folder and enter a request such as `Rename three photos to
+   lake-01 through lake-03, keep extensions`. Use a prefix starting with a
+   letter and ending in `-` or `_`. The count and range must agree. The
+   optional local AI check sees only the count and numeric range.
+2. **Preview** reads the photos to verify their contents. Check every name
+   in the scrollable list and the recovery file location. Sorting is by
+   original name, ignoring case. No rename happens during preview.
+3. Tick the review box and approve within 60 seconds. SkyFall first saves a
+   unique `SkyFall-undo-….json` **beside** the folder. It contains private
+   filenames, identifiers and hashes. Keep this record private. It has
+   no image bytes, so keep your own backups.
+4. Any input or focus change stops further moves. If interrupted, inspect
+   the folder. To restore an entire or partial batch, select the same folder,
+   choose **Review undo**, open its trusted record, then review and approve
+   the restoration. This works after restarting SkyFall. The record stays
+   on disk. Changed files or an inconsistent record block recovery.
+
+The default batch limit is eight. Each photo must be a nonempty JPG, JPEG,
+PNG, WebP or HEIC file up to 32 MiB. Use simple names with ASCII letters,
+digits, spaces, underscores and hyphens. No subfolders, hidden entries,
+links, duplicate names or collisions. Windows requires a fixed local disk.
+Linux needs a user-owned folder and parent with no group or public write
+access on ext, XFS, Btrfs or tmpfs. Applying on Linux requires the same
+local X11 input checks as navigation. See [risks and permissions](docs/boundaries.md#numbered-photo-renames).
 
 ### Ask SkyFall
 
@@ -534,11 +572,13 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── ReactionLab.cs, InkDemo.cs
 │   ├── advice.py, interruption.py, vision.py, CanvasCrop.cs, VisionFixture.cs
 │   ├── panel.py, session.py, local.py
+│   ├── photos.py, photo_dialog.py, photo_store.py
 │   ├── annotations.py, Annotations.cs, Guide.cs
 │   ├── tabs.py, atspi.py
 │   └── audit.py
 ├── benchmarks/
 │   ├── compare_tabs.py, first_step.py, search_lab.py
+│   ├── photo_lab.py, photo_panel_lab.py, compare_photos.py
 │   ├── guard_lab.py, vision_lab.py, labels_lab.py
 │   ├── voice_lab.py, endpoint_lab.py
 │   ├── tab_lab.py, guide_lab.py, control_lab.py
@@ -547,6 +587,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── benchmarks.md
 │   ├── guide-preview.png, guide-motion.gif
 │   ├── first-step-evidence.json, search-evidence.json, voice-evidence.json
+│   ├── photo-evidence.json, direction-evidence.json
 │   ├── boundaries.md
 │   └── workflow.md
 ├── tests/
@@ -554,6 +595,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── test_reaction.py, test_advice.py, test_batches.py
 │   ├── test_labels.py, test_vision.py, test_filtering.py, test_voice.py
 │   ├── test_probes.py, test_router.py
+│   ├── test_photos.py
 │   └── test_safety.py, test_windows.py, test_tabs.py
 └── artifacts/
     ├── critic_packet.md

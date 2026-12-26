@@ -104,6 +104,7 @@ class Panel:
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="desktop")
         self.release_job = None
         self.busy = self.closing = False
+        self.photos = None
         self.drawing = self.discard_result = False
         self.plan = self.countdown = None
         self.review_hint = None
@@ -179,6 +180,8 @@ class Panel:
             self.tools = self.palette(body)
         else:
             self.label(header, "AT-SPI", 9, GRAY, True).pack(side="right")
+        self.photo_button = self.button(header, "Photos", self.open_photos, BG, GREEN, x=8)
+        self.photo_button.pack(side="right")
         self.navigator = outer = tk.Frame(body, bg=BG)
         outer.pack(fill="x")
         card = tk.Frame(outer, bg="white", padx=14, pady=12, highlightbackground=LINE, highlightthickness=1)
@@ -413,6 +416,15 @@ class Panel:
         if not self.drawing and self.root.focus_get() == self.entry:
             self.preview()
 
+    def open_photos(self):
+        if self.busy or self.closing:
+            return
+        from .photo_dialog import PhotoDialog
+        self.reset()
+        self.photos = PhotoDialog(self)
+        self.busy = True
+        self.controls()
+
     def toggle_tools(self):
         if self.busy:
             return
@@ -617,6 +629,9 @@ class Panel:
         self.root.after(25, poll)
 
     def cancel(self, _=None):
+        if self.photos:
+            self.photos.cancel()
+            return
         if self.voice_open and self.voice_focus is None:
             self.hide_voice()
             self.busy = False
@@ -1092,6 +1107,9 @@ class Panel:
         self.closing = True
         self.stop.set()
         self.root.after_cancel(self.idle_check)
+        if self.photos:
+            self.photos.close()
+            return
         if self.countdown is not None or self.review_frame is not None or self.voice_open:
             self.cancel()
         if self.busy:

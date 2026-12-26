@@ -1,5 +1,70 @@
 # SkyFall measurements
 
+## Photo renaming comparison
+
+We used the [published five-photo request and outcome check](https://openskydive.bot/benchmarks-everyday-rename-files.html).
+The task gives a folder, a numbered range and an instruction to keep
+extensions. Success requires all five numbered names and the original
+contents with the correct extension for each. A fresh session then had
+to restore the original names from a recovery file.
+
+| Agent and input | Passed | Time to first passing observation | Verified undo |
+| --- | ---: | ---: | ---: |
+| SkyFall 0.15 on Windows, typed | 3/3 | 3.355 s median | 3/3 |
+| SkyFall 0.15 on Windows, typed with warm local AI count check | 3/3 | 3.854 s median | 3/3 |
+| SkyFall 0.15 on Linux, typed | 3/3 | 3.256 s median | 3/3 |
+| Freefall 0.3.0 on macOS, typed | 1/1 | 22.301 s | Unmeasured |
+| Skydive Default on macOS, spoken | 0/1 | No pass in 180.160 s | Unmeasured |
+
+The [reference runs](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+are single takes by another product's developers. Freefall had confirmations
+disabled for eight steps. Skydive used synthetic speech. Its names used a
+space and a capital letter where the typed request specifies a hyphen and
+lowercase. The comparison authors note that the spoken request lost the
+hyphen. That failure provides no timing for a successful Skydive rename.
+The measured SkyFall paths were faster than the published Freefall run.
+These observations apply only to this request, with different hardware,
+operating systems, inputs and permissions.
+
+### How the photo trial works
+
+The [public fixture](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/352feb01e997fd24257c2d063b8236ec1bac2302/bench/compare-video/scenarios/rename-files.js)
+informed the original names, three JPEGs and two PNGs, dimensions
+(960 × 640), landscape design and readback. Our generated landscapes
+use different colors and Pillow encoding. The Linux guest used tmpfs
+inside an isolated Alpine WSL 2 session. Each Windows trial used a
+fresh temporary directory. No personal images or upstream cleanup scripts
+were used. The benchmark request was known during development.
+
+The fixture preselects a folder and authorizes the generated files. The
+timer starts when the typed instruction reaches the production photo
+session. It includes parsing, any count check, hashing, the native input
+guard, a new recovery file and four 800 ms pauses. A separate thread
+checks the actual folder every 250 ms. Each timestamp is the start of a
+poll. We also require five distinct original SHA-256 digests and exact
+extension case. System startup, panel interaction, human approval,
+model startup and the verified undo are outside the timer. The normal
+dialog requires approval. No AI output can name a file or authorize a move.
+
+On Windows the router selected `qwen3.5:4b` locally with a 2,048-token
+context. The cold probe took 3.628 s including 3.377 s to load. The
+warm count check took 524 ms median. Ollama reported no spill and
+the model was released after the lab batch. The interactive dialog
+releases it after preview. All nine preliminary runs also passed and
+restored. We added expiry checks inside the hash loop and reran all
+nine with the packaged code. The table shows the latter group.
+
+The separate dialog test stopped after one change, restored that name
+and ran a new full batch. The Windows offscreen test simulated the
+foreground boundary and sent Esc to its own Tk dialog. The timed Windows
+trials used the real session input monitor. Linux used a private Xvfb
+server and XInput2. Pointer movement injected only into that private
+display stopped the dialog's batch. No physical-device reaction time
+was measured.
+
+See [all trials](photo-evidence.json), the [scorer](../benchmarks/compare_photos.py)
+and [reproduction steps](workflow.md#isolated-photo-tasks).
+
 ## Browser keyboard comparison
 
 SkyFall ran the [OpenSkydive keyboard scenario](https://openskydive.bot/benchmarks-everyday-game-2048.html)

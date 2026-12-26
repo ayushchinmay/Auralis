@@ -1,5 +1,35 @@
 # Offline Git and fixture workflow
 
+## Isolated photo tasks
+
+Use a fresh `lab/*` checkout and a test account or disposable VM with
+a private local temporary directory. Tests create their own files. No
+command accepts the path of a personal album. On Windows use a standard
+interactive desktop and Python 3.11+ with Tk. On Linux run as a non-root
+user with the private Xvfb fixture dependencies below. Use ext, tmpfs,
+Btrfs or XFS. Pillow is needed only for photo generation in the benchmark.
+
+```sh
+python -m unittest tests.test_photos
+python -m benchmarks.photo_panel_lab
+python -m benchmarks.photo_lab
+python -m benchmarks.photo_lab --ai
+python -m benchmarks.compare_photos
+```
+
+`--ai` runs both groups and needs a local Ollama daemon or the supported
+private Windows installation with a fitting, already installed router.
+No pulls. The driver sends three trials per group to stdout as JSON
+and progress to stderr. Move the mouse or press a key during a Windows
+run to stop the current action. Use the separate panel test to exercise
+recovery after a partial batch. No live desktop input is sent.
+The scorer reads the checked-in observations. For the published
+reference check, supply `--reference PATH` pointing to the unmodified
+[pinned JSON](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json).
+It checks the Git blob ID before reading the task, permission settings
+and timings. The [comparison notes](benchmarks.md#photo-renaming-comparison)
+describe timing boundaries and differences between the tests.
+
 ## Initialize once
 
 The supplied checkout already has a local repository. For a fresh source directory

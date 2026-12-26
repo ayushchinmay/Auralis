@@ -1,5 +1,44 @@
 # SkyFall operating boundaries
 
+## Numbered photo renames
+
+- **Assumptions** • A user picks one trusted local folder containing only
+  ordinary, singly linked photos and can write alongside it. The parent is
+  private. No other writer, sync client, mount change or untrusted process
+  can modify that tree during the operation. Use a standard desktop account,
+  a fixed Windows disk or a supported local Linux filesystem. Order is by
+  original name, case insensitive. Only a bounded, explicit, ascending
+  range is supported. Keep the exact extension of every file. Filenames
+  are restricted for legibility. File type is inferred from the suffix.
+- **Permissions** • Preview can list the selected folder and read each
+  photo to compute its digest. Only the human-approved file_write mapping
+  may create one new recovery JSON beside the folder and change names
+  inside it. Recovery requires choosing the same folder, a trusted
+  receipt and reviewing the inverse mapping. No image decoding, shell,
+  overwrite, file deletion, recursion, clipboard, screen capture, raw path
+  from a model or automatic retries. The optional local router gets a
+  masked numbering request only. Approval needs a readable foreground and
+  input boundary on Windows or local X11 with XI2 on Linux. Lab work
+  uses fresh synthetic files in a private temporary directory on lab/*.
+  The benchmark can preapprove that fixture only. It needs an image
+  encoder, optional installed loopback Ollama model, offline packaging,
+  a private test window and temporary Alpine guest with signed packages.
+  Guest tests run unprivileged without network, GPU or host drives. Only
+  that verified temporary guest may be unregistered. No personal files,
+  model pulls, training, competitor installation or uploads are needed.
+- **Unresolved risks** • File operations are individually atomic. A stop,
+  crash, locked file, changed input, power loss, storage failure or expired
+  review can leave a partial batch. Never auto-undo after interruption.
+  A receipt records names, identities and digests in plaintext, inherits
+  local protection on Windows and is retained after undo. Keep it private.
+  It is an inverse mapping, not a backup of image bytes or proof of origin.
+  Changed or missing files can block recovery. Local malicious writers can
+  race checks, particularly between the last Linux name lookup and rename.
+  OS input timestamps and checks have finite resolution. A dispatched
+  move cannot be recalled. An AI veto can decline a valid request. Tests
+  use synthetic photos, typed input and preauthorization. Different OS,
+  storage, encoders, input method and permission prompts limit comparisons.
+
 ## Repeated directions and browser measurement
 
 - **Assumptions** • A repeated list of directions describes a cycle. The
@@ -315,7 +354,8 @@ For example, the following batch operates on a fixture named `editor`.
 4. The overlay protocol expects a non-activating, click-through surface that can
    be hidden on cancellation or failure. The Windows panel and the fixture use
    separate layered windows. Compositor negotiation, global hooks, audio, system-wide keyboard
-   and pointer injection, file writers and privileged operations remain unimplemented.
+   and pointer injection, general file editing and privileged operations remain unimplemented.
+   The separate Photos dialog supports only the reviewed numbered renames above.
 5. A future planner worker may consume a reviewed packet through llama.cpp,
    llama-server or human ChatGPT review. Keep the live cursor path independent.
    Coordinate GPU ownership with the same exclusive lifecycle or use another

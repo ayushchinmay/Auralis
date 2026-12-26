@@ -70,6 +70,7 @@ STATUS_CODES = frozenset("""
     view_window view_control view_ambiguous view_missing view_stale view_request view_provider
     view_budget view_hidden view_expired view_postcondition
     interrupted incomplete workflow_unchanged abstain out_of_range unchanged verified observed preview suggestion sequence
+    photo_request photo_count photo_changed photo_stale photo_restored photo_declined
 """.split())
 
 
@@ -84,7 +85,7 @@ def public_row(row):
                             "reaction", "interrupt_lab", "workflow",
                             "crop", "ocr", "roi", "ocr_lab", "vision_lab", "batch", "guard_lab", "advice_lab",
                             "labels", "label_lab", "filter", "filter_lab", "search_lab", "search_variant",
-                            "voice", "voice_lab", "endpoint_lab", "linux_lab", "linux_tabs_lab", "views", "view_lab"):
+                            "voice", "voice_lab", "endpoint_lab", "linux_lab", "linux_tabs_lab", "views", "view_lab", "photos"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
@@ -329,6 +330,8 @@ def packet(events):
                      "Synthetic interference follows the first verified step. No physical input timing.")
     if any(r.get("event") in ("views", "view_lab") for r in rows):
         lines.append("- Reviewed display preferences. Window, checkbox names and values omitted.")
+    if any(r.get("event") == "photos" for r in rows):
+        lines.append("- Photo numbering or recovery. Paths, names, instructions and fingerprints omitted.")
     if any(r.get("event") in ("labels", "label_lab") for r in rows):
         lines.append("- Reviewed control labels used for local inference. Contents and selected elements omitted.")
     if any(r.get("event") == "filter" for r in rows):
