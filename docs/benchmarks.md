@@ -46,3 +46,47 @@ These are individual local runs, with fixed synthetic requests, an answer key,
 and an offscreen window in one process. They do not measure general task success,
 global input interruption, real cursor travel, cross-process UIA or Linux.
 The warm results leave cold model startup as a material open latency risk.
+
+## Router and cross-process updates
+
+The following are independent single runs of the same 20-decision viewer
+workload on the same laptop, with a dedicated daemon and empty model residency.
+Cold file-system cache state was uncontrolled. Warm selection can favor a
+different model than cold startup.
+
+| Router | Cold probe | Decisions correct | Warm decision p50 | Warm decision p95 |
+| --- | ---: | ---: | ---: | ---: |
+| gemma4:e4b | 70.31 s | 20/20 | 221.4 ms | 273.1 ms |
+| qwen3.5:2b | 9.90 s | 17/20 | 214.7 ms | 276.0 ms |
+| qwen3.5:4b | 4.85 s | 20/20 | 297.4 ms | 322.9 ms |
+
+All three reported full GPU residency for the 2,048-token probe. The 2B misses
+were abstentions. The 4B model remains first in the configurable router ranking.
+The installed tag inventory is rechecked on every new session.
+
+The five-tab test uses a separate Windows application process. With 60 verified
+selections including undo, p50/p95 measured 142.2/177.4 ms before UIA batching
+and 133.5/162.4 ms after. A separate corpus run verified 20/20 expected changes
+at 159.3/177.9 ms and refused 10/10 negative requests. Setup and an independent
+verification read outside each timed operation are excluded. The test also
+verified that a concurrent tab change invalidates the first controller's request.
+
+### Scope of the comparison
+
+SkyFall's deterministic tab grammar matched 20/20 English requests. The
+[`_TAB` rule in the pinned Freefall source](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/src/freefall/instant.py)
+matched 8/20. Both matched all next/previous requests and neither matched any
+of 10 negative cases. SkyFall also matched first, last and numbered tabs. This is
+a developer-chosen suite of five families with four phrasings each. It tests
+only model-free rule coverage. The full Freefall app and its model fallback
+were not run. To reproduce, save that pinned file as plain UTF-8 and run
+`python -m benchmarks.compare_tabs path/to/instant.py`. The script checks
+the source digest and reads three regular expressions without importing or
+executing the file.
+
+[Freefall's benchmark report](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/BENCHMARKS.md)
+does not list a measured Ollama planner score. [OpenAI's Skydive report](https://openai.com/index/meet-skydive/)
+uses different reaction and OSWorld tasks. The current measurements establish
+neither a head-to-head latency lead nor a general task-success ranking. A fair
+comparison needs matched inputs, starting states, hardware, execution modes,
+and independently verified outcomes. No personal desktop was streamed.

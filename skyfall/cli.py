@@ -11,14 +11,27 @@ from .probe import sweep
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="skyfall", description="SkyFall local diagnostics")
-    parser.add_argument("command", choices=("start", "doctor", "bench", "lab"), nargs="?", default="start")
+    parser.add_argument("command", choices=("start", "doctor", "bench", "lab", "tabs"), nargs="?", default="start")
     parser.add_argument("--config", type=Path, default=Path("config.yaml"))
     parser.add_argument("--probe", action="store_true", help="run smoke probes in doctor mode")
     parser.add_argument("--pull", action="store_true", help="opt in to policy-limited Ollama pulls")
     parser.add_argument("--packet", action="store_true", help="also update artifacts/critic_packet.md")
     parser.add_argument("--native", action="store_true", help="lab or bench on lab/*, use an isolated Windows viewer")
     parser.add_argument("--cycles", type=int, default=1, help="lab only, 1 to 100 fixture cycles")
+    parser.add_argument("--tabs", action="store_true", help="lab only, run the separate Windows tab fixture")
+    group = parser.add_argument_group("tabs command")
+    group.add_argument("--pid", type=int, help="one explicit application process ID")
+    group.add_argument("--task", help="one tab instruction, otherwise use an interactive session")
+    group.add_argument("--apply", action="store_true", help="permit explicit tab selection on Windows")
+    group.add_argument("--ai", action="store_true", help="suggest directions with a local model for unmatched requests")
     args = parser.parse_args(argv)
+    if args.command == "tabs":
+        if args.pid is None or not 0 < args.pid < 2**31 or args.pull or args.probe:
+            parser.error("tabs requires --pid and never permits pulls or model sweeps")
+    elif args.pid is not None or args.task is not None or args.apply or args.ai:
+        parser.error("--pid, --task, --apply and --ai are only for the tabs command")
+    if args.tabs and args.command != "lab":
+        parser.error("--tabs is a lab fixture flag")
     if args.native and (args.command not in ("lab", "bench") or not branch().startswith("lab/")):
         parser.error("--native requires lab or bench on a lab/* branch")
     if args.command == "lab":
@@ -40,7 +53,13 @@ def main(argv=None):
     selected = dict.fromkeys(ROLES)
     exit_code = 0
     try:
-        if args.command == "lab":
+        if args.command == "tabs":
+            from .tabs import command
+
+            selected["reflex_router"] = command(args, config, run)
+            refused = any(e["status"] in ("abstain", "out_of_range") for e in run.events)
+            status, exit_code = ("degraded", 1) if refused else ("complete", 0)
+        elif args.command == "lab":
             from .lab import exercise
 
             exercise(config["safety"], args.cycles, run.emit)
@@ -48,6 +67,10 @@ def main(argv=None):
                 from .windows import run_native
 
                 run_native(config["safety"], args.cycles, run)
+            if args.tabs:
+                from .tabs import lab_tabs
+
+                lab_tabs(args.cycles, run)
             status = "complete"
         else:
             client = Ollama(config["ollama"])
@@ -69,6 +92,8 @@ def main(argv=None):
                 exit_code = int(status == "degraded")
     except ProbeError as exc:
         status, exit_code = str(exc), 2
+    except KeyboardInterrupt:
+        status, exit_code = "interrupted", 130
     except RuntimeError:
         status, exit_code = "failed", 2
     summary = {"event": "summary", "status": status, "selected_model": selected}

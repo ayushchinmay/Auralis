@@ -60,6 +60,13 @@ and run `python -m skyfall bench --native --packet` from the same lab branch.
 The benchmark uses a fixed set of synthetic requests and an isolated viewer.
 The model-free `lab` command never starts or contacts Ollama.
 
+For process-scoped navigation use a lab branch based on the newer tab code,
+such as `lab/process-navigation`. Run `python -m skyfall lab --tabs --cycles 10`
+for 60 selections including undo. Run `python -m benchmarks.tab_lab` to test
+preview, stale-state refusal, 20 tab requests and 10 negative cases. Both start
+only the repository's own disposable window. The latter launches a second helper
+to test concurrent changes. Neither accepts a user-supplied PID.
+
 ## Connect later
 
 For a new, empty remote, replace the placeholder in your shell before running

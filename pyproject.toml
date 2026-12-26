@@ -16,4 +16,4 @@ skyfall = "skyfall.cli:main"
 packages = ["skyfall"]
 
 [tool.setuptools.package-data]
-skyfall = ["*.schema.json", "ViewerFixture.cs"]
+skyfall = ["*.schema.json", "*.cs"]

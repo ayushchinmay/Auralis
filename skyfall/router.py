@@ -44,6 +44,19 @@ class ViewerRouter:
             raise ProbeError(status)
         self.stop.check()
 
+    def choose(self, prompt, choices):
+        """Produce one label from the caller's restricted vocabulary."""
+        if self.closed:
+            raise Blocked("inactive session")
+        schema = {"type": "object", "required": ["target"], "additionalProperties": False,
+                  "properties": {"target": {"type": "string", "enum": choices}}}
+        self._verify()
+        start = time.perf_counter_ns()
+        result = self.client.call("generate", {**self.request, "format": schema, "prompt": prompt})
+        generation_ms = elapsed(start)
+        self._verify()
+        return decode_target(result, choices), generation_ms
+
     def propose(self, task, view):
         """Return a validated UI navigation proposal or abstain, with generation time."""
         if self.closed or view.window != "viewer":
@@ -61,19 +74,12 @@ class ViewerRouter:
             target = task
         else:
             choices = available + ["abstain"]
-            schema = {"type": "object", "required": ["target"], "additionalProperties": False,
-                      "properties": {"target": {"type": "string", "enum": choices}}}
             prompt = ("Route one page viewer request. next = forward one page. "
                       "previous = back one page. home = first page. "
                       "If ambiguous, unavailable, unsafe or unrelated, use abstain. "
                       "Return JSON with a single target. Available choices: "
                       + ", ".join(choices) + ". Request: " + json.dumps(task))
-            self._verify()
-            start = time.perf_counter_ns()
-            result = self.client.call("generate", {**self.request, "format": schema, "prompt": prompt})
-            generation_ms = elapsed(start)
-            self._verify()
-            target = decode_target(result, choices)
+            target, generation_ms = self.choose(prompt, choices)
             if target == "abstain":
                 return None, generation_ms
         action = Action.parse(dict(op="activate", risk="ui_nav", target=target,

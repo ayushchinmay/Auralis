@@ -1,0 +1,258 @@
+// A two-step, process-scoped UIA tab selector. No names, text, values, keys or screen pixels.
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Automation;
+using System.Windows.Forms;
+
+sealed class TabBridge
+{
+    [StructLayout(LayoutKind.Sequential)]
+    struct InputInfo { public uint size, tick; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref InputInfo value);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr handle, out uint pid);
+
+    static void Require(bool valid, string reason)
+    {
+        if (!valid) throw new InvalidOperationException(reason);
+    }
+
+    static uint InputTick()
+    {
+        var info = new InputInfo { size = (uint)Marshal.SizeOf(typeof(InputInfo)) };
+        Require(GetLastInputInfo(ref info), "input_unavailable");
+        return info.tick;
+    }
+
+    sealed class View
+    {
+        public int current;
+        public int[][] ids;
+        public SelectionItemPattern[] selectors;
+        public bool SameTabs(View other)
+        {
+            return ids.Length == other.ids.Length &&
+                ids.Zip(other.ids, (x,y) => x.SequenceEqual(y)).All(equal => equal);
+        }
+    }
+
+    readonly Process app;
+    readonly IntPtr window;
+    readonly long started;
+    readonly bool canSelect;
+    View pending;
+    View undo;
+    int undoIndex;
+    uint lastInput;
+    IntPtr foreground;
+
+    TabBridge(int pid, bool apply)
+    {
+        app = Process.GetProcessById(pid);
+        window = app.MainWindowHandle;
+        started = app.StartTime.Ticks;
+        canSelect = apply;
+        Require(window != IntPtr.Zero && app.SessionId == Process.GetCurrentProcess().SessionId, "window");
+    }
+
+    void CheckOwner()
+    {
+        uint pid;
+        app.Refresh();
+        Require(!app.HasExited && app.StartTime.Ticks == started && app.MainWindowHandle == window &&
+                GetWindowThreadProcessId(window, out pid) != 0 && pid == app.Id, "stale");
+    }
+
+    static bool NoPattern(AutomationElement item, AutomationProperty property, AutomationPattern pattern)
+    {
+        object supported = item.GetCachedPropertyValue(property, true);
+        if (supported != AutomationElement.NotSupported) return Object.Equals(supported, false);
+        object ignored;
+        return !item.TryGetCurrentPattern(pattern, out ignored);
+    }
+
+    View Read()
+    {
+        CheckOwner();
+        var root = AutomationElement.FromHandle(window);
+        Require(root.Current.ProcessId == app.Id, "owner");
+        var strips = root.FindAll(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Tab));
+        Require(strips.Count == 1, "ambiguous_strip");
+        var strip = strips[0];
+        Require(strip.Current.ProcessId == app.Id && strip.Current.IsEnabled, "owner");
+        var selection = (SelectionPattern)strip.GetCurrentPattern(SelectionPattern.Pattern);
+        Require(!selection.Current.CanSelectMultiple, "multi_select");
+        // Each Read gets a new cache. Batch property transfers across the process boundary
+        // without retaining any tab metadata beyond this observation.
+        var cache = new CacheRequest { TreeScope = TreeScope.Element };
+        cache.Add(AutomationElement.RuntimeIdProperty);
+        cache.Add(AutomationElement.ProcessIdProperty);
+        cache.Add(AutomationElement.IsEnabledProperty);
+        cache.Add(AutomationElement.ControlTypeProperty);
+        cache.Add(AutomationElement.IsPasswordProperty);
+        cache.Add(AutomationElement.IsValuePatternAvailableProperty);
+        cache.Add(AutomationElement.IsTextPatternAvailableProperty);
+        cache.Add(SelectionItemPattern.Pattern);
+        cache.Add(SelectionItemPattern.IsSelectedProperty);
+        cache.Add(SelectionItemPattern.SelectionContainerProperty);
+        AutomationElementCollection items;
+        using (cache.Activate())
+            items = strip.FindAll(TreeScope.Children,
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem));
+        Require(items.Count >= 1 && items.Count <= 64, "count");
+        var view = new View {
+            ids = new int[items.Count + 1][], selectors = new SelectionItemPattern[items.Count]
+        };
+        view.ids[items.Count] = strip.GetRuntimeId();
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            Require(item.Cached.ProcessId == app.Id && item.Cached.IsEnabled &&
+                item.Cached.ControlType == ControlType.TabItem, "unverified");
+            object flag = item.GetCachedPropertyValue(AutomationElement.IsPasswordProperty, true);
+            // Only non-editable selection items are allowed, even if a provider omits IsPassword.
+            Require((Object.Equals(flag, false) || flag == AutomationElement.NotSupported) &&
+                    NoPattern(item, AutomationElement.IsValuePatternAvailableProperty, ValuePattern.Pattern) &&
+                    NoPattern(item, AutomationElement.IsTextPatternAvailableProperty, TextPattern.Pattern), "protected");
+            view.ids[i] = (int[])item.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty);
+            Require(view.ids[i].Length > 0 && !view.ids.Take(i).Any(id => id.SequenceEqual(view.ids[i])), "identity");
+            var selector = (SelectionItemPattern)item.GetCachedPattern(SelectionItemPattern.Pattern);
+            Require(selector.Cached.SelectionContainer.GetRuntimeId().SequenceEqual(view.ids[items.Count]), "owner");
+            if (selector.Cached.IsSelected)
+            {
+                Require(view.current == 0, "multi_select");
+                view.current = i + 1;
+            }
+            view.selectors[i] = selector;
+        }
+        Require(view.current != 0, "selection");
+        return view;
+    }
+
+    void Respond(string command)
+    {
+        if (command == "read")
+        {
+            lastInput = InputTick();
+            foreground = GetForegroundWindow();
+            pending = Read();
+            Console.WriteLine("view {0} {1}", pending.selectors.Length, pending.current);
+            return;
+        }
+        int target;
+        Require(canSelect && pending != null, "disabled");
+        var prior = pending;
+        pending = null;
+        if (command == "undo")
+        {
+            Require(undo != null && prior.SameTabs(undo) && prior.current == undo.current, "stale");
+            target = undoIndex;
+        }
+        else
+        {
+            Require(command.StartsWith("select "), "disabled");
+            Require(Int32.TryParse(command.Substring(7), out target) &&
+                    target >= 1 && target <= prior.selectors.Length, "range");
+        }
+        var fresh = Read();
+        Require(prior.SameTabs(fresh) && fresh.current == prior.current, "stale");
+        CheckOwner();
+        Require(GetForegroundWindow() == foreground && InputTick() == lastInput, "cancelled");
+        if (target != fresh.current) fresh.selectors[target - 1].Select();
+        var timer = Stopwatch.StartNew();
+        do
+        {
+            var after = Read();
+            Require(prior.SameTabs(after), "stale_after");
+            if (after.current == target)
+            {
+                if (command == "undo") undo = null;
+                else if (target != prior.current) { undo = after; undoIndex = prior.current; }
+                Console.WriteLine("selected {0}", target);
+                return;
+            }
+            Thread.Sleep(15);
+        } while (timer.ElapsedMilliseconds < 750);
+        throw new InvalidOperationException("postcondition");
+    }
+
+    // The lab window runs in a separate process. The bridge never receives its control handles.
+    sealed class LabWindow : Form
+    {
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var p = base.CreateParams;
+                p.ExStyle = (p.ExStyle & ~0x40000) | 0x80 | 0x08000000;
+                return p;
+            }
+        }
+        public LabWindow()
+        {
+            Text = "SkyFall tab fixture";
+            StartPosition = FormStartPosition.Manual;
+            Location = new Point(SystemInformation.VirtualScreen.Left - 900, 0);
+            ClientSize = new Size(600, 240);
+            var tabs = new TabControl { Dock = DockStyle.Fill };
+            for (int i = 0; i < 5; i++)
+            {
+                var page = new TabPage("Example " + i);
+                page.Controls.Add(new TextBox { UseSystemPasswordChar = true });
+                tabs.TabPages.Add(page);
+            }
+            Controls.Add(tabs);
+        }
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            Console.WriteLine("ready");
+            var listener = new Thread(new ThreadStart(delegate {
+                Console.ReadLine();
+                BeginInvoke((Action)delegate { Close(); });
+            })) { IsBackground = true };
+            listener.Start();
+        }
+    }
+
+    [MTAThread]
+    static int Main(string[] args)
+    {
+        if (args.Length == 1 && args[0] == "fixture")
+        {
+            var thread = new Thread(new ThreadStart(delegate {
+                Application.EnableVisualStyles();
+                using (var form = new LabWindow()) Application.Run(form);
+            }));
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+            return 0;
+        }
+        int pid;
+        if (args.Length != 2 || !Int32.TryParse(args[0], out pid) || pid <= 0 ||
+                (args[1] != "preview" && args[1] != "apply")) return 2;
+        try
+        {
+            var bridge = new TabBridge(pid, args[1] == "apply");
+            string command;
+            while ((command = Console.ReadLine()) != null)
+                bridge.Respond(command);
+            return 0;
+        }
+        catch (Exception error)
+        {
+            string[] known = { "window", "stale", "owner", "ambiguous_strip", "multi_select",
+                "count", "unverified", "protected", "identity", "selection", "disabled",
+                "range", "cancelled", "stale_after", "postcondition", "input_unavailable" };
+            Console.WriteLine("error " + (known.Contains(error.Message) ? error.Message : "provider"));
+            return 1;
+        }
+    }
+}

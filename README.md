@@ -1,9 +1,9 @@
 # SkyFall
 
-SkyFall discovers local inference roles, benchmarks a warm navigation router and
-tests desktop safeguards against isolated fixtures. Slice 1 can invoke Windows UI
-Automation (UIA) buttons in its own temporary page viewer. General desktop control
-remains disabled. No performance comparison with Freefall has been established.
+SkyFall is a local desktop agent with process-scoped tab navigation, a warm
+Ollama router and isolated desktop tests. Windows can preview and select tabs
+through UI Automation (UIA). Linux supports a read-only AT-SPI preview. Wider
+desktop control remains disabled. See [measured scope and comparisons](docs/benchmarks.md).
 
 ## Run from the repository root
 
@@ -30,6 +30,36 @@ skyfall doctor --probe --packet
 Run from the checkout so `config.yaml` and the output location are unambiguous.
 Use `--config config.local.yaml` for private overrides. The parser accepts JSON syntax
 within YAML 1.2. Use double quotes and omit YAML comments and anchors.
+
+### Navigate a tabbed app
+
+Use the process ID of a **trusted** application with a single accessible tab
+strip. On Windows, Task Manager lists PIDs under Details. Replace 1234 below.
+Testing an unfamiliar app in a disposable profile first is recommended.
+
+```sh
+python -m skyfall tabs --pid 1234 --task "next tab"
+python -m skyfall tabs --pid 1234 --apply
+```
+
+The first command previews the destination. The second opens an interactive
+Windows session that allows explicit navigation. Try `status`, `next tab`,
+`previous tab`, `first tab`, `last tab`, `tab 3`, `undo` or `exit`. Next and previous
+wrap. Undo restores only the last verified selection in the same session, provided
+the original strip and selected tab still match. It cannot undo app side effects.
+Ctrl+C exits. Selection is blocked if the window, tabs, foreground window or
+input timestamp changes before dispatch. A provider error after dispatch can
+leave the outcome uncertain. Inspect the app before retrying.
+
+Exact tab requests use zero model tokens. Add `--ai` to request a local direction
+suggestion for unmatched text. A suggestion **never** selects a tab, even in
+apply mode. Enter the suggested `tab N` command to act. Only the request text
+goes to the local model. Do not enter secrets. Private logs omit the PID,
+request, positions, window names and page content.
+
+On Linux, use a Python installation with PyGObject and Atspi 2.0 bindings.
+Only preview is enabled. Linux behavior has unit coverage with simulated
+providers and still needs a real desktop run.
 
 ### Dedicated Ollama process
 
@@ -155,8 +185,12 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── __init__.py, __main__.py, cli.py
 │   ├── config.py, ollama.py, probe.py, router.py
 │   ├── action.schema.json, safety.py, lab.py
-│   ├── windows.py, ViewerFixture.cs
+│   ├── windows.py, ViewerFixture.cs, TabBridge.cs
+│   ├── tabs.py, atspi.py
 │   └── audit.py
+├── benchmarks/
+│   ├── compare_tabs.py
+│   └── tab_lab.py
 ├── docs/
 │   ├── benchmarks.md
 │   ├── boundaries.md
@@ -164,7 +198,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 ├── tests/
 │   ├── __init__.py, test_cli.py
 │   ├── test_probes.py, test_router.py
-│   └── test_safety.py, test_windows.py
+│   └── test_safety.py, test_windows.py, test_tabs.py
 └── artifacts/
     ├── critic_packet.md
     └── runs/                 (private, ignored)

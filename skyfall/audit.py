@@ -58,13 +58,17 @@ STATUS_CODES = frozenset("""
     native_timeout native_unavailable native_password native_unverified native_grounding
     native_overlay native_cancelled native_barge_in native_repeat native_postcondition
     native_invoke native_stale native_target native_owner native_bounds native_post
+    tabs_cancelled tabs_stale tabs_stale_after tabs_postcondition tabs_window
+    tabs_ambiguous_strip tabs_protected tabs_provider tabs_input_unavailable
+    tabs_unverified tabs_invalid_request tabs_preview_only atspi_unavailable
+    interrupted abstain out_of_range unchanged verified observed preview suggestion
 """.split())
 
 
 def public_row(row):
     """Build from scratch. Even config-supplied local tag names may be private."""
     public = {}
-    if row.get("event") in ("probe", "pull", "summary", "fixture", "routing", "uia", "native_guards"):
+    if row.get("event") in ("probe", "pull", "summary", "fixture", "routing", "uia", "native_guards", "tabs"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
@@ -84,6 +88,10 @@ def public_row(row):
             value = row.get(key)
             if type(value) in (float, int) and 0 <= value < 1e9:
                 public[key] = value
+    if public.get("event") == "tabs" and public["status"] == "verified":
+        ms = row.get("tab_ms")
+        if type(ms) in (float, int) and 0 <= ms < 1e9:
+            public["tab_ms"] = ms
     return public
 
 
@@ -91,10 +99,10 @@ def timings(events):
     """Nearest-rank percentiles. Never mix cold probes and warm decisions."""
     rows = [public_row(event) for event in events]
     stats = {}
-    for key in ("generate_ms", "decision_ms", "tree_ms", "action_ms", "end_to_end_ms"):
+    for key in ("generate_ms", "decision_ms", "tree_ms", "action_ms", "end_to_end_ms", "tab_ms"):
         values = sorted(r[key] for r in rows if key in r)
         if values:
-            stats[key] = {"n": len(values), "correct": sum(r["status"] == "ok" for r in rows if key in r),
+            stats[key] = {"n": len(values), "correct": sum(r["status"] in ("ok", "verified") for r in rows if key in r),
                           "first": next(r[key] for r in rows if key in r),
                           "p50": values[math.ceil(len(values) * .5) - 1],
                           "p95": values[math.ceil(len(values) * .95) - 1]}
@@ -125,7 +133,9 @@ def packet(events):
         if "end_to_end_ms" in metrics:
             lines += ["", "End-to-end samples include only expected, verified button actions.",
                       "Abstentions and mismatches count in routing accuracy. Model load precedes the sample."]
-    lines += ["", "## Grounding", "", "No desktop pixels captured. No AT-SPI reads."]
+    lines += ["", "## Grounding", "", "No desktop pixels captured."]
+    if any(r.get("event") == "tabs" for r in rows):
+        lines.append("- Tab metadata only. Names, page content and process IDs omitted.")
     native = sum(r.get("event") == "uia" and r["status"] == "ok" for r in rows)
     lines.append(f"- Verified Windows UIA fixture actions — {native}")
     if any(r.get("event") == "native_guards" and r["status"] == "ok" for r in rows):

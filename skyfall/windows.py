@@ -38,16 +38,24 @@ def parse_steps(output, cycles):
 def compiled_viewer(run):
     if not branch().startswith("lab/"):
         raise ProbeError("native_blocked")
+    with compiled_helper(run, "ViewerFixture") as program:
+        yield program
+
+
+@contextmanager
+def compiled_helper(run, name):
+    if name not in ("ViewerFixture", "TabBridge"):
+        raise ProbeError("native_blocked")
     if os.name != "nt":
         raise ProbeError("windows_required")
     framework = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319"
     references = ["System.Drawing.dll", "System.Windows.Forms.dll"]
     references.extend(str(framework / "WPF" / f"{name}.dll")
                       for name in ("UIAutomationClient", "UIAutomationTypes", "WindowsBase"))
-    source = Path(__file__).with_name("ViewerFixture.cs")
+    source = Path(__file__).with_name(name + ".cs")
     try:
         with TemporaryDirectory(dir=run.directory) as temp:
-            program = Path(temp).resolve() / "ViewerFixture.exe"
+            program = Path(temp).resolve() / (name + ".exe")
             args = [str(framework / "csc.exe"), "/nologo", "/target:exe", "/out:" + str(program),
                     *("/r:" + ref for ref in references), str(source)]
             options = dict(stdin=subprocess.DEVNULL, capture_output=True,
@@ -82,10 +90,10 @@ def run_native(safety, cycles, run):
 
 
 @contextmanager
-def viewer_session(safety, run):
-    """One temporary viewer with bounded replies, no shell or external target selector."""
-    with compiled_viewer(run) as program, subprocess.Popen(
-        [program, "0", str(safety["double_esc_ms"])], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+def helper_process(program, *args):
+    """Wait only for the helper we launched. Termination never targets the observed app."""
+    with subprocess.Popen(
+        [program, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW,
     ) as process:
         lines = Queue()
@@ -104,6 +112,27 @@ def viewer_session(safety, run):
                 raise ProbeError("native_incomplete")
             return line
 
+        reader = Thread(target=read_lines, daemon=True)
+        reader.start()
+        try:
+            yield process, receive
+            if not process.stdin.closed:
+                process.stdin.close()
+            if process.wait(timeout=5) != 0:
+                raise ProbeError("native_failed")
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=5)
+            reader.join(timeout=2)
+
+
+@contextmanager
+def viewer_session(safety, run):
+    """One temporary viewer with bounded replies, no shell or external target selector."""
+    with compiled_viewer(run) as program, helper_process(
+        program, "0", str(safety["double_esc_ms"])
+    ) as (process, receive):
         count = 0
 
         def invoke(target):
@@ -116,18 +145,10 @@ def viewer_session(safety, run):
             count += 1
             return parse_step(receive(), index, count)
 
-        reader = Thread(target=read_lines, daemon=True)
-        reader.start()
-        try:
-            if receive() != "ready":
-                raise ProbeError("native_incomplete")
-            yield invoke
-            process.stdin.close()
-            if receive() != "guards ok" or process.wait(timeout=5) != 0:
-                raise ProbeError("native_incomplete")
-            run.emit({"event": "native_guards", "status": "ok"})
-        finally:
-            if process.poll() is None:
-                process.kill()
-                process.wait(timeout=5)
-            reader.join(timeout=2)
+        if receive() != "ready":
+            raise ProbeError("native_incomplete")
+        yield invoke
+        process.stdin.close()
+        if receive() != "guards ok" or process.wait(timeout=5) != 0:
+            raise ProbeError("native_incomplete")
+        run.emit({"event": "native_guards", "status": "ok"})

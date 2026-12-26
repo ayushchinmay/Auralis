@@ -13,7 +13,7 @@
   navigation and ROI and 4,096 for planning. The 512 MiB GPU and 8 GiB RAM reserves
   are provisional. Candidates are screened against reported sizes and a static
   budget. Active memory availability is not reserved.
-- Only startup and explicit diagnostics, including `bench`, load models. A smoke test can call the
+- Startup, diagnostics and optional `tabs --ai` suggestions can load models. A smoke test can call the
   image path without a UI miss because it uses a generated blank image. Action
   execution in the Python sandbox and skill replay are in-memory, deterministic and model-free.
 - A human reviews critic packets. There is no outbound critic client, remote URL,
@@ -28,7 +28,7 @@
 | Pulls and packaging | Check model terms, network access, available disk space and download cost before opting in. Package installation needs a writable environment with build tools. |
 | Fixture actions | Preview by default. Applying `ui_nav` or `file_write` requires per-batch grants. A simulated save only toggles fixture state. Privilege requests are always denied. |
 | Native fixture | Explicit `--native` on a lab branch allows a temporary build and a Windows process with its own offscreen viewer and overlay. The checked-in C# source must be trusted. The helper may invoke only its own three buttons. |
-| Other applications | Future adapters need user-session accessibility and appropriate OS or compositor grants for observation, approved region capture, input, overlays and physical input monitoring. No global hooks or elevation are installed. |
+| Other applications | An explicit PID selects one trusted app for tab metadata. Windows `--apply` grants tab selection only. Linux is preview-only. No global hooks or elevation are installed. |
 | Voice | Future microphone use requires consent and OS permission. Streaming ASR, VAD and endpointing must remain on CPU/RAM, outside the GPU inference path. |
 | Remote services | Require endpoint authorization, transport and credentials, a data policy and human review before sending anything. Git pushes need a chosen remote and write access. Server rules need repository administration. |
 | Recurring tests | Require an explicit schedule and a trusted fixture branch or a resettable VM with no host profile, real credentials or host input. No background job is created. |
@@ -103,6 +103,32 @@ and tests a mouse-down event in a fresh gate. Each sequence queues an action
 and verifies the revision did not advance. These are synthetic events scoped to
 one process. They cannot certify system-wide physical input detection, visual
 alignment or actual cross-application click-through.
+
+## Cross-process tab selection
+
+Windows resolves the PID to a same-session main window and checks its process
+start time and handle. It requires exactly one UIA tab strip, one selected
+item and at most 64 tabs. It excludes protected, editable, disabled or ambiguous
+items. An omitted protection flag is accepted only for a typed tab item with
+the selection pattern and no text or value pattern. Neither titles nor text
+values are requested. Every selection requires a new observation of the tab
+identities and selection and uses [SelectionItemPattern.Select](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.selectionitempattern.select).
+Only a matching subsequent observation is counted as success.
+
+[GetLastInputInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getlastinputinfo)
+checks the session input timestamp without recording keystrokes. A changed
+timestamp or changed foreground window cancels the pending action. This is a
+pre-dispatch check with finite resolution. It cannot retract a call already sent
+or distinguish injected activity from human input. UIA runtime IDs are short-lived,
+and a misbehaving provider could report inconsistent identities. A tab change
+can activate application-specific behavior such as a network request. Use only
+trusted targets. No shell, desktop keyboard input, button invocation or file
+writer is exposed through this command.
+
+Linux resolves the explicit PID by inspecting application IDs on the AT-SPI
+desktop. It explores only the matching application's roles and states, skips
+password and text subtrees and enforces a traversal budget. It does not select
+tabs. This adapter still requires verification on a real Linux desktop.
 
 ## Unresolved risks
 
