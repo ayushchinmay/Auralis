@@ -1,0 +1,232 @@
+{
+  "before": [
+    {
+      "rank": 1,
+      "total_ms": 10106.205,
+      "correct": 59,
+      "missed": [
+        48
+      ],
+      "unsupported_accepted": [],
+      "model_path": {
+        "n": 25,
+        "median_ms": 399.651,
+        "p95_ms": 453.014
+      }
+    },
+    {
+      "rank": 2,
+      "total_ms": 7827.273,
+      "correct": 55,
+      "missed": [
+        14,
+        17,
+        18,
+        39,
+        43
+      ],
+      "unsupported_accepted": [],
+      "model_path": {
+        "n": 25,
+        "median_ms": 302.868,
+        "p95_ms": 383.62
+      }
+    },
+    {
+      "rank": 2,
+      "total_ms": 7555.947,
+      "correct": 55,
+      "missed": [
+        14,
+        17,
+        18,
+        39,
+        43
+      ],
+      "unsupported_accepted": [],
+      "model_path": {
+        "n": 25,
+        "median_ms": 296.394,
+        "p95_ms": 369.46
+      }
+    },
+    {
+      "rank": 1,
+      "total_ms": 10102.429,
+      "correct": 59,
+      "missed": [
+        48
+      ],
+      "unsupported_accepted": [],
+      "model_path": {
+        "n": 25,
+        "median_ms": 406.281,
+        "p95_ms": 444.105
+      }
+    }
+  ],
+  "after": [
+    {
+      "rank": 1,
+      "total_ms": 7327.245,
+      "correct": 60,
+      "missed": [],
+      "unsupported_accepted": [],
+      "model_path": {
+        "n": 18,
+        "median_ms": 404.992,
+        "p95_ms": 471.041
+      }
+    },
+    {
+      "rank": 2,
+      "total_ms": 5622.792,
+      "correct": 60,
+      "missed": [],
+      "unsupported_accepted": [],
+      "model_path": {
+        "n": 18,
+        "median_ms": 316.843,
+        "p95_ms": 394.452
+      }
+    },
+    {
+      "rank": 2,
+      "total_ms": 5753.834,
+      "correct": 60,
+      "missed": [],
+      "unsupported_accepted": [],
+      "model_path": {
+        "n": 18,
+        "median_ms": 324.215,
+        "p95_ms": 413.743
+      }
+    },
+    {
+      "rank": 1,
+      "total_ms": 7286.938,
+      "correct": 60,
+      "missed": [],
+      "unsupported_accepted": [],
+      "model_path": {
+        "n": 18,
+        "median_ms": 405.847,
+        "p95_ms": 471.786
+      }
+    }
+  ],
+  "grounding": [
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 646.036,
+      "case": 1,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 468.821,
+      "case": 2,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 41.622,
+      "case": 3,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 0.551,
+      "case": 4,
+      "abstained": true
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 1694.985,
+      "case": 5,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 743.191,
+      "case": 6,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 727.894,
+      "case": 7,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 89.385,
+      "case": 8,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 0.401,
+      "case": 9,
+      "abstained": true
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 780.271,
+      "case": 10,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 113.069,
+      "case": 11,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 553.314,
+      "case": 12,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 0.523,
+      "case": 13,
+      "abstained": true
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 553.391,
+      "case": 14,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 53.45,
+      "case": 15,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 515.365,
+      "case": 16,
+      "abstained": false
+    }
+  ]
+}

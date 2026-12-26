@@ -30,6 +30,30 @@ def wait(root, condition, seconds=15):
         time.sleep(.01)
 
 
+def inventory_test(panel):
+    entered, release = Event(), Event()
+
+    def slow(endpoint):
+        check(endpoint == "tags", "unexpected request")
+        entered.set()
+        check(release.wait(15), "inventory blocked")
+        return {panel.session.config["roles"]["reflex_router"]["candidates"][0]: {}}
+
+    with patch.object(Ollama, "models", side_effect=slow):
+        try:
+            panel.start_inventory()
+            wait(panel.root, entered.is_set)
+            panel.quick("next tab")
+            wait(panel.root, lambda: not panel.busy)
+            check(panel.plan and panel.plan["target"] == 2, "inventory stalled preview")
+            panel.cancel()
+        finally:
+            release.set()
+        wait(panel.root, lambda: panel.inventory_note)
+        check("1 router match." in panel.inventory_note and not panel.ai.get(), "inventory state")
+        check(panel.session.backend.read().active == 1, "unexpected dispatch")
+
+
 def stop_test(panel, hold, entered):
     panel.prepare_button.invoke()
     wait(panel.root, entered.is_set)
@@ -46,6 +70,7 @@ def stop_test(panel, hold, entered):
 def exercise(panel, ai, hold, entered, calls):
     root, session = panel.root, panel.session
     if not ai:
+        inventory_test(panel)
         stop_test(panel, hold, entered)
         check(calls == ["probe", "release", "empty"], "incomplete cancelled release")
         calls.clear()

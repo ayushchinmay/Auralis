@@ -54,6 +54,32 @@ _SETTING_VERB = re.compile(r"\b(?:show|hide|make|enable|disable|turn|switch|put|
                            r"want|need|off|on|visible|invisible|fit|wrap|color|number)\b", re.I)
 
 
+_STEP = re.compile(
+    r"(?:go|move|shift|navigate|jump) (?:(back|backward|backwards|ahead|forward) (?:by )?(?:one|a single) tab"
+    r"|(?:one|a single) tab towards? (?:the )?(start|beginning|end|left|right))")
+_DISPLAY_NAMES = {"pagination marks": "page breaks", "page break indicators": "page breaks",
+                  "alignment aids": "guides", "alignment guides": "guides", "measuring scale": "ruler"}
+
+
+def _plain_request(text, windows):
+    if step := _STEP.fullmatch(text):
+        forward = (step[1] or step[2]) in ("ahead", "forward", "end", "right")
+        return Request("tabs", "next tab" if forward else "previous tab")
+    if not windows:
+        return
+    if verb := re.fullmatch(r"(show|display|hide|enable|disable|restore|i want|i need) (?:the )?([a-z ]+)", text):
+        name, enabled = verb[2], verb[1] not in ("hide", "disable")
+    elif suffix := re.fullmatch(r"(?:turn|switch|put) (?:the )?([a-z ]+?) (on|off|back|back on)", text):
+        name, enabled = suffix[1], suffix[2] != "off"
+    else:
+        return
+    concept = _DISPLAY_NAMES.get(name)
+    if re.fullmatch(r"numbers (?:alongside|next to|beside) (?:every|each) line", name):
+        concept = "line numbers"
+    if concept:
+        return Request("views", ("show " if enabled else "hide ") + concept)
+
+
 def _filter(match, infer):
     query, phrase = match.groups()
     try:
@@ -119,6 +145,8 @@ def resolve(text, *, windows, limit, infer=None):
         return Request("views", text)
     if _COMPOUND.search(text) or _EDIT.search(text):
         return None
+    if direct := _plain_request(text.lower(), windows):
+        return direct
     if re.fullmatch(r"[\w .'+-]{1,64} (?:button|link|menu|checkbox|radio)", text, re.I):
         return Request("find", text)
     if not infer or not re.fullmatch(r"[a-z' -]{4,120}", text, re.I):

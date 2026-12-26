@@ -12,6 +12,8 @@ import sys
 from threading import Event, local
 import time
 
+from .config import unique_keys
+
 
 class ProbeError(Exception):
     """Only fixed internal reason codes can enter diagnostics."""
@@ -96,7 +98,7 @@ class Ollama:
         self.settings = settings
 
     def call(self, endpoint, body=None):
-        interrupt = None
+        interrupt = getattr(_active, "job", None) if endpoint == "tags" else None
         if (endpoint == "generate" and body is not None and body is getattr(_active, "request", None)
                 and body.get("keep_alive") != 0):
             interrupt = getattr(_active, "job", None)
@@ -122,7 +124,7 @@ class Ollama:
                 interrupt.check()
             if len(raw) > 4_194_304:
                 raise ProbeError("oversize_reply")
-            result = json.loads(raw)
+            result = json.loads(raw, object_pairs_hook=unique_keys)
             if not isinstance(result, dict) or "error" in result:
                 raise ProbeError("bad_reply")
             return result
@@ -139,7 +141,10 @@ class Ollama:
             not isinstance(row, dict) or not isinstance(row.get("name"), str) for row in rows
         ):
             raise ProbeError("bad_inventory")
-        return {row["name"]: row for row in rows}
+        result = {row["name"]: row for row in rows}
+        if len(result) != len(rows) or "" in result:
+            raise ProbeError("bad_inventory")
+        return result
 
 
 @contextmanager

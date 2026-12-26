@@ -164,9 +164,10 @@ def grounding(run, config):
         with compiled_helper(run, "TabBridge") as exe, helper_process(exe, "fixture") as (app, reply):
             check(reply() == "ready", "tabs")
             work.connect(app.pid)
-            for text, expected in (("Move ahead by a single tab", 2), ("I need to visit the tab at the very end", 5),
-                                   ("Please go back by one tab", 5)):
-                score(text, lambda r: r.inferred and r.kind == "tabs" and session.pending is not None
+            for text, expected, ai in (("Move ahead by a single tab", 2, False),
+                                       ("I need to visit the tab at the very end", 5, True),
+                                       ("Please go back by one tab", 5, False)):
+                score(text, lambda r: r.inferred is ai and r.kind == "tabs" and session.pending is not None
                       and session.pending.get("active") == 1 and session.pending.get("target") == expected)
             score("Close the next tab", lambda r: r.outcome == "abstain" and session.pending is None)
             app.stdin.write(b"state\n")
@@ -201,10 +202,10 @@ def grounding(run, config):
         with (compiled_helper(run, "ViewFixture") as exe, view_lab.fixture(exe) as (pid, send),
               closing(work)):
             work.connect(pid)
-            for text, expected in (("Let the editor wrap long sentences", ("word_wrap", True)),
-                                   ("I want numbers alongside each line", ("line_numbers", True)),
-                                   ("Make the cell boundaries visible again", ("show_gridlines", True))):
-                score(text, lambda r: r.kind == "views" and r.inferred and session.pending is not None
+            for text, expected, ai in (("Let the editor wrap long sentences", ("word_wrap", True), True),
+                                       ("I want numbers alongside each line", ("line_numbers", True), False),
+                                       ("Make the cell boundaries visible again", ("show_gridlines", True), True)):
+                score(text, lambda r: r.kind == "views" and r.inferred is ai and session.pending is not None
                       and session.pending.changes == (expected,))
             score("Hide the ruler and run a script", lambda r: r.outcome == "abstain" and session.pending is None)
             view_lab.verify(send, 0)

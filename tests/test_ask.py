@@ -21,6 +21,26 @@ from skyfall.target import bind
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_single_step_and_display_shortcuts(self):
+        for phrase, target in (("Jump backwards a single tab", "previous tab"),
+                               ("Navigate one tab towards the right", "next tab"),
+                               ("Please disable page break indicators", "hide page breaks"),
+                               ("Show numbers beside every line", "show line numbers"),
+                               ("Switch alignment guides off", "hide guides")):
+            for windows in (False, True):
+                result = resolve(phrase, windows=windows, limit=8, infer=self.fail)
+                if windows or target.endswith(" tab"):
+                    self.assertEqual(result.text, target)
+                    self.assertFalse(result.inferred)
+                else:
+                    self.assertIsNone(result)
+
+    def test_no_partial_matches(self):
+        for phrase in ("Don't hide pagination marks", "Go back by one tab then delete",
+                       "Reorder one tab toward the end", "Shift two tabs towards the end",
+                       "Show numbers beside every line unless hidden", "Turn alignment aids on or off"):
+            self.assertIsNone(resolve(phrase, windows=True, limit=8))
+
     def test_all_cases_counted_and_evidence_has_only_public_fields(self):
         evidence = Path(__file__).resolve().parents[1] / "docs" / "ask-evidence.json"
         data = json.loads(evidence.read_text(encoding="utf-8"))
@@ -47,8 +67,8 @@ class EvidenceTests(unittest.TestCase):
         self.assertTrue(all(r["abstained"] for r in data["fresh_ai"] if r.get("case", 0) > 18))
         self.assertEqual(timings([r for r in data["fresh_ai"] if r.get("ai")])["interpret_ms"]["p50"], 419.642)
 
-    def test_rule_scores_match_the_published_cases(self):
-        for cases, score in ((CASES, 20), (FRESH, 16)):
+    def test_live_rule_scores_on_development_cases(self):
+        for cases, score in ((CASES, 23), (FRESH, 20)):
             observed = [matches(signature(resolve(text, windows=True, limit=8)), wanted)
                         for text, wanted in cases]
             self.assertEqual(sum(observed), score)
@@ -98,7 +118,7 @@ class RequestTests(unittest.TestCase):
     def test_wrong_kind_or_unrelated_concept_cannot_be_selected_by_model(self):
         router = Mock()
         router.choose.return_value = "show toolbar", 0
-        for task in ("Move to the neighboring tab to my left", "I want numbers alongside each line"):
+        for task in ("Move to the neighboring tab to my left", "I want numbers in the editor gutter"):
             self.assertIsNone(resolve(task, windows=True, limit=8, infer=lambda fn: fn(router)))
         router.choose.return_value = "last", 0
         proposal = resolve("visit the rightmost tab", windows=False, limit=8, infer=lambda f: f(router))

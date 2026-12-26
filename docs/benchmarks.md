@@ -1,5 +1,33 @@
 # SkyFall measurements
 
+## Routing shortcuts and model choice
+
+On the Windows laptop, each pass interpreted 60 synthetic requests in
+the same order, including unsupported requests. Each pair ran in order
+4B, 2B, 2B, 4B with one model at a time. The numbers below sum request
+interpretation time after preparation. They exclude loading, UI lookup,
+review and dispatch. [Run summaries](router-pair-evidence.json)
+
+| Qwen 3.5 | Before, correct | After, correct | Before, seconds | After, seconds |
+| --- | --- | --- | --- | --- |
+| 4B | 59, 59 | 60, 60 | 10.11, 10.10 | 7.33, 7.29 |
+| 2B | 55, 55 | 60, 60 | 7.83, 7.56 | 5.62, 5.75 |
+
+Before the change, 4B declined case 48. The smaller model missed
+14, 17, 18, 39 and 43. Neither accepted an unsupported request.
+These cases informed the shortcuts, so both sets are now development
+data. Keep 4B first pending tests on unseen language. Model calls fell
+from 25 to 18. Median time for requests still requiring inference
+was 405–406 ms on 4B and 317–324 ms on 2B. The time saving came from
+skipping calls. No competitor ran in this experiment.
+
+The 0.27 wheel passed 16/16 Windows read-only grounding checks,
+including refusals. Median preview time was 469 ms and p95 was
+1,695 ms. Windows and isolated Linux panels could preview and cancel
+while a simulated inventory response was stalled. A 376-test suite
+passed on both platforms. These checks cannot guarantee security
+against a compromised local service or predict timing in arbitrary apps.
+
 ## Model ownership
 
 The 0.26.0 package reserved the model slot before entering the private

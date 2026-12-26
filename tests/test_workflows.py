@@ -86,7 +86,7 @@ class CompilerTests(unittest.TestCase):
     def test_inference_operates_only_on_each_unknown_clause(self):
         router = Mock()
         router.choose.side_effect = [("next", 1), ("show gridlines", 1)]
-        request = "Move ahead by a single tab then I need boundaries between spreadsheet cells then circle Zebra"
+        request = "Take me to the tab just ahead then I need boundaries between spreadsheet cells then circle Zebra"
         result = plan(request, windows=True, limit=3, infer=lambda fn: fn(router))
         self.assertTrue(result.inferred)
         self.assertEqual([s.text for s in result.steps], ["next tab", "show gridlines", "circle Zebra"])

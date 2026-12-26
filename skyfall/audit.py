@@ -89,12 +89,14 @@ def public_row(row):
                             "crop", "ocr", "roi", "ocr_lab", "vision_lab", "batch", "guard_lab", "advice_lab",
                             "labels", "label_lab", "filter", "filter_lab", "search_lab", "search_variant",
                           "voice", "voice_lab", "endpoint_lab", "linux_lab", "linux_tabs_lab", "views", "view_lab",
-                          "photos", "tour", "document"):
+                          "photos", "tour", "document", "inventory"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
     status = row.get("status")
     public["status"] = status if isinstance(status, str) and status in STATUS_CODES else "unknown"
+    if public.get("event") == "inventory" and type(row.get("matches")) is int and 0 <= row["matches"] <= 32:
+        public["matches"] = row["matches"]
     if row.get("event") == "probe":
         for key in ("rank", "num_ctx", "cold_ms", "probe_ms", "load_ms"):
             value = row.get(key)

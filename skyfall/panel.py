@@ -4,14 +4,15 @@ from concurrent.futures import ThreadPoolExecutor
 import os
 from queue import Empty, SimpleQueue
 import time
-from threading import Event
+from threading import Event, Thread
 import tkinter as tk
 
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
 from .finder import LabelReview, eligible_label
 from .interruption import input_boundary
-from .ollama import ProbeError
+from .ollama import ModelStop, Ollama, ProbeError
+from .probe import inventory
 from .session import Session
 from .tabs import Strip
 from .voice import listen
@@ -100,6 +101,20 @@ def foreground():
     return pid.value, handle
 
 
+def scan_inventory(config, stop, results):
+    """Read an existing service only. No Tk access, model lock or private server."""
+    try:
+        with stop:
+            stop.check()
+            client = Ollama(dict(config["ollama"], timeout_s=1))
+            matches = inventory(client, config)
+            stop.check()
+        results.put({role: len(tags) for role, tags in matches.items()})
+    except (ProbeError, OSError, ValueError):
+        if not stop.cancelled.is_set():
+            results.put(None)
+
+
 class Panel:
     def __init__(self, root, session):
         self.root, self.session = root, session
@@ -107,6 +122,9 @@ class Panel:
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="desktop")
         self.release_job = None
         self.preparing = None
+        self.inventory_stop = ModelStop()
+        self.inventory_results = SimpleQueue()
+        self.inventory_note = ""
         self.preparation_error = ""
         self.reported_release_failure = False
         self.busy = self.closing = False
@@ -143,9 +161,28 @@ class Panel:
         self.entry.focus_set()
         self.idle_check = root.after(500, self.check_idle)
 
+    def start_inventory(self):
+        if not self.closing and self.session.config["ollama"].get("panel_inventory", False):
+            Thread(target=scan_inventory, args=(self.session.config, self.inventory_stop, self.inventory_results),
+                   name="skyfall-inventory", daemon=True).start()
+
+    def inventory_update(self):
+        try:
+            counts = self.inventory_results.get_nowait()
+        except Empty:
+            return
+        if counts is None:
+            self.session.run.emit(dict(event="inventory", status="unavailable"))
+            return
+        for role, count in counts.items():
+            self.session.run.emit(dict(event="inventory", role=role, matches=count, status="inventory"))
+        n = counts["reflex_router"]
+        self.inventory_note = f"At launch · {n} router " + ("match. " if n == 1 else "matches. ")
+
     def check_idle(self):
         if self.closing:
             return
+        self.inventory_update()
         if not self.reported_release_failure and not self.busy and self.session.models.failed.is_set():
             self.reported_release_failure = True
             self.ai.set(False)
@@ -189,7 +226,7 @@ class Panel:
         else:
             label = "Prepare AI"
         self.prepare_button.configure(text=label, state="disabled" if disabled or self.busy else "normal")
-        self.ai_note.configure(text=self.preparation_error or "App labels and images require separate approval.")
+        self.ai_note.configure(text=self.preparation_error or self.inventory_note + "App labels and images require separate approval.")
         if self.documents:
             self.documents.prepare_button.configure(text=label,
                 state="disabled" if disabled or self.documents.busy else "normal")
@@ -1211,6 +1248,7 @@ class Panel:
 
     def close(self):
         self.closing = True
+        self.inventory_stop.stop()
         self.stop.set()
         self.cancel_preparation()
         self.root.after_cancel(self.idle_check)
@@ -1235,7 +1273,8 @@ def launch(config, run):
     session = Session(config, run)
     try:
         root = tk.Tk()
-        Panel(root, session)
+        panel = Panel(root, session)
+        root.after_idle(panel.start_inventory)
         root.mainloop()
     finally:
         session.close()

@@ -29,6 +29,14 @@ def probe_row(role, tag, rank, policy):
                 schema_ok=None)
 
 
+def inventory(client, config):
+    """Read policy matches in priority order. No admission, pulls or generation."""
+    rows = client.models("tags")
+    return {role: [tag for tag in config["roles"][role]["candidates"] if tag in rows
+                   and not rows[tag].get("remote_host") and not rows[tag].get("remote_model")]
+            for role in ROLES}
+
+
 def synthetic_roi():
     """A 64px monochrome PNG for exercising the vision input path offline."""
     def chunk(name, data):
@@ -130,9 +138,8 @@ def verified_candidate(client, config, row, manifest):
                    "prompt": 'Return exactly {"ok":true} as JSON.'}
         if role == "roi_grounder":
             request["images"] = [synthetic_roi()]
-        # Always measure the warm probe, even for a spilled candidate. Never select
-        # a hot-loop role if either sample's residency or schema check failed.
-        checks, residency = [], []
+        # A failed first sample cannot be admitted. Release it without another generation.
+        status = "ok"
         for sample in ("cold_ms", "probe_ms"):
             check_model_stop()
             start = time.perf_counter_ns()
@@ -142,12 +149,12 @@ def verified_candidate(client, config, row, manifest):
                 load = response.get("load_duration")
                 if type(load) is int and load >= 0:
                     row["load_ms"] = round(load / 1e6, 3)
-            checks.append(smoke_ok(response))
-            residency.append(check_residency(client, row, config))
+            row["schema_ok"] = smoke_ok(response)
+            status = check_residency(client, row, config)
+            if status != "ok" or not row["schema_ok"]:
+                break
         check_model_stop()
-        row["schema_ok"] = all(checks)
-        status = next((s for s in residency if s != "ok"), "ok")
-        if not row["schema_ok"]:
+        if status == "ok" and not row["schema_ok"]:
             status = "schema_failed"
         elif (status == "ok" and role == "reflex_router"
               and row["probe_ms"] >= policy["max_probe_ms"]):

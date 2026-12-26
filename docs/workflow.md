@@ -1,5 +1,14 @@
 # Offline Git and fixture workflow
 
+On a `lab/*` branch, use `python -m benchmarks.prepare_lab` for a
+synthetic panel check with a stalled inventory. For the Windows
+comparison, verify both configured router ranks are installed locally
+with `python -m skyfall doctor`. Keep other GPU clients idle and run
+`python -m benchmarks.router_pair_lab` for four synthetic language
+passes followed by `python -m benchmarks.ask_lab --grounding` for
+read-only fixture previews. Compare the same cases in the same order.
+The pre-shortcut baseline uses the resolver from commit `38db0d6`.
+
 For offline packaging, run `python tools/build_wheel.py` in a trusted
 checkout with pip, setuptools and wheel already installed. It builds
 from a fresh temporary tree, compares packaged code and schemas with

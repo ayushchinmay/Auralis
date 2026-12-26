@@ -672,6 +672,19 @@ and GPU memory is free. [Ownership tests](docs/benchmarks.md#model-ownership)
 
 ### Selection and artifacts
 
+With the supplied 0.27 config, the panel checks for installed models
+in the background after opening. The count reflects local matches at
+launch. It does not enable AI, load weights or start a server. Set
+`ollama.panel_inventory` to false to disable this check.
+
+On Windows, if the default loopback port refuses connections, `start`
+and `doctor` can launch the per-user Ollama installation for the command
+and close it afterward. Only enable `ollama.windows_private_diagnostics`
+with a trusted installation. Both new settings default to false when
+omitted. Plain `doctor` lists matches. Use `doctor --probe` to test fit
+and latency. Missing planner weights can produce a degraded report even
+when routing and cropped vision pass.
+
 1. Read [installed tags](https://docs.ollama.com/api/tags). Match exact configured
    tags by rank, skip absent ones and reject cloud, non-completion or unsuitable vision
    models. The same tag may qualify separately for two roles.
@@ -681,9 +694,10 @@ and GPU memory is free. [Ownership tests](docs/benchmarks.md#model-ownership)
    success. A shared tag is attempted once per sweep. The planner disallows pulls
    by default. A slow or unsuitable installed tag does not authorize a download.
 3. Hold the shared OS reservation and the checkout lock. Require an empty [running model list](https://docs.ollama.com/api/ps)
-   before each load. Send two [structured requests](https://docs.ollama.com/api/generate)
+   before each load. Send up to two [structured requests](https://docs.ollama.com/api/generate)
    with explicit `options.num_ctx`, bounded `keep_alive`, no streaming, and a 32-token cap.
    Both replies must be exactly the JSON object `{"ok":true}` after decoding.
+   A failed cold check skips the warm request and leaves `probe_ms` null.
    The vision test adds a synthetic 64 × 64 PNG. It never captures a screen.
 4. Verify requested context and residency after each response. The first passing
    rank wins, even if a lower rank is faster. Unload with an empty prompt and

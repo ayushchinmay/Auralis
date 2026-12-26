@@ -27,6 +27,7 @@ class CliTests(unittest.TestCase):
 
     def test_start_and_doctor_probe_write_diagnostics_when_offline(self):
         with (TemporaryDirectory() as temp, chdir(temp), redirect_stdout(StringIO()),
+              patch("skyfall.local.offline", return_value=False),
               patch("skyfall.ollama.Ollama.call", side_effect=ProbeError("unavailable")) as call):
             for args in ([], ["doctor", "--probe", "--packet"]):
                 self.assertEqual(main([*args, "--config", str(CONFIG)]), 2)

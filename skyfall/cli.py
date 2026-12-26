@@ -5,8 +5,9 @@ import sys
 
 from .audit import Run, branch, timings
 from .config import ROLES, load_config
-from .ollama import Ollama, ProbeError, probe_lock
-from .probe import sweep
+from .local import panel_client
+from .ollama import Ollama, ProbeError, admitted
+from .probe import inventory, sweep
 
 
 def main(argv=None):
@@ -119,16 +120,19 @@ def main(argv=None):
                 selected["reflex_router"], passed = benchmark(client, config, run, native=args.native)
                 status = "complete" if passed else "degraded"
                 exit_code = int(not passed)
-            elif args.command == "doctor" and not args.probe:
-                installed = client.models("tags")
-                for name, policy in config["roles"].items():
-                    print(name, [tag for tag in policy["candidates"] if tag in installed])
-                status = "inventory"
             else:
-                with probe_lock(run.directory.parent):
-                    selected = sweep(client, config, run.emit, pull=args.pull)
-                status = "complete" if all(selected.values()) else "degraded"
-                exit_code = int(status == "degraded")
+                settings = config["ollama"]
+                private = settings.get("windows_private_diagnostics", False)
+                source = panel_client(settings) if private else None
+                with admitted(None if private else client, run.directory.parent, source) as service:
+                    if args.command == "doctor" and not args.probe:
+                        for name, matches in inventory(service, config).items():
+                            print(name, matches)
+                        status = "inventory"
+                    else:
+                        selected = sweep(service, config, run.emit, pull=args.pull)
+                        status = "complete" if all(selected.values()) else "degraded"
+                        exit_code = int(status == "degraded")
     except ProbeError as exc:
         status, exit_code = str(exc), 2
     except KeyboardInterrupt:

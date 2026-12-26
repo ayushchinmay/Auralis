@@ -1,5 +1,35 @@
 # SkyFall operating boundaries
 
+## Local interpretation shortcuts
+
+Assume one-tab relative directions describe navigation. A request to
+shift a tab can also mean reordering, so preview the proposed selection
+and never reorder. Restrict display synonyms to Windows requests and
+leave control names and approval checks unchanged. No new privileges
+are required. Both historical language sets now inform development,
+so improvements on them cannot establish performance on unseen tasks.
+
+## Startup inventory and local diagnostics
+
+- The panel may read the configured loopback daemon's tag list once
+  after rendering. Run in a separate worker, never on the desktop
+  dispatcher. Do not start a daemon, download or load a model, collect
+  desktop content or enable routing for that check. Only report counts
+  of local policy matches. An inventory can be stale or spoofed. Repeat
+  discovery and require model admission before inference.
+- Explicit startup and doctor commands may use a trusted per-user Windows
+  Ollama installation on refusal of the default port if enabled. Acquire
+  the model slot first. Shut down only our own child. Plain doctor reads
+  inventory only. A full sweep spends time and VRAM on synthetic probes,
+  follows explicit pull policy and never authorizes desktop actions.
+  Validate the installed inventory before a live lab sweep. No model
+  downloads or system service changes are needed for these tests.
+- Refuse duplicate inventory names and ambiguous JSON. After a failed
+  cold check release immediately and omit warm timings. Missing warm
+  data must not be presented as zero latency. Third-party daemons
+  remain a trust boundary. An interrupted or stalled service can
+  delay cleanup. Keep role limits and explicit eviction checks active.
+
 ## Model ownership across installations
 
 Assume a shared GPU within one Windows host or Linux network namespace.
