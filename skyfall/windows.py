@@ -47,9 +47,11 @@ def compiled_helper(run, name, *, offscreen_controls=False):
     if offscreen_controls and (name != "ControlBridge" or not branch().startswith("lab/")):
         raise ProbeError("native_blocked")
     if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture",
-                    "ReactionLab", "VisionFixture", "InkDemo", "FilterBridge", "SearchFixture"):
+                    "ReactionLab", "VisionFixture", "InkDemo", "FilterBridge", "SearchFixture",
+                    "SpeechBridge", "SpeechSample", "VoiceInput", "VoiceFixture"):
         raise ProbeError("native_blocked")
-    lab = ("ControlFixture", "ReactionLab", "VisionFixture", "InkDemo", "SearchFixture")
+    lab = ("ControlFixture", "ReactionLab", "VisionFixture", "InkDemo", "SearchFixture",
+           "SpeechSample", "VoiceFixture")
     if name in lab and not branch().startswith("lab/"):
         raise ProbeError("native_blocked")
     if os.name != "nt":
@@ -59,12 +61,16 @@ def compiled_helper(run, name, *, offscreen_controls=False):
     references.extend(str(framework / "WPF" / f"{name}.dll")
                       for name in ("UIAutomationClient", "UIAutomationTypes", "WindowsBase"))
     source = Path(__file__).with_name(name + ".cs")
+    if name in ("SpeechBridge", "SpeechSample", "VoiceFixture"):
+        references.append(str(framework / "WPF/System.Speech.dll"))
     if name in ("TabBridge", "FilterBridge", "SearchFixture"):
         references.extend([str(framework / "WPF/PresentationCore.dll"),
                            str(framework / "WPF/PresentationFramework.dll"), "System.Xaml.dll"])
     extras = [str(source.with_name("Guide.cs"))] if name in ("TabBridge", "Annotations", "ControlBridge") else []
     if name == "SearchFixture":
         extras = ["/define:SEARCH_LAB", str(source.with_name("FilterBridge.cs"))]
+    if name == "VoiceFixture":
+        extras = ["/define:VOICE_FIXTURE", str(source.with_name("VoiceInput.cs"))]
     if name == "ReactionLab":
         extras = ["/main:ReactionLab", str(source.with_name("Guide.cs")), str(source.with_name("ControlBridge.cs"))]
     if name == "InkDemo":

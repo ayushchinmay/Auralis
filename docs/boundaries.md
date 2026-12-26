@@ -34,9 +34,48 @@
 | Visual fallback | In the Windows panel, **Review crop** grants an app render. **Check label** grants local OCR and a fresh render for comparison. Only the separate checkbox allows a single image request to the local vision model after an OCR miss. |
 | Annotation | The Windows palette starts one local process. Selecting a drawing tool grants it one stroke on the current monitor. The panel can grant its child foreground activation for that stroke. No screen reading, global input capture or permanent cursor change is needed. |
 | Optional panel inference | On Windows a refused connection to the default port allows an on-demand, private Ollama process from the standard per-user installation. Only known installed candidates are eligible. No private service is started on custom ports. |
-| Voice | Future microphone use requires consent and OS permission. Streaming ASR, VAD and endpointing must remain on CPU/RAM, outside the GPU inference path. |
+| Voice | Each microphone turn needs the user to start it in the focused Windows panel and OS permission for desktop microphone access. Recognition, voice activity detection and endpointing use local CPU and RAM. |
 | Remote services | Require endpoint authorization, transport and credentials, a data policy and human review before sending anything. Git pushes need a chosen remote and write access. Server rules need repository administration. |
 | Recurring tests | Require an explicit schedule and a trusted fixture branch or a resettable VM with no host profile, real credentials or host input. No background job is created. |
+
+## Voice assumptions and permissions
+
+- Assume a trusted, installed US English Windows desktop recognizer, the
+  64-bit .NET Framework and a default input device supporting mono 16 kHz
+  PCM. Do not install voices, start an always-on listener or change system
+  audio and privacy settings. No model pulls or network services are needed.
+- A single explicit gesture allows one bounded utterance while the panel
+  has focus. The microphone stays closed on startup. Give a visible listening
+  indication, allow cancellation and drop late results. A command becomes
+  editable text only. A user must preview and review it before acting.
+- The user controls the room, recording consent and the default device.
+  Background speech, noise and playback can trigger or confuse recognition.
+  Avoid secrets. A constrained grammar can mistake unrelated speech for a
+  valid command. No recognition result grants a desktop action. If AI is on,
+  a later manual preview of the request could send the text to local Ollama.
+- Keep live audio in memory and omit text, levels and audio from audit logs.
+  Device drivers, OS speech services, paging, crash dumps and people viewing
+  the screen are outside the application retention policy. An unresponsive
+  driver or application can delay a stop. A quiet voice, pause, steady noise
+  or clipping may cause an early stop or timeout.
+- Development uses synthetic speech and pinned public speech benchmark
+  fixtures only. Microphone access and desktop input injection are excluded
+  from the test harness. A hardware recording requires separate user action.
+
+The panel arms one attempt with the current foreground window and process
+ID. It prepares the [local recognizer](https://learn.microsoft.com/en-us/dotnet/api/system.speech.recognition.speechrecognitionengine.recognizeasync?view=netframework-4.8.1)
+before granting a capture helper access to the Windows default device via
+[waveInOpen](https://learn.microsoft.com/en-us/windows/win32/api/mmeapi/nf-mmeapi-waveinopen).
+The helper checks the foreground owner before opening, while copying frames
+and on a watchdog thread. It closes on parent pipe loss, cancellation or its
+time limit. It can capture up to eight additional buffered frames. The
+recognizer takes PCM through [a private input stream](https://learn.microsoft.com/en-us/dotnet/api/system.speech.recognition.speechrecognitionengine.setinputtoaudiostream?view=netframework-4.8.1).
+Only the built-in command index and confidence can become a draft. Multiple
+finals, a rejection or low confidence withhold it. The default confidence
+threshold is 65 out of 100. The optional `voice` section of `config.yaml`
+permits a silence interval of 320–1,200 ms in steps of 20, and a confidence
+threshold from 50 through 100. Waiting over 520 ms disables the early
+steady-noise cutoff. CPU execution and one-shot activation are fixed.
 
 ## Filter and search assumptions
 

@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import os
+from threading import Event
 import time
 import tkinter as tk
 from unittest.mock import patch
@@ -11,6 +12,7 @@ from skyfall.config import load_config
 from skyfall.finder import Label
 from skyfall.panel import Panel, input_boundary
 from skyfall.session import Session
+from skyfall.voice import Draft
 from skyfall.windows import compiled_helper, helper_process
 
 
@@ -91,6 +93,63 @@ def verify(panel):
     panel.apply.invoke()
     pump(panel)
     check(panel.session.backend.read().active == 1, "interrupted sequence undo")
+
+
+def voice(panel):
+    """Exercise the real voice UI with a substitute for the entire input worker."""
+    with (patch("skyfall.panel.listen") as hear, patch("skyfall.panel.input_boundary", return_value=(0, 41)) as focus,
+          patch("skyfall.session.panel_client") as inference):
+        panel.quick("next tab")
+        pump(panel)
+        check(panel.plan and panel.plan["target"] == 2, "missing initial plan")
+        panel.voice_button.invoke()
+        panel.root.update()
+        check(panel.plan is None and panel.apply["state"] == "disabled", "voice retained proposal")
+        check(panel.voice_card.winfo_ismapped() and not panel.note.winfo_ismapped(), "voice consent card")
+        panel.cancel()
+        pump(panel)
+        hear.assert_not_called()
+        check(not panel.voice_open and panel.note.winfo_ismapped(), "consent cancel")
+
+        def run(action):
+            started = Event()
+
+            def respond(*_, approved, focus, finder, stop, update):
+                check(approved and focus == 41 and not finder, "wrong voice scope")
+                update("listening")
+                started.set()
+                if action in ("cancel", "blur"):
+                    check(stop.wait(3), "no voice cancellation")
+                update("processing")
+                if action == "empty":
+                    return Draft(None, "empty", 3000, 0, False)
+                return Draft("circle tab 3", "draft", 1800, 20, True)
+
+            hear.side_effect = respond
+            focus.return_value = (0, 41)
+            panel.voice_button.invoke()
+            panel.root.update()
+            panel.voice_start.invoke()
+            panel.voice_start.invoke()
+            check(started.wait(3), "voice did not start")
+            if action == "cancel":
+                panel.cancel()
+            if action == "blur":
+                focus.return_value = (0, 99)
+            pump(panel)
+            check(panel.voice_focus is None and not panel.voice_open and panel.note.winfo_ismapped(),
+                  "voice still armed")
+            check(panel.plan is None and panel.session.pending is None and
+                  panel.apply["state"] == "disabled", "voice may only draft")
+
+        for action in ("cancel", "blur", "empty"):
+            run(action)
+            check(panel.text.get() == "next tab", "stale speech changed draft")
+        run("ok")
+        check(panel.text.get() == "circle tab 3" and panel.summary["text"] == "Review what I heard",
+              "speech draft missing")
+        check(hear.call_count == 4 and panel.session.backend.read().active == 1, "unexpected speech effect")
+        inference.assert_not_called()
 
 
 def palette(panel):
@@ -227,6 +286,7 @@ def main():
         verify(panel)
         if os.name == "nt":
             check(session.ink.pipe is not None, "practice guide pipe")
+            voice(panel)
             palette(panel)
             finder(panel, run)
             crop_preview(panel, run)

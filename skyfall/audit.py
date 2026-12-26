@@ -66,6 +66,7 @@ STATUS_CODES = frozenset("""
     filter_window filter_control filter_protected filter_ambiguous filter_stale filter_cancelled
     filter_hidden filter_occupied filter_request filter_count filter_selection filter_no_match
     filter_identity filter_postcondition filter_expired filter_provider
+    voice_engine voice_device voice_cancelled draft timeout empty
     interrupted abstain out_of_range unchanged verified observed preview suggestion sequence
 """.split())
 
@@ -76,7 +77,8 @@ def public_row(row):
     if row.get("event") in ("probe", "pull", "summary", "fixture", "routing", "uia", "native_guards", "ink",
                             "tabs", "control", "control_lab", "control_replay", "reaction", "interrupt_lab",
                             "crop", "ocr", "roi", "ocr_lab", "vision_lab", "batch", "guard_lab", "advice_lab",
-                            "labels", "label_lab", "filter", "filter_lab", "search_lab", "search_variant"):
+                            "labels", "label_lab", "filter", "filter_lab", "search_lab", "search_variant",
+                            "voice", "voice_lab", "endpoint_lab"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
@@ -144,6 +146,23 @@ def public_row(row):
         for key in ("fresh", "challenge"):
             if type(row.get(key)) is bool:
                 public[key] = row[key]
+    if public.get("event") == "voice_lab":
+        for key in ("positive", "abstained", "paced", "streaming"):
+            if type(row.get(key)) is bool:
+                public[key] = row[key]
+        for key in ("after_speech_ms", "finish_ms", "turn_ms"):
+            value = row.get(key)
+            if type(value) in (int, float) and 0 <= value <= 30000:
+                public[key] = value
+    if public.get("event") == "endpoint_lab":
+        wait = row.get("silence_ms")
+        items = row.get("rows")
+        if (type(wait) is int and wait in (440, 520) and type(items) is list and len(items) == 30
+                and all(type(item) is dict and type(item.get("no_end")) is bool and
+                        type(item.get("cut_off")) is bool for item in items)):
+            early = sum(item["cut_off"] for item in items)
+            misses = sum(item["no_end"] for item in items)
+            public.update(silence_ms=wait, early=early, missed=misses, status="wrong" if early or misses else "ok")
     if public.get("event") in ("ocr_lab", "vision_lab"):
         key = "ocr_turn_ms" if public["event"] == "ocr_lab" else "vision_turn_ms"
         ms = row.get(key)
@@ -175,7 +194,7 @@ def timings(events):
     for key in ("generate_ms", "decision_ms", "tree_ms", "action_ms", "end_to_end_ms", "tab_ms",
                 "lookup_ms", "first_lookup_ms", "replay_ms", "reaction_ms", "esc_ms", "mouse_ms",
                 "ocr_turn_ms", "vision_turn_ms", "batch_ms", "stop_ms", "signal_ms",
-                "filter_ms", "plan_ms", "search_ms"):
+                "filter_ms", "plan_ms", "search_ms", "after_speech_ms", "finish_ms", "turn_ms"):
         values = sorted(r[key] for r in rows if key in r)
         if values:
             stats[key] = {"n": len(values), "correct": sum(r["status"] in ("ok", "verified") for r in rows if key in r),
@@ -246,6 +265,23 @@ def packet(events):
         lines.append("- Reviewed control labels used for local inference. Contents and selected elements omitted.")
     if any(r.get("event") == "filter" for r in rows):
         lines.append("- Reviewed Windows list navigation. Timed operations begin after confirmation.")
+    if any(r.get("event") == "voice" for r in rows):
+        lines.append("- Voice can draft a request only. Audio, transcripts and live timings are omitted.")
+    speech = [r for r in rows if r.get("event") == "voice_lab"]
+    if speech:
+        good = sum(r["status"] == "verified" for r in speech)
+        detected = sum(r.get("streaming") is True and r.get("positive") is True for r in speech)
+        count = sum(r.get("positive") is True for r in speech)
+        lines.append(f"- Synthetic voice requests — {good}/{len(speech)} correct, including expected refusals. "
+                     f"Speech detected before closing the pipe in {detected}/{count} positive trials. "
+                     "No microphone, model service or desktop action.")
+        lines.append("- After speech measures the audio tail. Finish measures recognition shutdown after the "
+                     "endpoint. Turn includes helper startup. Only paced runs use real-time delivery.")
+    for wait in (520, 440):
+        clips = [r for r in rows if r.get("event") == "endpoint_lab" and r.get("silence_ms") == wait]
+        if clips:
+            lines.append(f"- {wait} ms endpoint — {len(clips)*30} speech replays, "
+                         f"{sum(r['early'] for r in clips)} early stops, {sum(r['missed'] for r in clips)} missed ends.")
     if any(r.get("event") == "filter_lab" for r in rows):
         lines.append("- Disposable list, from preview through selection. Independent restore check outside the timer.")
     searches = [r for r in rows if r.get("event") in ("search_lab", "search_variant")]

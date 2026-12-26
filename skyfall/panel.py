@@ -13,6 +13,7 @@ from .interruption import input_boundary
 from .ollama import ProbeError
 from .session import Session
 from .tabs import Strip
+from .voice import listen
 
 
 BG = "#f4f6f8"
@@ -54,6 +55,9 @@ ERRORS = {
     "ink_unavailable": "Drawing stopped. Try a smaller display or reopen the panel.",
     "native_build_failed": "Check the local .NET Framework installation.",
     "native_timeout": "The local helper timed out. Reconnect before retrying.",
+    "voice_engine": "The offline Windows US English recognizer is unavailable. You can still type.",
+    "voice_cancelled": "The voice request was discarded. Keep SkyFall in focus while speaking.",
+    "voice_device": "Check the default microphone and Windows permission for desktop apps.",
 }
 
 
@@ -86,6 +90,9 @@ class Panel:
         self.stop = Event()
         self.progress = SimpleQueue()
         self.applying = False
+        self.voice_open = False
+        self.voice_focus = None
+        self.voice_updates = SimpleQueue()
         self.text = tk.StringVar()
         root.title("SkyFall")
         root.configure(bg=BG)
@@ -178,8 +185,13 @@ class Panel:
             tab.configure(anchor="center")
             tab.pack(side="left", padx=2, fill="x", expand=True)
             self.labels.append(tab)
-        self.question = self.label(outer, "Where should I point or move?", 11, bold=True)
-        self.question.pack(fill="x", pady=(16, 5))
+        heading = tk.Frame(outer, bg=BG)
+        heading.pack(fill="x", pady=(12, 5))
+        self.question = self.label(heading, "Where should I point or move?", 11, bold=True)
+        self.question.pack(side="left")
+        if os.name == "nt":
+            self.voice_button = self.button(heading, "Voice", self.offer_voice, MINT, GREEN, y=4)
+            self.voice_button.pack(side="right")
         field = tk.Frame(outer, bg="white", highlightbackground=LINE, highlightthickness=1)
         field.pack(fill="x")
         self.entry = tk.Entry(field, textvariable=self.text, width=26, font=(FONT, 12),
@@ -193,7 +205,7 @@ class Panel:
             button = self.button(quick, key, lambda n=i: self.shortcut(n), "white", GREEN, x=8)
             button.pack(side="left", expand=True, fill="x", padx=(0, 5 if i < 3 else 0))
             self.shortcuts.append(button)
-        note = tk.Frame(outer, bg=INK, padx=16, pady=13)
+        self.note = note = tk.Frame(outer, bg=INK, padx=16, pady=13)
         note.pack(fill="x")
         self.summary = self.label(note, "", 14, MINT, True, width=33)
         self.summary.pack(fill="x")
@@ -216,6 +228,97 @@ class Panel:
                                        command=self.change_ai, cursor="hand2", anchor="w", padx=0)
         self.checkbox.pack(fill="x", pady=(12, 1))
         self.label(outer, "App labels and images require separate approval.", 9, GRAY).pack(fill="x")
+        if os.name == "nt":
+            self.voice_card = card = tk.Frame(outer, bg=INK, padx=16, pady=13)
+            self.voice_title = self.label(card, "", 14, MINT, True)
+            self.voice_title.pack(fill="x")
+            self.voice_detail = self.label(card, "", 10, "#e1e9ed", justify="left", wraplength=380, height=3)
+            self.voice_detail.pack(fill="x", pady=(3, 10))
+            # These controls stay active while normal actions are locked.
+            row = tk.Frame(card, bg=INK)
+            row.pack(fill="x")
+            self.voice_back = tk.Button(row, text="Cancel", command=self.cancel, bg="#314453", fg="white",
+                                        relief="flat", padx=14, pady=8, font=(FONT, 10, "bold"))
+            self.voice_back.pack(side="left")
+            self.voice_start = tk.Button(row, text="Listen once", command=self.start_voice, bg=MINT, fg=GREEN,
+                                         relief="flat", padx=14, pady=8, font=(FONT, 10, "bold"))
+            self.voice_start.pack(side="right")
+
+    def offer_voice(self):
+        if self.busy or self.drawing or self.closing or os.name != "nt":
+            return
+        self.reset()
+        self.busy = self.voice_open = True
+        self.controls()
+        self.note.pack_forget()
+        self.voice_card.pack(fill="x", before=self.checkbox)
+        self.voice_start.configure(state="normal")
+        self.voice_back.focus_set()
+        self.voice_title.configure(text="One voice request", fg=MINT)
+        self.voice_detail.configure(text=(
+            "Use the default microphone for up to 7 seconds. "
+            "Offline English recognition replaces the request with an editable draft. No audio is saved."))
+
+    def start_voice(self):
+        if not self.voice_open or self.voice_focus is not None or self.closing:
+            return
+        try:
+            self.voice_focus = focus = input_boundary()[1]
+        except ProbeError:
+            self.cancel()
+            self.message("Voice unavailable", ERRORS["voice_cancelled"])
+            return
+        find = self.find_mode.get()
+        self.voice_back.focus_set()
+        self.voice_start.configure(state="disabled")
+        self.voice_title.configure(text="Preparing microphone…")
+        self.voice_detail.configure(text="Wait for Listening. Press Esc or leave the panel to cancel.")
+        self.stop.clear()
+        self.voice_updates = SimpleQueue()
+        self.busy = False
+        self.dispatch(lambda: listen(self.session.run, self.session.config, approved=True, focus=focus,
+                                     finder=find, stop=self.stop, update=self.voice_updates.put),
+                      self.voice_draft, cancellable=True)
+
+    def voice_progress(self):
+        try:
+            if self.voice_focus != input_boundary()[1]:
+                self.cancel()
+        except ProbeError:
+            self.cancel()
+        if self.stop.is_set():
+            self.voice_title.configure(text="Cancelling…", fg=MINT)
+            return
+        while True:
+            try:
+                stage = self.voice_updates.get_nowait()
+            except Empty:
+                return
+            if stage == "listening":
+                example = ("“circle print” or “point to settings”" if self.find_mode.get() else
+                           "“next tab” or “circle tab three”")
+                self.voice_title.configure(text="●  Listening", fg="#ffb5a5")
+                self.voice_detail.configure(text=f"Try {example}. Pause to finish. Esc cancels.")
+            else:
+                self.voice_title.configure(text="Checking speech…", fg=MINT)
+                self.voice_detail.configure(text="Microphone off. Your request stays on this computer.")
+
+    def hide_voice(self):
+        self.voice_card.pack_forget()
+        self.note.pack(fill="x", before=self.checkbox)
+        self.voice_focus = None
+        self.voice_open = False
+
+    def voice_draft(self, draft):
+        if draft.text is None:
+            title = {"empty": "No speech detected", "timeout": "Time limit reached"}.get(
+                draft.outcome, "No clear command")
+            self.message(title, "The request is unchanged. Try one short phrase or type a request.")
+            return
+        self.text.set(draft.text)
+        self.entry.focus_set()
+        self.entry.icursor("end")
+        self.message("Review what I heard", "Edit the request if needed, then choose Preview. No action has run.")
 
     def palette(self, body):
         tools = tk.Frame(body, bg=BG)
@@ -378,6 +481,8 @@ class Panel:
         future = self.executor.submit(job)
 
         def poll():
+            if self.voice_focus is not None:
+                self.voice_progress()
             while self.applying:
                 try:
                     view, index, total = self.progress.get_nowait()
@@ -390,6 +495,8 @@ class Panel:
                 self.root.after(25, poll)
                 return
             self.busy = False
+            if self.voice_focus is not None:
+                self.hide_voice()
             applied, self.applying = self.applying, False
             if self.closing:
                 self.close()
@@ -419,6 +526,11 @@ class Panel:
         self.root.after(25, poll)
 
     def cancel(self, _=None):
+        if self.voice_open and self.voice_focus is None:
+            self.hide_voice()
+            self.busy = False
+            self.reset()
+            return
         if self.review_frame is not None:
             self.finish_review(False)
             return
@@ -758,7 +870,7 @@ class Panel:
         self.closing = True
         self.stop.set()
         self.root.after_cancel(self.idle_check)
-        if self.countdown is not None or self.review_frame is not None:
+        if self.countdown is not None or self.review_frame is not None or self.voice_open:
             self.cancel()
         if self.busy:
             self.message("Finishing safely…", "Waiting for the current operation before releasing resources.")

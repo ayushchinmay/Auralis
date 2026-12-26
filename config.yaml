@@ -35,6 +35,12 @@
       "allow_pull": false
     }
   },
+  "voice": {
+    "device": "cpu",
+    "activation": "once",
+    "silence_ms": 520,
+    "min_confidence": 65
+  },
   "safety": {
     "dry_run": true,
     "exclude_password_fields": true,

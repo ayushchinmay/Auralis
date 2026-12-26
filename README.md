@@ -39,6 +39,36 @@ on first use with the installed 64-bit .NET Framework. Open a trusted checkout.
    A successful connection requires a single eligible tab strip. Choose **Practice**
    to detach.
 
+### Speak a command on Windows
+
+Choose **Voice** above the request field. The microphone stays off until
+you choose **Listen once**. Wait for **Listening**, say one short command
+and pause. The microphone closes automatically. Press Esc, choose **Cancel**
+or leave the panel to discard the turn.
+
+| Mode | Examples |
+| --- | --- |
+| Tabs or Practice | “Next tab”, “tab four”, “which tab”, “circle tab three”, “underline the last tab” |
+| Find controls | “Point to print”, “circle settings”, “show me the save button” |
+
+Check the editable draft. **Preview** is a separate step. A selection still
+needs **Apply move**. A wrong or unsupported phrase may be misheard. No
+voice command can approve a desktop action. A successful draft replaces the
+current request. Cancellation keeps the old text and drops any pending move.
+
+The optional recognizer uses the installed Windows US English desktop speech
+engine on the CPU. It supports a small command vocabulary, including tab
+numbers one through ten. The default input device must support 16 kHz mono
+PCM, and Windows must allow microphone access for desktop apps. There is
+no continuous listener. A turn ends after three seconds without speech or
+seven seconds total. SkyFall stores no microphone recording or transcript in
+its logs. Leave local AI off if you do not want a later manual preview to
+send unrecognized request text to Ollama.
+
+See the [voice tests and limitations](docs/benchmarks.md#offline-voice).
+The device interface has been tested with a simulated microphone. Live
+microphone quality and driver behavior have yet to be measured.
+
 ### Find controls in a trusted app
 
 Check **Find controls by label** and then choose a window by PID or **Pick window**.
@@ -351,6 +381,8 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── windows.py, ViewerFixture.cs, TabBridge.cs
 │   ├── finder.py, ControlBridge.cs, ControlFixture.cs
 │   ├── filtering.py, FilterBridge.cs, SearchFixture.cs
+│   ├── voice.py, endpoint.py, VoiceInput.cs, SpeechBridge.cs
+│   ├── SpeechSample.cs, VoiceFixture.cs
 │   ├── ReactionLab.cs, InkDemo.cs
 │   ├── advice.py, interruption.py, vision.py, CanvasCrop.cs, VisionFixture.cs
 │   ├── panel.py, session.py, local.py
@@ -360,18 +392,19 @@ See the [measured results and limitations](docs/benchmarks.md).
 ├── benchmarks/
 │   ├── compare_tabs.py, first_step.py, search_lab.py
 │   ├── guard_lab.py, vision_lab.py, labels_lab.py
+│   ├── voice_lab.py, endpoint_lab.py
 │   ├── tab_lab.py, guide_lab.py, control_lab.py
 │   └── ink_lab.py, panel_lab.py, reaction_lab.py
 ├── docs/
 │   ├── benchmarks.md
 │   ├── guide-preview.png, guide-motion.gif
-│   ├── first-step-evidence.json, search-evidence.json
+│   ├── first-step-evidence.json, search-evidence.json, voice-evidence.json
 │   ├── boundaries.md
 │   └── workflow.md
 ├── tests/
 │   ├── __init__.py, test_cli.py, test_panel.py, test_finder.py
 │   ├── test_reaction.py, test_advice.py, test_batches.py
-│   ├── test_labels.py, test_vision.py, test_filtering.py
+│   ├── test_labels.py, test_vision.py, test_filtering.py, test_voice.py
 │   ├── test_probes.py, test_router.py
 │   └── test_safety.py, test_windows.py, test_tabs.py
 └── artifacts/

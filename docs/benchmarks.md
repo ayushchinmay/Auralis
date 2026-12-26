@@ -1,5 +1,59 @@
 # SkyFall measurements
 
+## Offline voice
+
+The paced Windows test streamed 14 fixed utterances each from Microsoft
+David Desktop and Zira Desktop as 16 kHz mono PCM. The installed US English
+recognizer produced **20/20 correct drafts** and **8/8 expected refusals**.
+It signalled speech before the stream closed on all 20 commands. No
+microphone was opened and no Ollama service was used. The
+[measurements](voice-evidence.json) include refusals in the distributions.
+
+| Stage | Median | p95 |
+| --- | ---: | ---: |
+| Audio after the last voiced frame through the endpoint | 520 ms | 540 ms |
+| Endpoint through receiving the result and stopping recognition | 35.9 ms | 42.6 ms |
+| Whole request, including helper startup and speaking time | 1,964 ms | 2,395 ms |
+
+These are separate distributions. The first measures the audio timeline.
+The latter two use wall time. Speech synthesis, compilation and panel
+rendering are outside the timer. A separate simulated input driver passed
+the production buffer loop, loss-of-focus stop, missing grant and a full
+spoken request through to the draft. The panel test verified that delayed
+results after Esc and focus loss cannot arm a selection. Real microphones,
+accents, ambient noise and device latency remain unmeasured.
+
+### Paired endpoint replay
+
+The [Freefall replay protocol](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/scripts/bench_speed.py)
+isolates the time from the end of speech to the decision to stop listening.
+We checked the pinned speech samples and [published measurements](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/benchmarks/endpoint-step4-endpointing.json)
+by digest. Our replay uses the same input order, linear resampling to 24 kHz,
+seed 1, Gaussian noise, tail generation and 40 ms delivery boundaries.
+The last 20 ms frame above −40 dBFS in the clean speech defines the end.
+There are 30 runs per case. They reuse each recording with different noise.
+
+| Case | SkyFall median / p95 | Freefall median / p95 |
+| --- | ---: | ---: |
+| Answer, pause and search, each | 520 / 520 ms | 520 / 520 ms |
+| Click, find, scroll and trailing words, each | 540 / 540 ms | 540 / 540 ms |
+| Scroll with a cough after the command | **540 / 540 ms** | 1,780 / 1,780 ms |
+| Scroll with steady fan noise | **540 / 540 ms** | 820 / 820 ms |
+
+Both default endpoints finished all 270 replays without early stops. SkyFall
+finished sooner in the two noise cases and tied the others. In the cough
+case it stopped before the delayed cough. The fan case uses a separate check
+for steady energy far below speech. A 440 ms silence setting reduced most
+clean medians by 80 ms but cut off trailing words in all 30 replays of that
+case. The default remains 520 ms.
+
+The comparison uses a published fixture suite inspected during development.
+The replay counts audio samples, so CPU speed, recognition, microphone
+drivers and a live Freefall installation are outside this comparison.
+The live pipeline checks 20 ms frames at 16 kHz. The 24 kHz replay adapts
+only the frame size and the timing boundary. See the
+[reproduction commands](workflow.md#speech-and-endpoint-tests).
+
 ## Windows search and selection
 
 On a 6 GiB Windows laptop, a user request led to three native UI Automation

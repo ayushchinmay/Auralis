@@ -117,6 +117,33 @@ tab window. Any unexpected physical input or focus change may also interrupt a
 test. The harness accepts no external target and checks the independent action
 counter in the test window after every attempted sequence.
 
+### Speech and endpoint tests
+
+Use `lab/voice-input` or a current lab branch. Run the first two commands
+on Windows with the installed US English desktop recognizer and Zira and
+David desktop voices. Add `--speaker Zira` or `--speaker David` to run a
+single voice. The paced run feeds frames in real time and takes roughly a
+minute. Playback and microphone access are excluded. The Zira run includes
+the simulated input driver. The panel lab substitutes the whole listening
+worker and checks cancellation and late replies.
+
+```sh
+python -m benchmarks.voice_lab --paced
+python -m benchmarks.panel_lab
+python -m benchmarks.endpoint_lab artifacts/runs/freefall-voice
+```
+
+For the third command use a little-endian system. Place the seven WAV files
+from the pinned [voice benchmark folder](https://github.com/walidboulanouar/freefall/tree/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/tests/fixtures/voice-bench),
+[cough.wav](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/tests/fixtures/voice/cough.wav)
+and [endpoint-step4-endpointing.json](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/benchmarks/endpoint-step4-endpointing.json)
+in that ignored directory. This checkout already has these inputs. The
+runner also accepts one-line Base64 WAV files with an added `.b64` suffix.
+Only the verified speech data is decoded. No third-party code is loaded.
+The replay writes `endpoint.json` beside the private log. The default
+520 ms case must finish without early stops or missed ends. The 440 ms
+comparison deliberately shows the cost of cutting the pause too short.
+
 ### Filtering and opening a result
 
 Use `lab/search-navigation` or a newer lab branch. The harness accepts no

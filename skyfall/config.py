@@ -58,6 +58,12 @@ def load_config(path: Path) -> dict:
         require(re.fullmatch(r"(?:[1-9]|[1-5][0-9]|60)s", role["keep_alive"]), "keep_alive")
     integer(roles["reflex_router"], "max_probe_ms", 1, 1000)
 
+    if "voice" in config:
+        voice = config["voice"]
+        require(set(voice) == {"activation", "device", "silence_ms", "min_confidence"}, "voice")
+        require(voice["device"] == "cpu" and voice["activation"] == "once", "voice.policy")
+        require(integer(voice, "silence_ms", 320, 1200) % 20 == 0, "voice.silence_ms")
+        integer(voice, "min_confidence", 50, 100)
     safety = config["safety"]
     require(safety["dry_run"] is True, "dry_run")
     require(safety["exclude_password_fields"] is True, "exclude_password_fields")
