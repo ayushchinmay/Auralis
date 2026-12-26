@@ -1,5 +1,37 @@
 # SkyFall operating boundaries
 
+## Repeated directions and browser measurement
+
+- **Assumptions** • A repeated list of directions describes a cycle. The
+  approved list shows the entire path before any real app selection.
+  Only explicit tab-strip requests can map horizontal directions to live
+  navigation. This assumes logical tab order. Right-to-left and vertical
+  layouts may differ. The browser experiment assumes a reviewed, pinned
+  offline benchmark document and a fresh empty profile in a disposable
+  Linux guest. Each test starts from a freshly loaded document.
+- **Permissions** • Live tab changes retain the existing process grant,
+  native accessibility checks and single approval. The test alone may use
+  directional key events on a private Xvfb server after checking its socket
+  owner and its child browser. No user-supplied PID, personal profile,
+  system-wide key injection or clipboard is needed. A local lab branch,
+  hashed public test fixture, signed Alpine packages, temporary writable
+  storage and a disposable guest with host mounts, interop and GPU disabled
+  are required. The unprivileged test runs in a private network namespace.
+  An optional host-side loopback model check may receive synthetic test
+  text only. No third-party agent, public game server, paid API, remote
+  inference, credential, new weights, model training or upload is needed.
+  Only the temporary guest belonging to this run may be unregistered.
+- **Risks** • Synthetic key events can reach a wrong window on a shared
+  desktop. Never run browser trials there. A focus change, unexpected
+  acknowledgement, missing target, input or cancellation must stop the
+  remaining path. A delivered key cannot be recalled. Reset the private
+  test page between trials. An app can reorder tabs or interpret selection
+  as an action. The browser and package supply chain carry residual risk
+  even with isolation. The public results use other hardware, a different
+  OS, potentially different agent settings and different input routes.
+  The key counter alone cannot establish direction or solve a puzzle.
+  A local result on one explicit request cannot determine general ability.
+
 ## Mixed requests in Ask SkyFall
 
 - **Assumptions** • One grant covers one trusted, same-user process for the

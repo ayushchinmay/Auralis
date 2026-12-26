@@ -5,6 +5,7 @@ import re
 
 from . import filtering, views
 from .advice import SENSITIVE
+from .directions import check_meaning, interpret, tab_sequence
 from .finder import eligible_label, parse_target, shortcut
 from .ollama import ProbeError
 from .session import guidance
@@ -100,6 +101,11 @@ def resolve(text, *, windows, limit, infer=None):
         return Request("find", text)
     if _UNSAFE.search(text):
         return None
+    if pattern := interpret(text, limit):
+        checked = infer is not None and len(pattern.cycle) > 1 and pattern.repeats > 1
+        if checked and infer(lambda router: check_meaning(router, text, pattern)) is not True:
+            return None
+        return Request("tabs", tab_sequence(pattern), inferred=checked)
     if shortcut(text):
         return Request("find", text)
     if intent(text) is not None:
@@ -154,7 +160,7 @@ def plan(text, *, windows, limit, infer=None):
         _, label = parse_target(guidance(hint.text)[1])
         if not eligible_label(label):
             return None
-    if any(not p.strip() or guidance(p)[0] or _EDIT.search(p) for p in parts):
+    if any(not p.strip() or guidance(p)[0] or (_EDIT.search(p) and not interpret(p, limit)) for p in parts):
         return None
     groups = []
     count = int(hint is not None)
@@ -163,9 +169,10 @@ def plan(text, *, windows, limit, infer=None):
         if item is None or item.kind not in ("tabs", "views"):
             return None
         if item.kind == "tabs":
-            if intent(item.text) in (None, "undo", "status"):
+            moves = item.text.split(" then ")
+            if any(intent(move) in (None, "undo", "status") for move in moves):
                 return None
-            count += 1
+            count += len(moves)
         else:
             count += len(views.parse(item.text, limit)[0])
         if count > limit:

@@ -270,6 +270,8 @@ def preview(run, config):
             attach(app.pid)
             review("next tab then last tab", "tabs", True)
             check("1 → 2 → 5" in panel.detail["text"], "incomplete route")
+            review("Press the right arrow twice on the tab strip", "tabs", True)
+            check("1 → 2 → 3" in panel.detail["text"], "incomplete direction review")
             panel.text.set("previous tab")
             panel.confirm()
             pump(panel)
@@ -339,7 +341,8 @@ def actions(run, config):
             check(read() == "ready", "tabs")
             work.connect(app.pid, writable=True)
             for request, active, count in (("next tab then last tab", 5, 2), ("undo", 1, 3),
-                                           ("replay", 5, 5), ("undo", 1, 6)):
+                                           ("replay", 5, 5), ("undo", 1, 6),
+                                           ("On tabs, press left twice", 4, 8), ("undo", 1, 9)):
                 apply(request, 1 if request == "undo" else 2)
                 app.stdin.write(b"state\n")
                 app.stdin.flush()

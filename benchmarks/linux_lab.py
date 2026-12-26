@@ -117,7 +117,7 @@ def owned_server(display, xvfb):
 
 
 @contextmanager
-def desktop():
+def private_x11():
     from Xlib import display
 
     with TemporaryDirectory() as directory, ExitStack() as stack:
@@ -146,6 +146,12 @@ def desktop():
         owned_server(dpy, server)
         bus = stack.enter_context(process("dbus-daemon", "--session", "--nofork", "--print-address=1"))
         os.environ["DBUS_SESSION_BUS_ADDRESS"] = reply(bus)
+        yield server, dpy, stack
+
+
+@contextmanager
+def desktop():
+    with private_x11() as (server, dpy, stack):
         app = stack.enter_context(process(sys.executable, "-m", "benchmarks.linux_lab", "--fixture"))
         ready, xid = reply(app).split()
         check(ready == "ready", "fixture unavailable")

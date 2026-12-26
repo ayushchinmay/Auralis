@@ -69,3 +69,4 @@ dist/
 .vscode/
 Thumbs.db
 .DS_Store
+osd-compare/

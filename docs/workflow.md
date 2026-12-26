@@ -74,6 +74,69 @@ events. Keep only the public measurements for comparisons.
 The additional JSON line from `--evidence` contains timings and statuses.
 Stop on any failure and restore the guest before the next run.
 
+### Browser keyboard comparison
+
+The [scenario](https://openskydive.bot/benchmarks-everyday-game-2048.html)
+is a local HTML test. The benchmark page and third-party binaries are
+excluded from the distribution. Use the [pinned page](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/352feb01e997fd24257c2d063b8236ec1bac2302/bench/compare-video/scenarios/fixtures/2048.html)
+and retain its [MIT notice](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/352feb01e997fd24257c2d063b8236ec1bac2302/LICENSE).
+Before isolating the test, provision the exact raw bytes as
+`osd-compare/2048.html` in the disposable checkout. The lab verifies the
+SHA-256 digest `71a4bcc8b9a0391c87344eecca7e26b0c4b121830d9d93edc1df45338fb555d9`.
+
+Add the signed Alpine `chromium` and `chromium-chromedriver` packages to
+the Linux prerequisites. Use a clean non-root `lab/*` checkout in a private
+mount, PID, IPC and network namespace. Only loopback should be present
+and up. Remove host integrations, mount temporary home, runtime, shared
+memory and X socket directories, and retain Chromium sandboxing. Run
+each invocation in a fresh guest session. The browser cannot target a
+personal profile, an external URL or a user-selected window.
+
+```sh
+python3 -m benchmarks.direction_lab --preflight
+python3 -m benchmarks.direction_lab --measure
+```
+
+Preflight checks target refusal, unsupported keys, a different arrow
+sequence and cancellation after an input event on the private display.
+Measurement runs exactly three trials, reporting JSON with every title
+poll as `[milliseconds, key count, score]`. Preserve failed attempts too.
+Use `python -m benchmarks.direction_language` to run the language-only
+cases on a host with an idle local Ollama installation. On a quiet Windows
+lab desktop, add `--tabs` to check an approved six-step tab path, undo,
+replay and a second undo on an owned WPF fixture. The model is unloaded
+before the first application change.
+
+For the optional AI run, use `python3 -u -m benchmarks.direction_lab --ai`
+as the guest command. Keep the guest offline. Connect its binary standard
+streams through the VM harness. The following host-side loop expects
+`child` to be the isolated guest process with separate pipes and the
+same source revision. Start the local advisor before the guest sends a
+question. The host evaluates only the fixed public instruction. Guest
+output cannot select an endpoint or construct a model prompt.
+
+```python
+from benchmarks.direction_lab import advisor
+
+with advisor() as respond:
+    for line in child.stdout:
+        if line.strip() == b"skyfall-scope-v1":
+            child.stdin.write(respond())
+            child.stdin.flush()
+        elif line.startswith(b'{"status":'):
+            print(line.decode("ascii").strip())
+    result = child.wait(timeout=10)
+```
+
+The [scorer](../benchmarks/compare_directions.py) works offline on any
+platform. Pass the unmodified [reference JSON](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+to verify the Git blob ID, instruction, published times and final counters.
+
+```sh
+python -m benchmarks.compare_directions
+python -m benchmarks.compare_directions --reference /path/to/everyday.json
+```
+
 ## Windows integration tests
 
 ### Unified requests

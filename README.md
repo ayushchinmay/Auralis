@@ -10,6 +10,13 @@ See the [measurements and scope](docs/benchmarks.md).
 This animated illustration uses SkyFall's renderer on synthetic notes. It combines
 three marks in one sequence. [View a still example](docs/guide-preview.png).
 
+On a [public browser keyboard task](docs/benchmarks.md#browser-keyboard-comparison),
+SkyFall 0.14 completed three runs in **4.25 seconds median** with direct
+parsing and **5.00 seconds** with an additional warm local model check.
+The published Skydive and Freefall runs took 9.77 and 31.43 seconds.
+These results cover one explicit instruction on different platforms.
+The comparison page includes failures, timing boundaries and the tie rule.
+
 On a public 31-case **text-only first-step** test, a local router matched 28/31
 expected proposals on two passes. The [paired comparison with published Freefall
 results](docs/benchmarks.md#paired-first-step-comparison) includes the misses,
@@ -51,6 +58,8 @@ and choose **Preview**. The example buttons fill in the request for you.
 | Example | What SkyFall checks |
 | --- | --- |
 | `Next tab then last tab` | The starting tab and each destination in the selected app. |
+| `Press right twice on the tab strip` | Two selections in tab order, wrapping at the end. |
+| `On tabs, press right, right, left twice` | The entire three-move sequence repeats twice. |
 | `Next tab then circle the Print button` | The tab first, then a fresh control lookup after the move. No button press. |
 | `Show gridlines then last tab then underline the Ruler checkbox` | The Windows settings and tab strip before approval, then the control after both changes. |
 | `Circle the Print button` | A unique control and a visible location for a click-through hint. |
@@ -75,7 +84,10 @@ state and requires another approval. Replay uses no model. Changing
 tasks or targets can clear this in-memory history.
 
 The optional **Use local AI** checkbox helps with indirect phrases like
-`Move ahead by a single tab`. The model never receives the list or the
+`Move ahead by a single tab`. For a repeated list of directions it also
+checks the order and count independently. A disagreement prevents approval.
+Explicit tab directions use accessibility selections. SkyFall sends no
+system keystrokes to your other windows. The model never receives the list or the
 quoted filter term. Keep private information out of requests. A local
 filter must use straight double quotes, and selecting the result must
 be safe in that app. No external search, opening a result, sending a
@@ -85,6 +97,7 @@ From a terminal, replace 1234 with a trusted app's PID.
 
 ```sh
 python -m skyfall ask --pid 1234 --task "Circle the Print button"
+python -m skyfall ask --pid 1234 --task "Press right twice on the tab strip"
 python -m skyfall ask --pid 1234 --task "Next tab then circle the Print button"
 python -m skyfall ask --pid 1234 --task "Move ahead by a single tab" --ai
 python -m skyfall ask --pid 1234 --task "Next tab then last tab" --apply

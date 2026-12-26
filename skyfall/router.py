@@ -24,7 +24,7 @@ def decode_target(response, allowed):
     except (KeyError, ValueError, TypeError, RecursionError):
         raise ProbeError("invalid_decision") from None
     if (response.get("done") is not True or type(value) is not dict
-            or set(value) != {"target"} or value["target"] not in allowed):
+            or set(value) != {"target"} or type(value["target"]) is not str or value["target"] not in allowed):
         raise ProbeError("invalid_decision")
     return value["target"]
 
@@ -44,18 +44,43 @@ class ViewerRouter:
             raise ProbeError(status)
         self.stop.check()
 
-    def choose(self, prompt, choices):
-        """Produce one label from the caller's restricted vocabulary."""
+    def _generate(self, prompt, schema, request):
         if self.closed:
             raise Blocked("inactive session")
-        schema = {"type": "object", "required": ["target"], "additionalProperties": False,
-                  "properties": {"target": {"type": "string", "enum": choices}}}
         self._verify()
         start = time.perf_counter_ns()
-        result = self.client.call("generate", {**self.request, "format": schema, "prompt": prompt})
+        result = self.client.call("generate", {**request, "format": schema, "prompt": prompt})
         generation_ms = elapsed(start)
         self._verify()
+        return result, generation_ms
+
+    def choose(self, prompt, choices):
+        """Produce one label from the caller's restricted vocabulary."""
+        schema = {"type": "object", "required": ["target"], "additionalProperties": False,
+                  "properties": {"target": {"type": "string", "enum": choices}}}
+        result, generation_ms = self._generate(prompt, schema, self.request)
         return decode_target(result, choices), generation_ms
+
+    def directions(self, prompt):
+        """Transcribe each word independently of the parser. Zero repetitions means abstain."""
+        directions = ["left", "right", "up", "down"]
+        schema = {"type": "object", "required": ["repeat", "arrows"], "additionalProperties": False,
+                  "properties": {
+                      "repeat": {"type": "integer", "minimum": 0, "maximum": 8},
+                      "arrows": {"type": "array", "minItems": 0, "maxItems": 8,
+                                 "items": {"type": "string", "enum": directions}}}}
+        request = {**self.request, "options": {**self.request["options"], "num_predict": 64}}
+        result, _ = self._generate(prompt, schema, request)
+        try:
+            obj = json.loads(result["response"], object_pairs_hook=unique_keys)
+            arrows, repeat = obj["arrows"], obj["repeat"]
+        except (KeyError, ValueError, RecursionError, TypeError):
+            raise ProbeError("invalid_decision") from None
+        if (result.get("done") is not True or set(obj) != {"arrows", "repeat"}
+                or type(arrows) is not list or len(arrows) > 8 or any(k not in directions for k in arrows)
+                or type(repeat) is not int or not 0 <= repeat <= 8):
+            raise ProbeError("invalid_decision")
+        return tuple(arrows), repeat
 
     def propose(self, task, view):
         """Return a validated UI navigation proposal or abstain, with generation time."""

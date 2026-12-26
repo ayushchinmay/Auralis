@@ -119,7 +119,7 @@ def check_panel(run, app):
         panel.pid_text.set(str(app.pid))
         panel.connect()
         pump(panel)
-        panel.quick(MIXED)
+        panel.quick("Press right twice on the tab strip then draw an arrow to the Print button")
         pump(panel)
         check(panel.plan is not None and "1 → 2 → 3" in panel.detail["text"], "Ask route")
         observed(app, 1)

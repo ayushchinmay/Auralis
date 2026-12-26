@@ -1,5 +1,88 @@
 # SkyFall measurements
 
+## Browser keyboard comparison
+
+SkyFall ran the [OpenSkydive keyboard scenario](https://openskydive.bot/benchmarks-everyday-game-2048.html)
+on its original offline page. The instruction specifies four directions
+and five repetitions. The goal is reliable delivery of a prescribed
+sequence. The agent makes no game strategy decisions.
+
+| Path | Passing takes | Time to first passing observation | Comparison by the authors’ five-second rule |
+| --- | ---: | ---: | --- |
+| SkyFall 0.14 direct parser | 3/3 | **4.254 s median** | Faster than both published takes |
+| SkyFall 0.14 with local AI check | 3/3 | **5.003 s median** | Tied with Skydive, faster than Freefall |
+| Skydive Default, published | 1/1 | 9.770 s | Voice input |
+| Freefall 0.3.0, published | 1/1 | 31.434 s | Typed input, confirmations off |
+
+The [original recordings and methodology](https://openskydive.bot/benchmarks-everyday.html)
+come from another product's developers. The [comparison video](https://www.youtube.com/watch?v=UR90WkQdRX4)
+treats differences under five seconds as ties. We verified the exact
+millisecond values against the [pinned public data](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json).
+The competitors ran once each on Macs. They were not installed locally.
+Our Linux run used Chromium 142.0.7444.59 on a private Xvfb display inside
+an Alpine 3.22 WSL 2 guest. These are cross-platform observations on one
+task. They do not establish an overall product ranking or differences in
+general task success, drawing, interruption or grounding.
+
+### Timing and verification
+
+The [upstream harness](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/352feb01e997fd24257c2d063b8236ec1bac2302/bench/compare-video/scenarios/game-2048.js)
+accepts at least 20 arrows in the page title. A second X connection polled
+the browser's window title every 250 ms. The clock ran from delivery of
+the instruction through the start of the first passing observation.
+Every successful local take also produced exactly 20 trusted keydowns
+in the requested order, 20 acknowledged changes and the same final score
+of 88 as the two published takes. A passive listener checked order
+separately. The page source was byte-identical to the pinned fixture.
+
+Our setup opened the page, focused its heading and located the
+non-editable web document through AT-SPI before timing. The isolated
+fixture authorized those arrows in advance. Parsing, any model vote,
+window and document checks, browser driver events, per-key acknowledgements
+and four 800 ms pauses were included. No human review time, screen
+streaming, app startup or video capture was included. The public
+reference likewise starts after instruction delivery, excluding the
+8.1 seconds of spoken input for Skydive. SkyFall used a typed request.
+Different focus preparation, entry points, hardware, software and
+permissions can affect these times. Each local batch retained all three
+consecutive trials with a fresh board for each trial.
+
+### Development history and model cost
+
+The first direct implementation passed 3/3 at 4.254 s median.
+The first optional model check declined all three requests. No keys
+were sent in those trials. We kept the misses and changed the check
+from a judgment about scope to an independent transcription of count
+and direction words. On 12 synthetic development examples, compact
+letter codes scored 7/12, a list followed by a count scored 8/12 and
+requesting the count first scored 11/12. The final check rejected one
+valid phrase when the model inserted an extra direction. All four
+unsupported cases were rejected before inference. These examples guided
+development. The comparison task itself was known during development.
+
+With the final build, local Ollama selected `qwen3.5:4b` with 2,048
+context tokens and no reported spill. The cold probe took 3.560 s,
+including a 3.290 s load, before the timed trials. The warm check took
+614 ms median including communication with the host. The host received
+only a fixed request signal. It independently processed the same synthetic
+sentence and sent one decision back. The model cannot choose a target,
+introduce keys or override an invalid request.
+
+See [all observations](direction-evidence.json), the [scorer](../benchmarks/compare_directions.py)
+and [reproduction instructions](workflow.md#browser-keyboard-comparison).
+
+### Desktop navigation checks
+
+In the packaged Windows build, a separate model-checked request moved
+right, right and left twice through the fixture's five tabs. The model
+was released before approval. The fixture verified the destination after
+six selections, the restoration, six-step replay and second restoration,
+for 14 selections overall. The offscreen panel and CLI, 48-action Windows
+viewer and isolated popup checks also passed. On Linux the GTK panel
+accepted a two-move directional request with a trailing arrow, then
+restored, replayed and restored again with zero button clicks. Neither
+platform sent raw keys to a user application.
+
 ## Ask SkyFall
 
 ### Mixed requests in 0.13
@@ -562,8 +645,8 @@ executing the file.
 
 [Freefall's benchmark report](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/BENCHMARKS.md)
 does not list a measured Ollama planner score. [OpenAI's Skydive report](https://openai.com/index/meet-skydive/)
-uses different reaction and OSWorld tasks. The current measurements establish
-neither a head-to-head latency lead nor a general task-success ranking. A fair
+uses different reaction and OSWorld tasks. These tab measurements alone
+cannot establish a product speed or task-success ranking. A fair
 comparison needs matched inputs, starting states, hardware, execution modes,
 and independently verified outcomes. No personal desktop was streamed.
 
