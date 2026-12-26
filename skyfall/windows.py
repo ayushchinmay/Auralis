@@ -43,7 +43,9 @@ def compiled_viewer(run):
 
 
 @contextmanager
-def compiled_helper(run, name):
+def compiled_helper(run, name, *, offscreen_controls=False):
+    if offscreen_controls and (name != "ControlBridge" or not branch().startswith("lab/")):
+        raise ProbeError("native_blocked")
     if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture",
                     "ReactionLab", "VisionFixture", "InkDemo"):
         raise ProbeError("native_blocked")
@@ -67,6 +69,8 @@ def compiled_helper(run, name):
         extras = ["/main:InkDemo", str(source.with_name("Guide.cs")), str(source.with_name("Annotations.cs"))]
     if name in ("ControlBridge", "ReactionLab"):
         extras.append(str(source.with_name("CanvasCrop.cs")))
+    if offscreen_controls:
+        extras.append("/define:OFFSCREEN_FIXTURE")
     try:
         with TemporaryDirectory(dir=run.directory) as temp:
             program = Path(temp).resolve() / (name + ".exe")

@@ -30,6 +30,7 @@
 | Native fixture | Explicit `--native` on a lab branch allows a temporary build and a Windows process with its own offscreen viewer and overlay. The checked-in C# source must be trusted. The helper may invoke only its own three buttons. |
 | Other applications | An explicit PID or the timed Windows picker selects a trusted main window for tab metadata. Windows `--apply` grants tab selection only. The panel requires a separate approval per move. Linux is preview-only. No global hooks or elevation are installed. |
 | Control finder | Explicit finder mode or the `find` command permits eligible accessibility labels and filtered shortcut metadata for one chosen application. Results are hints only. The finder exposes no click, key injection or focus operation. |
+| Label review | **Review labels** brings a filtered set of control names into the panel. The separate approval button sends the displayed list, roles and request to local Ollama. A hint may show the chosen name on screen. |
 | Visual fallback | In the Windows panel, **Review crop** grants an app render. **Check label** grants local OCR and a fresh render for comparison. Only the separate checkbox allows a single image request to the local vision model after an OCR miss. |
 | Annotation | The Windows palette starts one local process. Selecting a drawing tool grants it one stroke on the current monitor. The panel can grant its child foreground activation for that stroke. No screen reading, global input capture or permanent cursor change is needed. |
 | Optional panel inference | On Windows a refused connection to the default port allows an on-demand, private Ollama process from the standard per-user installation. Only known installed candidates are eligible. No private service is started on custom ports. |
@@ -198,12 +199,30 @@ samples and a single display. A background watcher rechecks the control while
 the layer is active. A stale check or stalled watcher ends the hint. The
 `scheduled` result means rendering was requested. Display lag, occlusion and
 provider races can still prevent a visible hint. Only exact, filtered modifier
-shortcuts can cross the pipe. The router does not receive accessibility labels
-or values. Only a user's unmatched phrase can enter the optional local router.
+shortcuts are shared in ordinary finder replies. The ordinary phrase classifier
+receives only the user's unmatched words. It receives no control names or values.
 The phrase itself may contain private information. The model may guess wrong.
 Remembered meanings require explicit review and are scoped to the same
 connection. Each replay repeats the lookup and ambiguity checks. No control
 handles, paths or actions are stored as part of an approved hint.
+
+With explicit label review, the native helper can return up to 24 non-offscreen
+button, radio, checkbox and menu item names. The panel filters out repeated
+names within each role, long numbers, common credential phrases and unsupported
+characters. These filters do not guarantee privacy. Labels can contain names,
+filenames, confidential text or malicious instructions. Scroll through the whole
+list before sharing it with a trusted local service. The prompt includes all
+displayed entries. SkyFall does not put them in run logs or critic packets.
+The router follows its ordinary idle TTL. Memory in a model server and system
+crash reports is outside this retention policy.
+
+Approval expires after 30 seconds. The helper keeps the original runtime IDs and
+geometry and rejects an answer after 90 seconds or a subsequent command. The
+model can only select an offered entry or abstain. A returned index must still
+match a unique live control by role, label, ID, geometry, shortcut and visibility
+before a hint is requested. Switching windows, changing controls or cancelling
+can invalidate results. The code-checking and suggestion path is independent
+of the synthetic macOS first-step benchmark. The latter has no actuator.
 
 ## Windows visual fallback
 

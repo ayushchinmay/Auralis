@@ -62,7 +62,7 @@ STATUS_CODES = frozenset("""
     tabs_ambiguous_strip tabs_protected tabs_provider tabs_input_unavailable
     tabs_unverified tabs_invalid_request tabs_preview_only atspi_unavailable tabs_replay_stale tabs_sequence
     control_query control_provider control_budget control_cancelled control_stale ambiguous stale hidden scheduled
-    found crop_blocked crop_stale no_vision
+    found crop_blocked crop_stale no_vision labels_missing
     interrupted abstain out_of_range unchanged verified observed preview suggestion sequence
 """.split())
 
@@ -72,7 +72,8 @@ def public_row(row):
     public = {}
     if row.get("event") in ("probe", "pull", "summary", "fixture", "routing", "uia", "native_guards", "ink",
                             "tabs", "control", "control_lab", "control_replay", "reaction", "interrupt_lab",
-                            "crop", "ocr", "roi", "ocr_lab", "vision_lab", "batch", "guard_lab", "advice_lab"):
+                            "crop", "ocr", "roi", "ocr_lab", "vision_lab", "batch", "guard_lab", "advice_lab",
+                            "labels", "label_lab"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
@@ -119,7 +120,7 @@ def public_row(row):
         ms = row.get("advice_ms")
         if type(ms) in (int, float) and 0 < ms < 1e9:
             public["advice_ms"] = ms
-    if public.get("event") == "control_lab":
+    if public.get("event") in ("control_lab", "label_lab"):
         ms = row.get("lookup_ms")
         if type(ms) in (float, int) and 0 <= ms < 1e9:
             public["lookup_ms"] = ms
@@ -220,6 +221,8 @@ def packet(events):
                      f"including {refusals} refusals in the denominator. No commands executed.")
     if any(r.get("event") in ("control", "control_lab") for r in rows):
         lines.append("- Read-only control lookup. Requests, labels, shortcuts, geometry and process IDs omitted.")
+    if any(r.get("event") in ("labels", "label_lab") for r in rows):
+        lines.append("- Reviewed control labels used for local inference. Contents and selected elements omitted.")
     native = sum(r.get("event") == "uia" and r["status"] == "ok" for r in rows)
     lines.append(f"- Verified Windows UIA fixture actions — {native}")
     if any(r.get("event") == "native_guards" and r["status"] == "ok" for r in rows):

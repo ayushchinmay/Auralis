@@ -71,6 +71,20 @@ python -m skyfall find --pid 1234 --task "Where can I magnify this page?" --ai
 Replace 1234 with the app's process ID. Command-line text may appear in shell
 history. Avoid entering secrets.
 
+### Ask about a control by function
+
+After a missed label in the Windows finder, choose **Review labels** to list
+eligible buttons, checkboxes, radio buttons and menu items. For example, try
+`circle the paper output` in a trusted window that has a Print button.
+Read the whole list, scrolling if needed. Choose **Discard** if any label
+contains sensitive information. No model is called to assemble the list.
+
+Choosing **Use labels** lets the local router see the displayed request,
+roles and labels one time, even when ordinary phrase routing is off. It can
+choose one suggestion or abstain. SkyFall checks the original control again
+before displaying a temporary caption and hint. The choice never clicks,
+becomes a tab move or enters remembered hints. This option uses no images.
+
 ### Find a painted label on Windows
 
 Use the panel in a trusted, non-sensitive app. If a short label has no accessible

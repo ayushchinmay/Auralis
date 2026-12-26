@@ -205,6 +205,18 @@ startup and probes. The 2,048-token `qwen3.5:4b` probe reported 3,566 ms cold,
 fixture and shared vocabulary limit generalization. The medians compare SkyFall
 paths on one machine. No matched competitor results are available for this task.
 
+## Reviewed control labels
+
+With an approved synthetic list, Windows and `qwen3.5:4b` matched 9/10
+functional requests. Seven of eight positive requests and both negative cases
+were correct. The missed target was Grid, described as alignment guides.
+The first request including local server startup took 12.20 s. Median time
+from approval to a rechecked result across all ten was 407 ms. The native
+fixture recorded zero button presses. The lab build allowed only offscreen
+controls in its list and suppressed drawing. A separate production build
+rejected the same offscreen labels. This checks recognition and suppression
+without showing hints over a personal window.
+
 ## Randomized reaction and interruption
 
 The target is a 3 × 3 grid in a separate Windows process. After a random delay,

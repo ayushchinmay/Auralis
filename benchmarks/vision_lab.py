@@ -51,8 +51,8 @@ def suite(session, fixture, receive, ai, cases):
 
     def capture(name):
         result = session.preview("circle the " + name + " button", False)
-        require(result == {"result": "missing"} and session.crop_request, "expected a UIA miss")
-        return session.capture_crop(session.crop_request)
+        require(result == {"result": "missing"} and session.fallback_request, "expected a UIA miss")
+        return session.capture_crop(session.fallback_request)
 
     def rejected(job, reason):
         try:

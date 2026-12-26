@@ -7,7 +7,8 @@ import time
 from types import MappingProxyType
 
 from .annotations import Annotations
-from .finder import Hint, WindowsFinder, fallback_allowed, infer_operation, locate, open_finder, parse_target
+from .finder import (Hint, LabelReview, WindowsFinder, choose_label, eligible_label, fallback_allowed,
+                     infer_operation, locate, open_finder, parse_target)
 from .interruption import DispatchGuard
 from .local import panel_client
 from .ollama import ProbeError
@@ -63,7 +64,7 @@ class Session:
         self.finding = False
         self.hints = {}
         self.to_review = None
-        self.crop_request = self.crop_review = None
+        self.fallback_request = self.active_review = None
         self.router = None
         self.release_at = None
         self.pid = None
@@ -106,7 +107,7 @@ class Session:
 
     def discard(self):
         self.to_review = None
-        self.crop_request = self.crop_review = None
+        self.fallback_request = self.active_review = None
         self.pending = None
         self.guiding = False
         if self.pid is not None and os.name == "nt":
@@ -131,7 +132,7 @@ class Session:
     def forget_hints(self):
         self.hints.clear()
         self.to_review = None
-        self.crop_request = self.crop_review = None
+        self.fallback_request = self.active_review = None
 
     def attach(self, pid, handle=0, *, find=False):
         self.disconnect()
@@ -156,6 +157,9 @@ class Session:
             raise
 
     def _suggest(self, text):
+        return self._infer(lambda router: infer_operation(router, text) if self.finding else direction(router, text))
+
+    def _infer(self, route):
         try:
             if self.release_at is not None and time.monotonic() >= self.release_at:
                 self.release_model()
@@ -164,7 +168,7 @@ class Session:
                 client = self.inference.enter_context(panel_client(self.config["ollama"]))
                 self.router = self.inference.enter_context(router_session(
                     client, self.config, self.run.directory.parent, self.run.emit, stop))
-            result = infer_operation(self.router, text) if self.finding else direction(self.router, text)
+            result = route(self.router)
             ttl = int(self.config["roles"]["reflex_router"]["keep_alive"][:-1])
             self.release_at = time.monotonic() + max(.25, ttl - 1)
             return result
@@ -173,7 +177,7 @@ class Session:
             raise
 
     def preview(self, text, ai, labels=(), *, cancelled=None):
-        if self.pending is not None or self.guiding or self.crop_request or self.crop_review:
+        if self.pending is not None or self.guiding or self.fallback_request or self.active_review:
             self.discard()
         if self.backend is None:
             raise ProbeError("tabs_window")
@@ -191,7 +195,7 @@ class Session:
                 _, name = parse_target(request)
                 if (fallback_allowed(name) and re.fullmatch(r"[\w .'+-]{1,60}", name)
                         and not re.search(r"\d{4,}", name)):
-                    self.crop_request = Request(name, tool or "point")
+                    self.fallback_request = Request(name, tool or "point")
             if result.get("inferred"):
                 self.to_review = Hint(request, result["suggestion"], result["kind"])
             elif known and not result.get("replayed"):
@@ -238,22 +242,68 @@ class Session:
             self.pending = MappingProxyType(result.copy())
         return result
 
-    def capture_crop(self, ticket, cancelled=None):
-        request, self.crop_request = self.crop_request, None
+    def _take_request(self, ticket, cancelled):
+        request, self.fallback_request = self.fallback_request, None
         if (ticket is None or ticket is not request or not self.finding
                 or not isinstance(self.backend, WindowsFinder)):
             raise ProbeError("crop_stale")
         check_cancelled(cancelled)
+        return request
+
+    def review_labels(self, ticket, cancelled=None):
+        request = self._take_request(ticket, cancelled)
+        if not eligible_label(request.name):
+            raise ProbeError("control_query")
+        try:
+            labels = self.backend.choices()
+            check_cancelled(cancelled)
+            if not labels:
+                raise ProbeError("labels_missing")
+        except ProbeError:
+            if not self.backend.closed:
+                self.backend.clear()
+            raise
+        self.active_review = LabelReview(request.name, request.tool, labels, time.monotonic() + 30)
+        return self.active_review
+
+    def analyze_labels(self, review, *, approved=False, cancelled=None):
+        prior, self.active_review = self.active_review, None
+        if (not self.finding or not isinstance(self.backend, WindowsFinder)
+                or type(review) is not LabelReview or review is not prior or approved is not True
+                or time.monotonic() >= review.expires):
+            raise ProbeError("control_stale")
+        try:
+            def route(router):
+                check_cancelled(cancelled)
+                if time.monotonic() >= review.expires + 45:
+                    raise ProbeError("control_stale")
+                return choose_label(router, review)
+
+            check_cancelled(cancelled)
+            start = time.perf_counter_ns()
+            selected = self._infer(route)
+            check_cancelled(cancelled)
+            state = "abstain" if selected is None else self.backend.choice(review.tool, selected)
+            check_cancelled(cancelled)
+            self.guiding = state == "scheduled"
+            self.run.emit(dict(event="labels", status=state, lookup_ms=elapsed(start)))
+            return dict(result=state, label=selected.text if selected and state != "stale" else "")
+        finally:
+            if not self.guiding and not self.backend.closed:
+                self.backend.clear()
+
+    def capture_crop(self, ticket, cancelled=None):
+        request = self._take_request(ticket, cancelled)
         self.run.emit(dict(event="crop", status="preview"))
         crop = self.backend.capture()
         check_cancelled(cancelled)
-        self.crop_review = Review(request, crop, time.monotonic() + 30)
-        return self.crop_review
+        self.active_review = Review(request, crop, time.monotonic() + 30)
+        return self.active_review
 
     def analyze_crop(self, review, *, approved=False, ai=False, cancelled=None):
-        prior, self.crop_review = self.crop_review, None
+        prior, self.active_review = self.active_review, None
         if (not self.finding or not isinstance(self.backend, WindowsFinder)
-                or prior is None or review is not prior or approved is not True
+                or type(review) is not Review or review is not prior or approved is not True
                 or time.monotonic() >= prior.expires):
             raise ProbeError("crop_stale")
         try:

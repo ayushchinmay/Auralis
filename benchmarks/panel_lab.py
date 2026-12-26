@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from skyfall.audit import Run, branch
 from skyfall.config import load_config
+from skyfall.finder import Label
 from skyfall.panel import Panel, input_boundary
 from skyfall.session import Session
 from skyfall.windows import compiled_helper, helper_process
@@ -22,7 +23,7 @@ def pump(panel, *, wait_for_review=False):
     stop = time.monotonic() + 18
     while True:
         panel.root.update()
-        if (panel.crop_frame is not None if wait_for_review else not panel.busy):
+        if (panel.review_frame is not None if wait_for_review else not panel.busy):
             return
         if time.monotonic() > stop:
             raise TimeoutError("panel test timeout")
@@ -151,6 +152,23 @@ def finder(panel, run):
         panel.quick("point to Password")
         pump(panel)
         check(panel.summary["text"] == "No eligible match", "password hint")
+        check(not panel.names_button.winfo_ismapped(), "protected request offered labels")
+        options = (Label(0, "button", "Print"), Label(1, "button", "Save"))
+        with (patch.object(panel.session.backend, "choices", return_value=options),
+              patch.object(panel.session.backend, "choice", return_value="hidden") as draw,
+              patch.object(panel.session, "_infer", return_value=options[0]) as model):
+            for approved in (False, True):
+                panel.quick("circle paper output")
+                pump(panel)
+                check(panel.names_button.winfo_ismapped(), "missing label review")
+                panel.names_button.invoke()
+                pump(panel, wait_for_review=True)
+                model.assert_not_called()
+                panel.finish_review(approved)
+                pump(panel)
+            check(panel.summary["text"] == "Suggested control", "no control hint")
+            check(model.call_count == 1, "approval mismatch")
+            draw.assert_called_once_with("ring", options[0])
         panel.quick("Print")
         panel.cancel()
         pump(panel)
@@ -183,13 +201,13 @@ def crop_preview(panel, run):
             check(not panel.vision_opt_in.get(), "vision must be optional")
             check(panel.apply["state"] == "disabled", "review armed action")
             if confirm:
-                panel.finish_crop(True)
+                panel.finish_review(True)
                 pump(panel)
                 check(panel.summary["text"] == "Windows OCR", "wrong recognition path")
             else:
                 panel.cancel()
                 pump(panel)
-            check(panel.crop_frame is None and panel.navigator.winfo_ismapped(), "crop not closed")
+            check(panel.review_frame is None and panel.navigator.winfo_ismapped(), "crop not closed")
         local.assert_not_called()
         panel.practice()
         pump(panel)

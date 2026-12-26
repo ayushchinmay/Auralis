@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from benchmarks.first_step import exercise, load_cases, matches, percentile, reordered, snapshot, summarize
-from skyfall.advice import Advice, Decision, Item, advise
+from skyfall.advice import Advice, Item, advise
 from skyfall.audit import packet
 from skyfall.ollama import ProbeError
 

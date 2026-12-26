@@ -117,6 +117,16 @@ tab window. Any unexpected physical input or focus change may also interrupt a
 test. The harness accepts no external target and checks the independent action
 counter in the test window after every attempted sequence.
 
+### Label review tests
+
+Run `python -m benchmarks.labels_lab` on `lab/label-review` or a current lab
+branch. Add `--ai` to try the local router on synthetic control labels. The
+harness first verifies the production build excludes offscreen controls. A
+lab-only build reverses the viewport requirement for list membership and
+requires the fixture controls to be offscreen. All name, role, identity,
+geometry and drawing checks stay active. No button should be pressed.
+The AI run exits nonzero if any expected answer differs.
+
 ### Cropped image tests
 
 On `lab/roi-grounding` or a current lab branch, run these from the checkout.

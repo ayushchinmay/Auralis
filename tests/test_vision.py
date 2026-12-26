@@ -53,16 +53,16 @@ class VisionTests(unittest.TestCase):
 
     def review(self):
         self.session.preview("underline Workshop", False)
-        return self.session.capture_crop(self.session.crop_request)
+        return self.session.capture_crop(self.session.fallback_request)
 
     def test_only_eligible_misses_may_offer_a_crop(self):
         for key in ("Ctrl+P", "password", "Save then Print", "123456", "key@site", "Token"):
             self.session.preview(key, False)
-            self.assertIsNone(self.session.crop_request)
+            self.assertIsNone(self.session.fallback_request)
         for state in ("ambiguous", "stale"):
             self.finder.find.return_value = Match(state)
             self.session.preview("Profile", False)
-            self.assertIsNone(self.session.crop_request)
+            self.assertIsNone(self.session.fallback_request)
         with self.assertRaisesRegex(ProbeError, "crop_stale"):
             self.session.capture_crop(None)
         self.finder.capture.assert_not_called()
@@ -70,7 +70,7 @@ class VisionTests(unittest.TestCase):
     def test_discard_reconnect_and_modified_ticket(self):
         for action in (self.session.discard, lambda: self.session.preview("else", False), self.session.disconnect):
             self.session.preview("Workshop", False)
-            old = self.session.crop_request
+            old = self.session.fallback_request
             action()
             with self.assertRaisesRegex(ProbeError, "crop_stale"):
                 self.session.capture_crop(old)

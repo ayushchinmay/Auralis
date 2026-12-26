@@ -1,4 +1,4 @@
-// Read-only control finder. Names stay in this process and no Value or Text is requested.
+// Read-only control finder. A separate review can list eligible labels. Never request Value or Text.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -34,6 +34,8 @@ sealed partial class ControlBridge
     readonly CacheRequest cache = new CacheRequest { TreeScope = TreeScope.Element };
     int version;
     Hit pending;
+    List<Hit> choices;
+    Stopwatch choiceClock;
     string query, role;
     bool byKey;
 
@@ -41,7 +43,7 @@ sealed partial class ControlBridge
     {
         public AutomationElement element;
         public int[] id;
-        public string kind, key;
+        public string kind, key, name;
         public Rectangle rect;
         public bool hidden;
     }
@@ -113,7 +115,7 @@ sealed partial class ControlBridge
     }
 
     // Cache only non-content metadata. Do not walk editable, password or foreign subtrees.
-    string Search(out Hit match)
+    string Search(out Hit match, List<Hit> collect = null)
     {
         match = null;
         Owner();
@@ -146,6 +148,24 @@ sealed partial class ControlBridge
                     if (!Safe(node, true)) continue;
                     if (kind == "tab" || kind == "menu") queue.Enqueue(node);
                     if (role != "any" && kind != role) continue;
+                    if (collect != null)
+                    {
+                        if (collect.Count >= 24 || kind == "tab" || kind == "link") continue;
+                        var box = Bounds(meta.BoundingRectangle);
+                        if (box.IsEmpty) continue;
+#if OFFSCREEN_FIXTURE
+                        if (SystemInformation.VirtualScreen.IntersectsWith(box)) continue;
+#else
+                        if (meta.IsOffscreen || !SystemInformation.VirtualScreen.Contains(box)) continue;
+#endif
+                        var name = node.Current.Name;
+                        if (String.IsNullOrWhiteSpace(name) || name.Length > 48 || Normalize(name).Length == 0) continue;
+                        var runtime = (int[])node.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty);
+                        if (runtime == null || runtime.Length == 0) continue;
+                        collect.Add(new Hit { kind = kind, name = name, id = runtime, rect = box,
+                                              key = Shortcut(node), hidden = meta.IsOffscreen });
+                        continue;
+                    }
                     if (byKey ? Shortcut(node) != query : Normalize(node.Current.Name) != query) continue;
                     if (match != null) return "ambiguous";
                     var id = (int[])node.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty);
@@ -184,7 +204,7 @@ sealed partial class ControlBridge
             (viaShortcut || Normalize(node.Current.Name) == label) && Shortcut(node) == hit.key;
     }
 
-    string Show(string tool, int token)
+    string Show(string tool, int token, string approvedCaption = null)
     {
         var prior = pending;
         pending = null;
@@ -200,7 +220,7 @@ sealed partial class ControlBridge
         var label = query;
         bool viaShortcut = byKey;
         if (!screen.Contains(box) || !Same(hit, label, viaShortcut)) return "stale";
-        var caption = Char.ToUpperInvariant(hit.kind[0]) + hit.kind.Substring(1);
+        var caption = approvedCaption ?? (Char.ToUpperInvariant(hit.kind[0]) + hit.kind.Substring(1));
         if (hit.key != "-") caption += "  ·  " + hit.key;
         var ink = Ink.ForControl(tool, box, screen, caption);
         // A separate MTA watches the provider. The overlay expires even if the provider hangs.
@@ -246,6 +266,32 @@ sealed partial class ControlBridge
         var args = command.Split(' ');
         bool missed = allowCrop;
         allowCrop = false;
+        var reviewed = choices;
+        choices = null;
+        if (command == "choices" && missed && !byKey)
+        {
+            Hit match;
+            if (Search(out match) != "missing") return "stale";
+            var found = new List<Hit>();
+            Search(out match, found);
+            choices = found;
+            choiceClock = Stopwatch.StartNew();
+            return "choices" + String.Concat(found.Select(option => " " + option.kind + ":" +
+                Convert.ToBase64String(Encoding.UTF8.GetBytes(option.name))));
+        }
+        if (args.Length == 3 && args[0] == "choice")
+        {
+            int index;
+            if (reviewed == null || choiceClock.ElapsedMilliseconds > 90000 ||
+                !new[] { "point", "ring", "pen", "arrow" }.Contains(args[1]) ||
+                !Int32.TryParse(args[2], out index) || index < 0 || index >= reviewed.Count)
+                return "stale";
+            pending = reviewed[index];
+            role = pending.kind;
+            query = Normalize(pending.name);
+            byKey = false;
+            return Show(args[1], token, pending.name);
+        }
         if (command == "crop" && missed) return CaptureCanvas();
         if (args.Length == 2 && args[0] == "ocr") return ReadCanvas(args[1]);
         if (args.Length == 4 && args[0] == "mark") return MarkCanvas(args, token);
@@ -295,6 +341,7 @@ sealed partial class ControlBridge
             catch (Exception)
             {
                 bridge.pending = null;
+                bridge.choices = null;
                 bridge.allowCrop = false;
                 bridge.reviewedCrop = null;
                 Console.WriteLine("provider");
