@@ -231,7 +231,7 @@ def direction(router, text):
 
 def command(args, config, run):
     """Only explicit grammar can dispatch. An AI suggestion always needs a new command."""
-    from .session import Session
+    from .session import Session, guidance
 
     with ExitStack() as stack:
         if os.name == "nt":
@@ -240,6 +240,7 @@ def command(args, config, run):
             from .atspi import LinuxTabs
 
             backend = LinuxTabs(args.pid)
+            stack.callback(backend.close)
         else:
             raise ProbeError("tabs_preview_only")
         session = Session(config, run)
@@ -272,9 +273,9 @@ def command(args, config, run):
                 continue
             start = time.perf_counter_ns()
             boundary = input_boundary() if args.apply else None
-            if session.pending is not None:
+            if session.pending is not None or session.guiding:
                 session.discard()
-            if re.search(r"\bthen\b", text, re.I) or text.strip().casefold() == "replay":
+            if guidance(text)[0] or re.search(r"\bthen\b", text, re.I) or text.strip().casefold() == "replay":
                 result = session.preview(text, False)
             else:
                 result = execute(backend, text, suggest=suggest if args.ai else None)
@@ -291,6 +292,8 @@ def command(args, config, run):
                 run.emit(dict(event="tabs", status=result["result"], tab_ms=took))
             print(json.dumps({**result, "elapsed_ms": took}))
             if not interactive:
+                if result["result"] == "guide":
+                    time.sleep(3.7)
                 break
     return router.row["candidate"] if router else None
 

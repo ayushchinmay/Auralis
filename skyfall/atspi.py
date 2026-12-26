@@ -3,7 +3,9 @@
 import time
 import unicodedata
 
+from .annotations import GUIDES
 from .finder import Match
+from .linux_ink import X11Guide
 from .ollama import ProbeError
 from .tabs import Strip
 
@@ -12,6 +14,7 @@ class _AtSpi:
     def __init__(self, pid, *, api=None):
         if type(pid) is not int or not 0 < pid < 2**31:
             raise ProbeError("tabs_window")
+        self.guide = X11Guide() if api is None else None
         if api is None:
             try:
                 import gi
@@ -22,10 +25,35 @@ class _AtSpi:
                 raise ProbeError("atspi_unavailable") from None
         self.api = api
         self.pid = pid
+        self.pending = None
+
+    def clear(self):
+        self.pending = None
+        if self.guide:
+            self.guide.dismiss()
+
+    def close(self):
+        self.pending = None
+        if self.guide:
+            self.guide.close()
+
+    def _hint(self, node, tool, **query):
+        if tool not in GUIDES:
+            raise ProbeError("control_query")
+        if not self.guide or not self.guide.available():
+            return "preview"
+        try:
+            rect = node.get_extents(self.api.CoordType.SCREEN)
+            box = [rect.x, rect.y, rect.width, rect.height]
+            return self.guide.show(dict(pid=self.pid, path=node.path, box=box, tool=tool, **query))
+        except Exception:
+            self.close()
+            return "hidden"
 
 
 class LinuxTabs(_AtSpi):
     def read(self):
+        self.pending = None
         try:
             return self._read()
         except ProbeError:
@@ -73,7 +101,21 @@ class LinuxTabs(_AtSpi):
                 active.append(i)
         if len(active) != 1:
             raise ProbeError("tabs_unverified")
-        return Strip(len(items), active[0])
+        view = Strip(len(items), active[0])
+        self.pending = (view, tuple(items))
+        return view
+
+    def highlight(self, target, tool="ring"):
+        prior = self.pending
+        if (prior is None or type(target) is not int or not 1 <= target <= prior[0].count
+                or tool not in GUIDES):
+            return False
+        self.read()
+        if self.pending != prior:
+            return False
+        view, items = prior
+        return self._hint(items[target - 1], tool, index=target, active=view.active,
+                          count=view.count) == "scheduled"
 
 
 def _normalize(name):
@@ -83,12 +125,16 @@ def _normalize(name):
     return name.removesuffix("...").removesuffix("…").rstrip().casefold()
 
 
+def control_roles(role):
+    return {role.PUSH_BUTTON: "button", role.CHECK_BOX: "checkbox", role.RADIO_BUTTON: "radio",
+            role.MENU_ITEM: "menu", role.LINK: "link", role.PAGE_TAB: "tab"}
+
+
 class LinuxFinder(_AtSpi):
     """Match names only on non-editable, visible controls. No input or coordinate fallback."""
 
     def __init__(self, pid, *, api=None):
         super().__init__(pid, api=api)
-        self.pending = None
         self.app = self._application()
 
     def _application(self):
@@ -111,8 +157,7 @@ class LinuxFinder(_AtSpi):
         if self._application() != self.app:
             return Match("stale"), None
         role, state = self.api.Role, self.api.StateType
-        roles = {role.PUSH_BUTTON: "button", role.CHECK_BOX: "checkbox", role.RADIO_BUTTON: "radio",
-                 role.MENU_ITEM: "menu", role.LINK: "link", role.PAGE_TAB: "tab"}
+        roles = control_roles(role)
         excluded = (role.PASSWORD_TEXT, role.ENTRY, role.TEXT, role.COMBO_BOX, role.SPIN_BUTTON)
         target = _normalize(name)
         if not target:
@@ -165,9 +210,8 @@ class LinuxFinder(_AtSpi):
         kind, name, prior, node = self.pending
         try:
             match = self.find(kind, name)
-            return "preview" if match == prior and self.pending[-1] == node else "stale"
+            if match != prior or self.pending[-1] != node:
+                return "stale"
+            return self._hint(node, tool, kind=kind, name=name, role=match.kind)
         finally:
-            self.clear()
-
-    def clear(self):
-        self.pending = None
+            self.pending = None

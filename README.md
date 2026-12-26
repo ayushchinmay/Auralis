@@ -2,7 +2,8 @@
 
 SkyFall is a local desktop assistant for locating controls, drawing and navigating tabs and lists.
 Windows supports native overlays and reviewed navigation through UI Automation (UIA).
-Linux supports read-only AT-SPI tab and control previews. See the [measurements and scope](docs/benchmarks.md).
+Linux supports read-only AT-SPI previews and click-through hints on local X11.
+See the [measurements and scope](docs/benchmarks.md).
 
 ![A dark pointer traces a circle, a coral arrow and a blue underline. Each mark has a short caption.](docs/guide-motion.gif)
 
@@ -20,7 +21,7 @@ Double-click [SkyFall.pyw](SkyFall.pyw) on Windows or run `python -m skyfall pan
 from this checkout. Use Python 3.11+ with Tk. On Windows, the native tools compile
 on first use with the installed 64-bit .NET Framework. Open a trusted checkout.
 
-1. **Practice** starts with five local tabs. Enter `circle tab 3`, `point to the last tab`,
+1. **Practice** starts with five local tabs. On Windows, enter `circle tab 3`, `point to the last tab`,
    `draw an arrow to tab 2` or `underline the first tab` and press Enter. These
    requests can show a visual hint only. SkyFall's pointer glides in and traces
    the requested shape. Your mouse stays under your control.
@@ -83,9 +84,9 @@ eligible control labels in the chosen app. It has no activation command.
 | `Draw an arrow to Export` | Stop on multiple matches. A more specific role can narrow the search. |
 | `Where can I magnify this page?` | With local AI enabled, suggest a standard command after a miss and verify it against the same app. |
 
-On Windows, the cursor and ink appear only when visibility checks pass. An
+On Windows and local X11, the cursor and ink appear only when visibility checks pass. An
 offscreen or covered control can be found without drawing anything. A shortcut
-shown by the app is informational. In Linux preview mode only the role is reported.
+shown by the app is informational. Without an eligible display, Linux still reports the role.
 The finder does not inspect text inputs or activate the matched control.
 
 Use **Remember hint** after reviewing a suggested meaning. Up to 24 approved
@@ -198,9 +199,25 @@ apply mode. Enter the suggested `tab N` command to act. Only the request text
 goes to the local model. Do not enter secrets. Private logs omit the PID,
 request, positions, window names and page content.
 
-On Linux, use a Python installation with PyGObject and Atspi 2.0 bindings.
-Only preview is enabled. Linux behavior has unit coverage with simulated
-providers and still needs a real desktop run.
+### Linux guidance
+
+Use Python 3.11+ with PyGObject and the AT-SPI 2.0 bindings. The optional
+X11 layer also uses GTK 3, GdkX11, Pycairo, the GI Cairo bridge, Python
+Xlib, and the X Shape extension. Use a trusted local session with one
+monitor at 100% scaling. Connect by PID in the panel, then try `circle tab 2`.
+Switch to **Find controls by label** for buttons, checkboxes and links.
+
+```sh
+python -m skyfall tabs --pid 1234 --task "circle tab 2"
+python -m skyfall find --pid 1234 --task "underline the Print button"
+```
+
+The pointer, caption and marks let clicks through and disappear after
+about 3.5 seconds. Esc in the panel dismisses the hint. SkyFall never
+selects tabs or types into other apps on Linux. Wayland and SSH sessions
+use text previews. Freehand drawing and custom captions are Windows features.
+The [native Linux test](docs/benchmarks.md#linux-guidance) uses a virtual X11
+display and GTK. Composited desktops and other toolkits need more testing.
 
 ### Filter a list on Windows
 

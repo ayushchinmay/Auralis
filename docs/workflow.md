@@ -46,6 +46,30 @@ before each native test and after failure. Disable shared folders, credentials,
 host input and unneeded network access. Stop on a failed invariant, failed
 restore or cancellation. Require human review before promoting a skill or change.
 
+## Linux integration tests
+
+Use a disposable Linux guest with no shared directories, desktop sockets,
+credentials or outside network. Prepare dependencies in the guest before
+isolating the test. One tested combination is Alpine 3.22 with Python 3.12,
+`py3-gobject3`, `py3-cairo`, `python3-tkinter`, `gtk+3.0`, `at-spi2-core`,
+`dbus`, `dbus-x11`, `xvfb`, `xauth`, `py3-xlib`, `font-dejavu` and Git.
+Use a fresh non-root user, a private writable home and runtime directory,
+and a `lab/*` checkout of this revision.
+
+```sh
+python3 -m unittest discover -s tests
+python3 -m benchmarks.linux_lab --trials 40 --evidence
+```
+
+The harness starts its own Xvfb with a random Xauthority cookie and no
+TCP listener, verifies its Unix socket peer, creates a session bus and
+starts one GTK fixture. It accepts no target PID or display. XTEST is
+used for one test click only after rechecking the server, fixture,
+window, visible ink and empty input region. The production renderer never
+sends XTEST events. Keep only the public measurements for comparisons.
+The additional JSON line from `--evidence` contains timings and statuses.
+Stop on any failure and restore the guest before the next run.
+
 ## Windows integration tests
 
 For Slice 1, use `lab/windows-uia` or create a lab branch from the current feature

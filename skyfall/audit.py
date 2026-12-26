@@ -61,7 +61,7 @@ STATUS_CODES = frozenset("""
     tabs_cancelled tabs_stale tabs_stale_after tabs_postcondition tabs_window
     tabs_ambiguous_strip tabs_protected tabs_provider tabs_input_unavailable
     tabs_unverified tabs_invalid_request tabs_preview_only atspi_unavailable tabs_replay_stale tabs_sequence
-    control_query control_provider control_budget control_cancelled control_stale ambiguous stale hidden scheduled
+    control_query control_provider control_budget control_cancelled control_stale ambiguous stale hidden scheduled guide
     found crop_blocked crop_stale no_vision labels_missing
     filter_window filter_control filter_protected filter_ambiguous filter_stale filter_cancelled
     filter_hidden filter_occupied filter_request filter_count filter_selection filter_no_match
@@ -78,7 +78,7 @@ def public_row(row):
                             "tabs", "control", "control_lab", "control_replay", "reaction", "interrupt_lab",
                             "crop", "ocr", "roi", "ocr_lab", "vision_lab", "batch", "guard_lab", "advice_lab",
                             "labels", "label_lab", "filter", "filter_lab", "search_lab", "search_variant",
-                            "voice", "voice_lab", "endpoint_lab"):
+                            "voice", "voice_lab", "endpoint_lab", "linux_lab"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
@@ -125,6 +125,11 @@ def public_row(row):
         ms = row.get("advice_ms")
         if type(ms) in (int, float) and 0 < ms < 1e9:
             public["advice_ms"] = ms
+    if public.get("event") == "linux_lab" and public["status"] == "verified":
+        for key in ("guide_ms", "dismiss_ms"):
+            ms = row.get(key)
+            if type(ms) in (float, int) and 0 < ms < 10000:
+                public[key] = ms
     if public.get("event") in ("control_lab", "label_lab"):
         ms = row.get("lookup_ms")
         if type(ms) in (float, int) and 0 <= ms < 1e9:
@@ -193,7 +198,7 @@ def timings(events):
     stats = {}
     for key in ("generate_ms", "decision_ms", "tree_ms", "action_ms", "end_to_end_ms", "tab_ms",
                 "lookup_ms", "first_lookup_ms", "replay_ms", "reaction_ms", "esc_ms", "mouse_ms",
-                "ocr_turn_ms", "vision_turn_ms", "batch_ms", "stop_ms", "signal_ms",
+                "ocr_turn_ms", "vision_turn_ms", "batch_ms", "stop_ms", "signal_ms", "guide_ms", "dismiss_ms",
                 "filter_ms", "plan_ms", "search_ms", "after_speech_ms", "finish_ms", "turn_ms"):
         values = sorted(r[key] for r in rows if key in r)
         if values:
@@ -261,6 +266,9 @@ def packet(events):
                      f"including {refusals} refusals in the denominator. No commands executed.")
     if any(r.get("event") in ("control", "control_lab") for r in rows):
         lines.append("- Read-only control lookup. Requests, labels, shortcuts, geometry and process IDs omitted.")
+    if any(r.get("event") == "linux_lab" for r in rows):
+        lines.append("- Private Xvfb fixture. Guide time ends when X11 maps the overlay. "
+                     "Dismissal ends when the popup disappears. Animation time is excluded.")
     if any(r.get("event") in ("labels", "label_lab") for r in rows):
         lines.append("- Reviewed control labels used for local inference. Contents and selected elements omitted.")
     if any(r.get("event") == "filter" for r in rows):

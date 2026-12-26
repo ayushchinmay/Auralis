@@ -110,7 +110,7 @@ class Session:
         self.fallback_request = self.active_review = None
         self.pending = None
         self.guiding = False
-        if self.pid is not None and os.name == "nt":
+        if self.pid is not None:
             self.backend.clear()
         else:
             self.ink.dismiss()
@@ -149,6 +149,7 @@ class Session:
         else:
             from .atspi import LinuxTabs
             self.backend = LinuxTabs(pid)
+            self.app.callback(self.backend.close)
         self.pid = pid
         try:
             return self.backend.read()
@@ -334,7 +335,7 @@ class Session:
 
     def _guide(self, target, tool, labels):
         if self.pid is not None:
-            return os.name == "nt" and self.backend.highlight(target, tool)
+            return self.backend.highlight(target, tool)
         if len(labels) == 5:
             try:
                 return self.ink.guide(labels[target - 1], target, tool)

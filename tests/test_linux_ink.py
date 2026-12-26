@@ -1,0 +1,107 @@
+"""The regular suite never opens a real display or a desktop accessibility bus."""
+
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+from unittest.mock import MagicMock, Mock, patch
+
+from skyfall.audit import public_row, timings
+from skyfall.linux_ink import X11Guide, current
+from skyfall.linux_paint import canvas
+from skyfall.ollama import ProbeError
+from skyfall.session import Session
+from skyfall.tabs import Strip
+
+
+class GuideTests(unittest.TestCase):
+    @patch("sys.platform", "linux")
+    def test_local_display_only(self):
+        guide = X11Guide()
+        invalid = ({}, {"DISPLAY": "localhost:10.0"}, {"DISPLAY": ":1.2"},
+                   {"DISPLAY": ":1", "WAYLAND_DISPLAY": "wayland-1"},
+                   {"DISPLAY": ":1", "XDG_SESSION_TYPE": "wayland"},
+                   {"DISPLAY": ":1", "SSH_CONNECTION": "remote"})
+        for env in invalid:
+            with patch.dict(os.environ, env, clear=True), patch("subprocess.Popen") as start:
+                self.assertEqual(guide.show({}), "preview")
+                start.assert_not_called()
+        with patch.dict(os.environ, {"DISPLAY": ":12.0"}, clear=True):
+            self.assertTrue(guide.available())
+
+    @patch.object(X11Guide, "available", return_value=True)
+    def test_pipe_timeout_and_unexpected_reply_close_only_the_child(self, _):
+        for ready, line in (([], b""), ([1], b"cleared\n"), ([1], b"unexpected\n")):
+            guide = X11Guide()
+            child = MagicMock(stdin=BytesIO(), stdout=BytesIO(line))
+            child.poll.return_value = None
+            with (patch("subprocess.Popen", return_value=child) as launch,
+                  patch("select.select", return_value=(ready, [], []))):
+                self.assertEqual(guide.show({"name": "Private Label"}), "preview")
+            self.assertNotIn("Private Label", str(launch.call_args.args))
+            self.assertIn(b"Private Label", child.stdin.getvalue())
+            child.terminate.assert_called_once()
+            self.assertIsNone(guide.child)
+
+    def test_stale_geometry_and_role_are_rejected_before_name_access(self):
+        node = Mock()
+        role = SimpleNamespace(PUSH_BUTTON=1, CHECK_BOX=2, RADIO_BUTTON=3, MENU_ITEM=4, PAGE_TAB=5, LINK=6)
+        api = SimpleNamespace(Role=role, StateType=SimpleNamespace(
+            DEFUNCT=1, EDITABLE=2, SHOWING=3, ENABLED=4), CoordType=SimpleNamespace(SCREEN=0))
+        node.get_process_id.return_value = 15
+        node.get_state_set.return_value.contains.side_effect = (3, 4).__contains__
+        request = dict(pid=15, name="Print", role="button", box=[2, 3, 40, 22])
+        node.get_role.return_value = "password"
+        self.assertFalse(current(api, node, request))
+        node.get_name.assert_not_called()
+        node.get_extents.assert_not_called()
+        node.get_role.return_value = role.PUSH_BUTTON
+        node.get_name.return_value = "Print…"
+        node.get_extents.return_value = SimpleNamespace(x=2, y=3, width=40, height=22)
+        self.assertTrue(current(api, node, request))
+        node.get_extents.return_value.x = 20
+        self.assertFalse(current(api, node, request))
+
+    def test_tab_hint_can_never_arm_an_action_and_is_cleared_on_disconnect(self):
+        backend = Mock()
+        backend.read.return_value = Strip(3, 1)
+        backend.highlight.return_value = True
+        session = Session({}, Mock())
+        with patch("skyfall.session.os.name", "posix"), patch("skyfall.atspi.LinuxTabs", return_value=backend):
+            session.attach(15)
+            self.assertEqual(session.preview("circle tab 2", False)["result"], "guide")
+            backend.highlight.assert_called_once_with(2, "ring")
+            self.assertIsNone(session.pending)
+            session.discard()
+            backend.clear.assert_called_once()
+            self.assertEqual(session.preview("next tab", False)["result"], "preview")
+            with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+                session.confirm(None)
+            session.close()
+        backend.select.assert_not_called()
+        backend.close.assert_called_once()
+
+    def test_limit_surface_at_screen_edges_and_redact_geometry(self):
+        self.assertEqual(canvas(800, 600, (0, 0, 60, 20)), (0, 0, 210, 126))
+        self.assertEqual(canvas(800, 600, (750, 580, 50, 20)), (624, 474, 176, 126))
+        row = dict(event="linux_lab", status="verified", guide_ms=20, dismiss_ms=1.2,
+                   text="secret", pid=712, box=[1, 2, 3, 4], path="sensitive")
+        self.assertEqual(set(public_row(row)), {"event", "status", "guide_ms", "dismiss_ms"})
+        self.assertEqual(timings([row])["guide_ms"]["p50"], 20)
+        self.assertEqual(timings([dict(row, status="failed")]), {})
+
+    def test_published_samples_are_redacted_and_reproduce_timings(self):
+        path = Path(__file__).resolve().parents[1] / "docs" / "linux-evidence.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(set(data), {"metrics", "samples"})
+        self.assertEqual(len(data["samples"]), 80)
+        self.assertEqual(data["samples"], [public_row(row) for row in data["samples"]])
+        self.assertEqual(data["metrics"], timings(data["samples"]))
+        for metric in ("lookup_ms", "guide_ms", "dismiss_ms"):
+            self.assertEqual(data["metrics"][metric]["correct"], 40)
+
+
+if __name__ == "__main__":
+    unittest.main()

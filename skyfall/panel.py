@@ -654,7 +654,7 @@ class Panel:
             self.message(f"{title} {count} tab moves", f"{route}\n{note}")
         elif state in ("guide", "hidden"):
             note = ("Visual hint only. The selection stays where it is." if state == "guide"
-                    else "No overlay shown. The target must be visible on Windows.")
+                    else "No overlay shown. Hints need a visible target on Windows or local X11.")
             self.message(f"Tab {result['target']} of {result['count']}", note)
         elif state in ("suggestion", "preview"):
             self.plan = self.session.pending

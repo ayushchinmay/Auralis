@@ -1,0 +1,321 @@
+"""A local X11 guide. Keep GTK on its own main thread, separate from Tk and AT-SPI."""
+
+import json
+import os
+from pathlib import Path
+import re
+import select
+import signal
+import subprocess
+import sys
+import time
+
+from .annotations import GUIDES
+
+
+class X11Guide:
+    def __init__(self):
+        self.child = None
+        self.active = False
+
+    @staticmethod
+    def available():
+        return (sys.platform == "linux" and not os.environ.get("WAYLAND_DISPLAY")
+                and not os.environ.get("SSH_CONNECTION")
+                and os.environ.get("XDG_SESSION_TYPE", "x11").lower() == "x11"
+                and bool(re.fullmatch(r":[0-9]{1,5}(?:\.0)?", os.environ.get("DISPLAY", ""))))
+
+    def _ask(self, request, timeout):
+        data = json.dumps(request, ensure_ascii=True).encode("ascii")
+        if len(data) > 4000:
+            raise ValueError
+        child = self.child
+        child.stdin.write(data + b"\n")
+        child.stdin.flush()
+        if not select.select([child.stdout], [], [], timeout)[0]:
+            raise TimeoutError
+        reply = child.stdout.readline(32).strip().decode("ascii")
+        allowed = ("cleared",) if request is None else ("scheduled", "hidden", "preview", "stale")
+        if reply not in allowed:
+            raise ValueError
+        self.active = reply == "scheduled"
+        return reply
+
+    def show(self, request):
+        if not self.available():
+            return "preview"
+        try:
+            if self.child is None or self.child.poll() is not None:
+                self.close()
+                self.child = subprocess.Popen(
+                    [sys.executable, "-m", "skyfall.linux_ink"], stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    cwd=Path(__file__).resolve().parent.parent,
+                    env=dict(os.environ, GDK_BACKEND="x11", NO_AT_BRIDGE="1"))
+            return self._ask(request, 3)
+        except (OSError, ValueError):
+            self.close()
+            return "preview"
+
+    def dismiss(self):
+        if self.active:
+            try:
+                if self._ask(None, .25) == "cleared":
+                    return
+            except (OSError, ValueError):
+                pass
+            self.close()
+
+    def close(self):
+        child, self.child = self.child, None
+        self.active = False
+        if child is not None:
+            with child:
+                if child.poll() is None:
+                    child.terminate()
+                    try:
+                        child.wait(timeout=.5)
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+
+
+def visible_owner(display, box, own, pid):
+    """Accept only the topmost client containing the entire rectangle, through WM frames."""
+    from Xlib import X, Xatom
+
+    root = display.screen().root
+    x, y, w, h = box
+    screen = display.screen()
+    if (min(x, y) < 0 or x + w > screen.width_in_pixels or y + h > screen.height_in_pixels
+            or not 6 <= w <= 1200 or not 6 <= h <= 480):
+        return None
+    atom = display.intern_atom("_NET_WM_PID")
+    parent = root
+    for _ in range(5):
+        for window in reversed(parent.query_tree().children):
+            if window.id == own:
+                continue
+            flags = window.get_attributes()
+            if flags.map_state != X.IsViewable or flags.win_class == X.InputOnly:
+                continue
+            geo = window.get_geometry()
+            pos = root.translate_coords(window, 0, 0)
+            left, top = pos.x, pos.y
+            right, bottom = left + geo.width, top + geo.height
+            if right <= x or bottom <= y or left >= x + w or top >= y + h:
+                continue
+            if left > x or top > y or right < x + w or bottom < y + h:
+                return None
+            prop = window.get_full_property(atom, Xatom.CARDINAL)
+            if prop is not None:
+                return window.id if list(prop.value) == [pid] else None
+            parent = window
+            break
+        else:
+            break
+    return None
+
+
+def resolve(api, request):
+    """Resolve the original query again on this connection. Never read a numbered tab's name."""
+    from .atspi import LinuxFinder, LinuxTabs
+    pid = request["pid"]
+    if "index" in request:
+        backend = LinuxTabs(pid, api=api)
+        view = backend.read()
+        index = request["index"]
+        if ((view.count, view.active) != (request["count"], request["active"])
+                or not 1 <= index <= view.count):
+            return None
+        node = backend.pending[1][index - 1]
+        title = f"Tab {index}"
+    else:
+        backend = LinuxFinder(pid, api=api)
+        match = backend.find(request["kind"], request["name"])
+        if match.state != "found" or match.kind != request["role"]:
+            return None
+        node = backend.pending[-1]
+        title = match.kind.title()
+    if node.path != request["path"] or not current(api, node, request):
+        return None
+    return node, title
+
+
+def current(api, node, request):
+    from .atspi import _normalize, control_roles
+    state, flags = api.StateType, node.get_state_set()
+    if (node.get_process_id() != request["pid"] or flags.contains(state.DEFUNCT)
+            or flags.contains(state.EDITABLE) or not flags.contains(state.SHOWING)
+            or not flags.contains(state.ENABLED)):
+        return False
+    if "index" in request:
+        if node.get_role() != api.Role.PAGE_TAB or node.get_index_in_parent() + 1 != request["index"]:
+            return False
+    else:
+        if (control_roles(api.Role).get(node.get_role()) != request["role"]
+                or _normalize(node.get_name()) != _normalize(request["name"])):
+            return False
+    area = node.get_extents(api.CoordType.SCREEN)
+    return [area.x, area.y, area.width, area.height] == request["box"]
+
+
+class Layer:
+    """Create the popup only after checking both the accessibility node and its X11 owner."""
+
+    def __init__(self, display, api):
+        self.display, self.api = display, api
+        self.window = self.timer = None
+
+    def clear(self):
+        from gi.repository import GLib
+        if self.timer is not None:
+            GLib.source_remove(self.timer)
+            self.timer = None
+        if self.window is not None:
+            self.window.destroy()
+            self.window = None
+            self.native.get_display().sync()
+        self.request = self.node = self.surface = None
+        signal.alarm(0)
+
+    def draw(self, window, cr):
+        import cairo
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        if not self.composited:
+            # SHAPE clips to whole pixels. Flatten only those pixels against the white edge.
+            cr.set_source_rgb(1, 1, 1)
+            cr.paint()
+            cr.set_operator(cairo.OPERATOR_OVER)
+        cr.set_source_surface(self.surface, 0, 0)
+        cr.paint()
+        return True
+
+    def frame(self, elapsed):
+        from gi.repository import Gdk, Gtk
+        from .linux_paint import paint
+        self.surface = paint(self.bounds, self.request["box"], self.title, self.request["tool"], elapsed,
+                             self.window.get_direction() == Gtk.TextDirection.RTL)
+        if not self.composited:
+            self.native.shape_combine_region(Gdk.cairo_region_create_from_surface(self.surface), 0, 0)
+        self.window.queue_draw()
+
+    def tick(self):
+        elapsed = time.monotonic() - self.start
+        try:
+            valid = elapsed < 3.55
+            if valid and elapsed >= self.next_check:
+                valid = (current(self.api, self.node, self.request)
+                         and self.owner == visible_owner(self.display, self.request["box"],
+                                                        self.native.get_xid(), self.request["pid"]))
+                self.next_check = elapsed + .09
+            if valid:
+                if not self.painted:
+                    self.frame(elapsed)
+                    self.painted = elapsed >= .5
+                return True
+        except Exception:
+            pass
+        self.timer = None
+        self.clear()
+        return False
+
+    def show(self, request):
+        import cairo
+        from gi.repository import Gdk, GLib, Gtk
+        from Xlib.ext import shape
+        from .linux_paint import canvas
+
+        self.clear()
+        if request is None:
+            return "cleared"
+        signal.alarm(5)  # Bound the layer lifetime even if a native provider hangs.
+        if request["tool"] not in GUIDES:
+            return "hidden"
+        self.request = request
+        resolved = resolve(self.api, request)
+        if resolved is None:
+            return "stale"
+        self.node, self.title = resolved
+        self.owner = visible_owner(self.display, request["box"], None, request["pid"])
+        gdk = Gdk.Display.get_default()
+        if (not self.owner or gdk.get_n_monitors() != 1 or gdk.get_monitor(0).get_scale_factor() != 1
+                or not gdk.supports_input_shapes() or not gdk.supports_shapes()):
+            return "hidden"
+        screen = self.display.screen()
+        self.bounds = canvas(screen.width_in_pixels, screen.height_in_pixels, request["box"])
+        left, top, width, height = self.bounds
+        window = self.window = Gtk.Window.new(Gtk.WindowType.POPUP)
+        window.set_accept_focus(False)
+        window.set_focus_on_map(False)
+        window.set_app_paintable(True)
+        window.set_resizable(False)
+        window.set_size_request(width, height)
+        window.move(left, top)
+        self.composited = window.get_screen().is_composited()
+        if self.composited:
+            visual = window.get_screen().get_rgba_visual()
+            if visual is None:
+                return "hidden"
+            window.set_visual(visual)
+        window.connect("draw", self.draw)
+        window.realize()
+        self.native = window.get_window()
+        self.native.set_pass_through(True)
+        self.native.input_shape_combine_region(cairo.Region(), 0, 0)
+        self.frame(0)
+        gdk.sync()
+        layer = self.display.create_resource_object("window", self.native.get_xid())
+        if layer.shape_get_rectangles(shape.SK.Input).rectangles:
+            return "hidden"
+        window.show_all()
+        gdk.sync()
+        pos = screen.root.translate_coords(layer, 0, 0)
+        if ((pos.x, pos.y) != (left, top) or layer.shape_get_rectangles(shape.SK.Input).rectangles
+                or not self.native.get_pass_through()
+                or self.owner != visible_owner(self.display, request["box"], layer.id, request["pid"])):
+            return "hidden"
+        self.start = time.monotonic()
+        self.next_check, self.painted = .09, False
+        self.timer = GLib.timeout_add(16, self.tick)
+        return "scheduled"
+
+
+def main():
+    if not X11Guide.available():
+        return
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("GdkX11", "3.0")
+    gi.require_version("Atspi", "2.0")
+    gi.require_foreign("cairo")
+    from gi.repository import Atspi, GdkX11, GLib, Gtk
+    from Xlib import display
+
+    Atspi.set_timeout(250, 500)
+    connection = display.Display()
+    layer = Layer(connection, Atspi)
+
+    def receive(*_):
+        line = sys.stdin.buffer.readline(4002)
+        if not line or len(line) > 4001:
+            Gtk.main_quit()
+            return False
+        try:
+            result = layer.show(json.loads(line))
+        except Exception:
+            result = "hidden"
+        if result != "scheduled":
+            layer.clear()
+        print(result, flush=True)
+        return True
+
+    GLib.io_add_watch(sys.stdin, GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, receive)
+    try:
+        Gtk.main()
+    finally:
+        layer.clear()
+        connection.close()
+
+
+if __name__ == "__main__":
+    main()

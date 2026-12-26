@@ -354,14 +354,44 @@ after 120 seconds even if the service is slow. A hung provider can force helper
 termination. The program never kills the observed app. Local services, OS memory
 management, screen recorders and crash dumps are outside SkyFall's log policy.
 
+## Linux display assumptions and permissions
+
+- Use a trusted local X11 session, GTK 3, PyGObject, Cairo, Python Xlib
+  and AT-SPI. A selected process may provide labels, roles, state and
+  screen rectangles for a temporary hint. A lookup never authorizes
+  simulated input, screen capture or invoking an accessible object.
+- Wayland, forwarded displays, ambiguous ownership and unsupported scaling
+  can prevent a correct hint. X11 properties can be spoofed and other clients
+  on the same display can observe a hint. This feature assumes trusted apps
+  and a private desktop. Do not use it over sensitive content.
+- Native tests require a separate, disposable Xvfb display, fresh session
+  bus, non-root account and a lab branch. No desktop display or existing bus
+  is a test target. Only the synthetic test app can receive a click in a
+  click-through test. Tests may inspect the generated overlay and fixture
+  but must never capture an existing display. No personal app, shared
+  drive, credential store or external service is needed.
+
 ## Linux preview
 
 Linux resolves the explicit PID by inspecting application IDs on the AT-SPI
 desktop. It explores only the matching application's roles and states, skips
 password and text subtrees and enforces a traversal budget. It does not select
 tabs. The control finder also checks enabled, showing, non-editable roles,
-rejects defunct elements, and resolves identity twice. Both adapters still
-require verification on a real Linux desktop.
+rejects defunct elements, and resolves identity twice. When the X11 guide
+is enabled, a local helper receives the target query and accessibility
+identity through a private pipe and rechecks the match. A numbered tab
+request supplies only the ordinal and strip metadata. No screenshot,
+control label or coordinate is saved by the guide.
+
+The helper verifies the screen bounds, owner PID property, visible
+rectangle, scale and X input region. GTK [pass-through](https://docs.gtk.org/gdk3/method.Window.set_pass_through.html)
+and an [empty input shape](https://docs.gtk.org/gdk3/method.Window.input_shape_combine_region.html)
+are set before mapping. The temporary drawing contains a role or ordinal.
+While visible it rechecks the node, geometry and window ownership about
+every 100 ms. Changes can occur between checks. The hint normally expires
+after 3.55 seconds, with a five-second process alarm for stalled native
+calls. Exit and disconnect stop only the guide process. An unsupported
+desktop or missing drawing dependency leaves the read-only preview available.
 
 ## Reaction fixture
 
@@ -399,8 +429,8 @@ global keyboard hook is outside this measurement.
   inherit the fixture's rollback guarantee.
 - Secure desktops, elevated windows, mixed DPI, Linux compositor restrictions,
   injected-input classification and scheduling delays require native testing.
-  External UIA providers, AT-SPI, OCR quality, cross-application overlays and
-  Linux behavior are unverified.
+  AT-SPI and Linux overlays have only been verified on a GTK fixture in Xvfb.
+  Real application providers and OCR quality can differ from lab measurements.
 - Private logs may contain local tag names. Git ignores and a field allowlist
   reduce accidental exposure but cannot guarantee privacy or prevent forced
   staging. Review timing metadata and diffs before sharing. Set retention

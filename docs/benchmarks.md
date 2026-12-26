@@ -1,5 +1,46 @@
 # SkyFall measurements
 
+## Linux guidance
+
+In a disposable Alpine Linux 3.22 environment under WSL 2, SkyFall
+found one GTK 3 button through AT-SPI in **40/40** trials. In a second
+loop, **40/40** hints appeared with an empty input region and unchanged
+focus. The loop alternates the pointer, ring, arrow and underline. Each
+trial starts with the same English label in the same small fixture.
+
+| Stage | First | Median | p95 |
+| --- | ---: | ---: | ---: |
+| One AT-SPI search | 7.77 ms | 7.10 ms | 7.78 ms |
+| Request through mapped X11 hint | 244.12 ms | 26.07 ms | 32.50 ms |
+| Dismiss through disappearance | 1.62 ms | 1.02 ms | 1.90 ms |
+
+The [redacted sample rows](linux-evidence.json) include the first run.
+Each distribution uses nearest rank. Lookup starts after AT-SPI connection.
+The hint timer starts before parsing and includes repeated accessibility
+and visibility checks, the initial helper startup on the first trial,
+and a separate X client confirming the popup is mapped. It excludes the
+rest of the animation, Tk polling and any physical monitor latency. Do
+not add the search row to the hint row. Dismissal measures the session
+call through X11 removal. It excludes physical input and panel delivery.
+All requests used zero model tokens.
+
+One synthetic click through a drawn pointer reached the test button once.
+Controls with conflicting names, a password field, an incorrect role,
+a disabled button and a partially covered button received no hint. Moving
+or renaming a visible target cleared the mark. A hint on tab 2 expired
+without leaving tab 1. One early run failed in the observer when the popup
+was destroyed between two X requests. The observer now treats that specific
+missing window as gone and checks that the worker is alive. The table comes
+from a full rerun.
+
+The packaged build repeated 40 trials with 30.70 ms median and 32.33 ms p95
+for the hint. The panel and CLI showed hints and refused Linux selection.
+The Wayland environment flag suppressed graphics. The actual test desktop
+was a single 1024 × 720 Xvfb screen without compositing, a window manager,
+network or mounted Windows drives. This leaves real Wayland, compositors,
+other accessibility providers and multi-monitor setups untested.
+Neither competitor was run on this fixture.
+
 ## Offline voice
 
 The paced Windows test streamed 14 fixed utterances each from Microsoft

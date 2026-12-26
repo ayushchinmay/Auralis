@@ -257,7 +257,11 @@ def open_finder(run, pid, handle=0):
             yield WindowsFinder(child, receive)
     else:
         from .atspi import LinuxFinder
-        yield LinuxFinder(pid)
+        finder = LinuxFinder(pid)
+        try:
+            yield finder
+        finally:
+            finder.close()
 
 
 def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=None):
