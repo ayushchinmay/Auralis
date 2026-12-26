@@ -1,9 +1,9 @@
-# Install Open Computer Use 0.41.0
+# Install Open Computer Use 0.42.0
 
 ## Windows x64
 
-1. Get **Open-Computer-Use-0.41.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.41.0.txt)
+1. Get **Open-Computer-Use-0.42.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.42.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11 and Tk. It requires .NET Framework 4.8, works offline and runs
@@ -12,7 +12,7 @@
 
 ## Debian and Ubuntu desktops
 
-Open **open-computer-use_0.41.0_all.deb** with your graphical package installer.
+Open **open-computer-use_0.42.0_all.deb** with your graphical package installer.
 Choose **Install**, review dependencies and authorize the system installation.
 You need a distribution with Python 3.11+ and a graphical installer that handles
 local packages. Missing dependencies may require internet access.

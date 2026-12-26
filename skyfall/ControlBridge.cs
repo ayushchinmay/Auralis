@@ -232,6 +232,7 @@ sealed partial class ControlBridge
         var inside = scope == null ? null : new Queue<bool>();
         if (inside != null) inside.Enqueue(false);
         int[] containerId = null;
+        bool unverifiedSibling = false;
         queue.Enqueue(root);
         int remaining = 1200;
         using (cache.Activate())
@@ -285,11 +286,18 @@ sealed partial class ControlBridge
                         if (inside != null) inside.Enqueue(descend);
                         continue;
                     }
-                    if (!Safe(node, true)) continue;
+                    if (!Safe(node, true))
+                    {
+                        // Never read a value-bearing sibling's name to resolve an untyped query.
+                        if (scope != null && inScope && role == "any" && !meta.IsOffscreen &&
+                            kind != "tab" && kind != "menu") unverifiedSibling = true;
+                        continue;
+                    }
                     if (kind == "tab" || kind == "menu")
                     {
                         queue.Enqueue(node);
                         if (inside != null) inside.Enqueue(descend);
+                        if (scope != null) continue;
                     }
                     if (!inScope) continue;
                     if (group != null)
@@ -368,6 +376,7 @@ sealed partial class ControlBridge
         Owner();
         if (scope != null && match != null)
         {
+            if (unverifiedSibling) return "ambiguous";
             if (containerId == null) return "stale";
             if (scope.id == null) scope.id = containerId;
             match.scope = scope;
@@ -858,7 +867,7 @@ sealed partial class ControlBridge
         query = null;
         if (command == "clear") { route.Clear(); return "cleared"; }
         if (args.Length == 5 && args[0] == "within" && args[2].Length <= 256 && args[4].Length <= 256 &&
-            new[] { "button", "checkbox", "radio", "link" }.Contains(args[1]))
+            new[] { "any", "button", "checkbox", "radio", "link" }.Contains(args[1]))
         {
             var type = args[3] == "group" ? ControlType.Group : args[3] == "toolbar" ? ControlType.ToolBar :
                        args[3] == "tab" ? ControlType.TabItem : null;

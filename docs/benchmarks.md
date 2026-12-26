@@ -1,5 +1,32 @@
 # Open Computer Use measurements
 
+## Chrome on Windows in 0.42.0
+
+Three fresh profiles in Chrome 159.0.8154.113 passed 54 of 54 checks on
+the same synthetic local mixer page. Each run used a private inactive desktop,
+forced renderer accessibility, disabled GPU acceleration and instant hints.
+The [lab](../benchmarks/chrome_lab.py) runs with `python -m benchmarks.chrome_lab`
+on a Windows lab branch with Chrome installed under Program Files.
+
+Across 30 alternating requests for Solo in Vocals and Drums, median time
+from preview to scheduling was 65.8 ms. Time from preview to a completed
+hint and independent window check was 81.6 ms median and 140.3 ms p95
+(nearest rank). Per-run medians to a checked hint were 72.1, 70.3 and 115.1 ms.
+These are warm timings. They exclude browser startup, attachment and the
+previous hint's removal. No model was used.
+
+Each run checked an ambiguous Solo, a blocked checkbox, an ambiguous Align,
+the explicit Align button, a password decoy and a control outside its requested
+group. The ten Solo hints had to follow the two rows in order, with centers
+over 55 pixels apart. The last two requests showed Monitor and rejected its
+old group after a rename. Hints disappeared within 119 ms of observing the
+page title change. The page reported no click, input or keydown event.
+
+[Raw timings](chrome-evidence.json) follow this order. A scheduled row
+includes a completed, visible, click-through window check on the lab desktop.
+Other rows require no hint. This measures one page layout and software window
+state. It doesn't measure monitor refresh, arbitrary sites or competing agents.
+
 ## Windows ribbon and toolbar lookup in 0.41.0
 
 The [Windows lab](../benchmarks/ribbon_lab.py) ran the packaged UI Automation

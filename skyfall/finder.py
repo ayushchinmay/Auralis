@@ -20,8 +20,18 @@ from .windows import compiled_helper, helper_process
 
 KINDS = grounding.ROLES
 HOTKEY = re.compile(r"(?:(?:Ctrl|Shift|Alt)\+){1,3}(?:[A-Z0-9]|F(?:[1-9]|1[0-2]))")
-WITHIN = re.compile(r"^(.+? (?:button|checkbox|check box|link)) (?:in|on|under) (?:the )?"
-                    r"(.+?) (group|toolbar|tab)$", re.I)
+_WITHIN_ROLE = re.compile(r"^(.+? (?:button|checkbox|check box|link)) (?:in|on|under) (?:the )?"
+                          r"(.+?) (group|toolbar|tab)$", re.I)
+_WITHIN = re.compile(r"^(.+) (?:in|on|under) (?:the )?(.+?) (group|toolbar)$", re.I)
+_SCOPED_ROLES = ("button", "checkbox", "radio", "link")
+
+
+def within_request(text):
+    text = " ".join(text.split()).rstrip("?.! ")
+    match = _WITHIN_ROLE.fullmatch(text) or _WITHIN.fullmatch(text)
+    if match and match[2].casefold() not in ("the", "a", "an"):
+        return match
+    return None
 
 
 def container_label(value):
@@ -205,7 +215,7 @@ class WindowsFinder:
     def find(self, kind, name, *, by_key=False, within=None):
         if within is not None:
             parent, title = within
-            if (kind not in ("button", "checkbox", "radio", "link") or by_key
+            if (kind not in ("any", *_SCOPED_ROLES) or by_key
                     or parent not in ("group", "tab", "toolbar")
                     or not container_label(name) or not parent_label(parent, title)):
                 raise ProbeError("control_query")
@@ -253,6 +263,7 @@ class WindowsFinder:
             return Match(reply)
         parts = reply.split(" ")
         if (len(parts) != 3 or parts[0] != "found" or parts[1] not in KINDS
+                or within is not None and parts[1] not in _SCOPED_ROLES
                 or kind not in ("any", parts[1])
                 or parts[2] != "-" and not HOTKEY.fullmatch(parts[2])
                 or by_key and parts[2] != name):
@@ -429,11 +440,11 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
             raise ProbeError("control_cancelled")
 
     check()
-    scoped = WITHIN.fullmatch(" ".join(request.split()).rstrip("?.! "))
+    scoped = within_request(request)
     if scoped:
         kind, target = parse_target(scoped[1])
         parent, title = scoped[3].lower(), scoped[2]
-        if (not isinstance(backend, WindowsFinder) or not container_label(target)
+        if (not isinstance(backend, WindowsFinder) or kind not in ("any", *_SCOPED_ROLES) or not container_label(target)
                 or not parent_label(parent, title)):
             return dict(result="missing", scoped=True)
         hit = backend.find(kind, target, within=(parent, title))
@@ -444,7 +455,7 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
         if cancelled is not None and cancelled.is_set():
             backend.clear()
             check()
-        return dict(result=outcome, kind=kind, shortcut=hit.shortcut, scoped=True)
+        return dict(result=outcome, kind=hit.kind, shortcut=hit.shortcut, scoped=True)
     if control_questions.starts(request):
         question = control_questions.parse(request)
         if question is None:

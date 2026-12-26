@@ -8,16 +8,16 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.41.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.42.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.41.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.42.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.41.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.42.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -68,6 +68,9 @@ In **Ask** or **Find controls**, specify both the control and its location.
 Try “Where is the Copy button in the Clipboard group?” or “Circle the
 Align button on the Formatting toolbar.” A tab request such as “Where is
 the Paste button on the Home tab?” requires that tab to be selected.
+For a group or toolbar, you can leave out the control type. Try “Where
+is Solo in the Vocals group?” If a nearby control can't be checked
+safely, specify the type, as in “Solo button in the Vocals group.”
 The Windows app reads exact UI Automation names and rechecks both controls.
 It will not switch tabs, read clipboard contents, or click the target.
 Apps that flatten the ribbon hierarchy may require a standalone control lookup.
