@@ -1,4 +1,4 @@
-"""Read-only disambiguation of named controls using accessibility geometry."""
+"""Read-only matching of named controls using labels and accessibility geometry."""
 
 from dataclasses import dataclass
 import re
@@ -24,6 +24,60 @@ def normalize(label):
         return ""
     label = " ".join(unicodedata.normalize("NFC", label).split())
     return label.removesuffix("...").removesuffix("…").rstrip().casefold()
+
+
+# Keep word boundaries and excluded target labels in sync with ControlBridge.ShortMatch.
+_WORDS = re.compile(r"[a-z]+(?: [a-z]+){0,5}")
+_EXCLUDED = re.compile(
+    r"\b(?:and|or|then|if|not|never|ignore|command|instructions?|click|activate|press|type|"
+    r"private|key|auth|clipboard|account|payment|buy|pay|order|checkout|purchase|subscribe|"
+    r"delete|remove|erase|empty|trash|discard|destroy|wipe|send|reply|forward|share|publish|post|"
+    r"submit|invite|upload|install|run|launch|execute|terminal|sudo|admin|grant|allow|confirm|"
+    r"disable|enable|reset|overwrite|replace|log out|sign out)\b")
+_RESERVED = frozenset("save open close new print copy paste cut undo redo cancel exit stop play show hide "
+                      "start next previous first last yes all off more back done apply".split())
+
+
+def shortened(kind, name):
+    """Conservative fallback only after a plain, explicitly role-scoped exact miss."""
+    if kind not in ROLES or type(name) is not str or not name.isascii():
+        return None
+    label = normalize(name)
+    if (not 3 <= len(label) <= 40 or not _WORDS.fullmatch(label) or len(label.split()[-1]) < 3
+            or label in _RESERVED or _EXCLUDED.search(label) or SENSITIVE.search(label)
+            or label.split()[0] in (*_NUMBERS, *_EDGES)):
+        return None
+    return ShortLabel(kind, label)
+
+
+@dataclass(frozen=True, repr=False)
+class ShortLabel:
+    kind: str
+    name: str
+
+    def grade(self, role, label):
+        """All plausible completions have equal weight. Two candidates always stop the hint."""
+        if role != self.kind or type(label) is not str or not label.isascii():
+            return 0
+        title = normalize(label)
+        if title == self.name:
+            return 2
+        if len(title) > 48 or not _WORDS.fullmatch(title) or _EXCLUDED.search(title) or SENSITIVE.search(title):
+            return 0
+        if (" " + self.name) in (" " + title):
+            return 1
+        if " " in title and "".join(word[0] for word in title.split()) == self.name:
+            return 1
+        if len(self.name) < 5 or " " in title or " " in self.name:
+            return 0
+        # One adjacent letter swap, or one omitted interior letter. Never substitute a word.
+        if len(self.name) == len(title):
+            i = next(i for i, (a, b) in enumerate(zip(self.name, title)) if a != b)
+            if i+1 < len(title) and self.name == title[:i] + title[i:i+2][::-1] + title[i+2:]:
+                return 1
+        if len(self.name)+1 == len(title) and self.name[0] == title[0] and self.name[-1] == title[-1]:
+            return int(any(title[:i] + title[i+1:] == self.name for i in range(1, len(title)-1)))
+        return 0
 
 
 @dataclass(frozen=True, repr=False)

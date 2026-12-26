@@ -10,6 +10,7 @@ from benchmarks.compare_tours import DOCS, timings
 from skyfall.ask import Workspace
 from skyfall.audit import public_row
 from skyfall.finder import Match, WindowsFinder
+from skyfall.grounding import ShortLabel
 from skyfall.interruption import DispatchGuard
 from skyfall.linux_paint import trace
 from skyfall.ollama import ProbeError
@@ -58,7 +59,7 @@ class WalkthroughTests(unittest.TestCase):
         result = play(backend, parse(TASK, 4), guard)
         self.assertEqual(result, dict(result="verified", tour=True, shown=3, step=3, total=3))
         self.assertEqual(backend.mock_calls[:6], [
-            call.find("button", "print"), call.pin(1), call.find("checkbox", "grid"),
+            call.find("button", "print"), call.pin(1), call.find("checkbox", ShortLabel("checkbox", "grid")),
             call.pin(2), call.find("tab", "third"), call.pin(3)])
         self.assertEqual(backend.show_step.call_args_list, [
             call("ring", 1, 3, 101, guard), call("arrow", 2, 3, 102, guard), call("pen", 3, 3, 103, guard)])

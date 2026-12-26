@@ -832,6 +832,8 @@ class Panel:
                 self.message(*messages[state])
                 return
             title = "Found " + result["kind"] if result["kind"] else "No visible match"
+            if result.get("partial"):
+                title = "Possible match · " + result["kind"]
             if result.get("inferred"):
                 title = "AI suggestion · " + result["suggestion"].title()
                 self.review_hint = self.session.to_review

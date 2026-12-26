@@ -249,7 +249,8 @@ class Session:
             result = locate(self.backend, request, tool or "point",
                             suggest=self._suggest if ai else None, cancelled=cancelled, remembered=known)
             self.guiding = result["result"] == "scheduled"
-            if result["result"] == "missing" and not result.get("positioned") and isinstance(self.backend, WindowsFinder):
+            if (result["result"] == "missing" and not result.get("positioned")
+                    and not result.get("literal") and isinstance(self.backend, WindowsFinder)):
                 _, name = parse_target(request)
                 if (fallback_allowed(name) and re.fullmatch(r"[\w .'+-]{1,60}", name)
                         and not re.search(r"\d{4,}", name)):

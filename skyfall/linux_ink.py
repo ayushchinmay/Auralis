@@ -144,9 +144,10 @@ def resolve(api, request):
         title = f"Tab {index}"
     else:
         backend = LinuxFinder(pid, api=api)
-        if "position" in request:
-            from .grounding import Position
-            match = backend.find(request["kind"], Position(**request["position"]))
+        if "position" in request or "short" in request:
+            from .grounding import Position, ShortLabel
+            query = ShortLabel(**request["short"]) if "short" in request else Position(**request["position"])
+            match = backend.find(request["kind"], query)
             if backend.signature != request["signature"]:
                 return None
             request["related"] = backend.rectangles
@@ -171,7 +172,7 @@ def current(api, node, request, *, resolved=False):
     if "index" in request:
         if node.get_role() != api.Role.PAGE_TAB or node.get_index_in_parent() + 1 != request["index"]:
             return False
-    elif "position" in request:
+    elif "position" in request or "short" in request:
         if not resolved and resolve(api, request) is None:
             return False
     else:
@@ -224,7 +225,8 @@ class Layer:
         from gi.repository import Gdk, Gtk
         from .linux_paint import paint
         self.surface = paint(self.bounds, self.request["box"], self.title, self.request["tool"], elapsed,
-                             self.window.get_direction() == Gtk.TextDirection.RTL, self.request.get("step"))
+                             self.window.get_direction() == Gtk.TextDirection.RTL, self.request.get("step"),
+                             partial="short" in self.request)
         if not self.composited:
             self.native.shape_combine_region(Gdk.cairo_region_create_from_surface(self.surface), 0, 0)
         self.window.queue_draw()

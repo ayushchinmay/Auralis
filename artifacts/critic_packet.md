@@ -17,29 +17,32 @@ No candidate measurements for this run.
 
 | Stage | Samples | Correct | First ms | p50 ms | p95 ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tree_ms | 48 | 48 | 152.601 | 0.15 | 0.276 |
-| action_ms | 48 | 48 | 183.109 | 9.815 | 13.033 |
+| tree_ms | 48 | 48 | 185.386 | 0.157 | 0.226 |
+| action_ms | 48 | 48 | 221.347 | 10.547 | 13.401 |
 
-## Positional grounding audit
+## Short name audit
 
-The timing table and run slice cover a separate 48-step Windows viewer
-on an inactive desktop. The WPF fixture checked refusal on duplicates,
-binding the left and right controls, two native layers, dismissal on a
-reference change and obstruction in the same window.
+The stage timings and run slice are from a separate Windows viewer
+fixture. An inactive WPF desktop verified the native possible match,
+duplicate refusal and dismissal after another control began matching.
+The abbreviated names are eligible only for visual hints.
 
-The Linux comparison repeats 24 prompts with three sets of labels.
-SkyFall matched 48/57 targets, missed 9 shorter labels and declined 15/15
-negative cases. Freefall's accessibility matcher matched 44/57,
-returned 13 other targets and declined 6/15 negatives. On the six
-upstream cases SkyFall scored 5/6 and Freefall scored 6/6. The
-editable field remains excluded. Review whether the refusal rules
-and the high share of repeated names represent actual user tasks.
+On a GTK color chooser and synthetic editing toolbar in the Linux guest,
+SkyFall matched 29/33 targets, missed 4 informal requests and declined
+20/20 negative cases. The pinned Freefall accessibility matcher matched
+21/33, missed 10, proposed 2 other targets and declined 4/20 negatives.
+Review the role and refusal rules. These authored tests favor explicit
+roles. The first SkyFall pass scored 47/53 before adding missing-letter
+support. Freefall won three of four informal requests.
 
-SkyFall lookup took 5.7625 ms median and 7.028 ms p95. The baseline
-used in-memory data. Only compare decisions. The guest checked 12
-click-through layers, six stale group dismissals and three two-step
-walkthroughs. There were no fixture clicks during these lookups.
-See the [method and limitations](../docs/benchmarks.md#finding-controls-by-position).
+Two walkthroughs and six individual visual hints preserved focus and
+made no selections. One scan was faster in 54/54 timing pairs.
+Medians were 30.01 ms for one scan and 58.191 ms for two scans
+of the same controls with SkyFall. The competing matcher operated in
+memory. No comparable latency or end-to-end product claim follows.
+
+The prior grids scored 72/72. The upstream search field remained excluded.
+See the [methods and remaining misses](../docs/benchmarks.md#short-names-and-spelling-slips).
 
 ## Grounding
 
@@ -51,17 +54,17 @@ No window crop events recorded.
 ## Redacted run.jsonl slice
 
 ```jsonl
-{"event":"uia","status":"ok","step":38,"tree_ms":0.155,"action_ms":11.503}
-{"event":"uia","status":"ok","step":39,"tree_ms":0.117,"action_ms":9.896}
-{"event":"uia","status":"ok","step":40,"tree_ms":0.151,"action_ms":10.915}
-{"event":"uia","status":"ok","step":41,"tree_ms":0.192,"action_ms":9.647}
-{"event":"uia","status":"ok","step":42,"tree_ms":0.148,"action_ms":8.932}
-{"event":"uia","status":"ok","step":43,"tree_ms":0.204,"action_ms":11.958}
-{"event":"uia","status":"ok","step":44,"tree_ms":0.14,"action_ms":10.423}
-{"event":"uia","status":"ok","step":45,"tree_ms":0.172,"action_ms":8.983}
-{"event":"uia","status":"ok","step":46,"tree_ms":0.194,"action_ms":9.631}
-{"event":"uia","status":"ok","step":47,"tree_ms":0.215,"action_ms":8.771}
-{"event":"uia","status":"ok","step":48,"tree_ms":0.104,"action_ms":7.912}
+{"event":"uia","status":"ok","step":38,"tree_ms":0.094,"action_ms":8.97}
+{"event":"uia","status":"ok","step":39,"tree_ms":0.205,"action_ms":10.9}
+{"event":"uia","status":"ok","step":40,"tree_ms":0.138,"action_ms":11.048}
+{"event":"uia","status":"ok","step":41,"tree_ms":0.179,"action_ms":9.268}
+{"event":"uia","status":"ok","step":42,"tree_ms":0.151,"action_ms":10.298}
+{"event":"uia","status":"ok","step":43,"tree_ms":0.153,"action_ms":9.45}
+{"event":"uia","status":"ok","step":44,"tree_ms":0.116,"action_ms":9.877}
+{"event":"uia","status":"ok","step":45,"tree_ms":0.122,"action_ms":11.417}
+{"event":"uia","status":"ok","step":46,"tree_ms":0.124,"action_ms":9.802}
+{"event":"uia","status":"ok","step":47,"tree_ms":0.163,"action_ms":9.408}
+{"event":"uia","status":"ok","step":48,"tree_ms":0.141,"action_ms":10.32}
 {"event":"native_guards","status":"ok"}
 ```
 
@@ -70,24 +73,27 @@ No window crop events recorded.
 Up to 40 tracked files against HEAD, or the initial index. Paths and text omitted.
 
 ```text
-file 01   +25 -3
-file 02   +54 -0
-file 03   +284 -0
-file 04   +62 -0
-file 05   +44 -2
-file 06   +115 -0
-file 07   +33 -0
-file 08   +1 -1
-file 09   +113 -3
-file 10   +67 -2
-file 11   +3 -3
-file 12   +43 -18
-file 13   +45 -2
-file 14   +172 -0
-file 15   +21 -5
-file 16   +2 -2
+file 01   +26 -6
+file 02   +86 -0
+file 03   +2 -2
+file 04   +291 -0
+file 05   +91 -0
+file 06   +43 -3
+file 07   +300 -0
+file 08   +28 -0
+file 09   +1 -1
+file 10   +95 -8
+file 11   +34 -0
+file 12   +2 -0
+file 13   +29 -11
+file 14   +25 -5
+file 15   +55 -1
+file 16   +7 -5
 file 17   +3 -1
-file 18   +1 -1
-file 19   +6 -1
-file 20   +141 -0
+file 18   +2 -0
+file 19   +2 -1
+file 20   +11 -6
+file 21   +1 -0
+file 22   +183 -0
+file 23   +2 -1
 ```

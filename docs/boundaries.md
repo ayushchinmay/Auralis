@@ -1,5 +1,38 @@
 # SkyFall operating boundaries
 
+## Shortened names and spelling slips
+
+- **Assumptions** • The connected app is trusted. The user requests a
+  visual hint for a button, checkbox, menu item, radio button, tab or link
+  and provides its role. A plain exact label always takes precedence.
+  Only after a miss may a short English name identify one control.
+  Test word prefixes, phrases, initials, neighboring transposed letters
+  and one omitted internal letter. Quoted labels, hotkeys, positional requests, reviewed meanings,
+  AI proposals and action targets retain their existing matching rules.
+- **Permissions** • Compare eligible accessible names inside the chosen
+  process adapter, using no additional app or model grant. No editing,
+  activation, new input listeners, label logging or image capture for
+  partial hints. A walkthrough may include a clearly marked possible
+  match. Revalidate all candidates during display. Tests may create
+  synthetic applications on a private Windows desktop and in a disposable
+  Linux guest. Use the same isolated, unprivileged harness, reviewed
+  local dependencies and pinned Freefall source as the position tests.
+  Disable guest networking, drive mounts, interop and GPU access for
+  those tests. Retire only this run's checked and stopped guest.
+- **Unresolved risks** • A unique partial label can still mean the wrong
+  thing. An initialism can have unrelated expansions. Providers can
+  omit alternatives, misreport roles, recycle identities or update
+  between checks. English filtering can miss localized or stylized
+  labels. A blocklist cannot detect every sensitive or consequential
+  command. A hint is never authorization to use a control.
+- **Evidence plan** • Preserve the prior 72 decisions and rerun those
+  prompts and the six upstream cases. Separately test other applications'
+  vocabulary, collisions, misleading substrings, wrong roles, short
+  words, sensitive names and near misses. Report refusals and wrong
+  targets separately. Observe matched hint placement, changes while
+  displayed, focus and the fixture activation count. These are authored
+  development tests, with no claim of independent generalization.
+
 ## Position and repeated control labels
 
 - **Assumptions** • The user names an accessible, enabled control in one
@@ -42,7 +75,8 @@
 
 - **Assumptions** • A walkthrough describes two to six visible controls
   in one trusted, stable application. The user specifies each annotation
-  and exact label. English action words and unambiguous accessible labels
+  and a label or [role with a partial name](#shortened-names-and-spelling-slips).
+  English action words and unambiguous accessible labels
   are required. A supported Windows desktop or local X11 display with
   XInput2 can supply input and focus change signals. The comparison
   criterion is cancellation on the first ordinary user input during a
@@ -547,8 +581,14 @@ It traverses up to 1,200 descendants with a 3.5 second budget per search, checke
 between provider calls. WinForms can omit false flags. Eligible typed buttons,
 checkboxes, radio buttons, menu items, links and tabs must have no positive
 password flag and no text or value pattern before a name is requested. Name
-comparison folds case and whitespace and tolerates terminal ellipses. A
-plain name requires a unique exact match. [Position requests](#position-and-repeated-control-labels)
+comparison folds case and whitespace and tolerates terminal ellipses.
+An ordinary name without a role requires a unique exact label. With a
+role, the [short name rules](#shortened-names-and-spelling-slips)
+can return a possible match. A single scan considers all controls,
+including exact labels later in the tree. A partial match exposes no
+shortcut and cannot be remembered as a verified meaning. A quoted
+name in Find controls bypasses this fallback, AI and crop review.
+[Position requests](#position-and-repeated-control-labels)
 allow up to 32 relevant controls including the reference. They prefer
 exact names and allow whole-word phrases only for numbered requests
 including `last`. Geometric order must identify a single target.

@@ -1,5 +1,33 @@
 # Offline Git and fixture workflow
 
+## Short name lab
+
+Use `python -m unittest tests.test_short` for the offline matcher and
+safety tests. Run `python -m benchmarks.compare_short` for scores and
+timings from [retained rows](short-evidence.json). Both run without
+display or model access and without the external matcher.
+
+To repeat the live comparison, use the same private Linux guest and
+two verified, temporary source slices described below. Run
+`python3 -m benchmarks.grounding_lab` and `python3 -m benchmarks.short_lab`
+as an unprivileged user on a `lab/*` branch. Each creates a dedicated
+Xvfb display and session bus. The second runs a standard English GTK3
+color chooser and an editing toolbar. Its palette check requires the
+48 expected buttons and radio controls. A different GTK version or
+locale can invalidate the comparison. Settings use a memory backend.
+For Windows run the inactive desktop `visibility` check in the
+[walkthrough lab](#walkthrough-lab).
+
+The retained bundle identifies the tested wheel by SHA-256. It contains
+the original development run before omission support (`development`),
+the new short-name run (`release`) and the repeated 72 cases (`grids`).
+Slots index each fixture's `LABELS` list in [short_lab.py](../benchmarks/short_lab.py).
+Each `rows` entry holds the category, expected slot, SkyFall slot,
+Freefall slot and SkyFall milliseconds. A null slot means no target.
+Each `paired` entry starts with a zero-based prompt number and stores
+the four times in one, two, two, one scan order. See the
+[results and limitations](benchmarks.md#short-names-and-spelling-slips).
+
 ## Positional grounding lab
 
 Run `python -m unittest tests.test_grounding` and

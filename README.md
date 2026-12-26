@@ -11,11 +11,16 @@ See the [measurements and scope](docs/benchmarks.md).
 This animated illustration uses SkyFall's renderer on synthetic notes. It combines
 three marks in one sequence. [View a still example](docs/guide-preview.png).
 
-SkyFall 0.17 can point to a control by position. Try `Circle the second
+SkyFall 0.18 can draw a hint from a partial name. Try `Circle the Pref
+button` or `Underline the HSL button` for Hue Saturation Lightness.
+It marks these as **Possible** and stops if two names fit. In a
+[53-request check](docs/benchmarks.md#short-names-and-spelling-slips)
+SkyFall found 29 of 33 targets and declined all 20 negative cases. It also
+recovered all nine abbreviated names missed by 0.17 on the original grids.
+
+SkyFall can point to a control by position. Try `Circle the second
 Export button` or `Underline the Export button to the right of Print`.
-In a [paired test on three synthetic toolbars](docs/benchmarks.md#finding-controls-by-position),
-SkyFall matched all 18 relative requests and missed all nine abbreviated
-or partial labels. Use the full label whenever possible.
+See the [paired position tests](docs/benchmarks.md#finding-controls-by-position).
 
 SkyFall can also give a [numbered walkthrough](#numbered-walkthroughs)
 of visible controls on Windows and local Linux X11. Moving the mouse or
@@ -265,6 +270,8 @@ eligible control labels in the chosen app. It has no activation command.
 | --- | --- |
 | `Circle the Print button` | Find one enabled button by accessible name and request a temporary ring. |
 | `Point to the Grid checkbox` | Check the role as well as the name. |
+| `Circle the Pref button` | Mark Preferences as a possible match. Withhold the hint if Preferred tools also matches. |
+| `Underline the STG checkbox` | Check the initials of a name such as Snap to Grid. |
 | `Underline Alt+P` | On Windows, look for a matching label, then an app-reported accelerator or access key. No keys are sent. |
 | `Draw an arrow to Export` | Stop on multiple matches. A more specific role can narrow the search. |
 | `Circle the second Export button` | Count matching buttons in reading order, starting at one. |
@@ -276,6 +283,18 @@ On Windows and local X11, the cursor and ink appear only when visibility checks 
 offscreen or covered control can be found without drawing anything. A shortcut
 shown by the app is informational. Without an eligible display, Linux still reports the role.
 The finder does not inspect text inputs or activate the matched control.
+
+**Short names.** Include the role and at least three letters. For
+example, `Circle the Pref button then underline the STG checkbox` works
+in **Ask SkyFall** or **Find controls**. The app's exact label always
+wins. If there is no exact match, SkyFall can use a word prefix, a
+contiguous phrase, initials or a spelling slip. Single-word requests
+of five or more letters can swap two neighbors or omit one internal
+letter. These rules cover simple English labels, with common action
+words and sensitive labels restricted. A possible match never clicks
+the control or authorizes a change. A new competing label dismisses the
+hint. For exact-only lookup use `"Pref" button` in **Find controls**.
+Full names are best when the screen contains similar controls.
 
 Position works in **Ask SkyFall**, **Find controls** and numbered
 walkthroughs. Use first through tenth, 1st through 10th, last, leftmost,
@@ -635,6 +654,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── photo_lab.py, photo_panel_lab.py, compare_photos.py
 │   ├── tour_lab.py, tour_demo.py, takeover_lab.py, compare_tours.py
 │   ├── grounding_lab.py, compare_grounding.py
+│   ├── short_lab.py, compare_short.py
 │   ├── guard_lab.py, vision_lab.py, labels_lab.py
 │   ├── voice_lab.py, endpoint_lab.py
 │   ├── tab_lab.py, guide_lab.py, control_lab.py
@@ -645,7 +665,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── first-step-evidence.json, search-evidence.json, voice-evidence.json
 │   ├── photo-evidence.json, direction-evidence.json
 │   ├── tour-evidence.json, takeover-evidence.json, tour-motion.gif
-│   ├── grounding-evidence.json
+│   ├── grounding-evidence.json, short-evidence.json
 │   ├── boundaries.md
 │   └── workflow.md
 ├── tests/
@@ -654,7 +674,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── test_labels.py, test_vision.py, test_filtering.py, test_voice.py
 │   ├── test_probes.py, test_router.py
 │   ├── test_photos.py
-│   ├── test_tours.py, test_grounding.py
+│   ├── test_tours.py, test_grounding.py, test_short.py
 │   └── test_safety.py, test_windows.py, test_tabs.py
 └── artifacts/
     ├── critic_packet.md

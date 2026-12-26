@@ -7,7 +7,7 @@ import time
 
 from .annotations import GUIDES
 from .finder import Match
-from .grounding import Candidate, LIMIT, Position, choose, normalize as _normalize
+from .grounding import Candidate, LIMIT, Position, ShortLabel, choose, normalize as _normalize, shortened
 from .linux_ink import X11Guide
 from .ollama import ProbeError
 from .tabs import Strip
@@ -157,10 +157,13 @@ class LinuxFinder(_AtSpi):
         role, state = self.api.Role, self.api.StateType
         roles = control_roles(role)
         excluded = (role.PASSWORD_TEXT, role.ENTRY, role.TEXT, role.COMBO_BOX, role.SPIN_BUTTON)
+        partial = name if isinstance(name, ShortLabel) else None
         position = name if isinstance(name, Position) else None
-        target = position.name if position else _normalize(name)
+        target = name.name if partial or position else _normalize(name)
+        possible, repeated = None, False
         candidates, nodes, identities = [], [], []
-        if not target or (position and position.kind != kind):
+        if (not target or (position and position.kind != kind)
+                or (partial and shortened(kind, target) != name)):
             raise ProbeError("control_query")
         deadline = time.monotonic() + 3.5
         stack, budget, result = [self.app], 1200, None
@@ -178,9 +181,10 @@ class LinuxFinder(_AtSpi):
                 continue
             label = roles.get(category)
             if label:
-                if position and flags.contains(state.ENABLED) and flags.contains(state.SHOWING):
-                    if kind in ("any", label) or position.anchor and position.anchor_kind in ("any", label):
-                        title = _normalize(node.get_name())
+                wanted = kind in ("any", label) or (position and position.anchor and position.anchor_kind in ("any", label))
+                if wanted and flags.contains(state.ENABLED) and flags.contains(state.SHOWING):
+                    title = _normalize(node.get_name())
+                    if position:
                         grade = position.grade(label, title)
                         if grade:
                             if len(nodes) >= LIMIT:
@@ -190,11 +194,13 @@ class LinuxFinder(_AtSpi):
                             candidates.append(Candidate(label, grade, box))
                             nodes.append(node)
                             identities.append((node.path, title, label, box))
-                elif (not position and kind in ("any", label) and flags.contains(state.ENABLED)
-                        and flags.contains(state.SHOWING) and _normalize(node.get_name()) == target):
-                    if result is not None:
-                        return Match("ambiguous"), None
-                    result = (Match("found", label), node)
+                    elif title == target:
+                        if result is not None:
+                            return Match("ambiguous"), None
+                        result = (Match("found", label), node)
+                    elif partial and result is None and not repeated and partial.grade(label, title) == 1:
+                        repeated = possible is not None
+                        possible = node, title
                 if label not in ("tab", "menu"):
                     continue
             count = node.get_child_count()
@@ -209,9 +215,19 @@ class LinuxFinder(_AtSpi):
             self.signature = sha256(json.dumps(identities, ensure_ascii=True).encode("ascii")).hexdigest()
             self.rectangles = tuple(c.box for c in candidates)
             return Match("found", candidates[index].role), nodes[index]
+        if result is None and possible:
+            if repeated:
+                return Match("ambiguous"), None
+            node, title = possible
+            rect = node.get_extents(self.api.CoordType.SCREEN)
+            box = (rect.x, rect.y, rect.width, rect.height)
+            self.signature = sha256(json.dumps((node.path, title, kind, box)).encode("ascii")).hexdigest()
+            return Match("found", kind, partial=True), node
         return result or (Match("missing"), None)
 
     def _metadata(self, kind, name, match):
+        if isinstance(name, ShortLabel):
+            return dict(kind=kind, short=asdict(name), signature=self.signature, role=match.kind)
         if isinstance(name, Position):
             return dict(kind=kind, position=asdict(name), signature=self.signature, role=match.kind)
         return dict(kind=kind, name=name, role=match.kind)
@@ -221,6 +237,8 @@ class LinuxFinder(_AtSpi):
         try:
             match, node = self._search(kind, name)
             if node is not None:
+                if isinstance(name, ShortLabel) and not match.partial:
+                    name = name.name
                 self.pending = (kind, name, match, node)
             return match
         except ProbeError:

@@ -61,7 +61,7 @@ def pointer(cr, cairo, px, py, width, height, glide):
     cr.stroke()
 
 
-def paint(bounds, box, title, tool, seconds, rtl=False, step=None):
+def paint(bounds, box, title, tool, seconds, rtl=False, step=None, *, partial=False):
     import cairo
 
     left, top, width, height = bounds
@@ -125,6 +125,8 @@ def paint(bounds, box, title, tool, seconds, rtl=False, step=None):
     # A rounded badge only ever contains a role or a tab ordinal.
     cr.select_font_face("DejaVu Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
     cr.set_font_size(13)
+    if partial:
+        title = "Possible " + title.lower()
     caption = f"{step[0]}/{step[1]}  ·  {title}" if step else title
     badge = 38 + cr.text_extents(caption).x_advance
     bx = max(3, min(width - badge - 3, cx - badge / 2))

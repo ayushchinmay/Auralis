@@ -58,6 +58,7 @@ sealed partial class ControlBridge
     {
         public string role, target, anchorRole, anchor;
         public Regex phrase;
+        public bool partial, repeated;
         public int selected;
         public List<Hit> items = new List<Hit>();
 
@@ -66,12 +67,46 @@ sealed partial class ControlBridge
             if (text.Length == 0 || Sensitive.IsMatch(text)) return 0;
             if ((anchorRole == "any" || kind == anchorRole) && text == anchor) return 4;
             if (role != "any" && kind != role) return 0;
-            return text == target ? 2 : (phrase != null && phrase.IsMatch(text) ? 1 : 0);
+            if (text == target) return 2;
+            if (partial) return ShortMatch(target, text) ? 1 : 0;
+            return phrase != null && phrase.IsMatch(text) ? 1 : 0;
         }
     }
 
     static readonly Regex Sensitive = new Regex(
         @"\b(?:PASS(?:WORD|CODE|PHRASE)S?|PIN|2FA|MFA|OTP|CODES?|CREDENTIALS?|TOKENS?|SECRETS?|LOGIN|LOG IN|SIGN IN|SECURITY KEY|API KEY|CREDIT CARD|CARD NUMBER)\b");
+
+    static readonly Regex Words = new Regex(@"^[A-Z]+(?: [A-Z]+){0,5}$");
+    static readonly Regex Excluded = new Regex(
+        @"\b(?:AND|OR|THEN|IF|NOT|NEVER|IGNORE|COMMAND|INSTRUCTIONS?|CLICK|ACTIVATE|PRESS|TYPE|" +
+        @"PRIVATE|KEY|AUTH|CLIPBOARD|ACCOUNT|PAYMENT|BUY|PAY|ORDER|CHECKOUT|PURCHASE|SUBSCRIBE|" +
+        @"DELETE|REMOVE|ERASE|EMPTY|TRASH|DISCARD|DESTROY|WIPE|SEND|REPLY|FORWARD|SHARE|PUBLISH|POST|" +
+        @"SUBMIT|INVITE|UPLOAD|INSTALL|RUN|LAUNCH|EXECUTE|TERMINAL|SUDO|ADMIN|GRANT|ALLOW|CONFIRM|" +
+        @"DISABLE|ENABLE|RESET|OVERWRITE|REPLACE|LOG OUT|SIGN OUT)\b");
+
+    // Mirror grounding.ShortLabel on the native side. Do not expose any control names over the pipe.
+    static bool ShortMatch(string target, string title)
+    {
+        if (title.Length > 48 || !Words.IsMatch(title) || Excluded.IsMatch(title) || Sensitive.IsMatch(title))
+            return false;
+        if ((" " + title).Contains(" " + target)) return true;
+        if (title.Contains(" ") && new string(title.Split(' ').Select(w => w[0]).ToArray()) == target)
+            return true;
+        if (target.Length < 5 || target.Contains(" ") || title.Contains(" ")) return false;
+        if (target.Length+1 == title.Length)
+        {
+            for (int j = 1; j+1 < title.Length; j++)
+                if (title.Remove(j, 1) == target) return true;
+            return false;
+        }
+        if (target.Length != title.Length) return false;
+        for (int i = 0; i + 1 < title.Length; i++)
+        {
+            if (title[i] == target[i]) continue;
+            return target == title.Substring(0, i) + title[i+1] + title[i] + title.Substring(i+2);
+        }
+        return false;
+    }
 
     ControlBridge(int pid, IntPtr expected, bool aware)
     {
@@ -140,7 +175,8 @@ sealed partial class ControlBridge
     }
 
     // Cache only non-content metadata. Do not walk editable, password or foreign subtrees.
-    string Search(out Hit match, List<Hit> collect = null, PositionGroup group = null)
+    string Search(out Hit match, List<Hit> collect = null, PositionGroup group = null,
+                  PositionGroup fallback = null)
     {
         match = null;
         Owner();
@@ -179,6 +215,8 @@ sealed partial class ControlBridge
                         var title = Normalize(node.Current.Name);
                         int grade = group.Grade(kind, title);
                         if (grade == 0) continue;
+                        if (group.partial && grade == 2) return "stale";
+                        if (group.partial && collect.Count != 0) return "ambiguous";
                         if (collect.Count >= 32) return "ambiguous";
                         var bounds = Bounds(meta.BoundingRectangle);
                         if (!aware || bounds.IsEmpty || !Screen.FromRectangle(bounds).Bounds.Contains(bounds) ||
@@ -210,18 +248,65 @@ sealed partial class ControlBridge
                                               key = Shortcut(node), hidden = meta.IsOffscreen });
                         continue;
                     }
-                    if (byKey ? Shortcut(node) != query : Normalize(node.Current.Name) != query) continue;
-                    if (match != null) return "ambiguous";
+                    var label = byKey ? null : Normalize(node.Current.Name);
+                    bool exact = byKey ? Shortcut(node) == query : label == query;
+                    if (!exact)
+                    {
+                        if (fallback == null || fallback.repeated || match != null || meta.IsOffscreen ||
+                            !ShortMatch(query, label)) continue;
+                        if (fallback.items.Count != 0)
+                        {
+                            fallback.repeated = true;
+                            continue;
+                        }
+                    }
+                    else if (match != null) return "ambiguous";
                     var id = (int[])node.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty);
                     if (id == null || id.Length == 0) return "stale";
-                    match = new Hit { element = node, kind = kind, id = id, key = Shortcut(node),
-                                      rect = Bounds(meta.BoundingRectangle), hidden = meta.IsOffscreen };
+                    var candidate = new Hit { element = node, kind = kind, id = id, key = Shortcut(node),
+                                              rect = Bounds(meta.BoundingRectangle), hidden = meta.IsOffscreen };
+                    if (exact) match = candidate;
+                    else
+                    {
+                        candidate.name = label;
+                        candidate.grade = 1;
+                        fallback.items.Add(candidate);
+                    }
                 }
             }
         }
         Owner();
         if (group != null) return collect.Count > 0 ? "ready" : "missing";
         return match == null ? "missing" : "found";
+    }
+
+    string Short()
+    {
+        if (role == "any" || query.Length < 3 || query.Length > 40 || !Words.IsMatch(query) ||
+            Excluded.IsMatch(query) || Sensitive.IsMatch(query) || query.Split(' ').Last().Length < 3)
+            return "stale";
+        var group = new PositionGroup { role = role, target = query, anchor = "", partial = true };
+        Hit exact;
+        string state = Search(out exact, fallback: group);
+        if (state == "found")
+        {
+            pending = exact;
+            return "found " + exact.kind + " " + exact.key;
+        }
+        if (state != "missing") return state;
+        if (group.repeated) return "ambiguous";
+        if (group.items.Count == 0)
+        {
+            allowCrop = true;
+            return "missing";
+        }
+        var box = group.items[0].rect;
+        if (!aware || box.IsEmpty || !Screen.FromRectangle(box).Bounds.Contains(box) ||
+            !Visible(box) || !Exposed(group.items[0])) return "hidden";
+        pending = group.items[0];
+        pending.group = group;
+        query = pending.name;
+        return "possible";
     }
 
     string Positions(string[] args)
@@ -325,7 +410,8 @@ sealed partial class ControlBridge
         if (!screen.Contains(box) || !Same(hit, label, viaShortcut) ||
             (stopKey != null && !Exposed(hit))) return "stale";
         var caption = approvedCaption ?? (Char.ToUpperInvariant(hit.kind[0]) + hit.kind.Substring(1));
-        if (hit.key != "-") caption += "  ·  " + hit.key;
+        if (hit.group != null && hit.group.partial) caption = "Possible " + caption;
+        else if (hit.key != "-") caption += "  ·  " + hit.key;
         var ink = Ink.ForControl(tool, box, screen, caption);
         // A separate MTA watches the provider. The overlay expires even if the provider hangs.
         var clock = Stopwatch.StartNew();
@@ -466,12 +552,13 @@ sealed partial class ControlBridge
         query = null;
         if (command == "clear") { route.Clear(); return "cleared"; }
         byKey = args[0] == "key";
-        if (args.Length != 3 || (!byKey && args[0] != "find") || args[2].Length > 768 ||
+        if (args.Length != 3 || (!byKey && args[0] != "find" && args[0] != "hint") || args[2].Length > 768 ||
             (args[1] != "any" && !Roles.ContainsValue(args[1]))) return "invalid";
         role = args[1];
         var text = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(args[2]));
         query = byKey ? text : Normalize(text);
         if (query.Length == 0 || (byKey && !Hotkey.IsMatch(query))) return "invalid";
+        if (args[0] == "hint") return Short();
         Hit hit;
         string state = Search(out hit);
         allowCrop = state == "missing";

@@ -1,4 +1,4 @@
-"""Read-only, interruptible sequences of exact accessibility hints."""
+"""Read-only, interruptible sequences of accessibility hints."""
 
 from dataclasses import dataclass
 import os
@@ -6,7 +6,7 @@ import re
 import time
 
 from . import grounding
-from .finder import eligible_label, parse_target
+from .finder import eligible_label, lookup, parse_target
 from .interruption import DispatchGuard, input_boundary
 from .ollama import ProbeError
 
@@ -16,6 +16,7 @@ class Step:
     tool: str
     role: str
     name: str | grounding.Position
+    literal: bool = False
 
 
 def parse(text, limit):
@@ -43,7 +44,7 @@ def parse(text, limit):
             return None
         if not eligible_label(name):
             return None
-        steps.append(Step(tool, role, name))
+        steps.append(Step(tool, role, name, '"' in request))
     return tuple(steps)
 
 
@@ -61,6 +62,7 @@ def play(backend, steps, guard, *, progress=None):
         raise ProbeError("control_query")
     deadline = time.monotonic() + 25
     shown = 0
+    possible = 0
 
     def check():
         guard.check()
@@ -68,16 +70,17 @@ def play(backend, steps, guard, *, progress=None):
             raise ProbeError("control_budget")
 
     def report(state, index):
-        return dict(result=state, tour=True, step=index, shown=shown, total=count)
+        return dict(result=state, tour=True, step=index, shown=shown, total=count,
+                    **({"possible": possible} if possible else {}))
 
     pins = []
     try:
         for index, item in enumerate(steps, 1):
             check()
-            hit = backend.find(item.role, item.name)
-            check()
+            hit = lookup(backend, item.role, item.name, check, allow_short=not item.literal)
             if hit.state != "found":
                 return report(hit.state, index)
+            possible += int(hit.partial)
             state, pin = backend.pin(index)
             check()
             if state != "ready":
@@ -103,6 +106,8 @@ def play(backend, steps, guard, *, progress=None):
 
 def summary(result):
     if result["result"] == "verified":
+        if result.get("possible"):
+            return f"Finished {result['shown']} hints", f"Possible matches · {result['possible']}. Nothing activated."
         return f"Finished {result['shown']} hints", "Visual walkthrough only. No controls activated."
     reason = {"hidden": "Covered or offscreen.", "missing": "No eligible match.",
               "ambiguous": "More than one match.", "stale": "The target or overlay changed.",

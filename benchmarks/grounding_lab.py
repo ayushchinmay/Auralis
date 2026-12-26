@@ -17,7 +17,7 @@ from skyfall import grounding
 from skyfall.ask import Workspace
 from skyfall.atspi import LinuxFinder
 from skyfall.audit import Run, branch
-from skyfall.finder import parse_target
+from skyfall.finder import lookup, parse_target
 from skyfall.ollama import ProbeError
 from skyfall.router import elapsed
 from skyfall.session import Session
@@ -93,7 +93,7 @@ def read_reference():
 def sky(finder, text):
     query = grounding.parse(text)
     kind, name = (query.kind, query) if query else parse_target(text)
-    match = finder.find(kind, name)
+    match = lookup(finder, kind, name, lambda: None, allow_short='"' not in text)
     return finder.pending[-1].path if match.state == "found" else None
 
 

@@ -145,6 +145,8 @@ static class ViewVisibility
                         changes++;
                         if (changes < 3)
                             ((Button)root.Children[3]).Content = changes == 1 ? "Different" : "Settings";
+                        else if (changes < 5)
+                            ((Button)root.Children[2]).Content = changes == 3 ? "Setup" : "Export";
                         else
                             root.Children.Add(new Button { Content = "Cover" });
                         root.UpdateLayout();
@@ -176,6 +178,9 @@ static class ViewVisibility
                 stage = 60;
                 int position = ControlBridge.CheckPosition(fixture.Id, Layer, cover, ready);
                 if (position != 0) return position;
+                stage = 71;
+                int shorthand = ControlBridge.CheckShort(fixture.Id, Layer, cover, ready);
+                if (shorthand != 0) return shorthand;
                 stage = 21;
                 var app = new ViewBridge(fixture.Id, 0, false);
                 var output = new StringWriter();
@@ -313,6 +318,35 @@ sealed partial class ControlBridge
         if (visible() || bridge.Respond(request).Split(' ').Length != 3) return 69;
         change.Set();
         return ready.WaitOne(1500) ? 0 : 70;
+    }
+
+    public static int CheckShort(int pid, Func<bool> visible, EventWaitHandle change, EventWaitHandle ready)
+    {
+        var bridge = new ControlBridge(pid, IntPtr.Zero, true);
+        Func<string, string, string> lookup = (kind, text) => {
+            var request = kind + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(text));
+            return bridge.Respond("hint " + request);
+        };
+        if (!ShortMatch("HSL", "HUE SATURATION LIGHTNESS") || !ShortMatch("PALE", "COLOR PALETTE") ||
+            ShortMatch("SET", "RESET") || ShortMatch("ALLOW", "ALLOW ACCESS") ||
+            ShortMatch("CRED", "CREDENTIALS") || ShortMatch("SET", "SECRET SETTINGS")) return 72;
+        if (!lookup("button", "Settings").StartsWith("found button ") ||
+            lookup("button", "Setings") != "possible" || lookup("button", "Export") != "ambiguous" ||
+            lookup("button", "Exp") != "ambiguous" || lookup("button", "Gri") != "missing" ||
+            lookup("checkbox", "Gri") != "possible" || bridge.pending.name != "SHOW GRIDLINES" ||
+            lookup("button", "Setitngs") != "possible" || bridge.pending.name != "SETTINGS") return 73;
+        if (lookup("button", "Set") != "possible" || bridge.Respond("show pen") != "scheduled") return 74;
+        var timer = Stopwatch.StartNew();
+        while (!visible() && timer.ElapsedMilliseconds < 1400) Thread.Sleep(10);
+        Thread.Sleep(450);
+        if (!visible() || bridge.Respond("showing") != "visible") return 75;
+        change.Set();
+        if (!ready.WaitOne(1500)) return 76;
+        timer.Restart();
+        while (visible() && timer.ElapsedMilliseconds < 1200) Thread.Sleep(10);
+        if (visible() || lookup("button", "Set") != "ambiguous") return 77;
+        change.Set();
+        return ready.WaitOne(1500) && lookup("button", "Set") == "possible" ? 0 : 78;
     }
 
     public static int CheckTour(int pid, Func<bool> visible)

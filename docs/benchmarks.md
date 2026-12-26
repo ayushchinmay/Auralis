@@ -1,5 +1,96 @@
 # SkyFall measurements
 
+## Short names and spelling slips
+
+SkyFall 0.18 matched **29 of 33 targets** and declined all 20 requests
+with no eligible target. The pinned Freefall [accessibility matcher](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+matched **21 of 33 targets** and declined four of the 20 negatives.
+The table counts correct decisions. Positive rows require the specific
+control. Negative rows require no proposed target.
+
+| Request type | Cases | SkyFall | Freefall `match_ax` |
+| --- | ---: | ---: | ---: |
+| Full names | 9 | 9 | 8 |
+| Prefix or part of a phrase | 10 | 10 | 10 |
+| Initials | 4 | 4 | 0 |
+| Adjacent swap or missing letter | 6 | 6 | 0 |
+| Informal wording | 4 | 0 | 3 |
+| Multiple possible matches | 8 | 8 | 1 |
+| Wrong role | 3 | 3 | 0 |
+| Missing or insufficient name | 7 | 7 | 3 |
+| Excluded partial labels | 2 | 2 | 0 |
+| **Total** | **53** | **49** | **25** |
+
+The stock GTK3 color chooser had 48 eligible controls. SkyFall scored
+23/25 and Freefall scored 12/25. On a synthetic editor with 20 controls
+the results were 26/28 and 13/28. These are authored English tasks
+with known labels, including deliberately difficult collisions. For
+example, both Very Light Blue and Very Light Brown could mean VLB.
+The answer key favors explicit roles, unique names and declining
+requests for a missing command such as Save when only Save As exists.
+Freefall groups several AX roles under “button”. Its different role
+and refusal conventions affect this comparison. We score only the
+proposed control, before any downstream approval or action.
+
+SkyFall returned no target for `custom col`, `the light green swatch`,
+`grid snap checkbox` and `audio normalization button`. Freefall found
+three of these and proposed Very Light Green for the swatch. On all
+positive cases Freefall missed ten and proposed two other targets.
+It proposed targets for 16 negative cases. SkyFall proposed no wrong
+targets on this set. In the first development run it scored 47/53.
+After seeing the two omitted-letter misses we added one missing
+interior letter to the rule for words of at least five typed letters.
+The rerun is a development result.
+
+### One scan or two
+
+The new matcher keeps a provisional candidate during the exact lookup.
+Any later exact match takes precedence. With no exact hit, multiple
+possible matches stop the hint. In a paired test, one scan was faster
+in **54/54 pairs** and produced the same decision as an exact-only scan
+followed by a second scan with the new rules.
+
+| AT-SPI fixture | Pairs | One scan median | Two scans median | One scan p95 | Two scans p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GTK color chooser | 28 | 35.00 ms | 69.91 ms | 41.24 ms | 80.47 ms |
+| Editor toolbar | 26 | 10.85 ms | 21.28 ms | 15.86 ms | 25.59 ms |
+| Combined | 54 | 30.01 ms | 58.19 ms | 39.69 ms | 79.35 ms |
+
+We timed 27 eligible prefixes, initials, typos and collisions twice,
+reversing order for each pair of trials. The generic word “show” is
+reserved and remains in the decision set only. The paired clock spans
+the live AT-SPI search through the selected path or refusal after
+parsing. Medians average both middle values and p95 uses nearest rank.
+In the separate 53-case pass including parsing, median warm lookup
+was 36.23 ms for the chooser and 11.27 ms for the editor. Each app was
+on an isolated virtual display. Provider startup, drawing and AI are
+outside those times. Freefall used a verified in-memory AX translation
+of the same eligible controls. These times compare two SkyFall strategies.
+There is no comparable latency measurement for the other products here.
+
+### Display and regression checks
+
+On Linux the panel's Ask path ran two three-step walkthroughs and six
+individual hints with AI enabled. No model loaded, no clicks or changes
+were recorded and focus stayed in each app. A separate X client verified
+each individual popup's location and empty input region. Introducing
+a competing name dismissed the active hint. The next lookup refused it.
+The inactive Windows WPF test also checked exact precedence, duplicate
+refusal, a transposition, an omission and dismissal of a live underline
+when Setup appeared beside Settings. These Windows checks exercise
+the native adapter independently of the Linux accuracy comparison.
+
+The [earlier synthetic grid set](#finding-controls-by-position) now scores
+**72/72**, up from **63/72**, with all nine shorter names recovered.
+Freefall still scores 50/72. SkyFall still scores 5/6 on the six public
+cases because the editable search field is excluded. Freefall scores
+6/6. No model retries, screenshots, uploads or desktop actions are
+part of the matcher comparison. There is no matching Skydive run and
+these results cannot establish overall product performance.
+
+See the [retained evidence](short-evidence.json), [cases](../benchmarks/short_lab.py)
+and [reproduction steps](workflow.md#short-name-lab).
+
 ## Finding controls by position
 
 SkyFall 0.17 and Freefall's [accessibility matcher](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)

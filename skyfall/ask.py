@@ -43,6 +43,8 @@ def _summary(kind, result, session, inferred):
             "stale": "The app changed. Preview again.",
         }.get(state, "No eligible match.")
         found = state in ("scheduled", "preview", "hidden") and bool(result.get("kind"))
+        if found and result.get("partial"):
+            return Review(kind, "Possible match · " + label, note + " Nothing activated.", state)
         return Review(kind, "Found " + label if found else "No clear match",
                       note + (" Reported shortcut · " + key if key else " Nothing activated."),
                       state, result.get("inferred", False))

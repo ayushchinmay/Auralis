@@ -31,6 +31,7 @@ class Match:
     state: str
     kind: str = ""
     shortcut: str = ""
+    partial: bool = False
 
 
 @dataclass(frozen=True)
@@ -183,13 +184,23 @@ class WindowsFinder:
             if kind != name.kind or by_key:
                 raise ProbeError("control_query")
             return self._position(name)
+        partial = isinstance(name, grounding.ShortLabel)
+        if partial:
+            if by_key or grounding.shortened(kind, name.name) != name:
+                raise ProbeError("control_query")
+            name = name.name
         if (kind not in ("any", *KINDS) or not isinstance(name, str) or not name.isprintable()
                 or not 1 <= len(name) <= 120):
             raise ProbeError("control_query")
         if by_key and not HOTKEY.fullmatch(name):
             raise ProbeError("control_query")
         payload = b64encode(name.encode("utf-8")).decode("ascii")
-        reply = self._ask(f"{'key' if by_key else 'find'} {kind} {payload}")
+        command = "key" if by_key else "hint" if partial else "find"
+        reply = self._ask(f"{command} {kind} {payload}")
+        if partial and reply == "possible":
+            return Match("found", kind, partial=True)
+        if partial and reply == "hidden":
+            return Match("hidden", kind, partial=True)
         if reply in ("missing", "ambiguous", "stale"):
             return Match(reply)
         parts = reply.split(" ")
@@ -321,6 +332,14 @@ def open_finder(run, pid, handle=0):
             finder.close()
 
 
+def lookup(backend, kind, name, check, *, allow_short=True):
+    """Shared by live hints, walkthrough preflight and the paired benchmark."""
+    query = grounding.shortened(kind, name) if allow_short else None
+    hit = backend.find(kind, query or name)
+    check()
+    return hit
+
+
 def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=None):
     if tool not in GUIDES:
         raise ProbeError("control_query")
@@ -332,14 +351,15 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
             raise ProbeError("control_cancelled")
 
     check()
-    hit = backend.find(kind, name)
-    check()
-    if position:
+    literal = '"' in request
+    hit = lookup(backend, kind, name, check, allow_short=not literal and remembered is None)
+    if position or literal or hit.partial:
         outcome = backend.show(tool) if hit.state == "found" else hit.state
         if cancelled is not None and cancelled.is_set():
             backend.clear()
             check()
-        return dict(result=outcome, kind=hit.kind, positioned=True)
+        marker = "positioned" if position else "literal" if literal else "partial"
+        return {"result": outcome, "kind": hit.kind, marker: True}
     key = shortcut(name)
     if hit.state == "missing" and key and isinstance(backend, WindowsFinder):
         hit = backend.find(kind, key, by_key=True)

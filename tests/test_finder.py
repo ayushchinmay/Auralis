@@ -44,6 +44,7 @@ class FinderTests(unittest.TestCase):
         backend.show.return_value = "hidden"
         result = locate(backend, "the paper output button", "point", suggest=ai)
         ai.assert_called_once_with("paper output")
+        self.assertEqual(backend.find.call_args_list[0].args[1].name, "paper output")
         self.assertEqual(backend.find.call_args_list[1].args, ("button", "print"))
         self.assertEqual(result["suggestion"], "print")
         backend.find.side_effect = None
