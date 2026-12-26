@@ -94,6 +94,8 @@ def main():
         check(len(summaries) == 2 and all(s["status"] == "complete" for s in summaries), "panel shutdown")
         config["ollama"]["url"] = "http://127.0.0.1:11555"
         settings.write_text(json.dumps(config), encoding="utf8")
+        # The legacy build predates reminders. Save the synthetic item in the upgraded runtime.
+        invoke(app/"runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app/"Open Computer Use.pyw", "seed-reminder", root)
         invoke(app/"runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app/"Open Computer Use.pyw", "restart", root)
         with compiled_helper(SimpleNamespace(directory=home), "ControlFixture") as program, helper_process(
                 program, "menus") as (fixture, reply):
@@ -120,6 +122,7 @@ def main():
         invoke(installer, "install")
         check(inspect_app(app) == "0.38.0", "install")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "retention")
+        invoke(app/"runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app/"Open Computer Use.pyw", "restart", root)
         invoke(ui, "panel")
         invoke(installer, "uninstall")
         check(not app.exists() and not list(home.glob("OCU-*/runtime")), "cleanup")

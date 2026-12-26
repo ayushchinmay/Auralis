@@ -43,7 +43,7 @@ def drive(root):
         with patch('tkinter.messagebox.askyesno', return_value=True):
             press('Uninstall')
         assert not (profile/'app').exists()
-    elif mode == 'settings':
+    elif mode in ('settings', 'seed-reminder'):
         press('Reminders')
         dialog, = [w for w in children(root) if w.winfo_class() == 'Toplevel' and 'Reminders' in w.title()]
         task, = [w for w in children(dialog) if w.winfo_class() == 'Entry']
@@ -53,6 +53,9 @@ def drive(root):
         press('Save reminder')
         assert (profile/'data/reminders/0001.json').is_file()
         press('Close')
+        if mode == 'seed-reminder':
+            root.tk.call(root.protocol('WM_DELETE_WINDOW'))
+            return
         press('App guide')
         guide, = [w for w in children(root) if w.winfo_class() == 'Toplevel' and 'App guide' in w.title()]
         search, = [w for w in children(guide) if w.winfo_class() == 'Entry']
