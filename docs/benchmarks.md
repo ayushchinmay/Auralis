@@ -3,6 +3,28 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Interrupted warm router probes
+
+The [router tests](../tests/test_router.py) simulate a local daemon that
+loads the first model successfully, then stops sending bytes partway through
+its warm JSON reply. Only the stalled request uses the HTTP transport over
+a socket pair. Inventory, model residency and unloading are simulated.
+The fixture uses a 100 ms warm limit for fallback and a 1,000 ms limit for
+cancellation, with a 3 s transport timeout in both cases.
+
+| Windows fixture, one observation per case | 0.77.1 wheel | Working tree with warm deadline |
+| --- | ---: | ---: |
+| Stalled reply, session entry through exit | 3,002.46 ms | 105.94 ms |
+| Stop signalled on receipt of warm request, session entry through exit | 3,011.79 ms | 10.21 ms |
+
+The earlier build reported the daemon unavailable in both cases. The new
+code verified an empty model list before selecting the second candidate
+in the first case and stopped without a retry in the second. A separate
+test holds the first model resident and checks that fallback is blocked.
+The production warm limit defaults to 1,000 ms. Cold loading, mandatory
+eviction and the next candidate have separate timings. These measurements
+do not estimate real GPU throughput or end-to-end desktop latency.
+
 ## Spoken Windows menu questions and Linux tracking in 0.77.1
 
 The [Windows fixture](../benchmarks/branch_speech.py) used the local David and

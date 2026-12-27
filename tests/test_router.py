@@ -1,12 +1,15 @@
 from contextlib import nullcontext
+import http.client
 from pathlib import Path
+import socket
 from tempfile import TemporaryDirectory
+from threading import Thread
 import unittest
 from unittest.mock import patch
 
 from skyfall.audit import Run, packet, timings
 from skyfall.config import load_config
-from skyfall.ollama import ProbeError, probe_lock
+from skyfall.ollama import ModelStop, Ollama, ProbeError, probe_lock
 from skyfall.router import CASES, VIEWER, benchmark, decode_target, router_session
 from skyfall.safety import BargeIn, Blocked, Control, Fixture
 from tests.test_probes import CONFIG, FakeOllama
@@ -32,6 +35,71 @@ class RouterTests(unittest.TestCase):
 
     def session(self):
         return router_session(self.client, self.config, self.root, self.events.append, self.stop)
+
+    def stall_first_warm_reply(self, stop=None):
+        """Use the real HTTP reader for just the first resident smoke check."""
+        policy = self.config["roles"]["reflex_router"]
+        policy["max_probe_ms"] = 100 if stop is None else 1000
+        self.client.settings["timeout_s"] = 3
+        local, peer = socket.socketpair()
+        self.addCleanup(peer.close)
+        self.addCleanup(local.close)
+        peer.settimeout(2)
+        peer.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n{')
+        if stop is not None:
+            def cancel():
+                peer.recv(4096)
+                stop.stop()
+            worker = Thread(target=cancel)
+            worker.start()
+            self.addCleanup(worker.join, 2)
+
+        def connect(conn):
+            conn.sock = local
+            local.settimeout(conn.timeout)
+
+        original = self.client.call
+        def respond(endpoint, body=None):
+            if (endpoint == "generate" and body["keep_alive"]
+                    and body["model"] == policy["candidates"][0] and self.client.running):
+                with patch.object(http.client.HTTPConnection, "connect", connect):
+                    return Ollama.call(self.client, endpoint, body)
+            return original(endpoint, body)
+        self.client.call = respond
+        return policy["candidates"]
+
+    def test_warm_deadline_releases_before_fallback(self):
+        tags = self.stall_first_warm_reply()
+        with self.session():
+            rejected, accepted = self.events
+            self.assertEqual(rejected["status"], "latency_budget")
+            self.assertIsNone(rejected["schema_ok"])
+            self.assertTrue(rejected["evicted"])
+            self.assertLess(90, rejected["probe_ms"])
+            self.assertLess(rejected["probe_ms"], 1000)
+            self.assertEqual(accepted["selected_model"], tags[1])
+            self.assertEqual(list(self.client.running), [tags[1]])
+        self.assertFalse(self.client.running)
+
+    def test_stuck_unload_after_warm_deadline_aborts_fallback(self):
+        tags = self.stall_first_warm_reply()
+        self.client.stuck = True
+        self.client.settings["eviction_timeout_s"] = .05
+        with self.assertRaisesRegex(ProbeError, "eviction_failed"), self.session():
+            self.fail("accepted a second model")
+        self.assertEqual(list(self.client.running), [tags[0]])
+        self.assertEqual(len(self.events), 1)
+        self.assertFalse(self.events[0]["evicted"])
+
+    def test_stop_interrupts_warm_probe_and_prevents_fallback(self):
+        with ModelStop() as job:
+            self.stall_first_warm_reply(job)
+            with self.assertRaisesRegex(ProbeError, "control_cancelled"), self.session():
+                self.fail("ignored cancellation")
+        self.assertFalse(self.client.running)
+        self.assertEqual(len(self.events), 1)
+        self.assertTrue(self.events[0]["evicted"])
+        self.assertLess(self.events[0]["probe_ms"], 800)
 
     def test_many_decisions_one_load_and_one_eviction(self):
         with self.session() as router:

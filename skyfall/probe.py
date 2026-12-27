@@ -8,7 +8,7 @@ import time
 import zlib
 
 from .config import ROLES, unique_keys
-from .ollama import ProbeError, check_model_stop, exclusive_turn, require_identity
+from .ollama import ProbeError, check_model_stop, exclusive_turn, generate, require_identity
 
 
 SMOKE_SCHEMA = {
@@ -195,8 +195,17 @@ def _checked_candidate(client, config, row, manifest):
         for sample in ("cold_ms", "probe_ms"):
             check_model_stop()
             start = time.perf_counter_ns()
-            response = client.call("generate", request)
-            row[sample] = round((time.perf_counter_ns() - start) / 1e6, 3)
+            row["schema_ok"] = None
+            try:
+                # Let loading finish before permitting cancellation. The second
+                # request follows successful identity and residency checks.
+                if sample == "cold_ms":
+                    response = client.call("generate", request)
+                else:
+                    limit = policy["max_probe_ms"] if role == "reflex_router" else None
+                    response = generate(client, request, max_ms=limit)
+            finally:
+                row[sample] = round((time.perf_counter_ns() - start) / 1e6, 3)
             if sample == "cold_ms":
                 load = response.get("load_duration")
                 if type(load) is int and load >= 0:

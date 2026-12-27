@@ -38,6 +38,21 @@ class ModelDeadlines(unittest.TestCase):
                            len(payload) + payload)
         return remote
 
+    def test_short_probe_limit_is_local_to_one_request(self):
+        request = {"model": "fixture", "keep_alive": "30s"}
+        self.peer()
+        with self.assertRaisesRegex(ProbeError, "latency_budget"):
+            generate(self.client, request, max_ms=50)
+        self.peer(b'{"done":true}')
+        self.assertTrue(generate(self.client, request)["done"])
+        self.assertEqual(self.timeouts, [.05, 3])
+
+    def test_daemon_timeout_is_not_a_candidate_latency_failure(self):
+        self.client.settings["timeout_s"] = .05
+        self.peer()
+        with self.assertRaisesRegex(ProbeError, "unavailable"):
+            generate(self.client, {"keep_alive": "30s"}, max_ms=1000)
+
     def test_stalled_inventory_can_be_cancelled_mid_response(self):
         for endpoint in ("show", "ps", "tags", "version"):
             with self.subTest(endpoint=endpoint), ModelStop() as job:

@@ -89,14 +89,15 @@ def check_model_stop(*, wait=0):
         time.sleep(wait)
 
 
-def generate(client, request):
-    """Explicitly distinguish user inference from load probes and mandatory eviction."""
+def generate(client, request, *, max_ms=None):
+    """Allow interruption only for already resident inference and warm probes."""
     check_model_stop()
     _active.request = request
+    _active.max_ms = max_ms
     try:
         return client.call("generate", request)
     finally:
-        del _active.request
+        del _active.request, _active.max_ms
 
 
 class Ollama:
@@ -125,11 +126,17 @@ class Ollama:
     def call(self, endpoint, body=None):
         cleanup = getattr(_active, "evict_by", None)
         readiness = endpoint == "version" and body is None
+        max_ms = None
         interrupt = getattr(_active, "job", None) if readiness or endpoint in ("tags", "show", "ps") else None
         if (endpoint == "generate" and body is not None and body is getattr(_active, "request", None)
                 and body.get("keep_alive") != 0):
             interrupt = getattr(_active, "job", None)
+            if cleanup is None:
+                max_ms = _active.max_ms
         timeout = self.settings["pull_timeout_s" if endpoint == "pull" else "timeout_s"]
+        limited = max_ms is not None and max_ms / 1000 < timeout
+        if limited:
+            timeout = max_ms / 1000
         deadline = time.monotonic() + timeout
         if cleanup is not None:
             # A cancellation must never suppress unload or the empty-residency check.
@@ -157,7 +164,7 @@ class Ollama:
                 connection.timeout = min(timeout, .05)
                 connection.connect()
                 connection.sock.settimeout(timeout)
-            if reuse or interrupt is not None or cleanup is not None or readiness:
+            if limited or reuse or interrupt is not None or cleanup is not None or readiness:
                 def response_class(sock, *args, **kwargs):
                     return http.client.HTTPResponse(_ResponseInput(sock, interrupt, deadline), *args, **kwargs)
                 connection.response_class = response_class
@@ -189,9 +196,11 @@ class Ollama:
             if reusable:
                 self._idle, connection.sock = connection.sock, None
             return result
-        except (OSError, http.client.HTTPException, ValueError, RecursionError):
+        except (OSError, http.client.HTTPException, ValueError, RecursionError) as exc:
             if interrupt is not None:
                 interrupt.check()
+            if limited and isinstance(exc, TimeoutError) and time.monotonic() >= deadline:
+                raise ProbeError("latency_budget") from None
             raise ProbeError("unavailable") from None
         finally:
             connection.close()
