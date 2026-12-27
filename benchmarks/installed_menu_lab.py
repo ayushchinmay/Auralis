@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 from benchmarks import kicad_lab
@@ -36,6 +37,12 @@ def main():
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
     kicad_lab.lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as directory:
+        if sys.argv[1:] == ["--schematic"]:
+            package = install(Path(directory)/"private", "0.70.0")
+            for schematic in (True, True, True, False):
+                print(json.dumps(kicad_lab.trial(False, package, schematic=schematic)), flush=True)
+            return
+        check(len(sys.argv) == 1, "unexpected arguments")
         versions = ("0.60.0", "0.61.0")
         packages = [install(Path(directory)/v, v) for v in versions]
         for index in (0, 1, 1, 0, 1, 0, 0, 1):

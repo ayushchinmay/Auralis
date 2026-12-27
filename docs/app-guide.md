@@ -1,6 +1,6 @@
 # App guide for Windows and the web
 
-The guide covers 50 desktop profiles and 50 websites with 193 commands or paths.
+The guide covers 51 desktop profiles and 50 websites with 225 commands or paths.
 It includes the requested creative and engineering tools alongside common
 apps and sites. It is a curated selection without a measured usage ranking.
 See the [Microsoft Store popular apps](https://www.microsoft.com/en-us/store/most-popular/apps/pc)
@@ -22,7 +22,8 @@ configured phrase, then wait for **Listening**. Keep the panel focused.
 Try “Where is the mixer in FL Studio?” or “Where are downloads in Chrome?”
 The recognizer accepts the app name and command together. The guide
 shows a spoken example at the bottom of the filtered list. For KiCad,
-say “key cad”. Say the letters F and L separately for FL Studio.
+say “key cad” for PCB Editor or “key cad schematic” for Schematic Editor.
+Say the letters F and L separately for FL Studio.
 
 Check the draft for both the command and the app. Select **Preview**
 to look up the answer. **Esc** cancels. A wake phrase alone never runs
@@ -130,6 +131,7 @@ can change the result. The Paint entry uses a Microsoft community reference.
 | Windows Settings | Open Settings `Win+I`<br>Search settings `Ctrl+E` | Focus Settings before using search. | [Guide](https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows) [Guide 2](https://support.microsoft.com/en-us/accessibility/windows/understand-and-explore-windows-settings) |
 | Autodesk Fusion | Model toolbox `S`<br>Browser `Ctrl+Alt+B`<br>Cycle documents `Ctrl+Tab` | Model workspace | [Guide](https://help.autodesk.com/view/fusion360/ENU/?contextId=GS-KEYBOARD-SHORTCUTS) |
 | KiCad PCB Editor | [24 verified menu paths](#kicad-pcb-editor) including List Hotkeys `Ctrl+F1` and Search `Ctrl+G` | Standalone Windows PCB Editor 10.0.3 | [Manual](https://docs.kicad.org/10.0/en/pcbnew/pcbnew.html) |
+| KiCad Schematic Editor | [32 menu paths](#kicad-schematic-editor) including Hierarchy Navigator `Ctrl+H` and Draw Wires `W` | Standalone Windows Schematic Editor 10.0.3 | [Local verification](benchmarks.md#schematic-menu-guidance-in-0700) |
 | LTspice | SPICE log `Ctrl+L`<br>Zoom area `Z` | LTspice 26 schematic editor | [Guide](https://www.analog.com/media/en/news-marketing-collateral/solutions-bulletins-brochures/ltspice-keyboard-shortcuts.pdf#page=1) |
 | Visual Studio Code | Command palette `Ctrl+Shift+P`<br>Quick open `Ctrl+P`<br>Recent editors `Ctrl+Tab` | Windows defaults | [Guide](https://code.visualstudio.com/docs/editing/getting-started/userinterface) |
 | PowerToys | PowerToys Run `Alt+Space`<br>Command palette `Win+Alt+Space` | The utility must be enabled and running. | [Guide](https://learn.microsoft.com/en-us/windows/powertoys/run) [Guide 2](https://learn.microsoft.com/en-ie/windows/powertoys/command-palette/overview) |
@@ -216,6 +218,29 @@ can change the result. The Paint entry uses a Microsoft community reference.
 To extend the catalog, add a profile to `skyfall/app_guide.py`, document the
 source here and run `python -m unittest discover -s tests`. Use distinct
 executable basenames and unique aliases per app. Keep the entries read-only.
+
+### KiCad Schematic Editor
+
+Search for **Eeschema** in **App guide** to browse the English menus offline.
+For a live hint, connect the standalone Schematic Editor in **Ask**.
+The guide checks the exact branch and the current binding before it draws.
+You open the menu and decide whether to use the command.
+
+| Example question | Menu | Default |
+|---|---|---|
+| Where is the sheet tree? | View → Panels → Hierarchy Navigator | Ctrl+H |
+| Where can I draw a wire? | Place → Draw Wires | W |
+| Where are global labels? | Place → Place Global Labels | Ctrl+L |
+| Where is ERC in KiCad? | Inspect → Electrical Rules Checker | |
+| Where is the simulator? | Inspect → Simulator | |
+| Where can I assign footprints? | Tools → Assign Footprints | |
+| Where is the BOM? | Tools → Generate Bill of Materials | |
+| Where are my symbol libraries? | Preferences → Manage Symbol Libraries | |
+
+If you ask about “labels”, “symbols”, “sheets” or “buses”, the connected
+guide offers choices. Ask again with the specific tool name. A named
+question for the other editor can show a labeled default without a pointer.
+Live menu verification is limited to the standalone Windows editor.
 
 ### KiCad PCB Editor
 

@@ -3,6 +3,42 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Schematic menu guidance in 0.70.0
+
+The Windows installer drew the correct menu hint for **96 of 96** queries
+in three blank KiCad Schematic Editor 10.0.3.49839 sessions. Each session
+covered 32 commands, alternating names and aliases. Four broad questions
+per session returned choices. A request for the PCB differential pair
+router stayed in the reference guide. A separate blank PCB Editor session
+passed all 24 original paths.
+
+| From Ask preview to confirmed layer | Samples | Median | Slowest |
+|---|---:|---:|---:|
+| First schematic hint per session | 3 | 287.380 ms | 950.220 ms |
+| Later schematic hints | 93 | 19.270 ms | 37.599 ms |
+
+The [private Windows fixture](../benchmarks/kicad_lab.py) used the installed
+runtime and bundled helper. It required an exact path and binding, checked
+the enabled menu rows independently before and after each lookup, and
+observed one click-through layer after drawing. It checked removal before
+continuing. No project, model, microphone, command activation or web lookup
+was needed. The clock excludes launching and connecting to the blank editor
+and the independent menu checks. Motion was instant. These results establish
+path accuracy and layer presence, not pixel alignment, translation support,
+or comparative speed against another agent.
+
+The [speech test](../benchmarks/installed_voice_lab.py) streamed synthesized
+English audio in memory using two Windows voices. All 12 new schematic
+questions and 32 earlier guide questions produced the expected editable
+drafts. The recognizer declined all 12 negative samples. This small set
+does not measure microphone performance or recognition in background noise.
+
+See [installer digests and observations](schematic-evidence.json). On a
+Windows lab branch with the verified 0.70.0 installer, run
+`python -m benchmarks.installed_menu_lab --schematic` and
+`python -m benchmarks.installed_voice_lab --schematic`. The menu test
+requires the standalone English editors on the standard KiCad 10.0 path.
+
 ## Interruption at the final acknowledgement in 0.69.0
 
 A stop can arrive after the last selection has changed the window. The

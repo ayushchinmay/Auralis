@@ -9,16 +9,16 @@ See the [interruption tests on 0.69.0](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.69.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.70.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.69.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.70.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.69.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.70.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -49,7 +49,7 @@ including after uninstall.
 
 ### App guide
 
-Search the [100 offline profiles](docs/app-guide.md) for 50 Windows applications
+Search the [101 offline profiles](docs/app-guide.md) for 51 desktop apps and editors
 and 50 websites. These are curated defaults. Use **App guide** beside the
 request field, or choose **Ask** and try `Where is the mixer in FL Studio?`,
 `Guide for tool finder in Google Sheets` or `Shortcut for commands in VSCode`.
@@ -68,6 +68,11 @@ or `Where can I route a differential pair?` The guide checks the menu
 path and its current shortcut. If you ask `Where is routing?`, it asks
 which tool you mean. To browse all 24 PCB entries offline,
 search **App guide** for KiCad and scroll the right pane.
+
+Connect the standalone KiCad Schematic Editor and try `Where can I draw a wire?`,
+`Where is ERC in KiCad?` or `Where is the hierarchy navigator?`.
+For `Where are the labels?`, choose a specific label type in your next question.
+Search **App guide** for **Eeschema** to see all 32 schematic paths offline.
 
 On Windows, a numbered menu hint can follow you into a standard native
 submenu. Open the highlighted menu while the hint is visible. If Windows
@@ -589,7 +594,7 @@ Each activation is good for one draft.
 | Tabs or Practice | “Next tab”, “tab four”, “which tab”, “circle tab three”, “underline the last tab” |
 | Find controls | “Point to print”, “circle settings”, “show me the save button” |
 
-In **Ask**, voice supports the 193 command names in the 100 built-in
+In **Ask**, voice supports the 225 command names in the 101 built-in
 app and website guides. Use **App guide** to see a spoken example for the
 current filter on Windows. Name the app in each question. Without a
 connection, Preview shows the local default. A matching connected desktop

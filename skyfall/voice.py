@@ -24,12 +24,14 @@ SPOKEN_ALIASES = {
     "Interactive Router Settings": "router settings", "Board statistics": "board stats",
     "Layers panel": "layers", "Resize and skew": "resize", "Ribbon search": "search",
     "Channel rack": "channels", "Audio clip mixer": "audio mixer",
+    "Electrical Rules Checker": "e r c", "Bill of materials": "b o m",
 }
 
 
 def spoken_guide(app, command):
     """English pronunciation for the local catalog, independent of the desktop."""
     names = {"KiCad PCB Editor": "key cad", "FL Studio": "f l studio",
+             "KiCad Schematic Editor": "key cad schematic",
              "LTspice": "l t spice", "Notepad++": "notepad plus plus",
              "Microsoft 365": "microsoft three sixty five", "ChatGPT": "chat g p t",
              "VLC media player": "v l c media player", "OBS Studio": "o b s studio",
@@ -37,7 +39,7 @@ def spoken_guide(app, command):
     name = names.get(app, app.lower())
     if name.startswith(("microsoft ", "adobe ")) and app not in ("Microsoft 365", "Microsoft Store"):
         name = name.split(" ", 1)[1]
-    topic = command.lower().replace("3d", "three d").replace("-", " ").replace("drc", "d r c")
+    topic = command.lower().replace("3d", "three d").replace("-", " ").replace("drc", "d r c").replace("pcb", "p c b")
     plural = topic.endswith("s") and not topic.startswith(
         ("configure ", "cycle ", "find ", "manage ", "open ", "search ", "sync "))
     verb = "are" if plural else "is"
@@ -53,7 +55,8 @@ def guide_vocabulary():
             variants = [(spoken, command)]
             if command in SPOKEN_ALIASES:
                 alias = SPOKEN_ALIASES[command]
-                variants.append((spoken_guide(app.title, alias), "DRC" if alias == "d r c" else alias))
+                title = alias.replace(" ", "").upper() if alias in ("d r c", "e r c", "b o m") else alias
+                variants.append((spoken_guide(app.title, alias), title))
             for variant, title in variants:
                 verb = variant.split()[1]
                 for words in (variant, variant.replace(" the ", " ", 1)):

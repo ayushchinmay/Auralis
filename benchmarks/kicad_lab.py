@@ -15,12 +15,13 @@ from benchmarks.linux_lab import check
 from skyfall.audit import branch
 
 EXE = Path(r"C:\Program Files\KiCad\10.0\bin\pcbnew.exe")
+SCHEMATIC = EXE.with_name("eeschema.exe")
 
 
-def inspect(desk, hwnd, pid, name, phrases, spoken=False):
+def inspect(desk, hwnd, pid, name, phrases, spoken=False, schematic=False):
     from contextlib import closing
     from skyfall import windows
-    from skyfall.app_guide import PCB_MENUS
+    from skyfall import app_guide
     from skyfall.audit import Run
     from skyfall.config import load_config
     from skyfall.session import Session
@@ -51,18 +52,27 @@ def inspect(desk, hwnd, pid, name, phrases, spoken=False):
             menu = user.GetSubMenu(menu, index)
         check(binding == key, "shortcut changed "+part)
 
+    catalog = app_guide.SCHEMATIC_MENUS if schematic else app_guide.PCB_MENUS
     run = Run()
     run.motion = "instant"
     rows = []
     with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
         work.connect(pid, hwnd)
-        check(work.check.image_name().lower() == "pcbnew.exe", "wrong editor")
+        check(work.check.image_name().lower() == (SCHEMATIC if schematic else EXE).name, "wrong editor")
         cases = []
-        for index, (title, path, key, aliases) in enumerate(PCB_MENUS):
+        for index, (title, path, key, aliases) in enumerate(catalog):
             text = (f"Where is {title} in KiCad?" if index%2 == 0 else
                     "In KiCad, where can I find "+aliases.split("|")[0]+"?")
             cases.append((text, title))
-        if spoken:
+        if schematic:
+            for term in ("labels", "symbols", "sheets", "buses"):
+                lab.isolated(desk, name)
+                answer = work.preview("Where are the "+term+" in KiCad?", True)
+                check(answer.title == "Which schematic tool?" and answer.outcome == "abstain"
+                      and not session.router and not work.pending and not work.ticket, "ambiguous tool")
+            answer = work.preview("Where is the differential pair router in KiCad?", True)
+            check(answer.kind == "reference" and not session.guiding and not work.pending, "wrong KiCad editor")
+        elif spoken:
             from benchmarks.installed_voice_lab import pcb_drafts
             cases = pcb_drafts(run)
         elif phrases:
@@ -73,7 +83,7 @@ def inspect(desk, hwnd, pid, name, phrases, spoken=False):
                 answer = work.preview(text, True)
                 check(answer.title == "Which PCB tool?" and answer.outcome == "abstain"
                       and not session.router and not work.pending and not work.ticket, "unclear request")
-        commands = {title: (path, key) for title, path, key, _ in PCB_MENUS}
+        commands = {title: (path, key) for title, path, key, _ in catalog}
         for text, title in cases:
             path, key = commands[title]
             verify(path, key)
@@ -101,13 +111,13 @@ def inspect(desk, hwnd, pid, name, phrases, spoken=False):
                 check(time.monotonic() < until, "layer remained")
                 time.sleep(.002)
         check(work.preview("Where is mixer in FL Studio?", True).kind == "reference", "wrong app")
-        check(not any(title in str(run.events) for title, *_ in PCB_MENUS), "leaked label")
+        check(not any(title in str(run.events) for title, *_ in catalog), "leaked label")
     run.finish(False)
     return dict(draw_ms=rows, checked_bindings=True, wrong_app_declined=True,
-                clarifications=len(AMBIGUOUS) if phrases else 0)
+                clarifications=len(AMBIGUOUS) if phrases else 4 if schematic else 0)
 
 
-def observe(name, home, phrases, spoken=False):
+def observe(name, home, phrases, spoken=False, schematic=False):
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir()), "lab home")
@@ -120,11 +130,12 @@ def observe(name, home, phrases, spoken=False):
         env[key] = str(home/key)
     config = home/"KICAD_CONFIG_HOME"/"10.0"
     config.mkdir(parents=True)
-    for file in ("kicad.json", "kicad_common.json", "pcbnew.json"):
+    exe = SCHEMATIC if schematic else EXE
+    for file in ("kicad.json", "kicad_common.json", exe.stem+".json"):
         (config/file).write_text("{}")
     for table in ("fp-lib-table", "sym-lib-table", "design-block-lib-table"):
         (config/table).write_text("("+table.replace("-", "_")+" (version 7))")
-    with subprocess.Popen([EXE], cwd=home, env=env, stdin=subprocess.DEVNULL,
+    with subprocess.Popen([exe], cwd=home, env=env, stdin=subprocess.DEVNULL,
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as child:
         try:
             deadline = time.monotonic()+12
@@ -162,10 +173,10 @@ def observe(name, home, phrases, spoken=False):
                     lab.user.PostMessageW(labels["&Finish"],0xf5,0,0)
                     time.sleep(.6)
                     continue
-                if len(titles) == 1 and "PCB Editor" in titles[0][1]:
+                if len(titles) == 1 and ("Schematic Editor" if schematic else "PCB Editor") in titles[0][1]:
                     time.sleep(.5)
                     if titles == lab.windows(desk, child.pid):
-                        return inspect(desk, titles[0][0], child.pid, name, phrases, spoken)
+                        return inspect(desk, titles[0][0], child.pid, name, phrases, spoken, schematic)
                 time.sleep(.1)
             raise RuntimeError("blank editor unavailable")
         finally:
@@ -186,6 +197,9 @@ def main():
         for version in ("0.63.0", "0.64.0", "0.64.0", "0.63.0"):
             print(json.dumps(trial(False, version=version)), flush=True)
         return
+    schematic = sys.argv[1:2] == ["--schematic"]
+    if schematic:
+        sys.argv.pop(1)
     spoken = sys.argv[1:2] == ["--spoken"]
     if spoken:
         sys.argv.pop(1)
@@ -193,12 +207,12 @@ def main():
     phrases = sys.argv[1:2] == ["--phrases"]
     if phrases:
         sys.argv.pop(1)
-    check(len(sys.argv) in (1, 3), "unexpected arguments")
+    check(len(sys.argv) in (1, 3) and not (schematic and (spoken or phrases)), "unexpected arguments")
     if len(sys.argv) == 3:
         _, name, folder = sys.argv
         home = Path(folder)
         try:
-            result = observe(name, home, phrases, spoken)
+            result = observe(name, home, phrases, spoken, schematic)
             with (home/"result").open("x") as file:
                 json.dump(result, file)
         except Exception as error:
@@ -207,10 +221,10 @@ def main():
                     file.write(type(error).__name__ + (" "+str(error)[:100] if type(error) is RuntimeError else ""))
             raise
         return
-    print(json.dumps(trial(phrases)))
+    print(json.dumps(trial(phrases, schematic=schematic)))
 
 
-def trial(phrases, installed=None, *, spoken=False, version=None):
+def trial(phrases, installed=None, *, spoken=False, version=None, schematic=False):
     check(sys.platform == "win32" and branch().startswith("lab/"), "Windows lab only")
     check(not spoken or (installed and not phrases), "installed voice only")
     name = "OCU-"+uuid4().hex
@@ -226,13 +240,15 @@ def trial(phrases, installed=None, *, spoken=False, version=None):
                 python = package/"runtime/python.exe"
             else:
                 package = home.parent/"package"
-                digest = wheel(package, version or ("0.60.0" if phrases else "0.59.0"))
+                digest = wheel(package, version or ("0.70.0" if schematic else "0.60.0" if phrases else "0.59.0"))
                 python = sys.executable
             command = ("import sys,runpy,pathlib;sys.path.insert(0,str(pathlib.Path.cwd()));"
                        "sys.path.insert(0,sys.argv.pop(1));import skyfall;"
                        "assert pathlib.Path(skyfall.__file__).resolve().parent==pathlib.Path(sys.path[0])/'skyfall';"
                        "runpy.run_module('benchmarks.kicad_lab',run_name='__main__')")
             args = [python, "-I", "-B", "-S", "-c", command, package, name, home]
+            if schematic:
+                args.insert(-2, "--schematic")
             if phrases:
                 args.insert(-2, "--phrases")
             if spoken:

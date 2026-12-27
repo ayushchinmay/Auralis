@@ -85,7 +85,12 @@ def drive(root):
         guide, = [w for w in children(root) if w.winfo_class() == 'Toplevel' and 'App guide' in w.title()]
         search, = [w for w in children(guide) if w.winfo_class() == 'Entry']
         apps, = [w for w in children(guide) if w.winfo_class() == 'Listbox']
-        assert apps.size() == 100
+        assert apps.size() == 101
+        search.insert(0, 'KiCad schematic wire tool')
+        root.update()
+        assert apps.size() == 1 and any(w.winfo_class() == "Label" and w.cget("text") == "Place → Draw Wires"
+                                       for w in children(guide))
+        search.delete(0, 'end')
         search.insert(0, 'FL Studio mixer')
         root.update()
         assert apps.size() == 1 and any(w.winfo_class() == "Label" and w.cget("text") == "F9"
@@ -159,7 +164,7 @@ with patch.object(tk.Tk,'mainloop',drive), patch('tkinter.messagebox.showerror',
 def main():
     if not branch().startswith("lab/"):
         raise SystemExit("Use a lab branch.")
-    setup = Path("artifacts/distributions/Open-Computer-Use-0.69.0-Setup.pyw").resolve(strict=True)
+    setup = Path("artifacts/distributions/Open-Computer-Use-0.70.0-Setup.pyw").resolve(strict=True)
     with (nullcontext() if os.name == "nt" else private_x11()), TemporaryDirectory() as temp:
         home = Path(temp).resolve()
         env = dict(os.environ, LOCALAPPDATA=str(home), HOME=str(home), USERPROFILE=str(home))
@@ -175,7 +180,7 @@ def main():
 
         check(invoke(setup, "status") == "Not installed" and not root.exists(), "profile")
         invoke("-c", DRIVER, setup, "install", root)
-        check(invoke(setup, "status") == "Installed 0.69.0", "version")
+        check(invoke(setup, "status") == "Installed 0.70.0", "version")
         config = root/"data/config.yaml"
         data = json.loads(config.read_bytes())
         data["ollama"]["panel_inventory"] = False
@@ -193,7 +198,7 @@ def main():
         prior["version"] = "0.28.0"
         record.write_text(json.dumps(prior), encoding="utf8")
         invoke("-c", DRIVER, setup, "update", root)
-        check(invoke(setup, "status") == "Installed 0.69.0", "update")
+        check(invoke(setup, "status") == "Installed 0.70.0", "update")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke("-c", DRIVER, setup, "uninstall", root)
         check(invoke(setup, "status") == "Not installed", "uninstall")

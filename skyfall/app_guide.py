@@ -51,6 +51,46 @@ PCB_MENUS = (
 )
 PCB_PATHS = {title: path for title, path, _, _ in PCB_MENUS}
 
+# Standalone Schematic Editor 10.0.3, blank profile, English menus.
+SCHEMATIC_MENUS = (
+    ("Hierarchy Navigator", "View → Panels → Hierarchy Navigator", "Ctrl+H", "hierarchy|sheet tree|sheet navigator"),
+    ("Net Navigator", "View → Panels → Net Navigator", "", "net navigation|browse nets"),
+    ("Symbol Library Browser", "View → Symbol Library Browser", "", "symbol browser|browse symbols"),
+    ("Hidden pins", "View → Show Hidden Pins", "", "show hidden pins|see hidden pins"),
+    ("Hidden fields", "View → Show Hidden Fields", "", "show hidden fields|see hidden fields"),
+    ("Operating point voltages", "View → Show OP Voltages", "", "show op voltages|op voltages"),
+    ("Operating point currents", "View → Show OP Currents", "", "show op currents|op currents"),
+    ("Symbol placement", "Place → Place Symbols", "A", "place symbols|add a symbol|insert a component"),
+    ("Power symbols", "Place → Place Power Symbols", "P", "place power symbols|add a power symbol"),
+    ("Wire tool", "Place → Draw Wires", "W", "wire|draw wires|draw a wire|wire tool shortcut"),
+    ("Bus tool", "Place → Draw Buses", "B", "draw buses|draw a bus"),
+    ("Bus entries", "Place → Place Wire to Bus Entries", "Z", "wire to bus entries|place wire to bus entries"),
+    ("No connect flags", "Place → Place No Connect Flags", "Q", "no connect|place no connect flags"),
+    ("Junctions", "Place → Place Junctions", "J", "place junctions|add a junction"),
+    ("Net labels", "Place → Place Net Labels", "L", "place net labels|local labels|add a net label"),
+    ("Global labels", "Place → Place Global Labels", "Ctrl+L", "place global labels|add a global label"),
+    ("Directive labels", "Place → Place Directive Labels", "", "place directive labels|add a directive label"),
+    ("Hierarchical labels", "Place → Place Hierarchical Labels", "H", "place hierarchical labels|sheet labels"),
+    ("Hierarchical sheets", "Place → Draw Hierarchical Sheets", "S", "draw hierarchical sheets|add a sheet"),
+    ("Sheet pins", "Place → Place Pins from Sheet", "", "place pins from sheet|import sheet pins"),
+    ("Text tool", "Place → Draw Text", "T", "draw text|add text"),
+    ("Bus syntax help", "Inspect → Show Bus Syntax Help", "", "show bus syntax help|bus syntax"),
+    ("Electrical Rules Checker", "Inspect → Electrical Rules Checker", "", "erc|electrical rules check|run erc"),
+    ("Simulator", "Inspect → Simulator", "", "spice simulator|simulation|simulate my circuit"),
+    ("Symbol comparison", "Inspect → Compare Symbol with Library", "", "compare symbol with library"),
+    ("Symbol Editor", "Tools → Symbol Editor", "", "edit a symbol|edit symbols"),
+    ("Symbol fields", "Tools → Bulk Edit Symbol Fields", "", "bulk edit symbol fields|edit symbol fields"),
+    ("Schematic annotation", "Tools → Annotate Schematic", "", "annotate schematic|annotate my schematic"),
+    ("Footprint assignment", "Tools → Assign Footprints", "", "assign footprints|assign a footprint"),
+    ("Bill of materials", "Tools → Generate Bill of Materials", "", "bom|generate bom|generate bill of materials"),
+    ("PCB Editor switch", "Tools → Switch to PCB Editor", "", "switch to pcb editor|open pcb editor"),
+    ("Symbol libraries", "Preferences → Manage Symbol Libraries", "", "manage symbol libraries|library manager"),
+)
+EDITOR_PATHS = {
+    "KiCad PCB Editor": PCB_PATHS,
+    "KiCad Schematic Editor": {title: path for title, path, _, _ in SCHEMATIC_MENUS},
+}
+
 
 # See docs/app-guide.md for the sources and scope of each default.
 PROFILES = (
@@ -136,6 +176,9 @@ PROFILES = (
     Profile("KiCad PCB Editor", ("pcbnew.exe",), "kicad pcb editor",
             tuple((title, key or path, aliases) for title, path, key, aliases in PCB_MENUS),
             "PCB Editor 10.0.3. Other editors can differ."),
+    Profile("KiCad Schematic Editor", ("eeschema.exe",), "kicad schematic eeschema circuit",
+            tuple((title, key or path, aliases) for title, path, key, aliases in SCHEMATIC_MENUS),
+            "Schematic Editor 10.0.3. Other editors can differ."),
     Profile("LTspice", ("ltspice.exe", "ltspicexvii.exe", "xviix64.exe"), "lt spice", (
         ("SPICE log", "Ctrl+L", "error log|log"),
         ("Zoom area", "Z", "zoom"),
@@ -425,7 +468,8 @@ def search(query):
     for app in sorted(PROFILES, key=lambda p: p.title.casefold() != preferred):
         matches = []
         for title, keys, aliases in app.commands:
-            haystack = f"{app.title} {app.keywords} {app.website} {title} {keys} {aliases}".casefold()
+            path = EDITOR_PATHS.get(app.title, {}).get(title, "")
+            haystack = f"{app.title} {app.keywords} {app.website} {title} {keys} {aliases} {path}".casefold()
             if all(term in haystack for term in terms):
                 matches.append((title, keys))
         if matches:
@@ -438,6 +482,8 @@ ALIASES = {"chrome": "Google Chrome", "edge": "Microsoft Edge", "word": "Microso
            "illustrator": "Adobe Illustrator", "premiere": "Adobe Premiere Pro", "premiere pro": "Adobe Premiere Pro",
            "after effects": "Adobe After Effects", "acrobat": "Adobe Acrobat", "fusion 360": "Autodesk Fusion",
            "fusion360": "Autodesk Fusion", "kicad": "KiCad PCB Editor", "lt spice": "LTspice",
+           "eeschema": "KiCad Schematic Editor", "kicad schematic": "KiCad Schematic Editor",
+           "schematic editor": "KiCad Schematic Editor", "kicad pcb": "KiCad PCB Editor",
            "vs code": "Visual Studio Code", "vscode": "Visual Studio Code", "power toys": "PowerToys",
            "twitter": "X", "docs": "Google Docs", "sheets": "Google Sheets"}
 
@@ -452,15 +498,18 @@ def lookup(binary, topic):
     """Prefer an explicitly named profile. Never guess a website from a browser PID."""
     topic = " ".join(topic.casefold().split()).removeprefix("the ")
     command, sep, name = topic.rpartition(" in ")
-    name = ALIASES.get(name, name).casefold()
-    if sep and name in _TITLES:
-        app = _TITLES[name]
+    if sep and name == "kicad":
+        # Generic KiCad questions must have a unique answer across the two editors.
+        apps = [_TITLES[title.casefold()] for title in EDITOR_PATHS]
+        topic = command
+    elif sep and (named := _TITLES.get(ALIASES.get(name, name).casefold())):
+        apps = [named]
         topic = command
     elif type(binary) is str and binary.casefold() in _BINARIES:
-        app = _BINARIES[binary.casefold()]
+        apps = [_BINARIES[binary.casefold()]]
     else:
         return None
-    found = [(app, title, keys) for title, keys, aliases in app.commands
+    found = [(app, title, keys) for app in apps for title, keys, aliases in app.commands
              if topic and topic in (title.casefold(), *aliases.split("|"))]
     return found[0] if len(found) == 1 else None
 
@@ -505,28 +554,39 @@ def _location_term(text):
             return match[1]
 
 
-def pcb_choices(text, topic, image_name):
-    """Resolve common collisions before offering a model or a web search."""
+def _editor_choice(text, topic, image_name, editor, choices):
+    """Clarify only when the question and connected editor agree."""
     if not callable(image_name):
         return None
-    if topic is not None:
-        term, _, name = topic.rpartition(" in ")
-        if (ALIASES.get(name.casefold(), name).casefold() != "kicad pcb editor"
-                or _named_topic(text) != topic):
-            return None
-        term = term.casefold().removeprefix("the ")
-    else:
+    if topic is None:
         term = (_location_term(text) or "").casefold()
-    choices = {
+    else:
+        term, _, name = topic.casefold().rpartition(" in ")
+        if name != "kicad" and ALIASES.get(name, name).casefold() != editor:
+            return None
+        term = term.removeprefix("the ")
+    if term in choices and (topic is None or _named_topic(text) == topic):
+        binary = image_name()
+        if type(binary) is str and binary.casefold() in _TITLES[editor].binaries:
+            return choices[term]
+
+
+def schematic_choices(text, topic, image_name):
+    return _editor_choice(text, topic, image_name, "kicad schematic editor", {
+        "labels": "Net Labels, Global Labels, Directive Labels or Hierarchical Labels",
+        "symbols": "Symbol Placement, Symbol Library Browser or Symbol Editor",
+        "buses": "Bus Tool, Bus Entries or Bus Syntax Help",
+        "sheets": "Hierarchy Navigator, Hierarchical Sheets or Sheet Pins",
+    })
+
+
+def pcb_choices(text, topic, image_name):
+    return _editor_choice(text, topic, image_name, "kicad pcb editor", {
         "routing": "Route Single Track or Route Differential Pair",
         "footprint tool": "Footprint Editor, Footprint Library Browser or Manage Footprint Libraries",
         "design rules": "Design Rules Checker or DRC Rule Editor",
         "libraries": "Manage Footprint Libraries or Manage Design Block Libraries",
-    }
-    if term in choices:
-        binary = image_name()
-        if type(binary) is str and binary.casefold() == "pcbnew.exe":
-            return choices[term]
+    })
 
 
 def location(text, image_name):
@@ -555,8 +615,8 @@ def location(text, image_name):
     profile, command, keys = default
     if binary.casefold() not in profile.binaries or not container_label(command):
         return None
-    if profile.title == "KiCad PCB Editor":
-        *parents, label = PCB_PATHS[command].split(" → ")
+    if profile.title in EDITOR_PATHS:
+        *parents, label = EDITOR_PATHS[profile.title][command].split(" → ")
         return Destination(label, tuple(parents), default, menu_only=True)
     path = keys.split(" → ")
     if (binary.casefold() in ("winword.exe", "excel.exe", "powerpnt.exe")
@@ -573,8 +633,8 @@ FL_VIEW = ("Mixer", "Piano roll", "Playlist", "Channel rack")
 
 
 def default_note(profile, command, keys):
-    if profile.title == "KiCad PCB Editor":
-        path = PCB_PATHS[command]
+    if profile.title in EDITOR_PATHS:
+        path = EDITOR_PATHS[profile.title][command]
         note = path if keys == path else f"{path}  ·  {keys}"
         return f"{note}\n{profile.context} No keys sent."
     if profile.title == "FL Studio" and command in FL_VIEW:
@@ -762,8 +822,9 @@ class GuideDialog:
                 badge.pack(side="right")
                 label(badge, binding, 10, ACCENT, True, wraplength=int(215*scale)).pack()
                 label(row, title, 10, INK, True, wraplength=int(161*scale)).pack(side="left")
-                if profile.title == "KiCad PCB Editor" and binding != PCB_PATHS[title]:
-                    label(detail, PCB_PATHS[title], 9, MUTED, wraplength=int(360*scale)).pack(anchor="w")
+                path = EDITOR_PATHS.get(profile.title, {}).get(title)
+                if path and binding != path:
+                    label(detail, path, 9, MUTED, wraplength=int(360*scale)).pack(anchor="w")
             import sys
             if sys.platform == "win32":
                 from .voice import spoken_guide

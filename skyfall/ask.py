@@ -268,11 +268,15 @@ class Workspace:
         start = time.perf_counter_ns()
         self.discard()
         self._verify(stop)
-        from .app_guide import default_note, editor_hint, location, lookup, named_location, pcb_choices, question
+        from .app_guide import (default_note, editor_hint, location, lookup, named_location,
+                                pcb_choices, question, schematic_choices)
         if isinstance(text, str) and text.strip().casefold().startswith("follow menu"):
             return self._follow_menu(text, start, stop)
         topic = question(text)
         image = getattr(self.check, "image_name", None)
+        if choices := schematic_choices(text, topic, image):
+            self._verify(stop)
+            return Review("find", "Which schematic tool?", f"Did you mean {choices}?\nAsk again with the tool name.", "abstain")
         if choices := pcb_choices(text, topic, image):
             self._verify(stop)
             return Review("find", "Which PCB tool?", f"Did you mean {choices}?\nAsk again with the tool name.", "abstain")
