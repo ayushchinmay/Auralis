@@ -1,0 +1,127 @@
+{
+  "version": "0.57.0",
+  "wheel_sha256": "f0e2b8ee9fc7bd0b059c4655d5032dbf5d225bfae2840efb0c38704407911f92",
+  "rows": [
+    {
+      "cold_ms": 7717.755,
+      "warm_ms": 607.657,
+      "cleanup_ms": 98.861,
+      "phases": [
+        [
+          "refusal",
+          0.498,
+          true
+        ],
+        [
+          "version",
+          52.185,
+          false
+        ],
+        [
+          "version",
+          1618.561,
+          true
+        ],
+        [
+          "tags",
+          15.893,
+          true
+        ],
+        [
+          "show",
+          66.249,
+          true
+        ],
+        [
+          "ps",
+          0.76,
+          true
+        ],
+        [
+          "probe",
+          3611.227,
+          true
+        ],
+        [
+          "ps",
+          16.002,
+          true
+        ],
+        [
+          "probe",
+          156.031,
+          true
+        ],
+        [
+          "ps",
+          21.594,
+          true
+        ],
+        [
+          "ps",
+          13.724,
+          true
+        ],
+        [
+          "draft",
+          692.647,
+          true
+        ],
+        [
+          "ps",
+          12.451,
+          true
+        ],
+        [
+          "ps",
+          0.795,
+          true
+        ],
+        [
+          "draft",
+          605.264,
+          true
+        ],
+        [
+          "ps",
+          0.668,
+          true
+        ],
+        [
+          "release",
+          3.122,
+          true
+        ],
+        [
+          "ps",
+          90.054,
+          true
+        ]
+      ],
+      "verified": true,
+      "device_ms": 1386.7,
+      "backend": "cuda_v13",
+      "free_bytes": 6285164544
+    }
+  ],
+  "probes": [
+    {
+      "event": "probe",
+      "role": "reflex_router",
+      "rank": 1,
+      "candidate": "qwen3.5:4b",
+      "num_ctx": 2048,
+      "selected_model": "qwen3.5:4b",
+      "status": "ok",
+      "cold_ms": 3611.238,
+      "probe_ms": 156.041,
+      "load_ms": 3355.104,
+      "vram_spill": false,
+      "schema_ok": true,
+      "free_before_bytes": 6285164544,
+      "resident_bytes": 3071289588,
+      "vram_bytes": 3071289588,
+      "min_free_resident_bytes": 2404724736
+    }
+  ]
+}

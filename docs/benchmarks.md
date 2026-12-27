@@ -1,5 +1,39 @@
 # Open Computer Use measurements
 
+## Stopping private Ollama startup
+
+When an idle Windows system has no service on the default port, the panel
+starts a private Ollama process. Version 0.57.0 checks for Stop while waiting
+for its version reply and between connection attempts. Only this readiness
+request has a 50 ms connect limit. An established connection gets the
+remaining response budget, up to two seconds. A late reply cannot authorize
+a cancelled preparation. Model loading and mandatory eviction keep their
+own rules.
+
+| Stop to reusable slot on Windows | 0.56.0 | 0.57.0 |
+| --- | ---: | ---: |
+| Median of six trials | 1,135.836 ms | 12.736 ms |
+| Slowest observation | 1,617.782 ms | 20.091 ms |
+
+The [paired lab](../benchmarks/stop_startup.py) loaded both checksum-verified
+wheels in separate Python processes, reversing the order on alternate pairs.
+Each offset of 150, 500 and 900 ms after entering the first version call
+ran twice per version. The clock starts at the preparation cancellation call
+and ends after the worker exits and the lab acquires the model lock again.
+All [twelve trials](stop-startup-evidence.json) required a cancelled status,
+no router, no model requests and no probe events. The lab uses the same
+preparation handle as the panel. It excludes button dispatch, UI refresh,
+helper compilation, device inspection and cancellation during a model load.
+Repeat on an idle Windows lab branch with both wheels available using
+`python -m benchmarks.stop_startup`.
+
+A [separate normal draft](startup-draft-evidence.json) on the new wheel took
+7.718 s cold, 608 ms warm and 99 ms to release and verify empty residency.
+The router selected qwen3.5:4b at 2,048 tokens with no reported spill.
+An exploratory run on the previous source took 6.985 s cold. GPU inspection
+alone varied from 764 to 1,387 ms between these samples. The cancellation
+gain does not establish faster successful startup.
+
 ## Windows Edge page verification
 
 The [Windows lab](../benchmarks/edge_page_lab.py) ran the verified 0.56.0

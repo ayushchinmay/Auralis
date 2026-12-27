@@ -44,14 +44,23 @@ def private_server(settings, executable):
     try:
         check = Ollama(dict(settings, url=url, timeout_s=2))
         deadline = time.monotonic() + 45
+        pause = .025
         while child.poll() is None and time.monotonic() < deadline:
             check_model_stop()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            check.settings["timeout_s"] = min(2, remaining)
             try:
                 ready = check.call("version")
-            except ProbeError:
-                time.sleep(.25)
+            except ProbeError as error:
+                if str(error) == "control_cancelled":
+                    raise
+                check_model_stop(wait=max(0, min(pause, deadline-time.monotonic())))
+                pause = min(.25, pause*2)
                 continue
-            if child.poll() is None and isinstance(ready.get("version"), str):
+            check_model_stop()
+            if child.poll() is None and time.monotonic() < deadline and isinstance(ready.get("version"), str):
                 client = Ollama(dict(settings, url=url))
                 client.free_vram = free
                 client.telemetry_seen = free is not None

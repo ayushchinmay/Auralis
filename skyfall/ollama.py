@@ -78,10 +78,14 @@ class _ResponseInput(io.RawIOBase):
         super().close()
 
 
-def check_model_stop():
+def check_model_stop(*, wait=0):
     job = getattr(_active, "job", None)
     if job is not None:
+        if wait:
+            job.cancelled.wait(wait)
         job.check()
+    elif wait:
+        time.sleep(wait)
 
 
 def generate(client, request):
@@ -103,7 +107,8 @@ class Ollama:
 
     def call(self, endpoint, body=None):
         cleanup = getattr(_active, "evict_by", None)
-        interrupt = getattr(_active, "job", None) if endpoint in ("tags", "show", "ps") else None
+        readiness = endpoint == "version" and body is None
+        interrupt = getattr(_active, "job", None) if readiness or endpoint in ("tags", "show", "ps") else None
         if (endpoint == "generate" and body is not None and body is getattr(_active, "request", None)
                 and body.get("keep_alive") != 0):
             interrupt = getattr(_active, "job", None)
@@ -121,7 +126,13 @@ class Ollama:
         try:
             if interrupt is not None:
                 interrupt.check()
-            if interrupt is not None or cleanup is not None:
+            if readiness:
+                # The private process may still be binding. Bound just the handshake
+                # so Windows TCP retries don't hide the moment the server is ready.
+                connection.timeout = min(timeout, .05)
+                connection.connect()
+                connection.sock.settimeout(timeout)
+            if interrupt is not None or cleanup is not None or readiness:
                 def response_class(sock, *args, **kwargs):
                     return http.client.HTTPResponse(_ResponseInput(sock, interrupt, deadline), *args, **kwargs)
                 connection.response_class = response_class

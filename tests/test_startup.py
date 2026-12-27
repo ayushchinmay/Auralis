@@ -13,13 +13,25 @@ from unittest.mock import Mock, patch
 from skyfall import local, startup
 from skyfall.audit import Run
 from skyfall.config import load_config
-from skyfall.ollama import Ollama, ProbeError, probe_lock
+from skyfall.ollama import ModelStop, Ollama, ProbeError, check_model_stop, probe_lock
 from skyfall.probe import MIB, gpu_budget, sweep
 from skyfall.session import Session
 from tests.test_router import CONFIG, ViewerClient
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_readiness_stop_pairs(self):
+        from benchmarks.stop_startup import REPORT, VERSIONS, score
+        rows = json.loads(REPORT.read_bytes())
+        summary = score(rows)
+        before, after = (summary[v] for v in VERSIONS)
+        self.assertEqual(before["n"], after["n"])
+        self.assertLess(after["median_ms"], before["median_ms"])
+        for key, value in (("wheel_sha256", ""), ("offset_ms", 1), ("admitted", True),
+                           ("readiness_calls", 0), ("release_ms", -1)):
+            with self.subTest(key=key), self.assertRaises(RuntimeError):
+                score([dict(rows[0], **{key: value}), *rows[1:]])
+
     def test_recorded_swaps_and_viewer_decisions(self):
         from skyfall.audit import timings
         report = json.loads((CONFIG.parent/"docs/memory-evidence.json").read_bytes())
@@ -190,6 +202,33 @@ class StartupTests(unittest.TestCase):
             child.terminate.assert_called_once()
             child.wait.assert_called_once()
             self.assertEqual(os.environ.copy(), before)
+
+    def test_stop_before_retry_or_ready_never_admits_private_server(self):
+        for late in (False, True):
+            child = Mock()
+            child.poll.return_value = None
+            def reply(endpoint):
+                self.assertEqual(endpoint, "version")
+                job.stop()
+                if late:
+                    return {"version": "late"}
+                raise ProbeError("unavailable")
+            with (self.subTest(late=late), ModelStop() as job,
+                  patch.object(local, "backend", return_value=(None, None)),
+                  patch("skyfall.local.subprocess.Popen", return_value=child),
+                  patch.object(Ollama, "call", side_effect=reply) as request,
+                  self.assertRaisesRegex(ProbeError, "control_cancelled")):
+                with local.private_server(self.settings, self.exe):
+                    self.fail("admitted a cancelled server")
+            request.assert_called_once_with("version")
+            child.terminate.assert_called_once()
+            child.wait.assert_called_once()
+
+    def test_backoff_uses_the_active_stop_event(self):
+        with ModelStop() as job, patch.object(job.cancelled, "wait", side_effect=lambda _: job.stop()) as wait:
+            with self.assertRaisesRegex(ProbeError, "control_cancelled"):
+                check_model_stop(wait=.25)
+            wait.assert_called_once_with(.25)
 
     def test_live_monitor_reuses_handle_and_closes_after_failure(self):
         nv = Mock()

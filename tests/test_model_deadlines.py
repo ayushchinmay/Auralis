@@ -36,7 +36,7 @@ class ModelDeadlines(unittest.TestCase):
         return remote
 
     def test_stalled_inventory_can_be_cancelled_mid_response(self):
-        for endpoint in ("show", "ps", "tags"):
+        for endpoint in ("show", "ps", "tags", "version"):
             with self.subTest(endpoint=endpoint), ModelStop() as job:
                 remote = self.peer()
                 def cancel():
@@ -52,6 +52,22 @@ class ModelDeadlines(unittest.TestCase):
                 timer.join(1)
                 self.assertFalse(timer.is_alive())
                 self.assertLess(time.monotonic() - start, 1)
+
+    def test_version_connect_limit_does_not_shorten_read_or_inventory(self):
+        remote = self.peer()
+        def respond():
+            remote.recv(4096)
+            time.sleep(.12)
+            remote.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 16\r\n\r\n{"version":"ok"}')
+        worker = Thread(target=respond)
+        worker.start()
+        with ModelStop():
+            self.assertEqual(self.client.call("version"), {"version": "ok"})
+        worker.join(1)
+        self.assertFalse(worker.is_alive())
+        self.peer(b'{"models":[]}')
+        self.assertEqual(self.client.models("tags"), {})
+        self.assertEqual(self.timeouts, [.05, 3])
 
     def test_cancelled_job_still_unloads_and_checks_residency(self):
         self.peer(b'{"models":[]}')
