@@ -8,16 +8,16 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.64.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.65.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.64.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.65.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.64.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.65.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -164,6 +164,13 @@ Languages menu item?” to see **Document → Set Filetype → Programming Langu
 On supported local X11 desktops the hint points at **Document**. Moving
 the mouse dismisses it. The path stays in the panel. The Linux version
 does not infer keyboard shortcuts from the menu.
+
+For a numbered pointer that moves as you open each submenu, type
+`Follow menu for Join Lines` in Ask with Geany connected, or
+`Follow menu for Solarized Dark` with Mousepad connected. The pointer
+stays for up to eight seconds on a single unscaled local X11 display.
+You control the mouse and choose whether to activate the command.
+Press Escape to dismiss the hint.
 
 The path comes from the current window and is checked again before drawing.
 No model, screenshot or stored copy of your menu tree is needed. Repeated

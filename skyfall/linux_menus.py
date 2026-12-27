@@ -25,17 +25,17 @@ def allowed(label, *, parent=False):
             and re.fullmatch(r"[\w][\w '+-]*", label))
 
 
-def discover(backend, name, check=lambda: None, *, prefix=()):
+def discover(backend, name, check=lambda: None, *, prefix=(), chain=False):
     """Return (status, breadcrumb, visible root). Unsupported apps retain visible-item lookup."""
     try:
-        return _discover(backend, name, check, prefix)
+        return _discover(backend, name, check, prefix, chain)
     except ProbeError:
         raise
     except Exception:
         raise ProbeError("control_provider") from None
 
 
-def _discover(backend, name, check, prefix):
+def _discover(backend, name, check, prefix, chain):
     role, state = backend.api.Role, backend.api.StateType
     target = normalize(name)
     if len(prefix) > 5 or not allowed(target) or not all(allowed(s) for s in prefix):
@@ -49,14 +49,14 @@ def _discover(backend, name, check, prefix):
     containers = (role.APPLICATION, role.FRAME, role.PANEL, role.FILLER, role.ROOT_PANE,
                   role.LAYERED_PANE, role.WINDOW, role.DIALOG)
     items = (role.MENU, role.MENU_ITEM, role.CHECK_MENU_ITEM, role.RADIO_MENU_ITEM)
-    stack = [(backend.app, None, None)]
+    stack = [(backend.app, None, ())]
     bar = hit = None
     visited = set()
     while stack:
         check()
         if time.monotonic() >= deadline:
             raise ProbeError("control_budget")
-        node, path, top = stack.pop()
+        node, path, nodes = stack.pop()
         # The application was matched to the selected PID above. Compare AT-SPI
         # application objects before reading a label, avoiding a bus call per item.
         if node.app != backend.app.app:
@@ -94,15 +94,15 @@ def _discover(backend, name, check, prefix):
                 matched.add(len(path))
             if len(path) >= 6:
                 raise ProbeError("control_budget")
-            if not path:
-                top = node
+            nodes = (*nodes, node)
+            top = nodes[0]
             path = (*path, title)
             if not scoped and normalize(title) == target:
                 if node.get_process_id() != backend.pid or top.get_process_id() != backend.pid:
                     return "stale", (), None
                 if hit is not None:
                     return "ambiguous", (), None
-                hit = ("found", path, top)
+                hit = ("found", path, nodes if chain else top)
             if kind != role.MENU:
                 continue
         if node.path in visited:
@@ -116,14 +116,14 @@ def _discover(backend, name, check, prefix):
             check()
             if time.monotonic() >= deadline:
                 raise ProbeError("control_budget")
-            stack.append((node.get_child_at_index(i), path, top))
+            stack.append((node.get_child_at_index(i), path, nodes))
     check()
     if time.monotonic() >= deadline:
         raise ProbeError("control_budget")
     return hit or ("missing" if bar is not None else "unsupported", (), None)
 
 
-def hint(backend, name, tool, check, prefix=()):
+def hint(backend, name, tool, check, prefix=(), *, follow=False):
     backend.clear()
     result = discover(backend, name, check, prefix=prefix)
     status, path, top = result
@@ -131,9 +131,11 @@ def hint(backend, name, tool, check, prefix=()):
         return None
     if status != "found":
         return dict(result=status, menu_lookup=True)
+    if follow and path != (*prefix, name):
+        return dict(result="stale", menu_lookup=True)
     check()
     outcome = backend._hint(top, tool, kind="menu", role="menu", name=path[0], menu_path=path,
-                            menu_prefix=prefix)
+                            menu_prefix=prefix, follow=follow)
     try:
         check()
     except ProbeError:

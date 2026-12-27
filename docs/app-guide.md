@@ -96,6 +96,16 @@ For example, ask for “File Properties” or “Project Properties” in Geany.
 The bare label “Properties” checks all branches and requests clarification
 when both entries are available. Localized or customized menus can differ.
 
+On a single local X11 display at 100% scale, type **Follow menu for Join Lines**
+in Ask with Geany connected. Open **Edit** and hover over **Format**. The
+numbered pointer advances to **Join Lines** without moving your mouse or
+invoking the command. In Mousepad try **Follow menu for Solarized Dark**
+and open **View → Color Scheme**. The guide expires after eight seconds.
+Any key press dismisses it. A closed branch, lost editor focus or an
+unverifiable target also ends tracking. Ordinary menu hints still dismiss
+on mouse movement. This exception for pointer movement is limited to an
+explicit, read-only guide and cannot authorize a queued action.
+
 These are reference entries. They do not establish live application
 compatibility. Focus, platform, app version, language and custom shortcuts
 can change the result. The Paint entry uses a Microsoft community reference.

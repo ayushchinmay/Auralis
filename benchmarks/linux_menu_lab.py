@@ -125,7 +125,7 @@ def catalog(backend, name, display, window):
 def test(editor):
     from Xlib import X
     with private_x11() as (server, display, stack):
-        if editor and "--mousepad" in sys.argv and ("--compare" in sys.argv or "--catalog" in sys.argv):
+        if editor and "--mousepad" in sys.argv and any(k in sys.argv for k in ("--compare", "--catalog", "--follow")):
             app = stack.enter_context(process("/usr/bin/mousepad"))
             time.sleep(1)
         elif editor:
@@ -153,6 +153,10 @@ def test(editor):
         check(window and app.poll() is None, "application")
         window.set_input_focus(X.RevertToParent, X.CurrentTime)
         display.sync()
+        if editor and "--follow" in sys.argv:
+            from benchmarks.linux_follow_lab import measure
+            measure(backend, server, display, window, "--mousepad" in sys.argv)
+            return
         if editor and "--catalog" in sys.argv:
             catalog(backend, "mousepad" if "--mousepad" in sys.argv else "geany", display, window)
             return

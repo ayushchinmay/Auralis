@@ -1,5 +1,30 @@
 # Open Computer Use measurements
 
+## Linux menu following in 0.65.0
+
+The [private X11 lab](../benchmarks/linux_follow_lab.py) ran the packaged wheel
+against blank editor profiles on Alpine Linux. It requested Join Lines in
+Geany and Solarized Dark in Mousepad with AI enabled. All ten trials
+matched the three overlay positions, retained editor focus and passed the
+empty input shape checks. The lab clicked only an expandable top menu,
+hovered over its child and pressed Escape. No model router, pending action
+or visual fallback was needed. Escape also dismissed an unopened guide
+in each editor.
+
+| Editor | First request | Warm request | Open menu | Hover to nested item | Escape to hidden |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Geany | 346.8 ms | 74.0 ms | 97.9 ms | 278.1 ms | 23.4 ms |
+| Mousepad | 264.3 ms | 48.0 ms | 91.7 ms | 256.6 ms | 23.6 ms |
+
+[Raw measurements](linux-follow-evidence.json) include four warm requests
+and five transitions per editor. The table gives medians except for the
+first request. Warm measurements start with the editor already connected.
+Timings use X window geometry sampled about every 10 ms and include the
+editor's hover delay. They do not measure final pixel presentation.
+Mousepad reported a missing checkmark icon loader in this guest. The
+test did not inspect icon rendering. These paths have no paired competitor
+timings and the results do not cover Wayland or scaled displays.
+
 ## Windows menu following in 0.64.0
 
 Ask for a standard menu path. While the hint is visible, open the

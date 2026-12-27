@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run as the desktop user, never with sudo.
 set -eu
-version=0.64.0
+version=0.65.0
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 setup="Open-Computer-Use-$version-Setup.pyw"
 if [ "$(id -u)" = 0 ]; then echo "Run setup as your desktop user." >&2; exit 2; fi

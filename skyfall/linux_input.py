@@ -35,6 +35,42 @@ def _frame(window, root):
     raise ProbeError("tabs_input_unavailable")
 
 
+class MenuDismissal:
+    """Cancel a passive pointer on any key. Never usable as an action boundary."""
+
+    def __init__(self):
+        from Xlib.ext import xinput as xi
+        self.connection = display = local_display()
+        try:
+            self.failed = False
+            display.set_error_handler(self._fail)
+            wire = display.display
+            version = xi.XIQueryVersion(display=wire, opcode=wire.get_extension_major(xi.extname),
+                                        major_version=2, minor_version=2)
+            if (version.major_version, version.minor_version) < (2, 2):
+                raise ProbeError("tabs_input_unavailable")
+            display.screen().root.xinput_select_events([
+                (xi.AllMasterDevices, xi.RawKeyPressMask),
+                (xi.AllDevices, xi.HierarchyChangedMask),
+            ])
+            display.sync()
+            self.verify()
+        except Exception:
+            self.close()
+            raise ProbeError("tabs_input_unavailable") from None
+
+    def _fail(self, *_):
+        self.failed = True
+
+    def verify(self):
+        self.connection.sync()
+        if self.connection.pending_events() or self.failed:
+            raise ProbeError("tabs_cancelled")
+
+    def close(self):
+        self.connection.close()
+
+
 class X11Boundary:
     """Observe event presence only. No event payloads are consumed by Open Computer Use."""
 

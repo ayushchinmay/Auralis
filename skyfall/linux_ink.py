@@ -133,7 +133,7 @@ def visible_owner(display, box, own, pid):
     return None
 
 
-def resolve(api, request):
+def resolve(api, request, *, chain=False):
     """Resolve the original query again on this connection. Never read a numbered tab's name."""
     from .atspi import LinuxFinder, LinuxTabs
     pid = request["pid"]
@@ -149,9 +149,12 @@ def resolve(api, request):
     elif "menu_path" in request:
         from .linux_menus import discover
         status, path, node = discover(LinuxFinder(pid, api=api), request["menu_path"][-1],
-                                      prefix=request.get("menu_prefix", ()))
+                                      prefix=request.get("menu_prefix", ()), chain=chain)
         if status != "found" or path != tuple(request["menu_path"]) or path[0] != request["name"]:
             return None
+        if chain:
+            nodes = node
+            node = nodes[0]
         title = "Menu"
     else:
         backend = LinuxFinder(pid, api=api)
@@ -174,7 +177,7 @@ def resolve(api, request):
         title = "Search box" if match.kind == "searchbox" else match.kind.title()
     if node.path != request["path"] or not current(api, node, request, resolved=True):
         return None
-    return node, title
+    return (nodes if chain else node), title
 
 
 def indicator(api, node, request):
@@ -225,13 +228,43 @@ def current(api, node, request, *, resolved=False):
     return [area.x, area.y, area.width, area.height] == request["box"]
 
 
+def menu_target(api, display, nodes, owner, own, pid):
+    """Require a contiguous chain of distinct visible clients, deepest item fully exposed."""
+    visible = []
+    for depth, node in enumerate(nodes):
+        node.clear_cache()
+        flags = node.get_state_set()
+        state = api.StateType
+        if (node.get_process_id() != pid or flags.contains(state.EDITABLE) or flags.contains(state.DEFUNCT)
+                or not flags.contains(state.ENABLED) or not flags.contains(state.VISIBLE)):
+            return None
+        if flags.contains(state.SHOWING):
+            if len(visible) != depth:
+                return None
+            area = node.get_extents(api.CoordType.SCREEN)
+            visible.append([area.x, area.y, area.width, area.height])
+    if not visible:
+        return None
+    owners = []
+    for index, rect in enumerate(visible):
+        if index and index < len(visible) - 1:
+            # GTK can overhang its parent popup by two pixels on either side.
+            x, y, w, h = rect
+            rect = [x + 2, y, w - 4, h]
+        client = visible_owner(display, rect, own, pid)
+        if not client or client in owners or (not index and client != owner):
+            return None
+        owners.append(client)
+    return len(visible), visible[-1], owners[-1]
+
+
 class Layer:
     """Create the popup only after checking both the accessibility node and its X11 owner."""
 
     def __init__(self, display, api):
         self.display, self.api = display, api
         self.duration_scale = MOTION.get(os.environ.get("OCU_GUIDE_MOTION"), 1.0)
-        self.window = self.timer = self.activity = None
+        self.window = self.timer = self.activity = self.native = None
 
     def clear(self):
         from gi.repository import GLib
@@ -244,8 +277,10 @@ class Layer:
         if self.window is not None:
             self.window.destroy()
             self.window = None
-            self.native.get_display().sync()
-        self.request = self.node = self.surface = None
+            if self.native is not None:
+                self.native.get_display().sync()
+        self.native = None
+        self.request = self.node = self.surface = self.chain = None
         signal.alarm(0)
 
     def draw(self, window, cr):
@@ -270,21 +305,48 @@ class Layer:
     def frame(self, elapsed):
         from gi.repository import Gdk, Gtk
         from .linux_paint import paint
-        self.surface = paint(self.bounds, self.request["box"], self.title, self.request["tool"], elapsed,
-                             self.window.get_direction() == Gtk.TextDirection.RTL, self.request.get("step"),
+        self.surface = paint(self.bounds, self.box, self.title, self.request["tool"], elapsed,
+                             self.window.get_direction() == Gtk.TextDirection.RTL, self.step,
                              partial="short" in self.request, inferred=self.request.get("inferred") is True,
-                             name=self.request.get("name"), state=self.indicator, goal=self.request.get("goal"))
+                             name=None if self.chain else self.request.get("name"), state=self.indicator,
+                             goal=self.request.get("goal"))
         if not self.composited:
             self.native.shape_combine_region(Gdk.cairo_region_create_from_surface(self.surface), 0, 0)
         self.window.queue_draw()
+
+    def follow_menu(self):
+        request = self.request
+        focus = getattr(self.display.get_input_focus().focus, "id", None)
+        if focus != self.owner and (self.engaged or focus != self.initial_focus):
+            return False
+        self.engaged |= focus == self.owner
+        resolved = resolve(self.api, request, chain=True)
+        if not resolved or resolved[0] != self.chain:
+            return False
+        target = menu_target(self.api, self.display, self.chain, self.owner, self.native.get_xid(), request["pid"])
+        if not target:
+            return False
+        depth, box, client = target
+        if depth < self.step[0] or (depth > 1 and focus != self.owner):
+            return False
+        if depth == self.step[0]:
+            return box == self.box and client == self.client
+        self.step = (depth, len(self.chain))
+        self.window.destroy()
+        self.window = None
+        self.native.get_display().sync()
+        return self.mount(box, client) == "scheduled"
 
     def tick(self):
         elapsed = time.monotonic() - self.start
         try:
             if self.activity is not None:
                 self.activity.verify()
-            valid = elapsed < 3.55
-            if valid and elapsed >= self.next_check:
+            valid = elapsed < (8 if self.chain else 3.55)
+            if valid and elapsed >= self.next_check and self.chain:
+                valid = self.follow_menu()
+                self.next_check = time.monotonic() - self.start + .055
+            elif valid and elapsed >= self.next_check:
                 valid = (current(self.api, self.node, self.request)
                          and self.indicator == indicator(self.api, self.node, self.request)
                          and self.owner == visible_owner(self.display, self.request["box"],
@@ -304,10 +366,7 @@ class Layer:
         return False
 
     def show(self, request):
-        import cairo
-        from gi.repository import Gdk, GLib, Gtk
-        from Xlib.ext import shape
-        from .linux_paint import canvas
+        from gi.repository import Gdk, GLib
 
         if request == "showing":
             if self.window is None:
@@ -323,14 +382,28 @@ class Layer:
             index, count = request["step"]
             if type(index) is not int or type(count) is not int or not 1 <= index <= count <= 6:
                 return "hidden"
-        if "step" in request or "menu_path" in request:
+        follow = request.get("follow") is True
+        if follow:
+            if ("step" in request or "index" in request or request.get("kind") != "menu"
+                    or not 2 <= len(request["menu_path"]) <= 6
+                    or request["menu_path"][:-1] != request.get("menu_prefix")):
+                return "hidden"
+            from .linux_input import MenuDismissal
+            self.activity = MenuDismissal()
+            signal.alarm(10)
+        elif "step" in request or "menu_path" in request:
             from .linux_input import X11Boundary
             self.activity = X11Boundary()
         self.request = request
-        resolved = resolve(self.api, request)
+        resolved = resolve(self.api, request, chain=follow)
         if resolved is None:
             return "stale"
         self.node, self.title = resolved
+        self.step = request.get("step")
+        if follow:
+            self.chain = self.node
+            self.node = self.chain[0]
+            self.step = (1, len(self.chain))
         self.owner = visible_owner(self.display, request["box"], None, request["pid"])
         gdk = Gdk.Display.get_default()
         if (not self.owner or not self.related_visible(None)
@@ -342,8 +415,31 @@ class Layer:
         self.indicator = indicator(self.api, self.node, request)
         if "goal" in request and (not self.indicator or request.get("expected") != self.indicator):
             return "stale"
+        if follow:
+            self.initial_focus = getattr(self.display.get_input_focus().focus, "id", None)
+            if not self.initial_focus or self.initial_focus == self.display.screen().root.id:
+                return "hidden"
+            self.engaged = self.initial_focus == self.owner
+            if menu_target(self.api, self.display, self.chain, self.owner, None, request["pid"]) != (
+                    1, request["box"], self.owner):
+                return "hidden"
+        result = self.mount(request["box"], self.owner)
+        if result == "scheduled":
+            self.start = time.monotonic()
+            self.next_check = .055 if follow else .09
+            self.timer = GLib.timeout_add(16, self.tick)
+        return result
+
+    def mount(self, box, client):
+        import cairo
+        from gi.repository import Gdk, Gtk
+        from Xlib.ext import shape
+        from .linux_paint import canvas
+
+        self.box, self.client = box, client
+        gdk = Gdk.Display.get_default()
         screen = self.display.screen()
-        self.bounds = canvas(screen.width_in_pixels, screen.height_in_pixels, request["box"])
+        self.bounds = canvas(screen.width_in_pixels, screen.height_in_pixels, box)
         left, top, width, height = self.bounds
         window = self.window = Gtk.Window.new(Gtk.WindowType.POPUP)
         window.set_accept_focus(False)
@@ -363,7 +459,7 @@ class Layer:
         self.native = window.get_window()
         self.native.set_pass_through(True)
         self.native.input_shape_combine_region(cairo.Region(), 0, 0)
-        self.final_frame = not self.duration_scale
+        self.final_frame = not self.duration_scale or bool(self.chain and self.step[0] > 1)
         self.painted = False
         self.frame(1 if self.final_frame else 0)
         gdk.sync()
@@ -377,11 +473,8 @@ class Layer:
         pos = screen.root.translate_coords(layer, 0, 0)
         if ((pos.x, pos.y) != (left, top) or layer.shape_get_rectangles(shape.SK.Input).rectangles
                 or not self.native.get_pass_through()
-                or self.owner != visible_owner(self.display, request["box"], layer.id, request["pid"])):
+                or client != visible_owner(self.display, box, layer.id, self.request["pid"])):
             return "hidden"
-        self.start = time.monotonic()
-        self.next_check = .09
-        self.timer = GLib.timeout_add(16, self.tick)
         return "scheduled"
 
 

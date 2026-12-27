@@ -233,11 +233,44 @@ class Workspace:
         return Review("reference", profile.title + " · Default",
                       "No live match. " + default_note(profile, command, keys), "preview")
 
+    def _follow_menu(self, text, start, stop):
+        from .app_guide import location
+        from .atspi import LinuxFinder
+        from .linux_menus import hint
+        image = getattr(self.check, "image_name", None)
+        head, sep, topic = text.strip().lower().partition(" for ")
+        destination = location("Where is " + topic, image) if sep and head == "follow menu" else None
+        if not destination or not destination.prefix or destination.default is not None:
+            return Review("find", "No unique editor path",
+                          "Connect to Geany or Mousepad and name one command, such as Follow menu for Join Lines.",
+                          "abstain")
+        self._verify(stop)
+        self._open(Request("find", text))
+        backend = self.session.backend
+        if not isinstance(backend, LinuxFinder):
+            return Review("find", "Menu tracking unavailable", "Use a local X11 editor.", "abstain")
+        try:
+            result = hint(backend, destination.label, "point", lambda: self._verify(stop),
+                          destination.prefix, follow=True)
+            self._verify(stop)
+        except BaseException:
+            backend.clear()
+            raise
+        if not result or result["result"] != "scheduled":
+            return Review("find", "Menu tracking unavailable",
+                          "Check that the editor and its menu bar are visible on a local X11 display.", "abstain")
+        self.session.guiding = True
+        self.session.run.emit(dict(event="control", status="scheduled", lookup_ms=elapsed(start)))
+        return Review("find", "Follow the menu", " → ".join(result["menu_path"]) +
+                      "\nOpen the menus yourself. The pointer follows for up to 8 seconds.", "scheduled")
+
     def preview(self, text, ai=False, *, stop=None, progress=None):
         start = time.perf_counter_ns()
         self.discard()
         self._verify(stop)
         from .app_guide import default_note, editor_hint, location, lookup, named_location, pcb_choices, question
+        if isinstance(text, str) and text.strip().casefold().startswith("follow menu"):
+            return self._follow_menu(text, start, stop)
         topic = question(text)
         image = getattr(self.check, "image_name", None)
         if choices := pcb_choices(text, topic, image):
