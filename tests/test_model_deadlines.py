@@ -7,7 +7,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from skyfall.ollama import ModelStop, Ollama, ProbeError, exclusive_turn
+from skyfall.ollama import ModelStop, Ollama, ProbeError, exclusive_turn, generate
 
 
 class ModelDeadlines(unittest.TestCase):
@@ -55,6 +55,88 @@ class ModelDeadlines(unittest.TestCase):
                 timer.join(1)
                 self.assertFalse(timer.is_alive())
                 self.assertLess(time.monotonic() - start, 1)
+
+    def connected(self):
+        peer = self.peer()
+        peer.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 13\r\n\r\n{"models":[]}')
+        self.assertEqual(self.client.models("tags"), {})
+        self.assertTrue(peer.recv(4096).startswith(b"GET /api/tags "))
+        self.assertIsNotNone(self.client._idle)
+        return peer
+
+    def test_serial_reuse_including_chunked_and_new_cancellation_token(self):
+        with self.client.turn_connection():
+            with ModelStop() as old:
+                peer = self.connected()
+                old.stop()
+            paths = []
+            def respond():
+                with peer.makefile("rb") as stream:
+                    for _ in range(2):
+                        paths.append(stream.readline().split()[1])
+                        headers = http.client.parse_headers(stream)
+                        stream.read(int(headers.get("Content-Length", 0)))
+                        peer.sendall(b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n'
+                                     b'd\r\n{"done":true}\r\n0\r\n\r\n')
+            worker = Thread(target=respond)
+            worker.start()
+            with ModelStop():
+                self.assertTrue(generate(self.client, {"keep_alive": "30s"})["done"])
+                self.assertTrue(self.client.call("ps")["done"])
+            worker.join(2)
+            self.assertEqual(paths, [b"/api/generate", b"/api/ps"])
+        self.assertEqual(self.timeouts, [3])
+        self.assertIsNone(self.client._idle)
+        self.assertEqual(peer.recv(1), b"")
+
+    def test_no_retry_after_body_sent_or_cancelled(self):
+        for cancelled in (False, True):
+            with self.subTest(cancelled=cancelled), self.client.turn_connection(), ModelStop() as job:
+                peer = self.connected()
+                sent = []
+                def respond():
+                    with peer.makefile("rb") as stream:
+                        stream.readline()
+                        headers = http.client.parse_headers(stream)
+                        sent.append(stream.read(int(headers["Content-Length"])))
+                        if cancelled:
+                            job.stop()
+                        else:
+                            peer.shutdown(socket.SHUT_WR)
+                worker = Thread(target=respond)
+                worker.start()
+                with self.assertRaisesRegex(ProbeError, "control_cancelled" if cancelled else "unavailable"):
+                    generate(self.client, {"prompt": "fixture", "keep_alive": "30s"})
+                worker.join(2)
+                self.assertEqual(len(sent), 1)
+                self.assertIn(b"fixture", sent[0])
+                self.assertIsNone(self.client._idle)
+        self.assertEqual(self.timeouts, [3, 3])
+
+    def test_unexpected_idle_data_or_eof_never_receives_prompt(self):
+        for payload in (b"", b"unexpected"):
+            with self.client.turn_connection():
+                peer = self.connected()
+                if payload:
+                    peer.sendall(payload)
+                else:
+                    peer.shutdown(socket.SHUT_WR)
+                import select
+                self.assertTrue(select.select([self.client._idle], [], [], 1)[0])
+                with self.assertRaisesRegex(ProbeError, "unavailable"):
+                    generate(self.client, {"prompt": "fixture", "keep_alive": "30s"})
+                self.assertIsNone(self.client._idle)
+        self.assertEqual(self.timeouts, [3, 3])
+
+    def test_conflicting_framing_and_invalid_json_close_socket(self):
+        for extra in (b"Content-Length: 2\r\n", b"Transfer-Encoding: chunked\r\n", b""):
+            with self.client.turn_connection():
+                peer = self.peer()
+                peer.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n" + extra + b"\r\n" +
+                             (b"{}" if extra else b"[]"))
+                with self.assertRaisesRegex(ProbeError, "bad_reply"):
+                    self.client.call("tags")
+                self.assertIsNone(self.client._idle)
 
     def test_version_connect_limit_does_not_shorten_read_or_inventory(self):
         remote = self.peer()

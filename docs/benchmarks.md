@@ -1,5 +1,41 @@
 # Open Computer Use measurements
 
+## Reusing the local Ollama connection in 0.68.0
+
+The [Windows router lab](../benchmarks/identity_lab.py) ran verified
+wheels in the order 0.67, 0.68, 0.68, 0.67. Each run started a new private
+server and used the same 20 synthetic requests. Both builds called
+`tags`, `ps`, `generate`, `tags` and `ps` in that order for each decision.
+The lab counted HTTP connections and checked the complete sequence.
+The new build kept the loopback socket from the probe for all decisions.
+It did not cache inventory, model decisions or free-memory samples.
+
+| Warm decisions on the 6 GiB laptop | 0.67.0 | 0.68.0 |
+| --- | ---: | ---: |
+| Correct | 40/40 | 40/40 |
+| Median | 333.3 ms | 275.2 ms |
+| p95 | 368.0 ms | 306.5 ms |
+| Median outside generation | 69.1 ms | 28.7 ms |
+| New connections during 40 decisions | 200 | 0 |
+
+The 17.4% reduction in median latency includes variation in generation
+time. All four trials selected qwen3.5:4b with a 2,048-token context,
+reported no spill and confirmed an empty model list at exit. Timings
+exclude startup, teardown, rendering and interaction with live apps.
+See the [recorded rows](connection-evidence.json). Recompute with
+`python -m benchmarks.compare_identity --reuse`.
+
+The [offscreen interruption lab](../benchmarks/inference_lab.py) separately
+signalled Stop 61–78 ms into a response wait. The cold probe returned
+control after 7.62 ms and confirmed empty residency after 4,285 ms.
+The three warm requests returned control in 0.52–7.80 ms and confirmed
+empty residency in 167–178 ms. This measures a cancellation signal
+inside the app. Physical input detection is outside the clock.
+The [recorded trials](connection-stop-evidence.json) show one unload
+per stop, no repeated task generation and zero fixture activations.
+The cold probe stopped before a residency sample, so its spill status is
+unknown. A fresh request succeeded after cleanup.
+
 ## Local model identity checks in 0.67.0
 
 The [Windows lab](../benchmarks/identity_lab.py) compared two verified wheels

@@ -105,6 +105,22 @@ class Ollama:
     def __init__(self, settings):
         self.port = int(settings["url"].rsplit(":", 1)[1])
         self.settings = settings
+        self._reuse = False
+        self._idle = None
+
+    @contextmanager
+    def turn_connection(self):
+        """One serial model turn. Only a fully consumed reply can donate its socket."""
+        if self._reuse:
+            raise ProbeError("probe_busy")
+        self._reuse = True
+        try:
+            yield
+        finally:
+            self._reuse = False
+            idle, self._idle = self._idle, None
+            if idle is not None:
+                idle.close()
 
     def call(self, endpoint, body=None):
         cleanup = getattr(_active, "evict_by", None)
@@ -124,16 +140,24 @@ class Ollama:
                 raise ProbeError("eviction_timeout")
         # Do not follow redirects, honor proxy variables or resolve arbitrary hostnames.
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
+        reuse = self._reuse and cleanup is None and endpoint in ("tags", "ps", "generate")
         try:
             if interrupt is not None:
                 interrupt.check()
+            if reuse and self._idle is not None:
+                # New HTTP parser, deadline and cancellation token on every call.
+                # Pending bytes or EOF between requests invalidate the idle socket.
+                connection.sock, self._idle = self._idle, None
+                if any(select.select([connection.sock], [], [connection.sock], 0)):
+                    raise ProbeError("unavailable")
+                connection.sock.settimeout(timeout)
             if readiness:
                 # The private process may still be binding. Bound just the handshake
                 # so Windows TCP retries don't hide the moment the server is ready.
                 connection.timeout = min(timeout, .05)
                 connection.connect()
                 connection.sock.settimeout(timeout)
-            if interrupt is not None or cleanup is not None or readiness:
+            if reuse or interrupt is not None or cleanup is not None or readiness:
                 def response_class(sock, *args, **kwargs):
                     return http.client.HTTPResponse(_ResponseInput(sock, interrupt, deadline), *args, **kwargs)
                 connection.response_class = response_class
@@ -143,9 +167,18 @@ class Ollama:
             with connection.getresponse() as response:
                 if response.status != 200:
                     raise ProbeError("http_error")
+                if reuse:
+                    lengths = response.headers.get_all("Content-Length", [])
+                    encodings = response.headers.get_all("Transfer-Encoding", [])
+                    if ((lengths and (len(lengths) != 1 or not lengths[0].isascii()
+                                     or not lengths[0].isdecimal()))
+                            or (encodings and (lengths or len(encodings) != 1 or not response.chunked))):
+                        raise ProbeError("bad_reply")
                 raw = response.read(4_194_305)
                 if len(raw) <= 4_194_304 and response.length not in (None, 0):
                     raise ProbeError("bad_reply")
+                reusable = (reuse and not response.will_close and response.isclosed()
+                            and (response.length == 0 or response.chunked))
             if interrupt is not None:
                 interrupt.check()
             if len(raw) > 4_194_304:
@@ -153,6 +186,8 @@ class Ollama:
             result = json.loads(raw, object_pairs_hook=unique_keys)
             if not isinstance(result, dict) or "error" in result:
                 raise ProbeError("bad_reply")
+            if reusable:
+                self._idle, connection.sock = connection.sock, None
             return result
         except (OSError, http.client.HTTPException, ValueError, RecursionError):
             if interrupt is not None:
@@ -266,7 +301,8 @@ def exclusive_turn(client, tag, options, keep_alive, *, digest, evidence=None, b
         before_load()
     request = {"model": tag, "stream": False, "options": options, "keep_alive": keep_alive}
     try:
-        yield request
+        with client.turn_connection():
+            yield request
     finally:
         # The turn may be closed by a different worker. Scope the deadline to
         # the closing thread and share it across the unload and all polls.

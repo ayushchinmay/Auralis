@@ -8,16 +8,16 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.67.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.68.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.67.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.68.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.67.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.68.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -1015,6 +1015,11 @@ when routing and cropped vision pass.
    digest after each probe and before and after user inference. A missing
    digest, replacement or cloud alias blocks the turn. The digest is kept
    in memory and excluded from the run log and critic packet.
+   During one model turn, the app can reuse the loopback connection for
+   successive requests. Each call gets a fresh response parser and deadline.
+   Unexpected bytes or a disconnect on the idle connection stop the turn.
+   The app never retries an interrupted prompt or image on a new connection.
+   Cleanup closes the turn connection and checks residency independently.
    Cleanup requests `keep_alive=0` only for a matching resident, including
    on failures. An empty server needs no unload. An unverifiable replacement
    is left alone and cleanup reports failure. Require empty residency before

@@ -1,6 +1,8 @@
 """Measure inventory rechecks on the synthetic three-button viewer. Never touch the desktop."""
 from contextlib import contextmanager
 from hashlib import sha256
+from http.client import HTTPConnection
+from unittest.mock import patch
 import json
 import os
 from pathlib import Path
@@ -14,7 +16,7 @@ def check(ok, why):
 
 
 def measure(version):
-    check(sys.platform == "win32" and version in ("0.66.0", "0.67.0"), "Windows release pair only")
+    check(sys.platform == "win32" and version in ("0.66.0", "0.67.0", "0.68.0"), "Windows release pair only")
     package = Path(f"artifacts/distributions/open_computer_use-{version}-py3-none-any.whl").resolve(strict=True)
     digest = sha256(package.read_bytes()).hexdigest()
     check(digest + "  " + package.name in Path(f"docs/SHA256SUMS-{version}.txt").read_text().splitlines(),
@@ -56,11 +58,29 @@ def measure(version):
             check(router.row["vram_spill"] is False and router.row["num_ctx"] == 2048, "unsafe model")
             check(router.client.models("tags")[tag]["digest"] == router.client.models("ps")[tag]["digest"],
                   "identity mismatch")
-            for task, expected in CASES:
-                start = perf_counter_ns()
-                action, generation = router.propose(task, VIEWER)
-                report["rows"].append([elapsed(start), generation,
-                                       (action.target if action else "abstain") == expected])
+            calls = []
+            connect, call = HTTPConnection.connect, router.client.call
+            report["new_connections"] = 0
+
+            def opened(conn):
+                report["new_connections"] += 1
+                return connect(conn)
+
+            def observed(endpoint, body=None):
+                calls.append(endpoint)
+                return call(endpoint, body)
+
+            with (patch.object(HTTPConnection, "connect", opened),
+                  patch.object(router.client, "call", observed)):
+                for task, expected in CASES:
+                    start = perf_counter_ns()
+                    action, generation = router.propose(task, VIEWER)
+                    report["rows"].append([elapsed(start), generation,
+                                           (action.target if action else "abstain") == expected])
+            sequence = ["ps", "generate", "ps"] if version == "0.66.0" else [
+                "tags", "ps", "generate", "tags", "ps"]
+            check(calls == sequence * len(CASES), "missing or repeated request")
+            report["calls_per_decision"] = sequence
             report["min_free_bytes"] = router.row["min_free_resident_bytes"]
     except ProbeError as error:
         if str(error) != "no_router":

@@ -8,10 +8,12 @@ from benchmarks.linux_lab import check
 from skyfall.router import CASES
 
 REPORT = Path(__file__).resolve().parents[1] / "docs" / "identity-evidence.json"
+REUSE = REPORT.with_name("connection-evidence.json")
 
 
-def score(trials):
-    versions = ("0.66.0", "0.67.0", "0.67.0", "0.66.0")
+def score(trials, *, reuse=False):
+    versions = (("0.67.0", "0.68.0", "0.68.0", "0.67.0") if reuse else
+                ("0.66.0", "0.67.0", "0.67.0", "0.66.0"))
     timings = defaultdict(list)
     starts = defaultdict(int)
     models = set()
@@ -36,6 +38,11 @@ def score(trials):
               and trial["min_free_bytes"] >= 512*1024**2 and elapsed(probe["probe_ms"]) < 1000,
               "admission mismatch")
         check(len(trial["rows"]) == len(CASES), "incomplete requests")
+        if reuse:
+            check(trial["calls_per_decision"] == ["tags", "ps", "generate", "tags", "ps"]
+                  and type(trial["new_connections"]) is int
+                  and trial["new_connections"] == (0 if version == "0.68.0" else 5 * len(CASES)),
+                  "different request sequence or connection count")
         for total, generation, correct in trial["rows"]:
             check(elapsed(total) >= elapsed(generation) and type(correct) is bool, "invalid row")
             timings[version].append((total, generation, correct))
@@ -47,4 +54,9 @@ def score(trials):
 
 
 if __name__ == "__main__":
-    print(json.dumps(score(json.loads(REPORT.read_bytes())), allow_nan=False))
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reuse", action="store_true")
+    args = parser.parse_args()
+    data = json.loads((REUSE if args.reuse else REPORT).read_bytes())
+    print(json.dumps(score(data, reuse=args.reuse), allow_nan=False))
