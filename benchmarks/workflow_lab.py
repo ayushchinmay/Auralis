@@ -120,6 +120,35 @@ def interrupt(work, send):
         print(f"Verified stop and recovery at step {pause_after}", flush=True)
 
 
+def final_stop(work, send):
+    """Stop exactly when the last native acknowledgement reaches the desktop."""
+    for task, count, kind in (("Next tab then last tab", 2, "tabs"),
+                              ("Show gridlines and hide the ruler", 2, "views")):
+        for attempt in range(1, 4):
+            stop = Event()
+            ticket = work.preview(task)
+            check(work.kind == kind and work.pending is ticket, "wrong adapter")
+            observed = []
+
+            def progress(index, total):
+                observed.append((index, total))
+                if index == total:
+                    stop.set()
+
+            refuse(lambda: work.confirm(ticket, input_boundary(), stop=stop, progress=progress), "tabs_cancelled")
+            check(observed == [(1, count), (2, count)] and work.completed == count and work.can_undo
+                  and not work.can_replay and work.pending is None, "final interruption")
+            selections = 3 * attempt if kind == "tabs" else 9
+            toggles = 4 * attempt if kind == "views" else 0
+            verify(send, toggles - 2 if toggles else 0, "10001000000000" if toggles else "01001000000000")
+            check(send("mixed") == (f"mixed 3 {selections-1}" if kind == "tabs" else "mixed 1 9"), "changed tab")
+            undo = work.preview("undo")
+            check(work.confirm(undo, input_boundary()) == (1 if kind == "tabs" else count), "undo count")
+            verify(send, toggles)
+            check(send("mixed") == f"mixed 1 {selections}" and not work.can_replay, "restore")
+            print("Verified final stop and reviewed undo", kind, attempt, flush=True)
+
+
 def stale(work, send):
     for change, expected in (("move", "view_stale"), ("switch", "tabs_stale")):
         work.preview(TASK)
@@ -139,6 +168,7 @@ def main():
     modes.add_argument("--ai", action="store_true")
     modes.add_argument("--actions", action="store_true")
     modes.add_argument("--interrupt", action="store_true")
+    modes.add_argument("--final-stop", action="store_true")
     modes.add_argument("--stale", action="store_true", help="invalidate reviews without approving them")
     parser.add_argument("--evidence", action="store_true")
     args = parser.parse_args()
@@ -148,8 +178,10 @@ def main():
     try:
         with (compiled_helper(run, "ViewFixture") as exe, fixture(exe) as (pid, send),
               closing(Session(config, run)) as session, closing(Workspace(session)) as work):
-            work.connect(pid, writable=args.actions or args.stale or args.interrupt)
-            if args.actions:
+            work.connect(pid, writable=args.actions or args.stale or args.interrupt or args.final_stop)
+            if args.final_stop:
+                final_stop(work, send)
+            elif args.actions:
                 actions(work, send)
             elif args.interrupt:
                 interrupt(work, send)

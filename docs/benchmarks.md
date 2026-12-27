@@ -3,6 +3,43 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Interruption at the final acknowledgement in 0.69.0
+
+A stop can arrive after the last selection has changed the window. The
+previous build reported a successful two-tab batch in the Windows fixture
+when its progress callback requested a stop at step two. The new build
+checks again after recording verified progress. It discards replay on an
+interrupted change and leaves undo available for separate review. Windows
+and X11 input monitors reject a second entry into the same guard.
+
+| Packaged wheel test | Final stops | Separate undo restored the fixture | Interrupted route available for replay |
+|---|---:|---:|---:|
+| Windows UIA tab moves | 3/3 | 3/3 | 0 |
+| Windows UIA display settings | 3/3 | 3/3 | 0 |
+| Linux AT-SPI tab moves | 9/9 | 9/9 | 0 |
+
+The [Windows lab](../benchmarks/workflow_lab.py) set the stop event from
+the last progress callback in an owned offscreen WPF window. The
+[Linux lab](../benchmarks/linux_tabs_lab.py) used synthetic pointer motion,
+Escape and transient focus changes on a private Xvfb display. Both verified
+the actual application state before and after undo. These are correctness
+tests. They do not measure hardware latency or establish an advantage
+over another product. A stop cannot retract an action already dispatched.
+
+In separate Linux trials after the **first** move, median times from
+starting the synthetic input to cancellation returning were 0.454 ms
+for motion, 0.477 ms for Escape and 0.452 ms for focus change (three each).
+One Windows mid-batch run stopped before the scheduled test event.
+The isolated repeat passed all three stops with input checks enabled.
+Normal reviewed replay passed on both platforms.
+
+To repeat on a trusted lab branch, run
+`python -m benchmarks.workflow_lab --final-stop` on Windows and
+`python -m benchmarks.linux_tabs_lab --trials 3` in a disposable Linux
+guest with the [lab dependencies](workflow.md). The Linux panel fixture
+uses the shipped safety config and sits beside the GTK window to keep
+the tested tabs unobscured.
+
 ## Reusing the local Ollama connection in 0.68.0
 
 The [Windows router lab](../benchmarks/identity_lab.py) ran verified

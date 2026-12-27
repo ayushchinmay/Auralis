@@ -62,18 +62,25 @@ class DispatchGuard:
         self.lock = Lock()
         self.thread = self.signal = None
         self.sample = None
+        self.entered = False
         self.cancelled = False
 
     def __enter__(self):
+        with self.lock:
+            if self.entered or self.finished.is_set():
+                raise ProbeError("tabs_input_unavailable")
+            self.entered = True
         if self.boundary is not None:
-            self.sample = input_reader()
-            self.signal = StopSignal()
             try:
+                self.sample = input_reader()
+                self.signal = StopSignal()
                 self.check()
                 self.thread = Thread(target=self._watch, daemon=True, name="approval-watch")
                 self.thread.start()
             except BaseException:
-                self.signal.close()
+                self.finished.set()
+                if self.signal:
+                    self.signal.close()
                 raise
         return self
 
@@ -86,8 +93,12 @@ class DispatchGuard:
 
     def check(self):
         with self.lock:
+            if self.finished.is_set() or (self.boundary is not None and self.signal is None):
+                raise ProbeError("tabs_input_unavailable")
             try:
-                if self.cancelled or self.stop.is_set() or (self.sample is not None and self.sample() != self.boundary):
+                if self.cancelled or self.stop.is_set():
+                    raise ProbeError("tabs_cancelled")
+                if self.sample is not None and (self.sample() != self.boundary or self.stop.is_set()):
                     raise ProbeError("tabs_cancelled")
             except Exception:
                 self.cancelled = True

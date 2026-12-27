@@ -157,7 +157,9 @@ def play(backend, steps, guard, *, progress=None, suggest=None, wait=None):
                 progress(index, count)
             guard.dwell(1.55)
             check()
-            if not backend.showing():
+            visible = backend.showing()
+            check()
+            if not visible:
                 return report("stale", index)
             shown += 1
         return report("verified", count)

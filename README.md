@@ -4,21 +4,21 @@ Open Computer Use is a local desktop assistant for finding controls, drawing on 
 navigating tabs and lists, drafting documents and reviewing photo renames.
 Windows supports native overlays, reviewed navigation and display preferences through UI Automation (UIA).
 Linux supports AT-SPI previews, click-through hints and opt-in tab moves on local X11.
-See the [ten everyday tasks on 0.68.0](docs/everyday.md) and
-[measurements and scope](docs/benchmarks.md).
+See the [interruption tests on 0.69.0](docs/benchmarks.md) and
+[ten everyday tasks on 0.68.0](docs/everyday.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.68.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.69.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.68.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.69.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.68.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.69.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.

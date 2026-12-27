@@ -540,10 +540,10 @@ class Session:
                         self.run.emit(dict(event="tabs", status="verified", tab_ms=elapsed(step_start)))
                     if progress:
                         progress(view, index + 1, len(targets))
-                    if index + 1 < len(targets):
-                        guard.check()
+                    # Retain verified progress for Undo, but never promote a stopped turn to Replay.
+                    guard.check()
         except BaseException as error:
-            if proposal.get("replayed"):
+            if proposal.get("replayed") or self.completed:
                 self.last_route = None
             if self.pid is not None:
                 if isinstance(error, ProbeError) and str(error) == "tabs_cancelled":

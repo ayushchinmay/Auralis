@@ -112,6 +112,20 @@ class ViewTests(unittest.TestCase):
         client.preview("undo", SAFETY)
         self.assertEqual(client.pending.changes, (("show_gridlines", False),))
 
+    def test_stop_at_final_acknowledgement_keeps_undo_only(self):
+        client = self.client(BEFORE, "prepared 2", "verified 1", "verified 2", "cleared",
+                             AFTER, "prepared 2")
+        client.preview(PAIR, SAFETY)
+        def progress(_, index, total):
+            if index == total:
+                self.guard.check.side_effect = ProbeError("tabs_cancelled")
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            client.confirm(client.pending, (0, 7), SAFETY, progress=progress)
+        self.assertEqual(client.completed, 2)
+        self.assertIsNone(client.replay)
+        client.preview("undo", SAFETY)
+        self.assertEqual(len(client.pending.changes), 2)
+
     def test_failed_postcondition_prevents_automatic_retries(self):
         client = self.client(BEFORE, "prepared 2", "error postcondition")
         client.preview(PAIR, SAFETY)

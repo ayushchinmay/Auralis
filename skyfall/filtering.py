@@ -191,6 +191,7 @@ class FilterSession:
                 self.completed += 1
                 if progress:
                     progress(self.completed)
+                guard.check()
 
 
 @contextmanager

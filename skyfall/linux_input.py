@@ -144,10 +144,14 @@ class X11Guard:
         if not isinstance(boundary, X11Boundary) or boundary.used:
             raise ProbeError("tabs_input_unavailable")
         self.boundary, boundary.used = boundary, True
+        self.entered = False
         self.cancelled = False
         self.stop = stop if stop is not None else Event()
 
     def __enter__(self):
+        if self.entered:
+            raise ProbeError("tabs_input_unavailable")
+        self.entered = True
         try:
             self.check()
         except BaseException:

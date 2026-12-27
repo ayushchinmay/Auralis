@@ -169,6 +169,19 @@ class FilterTests(unittest.TestCase):
             with self.assertRaisesRegex(ProbeError, expected):
                 broken.preview("Lake", 1)
 
+    def test_final_stop_preserves_count_and_consumes_review(self):
+        review = self.session.preview("Lake", 2)
+        guard = Mock()
+        guard.signal.key = "c" * 32
+        def progress(index):
+            if index == 2:
+                guard.check.side_effect = ProbeError("tabs_cancelled")
+        with (patch("skyfall.filtering.DispatchGuard", return_value=nullcontext(guard)),
+              self.assertRaisesRegex(ProbeError, "tabs_cancelled")):
+            self.session.apply(review, (1, 2), SAFETY, progress=progress)
+        self.assertEqual(self.session.completed, 2)
+        self.assertIsNone(self.session.pending)
+
     def test_unexpected_ack_stops_remaining_steps(self):
         backend = FilterSession(self.process, Mock(side_effect=[PREVIEW, "verified 2"]), writable=True)
         review = backend.preview("Lake", 2)

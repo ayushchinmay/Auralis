@@ -152,6 +152,18 @@ class WalkthroughTests(unittest.TestCase):
             self.assertEqual(backend.show_step.call_count, int(position == "during"))
             backend.clear.assert_called_once()
 
+    def test_stop_in_final_visibility_query_is_not_reported_as_success(self):
+        backend = fixture()
+        with DispatchGuard(None) as guard, patch.object(guard, "dwell"):
+            def visible():
+                if backend.show_step.call_count == 3:
+                    guard.stop.set()
+                return True
+            backend.showing.side_effect = visible
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                play(backend, parse(TASK, 3), guard)
+        backend.clear.assert_called_once()
+
     def test_timeout_and_provider_exceptions_always_clear(self):
         backend = fixture()
         with patch("skyfall.tours.time.monotonic", side_effect=[0, 0, 26]):

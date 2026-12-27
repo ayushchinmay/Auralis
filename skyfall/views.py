@@ -279,7 +279,10 @@ class ViewSession:
                     self.undo = (self.current, inverse) if inverse else None
                     if progress:
                         progress(self.current, self.completed, total)
+                    guard.check()
         except BaseException as error:
+            if review.source == "replay" or self.completed:
+                self.replay = None
             if isinstance(error, ProbeError) and str(error) == "tabs_cancelled":
                 self.clear()
             else:

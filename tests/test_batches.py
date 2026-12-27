@@ -77,6 +77,50 @@ class BatchTests(unittest.TestCase):
             self.s.confirm(self.s.pending)
         self.assertEqual(self.s.backend.active, 4)
 
+    def test_final_stop_blocks_promotion_even_after_verified_selection(self):
+        self.s.preview("tab 2 then tab 3", False)
+        stop = Event()
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.s.confirm(self.s.pending, stop=stop,
+                           progress=lambda _, i, total: stop.set() if i == total else None)
+        self.assertEqual((self.s.backend.active, self.s.completed), (3, 2))
+        self.assertIsNone(self.s.last_route)
+        self.assertTrue(self.s.can_undo)
+        self.s.preview("undo", False)
+        self.assertEqual(self.s.confirm(self.s.pending).active, 1)
+
+    def test_unarmed_expired_nested_and_reused_guards_fail_closed(self):
+        from skyfall.linux_input import X11Boundary, X11Guard
+        b = Mock(spec=X11Boundary)
+        b.used = False
+        native = DispatchGuard((1, 2))
+        with self.assertRaisesRegex(ProbeError, "tabs_input_unavailable"):
+            native.check()
+        with (patch("skyfall.interruption.input_reader", return_value=lambda: (1, 2)),
+              patch("skyfall.interruption.StopSignal") as signal):
+            for guard in (native, X11Guard(b)):
+                with guard:
+                    with self.assertRaisesRegex(ProbeError, "tabs_input_unavailable"), guard:
+                        self.fail("nested")
+                    guard.check()
+                with self.assertRaisesRegex(ProbeError, "tabs_input_unavailable"), guard:
+                    self.fail("reused")
+            with self.assertRaisesRegex(ProbeError, "tabs_input_unavailable"):
+                native.check()
+            signal.assert_called_once()
+            signal.return_value.close.assert_called_once()
+            b.close.assert_called_once()
+
+    def test_stop_inside_timestamp_read_is_latched_before_return(self):
+        stop = Event()
+        reader = Mock(side_effect=lambda: stop.set() or (1, 2))
+        with (patch("skyfall.interruption.input_reader", return_value=reader),
+              patch("skyfall.interruption.StopSignal") as signal,
+              self.assertRaisesRegex(ProbeError, "tabs_cancelled"), DispatchGuard((1, 2), stop)):
+            self.fail("late stop ignored")
+        signal.return_value.set.assert_called_once()
+        signal.return_value.close.assert_called_once()
+
     def test_only_verified_replay_gets_reviewed_pause(self):
         safety = self.s.config["safety"]
         safety.update(step_pause_ms=800, replay_pause_ms=400)

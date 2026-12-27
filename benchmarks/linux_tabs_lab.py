@@ -4,6 +4,7 @@ import argparse
 from contextlib import closing
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import time
@@ -12,6 +13,7 @@ from unittest.mock import patch
 from benchmarks.linux_lab import check, desktop, owned_server, reply
 from skyfall.ask import Workspace
 from skyfall.audit import Run, branch, public_row, timings
+from skyfall.config import load_config
 from skyfall.linux_input import X11Boundary
 from skyfall.ollama import ProbeError
 from skyfall.router import elapsed
@@ -56,8 +58,9 @@ def check_panel(run, app):
     from skyfall.panel import Panel
 
     window = tk.Tk()
-    window.geometry("+0+0")
-    session = Session({"safety": {"max_batch": 8}}, run)
+    # Keep the panel clear of the GTK tab strip after the fixture moves to x=530.
+    window.geometry("500x610+0+0")
+    session = Session(load_config(Path("config.yaml")), run)
     panel = Panel(window, session)
     try:
         window.update()
@@ -75,7 +78,7 @@ def check_panel(run, app):
         panel.pid_text.set(str(app.pid))
         panel.connect()
         pump(panel)
-        check(session.linux_actions, "opt-in failed")
+        check(session.linux_actions, ("opt-in failed", panel.summary["text"], window.geometry()))
         panel.quick("next tab")
         pump(panel)
         check(panel.plan and panel.apply["state"] == "normal", "no panel review")
@@ -165,7 +168,7 @@ def exercise(run, server, display, app, xid, trials):
     window = display.create_resource_object("window", xid)
     window.set_input_focus(X.RevertToParent, X.CurrentTime)
     display.sync()
-    with closing(Session({}, run)) as session:
+    with closing(Session(load_config(Path("config.yaml")), run)) as session:
         end = time.monotonic() + 6
         while True:
             try:
@@ -224,12 +227,25 @@ def exercise(run, server, display, app, xid, trials):
                     check(i == 1 and total == 2 and view.active == 2, "extra step")
                     starts.append(interrupt(kind))
 
-                prior = session.last_route
                 refused(lambda: apply(session, progress=stop_after_one), "tabs_cancelled")
                 sample[f"linux_{kind}_ms"] = elapsed(starts[0])
-                check(session.completed == 1 and session.last_route is prior, "partial promoted")
+                check(session.completed == 1 and session.last_route is None, "partial retained a replay")
                 observed(app, 2, 2)
                 restore(session, app)
+
+                def stop_at_end(view, i, total):
+                    check(total == 2 and view.active == i + 1, "unexpected selection")
+                    if i == total:
+                        starts.append(interrupt(kind))
+
+                session.preview("next tab then last tab", False)
+                refused(lambda: apply(session, progress=stop_at_end), "tabs_cancelled")
+                check(len(starts) == 2 and session.completed == 2 and session.last_route is None
+                      and session.pending is None, "final stop retained a replay")
+                observed(app, 3, 2, 3)
+                restore(session, app)
+                refused(lambda: session.preview("replay", False), "tabs_replay_stale")
+                print("Verified final stop, undo and replay refusal", kind, flush=True)
             start = time.perf_counter_ns()
             session.preview("next tab", False)
             ticket = session.pending
