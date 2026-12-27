@@ -1,0 +1,509 @@
+// Per-pixel alpha drawing shared by UIA hints and the desktop annotation tool.
+// The DIB contains Open Computer Use's own ink only. No background image is acquired.
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+internal sealed class Ink
+{
+    public string Tool, Caption;
+    public Color Color;
+    public Point[] Path;
+    public bool Follow;
+    public Rectangle Target;
+    public static double DurationScale(string mode)
+    {
+        switch (mode)
+        {
+            case "instant": return 0;
+            case "fast": return .5;
+            case "slow": return 1.5;
+            default: return 1;
+        }
+    }
+    public double MotionMs { get { return Follow ? (Tool == "ring" ? 640 : 490) : 300; } }
+
+    public Ink(string tool, Color color, string caption, params Point[] path)
+    {
+        Tool = tool;
+        Color = color;
+        Caption = caption;
+        Path = path;
+    }
+
+    public static Ink ForTab(string tool, Rectangle box, Rectangle screen, int index)
+    {
+        return ForControl(tool, box, screen, "Tab " + index);
+    }
+
+    public static Ink ForControl(string tool, Rectangle box, Rectangle screen, string caption)
+    {
+        var blue = System.Drawing.Color.FromArgb(30, 112, 252);
+        int mid = box.Left + box.Width / 2;
+        int baseline = box.Bottom + 3;
+        switch (tool)
+        {
+            case "ring":
+                return new Ink("ring", blue, caption, new Point(box.Left - 4, box.Top - 3),
+                    new Point(box.Right + 4, baseline)) { Follow = true, Target = box };
+            case "point":
+                return new Ink("point", blue, caption, new Point(mid, box.Bottom - 2)) { Target = box };
+            case "arrow":
+                int dx = mid + 116 < screen.Right ? 108 : -108;
+                bool above = box.Bottom + 125 > screen.Bottom;
+                int end = above ? box.Top - 4 : baseline + 1;
+                return new Ink("arrow", blue, caption, new Point(mid + dx, end + (above ? -82 : 82)),
+                    new Point(mid, end)) { Follow = true, Target = box };
+            case "pen":
+                return new Ink("pen", blue, caption, new Point(box.Left, baseline + 3),
+                    new Point(mid, baseline), new Point(box.Right, baseline + 1),
+                    new Point(mid, baseline + 5)) { Follow = true, Target = box };
+            default: throw new InvalidOperationException("tool");
+        }
+    }
+
+    static GraphicsPath Round(float x, float y, float width, float height, float radius)
+    {
+        var p = new GraphicsPath();
+        float d = radius * 2;
+        p.AddArc(x, y, d, d, 180, 90);
+        p.AddArc(x + width - d, y, d, d, 270, 90);
+        p.AddArc(x + width - d, y + height - d, d, d, 0, 90);
+        p.AddArc(x, y + height - d, d, d, 90, 90);
+        p.CloseFigure();
+        return p;
+    }
+
+    public static void Pointer(Graphics g, PointF tip, float scale, float rotation)
+    {
+        var state = g.Save();
+        g.TranslateTransform(tip.X, tip.Y);
+        g.RotateTransform(rotation);
+        g.ScaleTransform(scale, scale);
+        using (var p = new GraphicsPath())
+        {
+            // A small, scooped dart with a rounded tip and two soft lower lobes.
+            p.AddBezier(0, 3, -0.6f, 0.9f, 0.9f, -0.6f, 3, 0);
+            p.AddLine(3, 0, 22, 6.6f);
+            p.AddBezier(22, 6.6f, 25, 7.8f, 25, 11, 22, 12.3f);
+            p.AddLine(22, 12.3f, 16, 14.4f);
+            p.AddBezier(16, 14.4f, 14.9f, 14.8f, 14.6f, 15.3f, 14.2f, 16.4f);
+            p.AddLine(14.2f, 16.4f, 12, 22.2f);
+            p.AddBezier(12, 22.2f, 10.9f, 25.1f, 7.6f, 25.1f, 6.6f, 22);
+            p.CloseFigure();
+            g.TranslateTransform(0, 2);
+            for (int i = 8; i > 1; i -= 2)
+                using (var shadow = new Pen(System.Drawing.Color.FromArgb(24, 2, 10, 30), i))
+                    g.DrawPath(shadow, p);
+            g.TranslateTransform(0, -2);
+            using (var fill = new LinearGradientBrush(new Point(0, 0), new Point(15, 24),
+                System.Drawing.Color.FromArgb(34, 35, 43), System.Drawing.Color.FromArgb(4, 7, 13)))
+                g.FillPath(fill, p);
+            using (var edge = new Pen(System.Drawing.Color.White, 1.9f) { LineJoin = LineJoin.Round })
+                g.DrawPath(edge, p);
+        }
+        g.Restore(state);
+    }
+
+    internal static RectangleF CaptionBounds(PointF tip, Rectangle screen, Rectangle target,
+                                            float width, float height, float scale)
+    {
+        var safe = RectangleF.Inflate(screen, -8, -8);
+        if (width < 60 || height > safe.Height || width > safe.Width) return RectangleF.Empty;
+        var cursor = new RectangleF(tip.X - 4, tip.Y - 4, 34 * scale, 34 * scale);
+        var avoid = target.IsEmpty ? cursor : RectangleF.Inflate(target, 7 * scale, 7 * scale);
+        float x = Math.Max(safe.Left, Math.Min(tip.X + 20 * scale, safe.Right - width));
+        float y = Math.Max(safe.Top, Math.Min(tip.Y + 25 * scale, safe.Bottom - height));
+        float gap = 6 * scale;
+        foreach (var pos in new[] {
+            new PointF(x, Math.Max(avoid.Bottom, cursor.Bottom) + gap),
+            new PointF(x, Math.Min(avoid.Top, cursor.Top) - gap - height),
+            new PointF(Math.Max(avoid.Right, cursor.Right) + gap, y),
+            new PointF(Math.Min(avoid.Left, cursor.Left) - gap - width, y),
+            new PointF(x, avoid.Bottom + gap), new PointF(x, avoid.Top - gap - height)
+        })
+        {
+            var box = new RectangleF(pos.X, pos.Y, width, height);
+            if (safe.Contains(box) && !box.IntersectsWith(avoid) && !box.IntersectsWith(cursor)) return box;
+        }
+        return RectangleF.Empty;
+    }
+
+    public static void Pill(Graphics g, string text, PointF anchor, Rectangle bounds, Color ink, float scale,
+                            Rectangle target = default(Rectangle))
+    {
+        if (String.IsNullOrWhiteSpace(text)) return;
+        var lines = text.Split('\n');
+        bool detail = lines.Length > 1;
+        using (var font = new Font("Segoe UI", 14 * scale, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var small = new Font("Segoe UI", 13 * scale, FontStyle.Regular, GraphicsUnit.Pixel))
+        using (var fmt = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center,
+            FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter })
+        {
+            float measured = Math.Max(g.MeasureString(lines[0], font).Width,
+                detail ? g.MeasureString(lines[1], small).Width : 0);
+            float width = Math.Min(bounds.Width - 16, Math.Min(390 * scale, measured + 48 * scale));
+            float height = (detail ? 58 : 36) * scale;
+            var box = CaptionBounds(anchor, bounds, target, width, height, scale);
+            if (box.IsEmpty) return;
+            float x = box.Left, y = box.Top;
+            float radius = (detail ? 14 : 18) * scale;
+            for (int n = 5; n >= 1; n--)
+                using (var p = Round(x - n, y + 3 - n, width + n * 2, height + n * 2, radius + n))
+                using (var shadow = new SolidBrush(System.Drawing.Color.FromArgb(12, 10, 15, 30)))
+                    g.FillPath(shadow, p);
+            using (var p = Round(x, y, width, height, radius))
+            using (var bg = new SolidBrush(System.Drawing.Color.FromArgb(250, 17, 30, 46)))
+            using (var edge = new Pen(System.Drawing.Color.FromArgb(148, 255, 255, 255), 1))
+            {
+                g.FillPath(bg, p);
+                g.DrawPath(edge, p);
+            }
+            using (var dot = new SolidBrush(ink))
+                g.FillEllipse(dot, x + 13 * scale, y + 14 * scale, scale * 8, scale * 8);
+            g.DrawString(lines[0], font, Brushes.White,
+                new RectangleF(x + 29 * scale, y, width - 40 * scale, 36 * scale), fmt);
+            if (detail)
+                using (var hint = new SolidBrush(System.Drawing.Color.FromArgb(142, 239, 212)))
+                    g.DrawString(lines[1], small, hint,
+                        new RectangleF(x + 29 * scale, y + 26 * scale, width - 40 * scale, 26 * scale), fmt);
+        }
+    }
+
+    static void Stroke(Graphics g, GraphicsPath path, Color ink, float size)
+    {
+        using (var pen = new Pen(System.Drawing.Color.FromArgb(212, 255, 255, 255), size + 2.0f)
+            { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+        {
+            g.DrawPath(pen, path);
+            pen.Width = size;
+            pen.Color = ink;
+            g.DrawPath(pen, path);
+        }
+    }
+
+    static double Ease(double fraction)
+    {
+        double t = Math.Max(0, Math.Min(1, fraction));
+        return t * t * (3 - 2 * t);
+    }
+
+    // Reveal a curve by arc length. The pointer sits at the moving end even on uneven pen samples.
+    static PointF Trace(GraphicsPath curve, double fraction)
+    {
+        if (curve.PointCount == 0) return PointF.Empty;
+        if (fraction >= 1) return curve.GetLastPoint();
+        curve.Flatten(null, .33f);
+        var points = curve.PathPoints;
+        double total = 0;
+        var lengths = new double[points.Length];
+        for (int i = 1; i < points.Length; i++)
+        {
+            double x = points[i].X - points[i - 1].X, y = points[i].Y - points[i - 1].Y;
+            total += lengths[i] = Math.Sqrt(x * x + y * y);
+        }
+        curve.Reset();
+        double remaining = total * fraction;
+        PointF tip = points[0];
+        for (int i = 1; i < points.Length && remaining > 0; i++)
+        {
+            if (lengths[i] <= 0) continue;
+            var origin = points[i - 1];
+            float t = (float)Math.Min(1, remaining / lengths[i]);
+            tip = new PointF(origin.X + t * (points[i].X - origin.X), origin.Y + t * (points[i].Y - origin.Y));
+            curve.AddLine(origin, tip);
+            remaining -= lengths[i];
+        }
+        return tip;
+    }
+
+    public PointF Paint(Graphics g, Rectangle screen, float scale, double progress, bool pointer = true,
+                        PointF? approach = null)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        var first = Path[0];
+        var last = Path[Path.Length - 1];
+        PointF tip = last;
+        double trace = Follow ? Ease((progress - .28) / .62) : progress;
+        using (var p = new GraphicsPath())
+        {
+            if (Tool == "ring")
+            {
+                float cx = (first.X + last.X) / 2f, cy = (first.Y + last.Y) / 2f;
+                float rx = Math.Max(20 * scale, Math.Abs(last.X - first.X) / 2f);
+                float ry = Math.Max(13 * scale, Math.Abs(last.Y - first.Y) / 2f);
+                var points = new List<PointF>();
+                for (int i = 0; i <= 96; i++)
+                {
+                    double a = (Follow ? .47 : -1.12) + 6.67 * i / 96;
+                    float x = (float)(rx * Math.Cos(a) + scale * 1.7 * Math.Sin(3 * a));
+                    float y = (float)(ry * Math.Sin(a) + scale * 1.2 * Math.Cos(4 * a) - x * .045);
+                    points.Add(new PointF(cx + x, cy + y + (float)(i / 96.0 - .5) * scale * 3));
+                }
+                p.AddLines(points.ToArray());
+                PointF edge = Trace(p, trace);
+                tip = Follow ? edge : new PointF(cx + rx * .64f, cy + ry * .73f);
+            }
+            else if (Tool == "arrow")
+            {
+                float dx = last.X - first.X, dy = last.Y - first.Y;
+                float length = (float)Math.Sqrt(dx * dx + dy * dy);
+                if (length > 5)
+                {
+                    float bend = Math.Min(.2f, 32 * scale / length);
+                    p.AddBezier(first, new PointF(first.X + .3f * dx - dy * bend, first.Y + .3f * dy + dx * bend),
+                        new PointF(first.X + .7f * dx - dy * bend, first.Y + .7f * dy + dx * bend), last);
+                    if (Follow) tip = Trace(p, trace);
+                    double angle = Math.Atan2(.3f * dy - dx * bend, .3f * dx + dy * bend);
+                    double head = Follow ? Ease((progress - .88) / .12) : 1;
+                    if (head > 0) foreach (double wing in new double[] { -.54, .54 })
+                    {
+                        double l = Math.Min(18 * scale, .32 * length) * head;
+                        p.StartFigure();
+                        p.AddLine(last.X, last.Y, (float)(last.X - l * Math.Cos(angle + wing)),
+                            (float)(last.Y - l * Math.Sin(angle + wing)));
+                    }
+                }
+            }
+            else if (Tool == "pen")
+            {
+                if (Path.Length > 2) p.AddCurve(Path, .35f);
+                else p.AddLine(first, new Point(last.X + 1, last.Y));
+                if (Follow) tip = Trace(p, trace);
+            }
+            if (p.PointCount > 0) Stroke(g, p, Color, 3.6f * scale);
+        }
+        if (pointer && (Follow || Tool == "ring" || Tool == "point"))
+        {
+            double t = Follow ? 1 - Ease(progress / .28) : Math.Pow(1 - progress, 3);
+            float sx = tip.X + 130 * scale > screen.Right ? -1 : 1;
+            var origin = approach ?? new PointF(tip.X + sx * 108 * scale, tip.Y + 62 * scale);
+            tip.X += (float)((origin.X - tip.X) * t);
+            tip.Y += (float)((origin.Y - tip.Y) * t - scale * 22 * Math.Sin(t * Math.PI));
+            Pointer(g, tip, scale, (float)(-13 * t));
+        }
+        if (Tool == "text") tip = new PointF(tip.X - 26 * scale, tip.Y - 29 * scale);
+        if (pointer && progress > (Follow ? .92 : .67)) Pill(g, Caption, tip, screen, Color, scale, Target);
+        return tip;
+    }
+}
+
+// One signal per drawing. A late watchdog can only dismiss its own layer.
+internal sealed class HintDismissal
+{
+    readonly object gate = new object();
+    InkLayer target;
+    bool cancelled;
+
+    // The rendering thread already created the handle for the first frame.
+    internal bool Attach(InkLayer layer)
+    {
+        lock (gate)
+        {
+            if (cancelled) return false;
+            target = layer;
+            layer.Disposed += delegate { lock (gate) target = null; };
+            return true;
+        }
+    }
+
+    internal void Cancel()
+    {
+        InkLayer layer;
+        lock (gate)
+        {
+            if (cancelled) return;
+            cancelled = true;
+            layer = target;
+        }
+        if (layer == null) return;
+        try { layer.BeginInvoke(new Action(layer.Close)); }
+        catch (InvalidOperationException) { } // Handle already destroyed.
+    }
+}
+
+internal class InkLayer : Form
+{
+    internal bool Finished { get; private set; }
+    internal event Action FinishedDrawing;
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    struct Blend { public byte operation, flags, opacity, alpha; }
+    [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr window, IntPtr dst,
+        ref Point origin, ref Size size, IntPtr source, ref Point from, int key, ref Blend mix, int flags);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr source);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr bitmap);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr bitmap);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after,
+        int x, int y, int width, int height, uint flags);
+    readonly bool interactive;
+    public InkLayer(Rectangle bounds, bool interactive = false)
+    {
+        this.interactive = interactive;
+        FormBorderStyle = FormBorderStyle.None;
+        AutoScaleMode = AutoScaleMode.None;
+        Enabled = interactive;
+        ShowInTaskbar = false;
+        // WinForms TopMost=true can assign thread focus during handle creation.
+        // Set the Z order only when showing the appropriate type of layer.
+        StartPosition = FormStartPosition.Manual;
+        Bounds = bounds;
+    }
+    protected override bool ShowWithoutActivation { get { return !interactive; } }
+    public void ShowPassive()
+    {
+        // SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOMOVE | SWP_NOSIZE.
+        if (interactive || !SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x53))
+            throw new InvalidOperationException("show");
+    }
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var p = base.CreateParams;
+            p.ExStyle |= 0x80000 | 0x80;
+            if (!interactive)
+            {
+                p.Style |= 0x08000000; // WS_DISABLED, no keyboard or mouse input
+                p.ExStyle |= 0x08000000 | 0x20;
+            }
+            return p;
+        }
+    }
+    protected override void WndProc(ref Message m)
+    {
+        if (!interactive && m.Msg == 0x84) { m.Result = new IntPtr(-1); return; }
+        base.WndProc(ref m);
+    }
+    public void Render(Action<Graphics> paint, byte opacity = 255)
+    {
+        using (var bitmap = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb))
+        {
+            using (var g = Graphics.FromImage(bitmap))
+            {
+                g.TranslateTransform(-Left, -Top);
+                paint(g);
+            }
+            var pixels = bitmap.GetHbitmap(System.Drawing.Color.FromArgb(0));
+            var dc = CreateCompatibleDC(IntPtr.Zero);
+            if (dc == IntPtr.Zero)
+            {
+                DeleteObject(pixels);
+                throw new InvalidOperationException("dc");
+            }
+            var old = SelectObject(dc, pixels);
+            try
+            {
+                var mix = new Blend { opacity = opacity, alpha = 1 };
+                var origin = Location;
+                var size = Size;
+                var blank = Point.Empty;
+                if (!UpdateLayeredWindow(Handle, IntPtr.Zero, ref origin, ref size, dc, ref blank, 0, ref mix, 2))
+                    throw new InvalidOperationException("layer");
+            }
+            finally { SelectObject(dc, old); DeleteObject(pixels); DeleteDC(dc); }
+        }
+    }
+
+    static Rectangle DrawingBounds(Ink ink, Rectangle screen, float scale)
+    {
+        int minX = ink.Path[0].X, minY = ink.Path[0].Y, maxX = minX, maxY = minY;
+        foreach (var pt in ink.Path)
+        {
+            minX = Math.Min(minX, pt.X); maxX = Math.Max(maxX, pt.X);
+            minY = Math.Min(minY, pt.Y); maxY = Math.Max(maxY, pt.Y);
+        }
+        if (!ink.Target.IsEmpty)
+        {
+            minY = Math.Min(minY, ink.Target.Top);
+            maxY = Math.Max(maxY, ink.Target.Bottom);
+        }
+        int padX = (int)(Math.Min(560, 70 + ink.Caption.Length * 15) * scale);
+        padX = Math.Max(padX, (int)(165 * scale));
+        int padY = (int)(125 * scale);
+        var bounds = Rectangle.Intersect(screen, Rectangle.FromLTRB(
+            minX - padX, minY - padY, maxX + padX, maxY + padY));
+        if (bounds.Width <= 0 || bounds.Height <= 0 || (long)bounds.Width * bounds.Height > 11000000)
+            throw new InvalidOperationException("bounds");
+        return bounds;
+    }
+
+    public static InkLayer Present(Ink ink, Rectangle screen, float scale, int lifetime, Func<bool> valid,
+                                   bool monitorInput = false, HintDismissal dismissal = null,
+                                   Func<Ink> follow = null)
+    {
+        var bounds = DrawingBounds(ink, screen, scale);
+        var layer = new InkLayer(bounds);
+        var clock = Stopwatch.StartNew();
+        var tick = new Timer { Interval = 16 };
+        double speed = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
+        double duration = ink.MotionMs * speed;
+        bool animated = duration > 0 && (ink.Follow || ink.Tool == "ring" || ink.Tool == "point") &&
+            bounds.Width * bounds.Height < 900000;
+        Action update = delegate {
+            long ms = clock.ElapsedMilliseconds;
+            if (ms >= lifetime || !valid()) { tick.Dispose(); layer.Close(); return; }
+            if (follow != null)
+            {
+                var next = follow();
+                if (next == null) { tick.Dispose(); layer.Close(); return; }
+                if (next != ink)
+                {
+                    ink = next;
+                    bounds = DrawingBounds(ink, screen, scale);
+                    // The user opened a popup. Reposition only our passive layer.
+                    if (!SetWindowPos(layer.Handle, new IntPtr(-1), bounds.X, bounds.Y,
+                                      bounds.Width, bounds.Height, 0x10))
+                        throw new InvalidOperationException("position");
+                    animated = false;
+                    layer.Finished = false;
+                }
+            }
+            double progress = animated ? Math.Min(1, ms / duration) : 1;
+            bool fading = speed > 0 && ms > lifetime - 220;
+            if (layer.Finished && !fading) return;
+            byte opacity = fading ? (byte)(255 * (lifetime - ms) / 220) : (byte)255;
+            layer.Render(g => ink.Paint(g, bounds, scale, progress), opacity);
+            if (!layer.Finished && progress >= 1)
+            {
+                layer.Finished = true;
+                if (layer.FinishedDrawing != null) layer.FinishedDrawing();
+            }
+            tick.Interval = (monitorInput || !layer.Finished || fading) ? 16 : follow != null ? 32 : 80;
+        };
+        tick.Tick += delegate {
+            try { update(); }
+            catch (Exception) { layer.Close(); }
+        };
+        layer.FormClosed += delegate { tick.Dispose(); };
+        try
+        {
+            update();
+            if (!layer.IsDisposed)
+            {
+                if (dismissal != null && (!valid() || !dismissal.Attach(layer)))
+                {
+                    tick.Dispose();
+                    layer.Dispose();
+                    return layer;
+                }
+                layer.ShowPassive();
+                tick.Start();
+            }
+        }
+        catch
+        {
+            tick.Dispose();
+            layer.Dispose();
+            throw;
+        }
+        return layer;
+    }
+}

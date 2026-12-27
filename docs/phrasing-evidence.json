@@ -1,0 +1,467 @@
+{
+  "wheel_sha256": "60476ecdc3bf1fdb2984239515706e17881606e43ccdd8731e38fc021ff585b1",
+  "prior_sha256": "fc6d796cd605f77d85ac411c97421075522b4bbc7161c0c6d1678e58acdfa7ca",
+  "windows": {
+    "standard": [
+      ["verified", 704.547],
+      ["verified", 709.607],
+      ["verified", 693.964],
+      ["verified", 690.472],
+      ["verified", 637.057],
+      ["verified", 704.178],
+      ["verified", 694.319],
+      ["verified", 652.562],
+      ["verified", 685.192],
+      ["refused", 428.472],
+      ["refused", 87.582],
+      ["refused", 404.369],
+      ["refused", 89.407],
+      ["refused", 0.018],
+      ["verified", 702.693],
+      ["verified", 670.227],
+      ["verified", 679.427],
+      ["verified", 645.948],
+      ["verified", 649.208],
+      ["verified", 666.138],
+      ["verified", 663.567],
+      ["verified", 694.272],
+      ["verified", 711.781],
+      ["refused", 598.091],
+      ["refused", 419.901],
+      ["refused", 96.809],
+      ["refused", 89.379],
+      ["refused", 92.047]
+    ],
+    "studio": [
+      ["verified", 877.675, 282.295],
+      ["direct", 95.984],
+      ["verified", 646.241, 218.101],
+      ["verified", 660.972, 257.642],
+      ["direct", 90.134],
+      ["verified", 687.346, 291.805],
+      ["verified", 664.086, 274.089],
+      ["verified", 650.898, 268.759],
+      ["verified", 673.1, 267.349],
+      ["verified", 660.81, 276.334],
+      ["direct", 93.257],
+      ["verified", 657.331, 271.01],
+      ["verified", 645.808, 268.864],
+      ["verified", 691.327, 263.696],
+      ["verified", 698.05, 273.447],
+      ["verified", 681.546, 269.853],
+      ["verified", 659.969, 297.897],
+      ["direct", 86.604],
+      ["direct", 102.251],
+      ["direct", 92.655],
+      ["direct", 91.67],
+      ["refused", 94.724],
+      ["refused", 702.749],
+      ["refused", 96.388],
+      ["refused", 373.425],
+      ["refused", 468.841],
+      ["refused", 413.862],
+      ["refused", 442.929],
+      ["refused", 92.401],
+      ["refused", 88.412],
+      ["refused", 89.046],
+      ["refused", 90.275]
+    ],
+    "batches": [
+      {
+        "separate": [
+          [true, true, true],
+          936.308
+        ],
+        "joint": [
+          [true, true, false],
+          407.489
+        ]
+      },
+      {
+        "joint": [
+          [true, true, true],
+          479.855
+        ],
+        "separate": [
+          [true, true, true],
+          908.077
+        ]
+      },
+      {
+        "separate": [
+          [true, true, true],
+          878.152
+        ],
+        "joint": [
+          [true, true, true],
+          455.803
+        ]
+      },
+      {
+        "joint": [
+          [true, true, true],
+          447.254
+        ],
+        "separate": [
+          [true, true, true],
+          975.048
+        ]
+      },
+      {
+        "separate": [
+          [true, true, true],
+          918.69
+        ],
+        "joint": [
+          [true, true, true],
+          440.694
+        ]
+      },
+      {
+        "joint": [
+          [true, true, true],
+          408.407
+        ],
+        "separate": [
+          [true, true, true],
+          927.409
+        ]
+      },
+      {
+        "separate": [
+          [true, false, true],
+          975
+        ],
+        "joint": [
+          [true, false, true],
+          454.766
+        ]
+      }
+    ],
+    "first_ms": 10469.002,
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3641.968,
+        "probe_ms": 151.78,
+        "load_ms": 3375.034,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ],
+    "activations": 0
+  },
+  "pairs": {
+    "commit": "855d3eeb535fd69f07bb223c2dac695e5e71addf",
+    "resolver": "37c34edc5fb58eaa715531f3b3296ecabd8dea26b17d784c1872ab6b229812bd",
+    "fixture": "3d189cc465508183e28af91987a991bcbe774999a536b6df54b5431367514866",
+    "palette": {
+      "rows": [
+        [2, 0, false, 332.989],
+        [13, 13, false, 95.944],
+        [37, 37, false, 93.716],
+        [47, 47, false, 83.219],
+        [9, 9, false, 94.3],
+        [0, 0, false, 100.086],
+        [34, 34, false, 97.061],
+        [45, 45, false, 86.641],
+        [45, 45, false, 85.593],
+        [35, 35, false, 99.114],
+        [5, null, false, 95.267],
+        [29, null, false, 96.178],
+        [27, null, false, 104.568],
+        [44, null, false, 100.714],
+        [17, null, false, 95.864],
+        [45, 45, true, 502.381],
+        [6, 5, false, 102.748],
+        [null, null, false, 31.845],
+        [null, 40, true, 332.705],
+        [null, 10, false, 31.926],
+        [null, 4, false, 30.334],
+        [null, 45, true, 348.323],
+        [null, 35, true, 313.999],
+        [null, 40, false, 32.431],
+        [null, null, true, 312.007]
+      ],
+      "order": [47, 46, 45, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44],
+      "activations": 0
+    },
+    "tools": {
+      "rows": [
+        [1, 1, false, 229.979],
+        [19, 19, false, 30.205],
+        [6, 6, false, 31.97],
+        [12, 12, false, 31.863],
+        [0, 0, false, 32.978],
+        [2, 2, false, 32.158],
+        [6, 6, false, 33.968],
+        [19, 19, false, 32.308],
+        [3, 3, false, 32.872],
+        [3, null, false, 34.655],
+        [18, null, false, 30.798],
+        [1, null, false, 34.396],
+        [11, null, false, 32.945],
+        [0, null, false, 33.504],
+        [18, 18, true, 350.646],
+        [2, 2, true, 397.257],
+        [null, 0, false, 9.521],
+        [null, 4, false, 9.4],
+        [null, 16, false, 8.406],
+        [null, 16, true, 317.294],
+        [null, 0, true, 343.738],
+        [null, null, true, 355.644],
+        [null, null, true, 326.491],
+        [null, 0, true, 315.255],
+        [null, 9, true, 411.425],
+        [null, 8, true, 337.175],
+        [null, 15, true, 368.749],
+        [null, 14, true, 386.47]
+      ],
+      "order": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
+      "activations": 0
+    },
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3586.445,
+        "probe_ms": 137.396,
+        "load_ms": 3325.748,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ]
+  },
+  "additional": {
+    "commit": "855d3eeb535fd69f07bb223c2dac695e5e71addf",
+    "resolver": "37c34edc5fb58eaa715531f3b3296ecabd8dea26b17d784c1872ab6b229812bd",
+    "fixture": "3d189cc465508183e28af91987a991bcbe774999a536b6df54b5431367514866",
+    "palette": {
+      "rows": [
+        [29, 29, false, 343.48],
+        [null, 15, false, 30.592],
+        [8, 5, false, 100.742],
+        [2, 0, false, 103.867],
+        [26, 25, false, 100.91],
+        [24, 24, false, 103.068],
+        [45, 45, false, 102.544],
+        [18, 18, false, 99.387],
+        [null, 0, false, 32.628],
+        [null, null, false, 31.847],
+        [null, 40, true, 365.682],
+        [null, 5, true, 309.598]
+      ],
+      "order": [47, 46, 45, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44],
+      "activations": 0
+    },
+    "tools": {
+      "rows": [
+        [10, 10, false, 237.283],
+        [7, 7, false, 33.888],
+        [13, 13, false, 34.877],
+        [8, 8, false, 33.989],
+        [2, 2, true, 356.583],
+        [6, null, false, 34.667],
+        [18, 18, true, 364.896],
+        [13, 13, true, 365.914],
+        [null, 16, false, 8.111],
+        [null, 2, true, 310.619],
+        [null, 19, true, 283.373],
+        [null, 4, true, 315.921]
+      ],
+      "order": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
+      "activations": 0
+    },
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3603.764,
+        "probe_ms": 148.788,
+        "load_ms": 3347.531,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ]
+  },
+  "mixer_prior": {
+    "commit": "855d3eeb535fd69f07bb223c2dac695e5e71addf",
+    "resolver": "37c34edc5fb58eaa715531f3b3296ecabd8dea26b17d784c1872ab6b229812bd",
+    "fixture": "3d189cc465508183e28af91987a991bcbe774999a536b6df54b5431367514866",
+    "mixer": {
+      "rows": [
+        [1, 1, false, 264.445],
+        [24, 24, false, 38],
+        [5, 5, false, 48.353],
+        [null, 16, true, 374.936],
+        [null, null, true, 365.935],
+        [null, 20, true, 304.367],
+        [null, 20, true, 354.909],
+        [null, 22, true, 316.645],
+        [null, 0, true, 356.137],
+        [null, 2, true, 386.163],
+        [4, 4, true, 371.97],
+        [6, 6, true, 354.999],
+        [null, null, true, 313.062],
+        [null, 10, true, 324.883],
+        [null, 17, true, 366.714],
+        [null, 16, true, 343.768],
+        [null, 0, true, 318.345],
+        [null, 15, true, 325.524],
+        [13, 13, true, 365.064],
+        [null, null, true, 398.908],
+        [null, null, true, 380.012],
+        [19, 19, true, 422.82],
+        [null, null, true, 346.982],
+        [27, 27, true, 406.012],
+        [null, 24, false, 11.877],
+        [null, 0, false, 12.241],
+        [null, 8, false, 13.034],
+        [null, 13, false, 13.283],
+        [null, 26, true, 280.998],
+        [null, 3, true, 324.754],
+        [null, 0, true, 348.375],
+        [null, 13, true, 306.797],
+        [null, null, true, 369.678],
+        [null, null, true, 356.022],
+        [null, 1, true, 374.268],
+        [null, null, true, 384.005]
+      ],
+      "order": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27],
+      "activations": 0
+    },
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3606.911,
+        "probe_ms": 136.483,
+        "load_ms": 3321.415,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ]
+  },
+  "mixer": {
+    "commit": "855d3eeb535fd69f07bb223c2dac695e5e71addf",
+    "resolver": "37c34edc5fb58eaa715531f3b3296ecabd8dea26b17d784c1872ab6b229812bd",
+    "fixture": "3d189cc465508183e28af91987a991bcbe774999a536b6df54b5431367514866",
+    "mixer": {
+      "rows": [
+        [1, 1, false, 261.483],
+        [24, 24, false, 35.494],
+        [5, 5, false, 41.253],
+        [null, 16, true, 367.981],
+        [null, null, true, 357.001],
+        [20, 20, false, 44.551],
+        [21, 20, false, 50.87],
+        [22, 22, false, 48.671],
+        [0, 0, false, 44.898],
+        [2, 2, false, 42.717],
+        [4, 4, false, 53.591],
+        [6, 6, false, 58.726],
+        [7, null, false, 53.656],
+        [10, 10, false, 55.891],
+        [17, 17, false, 54.312],
+        [16, 16, false, 52.679],
+        [12, 0, false, 46.373],
+        [15, 15, false, 44.202],
+        [13, 13, false, 46.9],
+        [null, null, true, 381.262],
+        [null, null, true, 389.378],
+        [19, 19, true, 452.276],
+        [null, null, true, 344.58],
+        [27, 27, true, 381.2],
+        [null, 24, false, 11.414],
+        [null, 0, false, 13.356],
+        [null, 8, false, 13.277],
+        [null, 13, false, 13.007],
+        [null, 26, true, 333.136],
+        [null, 3, true, 305.546],
+        [null, 0, false, 16.4],
+        [null, 13, false, 15.681],
+        [null, null, false, 15.954],
+        [null, null, true, 313.85],
+        [null, 1, true, 368.86],
+        [null, null, true, 358.555]
+      ],
+      "order": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27],
+      "activations": 0
+    },
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4217.628,
+        "probe_ms": 143.133,
+        "load_ms": 3949.678,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ]
+  },
+  "tour": {
+    "mapped_ms": [
+      [11534.345, 13114.609, 14697.175],
+      [541.216, 2117.847, 3694.451, 5276.224]
+    ],
+    "relay_ms": [11237.127, 416.574, 662.201, 264.034, 284.885],
+    "cancel_return_ms": [603.548, 1.823],
+    "duplicate": "stale",
+    "activations": 0,
+    "probes": [
+      {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4226.646,
+        "probe_ms": 152.679,
+        "load_ms": 3952.385,
+        "vram_spill": false,
+        "schema_ok": true,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588
+      }
+    ]
+  }
+}

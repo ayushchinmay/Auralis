@@ -1,0 +1,47 @@
+{
+  "version": "0.56.0",
+  "wheel_sha256": "331f4ba30c0387de0cd43913aa9ce7f14ff7fb20185f8dd44b3084a11244a69e",
+  "windows": {
+    "reference": {},
+    "preview_ms": [
+      405.2,
+      345.8,
+      363.3
+    ],
+    "frame_index": 360,
+    "ms": 12000,
+    "fixture_sha256": "82d8c2779aa71720055d22cbd037daa254108a61929122a34f0a71d61e2f1210",
+    "stepped": true,
+    "cancelled": true,
+    "extra_cases": []
+  },
+  "linux": {
+    "reference": {
+      "skydive": [
+        true,
+        42200,
+        "voice"
+      ],
+      "freefall": [
+        false,
+        180169,
+        "typed"
+      ]
+    },
+    "preview_ms": [
+      230.3,
+      209.2,
+      213.4
+    ],
+    "frame_index": 360,
+    "ms": 12000,
+    "fixture_sha256": "82d8c2779aa71720055d22cbd037daa254108a61929122a34f0a71d61e2f1210",
+    "stepped": true,
+    "cancelled": true,
+    "extra_cases": [
+      "blue_single",
+      "green",
+      "decoy"
+    ]
+  }
+}

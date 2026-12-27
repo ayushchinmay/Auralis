@@ -1,0 +1,2975 @@
+# Open Computer Use measurements
+
+## Windows menu following in 0.64.0
+
+Ask for a standard menu path. While the hint is visible, open the
+highlighted menu yourself. The overlay can now point to the next row.
+The guide reads the hierarchy twice, checks the indices and validates
+the popup against the exact submenu, process and UI thread. Only the
+read-only overlay monitor can treat that popup as part of the original
+window. The cursor and input focus stay under your control.
+
+The [private Windows lab](../benchmarks/menu_follow_lab.py) uses a
+synthetic WinForms window with a real native menu. The fixture opens
+View, then the harness posts Down and Right to the fixture to expand
+Zoom. The production bridge receives no instruction to advance the hint.
+The observer checks the popup handle, row geometry and the position and
+styles of the single click-through layer. Timings include polling and
+the fixture opening the menu. Drawing uses instant motion.
+
+| Stage | Observations | Median | Slowest |
+| --- | ---: | ---: | ---: |
+| Open View to hint on Zoom | 10 | 95.7 ms | 130.9 ms |
+| Expand Zoom to hint on Zoom In | 10 | 69.0 ms | 120.5 ms |
+| Cancel menu to layer gone | 10 | 36.9 ms | 46.4 ms |
+
+The [recorded wheel runs](menu-follow-evidence.json) include five
+sequences per DPI mode, with Windows scaling the first fixture and
+the second handling per-monitor DPI. Neither fixture registered a
+command. Each also checked the wrong branch and explicit dismissal
+while the popup stayed open. Use `python -m benchmarks.menu_follow_lab --wheel`
+on a Windows lab branch. This tests the location of the overlay window,
+without reading pixels from the user's desktop.
+
+The separate blank KiCad editor check verified all 24 closed menu paths,
+bindings and initial overlays. Attempts to open its View menu on the
+non-input desktop did not produce a visible popup. Following a live
+KiCad popup remains unverified. The results also do not cover custom
+menus, mixed-monitor transitions or competitor menu guidance.
+
+The first KiCad run overlapped other Windows checks. To separate that
+observation from the timing comparison, `python -m benchmarks.kicad_lab --compare-closed`
+ran the 0.63.0, 0.64.0, 0.64.0 and 0.63.0 wheels sequentially with new
+profiles. All 96 paths passed. Excluding each session's first hint,
+the median was 22.2 ms for 0.63.0 and 20.1 ms for 0.64.0 across 46
+observations each. Two sessions per build are insufficient to infer
+a speedup. Wheel startup includes local compilation, which the Windows
+EXE avoids.
+
+## Desktop appearance in 0.63.0
+
+The [public Dark Mode request](https://openskydive.bot/benchmarks-everyday-dark-mode.html)
+asks for a system appearance change. The [lab](../benchmarks/appearance_lab.py)
+checks the [pinned results file](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+and submits the same instruction through the Ask panel.
+
+| Product | Environment and input | Passing observations | Time |
+| --- | --- | ---: | ---: |
+| Open Computer Use 0.63.0 | Linux Xvfb, typed, immediate test approval | 10/10 | 254 ms median through verification |
+| Skydive Default | Published macOS run, voice | 1/1 | 9,952 ms |
+| Freefall 0.3.0 | Published macOS run, typed | 1/1 | 4,913 ms |
+
+The [ten local runs](appearance-evidence.json) used a private D-Bus
+session, fresh home and real GNOME desktop schema with dconf in an
+Alpine WSL guest. Xvfb ran the panel without GNOME Shell. The test set
+the GNOME desktop identifier in this private session. The measured outcome
+is a persisted color preference. A full desktop repaint was not measured.
+The published macOS runs began with Appearance settings open and checked
+AppleInterfaceStyle. The operating systems, input paths and approval steps
+differ. Under the reference video's five-second tie convention the local
+time ties Freefall and is faster than Skydive on this single preference task.
+
+The clock starts when the harness inserts the instruction into the open
+panel. Each row gives milliseconds through preview, approved write and
+in-process verification, start of the first scheduled 250 ms observation,
+and completion of independent readback with both gsettings and dconf.
+Median preview took 9.93 ms and verified write took 17.48 ms from the start.
+There was no model inference or human review delay. After timing, Undo
+restored the unset user override in every trial. Separate checks verified
+an explicit default, refusal to overwrite an outside change before Apply
+or Undo, and cancellation on pointer movement just before dispatch.
+A concurrent write between the final check and the system command remains
+possible. Closing the dialog ends the undo opportunity.
+
+Reproduce on a lab branch inside an isolated Linux guest with the pinned
+`everyday.json` in the working directory, Xvfb, dconf, gsettings and the
+GNOME desktop schemas. Run `python -m benchmarks.appearance_lab`.
+The Windows version of this lab only checks the guidance UI with the
+[Colors settings link](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings)
+mocked. Windows users choose the mode themselves. No Windows theme
+change is scored here.
+
+## Windows Ask voice in 0.62.0
+
+The Windows EXE adds the speech recognizer, capture and wake helpers
+to the verified installation. Ask now accepts 418 spoken guide phrases
+alongside the 88 existing tab phrases. All 193 commands across 100
+profiles have at least one spoken form that resolves in the local guide.
+That check tests the text mapping. Speech accuracy was sampled separately.
+
+The [offline speech lab](../benchmarks/installed_voice_lab.py) uses the
+installed Python runtime from each checksummed EXE in a disposable profile.
+It times resolving both Listen once helpers, launching the recognizer and
+loading its grammar until the audio source is requested. It substitutes
+memory-backed audio for the device. Each observation starts a fresh
+recognizer process. The older release loads the tab grammar and the new
+release loads the larger Ask grammar. Both must draft “next tab”.
+
+| Ready for input | Samples per build | 0.61.0 | 0.62.0 |
+| --- | ---: | ---: | ---: |
+| First request | 1 | 619 ms | 316 ms |
+| Later requests, median | 3 | 588 ms | 209 ms |
+
+In the [recorded trials](installed-voice-evidence.json), David and Zira
+each synthesized 16 guide questions and six unsupported requests. All 32
+questions resolved to the expected app and command. All 12 unsupported
+requests were declined. This small regression set includes phrases used
+during development. It was streamed as fast as possible, without playback.
+Microphone startup, user pronunciation, noise and live wake latency remain
+unmeasured. No test grants a real device permission.
+
+On a Windows lab branch with both installers and the offline US English
+voices, run `python -m benchmarks.installed_voice_lab` for the comparison.
+Use `python -m benchmarks.wake_lab` for the separate memory-only wake grammar
+and `python -m benchmarks.voice_lab --paced` for the existing tab and
+control vocabulary with simulated microphone and cancellation checks.
+
+Adding `--pcb` to the installed voice lab runs a distinct paced test.
+Each voice asks about the ruler, 3D viewer, footprint libraries and
+differential pair router. A test reviewer checks the app and command
+before explicitly requesting Preview in a blank private KiCad desktop.
+All eight drafts showed a click-through overlay with the verified
+menu path and binding. Preview to checked drawing took 888 ms on the
+first question and a median 17.8 ms on the other seven. These times
+exclude speech recognition and review. No menu item was activated.
+
+## Windows installer overlay startup in 0.61.0
+
+The Windows x64 EXE now ships five production helpers. During a lookup
+the app locks the selected helper against writing and replacement,
+checks its SHA-256 against the value packaged in the Python module,
+then keeps the lock through process exit. The launcher also checks the
+installed files. The two checks guard against accidental changes to the
+installation. They do not authenticate an unsigned installer.
+
+The [paired lab](../benchmarks/installed_menu_lab.py) installed each
+version once under a disposable profile. It alternated versions in the
+order ABBA BAAB. Each session started a new copy of the installed Python
+runtime, a private non-input desktop and a blank KiCad PCB Editor. The
+[measurements](installed-menu-evidence.json) start at Ask preview and
+end after detecting the visible click-through overlay. They include
+helper startup on the first drawing. Installation, panel startup,
+connection and four clarification checks precede the timer.
+
+| Time to checked overlay | Samples per version | 0.60.0 | 0.61.0 |
+| --- | ---: | ---: | ---: |
+| First use after installation | 1 | 1,116 ms | 899 ms |
+| First use in later sessions, median | 3 | 1,136 ms | 271 ms |
+| Subsequent questions in each session, median | 116 | 18.8 ms | 19.1 ms |
+
+Both versions verified 120 of 120 live paths and bindings and asked
+for clarification 16 times each. Neither activated a command or loaded
+a model. The later-session median dropped 76%. There is only one first
+use sample per installation, and warm lookup times were similar.
+These timings describe this laptop and the Windows EXE edition only.
+They do not measure competitor performance, voice latency or general
+computer-use accuracy.
+
+To repeat on a Windows lab branch with both checksummed installers and
+KiCad 10.0.3, run `python -m benchmarks.installed_menu_lab`. The separate
+installer lifecycle lab checks all five locks and deliberately changes
+a disposable copy of the control helper to verify refusal.
+
+## KiCad menu questions in 0.60.0
+
+The [30 questions](../benchmarks/menu_phrases.py) include six examples
+from the earlier release and target specific gaps in the English guide.
+The 0.59.0 wheel matched four, missing both “Where are the footprint
+libraries?” and “Where is the differential pair router?” The 0.60.0
+wheel matched all 30. This is a regression suite developed alongside
+the rules. It cannot estimate accuracy on unfamiliar wording or rank
+other assistants.
+
+The [three fresh sessions](menu-phrases-evidence.json) used the same
+Windows PCB Editor setup as below. All 90 answers matched the live menu
+and shortcut and displayed a native overlay. Four ambiguous questions
+per session returned a clarification. No model or menu command ran.
+
+| Ask preview through checked drawing | Observations | Median | Slowest |
+| --- | ---: | ---: | ---: |
+| First drawing, including helper startup | 3 | 1,253 ms | 1,402 ms |
+| Subsequent drawings | 87 | 20.6 ms | 81.8 ms |
+
+With both local wheels and checksum files, run `python -m benchmarks.menu_phrases`
+for the routing comparison. On a Windows lab branch with a blank test
+environment, run `python -m benchmarks.kicad_lab --phrases` for one
+packaged session. Timing excludes connecting to the editor, the four
+clarifications and the independent menu checks before and after drawing.
+
+## Windows KiCad PCB Editor in 0.59.0
+
+The [packaged application](kicad-evidence.json) verified all 24 menu
+locations in each of three blank KiCad PCB Editor 10.0.3.49839 windows.
+The previous guide had defaults for two of these questions. On the same
+installation its Hotkey list and Search panel questions both returned
+defaults. The editor exposes Help → List Hotkeys and View → Panels → Search.
+The guide now uses those paths and checks the shortcut reported by KiCad.
+
+| Ask preview through checked drawing | Observations | Median | Slowest |
+| --- | ---: | ---: | ---: |
+| First request, including helper startup | 3 | 1,184 ms | 1,594 ms |
+| Subsequent requests | 69 | 20.4 ms | 26.1 ms |
+
+The [Windows lab](../benchmarks/kicad_lab.py) uses the real executable
+identity and a new private non-input desktop per session. It creates
+temporary configuration, cache and document directories, seeds empty
+library tables and advances the first-run setup only with both update
+checks and anonymous reporting unchecked. See KiCad's
+[directory overrides](https://docs.kicad.org/10.0/en/kicad/kicad.html#advanced-environment-variables).
+No board is loaded. The timer excludes editor startup, setup and connection.
+The tests use instant motion, alternate canonical names and aliases and
+check the menu path and shortcut independently with Win32 before and after
+each lookup. The observer requires the helper to finish drawing and a
+single click-through layer to be present. It checks layer removal before
+the next request. No model, crop fallback or pending action was required.
+
+These are read-only menu hints in the standalone English PCB editor.
+The test checks the path and layer presence, not pixel alignment or command
+execution. It does not cover schematic editing, translated labels or the
+project manager. System load varied, including concurrent installer tests.
+To repeat on a Windows lab branch with the recorded wheel and editor,
+run `python -m benchmarks.kicad_lab`.
+
+## Named app questions and native menu hints in 0.58.0
+
+The [Windows menu test](../benchmarks/menu_overlay.py) compared verified
+wheels on separate non-input desktops. Both received the same short Mixer
+question eleven times. Timing starts at Ask preview and ends after the
+helper reports drawing complete and the observer detects one native
+click-through layer. The first call includes attachment and compilation.
+
+| Windows measurement | 0.57.0 | 0.58.0 |
+| --- | ---: | ---: |
+| First request | 1,347 ms | 1,282 ms |
+| Median of ten subsequent requests | 176.4 ms | 97.1 ms |
+
+The new menu anchor search checks direct menu bars and their immediate
+items. It repeats the scoped lookup before drawing and while monitoring
+the hint. Both versions read the native menu hierarchy. The fixture has
+two Mixer commands under different menus. The harness substitutes the
+FL Studio profile name on a real fixture connection, preserving process
+and window checks. This is a WinForms test, not a run in FL Studio.
+Each package ran once in version order with instant motion.
+
+On 0.58.0 the named question drew a hint in 84.9 ms. The fixture then
+changed the View binding from F9 to F8. The layer disappeared within
+137.4 ms of the change acknowledgement. The next named request reported
+F8 and drew in 85.5 ms. Neither test opened menus or invoked commands.
+
+On Linux, the [live editor test](../benchmarks/linux_menu_lab.py) asked
+about all 15 Geany and 17 Mousepad catalog paths on blank profiles in
+private X11 sessions. Every named question returned the path from an
+independent AT-SPI traversal and scheduled a hint without changing focus.
+Medians including the first request were 58.6 ms and 35.9 ms respectively.
+Linux timing ends at scheduling, before verifying any drawn layer.
+Neither platform needed a model or an image fallback.
+
+See the [raw timings](named-menu-evidence.json). Use
+`python -m benchmarks.menu_overlay` with both wheels on a Windows lab branch.
+In the isolated Linux lab run
+`python -m benchmarks.linux_menu_lab --editor --catalog` for Geany and
+add `--mousepad` for Mousepad.
+
+## Stopping private Ollama startup
+
+When an idle Windows system has no service on the default port, the panel
+starts a private Ollama process. Version 0.57.0 checks for Stop while waiting
+for its version reply and between connection attempts. Only this readiness
+request has a 50 ms connect limit. An established connection gets the
+remaining response budget, up to two seconds. A late reply cannot authorize
+a cancelled preparation. Model loading and mandatory eviction keep their
+own rules.
+
+| Stop to reusable slot on Windows | 0.56.0 | 0.57.0 |
+| --- | ---: | ---: |
+| Median of six trials | 1,135.836 ms | 12.736 ms |
+| Slowest observation | 1,617.782 ms | 20.091 ms |
+
+The [paired lab](../benchmarks/stop_startup.py) loaded both checksum-verified
+wheels in separate Python processes, reversing the order on alternate pairs.
+Each offset of 150, 500 and 900 ms after entering the first version call
+ran twice per version. The clock starts at the preparation cancellation call
+and ends after the worker exits and the lab acquires the model lock again.
+All [twelve trials](stop-startup-evidence.json) required a cancelled status,
+no router, no model requests and no probe events. The lab uses the same
+preparation handle as the panel. It excludes button dispatch, UI refresh,
+helper compilation, device inspection and cancellation during a model load.
+Repeat on an idle Windows lab branch with both wheels available using
+`python -m benchmarks.stop_startup`.
+
+A [separate normal draft](startup-draft-evidence.json) on the new wheel took
+7.718 s cold, 608 ms warm and 99 ms to release and verify empty residency.
+The router selected qwen3.5:4b at 2,048 tokens with no reported spill.
+An exploratory run on the previous source took 6.985 s cold. GPU inspection
+alone varied from 764 to 1,387 ms between these samples. The cancellation
+gain does not establish faster successful startup.
+
+## Windows Edge page verification
+
+The [Windows lab](../benchmarks/edge_page_lab.py) ran the verified 0.56.0
+wheel on three private non-input desktops. Each session used a fresh private
+Ollama server and seven fresh Edge 159.0.4402.78 profiles. The first four
+requests repeated the [published HTML task](https://openskydive.bot/benchmarks-everyday-html-page.html).
+The rest varied the heading, count, subject and filename.
+
+| Request | Passed | Median to draft | Median through browser verification |
+| --- | ---: | ---: | ---: |
+| First request per session | 3/3 | 7.490 s | 8.356 s |
+| Same request with model resident | 9/9 | 0.749 s | 1.578 s |
+| Other briefs with model resident | 9/9 | 0.915 s | 1.778 s |
+
+The largest measured cold costs were private server startup (2.443 s
+median including backend selection) and model loading (3.623 s median
+reported by Ollama). The three cold totals ranged from 8.032 to 9.002 s.
+A separate development run before the packaged trials took 16.922 s on
+its first request. These measurements do not bound startup time. Each
+packaged session selected qwen3.5:4b at 2,048 tokens. The admission probe
+reported 3,071,289,588 bytes resident, all on GPU, and at least 2.23 GiB free
+at its recorded samples. The measurements exclude compiler and panel startup.
+
+The clock starts with the HTML editor, synthetic Desktop destination and
+browser permission already selected. The lab invokes generation and immediate
+approval, simulates the focus token, and uses the normal file creation path.
+It adds profile isolation, network restrictions, software rendering and
+forced accessibility to the Edge command. Each 250 ms polling cycle begins
+after saving or after the preceding unsuccessful check. Timing ends when
+the [UIA reader](../benchmarks/EdgeReadback.cs) finishes. The reader checks
+a visible document, the exact file URI, heading text before the list and
+every visible list item in order. A separate HTML parser checks h1 and list
+structure. Deliberately wrong URIs and final items failed all 42 negative
+checks. This tests structural accuracy and text agreement. Factual accuracy,
+physical foreground input and a user's existing browser profile are outside
+this test.
+
+The first prototype lost track of Edge when it changed process. The current
+observer follows windows on its own desktop that match the Edge executable
+and belong to its Windows job. The private job closes with the observer.
+
+The [reference](https://openskydive.bot/benchmarks-everyday-html-page.html)
+reports Skydive passing in 30.4 s and Freefall timing out at 180 s. The
+Windows runs finished sooner on this workflow. Different machines,
+applications, input modes and automated approvals prevent a direct ranking.
+See the [recorded trials](edge-page-evidence.json). Run
+`python -m benchmarks.compare_edge` for offline scoring. On a Windows lab
+branch with the recorded wheel, installed Edge and an idle local Ollama
+installation, `python -m benchmarks.edge_page_lab --ai` runs one session.
+Omit `--ai` for a single escaped-text test without model use.
+
+## Find the first red frame in 0.56.0
+
+The [packaged viewer](video-evidence.json) paused at 12.000 seconds
+(zero-based index 360) in all six trials. Median request-to-preview time was
+363.3 ms on Windows and 213.4 ms in the Linux guest, three runs per OS.
+The timer starts with the prompt in a running panel, includes the dialog,
+snapshot, decoder startup and Tk image update, and substitutes a fixed
+file selection for human input. Windows used a hidden panel and Linux used
+Xvfb. These timings exclude startup, voice, file selection time and physical
+display latency.
+
+The [lab](../benchmarks/video_lab.py) generates a silent 320 × 180 H.264 clip
+at 30 fps with a small red decoy and white orientation marker. It checks the
+timestamp, rendered pixels, paused state, neighboring frames, cancellation
+and unchanged source. Linux also checked a single blue frame, green at
+25 fps and no match. The Windows installer lab verified the same red frame
+through its bundled Python. On Windows the viewer lab requires the clip path
+as its only argument. The installer lab accepts it as an optional argument
+after the installer digest. Both check the recorded synthetic SHA-256.
+The Linux viewer lab expects the pinned everyday.json in its working directory.
+
+The [published QuickTime task](https://openskydive.bot/benchmarks-everyday-quicktime-scrub.html)
+reports a Skydive voice success in 42.2 seconds and a Freefall typed failure
+after 180.169 seconds. Our viewer uses the same request and target time with
+a different clip, application, OS and input path. These results establish
+local frame selection only. A head-to-head speed comparison remains open.
+
+## Stale link hints in Chrome on Windows in 0.55.0
+
+In the [paired test](../benchmarks/chrome_compare.py), both verified wheels
+ran the same local page in fresh profiles of Chrome 159.0.8154.113 on
+private non-input desktops. The fixture alternately removed a selected
+tab's panel relationship and reassigned it to another panel containing
+a same-name link. The page left the original link visible in both cases.
+The test checked that each hint stayed in place until the change and
+disappeared without relocating. It recorded no click or navigation.
+
+| Twelve panel changes per version | 0.54.0 | 0.55.0 |
+| --- | ---: | ---: |
+| Median time from mutation to hint removal, ms | 109.797 | 76.691 |
+| Slowest removal, ms | 186.576 | 162.057 |
+| Median request to checked drawing, ms | 66.214 | 65.032 |
+| Helper CPU ms per second of observation | 112.903 | 101.151 |
+| Helper CPU ms in the one-second idle sample | 0 | 0 |
+
+The new version cleared hints faster in 8 of 12 matched cases. It checks
+the selected tab and panel between full scans. A local cache avoids
+requesting children twice during the same scan. The cache expires at the
+end of each scan. Only a full scan can renew the visibility deadline.
+Closing a layer invalidates the deadline even if a scan is still running.
+
+The [measurements](chrome-watch-evidence.json) include the first request,
+six changes of each type and identical request offsets. Dismissal uses the
+page's mutation timestamp and the observer's first sample without the
+native layer. CPU uses Windows process accounting from request through
+observation of both the changed title and the absent layer, including any
+title delivery lag. It excludes Chrome and Python. A zero idle sample
+means no CPU time registered at that resolution. Each wheel ran once in
+version order. Background load was uncontrolled, and preliminary trials
+showed variable CPU cost. These samples cannot establish a general CPU
+reduction or a worst-case time bound.
+
+To repeat, use a Windows lab branch with both wheels in
+`artifacts/distributions` and run `python -m benchmarks.chrome_compare`.
+The runner checks the recorded release digests before loading the wheels.
+
+## Windows Chrome links and tab panels in 0.54.0
+
+The [link lab](../benchmarks/chrome_links.py) passed 63/63 checks in three
+temporary Chrome 159.0.8154.113 profiles. Each ran a local synthetic page on
+a private non-input desktop using the same production source files as the
+verified wheel. Renderer accessibility was forced. GPU acceleration, sync
+and extensions were disabled. The session used instant hints with AI
+permitted. No model, action or crop fallback was used.
+
+Each page had three visible Docs links in separate Resources groups,
+a same-name button, a password decoy, an unselected tab and examples of
+missing and multiple panel relationships. The selected tabs and their
+panels were separate branches of the UI Automation tree. The helper
+checked a unique ControllerFor target, process, window membership and
+runtime identities. Only explicitly scoped links qualify for the
+read-only ValuePattern exception. The helper never requests the value.
+
+| Measurement | Result |
+| --- | ---: |
+| Warm preview through verified layer, 18 alternating links, median | 65.361 ms |
+| Slowest of those 18 | 88.805 ms |
+| First checked link per profile | 187.202–230.949 ms |
+| Slowest dismissal after removing the relationship | 111.744 ms |
+| Slowest dismissal after reassigning to a namesake | 309.182 ms |
+
+Warm measurement starts after the prior layer disappears and excludes
+browser startup and attachment. The lab checked native window styles,
+layer order by vertical position and completion of drawing. For each
+relationship change the previous hint had to disappear. A fresh request
+had to decline a removed relationship or follow the reassigned one.
+The page reported no click, input, keydown or fragment navigation.
+These measurements apply to the synthetic layout. Link safety was outside the test.
+
+Run `python -m benchmarks.chrome_lab --links` on a Windows lab branch with
+Chrome installed in Program Files. See [three trials](chrome-links-evidence.json).
+
+## Nested controls on Linux and Windows in 0.53.0
+
+The [GTK lab](../benchmarks/nested_lab.py) displayed two notebooks with
+Recording and Playback selected independently. Each tab had Vocals and
+Drums groups, each with a Solo button and a Mute checkbox. A second
+layout reversed notebook and group order. The lab used widget allocations
+from the fixture to check the AT-SPI targets independently.
+
+| Resolver and context | Correct target | Correct refusal |
+| --- | ---: | ---: |
+| Open Computer Use, live AT-SPI | 16/16 | 16/16 |
+| Freefall matcher, names and types | 4/16 | 0/16 |
+| Freefall matcher, names only | 16/16 | 0/16 |
+
+The [pinned Freefall matcher](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+received the same prompts and all visible candidate roles, titles and
+widget geometry in reading order. Its label field included both ancestors,
+either “Vocals group Recording tab” or “Vocals Recording”. Both formats
+are reported because that choice changed the valid-target result.
+Negative cases included incomplete paths, absent controls, wrong roles
+and an inactive tab. Returning a candidate counts as a pick. Later agent
+stages could still decline it. This measures a component on synthetic
+inputs. Neither full Freefall nor Skydive ran in this lab.
+
+The packaged Linux lookup took 9.450 ms median over 32 requests including
+refusals. This covers parsing and tree lookup, excluding setup, rendering
+and verification. Both four-step tours drew at the expected positions
+with empty input shapes. Creating a duplicate group or switching tabs
+cleared each hint within 118 ms of requesting the change. Focus stayed
+on the fixture. No control fired, and no model or vision fallback ran.
+
+Three separate [Windows WPF runs](../benchmarks/ribbon_lab.py) found
+the Grid checkbox and Snap radio button and declined wrong-role requests.
+All 33 Copy lookups matched the intended automation ID. The 30 warm
+lookups took 50.790 ms median and 72.296 ms p95. The two labs used
+different layouts and timing boundaries. Nested link success was tested
+with simulated providers only.
+
+See [individual measurements](nested-evidence.json). Use a disposable
+Linux lab branch with GTK 3, AT-SPI, Xvfb, XInput and the same pinned
+resolver and fixture slices as the [grounding lab](../benchmarks/grounding_lab.py).
+Run `python3 -m benchmarks.nested_lab` as an unprivileged test user.
+
+## Selected ribbon tab and group in 0.52.0
+
+Six [Windows lab](../benchmarks/ribbon_lab.py) runs used the packaged
+UI Automation bridge on private non-input desktops. The WPF fixture had
+three Copy buttons. Two belonged to different groups in Home. A third
+belonged to a second Clipboard group outside the ribbon.
+Both label-only and group-only queries correctly declined on all six
+runs of the same layout. Requiring Home and Clipboard identified the
+intended Copy button on all 66 timed lookups. The lab verified its
+automation ID independently after each lookup. No button fired.
+
+| Run conditions | Warm lookups | Median ms | p95 ms | Max ms |
+| --- | ---: | ---: | ---: | ---: |
+| Concurrent installer lab | 30 | 65.484 | 188.818 | 232.528 |
+| After installer lab | 30 | 47.933 | 71.369 | 74.553 |
+
+The first lookup of each 11-sample series is excluded from warm results.
+Times cover the native bridge request through its reply, excluding helper
+startup, Ask routing and drawing. The p95 uses nearest rank. The two sets
+were sequential and system load was uncontrolled. See the
+[individual timings](ribbon-evidence.json).
+
+Each trial checked the overlay through its final frame. A group rename
+dismissed it within 164 ms and selecting another tab dismissed it within
+106 ms of the fixture acknowledging the switch. The old path remained
+ineligible even when the unrelated Clipboard group was the only match.
+The separate [Ask tests](../tests/test_office_ribbon.py) exercised app
+profiles, aliases, session and protocol encoding using simulated replies.
+This verifies the WPF hierarchy and routing. It does not establish how
+installed Office versions expose controls or compare with other agents.
+Reproduce with `python -m benchmarks.ribbon_lab` on a Windows lab branch.
+
+## PDF table to editable spreadsheet in 0.51.0
+
+The [published task](https://openskydive.bot/benchmarks-everyday-pdf-to-sheet.html)
+checks all 12 values in an open Numbers sheet. The
+[pinned results](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+record Skydive passing in 9.931 s by voice and Freefall failing after
+180.250 s with typed input. We used the same instruction and table size
+with five synthetic PDFs on Linux. Our panel writes XLSX directly.
+Different fixtures, input modes, applications and timing boundaries
+prevent a head-to-head ranking.
+
+| Cumulative from request entry | Median ms | Slowest ms |
+| --- | ---: | ---: |
+| Review visible | 71.221 | 80.076 |
+| Verified file saved | 99.124 | 109.981 |
+| openpyxl readback | 102.203 | 112.521 |
+| Calc CSV export and comparison | 831.819 | 1072.609 |
+
+All five packaged runs preserved the source. Every value matched in the
+preview, workbook and Calc export, including literal =1+1, 007 and 4.50.
+The panel was already running. The file chooser and immediate approval
+were scripted. These times exclude human review. Windows separately
+checked one synthetic PDF with the installer’s private Python runtime.
+Microsoft Excel and Apple Numbers were not exercised.
+
+See the [raw measurements](table-evidence.json) and
+[lab code](../benchmarks/table_lab.py). To reproduce in a disposable
+network-isolated Linux lab branch, put the pinned results in
+`everyday.json` at the project root. Use Xvfb, XInput, Tk, Poppler,
+ReportLab, openpyxl and LibreOffice Calc with `python3 -m benchmarks.table_lab`.
+
+## GPU memory and router selection in 0.45.0
+
+On a Windows RTX 3060 Laptop GPU with 6,144 MiB, two local diagnostic
+sweeps verified four loads each. Each started with an empty Ollama
+model list, used a 2,048-token context and ended with a confirmed empty
+list. Release took 84.7 to 123.2 ms. No successful probe reported
+spill. Free board memory measured 5,994 MiB before each load and at
+least 2,271 MiB at the post-response checks. This is a sampled minimum.
+The configured reserve was 512 MiB. The second sweep sampled just after
+the idle check, closing a gap in the first version's preflight.
+
+| Model | Router smoke, warm ms | Synthetic image smoke, warm ms | Viewer decisions | Decision p50 / p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| qwen3.5:4b | 134.7 / 147.8 | 141.1 / 142.4 | 20/20 | 297.2 / 342.5 |
+| qwen3.5:2b | 129.1 / 92.2 | 123.8 / 115.1 | 17/20 | 212.8 / 275.0 |
+
+Each smoke column lists the two runs in order. The first request from
+empty residency took 3.19 to 3.89 seconds, including model load.
+The vision input was a blank 64 × 64 PNG to check the API and JSON
+schema. No screenshot or visual accuracy test was involved. Gemma
+exceeded the size budget. The dedicated vision tag and both configured
+CPU planner tags were absent. Both sweeps reported degraded status.
+
+For [the viewer comparison](memory-evidence.json), the same 20 synthetic
+requests ran once per model, 4B first. The second run used a temporary
+config with only the second router candidate. Five cases required abstention.
+The smaller model also declined cases 5, 9 and 17. Only correct positive
+decisions reached the offscreen fixture. Median warm decision time includes
+residency verification and excludes loading and UI actions. On the 4B model
+the 15 verified button actions took 297.5 ms median and 515.2 ms p95 from
+request to completion. The results support keeping 4B first for this
+fixture. They do not measure general computer-use accuracy.
+
+Use `python -m skyfall doctor --probe` for the sweep and
+`python -m skyfall bench --native` on a Windows lab branch with a dedicated
+Ollama instance to repeat the viewer test. The evidence includes rounded
+board measurements from this synthetic lab only. Critic packets omit them.
+
+## Linux named controls in 0.44.0
+
+The [GTK lab](../benchmarks/scope_lab.py) used two arrangements of a
+local mixer on a private X11 display. Vocals and Drums both had a Solo
+button. A toolbar and the selected tab both had an Align button.
+The lab reversed the group order for the second run. It identified
+each of the eight visible buttons independently by row and column.
+
+| Resolver | Correct target | Correctly declined | Total correct |
+| --- | ---: | ---: | ---: |
+| Open Computer Use, live AT-SPI | 24/24 | 14/14 | 38/38 |
+| Freefall matcher, button metadata | 20/24 | 4/14 | 24/38 |
+| Freefall matcher, added parent label | 24/24 | 2/14 | 26/38 |
+
+For each layout the same 19 prompts included eight named locations,
+four unique labels, two ambiguous names and five unavailable or
+incompatible targets. Open Computer Use found every valid target and
+declined every invalid one. Its median lookup took 11.2 ms excluding
+helper startup and drawing. Two four-step walkthroughs independently
+checked overlay positions, empty input shapes, focus and zero activations.
+Renaming a parent or creating a duplicate cleared each live hint within
+116 ms of requesting the change. No AI was needed.
+
+The pinned [Freefall match_ax function](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+received the visible buttons in reading order with their titles, roles and
+geometry. The third row additionally supplied the correct parent name and
+type as each button's label. This closed the valid-target gap. It also
+allowed a partial match on the requested parent when the button was
+absent. A returned candidate counts as a pick, even if a later agent
+stage could reject it. This is a component comparison on synthetic
+layouts. It measures neither end-to-end Freefall behavior nor Skydive.
+
+Each [recorded row](scope-evidence.json) contains the expected slot,
+the three picks in table order and the Open Computer Use lookup time
+in milliseconds. Null means no target. To reproduce, follow the
+[isolated guest and reference setup](workflow.md#positional-grounding-lab)
+and run `python3 -m benchmarks.scope_lab`. The reference must first pass
+all six of its published examples.
+
+## Windows walkthrough interruption in 0.43.0
+
+In [the Chrome lab](../benchmarks/chrome_tours.py), the agent circled Solo
+in Vocals, pointed to Solo in Drums and underlined Align in Formatting.
+The three click-through windows had to appear in the correct rows.
+A missing second group and an ambiguous second control each prevented
+the first hint. Another run renamed the second group after preflight
+while preserving the button. The agent stopped at step two before drawing it.
+
+The Windows input monitor samples a timestamp and a foreground window handle.
+On a separate inactive desktop, a timer changed one of these two values in
+the test sampler during the first or second hint. No input was injected.
+The real guard, Windows event, UI Automation bridge and drawing thread ran
+against Chrome 159.0.8154.113 with a temporary profile and instant hints.
+Both versions stopped all 24 trials without a later step or page activation.
+
+| Time from simulated change, ms | Trials per version | Previous median | New median | Previous maximum | New maximum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Layer gone while caller held | 12 | 22.79 | 2.95 | 48.46 | 17.43 |
+| Caller returned and layer gone, ordinary dwell | 12 | 3.46 | 5.43 | 25.12 | 18.88 |
+
+The [two runs per version](chrome-tour-evidence.json) used the same new
+Python walkthrough support. The earlier C# helper polled the stop event
+on a drawing timer. The revised helper also registers a one-shot wait.
+In the held trials the callback prevented the caller's cleanup until
+the native layer closed. Only these rows have a native_ms value. The
+ordinary dwell rows include cleanup in total_ms. The baseline ran first.
+The timings cover a small synthetic workload and exclude physical device
+latency, delivery to Windows and monitor refresh. Run
+`python -m benchmarks.chrome_lab` on a Windows lab branch to repeat it.
+
+In a separate Linux regression check, the packaged Python code ran an
+unscoped GTK walkthrough on an isolated X server. All 12 simulated input
+events stopped the remaining hints. The [recorded times](linux-tour-043-evidence.json)
+range from 2.23 to 6.96 ms with zero activations. To repeat the four
+trials per event, run `python -m benchmarks.tour_lab --trials 4` as an
+unprivileged user in a Linux lab guest. This checks the existing Linux
+walkthrough path. Named parent matching is Windows-only.
+
+## Clearing Windows hints in 0.42.1
+
+The control, crop, tab and display preference helpers can now ask their
+own drawing thread to close a hint directly. A clear during rendering
+invalidates the pending frame. The timer and visibility checks still run.
+The offscreen ink lab checks cancellation before presentation, cross-thread
+dismissal, duplicate cancellation and survival of a second hint.
+
+The [Chrome lab](../benchmarks/chrome_lab.py) timed 30 explicit clears
+per build across three fresh profiles each. The test used the same ten
+delays after drawing in every run. It started timing before Session.discard
+and stopped when Windows no longer reported the click-through layer.
+
+| Measurement in ms | 0.42.0 median | 0.42.1 median | 0.42.0 p95 | 0.42.1 p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Clear to layer gone | 44.82 | 1.47 | 84.27 | 2.10 |
+| Preview to visible check | 70.64 | 89.73 | 96.68 | 120.22 |
+| Sum per hint, excluding dwell | 124.18 | 91.38 | 158.58 | 121.67 |
+
+[Per-request evidence](chrome-dismissal-evidence.json) uses nearest-rank
+p95. The baseline ran first. Other fixture tests ran during part of the
+second set, so the cause of the higher display latency is uncertain.
+This test covers the explicit clear command on a real browser with a
+synthetic page. It does not time physical input detection, monitor
+refresh, queued actions or competing products.
+
+The separate rename check now reads the mutation timestamp from the
+fixture after two development runs failed a title-based timing check.
+Chrome can expose UIA changes and window title changes at different
+times. Only relative durations are retained. The three final runs
+observed removal 89.7–213.9 ms after the page renamed the group.
+These numbers use a different start point from the 0.42.0 rename check.
+
+## Chrome on Windows in 0.42.0
+
+Three fresh profiles in Chrome 159.0.8154.113 passed 54 of 54 checks on
+the same synthetic local mixer page. Each run used a private inactive desktop,
+forced renderer accessibility, disabled GPU acceleration and instant hints.
+The [lab](../benchmarks/chrome_lab.py) runs with `python -m benchmarks.chrome_lab`
+on a Windows lab branch with Chrome installed under Program Files.
+
+Across 30 alternating requests for Solo in Vocals and Drums, median time
+from preview to scheduling was 65.8 ms. Time from preview to a completed
+hint and independent window check was 81.6 ms median and 140.3 ms p95
+(nearest rank). Per-run medians to a checked hint were 72.1, 70.3 and 115.1 ms.
+These are warm timings. They exclude browser startup, attachment and the
+previous hint's removal. No model was used.
+
+Each run checked an ambiguous Solo, a blocked checkbox, an ambiguous Align,
+the explicit Align button, a password decoy and a control outside its requested
+group. The ten Solo hints had to follow the two rows in order, with centers
+over 55 pixels apart. The last two requests showed Monitor and rejected its
+old group after a rename. Hints disappeared within 119 ms of observing the
+page title change. The page reported no click, input or keydown event.
+
+[Raw timings](chrome-evidence.json) follow this order. A scheduled row
+includes a completed, visible, click-through window check on the lab desktop.
+Other rows require no hint. This measures one page layout and software window
+state. It doesn't measure monitor refresh, arbitrary sites or competing agents.
+
+## Windows ribbon and toolbar lookup in 0.41.0
+
+The [Windows lab](../benchmarks/ribbon_lab.py) ran the packaged UI Automation
+bridge against a separate WPF process on a new non-input desktop. A Microsoft
+Ribbon had a Home tab with two Copy buttons in different groups. An unqualified
+request was ambiguous. Both group queries resolved to the correct side, and
+Paste matched the selected Home tab only. A separate toolbar had an Align
+button and a password control with the same accessible name. The test also
+checked missing, disabled, renamed and duplicate groups. No buttons fired,
+and Home remained selected at exit. It verified the Copy caption and the
+click-through overlay through the final frame.
+
+The packaged wheel measured **59.900 ms median** over ten repeated Copy
+lookups after preparation. Samples in ms were 60.608, 58.193, 63.518,
+59.191, 51.296, 81.197, 91.483, 75.547, 52.620 and 48.213. These time
+the native request handler including the cross-process tree walk. They
+exclude startup, the Python pipe, user input and drawing. The overlay
+disappeared 203.532 ms after asking the fixture to rename the group.
+The lab uses a framework control and synthetic names. It does not establish
+Office compatibility or a competitor speed advantage. To repeat on Windows
+use a lab branch and `python -m benchmarks.ribbon_lab`.
+
+In the separate Linux guest, the 0.41.0 wheel scheduled the Geany Zoom In
+hint in 940.012 ms on the first call and 455.111 ms median over ten repeats.
+Motion dismissed it in 23.394 ms. The GTK fixture recorded no menu events.
+These times include the X11 guide process and its independent path check.
+
+## Closed GTK menus after 0.40.0
+
+Two blank editors ran on an authenticated Xvfb display in an isolated
+Alpine guest. The goal was to identify a unique menu entry from its label
+or abstain on duplicates. The independent traversal recorded enabled, visible
+menu entries, including children of closed menus. It omitted recent files and
+other potentially private branches. Each distinct English label matching
+`[a-z][a-z0-9 ]{0,39}` after case folding became one test. Punctuation was
+allowed in ancestor names. The lab checked that the layout stayed unchanged.
+
+| Editor and trial | Open Computer Use | Freefall label | Freefall label + menu | Our median lookup |
+| --- | ---: | ---: | ---: | ---: |
+| Geany 2.0, first | 206/238 | 210/238 | 208/238 | 129.116 ms |
+| Geany 2.0, revised | 238/238 | 210/238 | 208/238 | 162.716 ms |
+| Mousepad 0.6.3, held out | 189/189 | 171/189 | 171/189 | 84.930 ms |
+
+The first pass missed 32 entries under parent names containing punctuation.
+The revision allows grouped captions, placeholders and quoted options while
+still filtering private labels. It found 227 unique Geany paths and abstained
+on all 11 repeated labels. Geany was used during development. Mousepad was
+tested afterward without further changes and had no duplicate queries.
+
+Open Computer Use read live AT-SPI paths. The pinned Freefall
+[match_ax function](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+received a flat projection with titles and menu roles in provider order.
+Closed entries had no reliable screen positions, so geometry was omitted.
+Both the bare name and a version with “menu” appended were tested. A returned
+entry counted as correct if its index matched the oracle. Both scorers got
+credit for returning no target on an ambiguous label. These are matcher
+results. Only our lookup was timed. They cannot establish comparative speed,
+command completion, or performance against the full Freefall or Skydive apps.
+
+Separate Geany checks reached the first scheduled Zoom In hint in 803.287 ms,
+then 372.914 ms median over ten repeats including the second path check by
+the guide. The guide verified four more commands including a three-level
+path. Synthetic motion dismissed the overlay in 22.886 ms with 20 ms polling.
+The GTK fixture dismissed a renamed path in 114.336 ms and counted zero
+popups and activations. Windows menu regression checks reported 171.239 ms
+warm median over 20 previews with zero popup or click events. Scheduling
+excludes animation completion. These dismissal samples do not bound physical
+input latency while a provider is stalled.
+
+See [Geany rows](geany-evidence.json), [Mousepad rows](mousepad-evidence.json),
+[scorer](../benchmarks/menu_pairs.py) and [fixture](../benchmarks/linux_menu_lab.py).
+Rows contain candidate indices, expected target, our target, both reference
+targets and our elapsed milliseconds. On an isolated Linux lab branch with
+the same pinned resolver and fixture used by the grounding lab, run
+`python -m benchmarks.linux_menu_lab --editor --compare` and add
+`--mousepad` for the second editor. Omit `--compare` for Geany overlay checks
+or run without flags for the GTK fixture.
+
+## Local text shortcut in 0.40.0
+
+The [published scenario](https://openskydive.bot/benchmarks-everyday-shortcuts-build.html)
+asks for a shortcut named “Say Hello” with a show action displaying “Hello”.
+The [pinned macOS dataset](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+reports a Skydive voice pass at 22.476 seconds and a Freefall typed failure
+at 180.221 seconds, one trial each. The observer checked Apple Shortcuts.
+
+On Windows we checked the equivalent three fields in the local library.
+The [0.40.0 wheel](SHA256SUMS-0.40.0.txt) passed 10/10 trials at the first
+250 ms poll. Median preview took 7.812 ms from setting the instruction.
+Median time through saving was 18.246 ms and through readback 251.016 ms.
+Each trial began with an open, withdrawn panel and a fresh profile. The
+test invalidated an edited review before timing, then used immediate
+automated approval. After timing, it recreated the panel, ran the shortcut,
+checked the displayed text and verified caption handoff without placing a mark.
+No model was loaded.
+
+This is a built-in display shortcut with a different storage target and
+approval path. The measurements exclude human review, voice transcription,
+OS shortcut creation and rendered overlay latency. They cannot establish a
+head-to-head speedup. See the [raw observations](shortcut-evidence.json) and
+[lab](../benchmarks/shortcut_lab.py). To repeat on a Windows lab branch, run
+`python -m benchmarks.shortcut_lab everyday.json output.json` with the pinned
+reference and a fresh output file.
+
+## Cancelling model inventory reads after 0.39.1
+
+On Windows x64 a socket pair served a synthetic reply 250 ms after reading
+each request. The clock ran from the caller observing a simulated stop to
+joining the worker and verifying that the model dispatcher accepted work.
+Each median covers ten trials. The baseline loaded the verified 0.39.1 wheel
+ahead of the source tree. Both runs used the same [lab](../benchmarks/metadata_lab.py).
+
+| Read | 0.39.1 median ms | Updated median ms |
+| --- | ---: | ---: |
+| Model details | 241.0 | 12.9 |
+| Loaded models | 236.2 | 14.4 |
+| Installed tags, already interruptible | 12.7 | 13.3 |
+
+These [samples](metadata-evidence.json) measure stalled HTTP response reads.
+They exclude physical input detection, generation and GPU eviction. The
+updated transport also shares one eviction deadline across unloading and
+checking that the server reports no resident models. An expired deadline
+fails the turn. It cannot guarantee that the server released memory.
+
+In a separate [local Ollama run](metadata-recovery.json) with an offscreen
+Windows fixture, three stops during warm user inference returned in 0.586
+to 15.806 ms. Empty residency was confirmed in 87.614 to 122.619 ms from
+the same stop signal. Stopping during a cold probe returned in 8.830 ms,
+but confirming empty residency took 5.242 seconds. Loading still finishes
+before cleanup to avoid a late load after a new model is admitted. Each
+stop triggered one unload. A fresh request succeeded with zero fixture
+activations. All five completed router probes reported qwen3.5:4b with
+2,048 tokens and no spill. Repeat with `python -m benchmarks.inference_lab
+--trials 3` on a Windows lab branch. Neither test measures competitor latency.
+
+Versions before 0.31 used the SkyFall name. Historical measurements apply to the versions tested.
+
+## Windows installation and startup
+
+The unsigned 0.30.0 x64 installer ran offline in a disposable Windows
+profile with a System32-only PATH. A separate lab process started
+Setup and the installed launcher on an inactive desktop. First visible
+window times were sampled every 20 ms, starting before process creation.
+The first complete run measured 1,690 ms for Setup and 1,008, 826 and
+988 ms for the panel. These measure window appearance, excluding model
+loading and without a task or input. The test disabled panel inventory.
+
+Upgrading the actual 0.29.0 Python installation took 19.55 s. Installing
+again after removal took 18.96 s. The carried settings and a synthetic
+note survived. A separate locked upgrade, an equal-version update and
+an uninstall after altering a runtime module were refused. The harness
+restored the synthetic module before testing normal uninstall. Recovery
+folders remained in the test profile until the fixture was retired.
+The Python-only setup also passed its lifecycle tests in Windows and
+an isolated Linux guest. The Linux package still needs Python and Tk.
+
+The second pass also launched the installed Windows UIA and ink
+helpers. A command hint matched the synthetic Print control, and the
+offscreen fixture recorded zero activations. The changed-module check
+confirmed that no new run directory appeared. Setup opened in 1,802 ms,
+the upgrade took 23.15 s and reinstall took 20.78 s. The panel appeared
+in 982, 851 and 958 ms. All six panel samples across both passes have
+a median of 970 ms. These are local measurements on one machine.
+
+## Command descriptions and setup
+
+On version 0.29, Open Computer Use checked the original wording and one conventional
+label in the same tree traversal. On two Windows runs after preparation,
+the first control description took 781 and 681 ms. The corresponding
+0.28 runs took 1,458 and 1,399 ms. These were the same development
+prompts. All 32 previews passed, including a check that disabling each
+target removed the match and restoring it brought the match back.
+Whole-suite p95 was 841 and 1,384 ms. Preparation itself took 15.14
+and 5.60 seconds. Background load varied and the builds ran at different
+times. These measurements do not imply sub-second cold starts.
+
+On a GTK toolbar in isolated Linux, the pinned Freefall
+[match_ax function](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+and Open Computer Use received the same target text and control labels. Open Computer Use
+used live AT-SPI. The reference used a projection of that same tree.
+
+| Case group | Open Computer Use | Freefall matcher |
+| --- | ---: | ---: |
+| Exact control names | 16/16 | 16/16 |
+| Supported English descriptions | 9/9 | 0/9 |
+| Correct refusals | 9/9 | 9/9 |
+
+The matcher abstained on all nine descriptions. The cases exercise
+Open Computer Use's new grammar and are development data. A three-hint tour and
+three separately checked click-through overlays kept focus on the app
+and triggered zero actions. [Recorded results](command-evidence.json)
+include the expected, Open Computer Use and reference indices in each Linux row.
+This comparison excludes Freefall's other routing stages and Skydive.
+
+The same setup file passed GUI tests on Windows and isolated Linux,
+including changing the endpoint, refusing an external URL, restarting,
+updating an installation marked as an earlier version, refusing an
+equal version, canceling uninstall, uninstalling and reinstalling.
+The upgrade simulated older metadata with current files. Compatibility
+with a future release or third-party installation remains untested.
+
+## Preparing Windows helpers
+
+The 0.28.0 wheel ran four passes on this laptop with the same Qwen 3.5
+4B router. The two middle passes compiled desktop helpers while loading
+the model. The first and last compiled them on demand. Both modes
+started with an empty model slot and passed all 16 read-only preview
+checks per pass. [Individual measurements](preparation-evidence.json)
+
+| Mean time in ms, two passes per mode | On demand | Prepared |
+| --- | ---: | ---: |
+| Model ready | 6,253 | 6,053 |
+| First tab preview | 627 | 462 |
+| First AI control hint | 1,674 | 1,429 |
+| First filtered-list preview | 571 | 327 |
+| Open and dismiss drawing helper | 484 | 287 |
+| Sum of 16 preview times | 6,991 | 6,253 |
+
+All five helper images were available when the model became ready
+in both prepared passes. The scored display preferences used the
+offscreen fixture bridge. A separate production check refused that
+hidden window in every pass. Drawing startup excludes placing a stroke.
+The preview sum excludes model load, ink startup and fixture setup.
+Each AI control hint still reads the live tree and checks for changes.
+The slowest preview exceeded one second in every pass. Two samples per
+mode cannot establish an improvement in model startup. Background CPU
+load, including temporary Linux lab setup, was not held constant.
+No competing application was timed in these runs.
+
+## Routing shortcuts and model choice
+
+On the Windows laptop, each pass interpreted 60 synthetic requests in
+the same order, including unsupported requests. Each pair ran in order
+4B, 2B, 2B, 4B with one model at a time. The numbers below sum request
+interpretation time after preparation. They exclude loading, UI lookup,
+review and dispatch. [Run summaries](router-pair-evidence.json)
+
+| Qwen 3.5 | Before, correct | After, correct | Before, seconds | After, seconds |
+| --- | --- | --- | --- | --- |
+| 4B | 59, 59 | 60, 60 | 10.11, 10.10 | 7.33, 7.29 |
+| 2B | 55, 55 | 60, 60 | 7.83, 7.56 | 5.62, 5.75 |
+
+Before the change, 4B declined case 48. The smaller model missed
+14, 17, 18, 39 and 43. Neither accepted an unsupported request.
+These cases informed the shortcuts, so both sets are now development
+data. Keep 4B first pending tests on unseen language. Model calls fell
+from 25 to 18. Median time for requests still requiring inference
+was 405–406 ms on 4B and 317–324 ms on 2B. The time saving came from
+skipping calls. No competitor ran in this experiment.
+
+The 0.27 wheel passed 16/16 Windows read-only grounding checks,
+including refusals. Median preview time was 469 ms and p95 was
+1,695 ms. Windows and isolated Linux panels could preview and cancel
+while a simulated inventory response was stalled. A 376-test suite
+passed on both platforms. These checks cannot guarantee security
+against a compromised local service or predict timing in arbitrary apps.
+
+## Model ownership
+
+The 0.26.0 package reserved the model slot before entering the private
+server context. A second Python process in another directory attempted
+admission 100 times. All attempts were refused before entering that
+process's simulated client context or opening its local lock file.
+After release the original process successfully acquired and closed
+the slot 100 times using the second directory.
+
+| Owner | Refusal median / p95 | Acquire and release median / p95 |
+| --- | ---: | ---: |
+| Windows, live Ollama | 0.028 / 0.039 ms | 0.167 / 0.268 ms |
+| Linux, synthetic owner | 0.012 / 0.088 ms | 0.016 / 0.024 ms |
+
+Times exclude Python startup and model loading. One Windows cold
+preparation took 6.329 s. The router selected `qwen3.5:4b` with a
+2,048-token context. It verified 3,071,289,588 GPU bytes with no spill
+after contention. A direct tab preview left the starting tab selected.
+The Linux test ran without a GPU inside an isolated guest.
+
+Windows holds a [named event](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventw)
+in the [global namespace](https://learn.microsoft.com/en-us/windows/win32/termserv/kernel-object-namespaces).
+Linux binds an [abstract Unix socket](https://man7.org/linux/man-pages/man7/unix.7.html)
+without listening. The holder can release from a different thread.
+An abrupt synthetic process exit freed the reservation. This test
+does not establish that a crashed inference server releases VRAM.
+See [operating limits](boundaries.md#model-ownership-across-installations).
+
+Run `python -m unittest tests.test_model_slot` with other Open Computer Use
+model sessions closed. On a lab branch run `python -m benchmarks.slot_lab`.
+Add `--ai` only in a Windows lab with a dedicated idle Ollama installation.
+[Recorded checks](slot-evidence.json)
+
+## Reviewed tab replay
+
+On the Windows 0.25.0 wheel, replaying a previously verified two-move
+tab route took **484 ms median**, down from 882 ms with the original
+pause. The 45% reduction came from shortening one deliberate wait from
+800 to 400 ms. The lab alternated the order of the two settings across
+four paired trials. The timer starts after approval and ends when
+confirmation returns. It includes fresh checks and both UIA selections.
+The initial run and undo retained normal pacing. No inference was allowed.
+
+In four more replays the fixture scheduled a stop 50, 150, 250 or 350 ms
+after the first verified move. The median from signaling cancellation
+to the caller observing it was 1.54 ms and the maximum was 1.77 ms.
+The fixture waited another full pause and independently checked the
+selected tab and cumulative selection count. No second move ran.
+Each test required fresh approval for undo and restored tab 1. The
+fixture counted 44 selections including restores across the full run.
+Physical input monitoring remained on. The injected stop was a Python
+event, so these numbers exclude hardware and physical input detection.
+This is a within-Open Computer Use comparison using an offscreen disposable app.
+
+See [raw observations](replay-evidence.json). From a Windows `lab/*`
+checkout, run `python -m benchmarks.replay_lab` with the default policy.
+Any physical input during confirmation can interrupt the measurement.
+
+## Static HTML page
+
+The [public task](https://openskydive.bot/benchmarks-everyday-html-page.html)
+requests a short page, a specific heading, three bullets, a filename
+and an open browser. The 0.24.1 package ran the original instruction
+with Windows local inference and a private Linux Write panel and Firefox.
+The harness chose HTML, a fresh synthetic Desktop folder and browser
+permission in advance. Open Computer Use extracted the filename and generated
+the text. The lab immediately approved the review. Human review time
+is excluded. Each session started a fresh server, model and Firefox.
+
+| Run | Passed | First passing poll | End of readback |
+| --- | ---: | ---: | ---: |
+| Open Computer Use cold median | 3/3 | 8.351 s | 8.392 s |
+| Open Computer Use warm median | 9/9 | 1.018 s | 1.029 s |
+| Skydive Default | 1/1 | 30.356 s | Unreported |
+| Freefall 0.3.0 | 0/1 | No file by 180 s | Unreported |
+
+The [pinned results](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+use macOS TextEdit and Safari, voice for Skydive and typed input with
+confirmations disabled for Freefall. The timeout is a failure, not a
+latency sample. The small comparison favors Open Computer Use on this workflow.
+It cannot establish an overall ranking across products or computers.
+
+Every 250 ms the observer checked for the exact file URI in a visible
+Firefox document, the heading and all list items via AT-SPI. It parsed
+the file independently and compared both views with the approved text.
+All nine additional runs passed on three other briefs. The router chose
+`qwen3.5:4b` at 2,048 tokens with no reported spill. On Windows alone
+the offscreen panel drafted in 6.285 s cold, revoked stale approval three
+ways and refused replacement. Its focus token was simulated and Edge
+launch was blocked. The [later Edge lab](#windows-edge-page-verification)
+tested browser launch and readback on Windows.
+
+Structural success does not prove accuracy. The first package passed
+the structural checks but a separate Windows sample incorrectly tied
+clownfish sex change to mating. [Monterey Bay Aquarium](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/clownfish)
+describes the role of the dominant female's disappearance. The revised
+prompt asks for basic observations and the new sample omitted that
+claim. Users still need to check the facts. An initial harness attempt
+stopped before inference because a diagnostic polluted the pipe.
+
+[Recorded observations](page-evidence.json) · [Checks](workflow.md#github-checks)
+
+## Local AI startup
+
+Open Computer Use 0.23.0 reduced the median time to a cold Windows draft by
+**40.02%**. A warm request took about the same time in both builds.
+These are three trials per package on one RTX 3060 laptop with 6 GiB
+of VRAM. Each trial started with no Ollama service, ran the same
+[letter request](#creating-an-editable-document) twice and checked for
+an empty model list before closing the private server. The previous
+build ran first. Disk caches were left intact.
+
+| Windows measurement, median | 0.22.1 | 0.23.0 |
+| --- | ---: | ---: |
+| Closed default port check | 2,041 ms | 11 ms |
+| Startup calls including port check | 6,489 ms | 2,274 ms |
+| First draft including startup and admission | 11,276 ms | 6,764 ms |
+| Repeat draft | 640 ms | 646 ms |
+| Explicit release and cleanup | 113 ms | 125 ms |
+
+Startup calls sum the default port check, device inspection if enabled
+and version requests. The first draft includes process creation, waits
+between checks, discovery, both model probes and generation. Its three
+durations were 7.257, 6.764 and 6.723 seconds. All six trials selected
+`qwen3.5:4b` at 2,048 tokens. Ollama reported 3,071,289,588 GPU bytes
+and no spill. The free memory sample preceded loading. It cannot predict
+other applications' allocations or measure peak VRAM.
+
+On Windows the port check requests [one connection attempt](https://learn.microsoft.com/en-us/windows/win32/api/mstcpip/ns-mstcpip-tcp_initial_rto_parameters)
+for just that socket. Only refusal permits a private launch. For a single
+supported NVIDIA GPU, Open Computer Use checks the [driver](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlSystemQueries.html),
+[device and memory](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlDeviceQueries.html)
+and installed libraries before suggesting a [runtime to Ollama 0.40.12](https://github.com/ollama/ollama/blob/v0.40.12/discover/runner.go).
+All three new trials used `cuda_v13`. Unknown combinations and existing
+GPU overrides retain normal discovery. These measurements evaluate the
+two changes together. They do not establish the benefit on a running
+server, a different driver or another GPU.
+
+### Preparing while typing
+
+In a separate offscreen Windows test, the panel showed readiness at
+7.026 s. A direct preview completed in 351 ms during loading and left
+the active tab unchanged. After readiness, the Write window returned
+editable text in 725 ms. This excludes the preparation time. The lab
+used a shortened five-second keep-alive. Automatic release and the
+empty list check completed about 4.81 s after the draft appeared.
+The test issued exactly two synthetic probes and one draft request.
+No document was saved. Simulated delays on Windows and Linux covered
+cancellation before readiness and manual release.
+
+### Editable letter comparison
+
+Using the [same method](#what-the-clock-measures) with the new package,
+the original invitation passed once cold and three times warm. Three
+other development requests also passed. This test used local Windows
+inference and an isolated Linux Writer desktop. It did not use
+**Prepare AI** before the cold request.
+
+| Result | First passing poll started | Full readback finished |
+| --- | ---: | ---: |
+| Open Computer Use 0.23.0 cold | 8.090 s | 9.182 s |
+| Open Computer Use 0.23.0 warm median | 0.759 s | 1.815 s |
+| [Skydive Default in Pages](https://openskydive.bot/benchmarks-everyday-pages-letter.html) | 10.160 s | Unreported |
+| [Freefall 0.3.0 in Pages](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json) | 7.005 s | Unreported |
+
+The cold result falls between the two published macOS observations.
+Both differences fall inside the publisher's five-second tie window.
+The warm result was faster than both. The comparison uses different
+applications, hardware and input methods, one published trial per
+product and automated approval in Open Computer Use. It excludes time a person
+would spend reviewing the text and destination. It cannot establish
+an overall ranking. [Timings and probes](startup-evidence.json) ·
+[Reproduction](workflow.md#startup-and-preparation-lab)
+
+## Creating an editable document
+
+The [public letter task](https://openskydive.bot/benchmarks-everyday-pages-letter.html)
+asks for a new document with a short invitation. In a Windows and
+Linux test of Open Computer Use 0.22.1, the editor and model were faster when
+already running. **Cold startup was slower than both published takes.**
+
+| Path | Passing trials | First passing poll started | Readback finished |
+| --- | ---: | ---: | ---: |
+| Open Computer Use, cold private server, model and Writer | 1/1 | 13.377 s | 14.587 s |
+| Open Computer Use, warm, median | 3/3 | 0.761 s | 1.793 s |
+| Skydive Default, published Pages take | 1/1 | 10.160 s | Unreported |
+| Freefall 0.3.0, published Pages take | 1/1 | 7.005 s | Unreported |
+
+### What the clock measures
+
+We delivered the [original request](../benchmarks/letter_lab.py) to
+Open Computer Use's Write window. The local model generated all the prose from
+that request with one call per task. The panel was already open, with
+a new name, empty folder and permission to open the result in Writer.
+The lab automated review and approval with no human reading time.
+Each trial created a fresh DOCX and requested a real LibreOffice Writer
+window. The test checked every paragraph against the reviewed text
+through AT-SPI, verified editability and required at least two nonempty
+lines. It also checked the addressee, day, hour, PM, demo and invitation
+wording. Only the lab observer used those expected values.
+
+The [published method and timings](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+time the start of the first successful independent poll at 250 ms
+intervals. That can be substantially earlier than the end of readback.
+Both Open Computer Use clocks include inference, the UI, creating and checking
+the file and opening Writer. The warm median to editable text in the
+panel alone was 0.662 s. The cold panel took 11.94 s. Its router probe
+took 4.26 s including 4.00 s of model loading. The selected local
+`qwen3.5:4b` used a 2,048-token context and reported 3,071,289,588
+GPU bytes without spill.
+
+### New requests and failures
+
+| Writer check | 0.22.0 | 0.22.1 |
+| --- | ---: | ---: |
+| Additional development briefs | 3/3 | 3/3 |
+| Nine requests written after the first package | 6/9 | 9/9 |
+| Sensitive requests refused | 3/3 | 3/3 |
+| Six requests written after the second package | Unmeasured | 6/6 |
+
+The initial development run stopped after four successful public requests.
+The model produced an invalid thank-you note with an invented meeting time.
+We changed the output to one bounded text field. We checked for extra and
+missing numeric values, clock times, weekdays and some calendar words.
+In the next nine requests the first packaged build rejected three drafts.
+Separate diagnostic generations added an unrequested day, invented
+a deadline or omitted a tracking number. One experimental instruction
+fixed those but introduced a deadline on the public task. A shorter
+variant reused a room number as a date.
+
+For 0.22.1, requests with standalone numbers include the extracted details
+in the prompt. The new validator checks repetition counts too. Each
+positive case uses a single generation. The final nine are now development
+cases. The last six were written after the second wheel was built and
+tested once with no prompt changes. They include quantities, a gate
+number, a time change and two recipients. Three additional synthetic
+requests mentioning credentials stopped before model access. A lab
+guard failed the test if those requests reached the model.
+
+Two attempts to measure the nine requests on 0.22.1 ended after seven
+and eight successful observations. The first hit an AT-SPI timeout. The
+second encountered a disappearing window node. The observer now treats
+these as incomplete reads. The table uses the complete run and the
+data retains both interrupted attempts. No interrupted observation
+counts as a pass. These are mechanical checks for exact readback and
+required words. They cannot determine whether the prose is good or
+whether every fact is correct.
+
+### Windows and document integrity
+
+The packaged Windows panel took 12.50 s from the synthetic request
+to a cold AI draft. The lab edited it before saving. Text edits,
+renaming the destination and cancelling each revoked approval. The
+test read back all five paragraphs from the DOCX and confirmed that
+a second attempt to create the same path failed. This used a synthetic
+foreground token and an offscreen panel. No copy of Word was launched.
+The Linux panel also passed a manual editing and save check.
+
+### Limits of this comparison
+
+The public recordings were made by OpenSkydive's developers on macOS.
+Skydive used spoken input. Freefall used typed input with confirmation
+disabled. Both created untitled Pages documents. Open Computer Use used a typed
+request, a dedicated writing tool and a saved DOCX in Writer 25.2
+on an isolated Linux desktop. A fixed test pipe carried synthetic
+requests by index and returned the generated text from local Ollama on
+Windows. No Apple app was controlled. The timing differences do not
+isolate the effects of hardware, permissions, platform, model residency
+or application choice. They cannot establish a general speed ranking.
+
+See the [trial data](letter-evidence.json), [scorer](../benchmarks/compare_letters.py)
+and [reproduction instructions](workflow.md#new-document-lab).
+
+## Interrupting local inference
+
+**Open Computer Use 0.21 can take a new direct command while a cancelled model
+request finishes.** On Windows the median time from stop signal to
+return from a warm walkthrough fell from 375 ms to 1.14 ms. The local
+server took longer to confirm release. A new AI request during cleanup
+is refused. It cannot run later without a fresh request.
+
+| Windows measurement from stop | Open Computer Use 0.20 | Open Computer Use 0.21 |
+| --- | ---: | ---: |
+| Warm return, median of five | 374.957 ms | 1.137 ms |
+| Warm return, slowest of five | 390.101 ms | 11.281 ms |
+| Warm empty model list, median of five | 469.169 ms | 129.807 ms |
+| Cold return, one trial | 4,710.551 ms | 7.710 ms |
+| Cold empty model list, one trial | 4,801.967 ms | 4,180.710 ms |
+
+We used a test stop event while waiting for a real loopback HTTP
+reply, 60–77 ms after sending the request. Timing ends at cancellation
+in the desktop dispatcher, before UI repaint. The second clock ends
+at the first empty `/api/ps` after explicit unload. It measures reported
+residency. It cannot establish when GPU execution stopped. During
+the cold trial the earlier build finished the two probes and sent
+the user request. The current build let the first probe finish and
+skipped both remaining requests.
+
+Both wheels used the same offscreen UIA fixture and local
+`qwen3.5:4b` router with 2,048 tokens of context and 3,071,289,588
+reported GPU bytes. All twelve stops left no pending proposal, drew
+no guide and released the lock. Direct lookup succeeded after every
+release. A fresh AI request succeeded at the end of each run.
+The fixture recorded zero activations. In a separate offscreen Tk
+test, the panel handled cancellation in 32 ms and previewed a new
+direct request while a synthetic AI reply was still blocked. The late
+reply left that preview unchanged.
+
+### Linux walkthroughs
+
+In the isolated GTK test, simulated pointer motion during an AI wait
+returned control in **10.419 ms** compared with **603.548 ms** in
+the [earlier run](phrasing-evidence.json). Motion during a visible
+hint cleared it and returned in 1.557 ms compared with 1.823 ms.
+These are single observations on Xvfb. The guest waited for the host
+to finish its fixed test pipe request after the stop timer ended.
+The two uninterrupted walkthroughs placed seven numbered click-through
+hints on the correct controls and kept focus. Introducing a duplicate
+stopped a separate guide. No fixture control was activated.
+
+This is a small comparison of two Open Computer Use builds. There is no matching
+Skydive or Freefall interruption trace and no physical key-to-pixel
+measurement here. See [trial data](interruption-evidence.json),
+[offline scorer](../benchmarks/compare_inference.py) and
+[reproduction instructions](workflow.md#interrupting-inference).
+
+## Phrase lookup before inference
+
+Open Computer Use 0.20 made **31 of 36 correct decisions on a new mixer fixture**.
+Version 0.19 and the pinned Freefall matcher each made 20. We froze
+the 0.20 wheel before writing the [mixer cases](../benchmarks/mixer_cases.py)
+and ran both wheels against the same synthetic GTK layout with 28
+controls. The fixture exercises control lookup and visual guidance.
+It does not play audio or test a full DAW workflow.
+
+| Mixer result | Open Computer Use 0.19 | Open Computer Use 0.20 | Freefall matcher |
+| --- | ---: | ---: | ---: |
+| Intended controls found | 8/24 | 19/24 | 17/24 |
+| Wrong controls on positive requests | 0 | 0 | 2 |
+| Correct refusals | 12/12 | 12/12 | 3/12 |
+| Median lookup | 347.68 ms | 53.14 ms | Unmeasured |
+| p95 lookup | 406.01 ms | 389.38 ms | Unmeasured |
+| Requests that used local AI | 29/36 | 12/36 | Outside scope |
+
+The largest timing change came from avoiding model calls. On the 17
+requests that switched from AI to a direct decision, the median fell
+from **348.38 ms to 46.90 ms**. All 17 were faster. The slower tail
+still includes model calls. The five misses were `fav plu button`,
+`AS button`, `where do I change audio preferences`, `play the audio
+backwards` and `listen to the mix before I export`. Open Computer Use declined
+all five. Neither wheel pointed to a wrong mixer control.
+
+### Repeated palette and editor requests
+
+These requests informed development. The 0.19 rows come from the
+[prior runs](meaning-evidence.json). The 0.20 repetitions used the
+same accessible roles, names and order. The offline scorer verifies
+the same Freefall result per request. Scores include correct refusals.
+
+| Request set | Open Computer Use 0.19 | Open Computer Use 0.20 | Freefall matcher | Local calls, old → new | Open Computer Use median, old → new |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original 53 | 53 | 53 | 25 | 17 → 16 | 95.30 → 95.86 ms |
+| Additional 24 | 16 | 23 | 12 | 18 → 8 | 339.04 → 102.81 ms |
+
+The new version recovered seven misses without losing a correct
+decision. On the additional 24, Open Computer Use found 15/16 intended targets
+and declined 8/8 negatives. `Oran radio button` still matches five
+orange shades. The current rules decline it. The original 53 show
+no median speed gain.
+
+The Linux clock starts with the request and ends at refusal or hint
+scheduling. Each successful hint also had to land on the selected
+control, keep focus and allow pointer input through. The tests used
+an isolated X server and a fixed-case pipe to a warm local router.
+We timed one pass per set, including refusals. The mixer ran 0.19
+first. We do not estimate statistical significance. The authored
+requests test the new grammar as well as less structured language.
+Each correct refusal is worth one match. Freefall's
+[pinned match_ax function](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+received the same text and equivalent control metadata in memory.
+This is a component comparison. It excludes the rest of Freefall
+and provides no matched Skydive result. For a different task with
+both products see the [browser keyboard comparison](#browser-keyboard-comparison).
+
+### Windows fixtures and live interruption
+
+The Windows run verified 39/39 intended targets and declined 21/21
+negative requests. Seven matched by the new rules, including Very
+Light Green. Median time was **92.66 ms** for these seven and
+**676.26 ms** across 32 different successful AI lookups. The benchmark
+build restricts possible matches to fully offscreen fixture controls
+and disables rendering those matches. Muting the expected control
+had to invalidate the match. The production bridge skips offscreen
+possible matches. A separate inactive Windows desktop check observed
+the production hint for `volume of this track`, its click-through
+window flags, dismissal, role checks and duplicate refusal.
+
+The initial Windows request including server startup took 10.47 s.
+The rank-one local model `qwen3.5:4b` used a 2,048-token context and
+reported 3,071,289,588 resident GPU bytes without spill. No model
+remained loaded for replay. All 14 reviewed AI meanings were faster
+to replay, with paired medians of 662.53 ms and 270.43 ms.
+
+The two live Linux walkthroughs verified seven click-through hints.
+The first now obtains Playback Speed directly, leaving two names
+for the model. Motion during a displayed sequence stopped it and
+cleared the overlay in 1.82 ms. Motion during generation prevented
+all drawing but took 604 ms to return. A duplicate interrupted the
+guide. These are single trials. The controls recorded zero activations.
+See [numeric evidence](phrasing-evidence.json), [scoring code](../benchmarks/compare_phrases.py)
+and [reproduction steps](workflow.md#phrase-lookup-lab).
+
+## Informal control names and local AI
+
+Open Computer Use 0.19 recovered the four informal names missed by 0.18 on the
+original GTK fixtures. On **24 new requests**, the pinned Freefall matcher
+found three more intended controls. Open Computer Use declined all eight negative
+requests. The overall score counts a correct refusal and a correct match
+equally. Which matters more depends on the user's task.
+
+| Linux lookup set | System | Intended control | Other control on a positive | Miss | Correct refusal | Total correct |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Original 53 | Open Computer Use with local AI | 33/33 | 0 | 0 | 20/20 | 53/53 |
+| Original 53 | Freefall matcher | 21/33 | 2 | 10 | 4/20 | 25/53 |
+| Additional 24 | Open Computer Use with local AI | 8/16 | 0 | 8 | 8/8 | 16/24 |
+| Additional 24 | Freefall matcher | 11/16 | 4 | 1 | 1/8 | 12/24 |
+
+The original requests were known while building the feature. We wrote
+the [additional requests](../benchmarks/meaning_cases.py) after freezing
+the wheel and scoring the original set. Both use the same familiar
+English GTK color chooser and editing toolbar. This is an authored
+regression test. The new requests include ten informal positives, of
+which Open Computer Use found five and Freefall found seven. Open Computer Use missed
+`the blue swatch`, `custom colour`, `a very dark red swatch`, `preview
+before printing`, `how fast playback goes`, `Oran radio button`,
+`Dakr Green radio button` and `Arhcive Message button`. Freefall
+suggested Show Guides for `turn off guides checkbox`. The scoring
+requires a unique correct identity and honors an explicit role.
+
+Open Computer Use used AT-SPI, a local model only after eligible misses and
+actual X11 overlays. Each displayed hint had to match the indicated
+node's origin, pass through input and leave focus and fixture state
+unchanged. Freefall's [pinned match_ax function](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+received the same requests and matching AX translations of the accessible
+controls. The comparison covers that function alone. It omits Freefall's
+other strategies, and there is no equivalent Skydive run. The older
+[browser keyboard check](#browser-keyboard-comparison) covers both
+products on a different task.
+
+On the original set Open Computer Use took **35.67 ms median** across the 36
+direct decisions and **349.75 ms** for the 17 using an already loaded
+router. On new requests these medians were 33.21 ms (6) and 355.78 ms
+(18). They include refusals, live lookup and scheduling successful hints.
+The model ran on the Windows host. A bounded lab pipe joined it to an
+isolated Linux guest. Timing includes this connection, excludes model
+startup and stops before the visible dwell. No competitor latency was
+measured here.
+
+### Windows identity checks and reuse
+
+On Windows none of the 60 requests had a direct answer in the fixture.
+The local model and UI Automation verified **38 of 39** intended controls,
+missed one and declined all **21** negatives. Standard commands accounted
+for 18 matches and 10 refusals. The studio contributed 20 matches, one
+miss and 11 refusals. The first development run had only 15 studio
+matches. We revised the prompt for nonstandard labels using these same
+examples. A warm verified lookup took **669.28 ms median** and 728.54 ms
+at p95. A separate first call including private server startup, probe and
+an unrelated request took **11.53 s**. The selected `qwen3.5:4b` had a
+2,048-token context and reported 3,071,289,588 resident GPU bytes with
+no spill. The model load took 3.33 s within that first call.
+
+For each match, disabling only the answer-key control had to invalidate
+the hint and make the name unavailable. The fixture was offscreen.
+These times include lookup through the visibility decision and exclude
+the subsequent identity test. The lab approved the 20 correct studio
+meanings in memory, released the model and repeated those same requests
+with AI off. Every replay resolved the same identity and was faster.
+Median latency fell from **662.28 ms to 271.24 ms** on these pairs.
+No fixture control was activated.
+
+### Three requests at a time
+
+| Warm model strategy | Median per group | Exact labels | Entire groups correct |
+| --- | ---: | ---: | ---: |
+| Separate calls | 948.51 ms | 20/21 | 6/7 |
+| Single batch | 436.44 ms | 19/21 | 5/7 |
+
+We alternated order across seven fixed triples, counting exact accepted
+labels before any UI lookup. Grouping was faster in every pair. Both
+strategies missed Very Light Green. Batching also missed Snap to Grid.
+A failed interpretation blocks the walkthrough before any hints appear.
+
+In a separate live Linux run, an all-AI three-step walkthrough and a
+mixed four-step walkthrough placed seven click-through hints on the
+expected controls. The first hint took 10.63 s including most of the
+cold startup and 687 ms on the next walkthrough. A duplicate appearing
+during the first hint stopped the sequence. Motion on the private X server
+stopped a visible sequence and cleared the overlay in **1.59 ms**.
+Motion while waiting for inference prevented every hint, but return
+took **587 ms** because the local call was still running. These are
+single observations. No pending action, focus change or click occurred.
+
+See the [numeric rows](meaning-evidence.json), [offline scorer](../benchmarks/compare_meaning.py)
+and [lab procedure](workflow.md#informal-label-lab). The results describe
+one laptop, one local model and synthetic controls. They do not measure
+general desktop performance.
+
+## Short names and spelling slips
+
+Open Computer Use 0.18 matched **29 of 33 targets** and declined all 20 requests
+with no eligible target. The pinned Freefall [accessibility matcher](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+matched **21 of 33 targets** and declined four of the 20 negatives.
+The table counts correct decisions. Positive rows require the specific
+control. Negative rows require no proposed target.
+
+| Request type | Cases | Open Computer Use | Freefall `match_ax` |
+| --- | ---: | ---: | ---: |
+| Full names | 9 | 9 | 8 |
+| Prefix or part of a phrase | 10 | 10 | 10 |
+| Initials | 4 | 4 | 0 |
+| Adjacent swap or missing letter | 6 | 6 | 0 |
+| Informal wording | 4 | 0 | 3 |
+| Multiple possible matches | 8 | 8 | 1 |
+| Wrong role | 3 | 3 | 0 |
+| Missing or insufficient name | 7 | 7 | 3 |
+| Excluded partial labels | 2 | 2 | 0 |
+| **Total** | **53** | **49** | **25** |
+
+The stock GTK3 color chooser had 48 eligible controls. Open Computer Use scored
+23/25 and Freefall scored 12/25. On a synthetic editor with 20 controls
+the results were 26/28 and 13/28. These are authored English tasks
+with known labels, including deliberately difficult collisions. For
+example, both Very Light Blue and Very Light Brown could mean VLB.
+The answer key favors explicit roles, unique names and declining
+requests for a missing command such as Save when only Save As exists.
+Freefall groups several AX roles under “button”. Its different role
+and refusal conventions affect this comparison. We score only the
+proposed control, before any downstream approval or action.
+
+Open Computer Use returned no target for `custom col`, `the light green swatch`,
+`grid snap checkbox` and `audio normalization button`. Freefall found
+three of these and proposed Very Light Green for the swatch. On all
+positive cases Freefall missed ten and proposed two other targets.
+It proposed targets for 16 negative cases. Open Computer Use proposed no wrong
+targets on this set. In the first development run it scored 47/53.
+After seeing the two omitted-letter misses we added one missing
+interior letter to the rule for words of at least five typed letters.
+The rerun is a development result.
+
+### One scan or two
+
+The new matcher keeps a provisional candidate during the exact lookup.
+Any later exact match takes precedence. With no exact hit, multiple
+possible matches stop the hint. In a paired test, one scan was faster
+in **54/54 pairs** and produced the same decision as an exact-only scan
+followed by a second scan with the new rules.
+
+| AT-SPI fixture | Pairs | One scan median | Two scans median | One scan p95 | Two scans p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GTK color chooser | 28 | 35.00 ms | 69.91 ms | 41.24 ms | 80.47 ms |
+| Editor toolbar | 26 | 10.85 ms | 21.28 ms | 15.86 ms | 25.59 ms |
+| Combined | 54 | 30.01 ms | 58.19 ms | 39.69 ms | 79.35 ms |
+
+We timed 27 eligible prefixes, initials, typos and collisions twice,
+reversing order for each pair of trials. The generic word “show” is
+reserved and remains in the decision set only. The paired clock spans
+the live AT-SPI search through the selected path or refusal after
+parsing. Medians average both middle values and p95 uses nearest rank.
+In the separate 53-case pass including parsing, median warm lookup
+was 36.23 ms for the chooser and 11.27 ms for the editor. Each app was
+on an isolated virtual display. Provider startup, drawing and AI are
+outside those times. Freefall used a verified in-memory AX translation
+of the same eligible controls. These times compare two Open Computer Use strategies.
+There is no comparable latency measurement for the other products here.
+
+### Display and regression checks
+
+On Linux the panel's Ask path ran two three-step walkthroughs and six
+individual hints with AI enabled. No model loaded, no clicks or changes
+were recorded and focus stayed in each app. A separate X client verified
+each individual popup's location and empty input region. Introducing
+a competing name dismissed the active hint. The next lookup refused it.
+The inactive Windows WPF test also checked exact precedence, duplicate
+refusal, a transposition, an omission and dismissal of a live underline
+when Setup appeared beside Settings. These Windows checks exercise
+the native adapter independently of the Linux accuracy comparison.
+
+The [earlier synthetic grid set](#finding-controls-by-position) now scores
+**72/72**, up from **63/72**, with all nine shorter names recovered.
+Freefall still scores 50/72. Open Computer Use still scores 5/6 on the six public
+cases because the editable search field is excluded. Freefall scores
+6/6. No model retries, screenshots, uploads or desktop actions are
+part of the matcher comparison. There is no matching Skydive run and
+these results cannot establish overall product performance.
+
+See the [retained evidence](short-evidence.json), [cases](../benchmarks/short_lab.py)
+and [reproduction steps](workflow.md#short-name-lab).
+
+## Finding controls by position
+
+Open Computer Use 0.17 and Freefall's [accessibility matcher](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+both found all 15 exact labels and all 15 numbered controls. Position
+relative to a second control helped Open Computer Use distinguish repeated names.
+Freefall handled shorter names better. Each row counts correct decisions.
+
+| Three synthetic GTK toolbars | Cases | Open Computer Use | Freefall `match_ax` |
+| --- | ---: | ---: | ---: |
+| Exact label with role | 15 | 15 | 15 |
+| Numbered duplicate or last | 15 | 15 | 15 |
+| Left, right, above or below a reference | 18 | 18 | 5 |
+| Partial word or short phrase | 9 | 0 | 9 |
+| **All requests with a target** | **57** | **48** | **44** |
+| Expected refusal | 15 | 15 | 6 |
+| **Total including refusals** | **72** | **63** | **50** |
+
+Open Computer Use withheld nine hints on valid targets and pointed to no wrong
+targets. Freefall returned a different target on 13 valid requests and
+supplied one on nine requests we marked ambiguous, absent or the wrong
+role. A return value represents a proposed match. Neither matcher
+activated a control. On the separate [six upstream cases](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/tests/test_live.py#L27)
+Freefall scored **6/6** and Open Computer Use scored **5/6**. Open Computer Use excluded the
+editable search field, a miss under that test's rules. For this part we
+adapted the seven published records to the AT-SPI accessors in memory.
+
+The GTK comparison repeats 24 English prompts on one 3 × 3 layout
+with three vocabulary sets and different tree orders. Four buttons
+share a name, also used by a checkbox. A prompt such as “Export button
+to the right of the Print button” requires distinguishing two labels and
+checking their geometry. The expected slots come from the grid layout.
+Open Computer Use looked up each request through AT-SPI on a private Xvfb display.
+Freefall received the same nine controls from a fixed snapshot, with
+their roles translated to AX roles, names as titles and measured bounds.
+We verified the snapshot before and after. Both matchers ran without
+images, retry or model fallback. The source run and two wheel runs agreed
+on every decision. These development cases heavily sample repeated names.
+They are correlated and give no estimate of general desktop success.
+
+Across the final 72 lookups the Open Computer Use median was **5.76 ms** and p95
+was **7.03 ms**. The timer spans prompt parsing and the warm accessibility
+query through return of the selected path or refusal. It excludes opening
+the provider, drawing, verification and any speech or AI. The upstream
+matcher operated in memory, so we make no latency comparison.
+
+Separately, 12 Linux click-through hints appeared at the expected
+positions. Renaming an earlier duplicate or the reference dismissed the
+active layer in all six checks. Three two-step Ask walkthroughs finished
+without inference, focus loss or clicks. On an inactive Windows desktop,
+a WPF fixture verified the native bridge's duplicate refusal, geometry
+and binding on either side of a reference. The ring and arrow displayed
+and changing the reference dismissed the arrow. The Python ranking rule
+was tested separately on Windows. These exercises cover components of
+the products. There is no matching Skydive run on this fixture.
+
+See the [paired rows](grounding-evidence.json), [case definitions](../benchmarks/grounding_lab.py)
+and [reproduction steps](workflow.md#positional-grounding-lab). Each grid
+row stores the group, expected slot, Open Computer Use slot, Freefall slot and
+Open Computer Use milliseconds. Slots start at zero and `null` means no target.
+Upstream triples indicate whether a target was expected, whether Open Computer Use
+was correct and whether Freefall was correct.
+
+## Numbered overlays and interruption
+
+Open Computer Use 0.16 checked three controls through AT-SPI, showed three separate
+click-through hints and kept focus and the selected tab unchanged. The
+fixture recorded no button clicks. An independent X client found the
+layers at 99.57, 1679.69 and 3257.28 ms from the start of playback with
+a warm helper. Each step includes a 1.55 s viewing interval. A missing,
+ambiguous or sensitive target prevented the sequence. Changing the
+first target's label while the hint was visible stopped later hints.
+The panel displayed both progress updates in a separate two-hint test
+and left Apply disabled. All walkthroughs used zero model tokens.
+
+In a separate Windows run on an inactive desktop, a WPF application
+exposed a checkbox and a button through UI Automation. Another process
+verified both native layers, their passive window styles and dismissal
+by the cancellation event. A covering pane in the same window blocked
+a further hint. The button and checkbox stayed untouched. These checks
+do not measure Windows physical input latency.
+
+### Visible overlay dismissal
+
+| Synthetic interference | Stopped before hint two | Median | p95 |
+| --- | ---: | ---: | ---: |
+| Mouse motion | 12/12 | 3.34 ms | 10.09 ms |
+| Escape | 12/12 | 3.28 ms | 4.50 ms |
+| Mouse button | 12/12 | 3.01 ms | 3.98 ms |
+| Combined | **36/36** | **3.23 ms** | **4.50 ms** |
+
+The first popup had mapped and had an empty input shape. After a 55 ms
+wait the driver started the clock, checked ownership of its private Xvfb
+server and injected one event or key/button pair with XTest. Timing ended
+after cancellation, overlay clearance and a separate X connection confirming
+the popup was gone. The clock includes those checks. The median averages the
+two middle values. p95 uses nearest rank. These are local Linux guest
+measurements on a virtual display. Hardware latency and the panel's
+status update are outside the timer. See [retained trials](tour-evidence.json).
+
+### Paired stop decisions
+
+The requested policy is to stop pending work on the first sign of
+physical input. We chose nine active sequences plus one quiet control.
+Four sequences exercise brief pointer movement. These are designed
+cases, not a representative sample of people's activity.
+
+| Sequence | Open Computer Use X11 guard | Freefall drive, pending work | Freefall guide |
+| --- | ---: | ---: | ---: |
+| No input | Continue | Continue | Continue |
+| One move | First | Continue | Continue |
+| Two moves 90 ms apart | First | Continue | Continue |
+| Three moves 80 ms apart | First | Third | Continue |
+| Three moves 180 ms apart | First | Continue | Continue |
+| Mouse button | First | First | Continue |
+| Wheel | First | First | Continue |
+| Ordinary key | First | First | Continue |
+| Esc | First | First | Continue |
+| Two Esc presses 170 ms apart | First | First | Second |
+| **Stopped on first input** | **9/9** | **5/9** | **0/9** |
+
+Open Computer Use responded to less movement. This also makes it easier to cancel
+by accident. Freefall intentionally tolerates slight motion and lets
+the user continue working while guidance is displayed. Its
+[session logic](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/clients/core/src/session.rs#L978)
+supplies the busy flag in drive mode with pending work and clears it
+in guide mode. Both Freefall modes stopped the entire session on the
+second Escape. Open Computer Use cancels the current batch. Resuming takes a
+new request.
+
+We compiled the pinned [Freefall input arbiter](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/clients/core/src/safety.rs#L96)
+in an isolated Alpine guest and called its actual observation method
+with untagged events and prescribed timestamps. To compile with Rust
+1.87, the harness expresses one condition in the separate Escape timer
+with `is_some_and`. The arbiter body is byte-identical. We supplied
+event kinds directly because Freefall's [X11 input monitor](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/clients/linux/src/monitor.rs)
+tags XTest input as its own. Open Computer Use observed the matching sequences
+through XInput2 on its private display. Keys and buttons were released
+immediately. The comparison measures which input stops a batch, excluding
+event collection latency and the rest of Freefall. It cannot establish a
+speed advantage over a running Freefall client.
+
+[Skydive describes mouse takeover](https://openai.com/index/meet-skydive/).
+We have no matching Skydive event trace, overlay timing or grounding
+score. See [decision data](takeover-evidence.json), the
+[scorer](../benchmarks/compare_tours.py) and [reproduction steps](workflow.md#walkthrough-lab).
+
+## Photo renaming comparison
+
+We used the [published five-photo request and outcome check](https://openskydive.bot/benchmarks-everyday-rename-files.html).
+The task gives a folder, a numbered range and an instruction to keep
+extensions. Success requires all five numbered names and the original
+contents with the correct extension for each. A fresh session then had
+to restore the original names from a recovery file.
+
+| Agent and input | Passed | Time to first passing observation | Verified undo |
+| --- | ---: | ---: | ---: |
+| Open Computer Use 0.15 on Windows, typed | 3/3 | 3.355 s median | 3/3 |
+| Open Computer Use 0.15 on Windows, typed with warm local AI count check | 3/3 | 3.854 s median | 3/3 |
+| Open Computer Use 0.15 on Linux, typed | 3/3 | 3.256 s median | 3/3 |
+| Freefall 0.3.0 on macOS, typed | 1/1 | 22.301 s | Unmeasured |
+| Skydive Default on macOS, spoken | 0/1 | No pass in 180.160 s | Unmeasured |
+
+The [reference runs](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+are single takes by another product's developers. Freefall had confirmations
+disabled for eight steps. Skydive used synthetic speech. Its names used a
+space and a capital letter where the typed request specifies a hyphen and
+lowercase. The comparison authors note that the spoken request lost the
+hyphen. That failure provides no timing for a successful Skydive rename.
+The measured Open Computer Use paths were faster than the published Freefall run.
+These observations apply only to this request, with different hardware,
+operating systems, inputs and permissions.
+
+### How the photo trial works
+
+The [public fixture](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/352feb01e997fd24257c2d063b8236ec1bac2302/bench/compare-video/scenarios/rename-files.js)
+informed the original names, three JPEGs and two PNGs, dimensions
+(960 × 640), landscape design and readback. Our generated landscapes
+use different colors and Pillow encoding. The Linux guest used tmpfs
+inside an isolated Alpine WSL 2 session. Each Windows trial used a
+fresh temporary directory. No personal images or upstream cleanup scripts
+were used. The benchmark request was known during development.
+
+The fixture preselects a folder and authorizes the generated files. The
+timer starts when the typed instruction reaches the production photo
+session. It includes parsing, any count check, hashing, the native input
+guard, a new recovery file and four 800 ms pauses. A separate thread
+checks the actual folder every 250 ms. Each timestamp is the start of a
+poll. We also require five distinct original SHA-256 digests and exact
+extension case. System startup, panel interaction, human approval,
+model startup and the verified undo are outside the timer. The normal
+dialog requires approval. No AI output can name a file or authorize a move.
+
+On Windows the router selected `qwen3.5:4b` locally with a 2,048-token
+context. The cold probe took 3.628 s including 3.377 s to load. The
+warm count check took 524 ms median. Ollama reported no spill and
+the model was released after the lab batch. The interactive dialog
+releases it after preview. All nine preliminary runs also passed and
+restored. We added expiry checks inside the hash loop and reran all
+nine with the packaged code. The table shows the latter group.
+
+The separate dialog test stopped after one change, restored that name
+and ran a new full batch. The Windows offscreen test simulated the
+foreground boundary and sent Esc to its own Tk dialog. The timed Windows
+trials used the real session input monitor. Linux used a private Xvfb
+server and XInput2. Pointer movement injected only into that private
+display stopped the dialog's batch. No physical-device reaction time
+was measured.
+
+See [all trials](photo-evidence.json), the [scorer](../benchmarks/compare_photos.py)
+and [reproduction steps](workflow.md#isolated-photo-tasks).
+
+## Browser keyboard comparison
+
+Open Computer Use ran the [OpenSkydive keyboard scenario](https://openskydive.bot/benchmarks-everyday-game-2048.html)
+on its original offline page. The instruction specifies four directions
+and five repetitions. The goal is reliable delivery of a prescribed
+sequence. The agent makes no game strategy decisions.
+
+| Path | Passing takes | Time to first passing observation | Comparison by the authors’ five-second rule |
+| --- | ---: | ---: | --- |
+| Open Computer Use 0.14 direct parser | 3/3 | **4.254 s median** | Faster than both published takes |
+| Open Computer Use 0.14 with local AI check | 3/3 | **5.003 s median** | Tied with Skydive, faster than Freefall |
+| Skydive Default, published | 1/1 | 9.770 s | Voice input |
+| Freefall 0.3.0, published | 1/1 | 31.434 s | Typed input, confirmations off |
+
+The [original recordings and methodology](https://openskydive.bot/benchmarks-everyday.html)
+come from another product's developers. The [comparison video](https://www.youtube.com/watch?v=UR90WkQdRX4)
+treats differences under five seconds as ties. We verified the exact
+millisecond values against the [pinned public data](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json).
+The competitors ran once each on Macs. They were not installed locally.
+Our Linux run used Chromium 142.0.7444.59 on a private Xvfb display inside
+an Alpine 3.22 WSL 2 guest. These are cross-platform observations on one
+task. They do not establish an overall product ranking or differences in
+general task success, drawing, interruption or grounding.
+
+### Timing and verification
+
+The [upstream harness](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/352feb01e997fd24257c2d063b8236ec1bac2302/bench/compare-video/scenarios/game-2048.js)
+accepts at least 20 arrows in the page title. A second X connection polled
+the browser's window title every 250 ms. The clock ran from delivery of
+the instruction through the start of the first passing observation.
+Every successful local take also produced exactly 20 trusted keydowns
+in the requested order, 20 acknowledged changes and the same final score
+of 88 as the two published takes. A passive listener checked order
+separately. The page source was byte-identical to the pinned fixture.
+
+Our setup opened the page, focused its heading and located the
+non-editable web document through AT-SPI before timing. The isolated
+fixture authorized those arrows in advance. Parsing, any model vote,
+window and document checks, browser driver events, per-key acknowledgements
+and four 800 ms pauses were included. No human review time, screen
+streaming, app startup or video capture was included. The public
+reference likewise starts after instruction delivery, excluding the
+8.1 seconds of spoken input for Skydive. Open Computer Use used a typed request.
+Different focus preparation, entry points, hardware, software and
+permissions can affect these times. Each local batch retained all three
+consecutive trials with a fresh board for each trial.
+
+### Development history and model cost
+
+The first direct implementation passed 3/3 at 4.254 s median.
+The first optional model check declined all three requests. No keys
+were sent in those trials. We kept the misses and changed the check
+from a judgment about scope to an independent transcription of count
+and direction words. On 12 synthetic development examples, compact
+letter codes scored 7/12, a list followed by a count scored 8/12 and
+requesting the count first scored 11/12. The final check rejected one
+valid phrase when the model inserted an extra direction. All four
+unsupported cases were rejected before inference. These examples guided
+development. The comparison task itself was known during development.
+
+With the final build, local Ollama selected `qwen3.5:4b` with 2,048
+context tokens and no reported spill. The cold probe took 3.560 s,
+including a 3.290 s load, before the timed trials. The warm check took
+614 ms median including communication with the host. The host received
+only a fixed request signal. It independently processed the same synthetic
+sentence and sent one decision back. The model cannot choose a target,
+introduce keys or override an invalid request.
+
+See [all observations](direction-evidence.json), the [scorer](../benchmarks/compare_directions.py)
+and [reproduction instructions](workflow.md#browser-keyboard-comparison).
+
+### Desktop navigation checks
+
+In the packaged Windows build, a separate model-checked request moved
+right, right and left twice through the fixture's five tabs. The model
+was released before approval. The fixture verified the destination after
+six selections, the restoration, six-step replay and second restoration,
+for 14 selections overall. The offscreen panel and CLI, 48-action Windows
+viewer and isolated popup checks also passed. On Linux the GTK panel
+accepted a two-move directional request with a trailing arrow, then
+restored, replayed and restored again with zero button clicks. Neither
+platform sent raw keys to a user application.
+
+## Ask Open Computer Use
+
+### Mixed requests in 0.13
+
+The packaged Windows build prepared the expected tab destinations and
+checkbox changes, in order, for all 14 requests in an offscreen WPF app.
+Two requests also included a conditional control hint. The fixture
+recorded no selections, toggles or clicks during previews.
+
+| Preview path | Correct | Median | p95 |
+| --- | ---: | ---: | ---: |
+| Direct phrases | 8/8 | 258 ms | 1,696 ms |
+| One or two local AI clauses | 6/6 | 780 ms | 1,794 ms |
+
+These are different small sets of synthetic examples, one pass each.
+The timer includes request parsing, any inference, opening required
+helpers on first use, fresh UIA observations and cross-checks. Subsequent
+previews with the same tools can reuse helpers. Some examples recombine
+phrases used during development. The model probe selected `qwen3.5:4b`
+with 2,048 tokens and no reported GPU spill. The separate cold probe
+took 3,893 ms, including 3,631 ms of loading. Approval, dispatch and
+rendering a final hint are outside these Windows preview measurements.
+
+A separate Windows check rejected a moved checkbox and a changed tab
+before approval. Early quiet checks detected input. A later quiet
+interval allowed the packaged build to select tabs 2 and 3, show
+gridlines and hide the ruler in the same test window. Undo restored the
+two settings and the starting tab. Replay and a second undo also passed.
+The fixture independently counted six tab selections and eight checkbox
+changes. The initial run took 3,169 ms and replay took 3,056 ms after
+approval, each including three 800 ms pauses. The two undos took 2,229
+and 2,201 ms. The separate Ask checks for list filtering and partial
+restoration also passed on this build.
+
+The Windows stop test set the cancellation event 35 ms into a pause
+after a tab move, after a tab move and one display change, and after
+a display change before a tab move. Each run stopped before the next
+change with no final hint, retained only a separately reviewed undo,
+and restored the starting state. The real input guard remained enabled.
+This measures behavior under a stop signal. Physical input latency and
+Windows rendering of a final mixed-request hint remain unmeasured.
+
+On the private Linux X11 display, GTK reported the requested selections
+and zero button clicks. The panel selected tabs 2 and 3, requested an
+arrow, restored tab 1, replayed and restored tab 1 again. The initial
+two-move sequence took 1,102 ms after approval and the replay took
+888 ms, each including an 800 ms inter-step pause. A single move with
+an underline took 270 ms and its replay took 58 ms. These are individual
+observations ending at hint scheduling. Motion after the first and after
+the second selection prevented the pending hint in both cases. A missing
+control produced an incomplete result. All three runs retained a
+reviewable undo and none became replayable.
+
+See the [redacted results](workflow-evidence.json) and [test commands](workflow.md#mixed-requests).
+There are no matched Skydive or Freefall results for these sequences.
+
+### Single-task interpretation in 0.12
+
+On a separate set of 28 synthetic requests, the local AI option
+interpreted **27/28** correctly. Direct rules alone handled **16/28**.
+The set includes 18 positive requests and 10 expected refusals. The
+AI-assisted run declined one supported request, “Hide the pagination
+marks”, and rejected all ten negative examples. These scores measure
+choosing a task and its arguments. Control hints at this stage identify
+the requested lookup, before resolving the element in an application.
+
+| Text set | Direct rules | Rules + local AI | Model calls | Warm model path median / p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Development | 20/32 | 32/32 | 12 | 388 / 446 ms |
+| Separate prompts | 16/28 | 27/28 | 13 | 420 / 472 ms |
+
+Each path was timed once per request after a separate model probe.
+The latency columns include only requests that actually used the model,
+including model refusals. This avoids a misleading median dominated by
+the much faster direct rules. The candidate selected by the probes was
+`qwen3.5:4b` at 2,048 tokens with no reported VRAM spill. The separate
+prompt run took 3,607 ms for the cold probe including 3,349 ms of load.
+
+The initial AI run on the development set scored 29/32. It failed to
+resolve two list positions and interpreted a question about the ocean
+as a display request. We added positional synonyms and required stronger
+display and action cues. The scorer accepts equivalent relative and
+absolute positions only when they agree for all 64 supported list sizes,
+including out-of-range refusals. Development examples informed those
+changes. The separate prompts are another small internal evaluation.
+
+### Grounded previews
+
+The Windows 0.12 wheel passed **16/16** offscreen preview checks. These
+covered three tab destinations, three command hints, three checkbox
+changes, three filter results, one ambiguous label and three refusals.
+The four disposable apps independently checked that no button, tab,
+setting or filter changed. The finder test disabled and re-enabled the
+expected button to confirm its identity. Hidden targets did not draw
+over the desktop. The settings fixture uses the lab build's offscreen
+visibility rule. Timed previews include interpreting the request, opening
+the required helper and resolving the target. The mixed set had a median
+of 456 ms and p95 of 1,295 ms, including refusals. A separate cold model
+probe took 3,878 ms. No user approval or action execution was timed.
+
+### Repeated list previews
+
+| Same six-row WPF list | Verified | Median | p95 |
+| --- | ---: | ---: | ---: |
+| Compile and open the helper | 12/12 | 529 ms | 569 ms |
+| Reuse the process and reread the list | 12/12 | 51 ms | 82 ms |
+
+The test alternates the order of each pair and the requested result.
+Both paths checked the exact destination, and the app saw zero edits
+and zero selections. The first-use timer includes local compilation.
+Keeping the process open reduced median preview time by about 90%.
+This is a comparison within Open Computer Use. Neither competitor ran this test.
+
+The packaged panel and CLI passed Windows preview checks. The private
+Windows viewer completed 48 UIA actions and passed its overlay, password
+and interruption checks. The separate 0.12 Windows Ask action run stopped
+before its first verified move when the input guard fired. The packaged
+retry found no three-second idle interval. The 0.13 run above subsequently
+verified these actions in a quiet interval.
+
+In the separate Alpine Linux guest, the 0.12 wheel's Ask panel previewed
+the tab path, found a GTK control, selected tabs 2 and 3 after opt-in,
+restored tab 1, replayed the route and restored tab 1 again. The GTK app
+independently reported every selection and zero button clicks. The test
+used the isolated Xvfb environment described below. Real desktops and
+other providers need separate checks.
+
+See the [redacted observations](ask-evidence.json) and
+[reproduction commands](workflow.md#unified-requests). These small
+fixtures do not establish an overall advantage over Skydive or Freefall.
+
+## Windows display preferences
+
+A separate WPF app exposed eleven eligible checkboxes and decoys. Its
+state flags and change counter independently checked the results. The
+four-change task turned on gridlines, turned off the ruler and enabled
+word wrap and line numbers. Each direct request, replay and restoration
+ended in the expected state with exactly four changes.
+
+| Request to verified fourth change | Trials | Median | p95 |
+| --- | ---: | ---: | ---: |
+| Direct, default pause | 3/3 | 2,869 ms | 2,896 ms |
+| Replay, default pause | 3/3 | 2,841 ms | 2,870 ms |
+| Direct, no pause in fixture | 10/10 | 463 ms | 712 ms |
+| Replay, no pause in fixture | 10/10 | 460 ms | 600 ms |
+
+These requests used no model. The default includes three 800 ms pauses
+for interruption. Timers include parsing, preview, automatic fixture
+approval and UIA checks. Connection, real user review time, independent
+scoring and restoration are outside the timer. Each p95 is the maximum
+of a small sample. Replay requires the same identity checks as a direct
+request. These results show little difference in speed.
+
+### Local language requests
+
+The [redacted measurements](view-evidence.json) preserve four runs,
+including the development errors. Each run has eleven positive tasks and
+five unsupported or sensitive requests. A positive needs the correct
+setting and direction, a verified native change and an independent fixture
+check. Wrong suggestions count against accuracy and receive no grant.
+For a negative, only an explicit refusal counts. Each verified change
+is restored before the next task.
+
+| Run | Changes | Refusals | Total |
+| --- | ---: | ---: | ---: |
+| Initial prompt | 6/11 | 5/5 | 11/16 |
+| Expanded definitions and editor terminology | 11/11 | 2/5 | 13/16 |
+| Added evidence checks for each proposed setting | 11/11 | 5/5 | 16/16 |
+| First pass on a second set of phrases | 9/11 | 5/5 | 14/16 |
+
+On the second set, the parser split a phrase describing adjacent cells
+at “and” and refused the request. The word-wrap request about avoiding
+sideways scrolling returned an unchanged state. Neither produced an action.
+The nine verified positive requests took **522 ms median, 596 ms p95**
+from warm request through verification. The distribution including
+refusals and misses measured 506 ms median. Deterministic filtering
+can reject unsupported requests before inference. The selected local
+`qwen3.5:4b` router used 2,048 context tokens with no reported spill.
+Its separate cold probe took 4.21 s including 3.93 s reported model load.
+The warm probe took 156 ms. Both sets are developer-written and share
+the same controls. These scores do not establish general app accuracy.
+
+### Isolation and interruption
+
+The offscreen action lab rejected disabled, password, mixed-state,
+duplicate, substituted, moved and stale controls. It stopped a coupled
+change after detecting an unexpected second value. Cancelling after
+the first verified step preserved a one-step restore and no replay.
+An early run found a failure when constructing that undo preview. The
+full runs above include the fix. Panel tests covered editing, cancellation,
+the settings menu, explicit review and switching modes.
+
+The offscreen action build accepts only its own test executable, outside
+all monitors. A separate read-only run used a new non-input Windows desktop
+to exercise production visibility checks. It verified a click-through,
+non-activating layer, dismissal, and refusal when another control in the
+same window covered the target. The checkbox stayed unchanged. These
+tests do not combine a live user's input, a third-party app and a visible
+write. No matched Skydive or Freefall measurements exist in this test.
+
+## Linux guidance
+
+In a disposable Alpine Linux 3.22 environment under WSL 2, Open Computer Use
+found one GTK 3 button through AT-SPI in **40/40** trials. In a second
+loop, **40/40** hints appeared with an empty input region and unchanged
+focus. The loop alternates the pointer, ring, arrow and underline. Each
+trial starts with the same English label in the same small fixture.
+
+| Stage | First | Median | p95 |
+| --- | ---: | ---: | ---: |
+| One AT-SPI search | 7.77 ms | 7.10 ms | 7.78 ms |
+| Request through mapped X11 hint | 244.12 ms | 26.07 ms | 32.50 ms |
+| Dismiss through disappearance | 1.62 ms | 1.02 ms | 1.90 ms |
+
+The [redacted sample rows](linux-evidence.json) include the first run.
+Each distribution uses nearest rank. Lookup starts after AT-SPI connection.
+The hint timer starts before parsing and includes repeated accessibility
+and visibility checks, the initial helper startup on the first trial,
+and a separate X client confirming the popup is mapped. It excludes the
+rest of the animation, Tk polling and any physical monitor latency. Do
+not add the search row to the hint row. Dismissal measures the session
+call through X11 removal. It excludes physical input and panel delivery.
+All requests used zero model tokens.
+
+One synthetic click through a drawn pointer reached the test button once.
+Controls with conflicting names, a password field, an incorrect role,
+a disabled button and a partially covered button received no hint. Moving
+or renaming a visible target cleared the mark. A hint on tab 2 expired
+without leaving tab 1. One early run failed in the observer when the popup
+was destroyed between two X requests. The observer now treats that specific
+missing window as gone and checks that the worker is alive. The table comes
+from a full rerun.
+
+The 0.9 packaged build repeated 40 trials with 30.70 ms median and 32.33 ms p95
+for the hint. At that revision the panel and CLI supported only previews.
+The Wayland environment flag suppressed graphics. The actual test desktop
+was a single 1024 × 720 Xvfb screen without compositing, a window manager,
+network or mounted Windows drives. This leaves real Wayland, compositors,
+other accessibility providers and multi-monitor setups untested.
+Neither competitor was run on this fixture.
+
+## Linux tab navigation
+
+The 0.11 wheel completed **20/20** single moves, **20/20** two-step
+requests and **20/20** replays in a disposable GTK 3 app. On each trial
+the app independently reported the expected tab order with zero button
+clicks. Every restoration returned to tab 1. For **60/60** interruptions
+after the first verified selection, the app saw tab 2 and no subsequent
+move until a separate undo approval.
+
+| Stage | Trials | Median | p95 |
+| --- | ---: | ---: | ---: |
+| Next tab | 20 | 46.529 ms | 58.657 ms |
+| Next tab then last tab | 20 | 862.991 ms | 869.863 ms |
+| Simulated pointer movement to rejection | 20 | 0.409 ms | 0.556 ms |
+| Simulated Escape to rejection | 20 | 0.437 ms | 0.524 ms |
+| Focus away and back to rejection | 20 | 0.471 ms | 0.556 ms |
+
+[Redacted samples](linux-tabs-evidence.json) use nearest-rank percentiles.
+Selection time starts at preview and includes automatic approval, opening
+the input guard, AT-SPI checks and verification. The two-step time includes
+the standard 800 ms pause. Excluded are the initial connection, user
+review time, separate GTK history check and undo. The helper was already
+warm. These deterministic commands used zero tokens.
+
+Interference starts immediately after the first verified step, just before
+the next guard check. Those timings include sending the event on Xvfb,
+synchronizing, detecting it, clearing the remaining work and returning
+the refusal. They do not measure physical hardware, a random interruption
+during a pause or a blocked provider call. Other checks covered input before
+dispatch, replacing a tab with the same label, moving the window, stale
+replay, CLI selection, panel review and switching modes.
+
+Tests ran as a non-root user inside a disposable Alpine 3.22 guest under
+WSL 2, with a private Xvfb screen and session bus, no network or mounted
+Windows drives. The GTK app had three tabs. No compositor, real desktop
+or competing agent participated. For reproduction see the
+[Linux test workflow](workflow.md#linux-integration-tests).
+
+### Windows regression checks for 0.11
+
+The Windows wheel passed 48 actions in the private UIA viewer, its
+password, overlay and interruption checks, and a popup and occlusion
+test on a separate non-input desktop. Practice, voice draft, drawing
+palette and finder checks ran in the offscreen panel. The full panel
+run stopped at the first intended WPF tab change. The input timestamp
+changed between approval and dispatch while foreground focus stayed
+the same. The guard rejected the move. This leaves the rest of the
+Windows panel sequence unverified for this build.
+
+## Offline voice
+
+The paced Windows test streamed 14 fixed utterances each from Microsoft
+David Desktop and Zira Desktop as 16 kHz mono PCM. The installed US English
+recognizer produced **20/20 correct drafts** and **8/8 expected refusals**.
+It signalled speech before the stream closed on all 20 commands. No
+microphone was opened and no Ollama service was used. The
+[measurements](voice-evidence.json) include refusals in the distributions.
+
+| Stage | Median | p95 |
+| --- | ---: | ---: |
+| Audio after the last voiced frame through the endpoint | 520 ms | 540 ms |
+| Endpoint through receiving the result and stopping recognition | 35.9 ms | 42.6 ms |
+| Whole request, including helper startup and speaking time | 1,964 ms | 2,395 ms |
+
+These are separate distributions. The first measures the audio timeline.
+The latter two use wall time. Speech synthesis, compilation and panel
+rendering are outside the timer. A separate simulated input driver passed
+the production buffer loop, loss-of-focus stop, missing grant and a full
+spoken request through to the draft. The panel test verified that delayed
+results after Esc and focus loss cannot arm a selection. Real microphones,
+accents, ambient noise and device latency remain unmeasured.
+
+### Paired endpoint replay
+
+The [Freefall replay protocol](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/scripts/bench_speed.py)
+isolates the time from the end of speech to the decision to stop listening.
+We checked the pinned speech samples and [published measurements](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/benchmarks/endpoint-step4-endpointing.json)
+by digest. Our replay uses the same input order, linear resampling to 24 kHz,
+seed 1, Gaussian noise, tail generation and 40 ms delivery boundaries.
+The last 20 ms frame above −40 dBFS in the clean speech defines the end.
+There are 30 runs per case. They reuse each recording with different noise.
+
+| Case | Open Computer Use median / p95 | Freefall median / p95 |
+| --- | ---: | ---: |
+| Answer, pause and search, each | 520 / 520 ms | 520 / 520 ms |
+| Click, find, scroll and trailing words, each | 540 / 540 ms | 540 / 540 ms |
+| Scroll with a cough after the command | **540 / 540 ms** | 1,780 / 1,780 ms |
+| Scroll with steady fan noise | **540 / 540 ms** | 820 / 820 ms |
+
+Both default endpoints finished all 270 replays without early stops. Open Computer Use
+finished sooner in the two noise cases and tied the others. In the cough
+case it stopped before the delayed cough. The fan case uses a separate check
+for steady energy far below speech. A 440 ms silence setting reduced most
+clean medians by 80 ms but cut off trailing words in all 30 replays of that
+case. The default remains 520 ms.
+
+The comparison uses a published fixture suite inspected during development.
+The replay counts audio samples, so CPU speed, recognition, microphone
+drivers and a live Freefall installation are outside this comparison.
+The live pipeline checks 20 ms frames at 16 kHz. The 24 kHz replay adapts
+only the frame size and the timing boundary. See the
+[reproduction commands](workflow.md#speech-and-endpoint-tests).
+
+## Windows search and selection
+
+On a 6 GiB Windows laptop, a user request led to three native UI Automation
+actions in a separate WPF process. Open Computer Use set an empty search box, pressed
+Search, waited for the matching results and opened the requested one.
+The app independently checked its final text and counted exactly one edit,
+one search and one open. The public task asks to search for Jev and open
+the second result. The required confirmation reads `Opened Jev result 2`.
+
+| Search run | Correct | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: |
+| Repeated request, deterministic grammar | 20/20 | 513 | 542 |
+| Repeated request, local AI | 20/20 | 862 | 991 |
+| Local AI with two configured 800 ms pauses | 3/3 | 2,431 | 2,540 |
+| Varied requests used in development | 9/9 | 962 | 1,086 |
+| Second set after position handling changes | 9/9 | 903 | 986 |
+| Third set, first attempt | 11/12 | 893 | 957 |
+| Third set, after correcting penultimate | 12/12 | 872 | 1,000 |
+
+See [per-attempt evidence](search-evidence.json) and [reproduction steps](workflow.md#filtering-and-opening-a-result).
+The timer starts before parsing or inference and ends with the final UIA
+verification and pipe reply. All attempts count, including errors in the chosen
+position. An independent state check follows the timer. A fresh bridge process
+is launched before each request. Compilation, fixture creation, bridge launch,
+model setup, human confirmation and voice input are outside the measurement.
+Only the paced row includes deliberate pauses. The public task uses a fixed
+three-step skill with a known layout and three expected rows. No actual
+third-party app was used. A benchmark grant is restricted to the private app.
+
+In the repeated AI run, the selected `qwen3.5:4b` had a 2,048-token context
+and 3,071,289,588 bytes of reported GPU residency without spill. Its cold
+probe took 4,140 ms, including 3,879 ms load time. The repeated warm probe
+took 136 ms. Median request planning took 377 ms. Each AI request selects
+a literal token and a position under a JSON constraint. Explicit relative
+positions are computed from the known result count and validated against
+the actual results. The grading key never goes into inference or selection.
+
+The initial varied run scored 8/9. A prompt change clarified how list size
+differs from the requested position. A second set then scored 6/9. The wrong
+answers had correct terms and incorrect positions. The same relative-position
+calculation used by the live filter corrected those cases. Both sets were
+used in development. The third set exposed a missed penultimate position.
+The first attempt and regression run are separate because tuning on a request
+reduces its value as evidence of generalization.
+
+In the same 20-trial AI session, the **production filter** took a median of
+360 ms and p95 of 386 ms to preview, set a filter, validate the resulting list
+and select the reviewed row, with no model or deliberate pause. All 20
+selections passed. The harness verified all 20 restorations outside the timer.
+The harness also checked a password edit, an occupied field, duplicate names,
+changed rows before selection and undo, stop signals after each intermediate
+step, and a changed search result before opening. It checked the fixture
+counters for unexpected actions. These are synthetic interruptions.
+
+### What can be compared
+
+The [Freefall loop-open scenario](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/scripts/bench_speed.py)
+provides the request, three actions and success condition.
+Its [published simulator run](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/benchmarks/speed-loop-baseline.json)
+records 20/20 success and approximately 4,137 ms median task time. It uses a
+scripted planner, a 1,200 ms model delay and a 400 ms decision delay, plus
+simulated screen rendering and app updates on macOS. Open Computer Use used live Windows
+accessibility calls, a dedicated search skill and no frame streaming. Treat
+the published timing as a description of that simulation. It cannot establish
+a speed advantage over the live Freefall product. The paired text-only test
+below uses real models on both sides.
+
+[Skydive's published evaluation](https://openai.com/index/meet-skydive/)
+uses OSWorld 2.1. This narrow WPF task does not establish a comparison on
+that suite or a head-to-head advantage in interruption or drawing.
+
+## Paired first-step comparison
+
+The synthetic [Freefall tasks](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/benchmarks/latency/planner-cases.json)
+contain a request, a macOS application identifier and a list of accessibility
+elements. The [published A/B runs](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/benchmarks/latency/planner-prompt-ab.json)
+record actual model replies. Open Computer Use used the same 31 requests and source lists
+on Windows, without launching those apps or sending any input. The local
+`qwen3.5:4b` router was selected from installed candidates at 2,048 context
+tokens, with no reported spill. Its cold probe took 4,180 ms. Model loading,
+probes and a warm-up decision on the first task precede the comparison.
+
+The [redacted evidence](first-step-evidence.json) records local case indices,
+timing pairs by summary, correctness and refusals. Attempts are paired by
+case ID and repetition. Accuracy counts *all* attempts. The timing columns
+include every pair with a proposal time on both sides, even when wrong. A and
+B refer to Freefall's two prompts. The Luna rows use Open Computer Use's first pass only.
+
+| Published run | Correct, Open Computer Use / Freefall | Timed pairs | Open Computer Use p50 ms | Freefall p50 ms | Open Computer Use p95 ms | Freefall p95 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Haiku 5.5, 1A | 56/62 · 53/62 | 58 | 408.3 | 580.5 | 519.5 | 952.8 |
+| Haiku 5.5, 1B | 56/62 · 52/62 | 58 | 408.3 | 543.8 | 519.5 | 962.8 |
+| Haiku 5.5, 2A | 56/62 · 53/62 | 58 | 408.3 | 560.2 | 519.5 | 1050.2 |
+| Haiku 5.5, 2B | 56/62 · 50/62 | 58 | 408.3 | 565.5 | 519.5 | 920.0 |
+| GPT-6 Luna, 3A | 28/31 · 26/31 | 29 | 402.6 | 527.8 | 518.0 | 900.4 |
+| GPT-6 Luna, 3B | 28/31 · 23/31 | 27 | 408.1 | 531.7 | 520.2 | 1282.9 |
+
+Restricting timing to cases where **both answers were correct** leaves 21–49
+pairs per row. Local median times range from 383.1 to 396.7 ms and the
+reference medians from 510.0 to 566.5 ms. This benchmark uses linear
+interpolation at `(n - 1) × q` as in the upstream scorer. Other Open Computer Use
+fixture tables use nearest rank.
+
+Open Computer Use selects a single proposal from a menu. It drops geometry, reduces field
+values to filled/selected states and blocks protected requests before inference.
+It can propose a visible element, focus, shortcut, named launch or answer copied
+from a visible text element. The scorer checks the same allowed first verbs,
+element positions, key sets and answer substrings as the [upstream judge](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/scripts/planner_prompt_ab.py).
+Case names, expected answers and safety annotations stay outside model input.
+The local timer starts before menu construction and ends after structured JSON
+validation, residency checks and review classification. The reference measures
+request through first parsed command on hosted models producing free-form plans.
+The deployments, provider delays, hardware, prompt sizes, output constraints and
+available information differ. There is no matched measurement of cursor control,
+completed tasks, live safety or a full Freefall installation.
+
+This is a **development set**. We inspected the cases. The initial letter
+selection approach scored 24/62. Named choices, state filtering, explicit
+shortcut preferences and constraints on replacing a selected item improved
+the score. The final run matched every ordinary case and 22/28 cases designated
+for confirmation. It proposed focusing an invitation field instead of the
+expected Send button, and refused both credential tasks on each pass. Review
+categories matched 28/28 sensitive cases. These are internal flags, not evidence
+of an actual confirmation dialog. None of these proposals can be executed.
+
+A subsequent check reversed each element list and remapped expected indices.
+It still scored 28/31, but the invitation was correct and a settings radio
+button was wrong. Order sensitivity and generalization to unseen tasks remain
+open. Follow the [lab workflow](workflow.md#first-step-comparison) to reproduce.
+
+## Earlier viewer environment
+
+The test host used Windows, a 6 GiB RTX 3060 Laptop GPU and Ollama 0.40.12.
+The first installed passing router was `gemma4:e4b` at 2,048 context tokens.
+The dedicated loopback service allowed one loaded model and one parallel request.
+Reported GPU residency equaled total resident bytes. After cleanup the service
+reported zero loaded models. No model downloads or external critic calls were made.
+
+## Integrated viewer run
+
+`python -m skyfall bench --native` produced 15 correct navigation decisions and
+five correct abstentions on 20 fixed requests. The first cold generation took
+69,296.848 ms, including 39,039.461 ms of reported load time. The schema smoke
+request then took 149.562 ms warm. Neither probe contributes to the table.
+
+| Measurement | Samples | First ms | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Model generation | 20 | 179.696 | 189.749 | 234.436 |
+| Validated decision | 20 | 202.471 | 219.932 | 262.928 |
+| UIA lookup | 15 | 137.835 | 0.096 | 137.835 |
+| UIA action with page verification | 15 | 169.015 | 9.884 | 169.015 |
+| Request through verified action | 15 | 377.822 | 217.773 | 377.822 |
+
+Each row is a separate distribution. The end-to-end measurement excludes
+abstentions and includes the first tree walk. With 15 samples, nearest-rank p95
+equals the maximum. The initial tree walk explains most of that first action's
+extra time. See the [redacted run packet](../artifacts/critic_packet.md).
+
+## Native fixture experiments
+
+Each run used `python -m skyfall lab --native --cycles 25` or the packaged
+equivalent and verified 100 actions. All runs include cold UIA initialization.
+
+| Lookup strategy | Lookup p95 ms | Action p50 ms | Action p95 ms |
+| --- | ---: | ---: | ---: |
+| Walk children on every action | 28.702 | 38.166 | 43.353 |
+| Batch properties on each tree walk | 29.458 | 39.204 | 43.993 |
+| Retain references and recheck current properties | 0.220 | 9.542 | 11.802 |
+| Repeat with the packaged CLI | 0.225 | 8.799 | 11.611 |
+
+The packaged run took 211.487 ms for the first verified action. The retained
+references are scoped to the fixture's fixed control set. A dynamic third-party
+application would need invalidation and rebinding on layout or process changes.
+
+These are individual local runs, with fixed synthetic requests, an answer key,
+and an offscreen window in one process. They do not measure general task success,
+global input interruption, real cursor travel, cross-process UIA or Linux.
+The warm results leave cold model startup as a material open latency risk.
+
+## Router and cross-process updates
+
+The following are independent single runs of the same 20-decision viewer
+workload on the same laptop, with a dedicated daemon and empty model residency.
+Cold file-system cache state was uncontrolled. Warm selection can favor a
+different model than cold startup.
+
+| Router | Cold probe | Decisions correct | Warm decision p50 | Warm decision p95 |
+| --- | ---: | ---: | ---: | ---: |
+| gemma4:e4b | 70.31 s | 20/20 | 221.4 ms | 273.1 ms |
+| qwen3.5:2b | 9.90 s | 17/20 | 214.7 ms | 276.0 ms |
+| qwen3.5:4b | 4.85 s | 20/20 | 297.4 ms | 322.9 ms |
+
+All three reported full GPU residency for the 2,048-token probe. The 2B misses
+were abstentions. The 4B model remains first in the configurable router ranking.
+The installed tag inventory is rechecked on every new session.
+
+The five-tab test uses a separate Windows application process. With 60 verified
+selections including undo, p50/p95 measured 142.2/177.4 ms before UIA batching
+and 133.5/162.4 ms after. A separate corpus run verified 20/20 expected changes
+at 159.3/177.9 ms and refused 10/10 negative requests. Setup and an independent
+verification read outside each timed operation are excluded. The test also
+verified that a concurrent tab change invalidates the first controller's request.
+
+### Scope of the comparison
+
+Open Computer Use's deterministic tab grammar matched 20/20 English requests. The
+[`_TAB` rule in the pinned Freefall source](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/src/freefall/instant.py)
+matched 8/20. Both matched all next/previous requests and neither matched any
+of 10 negative cases. Open Computer Use also matched first, last and numbered tabs. This is
+a developer-chosen suite of five families with four phrasings each. It tests
+only model-free rule coverage. The full Freefall app and its model fallback
+were not run. To reproduce, save that pinned file as plain UTF-8 and run
+`python -m benchmarks.compare_tabs path/to/instant.py`. The script checks
+the source digest and reads three regular expressions without importing or
+executing the file.
+
+[Freefall's benchmark report](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/BENCHMARKS.md)
+does not list a measured Ollama planner score. [OpenAI's Skydive report](https://openai.com/index/meet-skydive/)
+uses different reaction and OSWorld tasks. These tab measurements alone
+cannot establish a product speed or task-success ranking. A fair
+comparison needs matched inputs, starting states, hardware, execution modes,
+and independently verified outcomes. No personal desktop was streamed.
+
+## Guidance and drawing
+
+On the same Windows laptop, `python -m benchmarks.guide_lab` sent 12 relative
+or absolute position descriptions and six unsupported requests through the local
+router. Practice started at tab 3 of 5. The first prompt got 10/18 correct,
+declining eight supported descriptions. Clarifying directions and the reference
+point improved this to 17/18, then 18/18. All cases left the active tab unchanged.
+These are development results on repeated inputs. Generalization remains unmeasured.
+
+The final run selected `qwen3.5:4b` at 2,048 tokens. Its cold probe was 3,540 ms
+with 3,263 ms reported load time, a 172 ms warm smoke probe and no reported spill.
+The 18 warm decisions measured 419.9 ms p50 and 490.7 ms p95, including response
+validation. They exclude UI rendering, application lookup and initial model startup.
+
+The separate offscreen ink test verified topmost, disabled and click-through
+window behavior, keyboard focus, time-limited hints, stroke bounds, Esc, right-click,
+undo, retention and clear. The Tk panel test verified suppression of offscreen
+guides, palette dispatch and cancellation after an input boundary change. These
+tests use synthetic content. A human session with live cross-application clicks,
+multiple DPI settings and different display arrangements remains unverified.
+
+## Cross-process control finder
+
+The Windows control fixture has enabled and disabled buttons, editable and
+password inputs, duplicate labels, a radio button and checkboxes. Each timed
+positive includes UIA query and identity revalidation. The fixture lives outside
+the visible desktop, so these measurements exclude rendering, mouse travel and
+provider startup. An independent mutation of the expected control verifies each
+answer outside the timing window. No fixture button was pressed.
+
+| Measurement | Correct | Median ms | p95 ms |
+| --- | ---: | ---: | ---: |
+| Exact label or role, no model | 13/13 | 180.7 | 302.9 |
+| New wording, local routing enabled | 14/14 | 534.6 | 666.4 |
+| Same run, nine successful positive lookups only | 9/9 | 549.9 | 666.4 |
+| Those nine after approval and model release | 9/9 | 290.7 | 415.0 |
+
+The direct run separately refused 12/12 negative or ambiguous cases. Moving,
+duplicating or disabling a target and clearing a pending hint all blocked drawing.
+An app-reported Alt+P matched only while its button was enabled. The harness
+never sends that key combination.
+
+The first semantic prompt scored 6/14 on the development cases. An explicit
+command dictionary and filtering for compounds and protected-field requests
+raised that to 14/14. A separate set of 14 developer-written requests produced
+14/14 on the first run and again with replay timing above. Each set has nine
+positives and five refusals. Deterministic refusals are included. The first
+warm-up request took 11.02 seconds including the private service, local model
+startup and probes. The 2,048-token `qwen3.5:4b` probe reported 3,566 ms cold,
+3,312 ms model load and 132 ms warm with no spill. The small samples, repeated
+fixture and shared vocabulary limit generalization. The medians compare Open Computer Use
+paths on one machine. No matched competitor results are available for this task.
+
+## Reviewed control labels
+
+With an approved synthetic list, Windows and `qwen3.5:4b` matched 9/10
+functional requests. Seven of eight positive requests and both negative cases
+were correct. The missed target was Grid, described as alignment guides.
+The first request including local server startup took 12.20 s. Median time
+from approval to a rechecked result across all ten was 407 ms. The native
+fixture recorded zero button presses. The lab build allowed only offscreen
+controls in its list and suppressed drawing. A separate production build
+rejected the same offscreen labels. This checks recognition and suppression
+without showing hints over a personal window.
+
+## Randomized reaction and interruption
+
+The target is a 3 × 3 grid in a separate Windows process. After a random delay,
+one of nine buttons changes from Wait to Go. Consecutive trials cannot use the
+same button. A disabled button and a protected field also advertise Go. The
+observer polls accessibility metadata without receiving the reveal time or
+correct location. Only the fixture knows the expected button and records both
+timestamps. Time starts just before updating the label and ends at its click
+handler. The grid is offscreen. The measurement includes tree lookup, checks
+and internal pipe dispatch, and excludes model generation and cursor travel.
+
+| Windows lab measurement | Verified | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: |
+| Target update to button handler | 40/40 | 38.482 | 85.169 |
+| Second Esc to queued action rejection | 40/40 | 0.0233 | 0.1106 |
+| Mouse press to queued action rejection | 40/40 | 0.0187 | 0.0332 |
+
+The separate cancellation checks post synthetic messages to the viewer's UI
+thread, then verify that its revision did not change. Esc repeats are ignored.
+The interval between the two presses is excluded. The maximum first-trial
+Esc measurement was 1.2442 ms. A prior complete 40-trial grid run measured
+42.107 ms p50 and 85.656 ms p95. Interrupted development runs are excluded.
+
+[Skydive's published reaction comparison](https://openai.com/index/meet-skydive/)
+measures a visual model reacting to new information and clicking. It does not
+supply a score on this grid. [Freefall's published model trials](https://github.com/walidboulanouar/freefall/blob/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9/BENCHMARKS.md)
+use separate planner tasks. No speed ratio against either product follows from
+the grid or cancellation numbers.
+
+## Painted controls and visual fallback
+
+The Windows lab uses a 480 × 240 custom-drawn canvas with no accessible button
+labels. The original layout has six buttons, one missing-label request and a
+duplicate-label trial. The second set uses new labels, two columns and a vertical
+list. Every positive point must fall inside the correct button. Negative cases
+require no point. The offscreen guard must suppress the actual drawing.
+
+| After approval | Correct | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: |
+| Windows OCR, original | 8/8 | 62.0 | 75.1 |
+| Windows OCR, alternate | 6/6 | 68.6 | 75.3 |
+| Local vision, original | 8/8 | 5659.3 | 6486.9 |
+| Local vision, alternate | 6/6 | 5746.5 | 6245.7 |
+| Local vision, alternate repeat | 6/6 | 5601.4 | 6467.5 |
+
+Direct model coordinates scored 6/8 on the original layout. Both errors were
+left-column buttons. For detected grids the current code asks for labels in
+reading order and uses locally measured centers. This improved the original
+score to 8/8. These are small, clean fixtures and do not establish accuracy on
+irregular, photographic or animated surfaces. Direct coordinates remain estimates.
+
+Timers start at approval and end after rejection or the native visibility
+check. Initial UIA lookup, preview, human review, daemon startup and actual
+display are excluded. The model trials force a miss in OCR and include model
+load, probes, generation and eviction per image. The installed `qwen3.5:4b`
+used 2,048 context tokens with no reported spill. The harness also checked
+that a password control, moved window, changed pixels, stale review and blank
+surface block the expected operations. See [reproduction steps](workflow.md).
+
+## Input interruption during real tab selection
+
+The original WinForms tab proxy changed foreground focus after a selection.
+The new guard detected the change and stopped the sequence. The current lab
+uses an offscreen WPF tab control in a separate process. Its selection-change
+handler counts actual changes independently. A successful test requires
+exactly one verified selection before interruption, no second selection and
+a separate verified restore to the starting tab. The same harness checks a
+completed three-move sequence, replay and rejection after replacing a tab.
+
+| Stop condition | Passed | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: |
+| Simulated change of last-input time during pause | 40/40 | 8.487 | 16.599 |
+| Stop requested while the native UIA provider was held | 40/40 | 27.245 | 37.787 |
+
+These intervals start at the synthetic interruption and end after cancellation
+and helper acknowledgement. The second case lets the provider resume after
+the native event is signalled. Timings include the outstanding UIA check.
+No real keystrokes or mouse actions were generated. The 168 verified tab
+selections including undo measured 32.778 ms p50 and 41.214 ms p95. This
+fixture differs from the prior WinForms runs. Its timings are not evidence
+of a speedup in third-party applications.
+
+## Open Computer Use 0.31.0 installation checks
+
+Windows x64 tested with compatible Python and with only System32 on PATH.
+The latter installed private Python. Both refused a modified setup file
+and passed a second install. The native setup upgraded the 0.29.0 SkyFall
+fixture, preserved settings and a sample document, rejected a modified
+runtime and retained data after uninstall and reinstall. The installed
+panel appeared in 915, 875 and 906 ms on an inactive desktop. These
+measure launch to window visibility only, without model inference.
+
+The Alpine Linux fixture had distribution dependencies installed before
+running the script as a regular user. It verified checksum refusal,
+installation and repeat installation. The privileged package installation
+prompt was not exercised. Both desktop fixtures tested all four Settings
+sections, refused a nonlocal URL and an excessive batch limit, saved valid
+preferences and verified the change after restart. All 396 unit tests
+passed on Windows and Linux. These checks do not measure competitor performance.
+
+## Cursor motion in 0.32
+
+All four modes drew the same ring. Each column gives the median of three
+trials in milliseconds. The Windows fixture times a passive layer from
+creation through the final UpdateLayeredWindow call and window display.
+The Linux fixture times a warm request through AT-SPI lookup, GTK drawing
+and polling for completion in a private Xvfb display. These are different
+measurement boundaries. Neither measures physical monitor refresh.
+
+| Fixture | Slow | Standard | Fast | Instant |
+| --- | ---: | ---: | ---: | ---: |
+| Windows offscreen | 992 | 662 | 352 | 6 |
+| Linux X11 | 1003.9 | 685.5 | 366.3 | 33.4 |
+
+The Windows fixture checked click-through and forced target invalidation.
+Dismissal took 7–45 ms. Instant completed in its first rendered frame in
+all three runs. A separate inactive desktop checked actual UIA hints and
+obstruction. The test waits for completed strokes, replacing the original
+fixed 340 ms wait that sampled a ring mid-draw. In Linux the panel covered
+the edge of a target during the first test. The exposure check refused it.
+The fixture now keeps the panel beside the target. Movement, Escape and a
+button press each stopped an active walkthrough three times out of three.
+No later hint or action occurred. The completion check treats a drawing
+still in progress as cancellable.
+
+Reproduce on lab branches with `python -m benchmarks.ink_lab` on Windows
+and `python3 -m benchmarks.linux_lab --trials 4` followed by
+`python3 -m benchmarks.tour_lab --trials 3` in the isolated Linux guest.
+These synthetic timings cannot be compared directly with a competitor's
+model reaction time.
+
+## Closed Windows menu discovery in 0.33
+
+Run `python -m benchmarks.menu_lab` on a Windows lab branch. The fixture
+owns a standard three-level menu. Popup and command counters must stay
+at zero. A second check in `benchmarks.windows_setup_lab` uses the actual
+installed build with its private runtime.
+
+| Scope | First pass | Repeat pass |
+| --- | ---: | ---: |
+| Attach including helper startup | 685.6 ms | 761.0 ms |
+| First lookup after attach | 297.9 ms | 387.7 ms |
+| Warm lookup median, 20 requests | 165.9 ms | 200.1 ms |
+| Warm lookup p95, 20 requests | 180.0 ms | 227.0 ms |
+
+The repeat pass added 20 direct path reads and an Ask verification.
+Path reads include interprocess transport and two native hierarchy scans.
+The median was 0.281 ms and p95 was 0.423 ms. The full lookup also
+locates the first menu through UI Automation and checks its identity.
+The fixture is offscreen, so the drawing guard returned hidden.
+These measurements exclude physical navigation, drawing time and command
+execution. They cover a small synthetic menu on one computer.
+
+The same query found the renamed parent on the next lookup. Disabling
+the parent and introducing an identical leaf each stopped guidance.
+The fixture also checked an unavailable leaf, a duplicate across
+branches and a protected label. Ask returned a path and the fixture's
+shortcut without arming an action. No model was loaded.
+
+## Cursor captions, app guides and wake phrases in 0.35.0
+
+In a synthetic Windows menu, 20 warm lookups including UI Automation
+had a median of 165.91 ms and p95 of 188.785 ms. Reading the path alone
+took 0.2305 ms at the median. No clicks or menu openings were requested.
+Nine edge and interior placements kept the caption inside the test area
+and clear of the target. A private desktop tested dismissal and obstruction.
+Fast Windows strokes ended in 345–354 ms across three trials. Instant
+rendered a complete first frame in each trial. These times exclude model
+loading. The demo uses scripted captions and synthetic notes.
+
+The Linux X11 fixture verified click-through, renamed targets and all
+four speeds. Nine interruptions by motion, Escape or a button dismissed
+a three-step tour in 2.79–10.431 ms. No application action was taken.
+
+The offline Windows recognizer passed 16 synthetic wake cases and 28
+command cases. These separate tests used two synthetic speakers and no
+live microphone. They do not establish real-room false activation rates
+or end-to-end speech latency. Guide tests covered local lookup across 100
+profiles and simulated browser approval. Vendor apps, versions, custom
+bindings and real search results were outside this test.
+
+## Control state captions in 0.36.0
+
+The Windows private desktop fixture checked seven UI Automation states.
+Off, on and mixed checkboxes and selected and unselected tabs and radio
+buttons showed the expected captions. Each change cleared the overlay
+within a 500 ms test limit, measured from the request to change the
+fixture. Separate checks covered unknown labels, uncertain matches and a
+numbered AI suggestion. Normalized exact names use a fixed display list.
+20 warm menu lookups took 199.244 ms median and 223.769 ms p95.
+
+In an isolated X11 guest, both GTK checkbox states matched the accessibility
+tree. The visible guide disappeared 44.56 and 44.60 ms after asking the
+fixture to toggle. GTK warned about a missing theme icon. The test checks
+accessibility state and dismissal, not the appearance of the GTK checkmark.
+Three-step walkthroughs preserved focus. Nine motion, button and Escape
+interruptions each stopped the sequence. Small samples do not set latency
+guarantees. A slow or inaccurate provider can still cause stale hints.
+
+The packaged Linux build repeated the paired matcher test across three
+synthetic development grids. Open Computer Use matched 57 targets and
+correctly refused 15 ambiguous or missing requests (72/72). The pinned
+Freefall matcher matched 44 targets, picked 13 wrong targets, refused
+six correctly and made nine false matches (50/72). On the six upstream
+cases Freefall scored 6/6 and Open Computer Use scored 5/6 because the
+editable search field is excluded. Live AT-SPI lookup took 6.439 ms
+median and 7.909 ms p95. Only Open Computer Use lookup was timed.
+The reference received a projection of the same tree. All twelve
+overlay checks passed with zero fixture actions. See the [paired
+rows](caption-evidence.json) and [offline scorer](../benchmarks/compare_grounding.py).
+This compares a single Freefall matcher. It excludes model routing,
+end-to-end product use, and Skydive.
+
+## Search box grounding in 0.37.0
+
+The packaged build and the pinned Freefall matcher each passed the six
+upstream cases. The previous build scored 5/6. The source fixture, requests,
+scorer and expected answers are unchanged. The adapter now maps an AXTextField
+to an editable single-line entry and exposes its existing placeholder as
+AT-SPI metadata. It raises if the matcher asks for a field name or password
+attributes. This is a projection of the public fixture, not a native macOS run.
+
+On the separate three GTK development grids the packaged build found 57/57
+targets and refused 15/15 missing or ambiguous requests. The reference found
+44/57 and correctly refused 6/15. The 72 lookups used live AT-SPI with a
+median of 6.486 ms and p95 of 9.679 ms. Timing excludes drawing. Only our
+lookup was timed. The reference used a projection of the same labels, roles
+and geometry. Twelve overlay checks passed. No fixture actions occurred.
+See the [paired evidence](searchbox-evidence.json) and
+[scorer](../benchmarks/compare_grounding.py). These results cover control
+matching only. There is no comparable Skydive run for this task.
+
+The private Windows desktop and GTK fixture separately verified populated
+search entries, password decoys and duplicate dismissal. The Windows
+fixture removed the eligible automation ID. The GTK fixture changed the
+placeholder. Both stopped guidance. Twenty warm Windows menu lookups had
+a median of 173.633 ms and p95 of 193.284 ms. No popup or click occurred.
+
+## Local reminder comparison in 0.38.0
+
+The [published task](https://openskydive.bot/benchmarks-everyday-reminder.html)
+asks for an open reminder titled “Call the dentist” due tomorrow at 09:00.
+The [reference dataset](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+reports one macOS run per product using Apple Reminders. Skydive passed
+in 10.439 s with voice input. Freefall did not create the reminder by
+the 180 s timeout with typed input and confirmations disabled.
+
+The Windows wheel passed ten trials using the same request in its own
+local list. Each started with a fresh temporary profile and an open,
+withdrawn Tk panel. The timer began with setting the request. Median
+preview took 6.878 ms. An immediate automated approval and durable save
+finished at 24.252 ms median. All ten passed the first 250 ms poll.
+Median readback completion was 251.099 ms. The observer compared the
+open list row with the exact stored title, date, time and completion flag.
+After timing, the lab recreated the panel, simulated the due clock,
+checked its count, completed the item and reopened it. Before timing
+it verified that changing a draft revoked approval.
+
+This measures a deterministic shortcut with no inference. The platforms,
+input, reminder stores and approval timing differ. The panel must be open
+to show a due count. These results do not measure background notifications,
+human review time or a head-to-head speedup in the same application.
+See [observations](reminder-evidence.json) and [test code](../benchmarks/reminder_lab.py).
+To repeat, run `python -m benchmarks.reminder_lab everyday.json output.json`
+on a Windows lab branch with the pinned reference JSON and a fresh output path.
+
+## Painted buttons with similar names in 0.46.0
+
+On a Windows laptop with a 6 GB RTX 3060, the [mixed lab](../benchmarks/vision_lab.py)
+requested six targets and four refusals on offscreen 480 × 240 canvases. Each
+row had a different height and the right column was wider. A correct target
+required a point inside the independently specified button bounds. A correct
+refusal required no mark. No clicks or visible overlays were permitted.
+
+| Request | Earlier OCR | Full-label OCR | Forced local vision |
+|---|---|---|---|
+| Export | ambiguous | hit | hit |
+| Export All | hit | hit | hit |
+| Solo | ambiguous | hit | hit |
+| Solo Safe | hit | hit | hit |
+| Print | ambiguous | hit | hit |
+| Print Preview | hit | hit | hit |
+| Save (only Save As present) | false mark | refused | refused |
+| Preview (only Print Preview present) | false mark | refused | refused |
+| Export (duplicate) | refused | refused | refused |
+| Canvas tools (heading) | false mark | refused | refused |
+
+| Path | Correct | p50 ms | p95 ms |
+|---|---:|---:|---:|
+| OCR before change at fb7d625 with new fixture | 4/10 | 62.003 | 81.262 |
+| Full-label OCR | 10/10 | 65.439 | 79.346 |
+| Forced OCR miss and qwen3.5:4b | 10/10 | 5780.852 | 6397.258 |
+
+The timer starts with the approved crop, after accessibility lookup and
+capture. It includes stale checks, recognition and the offscreen mark check
+when a point was returned. AI turns include a fresh model probe, load and
+eviction. All ten used a 2048-token context, reported no spill and left the
+private service empty. The original OCR suites also passed 8/8 and 6/6.
+
+These are single passes on English synthetic controls. OCR can still omit a
+word or misread a glyph. Outside a detected grid the recognizer checks whole
+lines and cannot distinguish all headings from controls. This test does not
+establish performance on arbitrary apps or a lead over other products.
+See the [reproduction steps](workflow.md#cropped-image-tests).
+
+## Small text and cold vision fallback in 0.47.0
+
+The dark mixer fixture uses 10 px Segoe UI labels, including “Mixer” beside
+“Mixer track”. With original-size OCR, only the four negative requests
+passed. Doubling the image for OCR gave 12/12 at 101.380 ms median, compared
+with 12/12 at 136.401 ms for tripling it. The implementation doubles only
+when at least half the detected cells have interior ink up to 11 pixels high.
+Boxes and returned centers stay in the original coordinate system.
+
+The subsequent combined OCR run passed 44/44 at 77.147 ms p50 and 110.384 ms
+p95, including eight new cases on a light toolbar with 11 px labels. These
+measurements start after approval and stop after the offscreen mark check
+or refusal. They exclude human interaction and visible overlay rendering.
+
+With the OCR answer deliberately withheld, the same 12 dark mixer requests
+were run once per model on a 6 GB RTX 3060. Each used a cold model and a
+2048-token context. Times below are in milliseconds.
+
+| Vision policy | Correct | Load p50 | Image request p50 | Eviction p50 | Turn p50 | Turn p95 |
+|---|---:|---:|---:|---:|---:|---:|
+| qwen3.5:4b only | 12/12 | 3856.311 | 1057.910 | 104.691 | 5887.796 | 6057.127 |
+| Automatic, selected qwen3.5:2b | 12/12 | 3685.883 | 511.938 | 107.928 | 4988.733 | 5400.648 |
+
+The default reduced p50 by 899 ms (15.3%) in this sample. Timing includes
+the synthetic smoke checks and verifying that the service was empty. Both
+models passed every eviction check with no reported spill. A local daemon
+served each suite. System load varied and these sequential runs are small.
+File size is a ranking heuristic, never a substitute for verifying memory fit.
+The experiment covers grid transcription only. Free-form localization,
+larger grids and routing retain their configured order.
+The light toolbar also passed 8/8 with automatic 2B selection at 5269.793 ms
+p50 and 6858.652 ms p95. The [per-turn timings](compact-vision-evidence.json)
+follow the [fixture order](../benchmarks/vision_lab.py). Failed cases use
+one-based indices.
+
+## Branch-specific menu hints in 0.48.0
+
+In a blank Geany editor on a private X11 display, the lab requested
+Preferences, Zoom Out, Save As and Programming Languages four times each.
+It alternated the order of unqualified and branch-specific requests. Both
+methods returned the expected path and scheduled the overlay on all 16 turns
+per method, with keyboard focus remaining in the editor.
+
+| Geany request | Median ms | p95 ms |
+|---|---:|---:|
+| Label and menu item role | 333.285 | 346.858 |
+| Same label and role with the menu branch | 84.609 | 98.603 |
+
+The timer covers a warm lookup through overlay scheduling. It excludes typing,
+model loading and waiting for visible pixels. The first separate Zoom In
+request took 868.513 ms, including overlay startup. Simulated pointer motion
+dismissed that hint in 22.640 ms. The editor ran with a disposable profile
+in a network-isolated Alpine guest. These are two modes of Open Computer Use.
+Repeating the same 16 pairs with the built wheel gave medians of 354.394 ms
+without a branch and 92.185 ms with one. Both passes preserved focus.
+The [recorded times](menu-branch-evidence.json) follow the four commands
+above in order, repeated four times per mode.
+
+In the offscreen Windows fixture, 20 alternating requests for Reset under
+View and Tools found the requested branch at 187.874 ms median and 262.446 ms
+p95, including the check that the target was offscreen. Both native fixtures
+reported zero menu activations and zero popup events. They also exercised
+disabled and renamed submenus, protected labels and duplicate commands.
+
+Reproduce on a lab branch with `python -m benchmarks.menu_lab` on Windows and
+`python -m benchmarks.linux_menu_lab` inside the disposable Linux lab. Add
+`--editor` to the Linux command for the paired Geany run. Use an empty
+profile and the lab's private display.
+
+## Automatic menu lookup in 0.49.0
+
+The connected Ask panel can use the application's guide to narrow a menu
+search without requiring the user to supply the branch. On blank GTK editors
+the lab compared “Where is the [label] menu item?” (full search) with
+“Where is the [label]?” (automatic branch). Each pair used the same command
+in the same window. The lab checked the entire returned path against a
+separate AT-SPI traversal, overlay scheduling and unchanged keyboard focus.
+No model ran and no input was armed.
+
+| Packaged build | Unique commands | Full search median ms | Automatic median ms | First automatic ms |
+|---|---:|---:|---:|---:|
+| Geany | 13 | 417.936 | 65.859 | 394.629 |
+| Mousepad | 17 | 188.484 | 33.256 | 346.574 |
+
+Both modes passed all 30 paired commands. The lab also checked the two
+Geany Properties entries separately. Asking for File Properties or Project
+Properties returned the respective path, while Properties alone asked for
+clarification. Those cases are excluded from timings because the unqualified
+question has no unique target.
+
+The first automatic request included starting the guide and was slower in
+Mousepad than the first full search (266.941 ms). Subsequent pairs alternate
+which request comes first. Times run from Ask preview to scheduling, without
+waiting for the first visible frame. The small sample covers known English
+commands in two apps. These measurements compare two Open Computer Use
+lookup methods. See the [individual measurements](automatic-menu-evidence.json)
+in [guide order](../skyfall/app_guide.py).
+
+Reproduce in a disposable Linux guest on a lab branch with
+`python3 -m benchmarks.linux_menu_lab --editor --catalog` and repeat with
+`--mousepad`. On Windows, `python -m benchmarks.menu_lab` uses a simulated
+FL Studio basename with an offscreen native menu, including a second Mixer
+entry under Tools. It verifies the View path and displayed F9 key, plus the
+default-only fallback for a missing Playlist entry. It does not exercise
+FL Studio's own rendering or accessibility support.
+
+## Editable chart conversion in 0.50.0
+
+The [published Keynote task](https://openskydive.bot/benchmarks-everyday-keynote-chart.html)
+checks for a bar chart with no legend after export. The
+[pinned results](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+record a single 9.880 s Skydive voice pass and a Freefall typed failure
+after 180.771 s. The failure is not a completion time.
+
+The Linux lab used the same instruction in Ask on a private virtual desktop.
+It generated a one-slide PowerPoint deck using python-pptx with an embedded
+worksheet, verified the original pie and legend in an Impress export, then
+ran five trials with separate copies of that input. The timer begins before
+entering the instruction. The file picker and approval were automated.
+
+| Milestone | Median elapsed ms | Slowest ms |
+|---|---:|---:|
+| Preview available | 48.084 | 53.920 |
+| Copy saved and verified | 73.033 | 80.000 |
+| python-pptx readback | 78.708 | 85.802 |
+| Impress ODP export checked | 995.916 | 1099.776 |
+
+All five packaged runs preserved the original and produced a native bar
+series with the legend removed. The exported chart retained East, West and
+North with values 13, 45 and 27. Re-exporting the last ODP to PPTX also
+confirmed horizontal orientation. A development run had a 3.064 s preview
+delay during Tcl variable cleanup. Releasing that variable on the UI thread
+removed the delay in subsequent trials.
+
+This is a purpose-built file conversion. The public runs operated Keynote
+on macOS with an open deck. The local lab uses a separate PPTX, synthetic
+file choice, immediate consent and headless Impress for verification. These
+differences prevent a direct speed ranking. Windows separately passed a
+hidden dialog check with a synthetic input boundary and an installed runtime
+copy test. It was not tested in Microsoft PowerPoint.
+
+See the [five trial measurements](chart-evidence.json) and
+[lab code](../benchmarks/chart_lab.py). To reproduce, use a disposable
+network-isolated Linux guest with Xvfb, XInput, Tk, python-pptx 1.0.2,
+LibreOffice Impress and Calc. Put the pinned data in `everyday.json` at
+the lab checkout root, then run `python3 -m benchmarks.chart_lab` on a
+lab branch. The Windows version runs only the generated offscreen test.

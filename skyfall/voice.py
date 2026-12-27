@@ -1,0 +1,266 @@
+"""One foreground voice request. The only output is an editable, unapproved draft."""
+
+from contextlib import contextmanager
+from dataclasses import dataclass
+import os
+import re
+import subprocess
+from threading import Event, Thread
+import time
+
+from .endpoint import Endpoint
+from .config import VOICE_DEFAULTS as DEFAULTS, valid_phrase
+from .finder import OPERATIONS
+from .ollama import ProbeError
+from .windows import compiled_helper
+
+
+NUMBERS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+PREFIXES = ("circle", "point to", "underline", "draw an arrow to")
+SPOKEN_ALIASES = {
+    "Measure Tool": "ruler", "Route Differential Pair": "differential pair router",
+    "Manage Footprint Libraries": "footprint libraries", "Design Rules Checker": "d r c",
+    "Manage Design Block Libraries": "design block libraries", "Hotkey list": "keyboard shortcuts",
+    "Interactive Router Settings": "router settings", "Board statistics": "board stats",
+    "Layers panel": "layers", "Resize and skew": "resize", "Ribbon search": "search",
+    "Channel rack": "channels", "Audio clip mixer": "audio mixer",
+}
+
+
+def spoken_guide(app, command):
+    """English pronunciation for the local catalog, independent of the desktop."""
+    names = {"KiCad PCB Editor": "key cad", "FL Studio": "f l studio",
+             "LTspice": "l t spice", "Notepad++": "notepad plus plus",
+             "Microsoft 365": "microsoft three sixty five", "ChatGPT": "chat g p t",
+             "VLC media player": "v l c media player", "OBS Studio": "o b s studio",
+             "PowerToys": "power toys", "Google Chrome": "chrome"}
+    name = names.get(app, app.lower())
+    if name.startswith(("microsoft ", "adobe ")) and app not in ("Microsoft 365", "Microsoft Store"):
+        name = name.split(" ", 1)[1]
+    topic = command.lower().replace("3d", "three d").replace("-", " ").replace("drc", "d r c")
+    plural = topic.endswith("s") and not topic.startswith(
+        ("configure ", "cycle ", "find ", "manage ", "open ", "search ", "sync "))
+    verb = "are" if plural else "is"
+    return f"where {verb} the {topic} in {name}"
+
+
+def guide_vocabulary():
+    from .app_guide import PROFILES
+    phrases = {}
+    for app in PROFILES:
+        for command, _, _ in app.commands:
+            spoken = spoken_guide(app.title, command)
+            variants = [(spoken, command)]
+            if command in SPOKEN_ALIASES:
+                alias = SPOKEN_ALIASES[command]
+                variants.append((spoken_guide(app.title, alias), "DRC" if alias == "d r c" else alias))
+            for variant, title in variants:
+                verb = variant.split()[1]
+                for words in (variant, variant.replace(" the ", " ", 1)):
+                    if words in phrases or not re.fullmatch("[a-z ]{2,80}", words):
+                        raise ProbeError("voice_engine")
+                    article = "the " if words == variant else ""
+                    phrases[words] = f"Where {verb} {article}{title} in {app.title}?"
+    return phrases
+
+
+def vocabulary(finder, *, ask=False):
+    """Keys are spoken forms. Values are ordinary panel requests, never action JSON."""
+    if finder:
+        targets = {word: word for word in OPERATIONS if word != "abstain"}
+    else:
+        targets = {word + " tab": word + " tab" for word in ("first", "previous", "next", "last")}
+        targets.update({"tab " + number: f"tab {i}" for i, number in enumerate(NUMBERS, 1)})
+    phrases = {}
+    for spoken, text in targets.items():
+        if not finder:
+            phrases[spoken] = text
+        for prefix in PREFIXES:
+            phrases[f"{prefix} {spoken}"] = f"{prefix} {text}"
+            if not finder and spoken.endswith(" tab"):
+                phrases[f"{prefix} the {spoken}"] = f"{prefix} {text}"
+    if finder:
+        for word in targets:
+            phrases[f"show me the {word} button"] = f"point to the {word} button"
+    else:
+        phrases.update({"which tab": "status", "how many tabs": "status"})
+        if ask:
+            phrases.update(guide_vocabulary())
+    return phrases
+
+
+@dataclass(frozen=True, repr=False)
+class Draft:
+    text: str | None
+    outcome: str
+    audio_ms: int
+    finish_ms: float
+    streaming: bool
+
+
+def decode(reply, phrases, minimum):
+    if reply == b"abstain":
+        return None
+    match = re.fullmatch(rb"match ([0-9]{1,3}) ([0-9]{1,3})", reply)
+    if not match or int(match[1]) >= len(phrases) or int(match[2]) > 100:
+        raise ProbeError("voice_engine")
+    return tuple(phrases.values())[int(match[1])] if int(match[2]) >= minimum else None
+
+
+def check(stop):
+    if stop.is_set():
+        raise ProbeError("voice_cancelled")
+
+
+@contextmanager
+def child(program, args, stop, seconds):
+    """Watch the private pipe in both directions, including a stalled read or write."""
+    check(stop)
+    with subprocess.Popen([program, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW) as proc:
+        done = Event()
+        deadline = time.monotonic() + seconds
+
+        def watch():
+            while not done.wait(.015):
+                if stop.is_set() or time.monotonic() >= deadline:
+                    if proc.poll() is None:
+                        proc.kill()
+                    return
+
+        thread = Thread(target=watch, daemon=True, name="voice-watch")
+        thread.start()
+        try:
+            yield proc
+        finally:
+            done.set()
+            thread.join()
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait(timeout=2)
+
+
+@contextmanager
+def microphone(program, focus, stop, update):
+    """Grant this capture child a single turn, with its own foreground checks."""
+    with child(program, (str(os.getpid()), str(focus)), stop, 8) as proc:
+        check(stop)
+        proc.stdin.write(b"once\n")
+        proc.stdin.flush()
+        if proc.stdout.read(1) != b"\x01":
+            check(stop)
+            raise ProbeError("voice_device")
+        update("listening")
+        try:
+            yield iter(lambda: proc.stdout.read(640), b"")
+        finally:
+            proc.stdin.close()
+            try:
+                proc.wait(timeout=.25)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=2)
+            update("processing")
+
+
+def transcribe(program, source, finder, settings, stop, *, ask=False):
+    """Feed the same frames to the endpoint and local recognizer while capture is active."""
+    phrases = vocabulary(finder, ask=ask)
+    detector = Endpoint(silence_ms=settings["silence_ms"])
+    detected = Event()
+    with child(program, ("|".join(phrases),), stop, 16) as proc:
+        check(stop)
+        if proc.stdout.readline(64).strip() != b"ready":
+            check(stop)
+            raise ProbeError("voice_engine")
+        reply = []
+
+        def read():
+            for line in proc.stdout:
+                if line.strip() == b"speech":
+                    detected.set()
+                else:
+                    reply.append(line.strip())
+
+        reader = Thread(target=read, daemon=True, name="speech-results")
+        reader.start()
+        try:
+            check(stop)
+            with source() as frames:
+                for frame in frames:
+                    check(stop)
+                    if len(frame) != detector.size:
+                        raise ProbeError("voice_device")
+                    end = detector.feed(frame)
+                    proc.stdin.write(frame)
+                    proc.stdin.flush()
+                    if end is not None:
+                        break
+                ended = time.perf_counter()
+                streaming = detected.is_set()
+            check(stop)
+            if detector.state is None:
+                raise ProbeError("voice_device")
+            proc.stdin.close()
+            if proc.wait(timeout=4) != 0:
+                check(stop)
+                raise ProbeError("voice_engine")
+            reader.join(timeout=1)
+            check(stop)
+            if reader.is_alive() or len(reply) != 1:
+                raise ProbeError("voice_engine")
+            text = decode(reply[0], phrases, settings["min_confidence"]) if detector.state == "end" else None
+            outcome = ("draft" if text else "abstain") if detector.state == "end" else detector.state
+            return Draft(text, outcome, detector.elapsed, round((time.perf_counter()-ended)*1000, 3), streaming)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            reader.join(timeout=1)
+
+
+def await_wake(program, phrase, focus, stop, update):
+    if not valid_phrase(phrase):
+        raise ProbeError("voice_cancelled")
+    with child(program, (str(os.getpid()), str(focus)), stop, 122) as proc:
+        check(stop)
+        proc.stdin.write(("arm " + phrase.lower() + "\n").encode("ascii"))
+        proc.stdin.flush()
+        if proc.stdout.readline(32).strip() != b"armed":
+            check(stop)
+            raise ProbeError("voice_device")
+        update("armed")
+        result = proc.stdout.readline(32).strip()
+        check(stop)
+        if result == b"expired":
+            return False
+        if result != b"awake" or proc.wait(timeout=2) != 0:
+            raise ProbeError("voice_cancelled")
+        update("awake")
+        return True
+
+
+def listen(run, config, *, approved=False, focus, finder, stop, update, wake=False, ask=False):
+    settings = config.get("voice", DEFAULTS)
+    if (approved is not True or settings["activation"] != "once" or settings["device"] != "cpu"
+            or type(focus) is not int or not 0 < focus < 2**63):
+        raise ProbeError("voice_cancelled")
+    check(stop)
+    try:
+        with compiled_helper(run, "SpeechBridge") as engine, compiled_helper(run, "VoiceInput") as device:
+            if wake:
+                with compiled_helper(run, "WakeBridge") as program:
+                    if not await_wake(program, settings.get("wake_phrase", DEFAULTS["wake_phrase"]), focus, stop, update):
+                        return Draft(None, "timeout", 0, 0, False)
+                check(stop)
+            result = transcribe(engine, lambda: microphone(device, focus, stop, update), finder, settings, stop,
+                                ask=ask)
+        check(stop)
+    except (OSError, subprocess.SubprocessError, ProbeError) as error:
+        if stop.is_set() or str(error) == "voice_cancelled":
+            run.emit(dict(event="voice", status="interrupted"))
+            raise ProbeError("voice_cancelled") from None
+        if isinstance(error, ProbeError):
+            raise
+        raise ProbeError("voice_engine") from None
+    run.emit(dict(event="voice", status=result.outcome))
+    return result

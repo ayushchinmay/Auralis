@@ -1,13 +1,14 @@
 """Cold and warm structured-output probes. No desktop observations enter this module."""
 
 import base64
+from contextlib import contextmanager, nullcontext
 import json
 import struct
 import time
 import zlib
 
 from .config import ROLES, unique_keys
-from .ollama import ProbeError, exclusive_turn
+from .ollama import ProbeError, check_model_stop, exclusive_turn
 
 
 SMOKE_SCHEMA = {
@@ -17,6 +18,23 @@ SMOKE_SCHEMA = {
     "additionalProperties": False,
 }
 MIB = 1024**2
+ABORT = {"daemon_busy", "eviction_failed", "unavailable", "control_cancelled",
+         "unexpected_residency", "bad_inventory", "vram_unavailable"}
+
+
+def probe_row(role, tag, rank, policy):
+    return dict(event="probe", role=role, rank=rank, candidate=tag,
+                num_ctx=policy["num_ctx"], selected_model=None, status="missing",
+                cold_ms=None, probe_ms=None, load_ms=None, vram_spill=None,
+                schema_ok=None)
+
+
+def inventory(client, config):
+    """Read policy matches in priority order. No admission, pulls or generation."""
+    rows = client.models("tags")
+    return {role: [tag for tag in config["roles"][role]["candidates"] if tag in rows
+                   and not rows[tag].get("remote_host") and not rows[tag].get("remote_model")]
+            for role in ROLES}
 
 
 def synthetic_roi():
@@ -45,6 +63,32 @@ def budget(hardware, kind):
     return (hardware[f"{kind}_mib"] - hardware[f"{kind}_reserve_mib"]) * MIB
 
 
+def gpu_budget(client, config, free=None):
+    hardware = config["hardware"]
+    ceiling = budget(hardware, "vram")
+    if free is None:
+        free = getattr(client, "free_vram", None)
+    if type(free) is int:
+        ceiling = min(ceiling, max(0, free - hardware["vram_reserve_mib"] * MIB))
+    return ceiling
+
+
+def sample_vram(client, row, config, *, resident):
+    read = getattr(client, "read_free_vram", None)
+    if read is None:
+        return
+    free = read()
+    if type(free) is not int or not 0 <= free < 2**50:
+        raise ProbeError("vram_unavailable")
+    if resident:
+        # The resident model is already charged to the board. Check only the reserve.
+        row["min_free_resident_bytes"] = min(row.get("min_free_resident_bytes", free), free)
+        if free < config["hardware"]["vram_reserve_mib"] * MIB:
+            raise ProbeError("vram_budget")
+    else:
+        row["free_before_bytes"] = free
+
+
 def check_residency(client, row, config):
     running = client.models("ps")
     tag = row["candidate"]
@@ -65,19 +109,23 @@ def check_residency(client, row, config):
             return "planner_used_gpu"
         if size > budget(config["hardware"], "ram"):
             return "ram_budget"
-    elif gpu < size or gpu > budget(config["hardware"], "vram"):
-        return "spill" if gpu < size else "vram_budget"
+    else:
+        if gpu < size or gpu > gpu_budget(client, config, row.get("free_before_bytes")):
+            return "spill" if gpu < size else "vram_budget"
+        sample_vram(client, row, config, resident=True)
     return "ok"
 
 
-def measure(client, config, row, manifest):
+def eligibility(client, config, row, manifest):
     role, tag = row["role"], row["candidate"]
-    policy = config["roles"][role]
     size = manifest.get("size")
     if type(size) is not int or size <= 0 or size > budget(config["hardware"], "ram"):
         return "ram_budget"
     if manifest.get("remote_host") or manifest.get("remote_model"):
         return "remote_disabled"
+    # On-disk size is a prefilter only. The loaded model and KV still have to fit.
+    if role != "planner_critic" and size > budget(config["hardware"], "vram"):
+        return "vram_budget"
     metadata = client.call("show", {"model": tag})
     if metadata.get("remote_host") or metadata.get("remote_model"):
         return "remote_disabled"
@@ -86,19 +134,62 @@ def measure(client, config, row, manifest):
         return "missing_completion"
     if role == "roi_grounder" and "vision" not in capabilities:
         return "missing_vision"
+    return "ok"
+
+
+@contextmanager
+def verified_candidate(client, config, row, manifest):
+    """Keep a passing candidate resident only for the caller's bounded turn."""
+    check_model_stop()
+    if row["role"] == "planner_critic":
+        with _checked_candidate(client, config, row, manifest) as result:
+            yield result
+        return
+    with getattr(client, "memory_source", nullcontext)() as read:
+        if read is None and getattr(client, "telemetry_seen", False) is True:
+            raise ProbeError("vram_unavailable")
+        if read is not None:
+            client.telemetry_seen = True
+        client.read_free_vram = read
+        try:
+            with _checked_candidate(client, config, row, manifest) as result:
+                yield result
+        finally:
+            client.read_free_vram = None
+
+
+@contextmanager
+def _checked_candidate(client, config, row, manifest):
+    status = eligibility(client, config, row, manifest)
+    if status != "ok":
+        yield status, None
+        return
+    role, tag = row["role"], row["candidate"]
+    policy = config["roles"][role]
 
     options = {"num_ctx": policy["num_ctx"], "temperature": 0, "num_predict": 32}
+    check_model_stop()
     if role == "planner_critic":
         options["num_gpu"] = 0
-    with exclusive_turn(client, tag, options, policy["keep_alive"]) as request:
+
+    def before_load():
+        # Do this after the last potentially slow inventory call and before taking
+        # ownership. A rejected candidate must not cause an unload request.
+        check_model_stop()
+        if role != "planner_critic":
+            sample_vram(client, row, config, resident=False)
+            if manifest["size"] > gpu_budget(client, config, row.get("free_before_bytes")):
+                raise ProbeError("vram_budget")
+
+    with exclusive_turn(client, tag, options, policy["keep_alive"], evidence=row, before_load=before_load) as request:
         request = {**request, "format": SMOKE_SCHEMA, "think": False,
                    "prompt": 'Return exactly {"ok":true} as JSON.'}
         if role == "roi_grounder":
             request["images"] = [synthetic_roi()]
-        # Always measure the warm probe, even for a spilled candidate. Never select
-        # a hot-loop role if either sample's residency or schema check failed.
-        checks, residency = [], []
+        # A failed first sample cannot be admitted. Release it without another generation.
+        status = "ok"
         for sample in ("cold_ms", "probe_ms"):
+            check_model_stop()
             start = time.perf_counter_ns()
             response = client.call("generate", request)
             row[sample] = round((time.perf_counter_ns() - start) / 1e6, 3)
@@ -106,17 +197,17 @@ def measure(client, config, row, manifest):
                 load = response.get("load_duration")
                 if type(load) is int and load >= 0:
                     row["load_ms"] = round(load / 1e6, 3)
-            checks.append(smoke_ok(response))
-            residency.append(check_residency(client, row, config))
-        row["schema_ok"] = all(checks)
-        if not row["schema_ok"]:
-            return "schema_failed"
-        for status in residency:
-            if status != "ok":
-                return status
-        if role == "reflex_router" and row["probe_ms"] >= policy["max_probe_ms"]:
-            return "latency_budget"
-        return "ok"
+            row["schema_ok"] = smoke_ok(response)
+            status = check_residency(client, row, config)
+            if status != "ok" or not row["schema_ok"]:
+                break
+        check_model_stop()
+        if status == "ok" and not row["schema_ok"]:
+            status = "schema_failed"
+        elif (status == "ok" and role == "reflex_router"
+              and row["probe_ms"] >= policy["max_probe_ms"]):
+            status = "latency_budget"
+        yield status, request if status == "ok" else None
 
 
 def sweep(client, config, emit, *, pull=False):
@@ -139,18 +230,15 @@ def sweep(client, config, emit, *, pull=False):
             except ProbeError:
                 emit({"event": "pull", "role": role, "status": "pull_failed"})
         for rank, tag in enumerate(tags, 1):
-            row = dict(event="probe", role=role, rank=rank, candidate=tag,
-                       num_ctx=policy["num_ctx"], selected_model=None, status="missing",
-                       cold_ms=None, probe_ms=None, load_ms=None, vram_spill=None,
-                       schema_ok=None)
+            row = probe_row(role, tag, rank, policy)
             if tag in installed:
                 try:
-                    row["status"] = measure(client, config, row, installed[tag])
+                    with verified_candidate(client, config, row, installed[tag]) as (status, _):
+                        row["status"] = status
                 except ProbeError as exc:
                     row["status"] = str(exc)
                     emit(row)
-                    if row["status"] in {"daemon_busy", "eviction_failed", "unavailable",
-                                         "unexpected_residency", "bad_inventory"}:
+                    if row["status"] in ABORT:
                         raise
                     continue
                 if row["status"] == "ok" and selected[role] is None:

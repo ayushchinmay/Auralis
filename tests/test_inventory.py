@@ -1,0 +1,131 @@
+from contextlib import chdir, contextmanager, redirect_stdout
+from io import StringIO
+import json
+from pathlib import Path
+from queue import SimpleQueue
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import MagicMock, Mock, patch
+
+from skyfall.audit import public_row
+from skyfall.cli import main
+from skyfall.config import load_config
+from skyfall.ollama import ModelStop, Ollama, ProbeError, probe_lock
+from skyfall.panel import Panel, scan_inventory
+from skyfall.probe import inventory, sweep
+from tests.test_probes import CONFIG, FakeOllama
+
+
+class InventoryTests(unittest.TestCase):
+    def setUp(self):
+        self.config = load_config(CONFIG)
+        self.client = FakeOllama(self.config)
+        self.tags = self.config["roles"]["reflex_router"]["candidates"]
+
+    def test_policy_order_and_remote_exclusion(self):
+        server = Mock()
+        server.models.return_value = {self.tags[2]: {}, self.tags[1]: {"remote_model": "external"},
+                                      self.tags[0]: {}, "unrequested": {}}
+        self.assertEqual(inventory(server, self.config)["reflex_router"], [self.tags[0], self.tags[2]])
+        server.models.assert_called_once_with("tags")
+        server.call.assert_not_called()
+
+    def test_inventory_is_not_admission_and_logs_only_counts(self):
+        queue, stop = SimpleQueue(), ModelStop()
+        with patch("skyfall.panel.Ollama", return_value=self.client) as factory:
+            scan_inventory(self.config, stop, queue)
+        self.assertEqual(factory.call_args.args[0]["timeout_s"], 1)
+        self.assertEqual(self.client.calls, [("tags", None)])
+        rows = []
+        panel = SimpleNamespace(inventory_results=queue, session=SimpleNamespace(run=SimpleNamespace(emit=rows.append)))
+        Panel.inventory_update(panel)
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[0]["matches"], 3)
+        self.assertIn("3 router matches", panel.inventory_note)
+        for row in rows:
+            self.assertEqual(public_row({**row, "candidate": "sensitive"}), row)
+        self.assertNotIn(self.tags[0], str(rows))
+
+    def test_no_start_on_close_or_opt_out(self):
+        for closed, enabled in ((True, True), (False, False)):
+            self.config["ollama"]["panel_inventory"] = enabled
+            with patch("skyfall.panel.Thread") as worker:
+                Panel.start_inventory(SimpleNamespace(closing=closed, session=SimpleNamespace(config=self.config)))
+                worker.assert_not_called()
+        queue, stop = SimpleQueue(), ModelStop()
+        stop.stop()
+        with patch("skyfall.panel.Ollama") as client:
+            scan_inventory(self.config, stop, queue)
+            client.assert_not_called()
+        self.assertTrue(queue.empty())
+
+    def test_offline_is_advisory(self):
+        queue = SimpleQueue()
+        with patch("skyfall.panel.Ollama.models", side_effect=ProbeError("unavailable")):
+            scan_inventory(self.config, ModelStop(), queue)
+        self.assertIsNone(queue.get_nowait())
+
+    def test_invalid_inventory_fails_closed(self):
+        client = Ollama(self.config["ollama"])
+        for endpoint in ("tags", "ps"):
+            for models in ([{"name": ""}], [{"name": "x"}, {"name": "x"}]):
+                with patch.object(client, "call", return_value={"models": models}):
+                    with self.assertRaisesRegex(ProbeError, "bad_inventory"):
+                        client.models(endpoint)
+        with patch("skyfall.ollama.http.client.HTTPConnection") as connection:
+            reply = connection.return_value.getresponse.return_value.__enter__.return_value
+            reply.status, reply.length = 200, 0
+            reply.read.return_value = b'{"models":[{"name":"busy"}],"models":[]}'
+            with self.assertRaises(ProbeError):
+                client.models("ps")
+
+    def test_bad_first_sample_is_unloaded_without_second_generation(self):
+        self.client.spill.add(self.tags[0])
+        self.client.bad_json.add(self.tags[1])
+        rows = []
+        selected = sweep(self.client, self.config, rows.append)
+        self.assertEqual(selected["reflex_router"], self.tags[2])
+        for row in rows[:2]:
+            self.assertIsNone(row["probe_ms"])
+            self.assertIsNotNone(row["cold_ms"])
+        requests = [b for op, b in self.client.calls if op == "generate"]
+        self.assertEqual([b["keep_alive"] for b in requests[:4]], ["30s", 0, "30s", 0])
+        self.assertFalse(self.client.running)
+
+    def test_inventory_only_doctor_no_generation_even_with_auto_pull(self):
+        with TemporaryDirectory() as temp, chdir(temp), redirect_stdout(StringIO()):
+            self.config["ollama"]["auto_pull"] = True
+            self.client.tags.clear()
+            Path("config.yaml").write_text(json.dumps(self.config))
+            with patch("skyfall.cli.panel_client", return_value=self.source()):
+                self.assertEqual(main(["doctor"]), 0)
+            self.assertEqual(self.client.calls, [("tags", None)])
+
+    def test_bench_uses_the_same_reserved_private_source_without_pulls(self):
+        with TemporaryDirectory() as temp, chdir(temp), redirect_stdout(StringIO()):
+            self.client.tags.clear()
+            with patch("skyfall.cli.panel_client", return_value=self.source()):
+                self.assertEqual(main(["bench", "--config", str(CONFIG)]), 2)
+            self.assertEqual(self.client.calls, [("tags", None)])
+
+    @contextmanager
+    def source(self):
+        try:
+            yield self.client
+        finally:
+            self.assertFalse(self.client.running)
+            with self.assertRaisesRegex(ProbeError, "probe_busy"):
+                with probe_lock(Path.cwd()):
+                    self.fail("diagnostic slot released early")
+
+    def test_both_sweep_commands_use_same_guarded_source(self):
+        with TemporaryDirectory() as temp, chdir(temp), redirect_stdout(StringIO()):
+            for command in (["start"], ["doctor", "--probe"]):
+                with patch("skyfall.cli.panel_client", return_value=self.source()):
+                    self.assertEqual(main([*command, "--config", str(CONFIG)]), 0)
+            self.assertEqual(len(list(Path("artifacts/runs").glob("*/run.jsonl"))), 2)
+            source = MagicMock()
+            with probe_lock(Path.cwd()), patch("skyfall.cli.panel_client", return_value=source):
+                self.assertEqual(main(["doctor", "--probe", "--config", str(CONFIG)]), 2)
+            source.__enter__.assert_not_called()

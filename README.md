@@ -1,13 +1,787 @@
-# SkyFall
+# Open Computer Use
 
-Slice 0 discovers and tests local inference roles and exercises desktop action safeguards
-against immutable fixtures. It issues no desktop input. A successful model probe gives
-evidence for one small structured request. It does not establish grounding accuracy,
-end-to-end cursor latency or a performance lead over Freefall.
+Open Computer Use is a local desktop assistant for finding controls, drawing on screen,
+navigating tabs and lists, drafting documents and reviewing photo renames.
+Windows supports native overlays, reviewed navigation and display preferences through UI Automation (UIA).
+Linux supports AT-SPI previews, click-through hints and opt-in tab moves on local X11.
+See the [measurements and scope](docs/benchmarks.md).
+
+## Install, configure and maintain Open Computer Use
+
+**Windows x64** — Double-click `Open-Computer-Use-0.64.0-Windows-x64-Setup.exe`,
+choose **Install**, then **Launch**. This single file includes Python and Tk.
+No terminal, downloads during installation or administrator rights are needed.
+Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
+
+**Debian / Ubuntu** — Open `open-computer-use_0.64.0_all.deb` in your graphical
+package installer and choose **Install**. Start **Open Computer Use** from Applications.
+Use your software manager for removal.
+
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.64.0.txt).
+Practice works offline without a model.
+
+Use **Settings** to change model priorities, context and interruption limits.
+Save and restart. On Windows, close the panel and reopen Setup to **Update** or **Uninstall**.
+Setup retains your data and a recovery copy of the previous application.
+
+Open **Shortcuts** to save reusable text. Try “Create a shortcut named
+'Mix' that shows the text Check levels.” Review it and choose **Save shortcut**.
+Use **Show text** to replay it offline. Windows also supports placing the
+message on screen through the drawing tools.
+
+![Open Computer Use settings](docs/settings-preview.png)
+
+### Local reminders
+
+In the installed panel choose **Reminders**, or enter
+`Remind me to review the mix tomorrow at 9 AM` in **Ask** and choose
+**Preview**. You do not need a connected window or local model. Review the
+exact date, local time and title, then choose **Save reminder**. You can
+also specify today or a date such as 2030-04-18 and a time such as 16:30.
+
+The panel shows a due count while open and reloads overdue items on
+restart. Select an item to mark it done or reopen it. The list uses the
+computer's local clock. It does not schedule background alarms or sync
+with a calendar. Keep sensitive details out of titles. Reminder history
+stays as plain text in the installed profile's data/reminders folder,
+including after uninstall.
+
+### App guide
+
+Search the [100 offline profiles](docs/app-guide.md) for 50 Windows applications
+and 50 websites. These are curated defaults. Use **App guide** beside the
+request field, or choose **Ask** and try `Where is the mixer in FL Studio?`,
+`Guide for tool finder in Google Sheets` or `Shortcut for commands in VSCode`.
+The panel can answer named guide requests before you connect. It does not
+read the active browser tab. Specify the website in the request.
+
+With a trusted desktop app connected in **Ask**, try `Where is the mixer?`
+or `In FL Studio, where can I find the piano roll?` Open Computer Use checks the
+current menu under View and can point to a matching control. If it cannot
+find one, it labels the Windows shortcut as a default. To request only the
+reference, use `Shortcut for mixer`. Naming a different app or a website
+keeps the answer in the guide. No keys are sent.
+
+With KiCad PCB Editor connected, try `Where are the footprint libraries?`
+or `Where can I route a differential pair?` The guide checks the menu
+path and its current shortcut. If you ask `Where is routing?`, it asks
+which tool you mean. To browse all 24 PCB entries offline,
+search **App guide** for KiCad and scroll the right pane.
+
+On Windows, a numbered menu hint can follow you into a standard native
+submenu. Open the highlighted menu while the hint is visible. If Windows
+exposes the next row, the cursor points to it and shows the remaining path.
+The last hint includes the shortcut when available. You decide whether
+to select the command. Close the menu to dismiss the hint.
+
+In Geany, try `Where is Programming Languages?` or `Where is Project Properties in Geany?`.
+In Mousepad, try `Where is Find Next?` or `In Mousepad, where is Solarized Dark?` These
+English menu hints use AT-SPI to check the path before showing it.
+
+When a guide request has no local match, the panel offers **Review web search**.
+Check the exact search terms and remove any private details. Confirming asks
+your browser for a new Google search tab. Cancel to stay offline. No search
+results are executed and no shortcuts are pressed.
+
+![Searching the offline app guide](docs/app-guide-preview.png)
+
+### Desktop appearance
+
+In **Ask**, type `Turn on Dark Mode.` or `Switch to light mode` and
+choose **Preview**. No app connection or local model is needed.
+
+* On Windows, **Open Colors** takes you to Personalization → Colors.
+  Make the choice yourself in Windows Settings.
+* On a local GNOME X11 desktop, check the current and proposed preference.
+  Choose **Apply** within 30 seconds. Open Computer Use checks the result.
+  **Undo** restores the previous preference while the dialog is open.
+  Closing the dialog keeps the change. Other desktops show manual guidance.
+
+See the [isolated preference test](docs/benchmarks.md#desktop-appearance-in-0630)
+for the timing, interruption and rollback checks.
+
+### Find a control in a group, toolbar or tab
+
+On Windows, connect Word, Excel or PowerPoint in **Ask**, select Home and
+try “Where is Format Painter?” or “Where is the Copy button?” The cursor
+checks **Home → Clipboard → button**. If the ribbon is collapsed or
+unavailable, the panel can show the default path. To specify your own
+location, try “Circle the Copy button in the Clipboard group on the Home tab.”
+A matching button outside the requested tab or group is ineligible.
+
+On Windows and Linux, you can combine both names with an explicit
+button, checkbox, radio button or link. For example, try “Circle the
+Mute checkbox in the Drums group on the Playback tab.” You can also
+chain hints with “then”. The named tab must already be selected.
+Duplicate groups, unselected tabs and changed controls stop the hint.
+
+On Windows, try “Circle the Docs link in the Resources group on the
+Build tab” on a page that exposes those names. For browser tabs within
+a page, the cursor checks which panel the selected tab controls. A
+matching panel title alone cannot establish this relationship. Use the
+word **link** and include the group when Chrome exposes a read-only
+link destination through its accessibility API. The helper checks the
+read-only flag and accessible name. It never requests the destination
+value or follows the link. This can highlight a link, but cannot verify
+where it leads or whether it is safe to open.
+
+While the hint is visible, a quick check can dismiss it if the tab loses
+selection or points to another panel. Only a full accessibility check
+can extend the hint's validity. Closing the hint stops the monitor.
+
+In **Ask** or **Find controls**, specify both the control and its location.
+Try “Where is the Copy button in the Clipboard group?” or “Circle the
+Align button on the Formatting toolbar.” A tab request such as “Where is
+the Paste button on the Home tab?” requires that tab to be selected.
+For a group or toolbar, you can leave out the control type. Try “Where
+is Solo in the Vocals group?” If a nearby control can't be checked
+safely, specify the type, as in “Solo button in the Vocals group.”
+Windows uses UI Automation and Linux uses AT-SPI. Both recheck the named
+container and control. Linux recognizes named grouping and panel roles,
+toolbars and selected page tabs. The target must be a descendant in the
+accessibility tree. On Linux, drawing requires a supported local X11 display.
+It will not switch tabs, read clipboard contents, or click the target.
+Apps that flatten the ribbon hierarchy may require a standalone control lookup.
+
+### Find a command inside a menu
+
+In **Ask** or **Find controls**, try `Where is the Zoom In menu item?` in
+a trusted app. The **menu item** suffix requests a menu lookup. Open Computer Use
+can read the path inside a standard Windows menu, even with the menu closed.
+For example, it can show **View → Zoom → Zoom In** and the shortcut listed by
+the app. If possible it points to the first menu. It leaves the command to you.
+
+If a command appears more than once, name its branch. Try
+`Where is the Reset menu item under Tools?` or
+`Circle the Zoom In menu item under View > Zoom`. Start with the top menu
+and separate consecutive levels with `>`. Open Computer Use searches only
+below the specified branch. An unavailable, disabled or ambiguous branch
+stops the lookup without an AI request, a screenshot or a click.
+
+The Linux build also reads menu entries that GTK exposes through
+AT-SPI while closed. For example, in Geany, ask “Where is the Programming
+Languages menu item?” to see **Document → Set Filetype → Programming Languages**.
+On supported local X11 desktops the hint points at **Document**. Moving
+the mouse dismisses it. The path stays in the panel. The Linux version
+does not infer keyboard shortcuts from the menu.
+
+The path comes from the current window and is checked again before drawing.
+No model, screenshot or stored copy of your menu tree is needed. Repeated
+names and disabled branches can prevent a match. Menus populated only after
+opening, custom ribbons and web apps may need a visible control lookup instead.
+
+### Cursor and overlays
+
+Select **Settings → Cursor & overlays** to preview the guide on a sample button.
+Choose Slow to follow the stroke, Fast to halve the standard animation time,
+or Instant to draw the whole hint in one frame. Save and restart. The setting
+only affects visual hints. It leaves your physical cursor, action speed,
+review periods and cancellation controls unchanged.
+
+![Cursor settings and preview](docs/cursor-preview.png)
+
+Building from this repository? Run `python tools/build_wheel.py` then
+`python tools/build_setup.py` from a trusted checkout with the offline
+build dependencies described in [the workflow](docs/workflow.md).
+Use `python tools/build_windows.py` for the standalone Windows edition.
+Setup appears in `artifacts/distributions/`.
+
+![A dark pointer traces a circle, a coral arrow and a blue underline. Each mark has a short caption.](docs/cursor-captions.gif)
+
+This animated illustration uses Open Computer Use's renderer on synthetic notes. It combines
+three marks in one sequence. The demo instructions are scripted. Live Windows
+walkthroughs show a step number and a control label. A native menu hint can
+show the first menu, the remaining path and a reported keyboard shortcut.
+The card moves to avoid the target or stays hidden if it cannot fit. Other
+nearby text may be covered and long labels can be shortened. The pointer
+and caption let clicks through. On Windows and Linux X11, exact matches for familiar controls such as Print
+and Grid get a name from a fixed list. Other automatic control hints use a
+role. Checkboxes, radio buttons and tabs can also show their current state.
+If a displayed state changes the hint disappears on recheck. Possible matches
+and AI suggestions omit the state. No control is activated by a hint.
+
+Choose **Prepare AI** in the panel or in **Write**
+to load a local model while you type. Direct commands still work.
+The Windows x64 installer includes helpers for finding controls,
+tabs, display settings, filtered lists and drawing. They work without
+preparing a model. Each request still checks the live app. Windows
+source and Python-only installs use the local .NET compiler. In these
+editions **Prepare AI** also builds temporary helper copies in memory
+and **Release** drops those copies.
+Use **Write** to prepare just the model.
+
+To interrupt preparation, choose **Loading · Stop**. While the private Windows
+server is starting, [the model slot became available](docs/benchmarks.md#stopping-private-ollama-startup)
+in a median 13 ms after cancellation in the lab. Once model loading begins,
+cleanup can take longer. Wait for **Prepare AI** before requesting another load.
+
+The [median cold draft](docs/benchmarks.md#local-ai-startup) took
+6.76 s on the test laptop, down from 11.28 s across three runs per build.
+
+Choose [**Write**](#create-a-document) to draft a note with
+the local model or write it yourself. Edit the text and review where
+to save a new Word document. Existing files are never replaced.
+See the [live Writer comparison](docs/benchmarks.md#creating-an-editable-document).
+
+Press **Esc** in the panel to cancel an AI preview.
+You can try a direct command such as `next tab` while the previous
+model unloads. Wait for cleanup to finish before requesting AI again.
+See the [interruption tests](docs/benchmarks.md#interrupting-local-inference).
+
+Open Computer Use recognizes phrases such as `volume of this track`, `a very
+dark red swatch` and `custom colour` directly in the accessibility
+tree. It also handles a single spelling slip within a longer name.
+These hints work with **AI off** and are marked **Possible**.
+See the [mixer and toolbar tests](docs/benchmarks.md#phrase-lookup-before-inference).
+
+Open Computer Use can use **local AI** to find a control when your wording
+differs from its label. Try `Circle the audio normalization button` in
+an app with a Normalize Audio button. Open Computer Use checks the suggested
+name against the accessibility tree and marks the hint **AI**.
+It can interpret several missing names together before a walkthrough.
+On [two earlier Linux checks](docs/benchmarks.md#informal-control-names-and-local-ai)
+version 0.19 scored 53/53 on familiar requests and 16/24 on new ones. The second
+check exposed eight missed targets. AI is optional and off by default.
+
+Open Computer Use can also draw a hint from a partial name. Try `Circle the Pref
+button` or `Underline the HSL button` for Hue Saturation Lightness.
+It marks these as **Possible** and stops if two names fit. In a
+[53-request check](docs/benchmarks.md#short-names-and-spelling-slips)
+Open Computer Use found 29 of 33 targets and declined all 20 negative cases. It also
+recovered all nine abbreviated names missed by 0.17 on the original grids.
+
+Open Computer Use can point to a control by position. Try `Circle the second
+Export button` or `Underline the Export button to the right of Print`.
+See the [paired position tests](docs/benchmarks.md#finding-controls-by-position).
+
+Open Computer Use can also give a [numbered walkthrough](#numbered-walkthroughs)
+of visible controls on Windows and local Linux X11. Moving the mouse or
+pressing a key ends the sequence. See the [interruption tests](docs/benchmarks.md#numbered-overlays-and-interruption).
+
+On a [five-photo rename task](docs/benchmarks.md#photo-renaming-comparison),
+Open Computer Use 0.15 verified all five originals and restored their names in nine
+packaged trials. The median time to a passing observation was **3.35 s**
+on Windows, **3.85 s** with a warm local AI count check, and **3.26 s**
+on Linux. These times exclude human review, model loading and undo.
+
+On a [public browser keyboard task](docs/benchmarks.md#browser-keyboard-comparison),
+Open Computer Use 0.14 completed three runs in **4.25 seconds median** with direct
+parsing and **5.00 seconds** with an additional warm local model check.
+The published Skydive and Freefall runs took 9.77 and 31.43 seconds.
+These results cover one explicit instruction on different platforms.
+The comparison page includes failures, timing boundaries and the tie rule.
+
+On a public 31-case **text-only first-step** test, a local router matched 28/31
+expected proposals on two passes. The [paired comparison with published Freefall
+results](docs/benchmarks.md#paired-first-step-comparison) includes the misses,
+timings and development history. This measures a decision in a lab, with no desktop execution.
+
+## Create a local HTML page
+
+Choose **Write**, then **HTML page**. Enter a heading on the first line
+and one item per line after it, or ask the local model to draft a page.
+For example, try `Make a page titled "Night sky" with two facts about stars. Save as stars.html.`
+Check every fact, edit the text and choose a private folder. The suggested
+filename is editable. Review the result and destination before selecting
+**Create HTML**. Opening the verified file in Edge on Windows or Firefox
+on Linux requires a separate opt-in. Browser policies can affect private
+windows. The page uses a fixed template with escaped text and no scripts.
+
+The [Windows Edge lab](docs/benchmarks.md#windows-edge-page-verification)
+checked the saved file and visible browser text on 21 generated pages.
+See also the [Firefox comparison](docs/benchmarks.md#static-html-page)
+and [GitHub checks](docs/workflow.md#github-checks).
+
+## Try the panel
+
+Double-click [Open Computer Use.pyw](Open%20Computer%20Use.pyw) on Windows or run `python -m skyfall panel`
+from this checkout. Use Python 3.11+ with Tk. On Windows, the native tools compile
+on first use with the installed 64-bit .NET Framework. Open a trusted checkout.
+
+1. **Practice** starts with five local tabs. On Windows, enter `circle tab 3`, `point to the last tab`,
+   `draw an arrow to tab 2` or `underline the first tab` and press Enter. These
+   requests can show a visual hint only. Open Computer Use's pointer glides in and traces
+   the requested shape. Your mouse stays under your control.
+2. **Draw on screen** opens the Windows palette. Choose blue, coral or mint.
+   Enter an optional caption of up to 60 characters. Click **Point + text** or
+   **Text only** and click once to place it. Choose **Circle**, **Arrow** or
+   **Freehand** and drag once. Wait for the tinted surface before drawing.
+   Esc or right-click cancels the stroke. The palette can undo the latest mark
+   or clear them all. Completed marks let input pass through and fade after 90 seconds.
+3. **Preview** a move with `next tab` or `tab 3`. **Apply move** confirms that one
+   selection. Esc drops the preview. **Review undo** previews restoring the previous
+   selection. In practice, all selections are confined to the panel.
+4. To navigate tabs in a trusted window, enter its PID and choose **Connect**. On Windows
+   you can also choose **Pick window** and switch to the app within three seconds.
+   On [Linux](#linux-guidance), enable **Allow tab moves** before connecting if
+   you want to change tabs. Keep the entire strip visible beside Open Computer Use.
+   A successful connection requires a single eligible tab strip. Choose **Practice**
+   to detach.
+
+### Prepare local AI
+
+**Prepare AI** is optional. It runs two small synthetic checks on a
+candidate before admitting it. You can type a draft request or preview
+`next tab` while it loads. Preparation leaves **Use local AI for
+unfamiliar phrases** off unless you already enabled it. It does not
+submit your request or grant access to the screen or app labels.
+
+- Press **Loading · Stop** or Esc in the idle panel to cancel. Cleanup
+  can take longer than cancellation. Requests made too early are refused.
+  Try again when the button shows the **Release** countdown.
+- Click **Release** to free the model or let the timer run out. The
+  default router stays ready for about 29 seconds after the last AI
+  request. The model and private server take additional time to exit.
+- Use an idle, trusted [local Ollama installation](#dedicated-ollama-process).
+  On Windows the shipped `ollama.windows_auto_cuda` setting lets Open Computer Use
+  select a compatible installed CUDA runtime for its own private process.
+  Set it to `false` or omit it for Ollama's normal discovery. This does
+  not change an existing server, driver or system settings.
+
+### Find a video frame
+
+Choose **Convert → Find a video frame** or enter `Find the frame where the screen turns red.`
+Choose red, green or blue, then select a trusted local MP4 in a private folder.
+The viewer pauses on the first match. Use **Previous** and **Next** or the arrow
+keys to inspect nearby frames. **First match** returns instantly. Esc clears
+the preview. To try another color, select it and choose **Find first match**.
+
+Time starts at the first displayed frame. Frame numbers start at 1. At least
+80% of a 24 × 16 sample grid must show the chosen color strongly. Small objects,
+muted colors and letterboxing can prevent a match. The search covers up to
+60 seconds or 1,800 frames, with a 12-second processing deadline. Use a
+self-contained H.264 MP4 up to 8 MiB and 1920 × 1080 or portrait equivalent.
+Windows needs Media Foundation and Linux needs FFmpeg. Use trusted clips only.
+The decoder runs in a separate process under your account. The viewer does
+not play audio, edit the clip, control QuickTime or send frames to a model.
+
+### Copy a PDF table into Excel
+
+Choose **Convert → PDF table to Excel** or enter `Convert a PDF table to Excel`.
+Pick a trusted local PDF in a private folder. Compare the scrollable preview
+with the source, tick the approval box and choose **Create XLSX** within 60
+seconds. The app creates `sales-table.xlsx` next to `sales.pdf`. It leaves
+the PDF in place and refuses to replace an existing file. Escape discards
+the preview. The app never opens Excel, sends the file to AI or runs formulas.
+
+Use one text-only page up to 8 MiB with 2–12 clearly separated columns,
+unique text headings, and at most 100 rows including headings. Avoid scans,
+merged or empty cells, hidden layers and wrapped text. Layout extraction
+can omit or misplace values. Only approve a complete match. Plain numbers
+become numeric cells. Leading zeros, formatted amounts such as 4.50 and
+formula-like text stay literal. This produces an editable XLSX, including
+when the request names Numbers. It does not control Apple Numbers.
+
+### Change a PowerPoint chart
+
+Choose **Convert → Pie chart to bars**, or enter `Turn this pie chart into a bar chart and hide its legend.`
+in **Ask**. Close the presentation and choose a trusted local PPTX in a private
+folder. Review the slide number, cached categories and values, and destination.
+Tick the approval box and choose **Create copy** within 60 seconds. Keep the
+pointer still while saving. Esc discards a preview. Saving requires a supported
+Windows or X11 input guard.
+
+The result is a new editable horizontal bar chart without a legend. A deck
+named `Sales.pptx` produces `Sales-bars.pptx` in the same folder. The app
+never overwrites or removes either file and does not launch a presentation
+app. Reopen the original to return to the previous chart. Pie-specific data
+labels and slice offsets are removed. Check formatting and values before use.
+
+Use a simple filename of up to 48 letters, digits, spaces, hyphens or
+underscores before the extension. Supported decks are at most 8 MiB, with up
+to 100 slides and one editable 2D pie with a legend, one series, and up to
+64 nonnegative cached values. Pictures of charts, macros, external links,
+complex workbooks, marked Windows downloads and some custom formatting are
+unsupported. The validation checks are not a file sanitizer. Only use trusted
+files. The conversion stays local and needs no model or Office installation.
+
+### Create a document
+
+Choose **Write** in the header. This works without connecting to an app.
+
+1. Type in the large editor, or describe the document in the smaller
+   request field and choose **Draft with local AI**. Try `Write a note
+   to Hana confirming the rehearsal on Tuesday at 4 PM.` Local AI is
+   optional. It sees only your request. Keep private data and secrets out.
+2. Check the draft for errors and edit the text. A nonempty editor
+   disables generation to protect your edits. Each line becomes a
+   paragraph. Esc cancels a pending request or review and keeps your text.
+3. Choose a private local folder and a new name. Open Computer Use adds `.docx`.
+   On local Linux X11, you can also request opening the verified file in
+   an installed LibreOffice Writer. This is off by default. On Windows,
+   open the saved document yourself in your preferred word processor.
+4. Select **Review**, check the exact path, tick the review box and
+   choose **Create DOCX** within 60 seconds. Edits revoke approval.
+   Any input during dispatch can stop the next action. If an error
+   follows creation, inspect the folder. A partial file may remain.
+
+Use a local folder outside sync services and keep it free of untrusted
+writers. Windows requires a fixed local drive. On Linux the folder and its
+parent must be owned by you without group or public write access on a
+supported filesystem. Saving requires local X11 input checks on Linux.
+The editor accepts up to 4,000 printable characters and 48 lines. The AI
+request limit is 480 characters and 1,024 UTF-8 bytes. The generated
+DOCX contains plain text paragraphs. No messages are sent.
+See [permissions and limitations](docs/boundaries.md#creating-a-new-document).
+
+### Rename photos and review undo
+
+Choose **Photos** in the header. Use a private, local folder with only the
+photos you want to rename. Keep its parent private and writable too. Try
+this first on a few disposable copies. Leave the folder alone during the run.
+
+1. Choose the folder and enter a request such as `Rename three photos to
+   lake-01 through lake-03, keep extensions`. Use a prefix starting with a
+   letter and ending in `-` or `_`. The count and range must agree. The
+   optional local AI check sees only the count and numeric range.
+2. **Preview** reads the photos to verify their contents. Check every name
+   in the scrollable list and the recovery file location. Sorting is by
+   original name, ignoring case. No rename happens during preview.
+3. Tick the review box and approve within 60 seconds. Open Computer Use first saves a
+   unique `Open-Computer-Use-undo-….json` **beside** the folder. It contains private
+   filenames, identifiers and hashes. Keep this record private. It has
+   no image bytes, so keep your own backups.
+4. Any input or focus change stops further moves. If interrupted, inspect
+   the folder. To restore an entire or partial batch, select the same folder,
+   choose **Review undo**, open its trusted record, then review and approve
+   the restoration. This works after restarting Open Computer Use. The record stays
+   on disk. Changed files or an inconsistent record block recovery.
+
+The default batch limit is eight. Each photo must be a nonempty JPG, JPEG,
+PNG, WebP or HEIC file up to 32 MiB. Use simple names with ASCII letters,
+digits, spaces, underscores and hyphens. No subfolders, hidden entries,
+links, duplicate names or collisions. Windows requires a fixed local disk.
+Linux needs a user-owned folder and parent with no group or public write
+access on ext, XFS, Btrfs or tmpfs. Applying on Linux requires the same
+local X11 input checks as navigation. See [risks and permissions](docs/boundaries.md#numbered-photo-renames).
+
+### Ask Open Computer Use
+
+Select **Ask** before connecting. Pick a trusted Windows app or
+enter its process ID. On Linux, enable **Allow tab moves** before connecting
+if you want to approve tab changes on local X11. Try one of these requests
+and choose **Preview**. The example buttons fill in the request for you.
+
+| Example | What Open Computer Use checks |
+| --- | --- |
+| `Next tab then last tab` | The starting tab and each destination in the selected app. |
+| `Press right twice on the tab strip` | Two selections in tab order, wrapping at the end. |
+| `On tabs, press right, right, left twice` | The entire three-move sequence repeats twice. |
+| `Next tab then circle the Print button` | The tab first, then a fresh control lookup after the move. No button press. |
+| `Show gridlines then last tab then underline the Ruler checkbox` | The Windows settings and tab strip before approval, then the control after both changes. |
+| `Circle the Print button` | A unique control and a visible location for a click-through hint. |
+| `Underline Alt+P` | A matching label or, on Windows, an app-reported shortcut. |
+| `Show gridlines and hide the ruler` | The relevant display checkboxes and current values on Windows. |
+| `Filter for "Lake" then select the second match` | A supported Windows list, an empty local filter and the exact row to select. |
+
+Join steps with `then` in one trusted app. Keep tab moves together and
+Windows display changes together, in either order. You can finish with
+one hint, such as `draw an arrow to the Print button`. The default limit
+is eight steps including the hint, with up to four settings. Use filters
+in a separate request. All changes must be reviewable in the starting
+window. The final hint can refer to a control that appears later.
+
+Check every change and choose **Apply** within 30 seconds. Esc discards
+the preview. New input during execution can stop the remaining steps.
+If the final control is missing or hidden, Open Computer Use reports the changes
+already verified. Hints never activate controls. After interruption check
+the app, then use **Review undo** if available. It offers to restore
+verified changes in reverse group order. **Replay** checks the original
+state and requires another approval. Replay uses no model. Changing
+tasks or targets can clear this in-memory history.
+
+The optional **Use local AI** checkbox helps with indirect phrases like
+`Move ahead by a single tab`. For a repeated list of directions it also
+checks the order and count independently. A disagreement prevents approval.
+Explicit tab directions use accessibility selections. Open Computer Use sends no
+system keystrokes to your other windows. The model never receives the list or the
+quoted filter term. Keep private information out of requests. A local
+filter must use straight double quotes, and selecting the result must
+be safe in that app. No external search, opening a result, sending a
+message or file operation is supported by Ask.
+
+From a terminal, replace 1234 with a trusted app's PID.
+
+```sh
+python -m skyfall ask --pid 1234 --task "Circle the Print button"
+python -m skyfall ask --pid 1234 --task "Press right twice on the tab strip"
+python -m skyfall ask --pid 1234 --task "Next tab then circle the Print button"
+python -m skyfall ask --pid 1234 --task "Move ahead by a single tab" --ai
+python -m skyfall ask --pid 1234 --task "Next tab then last tab" --apply
+```
+
+The CLI previews by default. In `ask`, `--apply` requires a terminal and
+an explicit `APPLY` after review. A second confirmation can undo a
+verified change. See [test coverage](docs/benchmarks.md#ask-open-computer-use)
+and [permissions and risks](docs/boundaries.md#ask-open-computer-use-assumptions-and-permissions).
+
+### Change display preferences on Windows
+
+Choose **View settings** and connect by PID or **Pick window**. Use a trusted
+app with ordinary two-state checkboxes visible in its main window. Leave the
+panel beside those checkboxes. **Settings** lists recognized controls and
+their last observed values. Pick one to preview the opposite state, or type
+a request.
+
+| Request | Effect after approval |
+| --- | --- |
+| `Show gridlines and hide the ruler` | Change only the preferences that differ. |
+| `Turn on line numbers, word wrap and syntax highlighting` | Review all three in one batch. |
+| `Make long lines fit inside the editor window` | With local AI enabled, suggest word wrap if supported. |
+| `Undo` | Review restoring the last verified changes in reverse order. |
+| `Replay` | Review the last completed request if the original layout and values match. |
+
+Open Computer Use marks the first target and lists every change. Check the direction
+of each arrow before choosing **Apply changes** within 30 seconds. Esc,
+typing, mouse movement or a focus change during execution stops queued
+steps. Verify the app if interrupted. **Review undo** can restore confirmed
+changes while the connection and layout remain valid. Changing modes clears
+this history. A checkbox can have side effects or save preferences in its
+app. Use only controls you know are safe.
+
+Direct requests and replay use zero model tokens. Up to four independent
+preferences can change per review, subject to `safety.max_batch`. Local AI
+can propose one unfamiliar change using the typed request and a fixed
+vocabulary. The app's labels, checkbox states and coordinates stay out of
+the prompt. This mode uses typed input. Voice drafting remains available
+for tabs and the control finder.
+
+```sh
+python -m skyfall views --pid 1234 --task "Show gridlines and hide the ruler"
+python -m skyfall views --pid 1234 --task "Show line numbers" --apply
+```
+
+Replace 1234 with the trusted app's PID. The first command previews.
+The second asks for `APPLY` in a terminal and offers a separately reviewed
+undo. Add `--ai` for indirect wording. See the [measured scope and limitations](docs/benchmarks.md#windows-display-preferences).
+
+### Speak a command on Windows
+
+Choose **Voice** above the request field. The microphone stays off until
+you choose **Listen once** or **Arm wake phrase**. With the latter, keep the
+Windows panel focused and say “Hey cursor” within two minutes. Wait for **Listening**, say one short command
+and pause. The microphone closes automatically. Press Esc, choose **Cancel**
+or leave the panel to discard the turn.
+
+Change the phrase under **Settings → Voice**, save and restart. Use two to four
+English words of 2–16 letters each, up to 36 characters including spaces.
+Each activation is good for one draft.
+
+| Mode | Examples |
+| --- | --- |
+| Ask | “Where is the preview pane in File Explorer?”, “Where is the mixer in FL Studio?”, “Where are downloads in Chrome?” |
+| Tabs or Practice | “Next tab”, “tab four”, “which tab”, “circle tab three”, “underline the last tab” |
+| Find controls | “Point to print”, “circle settings”, “show me the save button” |
+
+In **Ask**, voice supports the 193 command names in the 100 built-in
+app and website guides. Use **App guide** to see a spoken example for the
+current filter on Windows. Name the app in each question. Without a
+connection, Preview shows the local default. A matching connected desktop
+app can also supply a verified path. Recognition depends on pronunciation
+and the microphone. Only a sample has been tested with synthesized speech.
+
+Check the editable draft. **Preview** is a separate step. A selection still
+needs **Apply move**. A wrong or unsupported phrase may be misheard. No
+voice command can approve a desktop action. A successful draft replaces the
+current request. Cancellation keeps the old text and drops any pending move.
+
+The optional recognizer uses the installed Windows US English desktop speech
+engine on the CPU. It supports a small command vocabulary, including tab
+numbers one through ten. The default input device must support 16 kHz mono
+PCM, and Windows must allow microphone access for desktop apps. There is
+no continuous listener. The command window ends after three seconds without speech or
+seven seconds total. Open Computer Use stores no microphone recording or transcript in
+its logs. Leave local AI off if you do not want a later manual preview to
+send unrecognized request text to Ollama.
+
+See the [voice tests and limitations](docs/benchmarks.md#offline-voice).
+The device interface has been tested with a simulated microphone. Live
+microphone quality and driver behavior have yet to be measured.
+
+### Numbered walkthroughs
+
+Select **Ask** or **Find controls**. Connect to a trusted app by
+PID or use **Pick window** on Windows. Keep the controls visible beside
+the panel. Enter a request such as `Circle the Print button, then draw an
+arrow to the Grid checkbox then underline the Preview tab`. Choose
+**Preview** and leave the mouse still. Move it or press Esc to stop.
+
+On Windows and Linux X11, distinguish repeated controls by naming their group, toolbar
+or selected tab in each step. Try `Circle Solo in the Vocals group then
+point to Solo in the Drums group then underline Align button in the
+Formatting toolbar`. Each named location requires an exact accessibility
+match. If one is missing or ambiguous, the walkthrough stops before
+drawing. A later change to a target or its location can stop a running
+walkthrough. These steps never use AI to guess a different location.
+
+![The Linux renderer circles Print, points an arrow at Grid and underlines Preview. Each step has a numbered badge.](docs/tour-motion.gif)
+
+This illustration uses the Linux renderer on synthetic controls. In a
+live app, each step looks up a visible control by its accessibility label.
+Use two to six hints joined with `then` and stay within `safety.max_batch`.
+Choose `point to`, `circle`, `draw an arrow to` or `underline` for each one.
+Open Computer Use checks every target before drawing the first hint. It checks
+each one again when its turn arrives. A missing, ambiguous, covered or
+changed control can stop the sequence. The badge shows the step and role.
+Direct walkthroughs run without AI. Normal input still reaches the
+underlying application. The guide never clicks, selects or captures the screen.
+
+For informal names, enable **Use local AI** or add `--ai` to the CLI.
+For example, try `Circle audio normalization button then underline the
+speed of playback then draw an arrow to image resizing`. An editor would
+need to expose Normalize Audio, Playback Speed and Resize Image. Only
+eligible missing phrases go to the local model, in one request before
+the first hint. A bad guess can stop the whole sequence. If the model is
+still starting or responding when you cancel, Open Computer Use discards the result
+when it returns. Use exact names in quotes to skip the AI fallback.
+
+```sh
+python -m skyfall find --pid 1234 --task "Circle Print then underline Settings"
+```
+
+Use the PID of the app you intend to inspect. Walkthroughs require a
+working input and focus monitor. On Linux use a single local X11 screen
+with XInput 2.2, the [guide dependencies](#linux-guidance) and normal
+desktop permissions.
+
+### Find controls in a trusted app
+
+Check **Find controls** and then choose a window by PID or **Pick window**.
+This mode also works in applications without tabs. Selecting it grants access to
+eligible control labels in the chosen app. It has no activation command.
+
+| Try | What happens |
+| --- | --- |
+| `Circle the Print button` | Find one enabled button by accessible name and request a temporary ring. |
+| `Point to the Grid checkbox` | Check the role as well as the name. |
+| `Circle the Pref button` | Mark Preferences as a possible match. Withhold the hint if Preferred tools also matches. |
+| `Underline the STG checkbox` | Check the initials of a name such as Snap to Grid. |
+| `Underline Alt+P` | On Windows, look for a matching label, then an app-reported accelerator or access key. No keys are sent. |
+| `Draw an arrow to Export` | Stop on multiple matches. A more specific role can narrow the search. |
+| `Circle the second Export button` | Count matching buttons in reading order, starting at one. |
+| `Point to the Copy button below Paste` | Find the nearest aligned Copy button below one Paste control. |
+| `Underline the rightmost Help link` | Stop if two Help links overlap at that edge. |
+| `Where can I magnify this page?` | With local AI enabled, suggest a standard command after a miss and verify it against the same app. |
+
+On Windows and local X11, the cursor and ink appear only when visibility checks pass. An
+offscreen or covered control can be found without drawing anything. A shortcut
+shown by the app is informational. Without an eligible display, Linux still reports the role.
+The finder never activates the matched control.
+
+**Search boxes.** In Ask or Find controls, try `Where is the search box?`
+or `Circle the search field`. An explicit search box, field or bar request
+checks a fixed Windows automation ID or a Linux single-line entry's Search
+placeholder. This read-only hint never requests the field value or name.
+It skips password controls and stops on duplicates. An unsupported app can
+return no match. The lookup does not use a model, screenshot or web search.
+
+**Short names.** Include the role and at least three letters. For
+example, `Circle the Pref button then underline the STG checkbox` works
+in **Ask** or **Find controls**. The app's exact label always
+wins. If there is no exact match, Open Computer Use can use a word prefix, a
+contiguous phrase, initials or a spelling slip. Single-word requests
+of five or more letters can swap two neighbors or omit one internal
+letter. In a longer name, one word of at least four letters can have
+one of those slips when another word of at least three letters stays
+unchanged. These rules cover simple English labels, with common action
+words and sensitive labels restricted. A possible match never clicks
+the control or authorizes a change. A new competing label dismisses the
+hint. For exact-only lookup use `"Pref" button` in **Find controls**.
+Full names are best when the screen contains similar controls.
+
+**Alternate phrasing.** Open Computer Use can check one alternate title in the
+same scan. Try `Circle the gain of the bass track` for Bass Track Gain,
+`Point to the dark blue swatch` for Dark Blue or `Underline favourite
+plugins` for Favorite Plugins. Without a stated role, only the exact
+original or exact alternate can match. An explicit role also enables
+the short-name rules above. When a recognized property, color or preview
+is missing, the automatic search ends. For instance, `preview before
+printing` can find Print Preview but cannot fall back to Print.
+
+Position works in **Ask**, **Find controls** and numbered
+walkthroughs. Use first through tenth, 1st through 10th, last, leftmost,
+rightmost, topmost or bottommost with a name. Numbered requests use
+top-to-bottom, left-to-right order. Exact names take priority. If there
+are no exact matches, a numbered request can match whole words within
+longer names. For `left of`, `right of`, `above` and `below` use the full
+names of both controls. A missing reference, overlapping candidates or
+an uncertain reading order can prevent a hint. Open Computer Use checks the group
+again while drawing. These lookups use no model or screenshot. To look
+up a literal label like `First Aid`, enter `"First Aid" button` in **Find controls**.
+
+The optional local model can suggest a standard command or a short
+English label based on your words. Open Computer Use checks for one exact match
+of the requested role. A real match can still be the wrong interpretation.
+Check the indicated control. Use **Remember hint** after reviewing
+a single suggested meaning. Up to 24 approved
+phrases stay in memory for that connection. Repeating one checks the controls
+again without inference, even if you turn AI off. **Forget hints**, disconnecting
+or switching modes clears those phrases. A command-line lookup is also available.
+
+```sh
+python -m skyfall find --pid 1234 --task "Circle the Print button"
+python -m skyfall find --pid 1234 --task "Where can I magnify this page?" --ai
+```
+
+Replace 1234 with the app's process ID. Command-line text may appear in shell
+history. Avoid entering secrets.
+
+### Ask about a control by function
+
+After a missed label in the Windows finder, choose **Review labels** to list
+eligible buttons, checkboxes, radio buttons and menu items. For example, try
+`circle the paper output` in a trusted window that has a Print button.
+Read the whole list, scrolling if needed. Choose **Discard** if any label
+contains sensitive information. No model is called to assemble the list.
+
+Choosing **Use labels** lets the local router see the displayed request,
+roles and labels one time, even when ordinary phrase routing is off. It can
+choose one suggestion or abstain. Open Computer Use checks the original control again
+before displaying a temporary caption and hint. The choice never clicks,
+becomes a tab move or enters remembered hints. This option uses no images.
+
+### Find a painted label on Windows
+
+Use the panel in a trusted, non-sensitive app. If a short label has no accessible
+match, **Review crop** requests an image from the selected app. For a large
+window, hover over the canvas during the three-second countdown. A small window
+can provide its entire client area. The limit is 512 × 512 pixels. Open Computer Use
+rejects editable controls, child controls, blank responses and unsupported surfaces.
+
+Inspect the picture and label before pressing **Check label**. Esc, **Discard**
+or 30 seconds of inactivity closes the review. Windows OCR runs first. To allow
+one additional lookup if OCR misses or is unavailable, check the separate
+Ollama option **in that preview**. A duplicate OCR result stops the search.
+For small lettering in a button grid, Windows OCR reads a doubled copy in
+memory. The preview and the pixels sent to an approved model stay the same.
+Under **Settings → Models**, **Prefer smaller vision models** tries installed
+candidates by file size when the native detector finds two to six buttons
+in a grid. Turn it off to use your exact list order. Existing configurations
+without this option retain list order.
+The vision model can take several seconds to load. A visual match can only
+request a temporary hint. Check its position yourself.
+
+The model can see everything in an approved image. Apps can misreport sensitive
+content. Discard the preview if it includes anything private. Open Computer Use keeps
+the image out of run logs, critic packets, hint memory and files. Use only a
+trusted local service. See [permission and privacy details](docs/boundaries.md).
+
+### Optional local language routing
+
+**Use local AI for unfamiliar phrases** is off by default. When enabled, an
+unrecognized request such as `circle the tab just ahead of this one` can ask a
+local router to infer a direction. The first request includes model startup.
+Direct commands and freehand drawing need no inference. The panel never pulls models.
+If the default local port refuses a connection on Windows, the panel can start
+the standard per-user Ollama installation on a temporary loopback port with cloud
+access disabled. Turning off AI, going idle or exiting releases that session.
+Do not enter secrets. A label is visible to people or applications viewing the display.
 
 ## Run from the repository root
 
-Use Python 3.11+ and Git. Source execution has no third-party dependencies.
+Use Python 3.11+ and Git. Core tests have no third-party Python dependencies.
+The optional native fixture uses the 64-bit .NET Framework C# compiler and desktop
+assemblies installed with Windows.
 
 ```sh
 python -m unittest discover -s tests -v
@@ -28,6 +802,132 @@ skyfall doctor --probe --packet
 Run from the checkout so `config.yaml` and the output location are unambiguous.
 Use `--config config.local.yaml` for private overrides. The parser accepts JSON syntax
 within YAML 1.2. Use double quotes and omit YAML comments and anchors.
+
+### Navigate a tabbed app
+
+Use the process ID of a **trusted** application with a single accessible tab
+strip. On Windows, Task Manager lists PIDs under Details. Replace 1234 below.
+Testing an unfamiliar app in a disposable profile first is recommended.
+
+```sh
+python -m skyfall tabs --pid 1234 --task "next tab"
+python -m skyfall tabs --pid 1234 --apply
+```
+
+The first command previews the destination. The second opens an interactive
+session on Windows or eligible local X11 that allows explicit navigation. Try `status`, `next tab`,
+`previous tab`, `first tab`, `last tab`, `tab 3`, `undo` or `exit`. Next and previous
+wrap. Undo restores only the last verified selection in the same session, provided
+the original strip and selected tab still match. It cannot undo app side effects.
+Ctrl+C exits. A detected change of window, tab layout, focus or user input
+stops queued moves. A provider error after dispatch can
+leave the outcome uncertain. Inspect the app before retrying.
+
+Exact tab requests use zero model tokens. Add `--ai` to request a local direction
+suggestion for unmatched text. A suggestion **never** selects a tab, even in
+apply mode. Enter the suggested `tab N` command to act. Only the request text
+goes to the local model. Do not enter secrets. Private logs omit the PID,
+request, positions, window names and page content.
+
+### Linux guidance
+
+Use Python 3.11+ with PyGObject and the AT-SPI 2.0 bindings. The optional
+X11 layer also uses GTK 3, GdkX11, Pycairo, the GI Cairo bridge, Python
+Xlib, and the X Shape extension. Use a trusted local session with one
+monitor at 100% scaling. Connect by PID in the panel, then try `circle tab 2`.
+Switch to **Find controls** for buttons, checkboxes and links.
+
+```sh
+python -m skyfall tabs --pid 1234 --task "circle tab 2"
+python -m skyfall find --pid 1234 --task "underline the Print button"
+```
+
+The pointer, caption and marks let clicks through and disappear after
+about 3.5 seconds. Esc in the panel dismisses the hint. Wayland and SSH
+sessions use text previews. Freehand drawing and custom captions are Windows features.
+The [native Linux test](docs/benchmarks.md#linux-guidance) uses a virtual X11
+display and GTK. Composited desktops and other toolkits need more testing.
+
+### Move tabs on local X11
+
+Navigation starts in preview. Select **Allow tab moves**, then enter the
+PID of a trusted, same-user application. Changing modes disconnects the
+previous app. Try `next tab then last tab` and review the numbered path.
+Keep the panel focused and choose **Apply** within 30 seconds. Any new
+keyboard, mouse or touch input detected during the operation, or a change
+of focus, stops queued selections. An in-flight selection can still finish.
+**Review undo** offers to return to the starting tab after a verified
+change. **Replay** requires the original strip and starting tab.
+
+The CLI grants explicit requests with `tabs --apply`. Keep the terminal
+focused. A key release after submission can cancel the move. The panel's
+Apply button is useful if that happens. No desktop keyboard or mouse
+commands are sent. Use only apps where selecting a tab is safe.
+
+Moves require one visible strip of ordinary selectable tabs, Linux
+`pidfd_open` support, a private local X11 desktop, Python Xlib with
+XInput 2.2 and RandR monitor support. A separate X connection checks for
+input events during approval. Open Computer Use never reads keys from that queue.
+If the guard or visibility checks fail, return to preview. See
+[safety limits](docs/boundaries.md#linux-tab-selection-assumptions-and-permissions)
+and [results](docs/benchmarks.md#linux-tab-navigation).
+
+### Filter a list on Windows
+
+Use a trusted WPF application with a local list and an empty **Filter**
+field. Replace 1234 with its process ID. The first command previews a match.
+The second enables interactive confirmation.
+
+```sh
+python -m skyfall filter --pid 1234 --query Lake --task "second result"
+python -m skyfall filter --pid 1234 --query Lake --task "second from the end" --apply
+```
+
+Open Computer Use predicts the matches from the current list. Review the actual label
+and process ID before typing `APPLY`. Enter by itself declines. After applying
+the literal filter, Open Computer Use checks that the entire list matches the prediction
+in order before selecting the reviewed row. A separate `APPLY` clears the
+filter and restores the original selection. Each approval expires in 30 seconds.
+Input or focus changes during a batch can stop it midway. Check the field and
+selection yourself if that happens.
+
+Try `last`, `middle` or `one above the center`. An even number of matches has
+no unique middle. `--ai` enables local suggestions for unfamiliar position
+phrases. Only the `--task` wording goes to the router. Keep private data out
+of terminal arguments and use this mode only for non-sensitive labels.
+
+This first adapter supports one list of at most 64 items, one initial selection
+and one dedicated, accessible Filter edit. It requires complete row positions
+and a filter that narrows the list by literal substring without reordering.
+It cannot press buttons or open results in another app. The separate
+[search benchmark](docs/benchmarks.md#windows-search-and-selection) tests opening
+one result in a disposable fixture.
+
+### Reviewed sequences
+
+Try `tab 2 then last tab then previous tab` in practice or in a trusted
+Windows app. The panel shows every destination before **Apply 3 moves**.
+Every part must resolve to a distinct move from the preceding position.
+The default is at most eight moves with 800 ms between them. Change
+`safety.max_batch` and `safety.step_pause_ms` in a private config to adjust
+these values. Sequences use no model and reject mixed instructions.
+
+During a Windows sequence, move the mouse, press Esc, give another app
+focus or close the panel to cancel remaining work. The panel also accepts
+Esc during practice. A dispatched selection might still finish. Review the
+last verified tab and use **Review undo** to restore the starting selection
+if it is still safe. The panel never automatically overrides your input.
+**Replay** previews the last completed sequence for this connection. It
+requires the original tab identities and starting position, then a new approval.
+The supplied config pauses **400 ms between replayed tab moves**.
+The preview shows this interval. A shorter pause leaves less time to
+intervene. Set `safety.replay_pause_ms` to 800 for the original pace
+or omit it to inherit `step_pause_ms`. An interrupted tab replay
+discards its cached route. [Windows replay measurements](docs/benchmarks.md#reviewed-tab-replay)
+
+The `tabs` CLI accepts the same syntax. Omit `--apply` to preview.
+`--apply` authorizes every explicit destination in the request. Interactive
+sessions retain replay and undo while the connection remains open.
 
 ### Dedicated Ollama process
 
@@ -52,11 +952,33 @@ Linux
 OLLAMA_HOST=127.0.0.1:11434 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_NUM_PARALLEL=1 OLLAMA_NO_CLOUD=1 ollama serve
 ```
 
-See the [Ollama service settings](https://docs.ollama.com/faq). SkyFall cannot
+See the [Ollama service settings](https://docs.ollama.com/faq). Open Computer Use cannot
 enforce these settings on a separately managed daemon. Keep other inference processes
 off the GPU. Use Ctrl+C in the dedicated terminal when finished.
 
+Open Computer Use 0.26 reserves one local model slot across copies of the app.
+If **Prepare AI** reports that the slot is busy, select **Release**
+in the other window or wait for cleanup. Direct commands remain
+available. The reservation covers cooperating Windows processes on the
+same host or Linux processes sharing one network namespace. It cannot
+coordinate other applications, separate containers or a Windows and
+WSL pair. After a crash, check that the dedicated daemon is idle
+and GPU memory is free. [Ownership tests](docs/benchmarks.md#model-ownership)
+
 ### Selection and artifacts
+
+With the supplied 0.27 config, the panel checks for installed models
+in the background after opening. The count reflects local matches at
+launch. It does not enable AI, load weights or start a server. Set
+`ollama.panel_inventory` to false to disable this check.
+
+On Windows, if the default loopback port refuses connections, `start`,
+`doctor` and `bench` can launch the per-user Ollama installation for the command
+and close it afterward. Only enable `ollama.windows_private_diagnostics`
+with a trusted installation. Both new settings default to false when
+omitted. Plain `doctor` lists matches. Use `doctor --probe` to test fit
+and latency. Missing planner weights can produce a degraded report even
+when routing and cropped vision pass.
 
 1. Read [installed tags](https://docs.ollama.com/api/tags). Match exact configured
    tags by rank, skip absent ones and reject cloud, non-completion or unsuitable vision
@@ -66,10 +988,11 @@ off the GPU. Use Ctrl+C in the dedicated terminal when finished.
    of just the first candidate of each empty, allowed role. Refresh inventory after
    success. A shared tag is attempted once per sweep. The planner disallows pulls
    by default. A slow or unsuitable installed tag does not authorize a download.
-3. Hold a checkout-wide process lock. Require an empty [running model list](https://docs.ollama.com/api/ps)
-   before each load. Send two [structured requests](https://docs.ollama.com/api/generate)
+3. Hold the shared OS reservation and the checkout lock. Require an empty [running model list](https://docs.ollama.com/api/ps)
+   before each load. Send up to two [structured requests](https://docs.ollama.com/api/generate)
    with explicit `options.num_ctx`, bounded `keep_alive`, no streaming, and a 32-token cap.
    Both replies must be exactly the JSON object `{"ok":true}` after decoding.
+   A failed cold check skips the warm request and leaves `probe_ms` null.
    The vision test adds a synthetic 64 × 64 PNG. It never captures a screen.
 4. Verify requested context and residency after each response. The first passing
    rank wins, even if a lower rank is faster. Unload with an empty prompt and
@@ -94,9 +1017,56 @@ to be true for CPU-only planning. A null measurement means unavailable.
 Model size on disk and reported residency can differ substantially. This is a
 screening test, with no percentile or real-action latency claim.
 
-Exit code 0 means a completed sweep, inventory or lab run. Code 1 means some roles
-are unavailable. Code 2 indicates a blocked operation, failed diagnostic or invalid
+On a supported single NVIDIA GPU, the app checks free memory again before
+each load, after each smoke sample and around user inference. Losing a
+working sensor stops the turn. The configured cap and Ollama residency
+checks also apply without a sensor. These checks cannot reserve physical
+memory against other programs. During a full sweep, `evicted` and
+`eviction_ms` record whether and how quickly Ollama confirmed empty
+residency. See the [6 GiB laptop measurements](docs/benchmarks.md#gpu-memory-and-router-selection-in-0450).
+
+Exit code 0 means a successful run. Code 1 indicates missing roles in a sweep or a
+routing mismatch in a benchmark. Code 2 indicates a blocked operation, failed diagnostic or invalid
 arguments. A missing role stays unset. There is no implicit cloud fallback.
+
+## Slice 1 benchmarks
+
+With the dedicated Ollama process above, `python -m skyfall bench` probes installed
+router tags in order until one passes. It retains that model for 20 distinct page
+viewer requests and checks residency around each inference. The model can propose
+only a known, unprotected button or abstain. The caller supplies the window, revision,
+operation and risk tier. The session releases the model on success, error or cancellation.
+This command never pulls models or contacts the planner or vision role.
+
+The Windows benchmarks require a trusted `lab/*` branch containing this code.
+From the Slice 1 feature branch, create a local test branch once.
+
+```sh
+git switch -c lab/my-viewer
+python -m skyfall lab --native --cycles 25
+python -m skyfall bench --native --packet
+```
+
+The first command after the switch runs 100 UIA actions without inference. The second
+uses the local router and permits only decisions matching a fixed answer key to reach
+the offscreen test viewer. A mismatched answer fails the benchmark even if all other
+actions succeed. Neither command enumerates desktop windows, captures pixels, moves
+the system pointer or installs global hooks. See [the fixture contract](docs/boundaries.md).
+
+| Run metric | Timed work |
+| --- | --- |
+| `generate_ms` | Warm structured generation round trip |
+| `decision_ms` | Generation plus residency checks, decoding and proposal validation |
+| `tree_ms` | UIA grounding, current safety checks, bounds and invoke-pattern retrieval |
+| `action_ms` | Grounding, overlay, invocation, page verification and overlay dismissal |
+| `end_to_end_ms` | Warm request through verified native action and reply, including local pipe overhead |
+
+The packet reports the first sample and nearest-rank p50 and p95 for each stage.
+The first native action includes the initial tree walk. Later actions reuse references
+to the viewer's fixed controls and revalidate their identity and state. Startup, model
+loading, helper compilation and window creation precede the end-to-end timer. Only
+verified actions enter that distribution. Review decision accuracy alongside it.
+See the [measured results and limitations](docs/benchmarks.md).
 
 ## Repository map
 
@@ -107,21 +1077,62 @@ arguments. A missing role stays unset. There is no implicit cloud fallback.
 │   ├── commit-msg
 │   ├── pre-commit
 │   └── pre-push
-├── README.md
+├── README.md, Open Computer Use.pyw
 ├── config.yaml
 ├── pyproject.toml
 ├── skyfall/
 │   ├── __init__.py, __main__.py, cli.py
-│   ├── config.py, ollama.py, probe.py
+│   ├── config.py, ollama.py, probe.py, router.py, inference.py
 │   ├── action.schema.json, safety.py, lab.py
+│   ├── windows.py, ViewerFixture.cs, TabBridge.cs
+│   ├── finder.py, grounding.py, phrasing.py, meaning.py, ControlBridge.cs, ControlFixture.cs
+│   ├── filtering.py, FilterBridge.cs, SearchFixture.cs
+│   ├── voice.py, endpoint.py, VoiceInput.cs, SpeechBridge.cs, WakeBridge.cs
+│   ├── SpeechSample.cs, VoiceFixture.cs
+│   ├── ReactionLab.cs, InkDemo.cs
+│   ├── advice.py, interruption.py, vision.py, CanvasCrop.cs, VisionFixture.cs
+│   ├── panel.py, session.py, local.py, startup.py
+│   ├── photos.py, photo_dialog.py, photo_store.py
+│   ├── documents.py, document_dialog.py
+│   ├── tours.py, linux_ink.py, linux_paint.py
+│   ├── annotations.py, Annotations.cs, Guide.cs
+│   ├── tabs.py, atspi.py
 │   └── audit.py
+├── benchmarks/
+│   ├── compare_tabs.py, first_step.py, search_lab.py
+│   ├── photo_lab.py, photo_panel_lab.py, compare_photos.py
+│   ├── letter_lab.py, document_panel_lab.py, compare_letters.py
+│   ├── startup_lab.py, prepare_lab.py, compare_startup.py
+│   ├── tour_lab.py, tour_demo.py, takeover_lab.py, compare_tours.py
+│   ├── grounding_lab.py, compare_grounding.py
+│   ├── short_lab.py, compare_short.py
+│   ├── meaning_cases.py, meaning_lab.py, meaning_tour.py
+│   ├── meaning_pairs.py, compare_meaning.py
+│   ├── mixer_cases.py, compare_phrases.py
+│   ├── inference_lab.py, compare_inference.py
+│   ├── guard_lab.py, vision_lab.py, labels_lab.py
+│   ├── voice_lab.py, endpoint_lab.py
+│   ├── tab_lab.py, guide_lab.py, control_lab.py
+│   └── ink_lab.py, panel_lab.py, reaction_lab.py
 ├── docs/
+│   ├── benchmarks.md
+│   ├── guide-preview.png, cursor-captions.gif
+│   ├── first-step-evidence.json, search-evidence.json, voice-evidence.json
+│   ├── photo-evidence.json, direction-evidence.json, letter-evidence.json
+│   ├── startup-evidence.json
+│   ├── tour-evidence.json, takeover-evidence.json, tour-motion.gif
+│   ├── grounding-evidence.json, short-evidence.json, meaning-evidence.json
+│   ├── phrasing-evidence.json, interruption-evidence.json
 │   ├── boundaries.md
 │   └── workflow.md
 ├── tests/
-│   ├── test_cli.py
-│   ├── test_probes.py
-│   └── test_safety.py
+│   ├── __init__.py, test_cli.py, test_panel.py, test_finder.py
+│   ├── test_reaction.py, test_advice.py, test_batches.py
+│   ├── test_labels.py, test_vision.py, test_filtering.py, test_voice.py
+│   ├── test_probes.py, test_router.py
+│   ├── test_photos.py, test_documents.py, test_inference.py
+│   ├── test_tours.py, test_grounding.py, test_short.py, test_meaning.py, test_phrasing.py
+│   └── test_safety.py, test_windows.py, test_tabs.py
 └── artifacts/
     ├── critic_packet.md
     └── runs/                 (private, ignored)

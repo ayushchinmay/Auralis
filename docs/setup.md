@@ -1,0 +1,154 @@
+# Install Open Computer Use 0.64.0
+
+## Windows x64
+
+1. Get **Open-Computer-Use-0.64.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.64.0.txt)
+   and keep Windows protections enabled.
+2. Double-click the file and choose **Install**. Setup includes private Python
+   3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
+   under your account without changing any existing Python installation.
+3. Select **Launch**. Keep the file to launch again or uninstall later.
+
+The EXE includes eight Windows helpers for controls, tabs, display
+settings, lists, annotations and voice. Open Computer Use checks their hashes
+before use. If a helper is missing or changed, the app refuses to use it.
+Keep the installed files together. First use can take longer while
+Windows starts a new executable. Setup does not open the microphone.
+For offline voice, use the Windows US English desktop recognizer and
+allow microphone access for desktop apps. Choose **Ask → Voice → Listen once**
+and ask “Where is the preview pane in File Explorer?” Review the draft
+and select **Preview**. A connection to File Explorer is optional for
+the built-in guide.
+
+The optional paused video viewer uses Windows Media Foundation with H.264
+support. It may be unavailable on Windows N editions.
+
+## Debian and Ubuntu desktops
+
+Open **open-computer-use_0.64.0_all.deb** with your graphical package installer.
+Choose **Install**, review dependencies and authorize the system installation.
+You need a distribution with Python 3.11+ and a graphical installer that handles
+local packages. Missing dependencies including poppler-utils for PDF tables and FFmpeg for video
+may require internet access.
+Start **Open Computer Use** from Applications as your normal account.
+Use a local X11 session and enable application accessibility for click-through
+guidance. Wayland supports limited previews. Use your software manager for
+updates from newer packages and removal. Your home profile stays in place.
+
+### PDF support for builders
+
+The Windows EXE builder requires the
+[pinned wheel](https://files.pythonhosted.org/packages/22/9e/d1dfa9f3fe72390050fff365c34137aab93f9d46771046fdd33ba0281ada/pypdf-7.4.2-py3-none-any.whl)
+in `artifacts/runs/`. It verifies the SHA-256 digest in `tools/build_windows.py`
+before packaging the reader and its license. Use the EXE on Windows for PDF
+support. The isolated worker skips site packages, so the standalone Python
+launcher with ordinary system Python may lack the reader. On Linux it calls
+`/usr/bin/pdftotext`. Both workers have time and memory limits and run
+with your account permissions. Only select PDFs from trusted sources.
+
+Neither edition downloads Ollama or models during setup.
+
+## First session
+
+1. Start in **Practice** and enter `next tab`. Preview the destination.
+   Press Escape to discard it. No external app is connected.
+2. On Windows try `circle tab 3`. Open **Draw on screen** to draw
+   temporary arrows, doodles or captions. Escape cancels a stroke.
+3. Open **Settings**. In **Connection**, choose the loopback address.
+   In **Models**, order tags by role. Under **Limits & safety**, set the router
+   context, idle time, double-Escape interval and maximum steps.
+   Under **Cursor & overlays**, choose Slow, Standard, Fast or Instant.
+   **Preview** draws only inside Settings. Instant skips the motion entirely.
+   Choose **Save settings**, close Open Computer Use and open it again.
+4. Optional local AI needs a trusted Ollama installation. For the
+   6 GB configuration, start with a single compact candidate. For
+   example, `ollama pull qwen3.5:4b` uses the network and disk space.
+   Skip this if you already have a compatible candidate. The application
+   does not pull models at installation. Keep the GPU free of other
+   inference jobs and configure a dedicated loopback server with
+   `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_NUM_PARALLEL=1` and
+   `OLLAMA_NO_CLOUD=1`. Choose **Prepare AI** in the panel. The panel
+   still requires separate approval for sharing labels or an image
+   with the local model. Choose **Release** when finished.
+5. Connect only to a trusted window. Start with a read-only hint such
+   as `circle the Print button`. A Possible match never activates it.
+
+On Windows, use **Find controls** with a trusted app and ask `Where is the Zoom In menu item?`
+Use the exact item name. For standard menus the panel shows the path and any recognized
+shortcut. It does not open submenus, type the shortcut or activate the command.
+
+Open **App guide** and search for an app, website or command. The 100
+reference profiles work offline. **Review web search** shows the exact
+query before sending it to Google through the default browser. Check for
+private details before approving. The browser may reuse a window or keep
+the query in history. Cancel to keep the query local.
+
+## Windows launch and maintenance
+
+Reopen Setup and choose **Launch**, or double-click
+`%LOCALAPPDATA%\Open Computer Use\app\Open Computer Use.exe` in Explorer.
+Existing SkyFall installations may retain the original profile folder.
+
+Close Open Computer Use. Open a newer verified Setup file and choose **Update**.
+Use the EXE edition for Windows runtime updates. It can upgrade the
+0.29.0 Python-based installation. The Python-only maintenance script
+cannot replace a bundled Windows runtime.
+Updates refuse equal or older releases. The installer checks the existing
+application files, stages the new build and retains the previous build
+in a recovery folder. If the switch fails, it attempts to restore the
+previous app. If an installation is damaged or contains unexpected
+files, inspect it before proceeding. Do not remove the whole profile.
+
+To uninstall, open Setup, choose **Uninstall** and confirm. This moves
+the managed app into a recovery folder and removes its active launcher.
+It keeps the data folder, prior app copies, separately installed Python,
+Ollama and model weights. It does not reclaim their disk space. Reinstall
+to reuse the retained settings. Files saved elsewhere remain untouched.
+
+The profile is `%LOCALAPPDATA%\Open Computer Use` on Windows and
+`~/.open-computer-use` on Linux. Its `data` folder holds config.yaml,
+config.local.yaml, previous settings copies and local artifacts.
+If local settings are invalid, close Open Computer Use and rename config.local.yaml
+to a unique backup name in the same folder to use defaults again.
+Keep these files private.
+
+## Optional Windows voice activation
+
+Open Settings → Voice, choose a phrase such as “Hey cursor” or “Hello studio”,
+save and restart. Enable desktop microphone access in Windows only if you
+intend to use voice. The local US English recognizer needs to be installed.
+Open Voice → Arm wake phrase and keep the panel focused. Say the phrase
+within two minutes, wait for Listening, then say “circle tab three” in Tabs.
+Review the draft. Esc or switching away cancels listening. Each request
+requires a fresh activation. Linux users can type the same request.
+
+## Text shortcuts
+
+Select **Shortcuts** or enter “Create a shortcut named 'Mix' that shows
+the text Check levels.” in the main panel. Review the name and message.
+Choose **Save shortcut**. Select a saved name and choose **Show text** to
+display the message locally. On Windows, **Use as caption** prepares the
+drawing tool. Choose **Text only** and click to place it or press Esc to cancel.
+
+Names are unique ignoring case. The library holds up to 1,024 plain text
+records under `data/text-shortcuts` and survives uninstall. Avoid sensitive
+details. There is no edit or removal control yet. These shortcuts have no
+shell, global key binding or connection to the operating system shortcut store.
+
+## Reminder history
+
+The installed panel uses its standard local profile to store reminders.
+A custom configuration or source checkout does not automatically get a
+reminder store. History survives updates, reinstallations and uninstall.
+Protect the data/reminders folder like other local documents. Each save
+or status change adds one record, up to 1,024 records. Nothing is pruned
+automatically. Use the panel for the due count. No startup task is added.
+
+## Desktop appearance
+
+For desktop appearance questions in **Ask**, Windows provides a link
+to its Colors page. The optional Linux **Apply** action requires a local
+GNOME X11 session, Python Xlib, PyGObject, the GNOME desktop schemas,
+dconf and `/usr/bin/gsettings`. On other desktops use the system settings
+directly. Open Computer Use does not request administrator access for this.

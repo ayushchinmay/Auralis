@@ -1,4 +1,616 @@
-# Slice 0 operating boundaries
+# Open Computer Use operating boundaries
+
+## Application identity
+
+New profiles use Open Computer Use. If only a legacy profile is present,
+upgrade it in place after ownership and integrity checks. Retain the
+existing lock identifiers, Python imports and recovery receipt reader
+so old and new installations cannot claim the GPU independently. Do
+not rename personal folders, discard user preferences or publish the
+repository. The private GitHub repository uses Open-Computer-Use.
+
+## Automatic setup and configuration
+
+Assume the user trusts the extracted release, the operating system and
+the Python launchers on their PATH. On Windows, verify the two packaged
+setup files before use. Test Python 3.11 or newer with Tk in isolation.
+If unavailable, install only the private Windows runtime with the app.
+Preserve the bundled edition on update. No global Python, PATH or power
+policy changes. An external Python can disappear after installation.
+On Linux, distribution packages may require network access and elevated
+package-manager rights. Request permission for that step, never run the
+application installer as root, and exercise the package step with test
+doubles only. No model downloads or automatic app actions during setup.
+Test UI rendering against synthetic settings in an offscreen window.
+
+## Windows offline bundle
+
+Assume a trusted 64-bit Windows account with .NET Framework 4.8, a
+private local temp folder, a private local app folder and enough space
+for unpacking and retaining prior releases. Only the build needs the
+pinned CPython archive. The installer runs as the current user and
+must never request elevation. Leave system Python, registry, PATH and
+other applications alone. Never copy the interpreter from a developer
+environment. Preserve the upstream license. Validate the runtime before
+loading and refuse unexpected files or links during maintenance.
+
+Test setup only in synthetic profiles. Verify replacement of the actual
+prior build, interrupted upgrades, profile locks and data retention.
+Keep the setup digest separate from the downloaded binary. Embedded
+hashes do not establish publisher identity. The executable is unsigned.
+Interrupted extraction may leave temporary files. The private runtime
+must receive fixes via a newer Open Computer Use package. No kernel or service
+installation, automatic download or permanent startup task is needed.
+
+## Per-user setup and preferences
+
+Use a trusted Python 3.11+ interpreter with Tk, a verified offline setup
+file, and a private home or local application directory. No administrator
+rights, service, PATH changes, startup task, telemetry or package download
+are required. Windows automation uses the installed .NET Framework. Linux
+desktop features need the distribution's GTK, AT-SPI and X11 support.
+Ollama and model storage are separately managed. Never accept an update
+from an unverified source. Embedded hashes detect corruption only.
+
+Installation creates an owned application tree and separate user data.
+An exclusive process lock prevents maintenance during a managed session.
+Updates retain the previous build for recovery. Uninstall deactivates
+the application by moving only the verified build to recovery. It retains
+user data, logs, saved work and models. Recovery folders use disk space.
+An interrupted rename may require reinstalling. Refuse unexpected files,
+links and unrecognized installations. A same-user attacker can still
+modify local files. Settings take effect after restart and cannot disable
+dry run or password protection. Exercise maintenance only inside temporary
+test profiles. Do not install into the developer's actual profile.
+
+## Command descriptions in visual hints
+
+Assume conventional English command names. Only a complete supported
+description may suggest one exact button or menu item. Prefer the
+original label, refuse duplicates and preserve quoted names. Never
+activate a suggested control. A unique label can still have an
+unexpected meaning, so mark it Possible. No new permission, model
+download or screen capture is required. Exercise synthetic controls
+only. The existing language sets inform development. A comparison
+against a pinned matching function cannot establish product parity.
+
+## Preparing Windows helpers
+
+Assume the installed package, framework compiler, Windows directory,
+temporary directories and current user account are trusted. The main
+panel's Prepare AI button may compile the four desktop bridges and ink
+helper in parallel with model loading. This needs local process creation
+and temporary file access. No administrator rights, network access,
+desktop inspection or control permission is needed for compilation.
+Document-only preparation skips this work. Keep executable bytes only
+in the current run's memory until release. Use a fresh private directory
+per invocation. Never cache PIDs, controls, permissions, fixture builds
+or overlay content. Compilation can compete for CPU and trigger antivirus
+scans. A running compiler may finish after cancellation. Never wait on it
+for a direct lookup or defer model eviction behind it. A compromised
+same-user process or writable installation remains outside this boundary.
+
+## Local interpretation shortcuts
+
+Assume one-tab relative directions describe navigation. A request to
+shift a tab can also mean reordering, so preview the proposed selection
+and never reorder. Restrict display synonyms to Windows requests and
+leave control names and approval checks unchanged. No new privileges
+are required. Both historical language sets now inform development,
+so improvements on them cannot establish performance on unseen tasks.
+
+## Startup inventory and local diagnostics
+
+- The panel may read the configured loopback daemon's tag list once
+  after rendering. Run in a separate worker, never on the desktop
+  dispatcher. Do not start a daemon, download or load a model, collect
+  desktop content or enable routing for that check. Only report counts
+  of local policy matches. An inventory can be stale or spoofed. Repeat
+  discovery and require model admission before inference.
+- Explicit startup and doctor commands may use a trusted per-user Windows
+  Ollama installation on refusal of the default port if enabled. Acquire
+  the model slot first. Shut down only our own child. Plain doctor reads
+  inventory only. A full sweep spends time and VRAM on synthetic probes,
+  follows explicit pull policy and never authorizes desktop actions.
+  Validate the installed inventory before a live lab sweep. No model
+  downloads or system service changes are needed for these tests.
+- Refuse duplicate inventory names and ambiguous JSON. After a failed
+  cold check release immediately and omit warm timings. Missing warm
+  data must not be presented as zero latency. Third-party daemons
+  remain a trust boundary. An interrupted or stalled service can
+  delay cleanup. Keep role limits and explicit eviction checks active.
+
+## Model ownership across installations
+
+Assume a shared GPU within one Windows host or Linux network namespace.
+Acquire a nonblocking OS resource before starting a private daemon,
+inventory for inference, model loads and swaps. Hold it through normal
+unload and private child cleanup. Retain the checkout lock for older
+copies using the same runs folder. No elevation, network listener,
+system changes, background service or persistent credential is needed.
+Use a named Windows event or an abstract Linux Unix-domain socket.
+Only handle lifetime matters. No data crosses it. Deny admission when
+unavailable. Another process can reserve the name and deny service.
+Older builds in different folders, separate Linux network namespaces,
+other applications and orphaned model servers do not honor this lock.
+An owner crash releases the OS resource but cannot prove GPU cleanup.
+Require idle Ollama, retain the residency checks and keep the service
+dedicated. Test owner exit with synthetic workers only. Never kill
+another application or unload an unrelated model.
+
+On a single NVIDIA board, a per-candidate NVML handle samples free memory
+without creating a CUDA compute context. Windows loads the driver library
+from System32. Linux checks fixed absolute system library paths. If the
+library or a single device cannot be established initially, only the
+configured cap and service residency checks apply. A failed read or loss
+of a previously established monitor on the same client stops GPU probing.
+The planner uses CPU placement and skips this monitor. Preflight subtracts
+the reserve from free bytes. Once loaded, the model is already included
+in used memory, so the live reading is compared directly to the reserve.
+This detects pressure at sampling time. It cannot prevent transient
+oversubscription during loading, or allocations by other processes.
+
+## Reviewed tab replay
+
+Only an explicitly requested, previously verified tab route from the
+same connection and starting state may use the separate replay pace.
+Retain fresh approval, all native identity and focus checks, per-step
+verification, the normal first-run pace and a separately reviewed undo.
+Use only a disposable synthetic tab fixture on a lab branch. Observe
+input timestamps and focus without recording key identities or injecting
+host input. A stop can prevent subsequent actions but cannot retract an
+in-flight provider call. A shorter pause leaves less reaction time.
+Measure stop signals and independent selection counts during replay.
+Synthetic stop timing cannot establish physical device latency.
+
+## GitHub and recurring checks
+
+The requested GitHub version control uses the authenticated personal
+account and a private repository. Preserve Git authorship, including
+commit email addresses. Send only the main bootstrap and reviewed
+topic history. Check reachable history for sensitive paths and common
+credentials before push. Keep model data, captures and raw runs local.
+GitHub-hosted checks may read the private checkout and run synthetic
+unit tests without secrets, real desktop access, model downloads or
+write permissions. Hooks are local safeguards and can be bypassed.
+Pattern matching misses some secrets and can flag benign examples.
+Branch protection depends on the account plan. Neither passing tests
+nor static checks establish the absence of vulnerabilities.
+
+## Static HTML in Write
+
+- **Assumptions** • A small local page has one heading and a short
+  unordered list. Windows and Linux users choose the format and a
+  trusted local folder. The installed browser, local account, filesystem
+  and the folder's other writers must be trusted. The user checks
+  factual accuracy. The model may supply plain text only. Open Computer Use owns
+  the template. This does not implement a general website builder.
+- **Permissions** • No AI until requested. Only the typed brief goes
+  to the local router under the existing model admission and idle policy.
+  No voice, shell, network lookup, screen capture or arbitrary code.
+  A filename in the request can suggest a simple basename. It cannot
+  grant directory access, file creation or browser launch. The user
+  chooses the folder and explicitly opts into opening the result.
+  Require fresh single-use approval of the exact content, name, format,
+  folder identity and launch choice. Honor input and cancellation at
+  dispatch. Create one new file exclusively and verify its bytes. Never
+  replace or remove an existing file. Use fixed browser executables,
+  separate arguments and an escaped local file URI after verification.
+  Never invoke a user-supplied command, link, default file association
+  or profile manager.
+- **Risks** • Escaping and a restrictive content policy limit active
+  markup. Text can still mislead, contain private data, or be incorrect.
+  Sensitive-word checks are incomplete. Exclude credentials. A private
+  window can involve an existing browser process, extensions, its own
+  network activity or local policy. Private browsing is not isolation.
+  Browser startup may fail after creation. There is a race between
+  verification and browser readback. A failed save can leave an incomplete
+  new file. Do not retry or delete it automatically. An input event after
+  exclusive creation can prevent launch but cannot undo that write.
+- **Test limits** • Local `lab/*` only. Use synthetic requests and
+  disposable private folders. Windows tests use an offscreen panel
+  and either a simulated viewer or an isolated profile. Linux uses a
+  disposable guest provisioned from the verified base image with signed
+  distribution packages, no drive mounts or Windows interop. Run the
+  browser unprivileged with an ephemeral profile, private X11 and D-Bus,
+  no external network and no host GPU access. Never disable its sandbox.
+  Relay only the fixed synthetic drafts by index. Verify the saved
+  structure and the open browser page independently. Report different
+  editors, browsers, platforms, automated review, cold and warm timing
+  and any incomplete trials. Retire only the verified test guest.
+
+## Local startup and cold latency
+
+- **Assumptions** • On a single-user laptop the default Windows
+  loopback port may be closed. An installed, trusted Ollama executable
+  may serve a private session only after an explicit refusal. A reachable
+  configured server remains authoritative. Port activity alone does
+  not imply that a server is ready to process a model request.
+- **Permissions** • Time only this application's connections to the
+  configured loopback endpoint and its own child. Any Windows socket
+  options apply to that socket only. No firewall, registry, service,
+  boot or global network changes. No listening on external interfaces.
+  Use the existing per-user installation with cloud access disabled
+  for private service launches. Use the installed, dynamically selected
+  model, explicit context, keep-alive and unload. No pulls or training.
+  The optional Windows fast path may query NVIDIA's system management
+  library for a single device, driver version, capability and free
+  memory. It may select an installed CUDA backend only for its own
+  child. Keep existing GPU overrides and fall back to ordinary discovery
+  when the installed combination cannot be identified. No driver or
+  binary changes. A free-memory sample is a conservative preflight
+  estimate and can become stale. Keep the post-load checks.
+  **Prepare AI** is opt-in for one bounded session. Its only prompts are
+  synthetic smoke checks. Preparation grants no access to the current
+  brief, app, screen, files, microphone or other controls and does not
+  enable AI routing. Retain the configured TTL, manual release, Esc
+  cancellation and the admission lock. Do not queue a user request
+  behind this work. The user must be able to keep typing or use direct
+  commands. Stop or expiry can precede actual server cleanup. Closing
+  waits for release. Never register a background Windows service.
+  Use synthetic prompts on a local lab branch and temporary folders.
+  For end-to-end comparisons use the isolated Writer guest described
+  below, then retire only that verified lab instance.
+- **Unresolved risks** • OS scheduling and retries, GPU discovery,
+  antivirus and disk caching can affect startup. An existing or
+  concurrently started service may be busy. A timeout cannot prove
+  that the daemon is absent. A listener is not an identity guarantee.
+  Loopback services and the local account must be trusted. Restrict
+  private-process cleanup to the exact child launched here. Keep the
+  model slot exclusive and avoid introducing concurrent loads, including
+  while a cancelled request drains.
+- **Verification** • Compare the same cold tasks with both packages.
+  Separate service startup, load, generation, warm throughput and
+  release. Verify real responses, admission, cancellation and cleanup.
+  Report the cold intervals even if they remain slower than the
+  published comparison. Verify degraded paths with synthetic tests.
+
+## Creating a new document
+
+- **Assumptions** • The user wants one new editable DOCX in a trusted,
+  private local folder. Only the user chooses the destination. Input is
+  typed in a separate drafting window. Text can be composed manually
+  or generated by the installed local router. Only the request is sent
+  to the model. No file contents, folder names, other windows or
+  clipboard data are needed. A word processor is optional for saving.
+- **Permissions** • Local drafting is explicit. Never submit credentials
+  or secrets. Show the whole draft for editing, the exact destination
+  and whether a program will open. Saving is a `file_write` requiring
+  fresh review. Start from verified absence and create exclusively.
+  Do not change or remove existing files, including failed output.
+  Never send a message, launch a shell or execute model output.
+  On Linux only, an additional opt-in can open the verified new file
+  in system LibreOffice Writer. No host Office automation in tests.
+  Keep raw input, draft, file names and paths out of telemetry and Git.
+- **Unresolved risks** • Models can fabricate facts, omit constraints or
+  expose text provided by the user. Keyword checks cannot detect every
+  sensitive request. The draft check compares counts of numeric strings,
+  clock times, selected English calendar words and relative days. It can
+  reject equivalent wording. It cannot prove that a name, meaning or the
+  association of numbers with events is correct. It does not constrain
+  manual edits. Review all details. Choose a folder without sync,
+  untrusted writers or links. A local process with equivalent privileges
+  can still race a check. Partial output may remain after a storage or
+  verification failure. Once creation starts, finish verifying the new
+  file. A stop can block opening, but cannot retract an issued launch.
+  Trust the local editor, its profile, extensions and recent-file lists.
+  Keep a created file for manual recovery. Automatic undo never removes
+  a document. Linux opening requires an eligible guarded desktop.
+- **Verification** • Use a `lab/*` branch and synthetic data in temporary
+  private folders. Test collisions, links, tampering, expiry, cancellation,
+  malformed replies, saving and independent document readback. Use the
+  signed local Ollama installation with one installed model at a time.
+  Provision signed packages only in a verified disposable Linux guest.
+  Run Writer as an unprivileged user with isolated home, display, bus,
+  mounts and network. Remove only this test guest after verification.
+  Compare the public letter task with the app substitution disclosed.
+  Avoid inferring full product rankings from one benchmark.
+
+## Interrupting local inference
+
+- **Assumptions** • Each session has a single desktop dispatcher. Its
+  UI and accessibility objects stay on the owning thread. Only model
+  startup, selection, calls with already approved inputs, response
+  parsing and cleanup can move to a background worker. Existing input
+  events, focus checks and review rules still govern desktop interaction.
+  The panel can discard an unfinished AI preview. A walkthrough must
+  poll for physical input while it waits for a model.
+- **Permissions** • Use an already authorized local AI request or a
+  synthetic lab request. A stop may interrupt the current request's
+  own loopback connection. Do not signal a shared server process, stop
+  another client's request or adopt a resident model. Keep the model
+  lock during cleanup, retain the residency checks and explicit unload.
+  Tests can use temporary loopback responders, the signed per-user
+  Ollama with existing weights, an inactive Windows desktop and the
+  disposable Linux fixture guest with signed dependencies. Only the
+  guest's private display may receive synthetic global input. Avoid
+  personal data, external prompts, downloads of weights or training.
+- **Unresolved risks** • Network libraries, the local server, model
+  loading and providers may take longer to stop than the UI. A request
+  may already have reached the server. Closing a connection cannot
+  prove exactly when GPU work stops. Direct commands must stay available
+  while a cancelled turn drains. A second model request must wait for
+  a fresh user request after cleanup. A failed unload must be surfaced.
+  Shutting down must wait for cleanup. Polling latency varies with OS
+  scheduling. A stop cannot undo an OS operation already sent.
+- **Verification** • Time return and cleanup separately. Exercise cold
+  and warm calls, a stalled response, takeover during guidance, repeated
+  cancellation, late replies and release failure. Check that no hint
+  or action slips through and that the next model admission remains safe.
+
+## Resolving phrases before inference
+
+- **Assumptions** • A user asks for a temporary visual guide in a trusted
+  app. Short English phrases can express an existing control title using
+  a property, a color swatch or an alternate spelling. An explicit role
+  may help resolve a one-word spelling slip within a longer name. The
+  literal name takes priority. Quoted lookups stay exact. A transformed
+  name has to match a unique eligible control and remains a possible
+  match even when it seems obvious.
+- **Permissions** • Use the same per-process read-only accessibility
+  connection and temporary click-through overlay. The new rules run on
+  CPU and need no model, screen capture, microphone or file permissions.
+  User opt-in still governs local AI after eligible misses. No new
+  actions, persistent aliases or additional app data in prompts.
+  Test only on lab branches, with synthetic controls on an inactive
+  Windows desktop and in a disposable Linux guest. The guest may
+  install signed Alpine test packages before isolation. Use the
+  existing private X server, test pipe, single-model limits, eviction
+  and removal of the verified temporary guest after testing.
+- **Unresolved risks** • An apparently unique completion can still
+  describe the wrong thing. Words can denote roles or literal text.
+  British and American spellings can coexist. A changed label, duplicate,
+  hidden control or delayed accessibility update can invalidate a match.
+  Avoid sensitive apps and requests. A supported phrase may be declined.
+  The known misses influence development. Report those separately from
+  new cases and keep the latency and scope of each comparator explicit.
+
+## Local AI and informal control names
+
+- **Assumptions** • The user wants visual guidance in one trusted app.
+  English labels, short requests, a stable accessibility tree and time
+  for a cold local model to load are needed. The automatic path may
+  transform a user's words into a plausible toolbar label. The app
+  must independently expose one exact matching control of the requested
+  role. A familiar command such as Print can also come from the fixed
+  command dictionary. Only an explicit, separate user review can store
+  a single suggested meaning for that connection.
+- **Permissions** • Use the existing process grant and the optional
+  local AI switch. Only the user's unresolved phrases, a static prompt
+  and a JSON schema go to the loopback router. No screenshots, values,
+  app labels or identifiers enter that prompt. No automatic downloads,
+  external requests, additional UI permissions, microphone, clipboard
+  or key injection. Preflight all steps and use the existing stop
+  monitor. Generated words are only search terms, never click targets,
+  keys, paths, shell commands or approval. A walkthrough cannot arm an
+  action, request a crop, remember guesses or change the selected app.
+  Tests can use an idle verified local Ollama installation with one
+  resident model, the configured context, TTL and eviction safeguards,
+  synthetic offscreen Windows apps and the private Linux fixture guest
+  with its existing isolation and cleanup rules. The guest receives
+  only synthetic test data and code. No personal documents or prompts.
+- **Unresolved risks** • Local inference can misinterpret shorthand,
+  omit modifiers or put steps in the wrong order. Word overlap and
+  exact lookup reduce these errors without proving intent. The user
+  can type private words. Keep sensitive windows and phrases out of
+  guidance. Input during a blocking local model or provider call may
+  leave it running until it returns. Any latched stop must prevent
+  further drawing. Layout changes after a check and failures of the
+  underlying desktop provider remain possible.
+- **Measurement plan** • Recheck the four informal misses in the
+  earlier lab, preserve the standard command cases, and add unrelated
+  wording, distractors and negative requests. Compare grouped and
+  separate generations on the same tasks. Verify timing, residency,
+  exact identity, dismissal, interruption and model-free replay
+  separately. Development examples and synthetic control names do
+  not establish general product performance.
+
+## Shortened names and spelling slips
+
+- **Assumptions** • The connected app is trusted. The user requests a
+  visual hint for a button, checkbox, menu item, radio button, tab or link
+  and provides its role. A plain exact label always takes precedence.
+  Only after a miss may a short English name identify one control.
+  Test word prefixes, phrases, initials, neighboring transposed letters
+  and one omitted internal letter. Quoted labels, hotkeys, positional requests, reviewed meanings,
+  AI proposals and action targets retain their existing matching rules.
+- **Permissions** • Compare eligible accessible names inside the chosen
+  process adapter, using no additional app or model grant. No editing,
+  activation, new input listeners, label logging or image capture for
+  partial hints. A walkthrough may include a clearly marked possible
+  match. Revalidate all candidates during display. Tests may create
+  synthetic applications on a private Windows desktop and in a disposable
+  Linux guest. Use the same isolated, unprivileged harness, reviewed
+  local dependencies and pinned Freefall source as the position tests.
+  Disable guest networking, drive mounts, interop and GPU access for
+  those tests. Retire only this run's checked and stopped guest.
+- **Unresolved risks** • A unique partial label can still mean the wrong
+  thing. An initialism can have unrelated expansions. Providers can
+  omit alternatives, misreport roles, recycle identities or update
+  between checks. English filtering can miss localized or stylized
+  labels. A blocklist cannot detect every sensitive or consequential
+  command. A hint is never authorization to use a control.
+- **Evidence plan** • Preserve the prior 72 decisions and rerun those
+  prompts and the six upstream cases. Separately test other applications'
+  vocabulary, collisions, misleading substrings, wrong roles, short
+  words, sensitive names and near misses. Report refusals and wrong
+  targets separately. Observe matched hint placement, changes while
+  displayed, focus and the fixture activation count. These are authored
+  development tests, with no claim of independent generalization.
+
+## Position and repeated control labels
+
+- **Assumptions** • The user names an accessible, enabled control in one
+  trusted process. Numbered matches use screen order, top to bottom and
+  left to right. A relative request assumes a unique reference and a
+  target in the same visual row or column. App layout, reading direction,
+  accessibility names and zoom can change this interpretation. If a
+  label, reference, role or order is ambiguous, withhold the hint.
+- **Permissions** • The existing process grant allows local comparison
+  of eligible accessibility names, roles, identities and rectangles.
+  Position lookups are visual guidance only. They cannot select anything,
+  grant write access, request a crop, send keys, read field values or
+  pass app text to a model. Normal password and editable exclusions
+  remain in force. Real-world use assumes a trusted local desktop.
+  Tests require a lab branch, synthetic applications on an inactive
+  Windows desktop and an unprivileged Linux guest with a private display
+  and bus. Only the guest receives the pinned Freefall decision source
+  for execution, with no network, GPU, interop or personal files. No
+  external agent, cloud access, weights, training or uploads. Only that
+  verified, stopped guest can be retired.
+- **Unresolved risks** • Providers can mislabel or omit controls, recycle
+  identities or report stale visibility. A covered or changing reference
+  can invalidate a placement. Similar labels and partial words can be
+  misleading. Never rely on an overlay as permission to act. A transient
+  annotation can remain visible between validation checks. Scope,
+  language and layout biases affect comparisons. A refusal on an editable
+  field counts as a miss when the published fixture expects a field.
+  Isolated matching omits capture, provider, retry and model costs.
+- **Comparison design** • Retain all six public resolver cases. In a
+  separate GTK test, give both matchers identical synthetic role, title
+  and rectangle data in the order exposed by the provider. Vary button
+  names and order. Include ordinary names, numbered duplicates, relative
+  positions, abbreviated or partial wording and requests that should
+  be refused. Report correct targets, misses and wrong targets apart
+  from correct refusals. Define expected IDs from the fixture layout
+  before running either matcher. Verify the real accessibility path
+  separately. These tasks exercise features known during development.
+
+## Numbered control walkthroughs and interruption trials
+
+- **Assumptions** • A walkthrough describes two to six visible controls
+  in one trusted, stable application. The user specifies each annotation
+  and a label or [role with a partial name](#shortened-names-and-spelling-slips).
+  English action words and unambiguous accessible labels
+  are required. A supported Windows desktop or local X11 display with
+  XInput2 can supply input and focus change signals. The comparison
+  criterion is cancellation on the first ordinary user input during a
+  pending batch. An application that deliberately tolerates incidental
+  motion or lets the user work during a guide has a different preference.
+- **Permissions** • Use the existing selected process and read-only
+  accessibility grant. Read eligible labels and element geometry to
+  locate and recheck each target. Allow transient, click-through numbered
+  annotations. Monitor input presence and foreground identity during a
+  walkthrough without retaining keys, positions, window titles or labels.
+  No app actions, key injection, image capture or image transfer in
+  this path. Only [opt-in interpretation](#local-ai-and-informal-control-names)
+  can load a model during preflight. The offline lab needs synthetic fixture windows,
+  an inactive Windows desktop, a temporary Alpine guest with signed test
+  packages and compiler, a private Xvfb server and isolated session bus.
+  Only the lab's own X server may receive synthetic interference.
+  Compare the inspected, pinned Freefall input decision code only in
+  the unprivileged, disconnected guest. Do not run another desktop agent
+  on the laptop. Only this run's stopped guest under the project may be
+  retired. No user files, accounts, downloads of weights or training.
+- **Unresolved risks** • An app can provide stale or misleading information,
+  change layout or hang during inspection. A forwarded input can arrive
+  during a provider call or paint. A scheduled annotation can be hidden
+  or briefly outlive cancellation. Timing resolution and coalescing can
+  hide input changes. Tiny involuntary motions can cause early stops.
+  Missing permissions or unsupported desktops may prevent tours.
+  Lab event replays compare interruption policies only. They cannot
+  establish end-to-end speed of other clients, model quality, physical
+  monitor latency, comparative overlay accuracy or general superiority.
+
+## Numbered photo renames
+
+- **Assumptions** • A user picks one trusted local folder containing only
+  ordinary, singly linked photos and can write alongside it. The parent is
+  private. No other writer, sync client, mount change or untrusted process
+  can modify that tree during the operation. Use a standard desktop account,
+  a fixed Windows disk or a supported local Linux filesystem. Order is by
+  original name, case insensitive. Only a bounded, explicit, ascending
+  range is supported. Keep the exact extension of every file. Filenames
+  are restricted for legibility. File type is inferred from the suffix.
+- **Permissions** • Preview can list the selected folder and read each
+  photo to compute its digest. Only the human-approved file_write mapping
+  may create one new recovery JSON beside the folder and change names
+  inside it. Recovery requires choosing the same folder, a trusted
+  receipt and reviewing the inverse mapping. No image decoding, shell,
+  overwrite, file deletion, recursion, clipboard, screen capture, raw path
+  from a model or automatic retries. The optional local router gets a
+  masked numbering request only. Approval needs a readable foreground and
+  input boundary on Windows or local X11 with XI2 on Linux. Lab work
+  uses fresh synthetic files in a private temporary directory on lab/*.
+  The benchmark can preapprove that fixture only. It needs an image
+  encoder, optional installed loopback Ollama model, offline packaging,
+  a private test window and temporary Alpine guest with signed packages.
+  Guest tests run unprivileged without network, GPU or host drives. Only
+  that verified temporary guest may be unregistered. No personal files,
+  model pulls, training, competitor installation or uploads are needed.
+- **Unresolved risks** • File operations are individually atomic. A stop,
+  crash, locked file, changed input, power loss, storage failure or expired
+  review can leave a partial batch. Never auto-undo after interruption.
+  A receipt records names, identities and digests in plaintext, inherits
+  local protection on Windows and is retained after undo. Keep it private.
+  It is an inverse mapping, not a backup of image bytes or proof of origin.
+  Changed or missing files can block recovery. Local malicious writers can
+  race checks, particularly between the last Linux name lookup and rename.
+  OS input timestamps and checks have finite resolution. A dispatched
+  move cannot be recalled. An AI veto can decline a valid request. Tests
+  use synthetic photos, typed input and preauthorization. Different OS,
+  storage, encoders, input method and permission prompts limit comparisons.
+
+## Repeated directions and browser measurement
+
+- **Assumptions** • A repeated list of directions describes a cycle. The
+  approved list shows the entire path before any real app selection.
+  Only explicit tab-strip requests can map horizontal directions to live
+  navigation. This assumes logical tab order. Right-to-left and vertical
+  layouts may differ. The browser experiment assumes a reviewed, pinned
+  offline benchmark document and a fresh empty profile in a disposable
+  Linux guest. Each test starts from a freshly loaded document.
+- **Permissions** • Live tab changes retain the existing process grant,
+  native accessibility checks and single approval. The test alone may use
+  directional key events on a private Xvfb server after checking its socket
+  owner and its child browser. No user-supplied PID, personal profile,
+  system-wide key injection or clipboard is needed. A local lab branch,
+  hashed public test fixture, signed Alpine packages, temporary writable
+  storage and a disposable guest with host mounts, interop and GPU disabled
+  are required. The unprivileged test runs in a private network namespace.
+  An optional host-side loopback model check may receive synthetic test
+  text only. No third-party agent, public game server, paid API, remote
+  inference, credential, new weights, model training or upload is needed.
+  Only the temporary guest belonging to this run may be unregistered.
+- **Risks** • Synthetic key events can reach a wrong window on a shared
+  desktop. Never run browser trials there. A focus change, unexpected
+  acknowledgement, missing target, input or cancellation must stop the
+  remaining path. A delivered key cannot be recalled. Reset the private
+  test page between trials. An app can reorder tabs or interpret selection
+  as an action. The browser and package supply chain carry residual risk
+  even with isolation. The public results use other hardware, a different
+  OS, potentially different agent settings and different input routes.
+  The key counter alone cannot establish direction or solve a puzzle.
+  A local result on one explicit request cannot determine general ability.
+
+## Mixed requests in Ask Open Computer Use
+
+- **Assumptions** • One grant covers one trusted, same-user process for the
+  session. On Windows its main window must remain the same across helpers.
+  One stable tab strip and independent, already visible Windows display
+  preferences can be reviewed together. A final label hint can depend on the
+  result. Linux assumes an X11 session with AT-SPI and one intended app window.
+  Clauses are ordered by “then”. Each type of change forms one contiguous group.
+- **Permissions** • A preview can read the requested accessibility structures,
+  start local helper processes and draw temporary marks. Optional local AI sees
+  individual unfamiliar navigation or preference phrases before review.
+  The existing app grant, opt-in for changes and a fresh, single-use review
+  are required for application changes, undo and replay. The final hint can
+  only point. No click, generic key, filter, screen capture, new model, host
+  configuration change, training or external transfer is needed for this feature.
+  Lab work uses a branch, synthetic offscreen WPF windows and a temporary
+  Linux test guest with signed dependencies, no mounted host drives and an
+  offline virtual display. Only the verified temporary guest can be retired.
+- **Unresolved risks** • A provider can change, hang or misrepresent an action.
+  A setting can have side effects or persist after exit. A tab switch can replace
+  elements or change another setting. A final hint may be missing, hidden or
+  ambiguous. Linux apps may expose controls in another window of the same
+  process. Inference can misinterpret a clause. Review every destination and
+  setting. Input or expiry can stop the sequence partway through. Issued calls
+  cannot be recalled. Only verified, still recognizable states can be restored
+  through another approval. Undo history lives in memory and can be lost on
+  disconnect, failure or a new task. A scheduled overlay may never be painted
+  if the window changes. Lab results alone cannot establish product superiority.
 
 ## Assumptions
 
@@ -13,9 +625,9 @@
   navigation and ROI and 4,096 for planning. The 512 MiB GPU and 8 GiB RAM reserves
   are provisional. Candidates are screened against reported sizes and a static
   budget. Active memory availability is not reserved.
-- Only startup and explicit diagnostics load models. A smoke test can call the
+- Startup, diagnostics and optional CLI or panel AI suggestions can load models. A smoke test can call the
   image path without a UI miss because it uses a generated blank image. Action
-  execution and skill replay are in-memory, deterministic and model-free.
+  execution in the Python sandbox and skill replay are in-memory, deterministic and model-free.
 - A human reviews critic packets. There is no outbound critic client, remote URL,
   chosen source license, persistent scheduler or provisioned VM in this slice.
 
@@ -27,10 +639,203 @@
 | Local diagnostics | Permit loopback HTTP, hardware queries, use of compute and RAM, and loading and unloading the diagnostic's own models. A dedicated temporary service may be started for verification. |
 | Pulls and packaging | Check model terms, network access, available disk space and download cost before opting in. Package installation needs a writable environment with build tools. |
 | Fixture actions | Preview by default. Applying `ui_nav` or `file_write` requires per-batch grants. A simulated save only toggles fixture state. Privilege requests are always denied. |
-| Native desktop | Future adapters need user-session accessibility and appropriate OS or compositor grants for observation, approved region capture, input, overlays and physical input monitoring. No global hooks or elevation are installed. |
-| Voice | Future microphone use requires consent and OS permission. Streaming ASR, VAD and endpointing must remain on CPU/RAM, outside the GPU inference path. |
+| Native fixture | Explicit `--native` on a lab branch allows a temporary build and a Windows process with its own offscreen viewer and overlay. The checked-in C# source must be trusted. The helper may invoke only its own three buttons. |
+| Other applications | An explicit PID or the timed Windows picker selects a trusted app. `tabs --apply` grants explicit tab requests on Windows and eligible local X11. The panel requires separate approval per move or batch. Linux also requires opt-in before connecting. No global hooks or elevation are installed. |
+| Control finder | Explicit finder mode or the `find` command permits eligible accessibility labels and filtered shortcut metadata for one chosen application. Results are hints only. The finder exposes no click, key injection or focus operation. |
+| View settings | The separate Windows mode reads eligible display checkboxes. Each approval permits up to four reviewed `ui_nav` changes in a trusted main window. The CLI defaults to preview and `--apply` requires interactive confirmation. |
+| Label review | **Review labels** brings a filtered set of control names into the panel. The separate approval button sends the displayed list, roles and request to local Ollama. A hint may show the chosen name on screen. |
+| Visual fallback | In the Windows panel, **Review crop** grants an app render. **Check label** grants local OCR and a fresh render for comparison. Only the separate checkbox allows a single image request to the local vision model after an OCR miss. |
+| Annotation | The Windows palette starts one local process. Selecting a drawing tool grants it one stroke on the current monitor. The panel can grant its child foreground activation for that stroke. No screen reading, global input capture or permanent cursor change is needed. |
+| Optional panel inference | On Windows a refused connection to the default port allows an on-demand, private Ollama process from the standard per-user installation. Only known installed candidates are eligible. No private service is started on custom ports. |
+| Voice | Each microphone turn needs the user to start it in the focused Windows panel and OS permission for desktop microphone access. Recognition, voice activity detection and endpointing use local CPU and RAM. |
 | Remote services | Require endpoint authorization, transport and credentials, a data policy and human review before sending anything. Git pushes need a chosen remote and write access. Server rules need repository administration. |
 | Recurring tests | Require an explicit schedule and a trusted fixture branch or a resettable VM with no host profile, real credentials or host input. No background job is created. |
+
+## Ask Open Computer Use assumptions and permissions
+
+- A user explicitly selects Ask and a trusted app. The PID, and the
+  window handle for a picked Windows window, come only from the user.
+  The OS must allow a process liveness check. Switching target requires
+  a new connection. Selecting Ask grants preview access to the app's
+  eligible tab, control and preference metadata. On Windows an explicit
+  quoted filter request also permits reading the local WPF list and
+  checking the current filter. App providers can lie or change.
+- A request may combine tab moves, display preferences and a final hint.
+  Those changes or a separate filter and selection require approval of the actual
+  changes. Hints and shortcut lookups have no activation permission.
+  A control label is data. It cannot supply a command. No screen capture,
+  shell, system key injection, clipboard, file operation, network search,
+  registry change, elevation or password access is part of Ask.
+- Local AI is optional. Only eligible user requests and static instructions
+  can reach the router in Ask. Filter text must be a quoted
+  literal supplied by the user. No app content goes to the router.
+  Sensitive-word screening is incomplete. Never type secrets or target
+  sensitive apps. Model mistakes and language ambiguity can still produce
+  valid but unintended previews. Check the PID, action and direction.
+- Choosing another adapter, disconnecting or closing can lose the current
+  undo history. Undo is a new review and can fail if the app changed.
+  A stopped operation may already have changed a setting, selected an
+  item or left a filter in place. Even a local change can trigger
+  application-specific actions. Use only trusted, reversible controls.
+- Validation uses synthetic requests, offscreen child windows and lab
+  branches. Physical input must still stop queued changes. An interrupted
+  lab run is not positive evidence for a successful change.
+
+Ask holds a limited-query Windows process handle or a Linux process
+descriptor. It checks process liveness around interpretation, before
+showing the review and again before dispatch. Windows checks both process
+tokens for elevation and equal owner SIDs. A picked Windows handle must
+belong to that PID and match the main window used by the native helper.
+The Linux process must have the same non-root user ID. Selecting by PID
+alone allows the current main window of that process at attachment.
+Always review the destination even after a previously successful turn.
+
+For consecutive list previews the native process can stay open for that
+app. It clears the old observation, checks ownership and rereads the
+field, selection and ordered rows before issuing a new review. It
+refuses to reset with an outstanding restoration. When a user stops
+between the verified filter and the selection, the panel can review
+clearing the filter and reselecting the original row. A fresh, matching
+snapshot and approval are required. A stale or closed provider, or a
+stop during an unverified write, may prevent restoration.
+
+## Windows view settings
+
+- Assume a trusted, non-elevated, same-session application with a single
+  visible main window. The user must know its checkboxes change display
+  preferences only. An app can attach arbitrary effects to a checkbox,
+  misreport its state, or persist a preference on disk. A label and UIA
+  role cannot prove an app is safe. Avoid security settings, private data,
+  account dialogs, installers, sync and privileged windows.
+- Connecting in view settings mode permits reading UIA roles, protection,
+  names of eligible checkboxes, geometry and toggle states in one chosen
+  window. No edit content, key injection, screenshots or mouse input are
+  needed. An explicit user request for local inference can send the task
+  and known display concepts to the selected local router. Never include
+  secrets. The request and app text stay out of diagnostics.
+- Preview is read-only. Each approval grants only the shown changes to
+  a bounded set of recognized display checkboxes. A fresh review is
+  needed to restore the verified starting choices. Interruption prevents
+  queued changes. The last in-flight change may have taken effect. The
+  app may move elements, rebuild its tree or delay state reporting and
+  make verification or restoration impossible. Inspect the app after
+  any uncertain result. Closing the session loses the undo record.
+- The bridge checks the account and elevation through Windows
+  [token information](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-gettokeninformation).
+  The reviewed settings must agree on runtime IDs, labels, order, bounds,
+  enabled status and values. A point check rejects a different accessible
+  control covering the center. The [UIA toggle pattern](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-implementingtoggle)
+  cycles a checkbox. It cannot directly set a desired state. Open Computer Use
+  skips a mixed state, issues at most one toggle per change and reads the
+  whole eligible set back. A binary-looking control may still cycle into
+  a third state. Such a failure requires inspection, with no automatic retry.
+- Native testing needs only a synthetic fixture on a lab branch,
+  launched without activation. Only that fixture may receive test actions.
+  The ordinary tests position the fixture outside all monitor bounds.
+  A separate visibility test may create a uniquely named Windows desktop
+  with no input, start the fixture and read-only production helper there
+  and inspect their own windows. Never switch to that desktop, attach to
+  a pre-existing desktop, pass the helper a personal PID, copy desktop
+  pixels or send system input. If isolation or placement fails, stop the
+  test. This tests UI separation only. A Windows desktop shares the host
+  user and filesystem. It cannot serve as a sandbox for untrusted code.
+  Use synthetic prompts and one local model at a time. No outside account,
+  personal window, network service or training job is required.
+
+## Voice assumptions and permissions
+
+- Assume a trusted, installed US English Windows desktop recognizer, the
+  64-bit .NET Framework and a default input device supporting mono 16 kHz
+  PCM. Do not install voices, start an always-on listener or change system
+  audio and privacy settings. No model pulls or network services are needed.
+- The user can arm a foreground wake phrase for up to two minutes before
+  one seven-second command. This requires microphone access throughout the
+  wait. A recording or another speaker could trigger a draft. The panel
+  must retain focus. The microphone stays closed on startup. Give a visible listening
+  indication, allow cancellation and drop late results. A command becomes
+  editable text only. A user must preview and review it before acting.
+- The user controls the room, recording consent and the default device.
+  Background speech, noise and playback can trigger or confuse recognition.
+  Avoid secrets. A constrained grammar can mistake unrelated speech for a
+  valid command. No recognition result grants a desktop action. If AI is on,
+  a later manual preview of the request could send the text to local Ollama.
+- Keep live audio in memory and omit text, levels and audio from audit logs.
+  Device drivers, OS speech services, paging, crash dumps and people viewing
+  the screen are outside the application retention policy. An unresponsive
+  driver or application can delay a stop. A quiet voice, pause, steady noise
+  or clipping may cause an early stop or timeout.
+- Development uses synthetic speech and pinned public speech benchmark
+  fixtures only. Microphone access and desktop input injection are excluded
+  from the test harness. A hardware recording requires separate user action.
+
+The panel arms one attempt with the current foreground window and process
+ID. It prepares the [local recognizer](https://learn.microsoft.com/en-us/dotnet/api/system.speech.recognition.speechrecognitionengine.recognizeasync?view=netframework-4.8.1)
+before granting a capture helper access to the Windows default device via
+[waveInOpen](https://learn.microsoft.com/en-us/windows/win32/api/mmeapi/nf-mmeapi-waveinopen).
+The helper checks the foreground owner before opening, while copying frames
+and on a watchdog thread. It closes on parent pipe loss, cancellation or its
+time limit. It can capture up to eight additional buffered frames. The
+recognizer takes PCM through [a private input stream](https://learn.microsoft.com/en-us/dotnet/api/system.speech.recognition.speechrecognitionengine.setinputtoaudiostream?view=netframework-4.8.1).
+Only the built-in command index and confidence can become a draft. Multiple
+finals, a rejection or low confidence withhold it. The default confidence
+threshold is 65 out of 100. The optional `voice` section of `config.yaml`
+permits a silence interval of 320–1,200 ms in steps of 20, and a confidence
+threshold from 50 through 100. Waiting over 520 ms disables the early
+steady-noise cutoff. CPU execution and one-shot activation are fixed.
+
+## Filter and search assumptions
+
+- A human has identified a trusted local WPF app by PID and knows its filter
+  and list are for navigation only. Preview permits inspecting a dedicated
+  empty Filter edit and up to 64 plain list labels, and displaying the chosen
+  label and optional restore target in the terminal. This adapter assumes English labels and literal
+  case-insensitive substring matching in the existing order. It rejects
+  ambiguous controls, password fields, editable rows and duplicate names.
+- `--ai` permits sending the position request to the local router. No
+  list content or separate filter term is needed for inference. Avoid private
+  information in command lines, terminal history or any on-screen label.
+  `--apply` enables a separate interactive review of the exact destination.
+  Each change still needs a current input boundary. Only the lab build can
+  press buttons, exclusively in its own offscreen executable.
+- The test assumes an idle Windows desktop, local compiler, audited checkout
+  and synthetic inputs. No foreground application is a test target. UIA
+  providers may omit information, race a check or trigger application logic
+  on edit or selection. An interruption can leave a filter applied. Restoring
+  a selection cannot undo app side effects. Discard any unexpected review.
+  No input is injected and no production file write is part of this operation.
+
+The CLI adapter pins the main window, PID, start time and session. It accepts
+one enabled WPF TextBox with a negative password flag and a name of `Filter`,
+`Filter items`, `Filter list`, `Filter results` or `Filter by name`. The field
+must start empty. A single-select WPF list must have a selected item. Every
+row must report a complete set size, consecutive position, distinct runtime
+ID, unique simple label and the expected selection container. Virtualized
+or older providers can fail this check. UIA's offscreen flag does not prove
+a control is visible to a person. No pixels or visual occlusion tests are used.
+
+The bridge keeps its own snapshot in memory. It computes the expected subset
+from the original ordering and returns a single label for review. Relative
+positions can also return a count to Python. The CLI does not send this count,
+filter text or list labels to AI. The local model sees only the position
+request, which can itself contain private text. Model output may be wrong.
+In the live command, a model cannot supply a filter term or grant approval.
+
+The bridge accepts a single-use confirmation and then a second guarded step.
+It rechecks process identity, field state, list membership and input before
+each dispatch. Filtering can recreate the row objects. After the edit the
+complete set of names must match the expected subset, then the new row IDs
+must stay stable through selection. A new approval can reverse the two
+changes only from the verified final state. Clearing the filter can recreate
+the original rows too. A same-name replacement is indistinguishable after
+a rebuild. Neither selection nor edit can guarantee freedom from app-specific
+side effects. Use only an app you know performs a purely local filter.
+
+The separate `SEARCH_LAB` build checks the temporary executable path, window
+ownership and placement outside the desktop before invoking any button. The
+production executable omits the invocation code. The test bridge receives
+only its own offscreen process ID. One model decision in that isolated test
+can select both a token from the synthetic request and a result position.
+The fixture controls contain no commands, personal data or external actions.
 
 ## Action and adapter contracts
 
@@ -49,7 +854,7 @@ For example, the following batch operates on a fixture named `editor`.
    A protected or unknown password flag blocks even inspection. Prefer a
    Windows UIA or Linux AT-SPI observation, then a verified hotkey or command
    palette. Only a specifically cleared crop of up to 512 × 512 may yield an
-   ROI route. A future adapter must check the whole crop and redact neighbors.
+   ROI route. The panel requires manual review of neighboring content.
 2. For non-preview execution, snapshot immutable fixture state before each
    change. A stale invariant, cancellation or exception reverts the batch in
    reverse order. Macros enter the in-memory cache only after successful applied
@@ -61,13 +866,355 @@ For example, the following batch operates on a fixture named `editor`.
    latch invalidates the remaining batch and future work in the same session.
    Check it before dispatch and after each step. Only a fresh session rearms.
 4. The overlay protocol expects a non-activating, click-through surface that can
-   be hidden on cancellation or failure. Native window creation, compositor
-   negotiation, hooks, OCR, audio, actual keyboard and pointer injection, file
-   writers and privileged operations remain unimplemented.
+   be hidden on cancellation or failure. The Windows panel and the fixture use
+   separate layered windows. Compositor negotiation, global hooks, audio, system-wide keyboard
+   and pointer injection, general file editing and privileged operations remain unimplemented.
+   The separate Photos dialog supports only the reviewed numbered renames above.
 5. A future planner worker may consume a reviewed packet through llama.cpp,
    llama-server or human ChatGPT review. Keep the live cursor path independent.
    Coordinate GPU ownership with the same exclusive lifecycle or use another
    host. Do not accept planner text as an action grant.
+
+## Windows fixture and warm router
+
+`bench` holds the model lock for one bounded session. It checks the installed
+router candidates in order until one passes the startup probe. If the model
+expires or its reported residency changes, the session fails. In the standalone
+benchmark a pending response can block until the HTTP call returns. There is no
+background keep-alive timer or automatic reload. The regular startup command
+still probes all roles and exits.
+
+The viewer adapter never accepts a process ID, window handle, path or raw UI
+command from a model. In `bench --native`, Python validates the proposal against
+the view revision, checks the fixed expected answer and sends only a button index
+through a private pipe. The helper accepts up to 20 indices. Its own controls are
+the only possible targets. It runs UIA on a [separate worker thread](https://learn.microsoft.com/en-us/dotnet/framework/ui-automation/ui-automation-threading-issues).
+An initial tree walk binds direct children of the fixture window by process and
+handle. Only references survive between steps. The helper checks current
+process, handles, control type, enabled state, window revision and cancellation
+before invocation, then checks the updated page label through UIA.
+
+The test edit must report `IsPassword=true`. It is never read or targeted.
+WinForms can omit this flag on ordinary buttons. The helper explicitly requests
+[unsupported-property detection](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.getcurrentpropertyvalue).
+An omitted flag requires a second positive identification as the fixture's
+original, concrete, non-editable Button instance. An explicit protected flag
+always blocks. No exception applies to unknown controls in other applications.
+
+The fixture checks non-activation and transparent hit testing on its layered
+outline. A thread-local message filter latches cancellation. The test posts two
+distinct Esc downs with an intervening release, tests [repeat suppression](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-keydown)
+and tests a mouse-down event in a fresh gate. Each sequence queues an action
+and verifies the revision did not advance. These are synthetic events scoped to
+one process. They cannot certify system-wide physical input detection, visual
+alignment or actual cross-application click-through.
+
+## Cross-process tab selection
+
+Windows resolves the PID to a same-session main window and checks its process
+start time and handle. It requires exactly one UIA tab strip, one selected
+item and at most 64 tabs. It excludes protected, editable, disabled or ambiguous
+items. An omitted protection flag is accepted only for a typed tab item with
+the selection pattern and no text or value pattern. Neither titles nor text
+values are requested. Every selection requires a new observation of the tab
+identities and selection and uses [SelectionItemPattern.Select](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.selectionitempattern.select).
+Only a matching subsequent observation is counted as success.
+
+[GetLastInputInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getlastinputinfo)
+checks the session input timestamp without recording keystrokes. A changed
+timestamp or changed foreground window cancels the pending action. This is a
+pre-dispatch check with finite resolution. It cannot retract a call already sent
+or distinguish injected activity from human input. UIA runtime IDs are short-lived,
+and a misbehaving provider could report inconsistent identities. A tab change
+can activate application-specific behavior such as a network request. Use only
+trusted targets. No shell, desktop keyboard input, button invocation or file
+writer is exposed through this command.
+
+The panel holds one immutable proposal for review. Editing the request or PID,
+switching tools and Esc discard it. Applying the move supplies the input timestamp
+and foreground handle observed at approval. The native selector checks those
+values before and after re-reading the original strip. There is no automatic
+retry. In the panel, cancelling an AI preview discards its result and
+frees the desktop dispatcher while model cleanup continues. An already
+issued OS action cannot be recalled.
+
+Both Windows front ends use one stop event per approval, shared with the local
+helper through a random session-local name. The helper has wait permission only.
+During dispatch a worker requests a session timestamp and foreground handle
+every 5 ms. This is a polling target. Scheduling and timestamp resolution affect
+actual detection. The first observed change latches cancellation, including a
+single observable Esc press. No keyboard or mouse hook is installed. A focus
+change caused by an app itself can also stop the sequence. Windows may coalesce
+input or report the same timestamp for separate events. The guard cannot prove
+that an event came from hardware.
+
+The native helper accepts one destination per request. For a sequence it binds
+the original reviewed list, input boundary, event and next index, retains each
+verified snapshot for comparison and checks the event immediately before the
+selection call. A stalled preflight or a broken pipe aborts further work. A
+selection already issued cannot be retracted. The restore point is the initial
+selection for the verified prefix. Restoration needs separate approval and
+fresh checks. A change in tab identities or selection blocks replay and undo.
+Replay stores one sequence per connection in memory. A normal client can never
+promote a model-generated direction into a multi-step command.
+
+## Windows guidance and ink
+
+The native renderer draws its own vectors into transparent surfaces using
+[UpdateLayeredWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-updatelayeredwindow).
+The automatic guide accepts a tab number and a closed set of shapes. It derives
+coordinates from a verified UIA element or a practice label belonging to the panel.
+External targets must fit on one monitor. Visibility checks sample ownership at
+the center and corners of the original bounds. A layout change inside the same
+app can leave a hint displaced until it fades. No input action uses those coordinates.
+
+Only an explicit palette gesture opens a tinted drawing surface. It closes after
+one stroke, 15 seconds, loss of activation, Esc or a right-click. It accepts no
+text input. The caption comes from the panel through a private pipe and stays
+out of audit logs and model prompts. Finished layers are disabled for input,
+use transparent hit testing, and expire after 90 seconds or when their process
+exits. The renderer limits each surface to 11 million pixels and keeps up to 12
+manual marks totaling at most 12 million pixels. It never saves the underlying
+desktop. A screen recorder or someone nearby can still see the overlays.
+
+Each interruptible AI request runs on its own worker. The desktop
+dispatcher checks the stop condition about every 5 ms while waiting
+and once more before accepting the result. On cancellation the worker
+owns cleanup. It checks during reads of the current user generation
+with a 10 ms socket polling target. A load probe or unload already
+sent to the server is allowed to finish. The next AI request is
+refused while cleanup runs. A failed unload disables further model
+use for the session. Closing the session waits for the worker.
+
+After normal use the panel schedules release shortly before the
+configured keep-alive expires. A suspended computer or external
+daemon can still change residency. If a check fails, discard the proposal and
+preview again. An existing service must be trusted and dedicated to the session.
+
+## Named controls
+
+Switching modes detaches the previous provider and discards any move awaiting
+confirmation. The Windows finder pins PID, process start, session and main HWND.
+It traverses up to 1,200 descendants with a 3.5 second budget per search, checked
+between provider calls. WinForms can omit false flags. Eligible typed buttons,
+checkboxes, radio buttons, menu items, links and tabs must have no positive
+password flag and no text or value pattern before a name is requested. Name
+comparison folds case and whitespace and tolerates terminal ellipses.
+An ordinary name without a role requires a unique exact label. With a
+role, the [short name rules](#shortened-names-and-spelling-slips)
+can return a possible match. A single scan considers all controls,
+including exact labels later in the tree. A partial match exposes no
+shortcut and cannot be remembered as a verified meaning. A quoted
+name in Find controls bypasses this fallback, AI and crop review.
+[Position requests](#position-and-repeated-control-labels)
+allow up to 32 relevant controls including the reference. They prefer
+exact names and allow whole-word phrases only for numbered requests
+including `last`. Geometric order must identify a single target.
+An unknown or unresponsive provider can still
+block native calls, and a large collection can cost time before the next check.
+
+The finder resolves the same query twice and compares runtime identity, role,
+shortcut, bounds and offscreen flags. A visible match requires five ownership
+samples and a single display. A background watcher rechecks the control while
+the layer is active. A stale check or stalled watcher ends the hint. The
+`scheduled` result means rendering was requested. Display lag, occlusion and
+provider races can still prevent a visible hint. Only exact, filtered modifier
+shortcuts are shared in ordinary finder replies. The ordinary phrase classifier
+receives only the user's unmatched words. It receives no control names or values.
+The phrase itself may contain private information. The model may guess wrong.
+Remembered meanings require explicit review and are scoped to the same
+connection. Each replay repeats the lookup and ambiguity checks. No control
+handles, paths or actions are stored as part of an approved hint.
+
+With explicit label review, the native helper can return up to 24 non-offscreen
+button, radio, checkbox and menu item names. The panel filters out repeated
+names within each role, long numbers, common credential phrases and unsupported
+characters. These filters do not guarantee privacy. Labels can contain names,
+filenames, confidential text or malicious instructions. Scroll through the whole
+list before sharing it with a trusted local service. The prompt includes all
+displayed entries. Open Computer Use does not put them in run logs or critic packets.
+The router follows its ordinary idle TTL. Memory in a model server and system
+crash reports is outside this retention policy.
+
+Approval expires after 30 seconds. The helper keeps the original runtime IDs and
+geometry and rejects an answer after 90 seconds or a subsequent command. The
+model can only select an offered entry or abstain. A returned index must still
+match a unique live control by role, label, ID, geometry, shortcut and visibility
+before a hint is requested. Switching windows, changing controls or cancelling
+can invalidate results. The code-checking and suggestion path is independent
+of the synthetic macOS first-step benchmark. The latter has no actuator.
+
+## Search box guidance
+
+For explicit requests for a search box, field or bar, permit a read-only
+hint on one visible, enabled search entry in the connected application.
+All other finder requests still skip editable text. Never read a field's
+value, name, text, selection or clipboard, or use a search lookup failure
+to enable image capture, model inference, typing or a browser search.
+
+Windows requires an Edit with an explicit false IsPassword property and
+an allowlisted automation ID. Missing protection metadata blocks the hint.
+Linux checks the accessibility role and state before requesting the
+attribute map for editable single-line text or entry controls. It rejects
+password roles, non-search input types other than ordinary text, and
+placeholders that do not normalize to Search. The AT-SPI attribute map
+can contain additional app metadata. The finder does not log that map.
+A provider could mislabel a control or omit a password flag. Use trusted
+apps. If a second match appears, the helper drops the hint on recheck.
+
+## Windows visual fallback
+
+An eligible missed label grants one chance to **request** a crop. A direct
+match, ambiguous answer, shortcut query, cancellation or provider error cannot
+authorize one. The native helper checks the miss again. It requests a client
+render with [PrintWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-printwindow)
+into a bounded, offset bitmap. It never reads the desktop framebuffer. A small
+client can fill the preview. For a large client the pointer must be over the
+chosen app. The selected surface must be owned by that process, visible,
+enabled, free of child windows, and report an eligible non-editable UIA role.
+Only non-overlapping title chrome is tolerated among UIA children. A protected
+flag, text or value pattern, invalid bounds, flat render or changed identity
+stops the request. Some providers omit false flags and some paint private data
+without any associated controls. Never request a preview from an untrusted app.
+
+The bridge retains a digest and identity. The panel holds the PNG in memory.
+An approval applies once to that exact preview and expires after 30 seconds.
+The helper re-renders and compares it before [Windows OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine)
+and again before drawing. OCR output stays inside the helper. OCR availability
+depends on WinRT metadata and installed language support. An OCR duplicate
+blocks further processing. With separate consent, a miss or unavailable OCR
+can release the router, probe installed vision candidates on a blank image,
+and send the reviewed PNG once via [Ollama vision](https://docs.ollama.com/capabilities/vision).
+No image retry is permitted. The panel waits for verified unload before using
+any point. Esc suppresses pending output. It cannot recall a request in flight.
+
+For a regular grid of 2–16 flat buttons the helper estimates cell centers. The
+model transcribes labels in reading order and Python accepts only a unique exact
+match in a complete list. For other images, the model receives the label and
+returns a match count and a normalized point. Only a unique, bounded answer can
+request a hint. Neither path validates the actual function of a painted area.
+Rendering offsets, animation, missing text, prompt injection, partial occlusion
+and model errors can all produce wrong or stale hints. A native review expires
+after 120 seconds even if the service is slow. A hung provider can force helper
+termination. The program never kills the observed app. Local services, OS memory
+management, screen recorders and crash dumps are outside Open Computer Use's log policy.
+
+## Linux display assumptions and permissions
+
+- Use a trusted local X11 session, GTK 3, PyGObject, Cairo, Python Xlib
+  and AT-SPI. A selected process may provide labels, roles, state and
+  screen rectangles for a temporary hint. A lookup never authorizes
+  simulated input, screen capture or invoking an accessible object.
+- Wayland, forwarded displays, ambiguous ownership and unsupported scaling
+  can prevent a correct hint. X11 properties can be spoofed and other clients
+  on the same display can observe a hint. This feature assumes trusted apps
+  and a private desktop. Do not use it over sensitive content.
+- Native tests require a separate, disposable Xvfb display, fresh session
+  bus, non-root account and a lab branch. No desktop display or existing bus
+  is a test target. Only the synthetic test app can receive a click in a
+  click-through test. Tests may inspect the generated overlay and fixture
+  but must never capture an existing display. No personal app, shared
+  drive, credential store or external service is needed.
+
+## Linux preview
+
+Linux resolves the explicit PID by inspecting application IDs on the AT-SPI
+desktop. It explores only the matching application's roles and states, skips
+password and text subtrees and enforces a traversal budget. The default
+preview adapter cannot select tabs. The ordinary control finder checks enabled, showing, non-editable roles,
+rejects defunct elements, and resolves identity twice. When the X11 guide
+is enabled, a local helper receives the target query and accessibility
+identity through a private pipe and rechecks the match. A numbered tab
+request supplies only the ordinal and strip metadata. No screenshot,
+control label or coordinate is saved by the guide.
+
+For a named group, toolbar or selected tab, the finder also reads matching
+container roles' accessible names. It matches a group against a panel or
+grouping role. Duplicate visible, enabled parents cause an ambiguous result.
+Buttons, links, checkboxes and radio buttons must be descendants of the
+requested parent. The guide resolves the full query again and compares the
+parent's AT-SPI object path digest, target path, role and bounds. The path
+digest is an identity check within the provider, not authentication. A
+provider can reuse paths or report incorrect labels. A provider that omits
+the hierarchy can cause a miss. No AI or global retry follows a scoped miss.
+
+The helper verifies the screen bounds, owner PID property, visible
+rectangle, scale and X input region. GTK [pass-through](https://docs.gtk.org/gdk3/method.Window.set_pass_through.html)
+and an [empty input shape](https://docs.gtk.org/gdk3/method.Window.input_shape_combine_region.html)
+are set before mapping. The temporary drawing uses a role, tab
+ordinal or a fixed name for a familiar exact match, and can show the current
+checked or selected state. Partial matches and inferred suggestions omit
+the state. The renderer gets no arbitrary text to display from the provider.
+While visible it rechecks the node, geometry and window ownership about
+every 100 ms. Changes can occur between checks. The hint normally expires
+after 3.55 seconds, with a five-second process alarm for stalled native
+calls. Exit and disconnect stop only the guide process. An unsupported
+desktop or missing drawing dependency leaves the read-only preview available.
+
+## Linux tab selection assumptions and permissions
+
+- Tab changes need a trusted local X11 session, a non-root same-user
+  process, AT-SPI selection support and a visible, unambiguous strip.
+  A user explicitly opts in on connection in the panel, then reviews each
+  change or batch. The CLI requires `--apply`. Guidance and control
+  finder requests remain read-only. No direct keyboard or pointer
+  commands are needed for tab changes.
+- Open Computer Use needs permission to check process ownership and liveness, tab
+  order, state, screen geometry and window ownership. No tab names or page
+  text are required. The X server and app can misreport their state. Only
+  use navigation in apps where changing tabs has no unwanted effects.
+- During an approval, a separate X11 connection may listen for physical
+  activity and focus changes. The guard needs only the existence of an
+  event. It must never inspect, report or persist keystrokes or device
+  details. The connection ends with the approval. A display without a
+  working guard cannot be used for selection.
+- A selection can finish after an interruption. Undo applies only after
+  checking the last verified state and receiving another approval. It
+  cannot reverse application side effects. Reordered tabs, a transient
+  provider failure, focus changes or a model mistake can interrupt a batch.
+  The app and control identities could change between a check and a call.
+- Tests use the same private GTK fixture and disposable guest as the
+  Linux hint lab. Only a private Xvfb server verified by its process ID
+  and Unix socket credentials can receive synthetic interference. No
+  outside desktop, shared drives, live input or network is used during tests.
+
+The opt-in adapter holds a process descriptor, checks the real, effective,
+saved and filesystem UIDs, and requires one unambiguous selection. Each
+review binds the app, strip, ordered accessibility objects, window,
+tab rectangles, active index and proposed path. A single-use guard
+subscribes to [XInput 2.2](https://xorg.freedesktop.org/archive/current/doc/inputproto/XI2proto.txt)
+activity and checks the event count, original focus and stop flag between
+steps and before [AT-SPI selection](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.Selection.select_child.html).
+The code checks the tab's center against the accessibility tree and asks
+only the strip to select its child by index. The full state must match
+the expected new selection before a further step can start. The deadline
+is 30 seconds. It limits starting another step, and cannot interrupt a
+blocked native call. Never retry an uncertain selection automatically.
+
+Local display checks rely on environment flags, a Unix socket, X server
+extensions and app-supplied window properties. They cannot authenticate
+a hostile server, compositor, remote desktop proxy or app. Event payloads
+can be buffered by the X client library until the connection closes.
+Open Computer Use checks only that the queue stays empty. A spurious event or even
+the release of the key used to approve a move may end a batch early.
+
+## Reaction fixture
+
+Only the lab build compiles `ReactionLab.cs` together with the control finder.
+The lab entry point creates a separate copy of its own executable on an
+offscreen rectangle. It takes no target PID, coordinates or external executable.
+The shared finder must identify a unique enabled button. The lab additionally
+checks the child process start time, window ownership, runtime ID, button HWND,
+live name and current input boundary. The discovered handle goes to the
+fixture through its private pipe. The receiver accepts only one of its own
+nine registered buttons and verifies the clicked index inside the handler.
+
+An early experiment using cross-process UIA Invoke stopped on a foreground
+change after one trial. The current grid uses the fixture's own PerformClick
+method and retains foreground and input checks. It never injects a mouse or
+keyboard event into the desktop. The separate interruption benchmark posts
+synthetic messages to a private form only. Time from a hardware interrupt or
+global keyboard hook is outside this measurement.
 
 ## Unresolved risks
 
@@ -87,9 +1234,63 @@ For example, the following batch operates on a fixture named `editor`.
   inherit the fixture's rollback guarantee.
 - Secure desktops, elevated windows, mixed DPI, Linux compositor restrictions,
   injected-input classification and scheduling delays require native testing.
-  UIA, AT-SPI, OCR quality, overlays and Linux behavior are unverified.
+  AT-SPI and Linux overlays have only been verified on a GTK fixture in Xvfb.
+  Real application providers and OCR quality can differ from lab measurements.
 - Private logs may contain local tag names. Git ignores and a field allowlist
   reduce accidental exposure but cannot guarantee privacy or prevent forced
   staging. Review timing metadata and diffs before sharing. Set retention
   limits before recurring runs. Branch hooks are bypassable. Sandbox escape,
   VM snapshot correctness and CI trust require separate validation.
+
+## Standard Windows menu paths
+
+The desktop user selects a trusted app by PID. Menu lookup reads the attached
+window's native menu metadata, including entries in closed submenus. It uses
+the session's normal desktop access. No input, admin rights, model context,
+new network access or screenshots are involved. It examines up to six levels
+and 512 items per pass. Only an exact route and recognized shortcut leave
+the helper. They appear in local UI or command output and are excluded from
+run events. Menu paths are advisory and untrusted. Applications can supply
+misleading text, expose private content under an unexpected label, change
+items after verification, or create entries only when a menu opens. The
+helper skips unsupported labels and common sensitive branches. It cannot
+guarantee the route is unique among unexposed or unsupported controls.
+Do not use this feature on sensitive windows. A label or displayed shortcut
+never grants permission to invoke anything.
+
+## Offline app guide and reviewed search
+
+The Windows helper may read only the selected process's image basename for
+guide selection using its existing same-user, unelevated handle. A name
+can be spoofed, so this never grants authority or dispatches a shortcut.
+A named app or site can be looked up offline without reading a process.
+Local reference entries describe documented defaults and may be stale.
+
+A browser search is a separate external disclosure. It requires an explicit
+review and confirmation of the exact terms. No browsing occurs for a local
+miss alone. The fixed Google search URL contains only the approved query.
+The default browser, operating system and search provider may retain
+history, identify the user, open a window instead of a tab, or apply their
+own settings. Simple filters catch some sensitive terms and paths but cannot
+detect every secret. Never approve a private query. No browser content is
+read back, installed, trusted as instructions, or used to authorize actions.
+
+## Local reminders
+
+Only the installed profile with its default configuration gets a reminder
+store. The launcher holds its ordinary profile lock. The parser accepts
+a single local wall time and title, with no model access, file choice,
+app lookup, messaging, calendar sync or OS scheduling. A user must review
+and save each change. Editing the request invalidates review. The save
+reparses relative dates and checks the displayed history against disk.
+Each record is created exclusively and read back. Existing history stays
+in place when completing or reopening an item. The panel refuses linked
+or malformed history, unexpected files and writes beyond 1,024 records.
+
+Titles remain in local plain text under data/reminders after uninstall.
+Keep the user profile private. The sensitive-word filter is incomplete.
+A damaged or interrupted write may prevent reopening the list. Another
+process running as the user can modify local data. A local time has no
+fixed UTC offset. Travel, daylight saving changes, sleep and clock changes
+can advance or delay the count. Only the running panel signals due items.
+This feature is unsuitable for critical alerts.

@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from skyfall.audit import packet
+from skyfall.audit import packet, public_row
 from skyfall.cli import main
 from skyfall.ollama import ProbeError
 
@@ -14,6 +14,18 @@ CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
 
 
 class CliTests(unittest.TestCase):
+    def test_only_verified_numeric_eviction_timings_are_shared(self):
+        row = dict(event="probe", status="ok", rank=1, candidate="private",
+                   min_free_resident_bytes=234567891, free_before_bytes=456789123,
+                   evicted=True, eviction_ms=112.2)
+        public = public_row(row)
+        self.assertTrue(public["evicted"])
+        self.assertEqual(public["eviction_ms"], 112.2)
+        for field in ("candidate", "free_before_bytes", "min_free_resident_bytes"):
+            self.assertNotIn(field, public)
+        for invalid in (dict(eviction_ms="private"), dict(evicted=False), dict(evicted=1)):
+            self.assertNotIn("eviction_ms", public_row(dict(row, **invalid)))
+
     def test_packet_omits_untrusted_content(self):
         event = dict(event="probe", role="reflex_router", candidate="private-tag",
                      selected_model="private-tag", rank=2, status="private-error",
@@ -27,6 +39,7 @@ class CliTests(unittest.TestCase):
 
     def test_start_and_doctor_probe_write_diagnostics_when_offline(self):
         with (TemporaryDirectory() as temp, chdir(temp), redirect_stdout(StringIO()),
+              patch("skyfall.local.offline", return_value=False),
               patch("skyfall.ollama.Ollama.call", side_effect=ProbeError("unavailable")) as call):
             for args in ([], ["doctor", "--probe", "--packet"]):
                 self.assertEqual(main([*args, "--config", str(CONFIG)]), 2)

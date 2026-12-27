@@ -1,0 +1,45 @@
+"""Build from a fresh directory so stale build timestamps cannot hide source changes."""
+
+from hashlib import sha256
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import tomllib
+from zipfile import ZipFile
+
+
+def main():
+    directory = Path("artifacts/distributions")
+    directory.mkdir(parents=True, exist_ok=True)
+    project = Path("pyproject.toml").read_bytes()
+    version = tomllib.loads(project.decode())["project"]["version"]
+    name = f"open_computer_use-{version}-py3-none-any.whl"
+    files = {p.as_posix(): p.read_bytes() for p in Path("skyfall").iterdir()
+             if p.is_file() and p.suffix in (".py", ".cs", ".json")}
+    with TemporaryDirectory(dir=directory) as folder:
+        root = Path(folder).resolve()
+        (root/"skyfall").mkdir()
+        (root/"pyproject.toml").write_bytes(project)
+        for path, data in files.items():
+            (root/path).write_bytes(data)
+        subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-index", "--no-deps",
+                        "--no-cache-dir", "--disable-pip-version-check", "--no-build-isolation",
+                        "--wheel-dir", ".", "."], cwd=root, check=True)
+        with ZipFile(root/name) as wheel:
+            if wheel.testzip() or {p: wheel.read(p) for p in wheel.namelist() if p.startswith("skyfall/")} != files:
+                raise RuntimeError("Wheel content differs from source")
+        data = (root/name).read_bytes()
+        target = directory/name
+        if target.exists():
+            if target.read_bytes() != data:
+                raise FileExistsError("Choose a new version or move the old wheel before rebuilding")
+        else:
+            with target.open("xb") as out:
+                out.write(data)
+        print("Verified", len(files), "package files")
+        print(sha256(data).hexdigest())
+
+
+if __name__ == "__main__":
+    main()

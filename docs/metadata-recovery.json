@@ -1,0 +1,134 @@
+{
+  "rows": [
+    {
+      "phase": "probe",
+      "calls": {
+        "probe": 1,
+        "user": 0,
+        "unload": 1
+      },
+      "direct_ms": 231.765,
+      "offset_ms": 63.13,
+      "return_ms": 8.83,
+      "empty_ms": 5241.889
+    },
+    {
+      "phase": "user",
+      "calls": {
+        "probe": 0,
+        "user": 1,
+        "unload": 1
+      },
+      "direct_ms": 197.545,
+      "offset_ms": 71.455,
+      "return_ms": 0.595,
+      "empty_ms": 87.614
+    },
+    {
+      "phase": "user",
+      "calls": {
+        "probe": 0,
+        "user": 1,
+        "unload": 1
+      },
+      "direct_ms": 187.145,
+      "offset_ms": 67.691,
+      "return_ms": 15.806,
+      "empty_ms": 122.619
+    },
+    {
+      "phase": "user",
+      "calls": {
+        "probe": 0,
+        "user": 1,
+        "unload": 1
+      },
+      "direct_ms": 194.675,
+      "offset_ms": 60.629,
+      "return_ms": 0.586,
+      "empty_ms": 116.018
+    }
+  ],
+  "probes": [
+    {
+      "event": "probe",
+      "role": "reflex_router",
+      "rank": 1,
+      "candidate": "qwen3.5:4b",
+      "num_ctx": 2048,
+      "selected_model": null,
+      "status": "control_cancelled",
+      "cold_ms": 5199.344,
+      "probe_ms": null,
+      "load_ms": 4900.173,
+      "vram_spill": null,
+      "schema_ok": true
+    },
+    {
+      "event": "probe",
+      "role": "reflex_router",
+      "rank": 1,
+      "candidate": "qwen3.5:4b",
+      "num_ctx": 2048,
+      "selected_model": "qwen3.5:4b",
+      "status": "ok",
+      "cold_ms": 5007.613,
+      "probe_ms": 149.316,
+      "load_ms": 4754.424,
+      "vram_spill": false,
+      "schema_ok": true,
+      "resident_bytes": 3071289588,
+      "vram_bytes": 3071289588
+    },
+    {
+      "event": "probe",
+      "role": "reflex_router",
+      "rank": 1,
+      "candidate": "qwen3.5:4b",
+      "num_ctx": 2048,
+      "selected_model": "qwen3.5:4b",
+      "status": "ok",
+      "cold_ms": 4989.225,
+      "probe_ms": 135.121,
+      "load_ms": 4718.078,
+      "vram_spill": false,
+      "schema_ok": true,
+      "resident_bytes": 3071289588,
+      "vram_bytes": 3071289588
+    },
+    {
+      "event": "probe",
+      "role": "reflex_router",
+      "rank": 1,
+      "candidate": "qwen3.5:4b",
+      "num_ctx": 2048,
+      "selected_model": "qwen3.5:4b",
+      "status": "ok",
+      "cold_ms": 4937.47,
+      "probe_ms": 154.485,
+      "load_ms": 4668.715,
+      "vram_spill": false,
+      "schema_ok": true,
+      "resident_bytes": 3071289588,
+      "vram_bytes": 3071289588
+    },
+    {
+      "event": "probe",
+      "role": "reflex_router",
+      "rank": 1,
+      "candidate": "qwen3.5:4b",
+      "num_ctx": 2048,
+      "selected_model": "qwen3.5:4b",
+      "status": "ok",
+      "cold_ms": 4381.412,
+      "probe_ms": 148.278,
+      "load_ms": 4107.833,
+      "vram_spill": false,
+      "schema_ok": true,
+      "resident_bytes": 3071289588,
+      "vram_bytes": 3071289588
+    }
+  ],
+  "activations": 0,
+  "resumed": true
+}

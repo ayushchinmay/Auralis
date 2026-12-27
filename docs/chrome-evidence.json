@@ -1,0 +1,78 @@
+{
+  "chrome": "159.0.8154.113",
+  "platform": "Windows x64",
+  "fixture": "benchmarks.chrome_lab",
+  "motion": "instant",
+  "columns": ["expected_and_observed", "preview_ms", "check_complete_ms"],
+  "runs": [
+    {
+      "rows": [
+        ["ambiguous",96.441,96.506],
+        ["missing",29.033,29.09],
+        ["ambiguous",29.874,29.931],
+        ["scheduled",71.974,118.505],
+        ["missing",29.994,30.085],
+        ["missing",27.862,27.929],
+        ["scheduled",56.136,72.097],
+        ["scheduled",68.371,84.101],
+        ["scheduled",76.498,91.937],
+        ["scheduled",60.239,75.673],
+        ["scheduled",93.454,109.125],
+        ["scheduled",55.173,70.569],
+        ["scheduled",50.808,66.369],
+        ["scheduled",52.771,68.549],
+        ["scheduled",56.194,72.006],
+        ["scheduled",48.67,64.049],
+        ["scheduled",47.492,63.085],
+        ["missing",25.758,25.819]
+      ],
+      "dismiss_ms": 118.066
+    },
+    {
+      "rows": [
+        ["ambiguous",105.872,105.935],
+        ["missing",27.64,27.696],
+        ["ambiguous",25.265,25.319],
+        ["scheduled",55.608,101.846],
+        ["missing",24.707,24.768],
+        ["missing",23.205,23.269],
+        ["scheduled",49.986,65.779],
+        ["scheduled",50.159,65.622],
+        ["scheduled",47.397,63.196],
+        ["scheduled",51.145,66.77],
+        ["scheduled",49.084,64.62],
+        ["scheduled",71.636,87.355],
+        ["scheduled",73.339,89.026],
+        ["scheduled",63.18,79.07],
+        ["scheduled",58.314,73.796],
+        ["scheduled",68.685,84.368],
+        ["scheduled",57.307,72.862],
+        ["missing",23.213,23.273]
+      ],
+      "dismiss_ms": 59.753
+    },
+    {
+      "rows": [
+        ["ambiguous",120.004,120.071],
+        ["missing",33.454,33.515],
+        ["ambiguous",25.72,25.782],
+        ["scheduled",90.486,137.07],
+        ["missing",34.035,34.103],
+        ["missing",44.69,44.753],
+        ["scheduled",89.875,105.417],
+        ["scheduled",86.201,101.709],
+        ["scheduled",115.399,130.892],
+        ["scheduled",124.838,140.264],
+        ["scheduled",129.333,144.827],
+        ["scheduled",87.21,102.573],
+        ["scheduled",109.229,124.849],
+        ["scheduled",124.184,139.572],
+        ["scheduled",82.337,98.001],
+        ["scheduled",62.59,78.058],
+        ["scheduled",65.328,80.747],
+        ["missing",25.132,25.192]
+      ],
+      "dismiss_ms": 33.54
+    }
+  ]
+}

@@ -1,0 +1,467 @@
+{
+  "metrics": {
+    "lookup_ms": {
+      "n": 40,
+      "correct": 40,
+      "first": 7.77,
+      "p50": 7.099,
+      "p95": 7.779
+    },
+    "guide_ms": {
+      "n": 40,
+      "correct": 40,
+      "first": 244.116,
+      "p50": 26.072,
+      "p95": 32.498
+    },
+    "dismiss_ms": {
+      "n": 40,
+      "correct": 40,
+      "first": 1.62,
+      "p50": 1.021,
+      "p95": 1.897
+    }
+  },
+  "samples": [
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.77
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.649
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.535
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.774
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.497
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.56
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.568
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.811
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.932
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.599
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.063
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.449
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.282
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.612
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.417
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.593
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.586
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.721
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.099
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.716
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.749
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.518
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.599
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.324
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 6.421
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.112
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.553
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.338
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.51
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.354
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.785
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.574
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.622
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.37
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.181
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.364
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.459
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.638
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.779
+    },
+    {
+      "event": "control_lab",
+      "status": "ok",
+      "lookup_ms": 7.628
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 244.116,
+      "dismiss_ms": 1.62
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 28.13,
+      "dismiss_ms": 2.032
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 29.39,
+      "dismiss_ms": 3.019
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 28.551,
+      "dismiss_ms": 1.897
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 29.302,
+      "dismiss_ms": 1.038
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 31.585,
+      "dismiss_ms": 1.461
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 32.498,
+      "dismiss_ms": 1.269
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 34.032,
+      "dismiss_ms": 1.372
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 29.01,
+      "dismiss_ms": 0.979
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 28.491,
+      "dismiss_ms": 1.198
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 27.789,
+      "dismiss_ms": 0.937
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 25.825,
+      "dismiss_ms": 1.046
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 27.309,
+      "dismiss_ms": 1.09
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 26.955,
+      "dismiss_ms": 1.231
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 23.346,
+      "dismiss_ms": 0.889
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 28.116,
+      "dismiss_ms": 0.904
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 26.961,
+      "dismiss_ms": 1.086
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 24.033,
+      "dismiss_ms": 0.919
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 26.072,
+      "dismiss_ms": 0.955
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 23.698,
+      "dismiss_ms": 0.894
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 25.934,
+      "dismiss_ms": 1.049
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 23.674,
+      "dismiss_ms": 1.47
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 23.422,
+      "dismiss_ms": 0.927
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 25.674,
+      "dismiss_ms": 1.021
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 22.022,
+      "dismiss_ms": 0.884
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 25.934,
+      "dismiss_ms": 1.032
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 24.582,
+      "dismiss_ms": 1.002
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 26.124,
+      "dismiss_ms": 0.933
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 26.484,
+      "dismiss_ms": 0.995
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 23.38,
+      "dismiss_ms": 1.217
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 25.281,
+      "dismiss_ms": 0.946
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 23.62,
+      "dismiss_ms": 0.874
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 24.96,
+      "dismiss_ms": 1.232
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 23.541,
+      "dismiss_ms": 1.342
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 26.1,
+      "dismiss_ms": 0.938
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 26.169,
+      "dismiss_ms": 1.241
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 23.139,
+      "dismiss_ms": 0.88
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 26.702,
+      "dismiss_ms": 0.958
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 24.049,
+      "dismiss_ms": 0.949
+    },
+    {
+      "event": "linux_lab",
+      "status": "verified",
+      "guide_ms": 24.884,
+      "dismiss_ms": 0.888
+    }
+  ]
+}

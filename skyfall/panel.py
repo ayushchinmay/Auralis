@@ -1,0 +1,1466 @@
+"""Small, local Tk controller. All blocking accessibility and model work runs off the UI thread."""
+
+from concurrent.futures import ThreadPoolExecutor
+import os
+from queue import Empty, SimpleQueue
+import time
+from threading import Event, Thread
+import tkinter as tk
+
+from .annotations import COLORS, TOOLS
+from .ask import Workspace
+from .finder import LabelReview, eligible_label
+from .interruption import input_boundary
+from .ollama import ModelStop, Ollama, ProbeError
+from .probe import inventory
+from .session import Session
+from .tabs import Strip
+from .voice import listen
+from .views import Settings, label as view_label, meaning
+
+
+BG = "#f4f6f8"
+INK = "#162633"
+GRAY = "#516473"
+LINE = "#d6dfe6"
+GREEN = "#056451"
+MINT = "#c4f5de"
+FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
+
+ERRORS = {
+    "filter_window": "Choose a trusted WPF window with a single local filter and list.",
+    "filter_no_match": "No unambiguous position matches a proper subset of this list.",
+    "filter_stale": "The list changed or the review expired. Check the app before retrying.",
+    "filter_occupied": "The app already has filter text. Open Computer Use will leave it untouched.",
+    "filter_selection": "Choose a list with one existing selection to restore.",
+    "filter_ambiguous": "The filter or list is ambiguous. Choose a simpler window.",
+    "filter_protected": "An input is protected or editable. No filter allowed.",
+    "filter_control": "This app needs one supported local Filter box and a standard WPF list.",
+    "tabs_window": "Choose a running app's main window.",
+    "tabs_ambiguous_strip": "Choose a window with exactly one accessible tab strip.",
+    "tabs_cancelled": "Input changed. Review the destination again.",
+    "tabs_sequence": "Use distinct destinations, such as “tab 2 then last tab”. Check the tab count and batch limit.",
+    "workflow_unchanged": "A requested step is already set. Remove it and preview the remaining steps.",
+    "tabs_replay_stale": "No verified sequence starts here. Restore the starting tab or preview a new sequence.",
+    "tabs_input_unavailable": "Input could not be verified. Keep this panel in focus and try again.",
+    "tabs_hidden": "Show the whole tab strip beside the panel and preview again.",
+    "tabs_preview_only": "Moves need a local X11 session with one monitor. Turn off Allow tab moves to preview.",
+    "tabs_unverified": "The app did not expose one stable, selectable set of tabs.",
+    "control_query": "Enter one visible control label, up to 120 characters.",
+    "control_provider": "The accessibility provider changed or stopped responding. Reconnect to try again.",
+    "control_cancelled": "Lookup cancelled.",
+    "control_stale": "That hint expired. Preview the request again.",
+    "labels_missing": "No eligible visible labels. Preview the request again to try a different method.",
+    "control_budget": "The window was too large or slow to verify. Try a smaller window.",
+    "crop_blocked": "Choose a non-editable canvas without child controls. Some apps cannot render a crop.",
+    "crop_stale": "The preview expired or the window changed. Look up the label again.",
+    "no_vision": "No local vision model passed the checks. Try a different label.",
+    "tabs_stale": "The tab layout changed. Reconnect and try again.",
+    "tabs_protected": "This tab strip has a protected or editable item.",
+    "tabs_postcondition": "Selection uncertain. Check the app before retrying.",
+    "tabs_stale_after": "The layout changed during selection. Check the app.",
+    "no_router": "No suitable local model. Direct commands still work.",
+    "model_draining": "The previous model is being released. Direct commands still work. Try AI again shortly.",
+    "model_preparing": "Local AI is still loading. Ask again when ready. Direct commands still work.",
+    "daemon_busy": "Ollama is busy. Direct commands still work.",
+    "vram_budget": "GPU memory is low. Close other GPU workloads or use a direct command.",
+    "vram_unavailable": "GPU memory readings stopped. AI paused. Direct commands still work.",
+    "probe_busy": "The model slot is busy or unavailable. Release AI in other Open Computer Use windows. Direct commands still work.",
+    "unavailable": "Ollama is unavailable. Try a direct command.",
+    "unexpected_residency": "The local model expired. Preview again to reconnect.",
+    "eviction_failed": "Could not confirm model release. Check Ollama.",
+    "atspi_unavailable": "Install the system AT-SPI and PyGObject bindings.",
+    "ink_caption": "Use up to 60 characters on one line.",
+    "ink_empty": "Enter a caption first to place a text label.",
+    "ink_unavailable": "Drawing stopped. Try a smaller display or reopen the panel.",
+    "native_build_failed": "Check the local .NET Framework installation.",
+    "native_timeout": "The local helper timed out. Reconnect before retrying.",
+    "voice_engine": "The offline Windows US English recognizer is unavailable. You can still type.",
+    "voice_cancelled": "The voice request was discarded. Keep Open Computer Use in focus while speaking.",
+    "voice_device": "Check the default microphone and Windows permission for desktop apps.",
+    "view_window": "Choose a visible, trusted window with display checkboxes.",
+    "view_missing": "No matching display checkbox. Check the visible settings in this window.",
+    "view_ambiguous": "Multiple checkboxes match. No changes made.",
+    "view_stale": "The layout or values changed, or the review expired. Preview again.",
+    "view_expired": "Review expired. Check the app and preview again.",
+    "view_hidden": "Uncover the checkbox and reconnect. Keep the panel beside the target.",
+    "view_postcondition": "Unexpected change. Check the app before doing anything else.",
+    "view_provider": "The app stopped responding or changed. Check its settings before reconnecting.",
+    "view_request": "Use up to four distinct display settings per request.",
+}
+
+
+def foreground():
+    """Return identity only. Never retrieve a window title or enumerate other apps."""
+    import ctypes
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    user.GetForegroundWindow.restype = ctypes.c_void_p
+    user.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+    handle = user.GetForegroundWindow()
+    pid = ctypes.c_uint32()
+    if not handle or not user.GetWindowThreadProcessId(handle, ctypes.byref(pid)) or pid.value == os.getpid():
+        raise ProbeError("tabs_window")
+    return pid.value, handle
+
+
+def scan_inventory(config, stop, results):
+    """Read an existing service only. No Tk access, model lock or private server."""
+    try:
+        with stop:
+            stop.check()
+            client = Ollama(dict(config["ollama"], timeout_s=1))
+            matches = inventory(client, config)
+            stop.check()
+        results.put({role: len(tags) for role, tags in matches.items()})
+    except (ProbeError, OSError, ValueError):
+        if not stop.cancelled.is_set():
+            results.put(None)
+
+
+class Panel:
+    def __init__(self, root, session):
+        self.root, self.session = root, session
+        self.work = Workspace(session)
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="desktop")
+        self.release_job = None
+        self.preparing = None
+        self.inventory_stop = ModelStop()
+        self.inventory_results = SimpleQueue()
+        self.inventory_note = ""
+        self.preparation_error = ""
+        self.reported_release_failure = False
+        self.busy = self.closing = False
+        self.photos = self.documents = self.charts = self.video = None
+        self.drawing = self.discard_result = False
+        self.plan = self.countdown = None
+        self.review_hint = None
+        self.review_ticket = self.review_frame = self.review_timer = None
+        self.buttons = []
+        self.ai = tk.BooleanVar(value=False)
+        self.ask_mode = tk.BooleanVar(value=False)
+        self.find_mode = tk.BooleanVar(value=False)
+        self.view_mode = tk.BooleanVar(value=False)
+        self.move_mode = tk.BooleanVar(value=False)
+        self.stop = Event()
+        self.progress = SimpleQueue()
+        self.tour_updates = SimpleQueue()
+        self.applying = False
+        self.voice_open = False
+        self.voice_focus = None
+        self.voice_updates = SimpleQueue()
+        self.text = tk.StringVar()
+        root.title("Open Computer Use")
+        root.configure(bg=BG)
+        root.resizable(False, False)
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        root.bind("<Escape>", self.cancel)
+        root.bind("<KeyRelease-Return>", self.enter)
+        self.draw()
+        self.shortcut_store = self.reminder_store = self.next_due = None
+        self.init_reminders(getattr(session.run, "preferences", None))
+        self.show_view(Strip(5, 1))
+        self.reset()
+        self.text.trace_add("write", lambda *_: self.reset() if not self.busy else None)
+        self.pid_text.trace_add("write", lambda *_: self.reset() if not self.busy else None)
+        self.entry.focus_set()
+        self.idle_check = root.after(500, self.check_idle)
+
+    def start_inventory(self):
+        if not self.closing and self.session.config["ollama"].get("panel_inventory", False):
+            Thread(target=scan_inventory, args=(self.session.config, self.inventory_stop, self.inventory_results),
+                   name="skyfall-inventory", daemon=True).start()
+
+    def inventory_update(self):
+        try:
+            counts = self.inventory_results.get_nowait()
+        except Empty:
+            return
+        if counts is None:
+            self.session.run.emit(dict(event="inventory", status="unavailable"))
+            return
+        for role, count in counts.items():
+            self.session.run.emit(dict(event="inventory", role=role, matches=count, status="inventory"))
+        n = counts["reflex_router"]
+        self.inventory_note = f"At launch · {n} router " + ("match. " if n == 1 else "matches. ")
+
+    def check_idle(self):
+        if self.closing:
+            return
+        if getattr(self, "next_due", None) is not None:
+            from datetime import datetime
+            if datetime.now() >= self.next_due:
+                self.update_due(self.open_items)
+        self.inventory_update()
+        if not self.reported_release_failure and not self.busy and self.session.models.failed.is_set():
+            self.reported_release_failure = True
+            self.ai.set(False)
+            self.reset()
+            self.message("Check Ollama", ERRORS["eviction_failed"])
+        if self.release_job is not None and self.release_job.done():
+            if self.release_job.exception() is not None:
+                self.ai.set(False)
+                self.reset()
+                self.message("Check Ollama", ERRORS["eviction_failed"])
+            self.release_job = None
+        deadline = self.session.release_at
+        idle = not self.busy or (self.documents is not None and not self.documents.busy)
+        if (idle and not self.session.models.busy and self.release_job is None
+                and deadline is not None and time.monotonic() >= deadline):
+            # A cancelled model worker owns cleanup. Keep the reviewed proposal intact.
+            self.release_job = self.executor.submit(self.session.release_model)
+        self.model_controls()
+        self.idle_check = self.root.after(500, self.check_idle)
+
+    def model_controls(self):
+        if self.preparing and self.preparing.done.is_set():
+            reason = self.preparing.error
+            self.preparing = None
+            self.preparation_error = (ERRORS.get(reason, ERRORS["unavailable"])
+                                      if reason not in (None, "control_cancelled") else "")
+        deadline = self.session.release_at
+        disabled = False
+        if self.session.models.failed.is_set():
+            label, disabled = "Check Ollama", True
+        elif self.release_job is not None:
+            label, disabled = "Releasing…", True
+        elif self.preparing:
+            disabled = self.preparing.signal.cancelled.is_set()
+            label = "Stopping…" if disabled else "Loading · Stop"
+        elif self.session.models.busy:
+            label, disabled = "AI busy", True
+        elif deadline is not None:
+            label = f"Release · {max(0, int(deadline-time.monotonic()+.99))}s"
+            self.preparation_error = ""
+        else:
+            label = "Prepare AI"
+        self.prepare_button.configure(text=label, state="disabled" if disabled or self.busy else "normal")
+        self.ai_note.configure(text=self.preparation_error or self.inventory_note + "App labels and images require separate approval.")
+        if self.documents:
+            self.documents.prepare_button.configure(text=label,
+                state="disabled" if disabled or self.documents.busy else "normal")
+            self.documents.ai_note.configure(text=self.preparation_error or self.documents.explanation)
+
+    def cancel_preparation(self):
+        return self.preparing is not None and self.preparing.cancel()
+
+    def toggle_preparation(self):
+        if (self.closing or self.release_job is not None
+                or (self.documents.busy if self.documents else self.busy)):
+            return
+        self.preparation_error = ""
+        if not self.cancel_preparation() and not self.session.models.busy:
+            if self.session.release_at is not None:
+                self.release_job = self.executor.submit(self.session.release_model)
+            else:
+                try:
+                    self.preparing = self.session.prepare_model(helpers=self.documents is None)
+                except (ProbeError, RuntimeError) as error:
+                    self.preparation_error = ERRORS.get(str(error), ERRORS["unavailable"])
+        self.model_controls()
+
+    def label(self, parent, text, size=10, color=INK, bold=False, **kwargs):
+        return tk.Label(parent, text=text, fg=color, bg=parent["bg"], anchor="w",
+                        font=(FONT, size, "bold" if bold else "normal"), **kwargs)
+
+    def button(self, parent, text, command, bg="white", fg=INK, **padding):
+        button = tk.Button(parent, text=text, command=command, bg=bg, fg=fg,
+                           font=(FONT, 10, "bold"), relief="flat", bd=0, cursor="hand2",
+                           activeforeground=INK, activebackground=MINT, highlightthickness=0,
+                           padx=padding.get("x", 12), pady=padding.get("y", 8))
+        self.buttons.append(button)
+        return button
+
+    def open_guide(self, initial=""):
+        if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
+            return
+        from .app_guide import GuideDialog
+        self.reset()
+        GuideDialog(self.root, initial)
+
+    def init_reminders(self, path):
+        if path is None:
+            return
+        from .maintenance import profile, safe
+        from .reminders import Reminders
+        try:
+            data = profile() / "data"
+            if data / "config.local.yaml" != path:
+                return
+            safe(data.parent / ".owner")
+            from .text_shortcuts import Shortcuts
+            self.shortcut_store = Shortcuts(data)
+            self.reminder_store = Reminders(data)
+            self.update_due(self.reminder_store.read()[1])
+        except (OSError, ValueError, ProbeError, RecursionError):
+            self.reminder_button.configure(text="Check reminders")
+
+    def update_due(self, items):
+        from datetime import datetime
+        now = datetime.now()
+        self.open_items = tuple(i for i in items if not i.done)
+        due = sum(i.due <= now for i in self.open_items)
+        self.next_due = min((i.due for i in self.open_items if i.due > now), default=None)
+        self.reminder_button.configure(text=f"{due} due" if due else "Reminders",
+                                       bg=MINT if due else BG)
+        self.root.title(f"Open Computer Use · {due} due" if due else "Open Computer Use")
+
+    def open_shortcuts(self, request=""):
+        if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
+            return
+        self.reset()
+        if self.shortcut_store is None:
+            self.message("Shortcuts unavailable", "Use the installed panel with its default data folder.")
+            return
+        from .shortcut_dialog import ShortcutDialog
+        return ShortcutDialog(self.root, self.shortcut_store, self.use_caption if os.name == "nt" else None, request)
+
+    def use_caption(self, text):
+        if self.busy or self.closing or self.drawing:
+            return
+        self.toggle_tools()
+        self.caption.delete(0, "end")
+        self.caption.insert(0, text)
+        self.ink_note.configure(text="Choose Text only and click where the caption should appear. Esc cancels placement.")
+
+    def open_reminders(self, request=""):
+        if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
+            return
+        self.reset()
+        if self.reminder_store is None:
+            self.message("Reminders unavailable", "Use the installed panel with its default data folder.")
+            return
+        from .reminder_dialog import ReminderDialog
+        return ReminderDialog(self.root, self.reminder_store, self.update_due, request)
+
+    def open_settings(self):
+        if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
+            return
+        from .preferences import SettingsDialog
+        self.reset()
+        SettingsDialog(self.root, self.session.config, getattr(self.session.run, "preferences", None))
+
+    def draw(self):
+        body = tk.Frame(self.root, bg=BG, padx=24, pady=20)
+        body.pack(fill="both")
+        header = tk.Frame(body, bg=BG)
+        header.pack(fill="x", pady=(0, 16))
+        logo = tk.Canvas(header, bg=BG, width=36, height=34, highlightthickness=0)
+        logo.pack(side="left", padx=(0, 7))
+        logo.create_polygon(1, 4, 31, 4, 16, 32, fill=GREEN)
+        logo.create_polygon(4, 4, 14, 4, 20, 17, fill=MINT)
+        self.label(header, "Open Computer Use", 14, bold=True).pack(side="left")
+        self.button(header, "Settings", self.open_settings, BG, GREEN, x=6).pack(side="left", padx=6)
+        if os.name == "nt":
+            self.toggle = self.button(header, "Draw on screen", self.toggle_tools, MINT, GREEN)
+            self.toggle.pack(side="right")
+            self.button(header, "Clear marks", self.clear_marks, BG, GRAY).pack(side="right")
+            self.tools = self.palette(body)
+        else:
+            self.label(header, "AT-SPI", 9, GRAY, True).pack(side="right")
+        self.photo_button = self.button(header, "Photos", self.open_photos, BG, GREEN, x=8)
+        self.photo_button.pack(side="right")
+        self.document_button = self.button(header, "Write", self.open_documents, BG, GREEN, x=6)
+        self.document_button.pack(side="right")
+        convert = tk.Menubutton(header, text="Convert ▾", bg=BG, fg=GREEN, font=(FONT, 10, "bold"))
+        menu = tk.Menu(convert, tearoff=False)
+        menu.add_command(label="Pie chart to bars", command=self.open_chart)
+        menu.add_command(label="PDF table to Excel", command=lambda: self.open_chart(True))
+        menu.add_command(label="Find a video frame", command=self.open_video)
+        convert.configure(menu=menu)
+        convert.pack(side="right")
+        self.navigator = outer = tk.Frame(body, bg=BG)
+        outer.pack(fill="x")
+        card = tk.Frame(outer, bg="white", padx=14, pady=12, highlightbackground=LINE, highlightthickness=1)
+        card.pack(fill="x")
+        line = tk.Frame(card, bg="white")
+        line.pack(fill="x", pady=(0, 8))
+        self.target = self.label(line, "Practice", 11, bold=True)
+        self.target.pack(side="left")
+        self.position = self.label(line, "", 10, GREEN, True)
+        self.position.pack(side="right")
+        row = tk.Frame(card, bg="white")
+        row.pack(fill="x")
+        if os.name == "nt":
+            self.pick = self.button(row, "Pick window", self.pick_window, MINT, GREEN)
+            self.pick.pack(side="left", padx=(0, 8))
+        self.label(row, "PID", 9, GRAY).pack(side="left", padx=(2, 5))
+        self.pid_text = tk.StringVar()
+        self.pid = tk.Entry(row, width=7, textvariable=self.pid_text, bg=BG, relief="flat", fg=INK, font=(FONT, 11))
+        self.pid.pack(side="left", ipady=6)
+        self.button(row, "Connect", self.connect, BG, GREEN, x=8).pack(side="left", padx=(4, 0))
+        self.button(row, "Practice", self.practice, "white", GRAY, x=6).pack(side="right")
+        modes = tk.Frame(card, bg="white")
+        modes.pack(fill="x", pady=(9, 0))
+
+        def option(title, variable):
+            def choose():
+                if variable is self.ask_mode:
+                    self.find_mode.set(False)
+                    self.view_mode.set(False)
+                    self.move_mode.set(False)
+                elif variable is self.move_mode:
+                    self.find_mode.set(False)
+                else:
+                    self.ask_mode.set(False)
+                    self.move_mode.set(False)
+                    (self.view_mode if variable is self.find_mode else self.find_mode).set(False)
+                self.mode_changed()
+            control = tk.Checkbutton(modes, text=title, variable=variable, command=choose,
+                                     font=(FONT, 10, "bold"), fg=GREEN, bg="white",
+                                     activebackground="white", anchor="w", padx=0, cursor="hand2")
+            control.pack(side="left")
+            return control
+        self.ask_button = option("Ask", self.ask_mode)
+        self.mode_button = option("Find controls", self.find_mode)
+        if os.name == "nt":
+            self.view_button = option("View settings", self.view_mode)
+            self.view_menu = tk.Menu(self.root, tearoff=False)
+        else:
+            self.move_button = option("Allow tab moves", self.move_mode)
+        self.strip = tk.Frame(card, bg="white")
+        self.labels = []
+        for i in range(1, 6):
+            tab = self.label(self.strip, f"Tab {i}", 10, GRAY, True, pady=4)
+            tab.configure(anchor="center")
+            tab.pack(side="left", padx=2, fill="x", expand=True)
+            self.labels.append(tab)
+        heading = tk.Frame(outer, bg=BG)
+        heading.pack(fill="x", pady=(12, 5))
+        self.question = self.label(heading, "Where should I point or move?", 11, bold=True)
+        self.question.pack(side="left")
+        self.button(heading, "App guide", self.open_guide, BG, GREEN, y=4).pack(side="right")
+        self.button(heading, "Shortcuts", self.open_shortcuts, BG, GREEN, x=6, y=4).pack(side="right")
+        self.reminder_button = self.button(heading, "Reminders", self.open_reminders, BG, GREEN, x=6, y=4)
+        self.reminder_button.pack(side="right")
+        if os.name == "nt":
+            self.voice_button = self.button(heading, "Voice", self.offer_voice, MINT, GREEN, y=4)
+            self.voice_button.pack(side="right")
+        field = tk.Frame(outer, bg="white", highlightbackground=LINE, highlightthickness=1)
+        field.pack(fill="x")
+        self.entry = tk.Entry(field, textvariable=self.text, width=26, font=(FONT, 12),
+                              bd=0, fg=INK, bg="white", insertbackground=INK)
+        self.entry.pack(side="left", fill="x", expand=True, padx=12, ipady=12)
+        self.button(field, "Preview", self.preview, INK, "white", x=16, y=12).pack(side="right")
+        quick = tk.Frame(outer, bg=BG)
+        quick.pack(fill="x", pady=(9, 16))
+        self.shortcuts = []
+        for i, key in enumerate(("First", "Previous", "Next", "Last")):
+            button = self.button(quick, key, lambda n=i: self.shortcut(n), "white", GREEN, x=8)
+            button.pack(side="left", expand=True, fill="x", padx=(0, 5 if i < 3 else 0))
+            self.shortcuts.append(button)
+        self.note = note = tk.Frame(outer, bg=INK, padx=16, pady=13)
+        note.pack(fill="x")
+        self.summary = self.label(note, "", 14, MINT, True, width=33)
+        self.summary.pack(fill="x")
+        self.detail = self.label(note, "", 10, "#e1e9ed", justify="left", wraplength=390, height=2, width=48)
+        self.detail.pack(fill="x", pady=(3, 10))
+        actions = tk.Frame(note, bg=INK)
+        actions.pack(fill="x")
+        self.undo = self.button(actions, "Review undo", lambda: self.quick("undo"), "#314453", "white")
+        self.undo.pack(side="left")
+        self.replay = self.button(actions, "Replay", lambda: self.quick("replay"), "#314453", "white", x=9)
+        self.replay.pack(side="left", padx=(6, 0))
+        self.apply = self.button(actions, "Apply move", self.confirm, MINT, GREEN)
+        self.apply.pack(side="right")
+        self.remember = self.button(actions, "Remember hint", self.save_hint, MINT, GREEN)
+        self.crop_button = self.button(actions, "Review crop", self.pick_crop, MINT, GREEN)
+        self.names_button = self.button(actions, "Review labels", self.pick_labels, MINT, GREEN)
+        self.forget = self.button(actions, "Forget hints", self.forget_hints, "#314453", "white")
+        ai_row = tk.Frame(outer, bg=BG)
+        ai_row.pack(fill="x", pady=(10, 1))
+        self.prepare_button = self.button(ai_row, "Prepare AI", self.toggle_preparation, MINT, GREEN, x=8, y=4)
+        self.prepare_button.pack(side="right")
+        self.checkbox = tk.Checkbutton(ai_row, text="Use local AI for unfamiliar phrases", variable=self.ai,
+                                       font=(FONT, 10, "bold"), fg=INK, bg=BG, activebackground=BG,
+                                       command=self.change_ai, cursor="hand2", anchor="w", padx=0)
+        self.checkbox.pack(side="left")
+        self.ai_note = self.label(outer, "", 9, GRAY, wraplength=420, justify="left")
+        self.ai_note.pack(fill="x")
+        if os.name == "nt":
+            self.voice_card = card = tk.Frame(outer, bg=INK, padx=16, pady=13)
+            self.voice_title = self.label(card, "", 14, MINT, True)
+            self.voice_title.pack(fill="x")
+            self.voice_detail = self.label(card, "", 10, "#e1e9ed", justify="left", wraplength=380, height=3)
+            self.voice_detail.pack(fill="x", pady=(3, 10))
+            # These controls stay active while normal actions are locked.
+            row = tk.Frame(card, bg=INK)
+            row.pack(fill="x")
+            self.voice_back = tk.Button(row, text="Cancel", command=self.cancel, bg="#314453", fg="white",
+                                        relief="flat", padx=14, pady=8, font=(FONT, 10, "bold"))
+            self.voice_back.pack(side="left")
+            self.voice_start = tk.Button(row, text="Listen once", command=self.start_voice, bg=MINT, fg=GREEN,
+                                         relief="flat", padx=14, pady=8, font=(FONT, 10, "bold"))
+            self.voice_start.pack(side="right")
+            self.voice_wake = tk.Button(row, text="Arm wake phrase", command=lambda: self.start_voice(wake=True),
+                                        bg="#314453", fg="white", relief="flat", padx=12, pady=8,
+                                        font=(FONT, 10, "bold"))
+            self.voice_wake.pack(side="right", padx=10)
+
+    def offer_voice(self):
+        if self.busy or self.drawing or self.closing or self.view_mode.get() or os.name != "nt":
+            return
+        self.reset()
+        self.busy = self.voice_open = True
+        self.controls()
+        self.note.pack_forget()
+        self.voice_card.pack(fill="x", before=self.checkbox)
+        self.voice_start.configure(state="normal")
+        self.voice_wake.configure(state="normal")
+        self.voice_back.focus_set()
+        self.voice_title.configure(text="One voice request", fg=MINT)
+        phrase = self.session.config.get("voice", {}).get("wake_phrase", "Hey cursor")
+        self.voice_detail.configure(text=f'Listen once for 7 seconds or wait up to 2 minutes for “{phrase}” first. '
+                                         'Local microphone only. No audio saved. Stay in this window.')
+
+    def start_voice(self, *, wake=False):
+        if not self.voice_open or self.voice_focus is not None or self.closing:
+            return
+        try:
+            self.voice_focus = focus = input_boundary()[1]
+        except ProbeError:
+            self.cancel()
+            self.message("Voice unavailable", ERRORS["voice_cancelled"])
+            return
+        find, ask = self.find_mode.get(), self.ask_mode.get()
+        self.voice_back.focus_set()
+        self.voice_start.configure(state="disabled")
+        self.voice_wake.configure(state="disabled")
+        self.voice_title.configure(text="Preparing microphone…")
+        self.voice_detail.configure(text="Wait for Listening. Press Esc or leave the panel to cancel.")
+        self.stop.clear()
+        self.voice_updates = SimpleQueue()
+        self.busy = False
+        self.dispatch(lambda: listen(self.session.run, self.session.config, approved=True, focus=focus,
+                                     finder=find, stop=self.stop, update=self.voice_updates.put, wake=wake, ask=ask),
+                      self.voice_draft, cancellable=True)
+
+    def voice_progress(self):
+        try:
+            if self.voice_focus != input_boundary()[1]:
+                self.cancel()
+        except ProbeError:
+            self.cancel()
+        if self.stop.is_set():
+            self.voice_title.configure(text="Cancelling…", fg=MINT)
+            return
+        while True:
+            try:
+                stage = self.voice_updates.get_nowait()
+            except Empty:
+                return
+            if stage == "armed":
+                phrase = self.session.config["voice"]["wake_phrase"]
+                self.voice_title.configure(text="●  Microphone on", fg="#ffb5a5")
+                self.voice_detail.configure(text=f'Say “{phrase}”, then wait for Listening before your command. '
+                                                 'Esc or switching windows stops the microphone.')
+            elif stage == "awake":
+                self.voice_title.configure(text="Wake phrase heard", fg=MINT)
+                self.voice_detail.configure(text="Wait for Listening before speaking your command.")
+            elif stage == "listening":
+                example = ("“Where is the preview pane in File Explorer?”" if self.ask_mode.get() else
+                           "“circle print” or “point to settings”" if self.find_mode.get() else
+                           "“next tab” or “circle tab three”")
+                self.voice_title.configure(text="●  Listening", fg="#ffb5a5")
+                self.voice_detail.configure(text=f"Try {example}. Pause to finish. Esc cancels.")
+            else:
+                self.voice_title.configure(text="Checking speech…", fg=MINT)
+                self.voice_detail.configure(text="Microphone off. Your request stays on this computer.")
+
+    def hide_voice(self):
+        self.voice_card.pack_forget()
+        self.note.pack(fill="x", before=self.checkbox)
+        self.voice_focus = None
+        self.voice_open = False
+
+    def voice_draft(self, draft):
+        if draft.text is None:
+            title = {"empty": "No speech detected", "timeout": "Time limit reached"}.get(
+                draft.outcome, "No clear command")
+            self.message(title, "The request is unchanged. Try one short phrase or type a request.")
+            return
+        self.text.set(draft.text)
+        self.entry.focus_set()
+        self.entry.icursor("end")
+        self.message("Review what I heard", "Edit the request if needed, then choose Preview. No action has run.")
+
+    def palette(self, body):
+        tools = tk.Frame(body, bg=BG)
+        self.label(tools, "Screen ink", 16, bold=True).pack(fill="x")
+        self.label(tools, "Type a label or leave it blank to draw without text.", 10, GRAY).pack(fill="x", pady=(2, 10))
+        box = tk.Frame(tools, bg="white", padx=12, pady=12, highlightbackground=LINE, highlightthickness=1)
+        box.pack(fill="x")
+        self.caption = tk.Entry(box, width=34, font=(FONT, 12), relief="flat", bg="white", fg=INK)
+        self.caption.pack(fill="x")
+        row = tk.Frame(tools, bg=BG)
+        row.pack(fill="x", pady=(10, 15))
+        self.color = tk.StringVar(value=COLORS[0])
+        self.swatches = []
+        for color, fg, bg in zip(COLORS, ("#1458cc", "#af2a32", "#087255"),
+                                ("#dceaff", "#ffe4e6", "#c4f5de")):
+            swatch = tk.Radiobutton(row, text=color.title(), font=(FONT, 10, "bold"),
+                                    bg=BG, fg=fg, selectcolor=bg, activebackground=bg,
+                                    activeforeground=fg, variable=self.color, value=color, cursor="hand2")
+            swatch.pack(side="left", expand=True, fill="x")
+            self.swatches.append(swatch)
+        grid = tk.Frame(tools, bg=BG)
+        grid.pack(fill="x")
+        grid.columnconfigure((0, 1), weight=1, uniform="tool")
+        self.tool_buttons = {}
+        titles = ("Point + text", "Circle", "Arrow", "Freehand", "Text only")
+        for i, (tool, title) in enumerate(zip(TOOLS, titles, strict=True)):
+            button = self.button(grid, title, lambda t=tool: self.stroke(t), INK, "white", y=13)
+            padding = (0, 4) if i % 2 == 0 else (4, 0)
+            button.grid(row=i // 2, column=i % 2, columnspan=2 if tool == "text" else 1,
+                        sticky="ew", padx=0 if tool == "text" else padding, pady=(0, 8))
+            self.tool_buttons[tool] = button
+        footer = tk.Frame(tools, bg=BG)
+        footer.pack(fill="x", pady=(8, 10))
+        self.button(footer, "Undo last mark", self.undo_mark, "white", GREEN).pack(side="left")
+        self.button(footer, "Done", self.toggle_tools, MINT, GREEN, x=22).pack(side="right")
+        self.ink_note = self.label(tools, "", 10, GRAY, justify="left", wraplength=370, width=45, height=3)
+        self.ink_note.pack(fill="x")
+        self.label(tools, "Marks fade after 90 seconds. No screen capture.", 9, GRAY).pack(fill="x", pady=(8, 0))
+        return tools
+
+    def enter(self, _):
+        if not self.drawing and self.root.focus_get() == self.entry:
+            self.preview()
+
+    def open_documents(self):
+        if self.busy or self.closing:
+            return
+        from .document_dialog import DocumentDialog
+        self.reset()
+        self.documents = DocumentDialog(self)
+        self.busy = True
+        self.controls()
+
+    def open_video(self, color="red"):
+        if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
+            return
+        from .video_dialog import VideoDialog
+        self.reset()
+        self.video = VideoDialog(self, color)
+        self.busy = True
+        self.controls()
+        return self.video
+
+    def open_chart(self, table=False, filename=None):
+        if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
+            return
+        from .chart_dialog import ChartDialog
+        self.reset()
+        self.charts = ChartDialog(self, table, filename)
+        self.busy = True
+        self.controls()
+        return self.charts
+
+    def open_photos(self):
+        if self.busy or self.closing:
+            return
+        from .photo_dialog import PhotoDialog
+        self.reset()
+        self.photos = PhotoDialog(self)
+        self.busy = True
+        self.controls()
+
+    def toggle_tools(self):
+        if self.busy:
+            return
+        self.reset()
+        self.drawing = not self.drawing
+        if self.drawing:
+            self.navigator.pack_forget()
+            self.tools.pack(fill="x")
+            self.toggle.configure(text="Back to panel")
+            self.ink_note.configure(text="Pick a tool, then click or drag on this monitor. Esc or right-click cancels drawing.")
+            self.caption.focus_set()
+        else:
+            self.tools.pack_forget()
+            self.navigator.pack(fill="x")
+            self.toggle.configure(text="Draw on screen")
+            self.entry.focus_set()
+
+    def stroke(self, tool):
+        if self.busy or not self.drawing:
+            return
+        caption, color = self.caption.get(), self.color.get()
+        self.ink_note.configure(text="Preparing the drawing surface…")
+        self.dispatch(lambda: self.session.ink.draw(tool, color, caption),
+                      lambda _: self.ink_note.configure(text="One mark at a time. Esc or right-click cancels. Pick a tool to draw again."))
+
+    def undo_mark(self):
+        self.dispatch(self.session.ink.undo, lambda _: self.ink_note.configure(text="Removed the last mark, if present."))
+
+    def clear_marks(self):
+        def complete(_):
+            if self.drawing:
+                self.ink_note.configure(text="Marks cleared.")
+            else:
+                self.reset()
+        def clear():
+            self.session.clear_marks()
+            if self.work.flow:
+                self.work.discard()
+        self.dispatch(clear, complete)
+
+    def show_view(self, view):
+        pid = self.session.pid
+        self.target.configure(text=f"Process {pid}" if pid else "Practice viewer")
+        if isinstance(view, Settings):
+            self.strip.pack_forget()
+            self.position.configure(text=f"{len(view.items)} view settings")
+            return
+        self.position.configure(text=f"Tab {view.active} of {view.count}")
+        if pid is None:
+            self.strip.pack(fill="x", pady=(10, 0))
+            for index, label in enumerate(self.labels, 1):
+                label.configure(bg=MINT if index == view.active else BG,
+                                fg=GREEN if index == view.active else GRAY)
+        else:
+            self.strip.pack_forget()
+
+    def message(self, title, text):
+        self.summary.configure(text=title)
+        self.detail.configure(text=text)
+
+    def controls(self):
+        state = "disabled" if self.busy else "normal"
+        if self.find_mode.get() and self.review_ticket:
+            self.remember.pack_forget()
+            if eligible_label(self.review_ticket.name):
+                self.forget.pack_forget()
+                self.names_button.pack(side="left")
+            self.crop_button.pack(side="right")
+        elif self.crop_button.winfo_manager():
+            self.crop_button.pack_forget()
+            self.names_button.pack_forget()
+            if self.find_mode.get():
+                self.forget.pack(side="left")
+                self.remember.pack(side="right")
+        for button in self.buttons:
+            button.configure(state=state)
+        for widget in (self.entry, self.pid, self.checkbox, self.mode_button, self.ask_button):
+            widget.configure(state=state)
+        if os.name == "nt":
+            self.view_button.configure(state=state)
+            if self.view_mode.get():
+                self.voice_button.configure(state="disabled")
+            for widget in (self.caption, *self.swatches):
+                widget.configure(state=state)
+        else:
+            self.move_button.configure(state=state)
+        if not self.plan:
+            self.apply.configure(state="disabled")
+        if not (self.work.can_undo if self.ask_mode.get() else self.session.can_undo):
+            self.undo.configure(state="disabled")
+        if not (self.work.can_replay if self.ask_mode.get() else self.session.last_route):
+            self.replay.configure(state="disabled")
+        if self.review_hint is None:
+            self.remember.configure(state="disabled")
+        if not self.session.hints:
+            self.forget.configure(state="disabled")
+        self.model_controls()
+
+    def reset(self):
+        if (self.plan is not None or self.review_hint is not None or self.session.guiding or self.review_ticket
+                or self.work.hint_result):
+            # This worker is serialized ahead of any subsequent preview or confirmation.
+            self.executor.submit(self.work.discard if self.ask_mode.get() else self.session.discard)
+        self.plan = None
+        self.review_hint = None
+        self.review_ticket = None
+        self.apply.configure(text="Apply changes" if self.view_mode.get() else "Apply move")
+        self.detail.configure(height=2)
+        self.controls()
+        if self.ask_mode.get():
+            self.apply.configure(text="Apply")
+            self.detail.configure(height=3)
+            if self.work.pid is None:
+                self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
+            else:
+                    self.message("Ask", "Try “next tab then circle the Print button”. Changing task type clears the previous undo.")
+        elif self.view_mode.get():
+            if self.session.backend is None:
+                self.message("Choose a trusted app", "Connect to a window with display checkboxes. Only use local view preferences.")
+            else:
+                self.message("Review a view change", "Open Settings to pick a checkbox, or try “show gridlines and hide the ruler”.")
+        elif self.find_mode.get():
+            if self.session.backend is None:
+                self.message("Choose a window", "Connect to a trusted app to look up its control labels. No clicks are sent.")
+            else:
+                self.message("Ready to point", "Try “circle Print then underline Settings”. Move the mouse or press Esc to stop.")
+        elif self.move_mode.get() and self.session.pid is None:
+            self.message("Choose a trusted app", "Connect by PID on local X11. Keep its tabs visible beside the panel.")
+        elif self.session.backend is None:
+            self.message("Choose an app", "Connect by PID or return to the practice viewer.")
+        elif self.session.pid is None:
+            self.message("Practice safely", "Try “circle tab 3” or “tab 2 then last tab”. Practice changes stay in this panel.")
+        else:
+            self.message("Ready to preview", "Try “point to tab 2” or “next tab”. Esc discards the preview.")
+
+    def dispatch(self, job, done, *, cancellable=False):
+        if self.busy or self.closing:
+            return
+        self.busy = True
+        self.discard_result = False
+        self.plan = None
+        self.review_hint = None
+        self.review_ticket = None
+        self.controls()
+        future = self.executor.submit(job)
+
+        def poll():
+            if self.voice_focus is not None:
+                self.voice_progress()
+            while True:
+                try:
+                    index, total = self.tour_updates.get_nowait()
+                except Empty:
+                    break
+                if not self.stop.is_set():
+                    self.message(f"Hint {index} of {total}", "Move the mouse or press Esc to stop. No controls will be activated.")
+            while self.applying:
+                try:
+                    view, index, total = self.progress.get_nowait()
+                except Empty:
+                    break
+                if not self.ask_mode.get():
+                    self.show_view(view)
+                if not self.stop.is_set():
+                    note = "" if self.session.settings or self.ask_mode.get() else f"Tab {view.active} selected. "
+                    self.message(f"Verified {index} of {total}", note + "Move the mouse or press Esc to stop.")
+            if not future.done():
+                self.root.after(25, poll)
+                return
+            self.busy = False
+            if self.voice_focus is not None:
+                self.hide_voice()
+            applied, self.applying = self.applying, False
+            if self.closing:
+                self.close()
+                return
+            try:
+                result = future.result()
+                if cancellable and self.discard_result:
+                    self.executor.submit(self.work.discard if self.ask_mode.get() else self.session.discard)
+                    self.reset()
+                else:
+                    done(result)
+            except Exception as error:
+                if self.session.backend is None and not (self.ask_mode.get() and self.work.pid):
+                    self.strip.pack_forget()
+                    self.target.configure(text="No target")
+                    self.position.configure(text="")
+                if applied and self.ask_mode.get():
+                    self.message(f"Stopped · {self.work.completed} verified",
+                                 "Check the app before retrying. A change may have taken effect. " +
+                                 ("Review undo to restore verified steps." if self.work.can_undo else ""))
+                elif applied and self.session.settings:
+                    if self.session.verified_view is not None:
+                        self.show_view(self.session.verified_view)
+                    n = self.session.completed
+                    note = ("Check the app. Review undo can restore verified changes."
+                            if self.session.can_undo else "Check the app before retrying. A change may have taken effect.")
+                    self.message(f"Stopped · {n} verified", note)
+                elif applied and str(error) == "tabs_cancelled" and self.session.completed:
+                    self.show_view(self.session.verified_view)
+                    note = "Review undo to restore the starting tab." if self.session.can_undo else "No moves remain queued."
+                    n = self.session.completed
+                    self.message(f"Stopped after {n} move" + ("s" if n > 1 else ""), note)
+                elif self.drawing:
+                    self.ink_note.configure(text=ERRORS.get(str(error), "Drawing stopped. Try reopening the panel."))
+                else:
+                    self.message("Operation stopped", ERRORS.get(str(error), "Check the app and reconnect before retrying."))
+            self.controls()
+        self.root.after(25, poll)
+
+    def cancel(self, _=None):
+        if not self.busy and self.cancel_preparation():
+            self.model_controls()
+            self.reset()
+            return
+        if self.documents:
+            self.documents.cancel()
+            return
+        if self.video:
+            self.video.cancel()
+            return
+        if self.charts:
+            self.charts.cancel()
+            return
+        if self.photos:
+            self.photos.cancel()
+            return
+        if self.voice_open and self.voice_focus is None:
+            self.hide_voice()
+            self.busy = False
+            self.reset()
+            return
+        if self.review_frame is not None:
+            self.finish_review(False)
+            return
+        if self.countdown is not None:
+            self.root.after_cancel(self.countdown)
+            self.countdown = None
+            self.busy = False
+        if self.busy:
+            self.discard_result = True
+            self.stop.set()
+            if self.applying:
+                self.message("Stopping…", "No more actions will be queued. Checking the current state.")
+        elif self.drawing:
+            self.clear_marks()
+        else:
+            self.reset()
+
+    def change_ai(self):
+        self.reset()
+        if not self.ai.get() and not self.cancel_preparation() and not self.session.models.busy:
+            self.dispatch(self.session.release_model, lambda _: self.reset())
+
+    def quick(self, text):
+        self.text.set(text)
+        self.preview()
+
+    def shortcut(self, index):
+        if self.ask_mode.get():
+            examples = ["Next tab", "Circle the Print button", "Show gridlines", 'Filter for "Lake" then select the second match']
+            if os.name != "nt":
+                examples[2:] = ["Circle tab 2", "Next tab then last tab"]
+            self.text.set(examples[index])
+            self.entry.focus_set()
+            self.entry.icursor("end")
+        elif self.view_mode.get():
+            if index == 0:
+                if not self.session.settings or self.session.backend is None:
+                    self.reset()
+                    return
+                self.view_menu.delete(0, "end")
+                for key, on in self.session.backend.current.items:
+                    title = f"{view_label(key)}    ·    {'On' if on else 'Off'}"
+                    request = ("Hide " if on else "Show ") + meaning(key)
+                    self.view_menu.add_command(label=title, command=lambda s=request: self.quick(s))
+                anchor = self.shortcuts[0]
+                self.view_menu.tk_popup(anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height())
+                return
+            self.text.set(("", "Show ", "Hide ", self.text.get().rstrip() + " then ")[index])
+            self.entry.focus_set()
+            self.entry.icursor("end")
+        elif self.find_mode.get():
+            prefix = ("Point to ", "Circle ", "Draw an arrow to ", "Underline ")[index]
+            self.text.set(prefix)
+            self.entry.focus_set()
+            self.entry.icursor("end")
+        else:
+            self.quick(("first tab", "previous tab", "next tab", "last tab")[index])
+
+    def practice(self):
+        self.ask_mode.set(False)
+        self.find_mode.set(False)
+        self.view_mode.set(False)
+        self.move_mode.set(False)
+        self.mode_changed()
+
+    def mode_changed(self):
+        find = self.find_mode.get()
+        for button in (self.undo, self.replay, self.apply, self.forget, self.remember, self.crop_button, self.names_button):
+            button.pack_forget()
+        (self.forget if find else self.undo).pack(side="left")
+        if not find:
+            self.replay.pack(side="left", padx=(6, 0))
+        (self.remember if find else self.apply).pack(side="right")
+        labels = ("Point", "Circle", "Arrow", "Underline") if find else ("First", "Previous", "Next", "Last")
+        if self.view_mode.get():
+            labels = ("Settings ▾", "Show", "Hide", "Then")
+        if self.ask_mode.get():
+            labels = ("Tabs", "Point", "View", "Filter") if os.name == "nt" else ("Tabs", "Point", "Circle", "Batch")
+        for button, label in zip(self.shortcuts, labels):
+            button.configure(text=label)
+        self.question.configure(text="Which control should I find?" if find else "Where should I point or move?")
+        if self.view_mode.get():
+            self.question.configure(text="Which view settings should change?")
+        if self.ask_mode.get():
+            self.question.configure(text="What should I help with?")
+        # The user chooses a window again for the different accessibility permission.
+        self.attach(None)
+
+    def save_hint(self):
+        hint = self.review_hint
+        if hint is None or self.busy:
+            return
+        self.dispatch(lambda: self.session.remember_hint(hint),
+                      lambda _: self.message("Hint remembered", "This phrase will reuse the meaning until you disconnect."))
+
+    def forget_hints(self):
+        self.dispatch(self.session.forget_hints,
+                      lambda _: self.message("Hints cleared", "All remembered phrases for this connection were removed."))
+
+    def preview(self):
+        if self.busy:
+            return
+        from .text_shortcuts import TASK
+        if TASK.match(self.text.get().strip()):
+            return self.open_shortcuts(self.text.get().strip())
+        if self.ask_mode.get():
+            self.preview_request()
+            return
+        if (self.session.backend is None or self.session.finding != self.find_mode.get()
+                or self.session.settings != self.view_mode.get()
+                or self.session.linux_actions != self.move_mode.get()):
+            self.reset()
+            return
+        if self.pid_text.get().strip() != (str(self.session.pid) if self.session.pid else ""):
+            self.reset()
+            self.message("Connect first", "The PID has changed. Connect to verify the new window.")
+            return
+        text, ai = self.text.get().strip(), self.ai.get()
+        if not text:
+            self.reset()
+            return
+        self.message("Checking request…", "Waiting for a verified preview. No selection has been sent.")
+        labels = tuple(tab.winfo_id() for tab in self.labels) if os.name == "nt" and self.session.pid is None else ()
+        self.stop.clear()
+        self.dispatch(lambda: self.session.preview(text, ai, labels, cancelled=self.stop, progress=self.tour_progress),
+                      self.review, cancellable=True)
+
+    def tour_progress(self, index, total):
+        self.tour_updates.put((index, total))
+
+    def preview_request(self):
+        text, ai = self.text.get().strip(), self.ai.get()
+        from .appearance import TASK as appearance_task, AppearanceDialog
+        if match := appearance_task.fullmatch(text):
+            self.reset()
+            return AppearanceDialog(self.root, match[1].lower())
+        from .video import TASK as video_task
+        if match := video_task.fullmatch(" ".join(text.split())):
+            return self.open_video(match[1].lower())
+        from .charts import TASK as chart_task
+        from .tables import TASK as table_task
+        match = table_task.fullmatch(" ".join(text.split()))
+        if match:
+            return self.open_chart(True, match["name"])
+        if chart_task.fullmatch(" ".join(text.split())):
+            return self.open_chart()
+        from .reminders import TASK
+        if TASK.match(" ".join(text.split())):
+            return self.open_reminders(text)
+        from .app_guide import default_note, editor_hint, question, lookup
+        topic = question(text)
+        if not self.work.pid or self.pid_text.get().strip() != str(self.work.pid) or not text:
+            self.reset()
+            if topic:
+                if hint := editor_hint(topic):
+                    self.message("Connect to the editor", hint)
+                    return
+                match = lookup(None, topic)
+                if not match:
+                    self.open_guide(topic)
+                    return
+                profile, command, keys = match
+                self.message(profile.title + " · Default", default_note(profile, command, keys))
+                return
+            if text:
+                self.message("Connect first", "Connect to the trusted app before asking.")
+            return
+        self.message("Checking request…", "Esc cancels. Only a preview can be prepared.")
+        self.stop.clear()
+        def review(result):
+            self.plan = self.work.pending
+            name = {"find": "Control hint", "filter": "List filter", "views": "Display", "tabs": "Tabs",
+                    "workflow": "Sequence"}
+            self.position.configure(text=name.get(result.kind, "Ask"))
+            title = result.title
+            detail = result.detail
+            if result.inferred:
+                detail = "Local AI suggestion\n" + detail
+            if self.plan:
+                detail += "\nApply within 30 seconds. Esc cancels."
+            elif result.kind in ("tabs", "workflow") and result.outcome in ("sequence", "preview", "suggestion"):
+                detail += "\nPreview only. Allow tab moves and reconnect to apply."
+            self.detail.configure(height=0)
+            self.message(title, detail)
+            if result.kind == "reference" and result.outcome == "abstain" and topic and not editor_hint(topic):
+                self.root.after_idle(lambda: self.open_guide(topic))
+        self.dispatch(lambda: self.work.preview(text, ai, stop=self.stop, progress=self.tour_progress), review, cancellable=True)
+
+    def review(self, result):
+        if "active" in result:
+            self.show_view(Strip(result["count"], result["active"]))
+        state = result["result"]
+        if self.session.settings:
+            self.show_view(self.session.backend.current)
+            self.plan = self.session.pending
+            if self.plan:
+                title = {"ai": "Review AI suggestion", "direct": "Review changes",
+                         "replay": "Review replay", "undo": "Review restoration"}[self.plan.source]
+                lines = self.plan.lines()
+                self.detail.configure(height=len(lines) + 1)
+                self.message(title, "\n".join([*lines, "Apply within 30 seconds. Esc cancels."]))
+            elif state == "unchanged":
+                self.message("Already set", "All requested display preferences match. No change needed.")
+            else:
+                self.message("No clear change", "Try “show line numbers” or choose a checkbox from Settings.")
+            return
+        if self.session.finding:
+            if result.get("scoped"):
+                from .finder import scoped_note
+                if note := scoped_note(result):
+                    self.message("No clear match", note)
+                    return
+            if result.get("question"):
+                from .control_questions import summary
+                self.message(*summary(result))
+                return
+            if result.get("menu_path") or result.get("menu_lookup"):
+                from .finder import menu_note
+                self.message("Menu path" if result.get("menu_path") else "No clear menu path", menu_note(result))
+                return
+            if result.get("tour"):
+                from .tours import summary
+                self.message(*summary(result))
+                return
+            if state == "missing" and self.session.fallback_request is not None:
+                self.review_ticket = self.session.fallback_request
+                self.message("No exact match", "Review available controls or an image from a canvas. Skip sensitive windows.")
+                return
+            messages = {"ambiguous": ("Multiple matches", "Try a role or position, such as “circle the second Copy button”."),
+                        "stale": ("Window changed", "The control changed before the hint. Preview again."),
+                        "missing": ("No eligible match", "Check the label. Protected controls are excluded.")}
+            if state in messages:
+                self.message(*messages[state])
+                return
+            title = "Found " + result["kind"] if result["kind"] else "No visible match"
+            if result["kind"] == "searchbox":
+                title = "Found search box"
+            if result.get("partial"):
+                title = "Possible match · " + (result.get("suggestion") or result["kind"]).title()
+            if result.get("inferred"):
+                title = "AI suggestion · " + result["suggestion"].title()
+                self.review_hint = self.session.to_review
+            elif result.get("replayed"):
+                title = "Remembered · " + result["suggestion"].title()
+            note = {"hidden": "The target is offscreen or covered.", "preview": "AT-SPI preview only.",
+                    "scheduled": "Hint requested. The control stays untouched."}[state]
+            if result.get("shortcut"):
+                note += " Shortcut reported by app · " + result["shortcut"]
+            self.message(title, note)
+            return
+        if state == "sequence":
+            self.plan = self.session.pending
+            count = len(result["targets"])
+            route = " → ".join(map(str, (result["active"], *result["targets"])))
+            title = "Replay" if result["replayed"] else "Review"
+            heading = f"{title} {count} tab moves"
+            if "replay_pause_ms" in result:
+                heading += f" · {result['replay_pause_ms']} ms pause"
+            self.apply.configure(text=f"Apply {count} moves")
+            self.detail.configure(height=4 if count > 7 else 3)
+            note = ("Input or a change of focus stops remaining moves." if self.session.pid else
+                    "Practice only. Esc stops the remaining moves.") if self.plan else "Preview only. Enable tab moves and reconnect on X11."
+            self.message(heading, f"{route}\n{note}")
+        elif state in ("guide", "hidden"):
+            note = ("Visual hint only. The selection stays where it is." if state == "guide"
+                    else "No overlay shown. Hints need a visible target on Windows or local X11.")
+            self.message(f"Tab {result['target']} of {result['count']}", note)
+        elif state in ("suggestion", "preview"):
+            self.plan = self.session.pending
+            target = result["target"]
+            title = "Restore previous tab" if target == "undo" else f"Tab {result['active']}  →  Tab {target}"
+            note = "Local AI suggestion. " if state == "suggestion" else ""
+            note += "Apply to confirm, or Esc to discard." if self.plan else "Preview only. Enable tab moves and reconnect on X11."
+            self.message(title, note)
+        else:
+            title = {"out_of_range": "Tab out of range", "unchanged": "Already selected",
+                     "observed": "Selection checked", "no_undo": "No move to undo"}.get(state, "No safe match")
+            self.message(title, "No changes made. Try a tab number or a direction.")
+
+    def pick_labels(self):
+        if self.busy or self.review_ticket is None:
+            return
+        ticket = self.review_ticket
+        self.message("Reading labels…", "Looking for buttons, menu items, checkboxes and radio buttons.")
+        self.stop.clear()
+        self.dispatch(lambda: self.session.review_labels(ticket, self.stop), self.show_labels, cancellable=True)
+
+    def show_labels(self, review):
+        self.busy = True
+        self.navigator.pack_forget()
+        self.review_frame = frame = tk.Frame(self.navigator.master, bg=BG)
+        frame.pack(fill="x")
+        self.label(frame, f"Find “{review.name}”", 14, bold=True, wraplength=420, justify="left").pack(fill="x")
+        self.label(frame, "Review every label. Discard if any are sensitive.", 10, GRAY).pack(fill="x", pady=(3, 10))
+        box = tk.Frame(frame, bg="white")
+        box.pack(fill="x")
+        names = tk.Text(box, width=42, height=min(14, len(review.labels) + 2), font=(FONT, 11),
+                        wrap="word", padx=10, pady=8, bg="white", fg=INK, bd=0, exportselection=False)
+        scroll = tk.Scrollbar(box, command=names.yview)
+        scroll.pack(side="right", fill="y")
+        names.configure(yscrollcommand=scroll.set)
+        names.pack(side="left", fill="both", expand=True)
+        names.tag_configure("role", foreground=GREEN, font=(FONT, 10, "bold"))
+        for option in review.labels:
+            names.insert("end", option.kind.title() + "    ", "role")
+            names.insert("end", option.text + "\n")
+        names.configure(state="disabled")
+        self.label(frame, "Local Ollama will see this request and the entire list.\nHints only. This review closes in 30 seconds.",
+                   10, GRAY, justify="left").pack(fill="x", pady=10)
+        count = len(review.labels)
+        self.approval_row(frame, f"Use {count} label" + ("s" if count > 1 else ""))
+
+    def pick_crop(self, remaining=3):
+        if self.review_ticket is None or self.closing:
+            return
+        if remaining:
+            self.busy = True
+            self.controls()
+            self.message(f"App crop in {remaining}…", "Hover over the canvas in the connected app. Esc cancels while this panel has focus.")
+            self.countdown = self.root.after(1000, lambda: self.pick_crop(remaining - 1))
+            return
+        self.countdown = None
+        self.busy = False
+        ticket = self.review_ticket
+        self.stop.clear()
+        self.message("Preparing preview…", "Waiting for the app to render its own content.")
+        self.dispatch(lambda: self.session.capture_crop(ticket, self.stop), self.show_crop, cancellable=True)
+
+    def show_crop(self, review):
+        try:
+            photo = tk.PhotoImage(data=review.crop.png)
+        except tk.TclError:
+            self.executor.submit(self.session.discard)
+            raise ProbeError("crop_blocked") from None
+        self.busy = True
+        self.navigator.pack_forget()
+        self.review_frame = frame = tk.Frame(self.navigator.master, bg=BG)
+        frame.pack(fill="x")
+        self.label(frame, f"Find “{review.request.name}”", 14, bold=True, wraplength=440,
+                   justify="left").pack(fill="x")
+        self.label(frame, "Skip sensitive content. This preview closes in 30 seconds.",
+                   10, GRAY).pack(fill="x", pady=(2, 8))
+        # Keep the full image visible on short displays without cropping it again.
+        if photo.height() + 340 > self.root.winfo_screenheight():
+            photo = photo.subsample(2)
+        picture = tk.Label(frame, image=photo, bg="white", bd=1, relief="solid")
+        picture.image = photo
+        picture.pack(pady=(0, 10))
+        self.label(frame, "Check with Windows OCR. Open Computer Use will recheck the area\nbefore drawing a hint. No clicks.",
+                   10, GRAY, justify="left").pack(fill="x")
+        self.vision_opt_in = tk.BooleanVar(value=False)
+        tk.Checkbutton(frame, variable=self.vision_opt_in, bg=BG, activebackground=BG, fg=INK,
+                       text="If OCR misses, send this crop and label to local Ollama",
+                       font=(FONT, 10, "bold"), anchor="w").pack(fill="x", pady=10)
+        self.approval_row(frame, "Check label")
+
+    def approval_row(self, frame, action):
+        row = tk.Frame(frame, bg=BG)
+        row.pack(fill="x")
+        for approve, label in ((False, "Discard"), (True, action)):
+            button = tk.Button(row, text=label, command=lambda yes=approve: self.finish_review(yes),
+                               bg=GREEN if approve else "white", fg="white" if approve else INK,
+                               relief="flat", padx=14, pady=9, font=(FONT, 10, "bold"))
+            button.pack(side="right" if approve else "left")
+            if not approve:
+                button.focus_set()
+        self.review_timer = self.root.after(30000, lambda: self.finish_review(False))
+
+    def finish_review(self, approve):
+        if self.review_frame is None:
+            return
+        self.root.after_cancel(self.review_timer)
+        self.review_frame.destroy()
+        self.review_frame = self.review_timer = None
+        self.navigator.pack(fill="x")
+        self.busy = False
+        if not approve:
+            self.executor.submit(self.session.discard)
+            self.reset()
+            return
+        review = self.session.active_review
+        self.stop.clear()
+        self.message("Checking locally…", "Esc discards the result. A cold model may take several seconds.")
+        if isinstance(review, LabelReview):
+            def show_match(result):
+                state = result["result"]
+                if state == "abstain":
+                    self.message("No clear match", "Try naming one of the visible controls.")
+                elif state == "stale":
+                    self.message("Controls changed", "The label or its position changed. Preview again.")
+                else:
+                    note = "Hint requested" if state == "scheduled" else "Offscreen or covered"
+                    self.message("Suggested control", f"{result['label']}  ·  {note}. No click sent.")
+            self.dispatch(lambda: self.session.analyze_labels(review, approved=True, cancelled=self.stop),
+                          show_match, cancellable=True)
+            return
+        ai = self.vision_opt_in.get()
+        def complete(result):
+            state = result["result"]
+            title = "Windows OCR" if result["source"] == "ocr" else "Local vision"
+            self.message(title, {
+                "scheduled": "Estimated position marked. Verify the label before using it.",
+                "hidden": "The spot is covered, offscreen or too near the edge.",
+                "stale": ERRORS["crop_stale"],
+                "ambiguous": "Several labels matched. No hint drawn.",
+                "missing": "No matching label detected. Try a clearer region.",
+                "unavailable": "Windows OCR is unavailable. No hint drawn.",
+                "abstain": "No unique visual match. No hint drawn.",
+            }[state])
+        self.dispatch(lambda: self.session.analyze_crop(review, approved=True, ai=ai, cancelled=self.stop),
+                      complete, cancellable=True)
+
+    def confirm(self):
+        if self.busy or not self.plan:
+            return
+        plan = self.plan
+        ask = self.ask_mode.get()
+        if ask and (self.pid_text.get().strip() != str(self.work.pid) or plan is not self.work.pending):
+            self.reset()
+            return
+        linux = self.work.linux_actions if ask else self.session.linux_actions
+        try:
+            if linux:
+                from .linux_input import X11Boundary
+                boundary = X11Boundary(panel=self.root.winfo_id())
+            else:
+                boundary = input_boundary() if ask or self.session.pid is not None else None
+        except ProbeError as error:
+            self.reset()
+            self.message("Move blocked", ERRORS.get(str(error), ERRORS["tabs_input_unavailable"]))
+            return
+        def complete(view):
+            if ask:
+                self.message(*self.work.report())
+                return
+            self.show_view(view)
+            if self.session.settings:
+                self.detail.configure(height=2)
+                self.message(f"Verified · {self.session.completed} changed",
+                             "Review undo to restore previous values." if self.session.can_undo
+                             else "Restored previous values. Replay requires another review.")
+                return
+            if self.session.completed > 1:
+                self.message(f"Verified {self.session.completed} moves", f"Tab {view.active} selected. Replay requires the original starting tab.")
+            else:
+                self.message("Selection verified", f"Tab {view.active} is now selected.")
+        self.stop.clear()
+        self.applying = True
+        self.progress = SimpleQueue()
+        def progress(view, index, total):
+            self.progress.put((view, index, total))
+        if ask:
+            self.message("Verifying changes…", "Move the mouse or press Esc to stop queued actions.")
+        elif self.session.settings:
+            self.message("Verifying changes…", "Checking each setting. Move the mouse or press Esc to stop.")
+        else:
+            self.message("Verifying selection…", "Checking the original tab strip and the resulting selection.")
+        def apply():
+            try:
+                if ask:
+                    return self.work.confirm(plan, boundary, stop=self.stop,
+                                             progress=lambda i, n: progress(None, i, n))
+                return self.session.confirm(plan, boundary, stop=self.stop, progress=progress)
+            finally:
+                if linux:
+                    boundary.close()
+        self.dispatch(apply, complete)
+
+    def connect(self):
+        value = self.pid.get().strip()
+        if not value.isascii() or not value.isdigit() or len(value) > 10 or not 0 < int(value) < 2**31:
+            self.reset()
+            self.message("Enter a valid PID", "Use a process ID from your system task manager.")
+            return
+        self.attach(int(value))
+
+    def attach(self, pid, handle=0):
+        find = self.find_mode.get()
+        settings = self.view_mode.get()
+        moves = self.move_mode.get()
+        ask = self.ask_mode.get()
+        self.pid.delete(0, "end")
+        if pid:
+            self.pid.insert(0, str(pid))
+        self.text.set("")
+        self.message("Checking window…", "Looking for display checkboxes." if settings else
+                     "Checking the selected process." if ask else
+                     "Connecting for read-only guidance." if find else "Reading tab metadata only.")
+        def complete(view):
+            if ask:
+                self.strip.pack_forget()
+                self.target.configure(text=f"Process {pid}" if pid else "No target")
+                self.position.configure(text="Ask")
+            elif (settings or moves) and pid is None:
+                self.strip.pack_forget()
+                self.target.configure(text="No target")
+                self.position.configure(text="View settings" if settings else "Tab navigation")
+            elif find:
+                self.strip.pack_forget()
+                self.target.configure(text=f"Process {pid}" if pid else "No target")
+                self.position.configure(text="Control finder")
+            else:
+                self.show_view(view)
+            self.reset()
+        def connect():
+            if ask:
+                return self.work.connect(pid, handle, writable=os.name == "nt" or moves)
+            if self.work.pid:
+                self.work.close()
+            return self.session.attach(pid, handle, find=find, settings=settings,
+                                       writable=True if settings or moves else None)
+        self.dispatch(connect, complete)
+
+    def pick_window(self, remaining=3):
+        self.plan = None
+        self.busy = True
+        self.controls()
+        if remaining:
+            self.message(f"Pick in {remaining}…", "Switch to the app you want to use. Esc cancels while this panel has focus.")
+            self.countdown = self.root.after(1000, lambda: self.pick_window(remaining - 1))
+            return
+        self.countdown = None
+        self.busy = False
+        self.controls()
+        try:
+            self.attach(*foreground())
+        except ProbeError:
+            self.message("No window picked", "Switch to another app during the countdown.")
+
+    def close(self):
+        self.closing = True
+        self.inventory_stop.stop()
+        self.stop.set()
+        self.cancel_preparation()
+        self.root.after_cancel(self.idle_check)
+        if self.documents:
+            self.documents.close()
+            return
+        if self.video:
+            self.video.close()
+            return
+        if self.charts:
+            self.charts.close()
+            return
+        if self.photos:
+            self.photos.close()
+            return
+        if self.countdown is not None or self.review_frame is not None or self.voice_open:
+            self.cancel()
+        if self.busy:
+            self.message("Finishing safely…", "Waiting for the current operation before releasing resources.")
+            return
+        self.executor.shutdown(wait=True)
+        if self.work.pid:
+            self.work.close()
+        self.root.destroy()
+
+
+def launch(config, run):
+    session = Session(config, run)
+    try:
+        root = tk.Tk()
+        panel = Panel(root, session)
+        root.after_idle(panel.start_inventory)
+        root.mainloop()
+    finally:
+        session.close()

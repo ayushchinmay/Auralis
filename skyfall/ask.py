@@ -1,0 +1,420 @@
+"""Resolve one request, inspect only the required adapters and require a fresh human review."""
+
+from contextlib import ExitStack, closing
+from dataclasses import dataclass
+import os
+import sys
+import time
+
+from . import filtering, target
+from .interruption import input_boundary
+from .ollama import ProbeError
+from .requests import Request, plan
+from .router import elapsed
+from .session import Session
+from .workflows import Workflow
+
+
+@dataclass(frozen=True, repr=False)
+class Review:
+    kind: str
+    title: str
+    detail: str
+    outcome: str
+    inferred: bool = False
+
+
+def _summary(kind, result, session, inferred):
+    state = result["result"]
+    if kind == "find":
+        if result.get("scoped"):
+            from .finder import scoped_note
+            if note := scoped_note(result):
+                return Review(kind, "No clear match", note, "abstain")
+        if result.get("question"):
+            from .control_questions import summary
+            return Review(kind, *summary(result), state if "answer" in result else "abstain")
+        if result.get("menu_path") or result.get("menu_lookup"):
+            from .finder import menu_note
+            if result.get("menu_lookup"):
+                return Review(kind, "No clear menu path", menu_note(result), "abstain")
+            return Review(kind, "Menu path", menu_note(result), state)
+        if result.get("tour"):
+            from .tours import summary
+            return Review(kind, *summary(result), "abstain" if state in ("hidden", "preview") else state,
+                          bool(result.get("inferred")))
+        label = result.get("kind") or "control"
+        if label == "searchbox":
+            label = "search box"
+        if label == "any":
+            label = "control"
+        if result.get("inferred") or result.get("partial") and result.get("suggestion"):
+            label = result["suggestion"].title() + " " + label
+        key = result.get("shortcut")
+        note = {
+            "hidden": "The control is covered or offscreen.",
+            "preview": "Text preview only.",
+            "scheduled": "A temporary hint was requested.",
+            "missing": "No eligible match. Try the exact control label and role.",
+            "ambiguous": "Try a role or position, such as “circle the second Copy button”.",
+            "stale": "The app changed. Preview again.",
+        }.get(state, "No eligible match.")
+        found = state in ("scheduled", "preview", "hidden") and bool(result.get("kind"))
+        if found and result.get("partial"):
+            return Review(kind, "Possible match · " + label, note + " Nothing activated.", state)
+        return Review(kind, "Found " + label if found else "No clear match",
+                      note + (" Reported shortcut · " + key if key else " Nothing activated."),
+                      state, result.get("inferred", False))
+    if state == "unchanged":
+        return Review(kind, "Already set", "No changes needed.", state, inferred)
+    if kind == "views" and session.pending is not None:
+        return Review(kind, "Review display changes", "\n".join(session.pending.lines()), state, inferred)
+    if state in ("guide", "hidden", "observed"):
+        detail = {"guide": "Visual hint only.", "hidden": "Hint unavailable. No change.",
+                  "observed": "Current selection."}[state]
+        number = result.get("target", result["active"])
+        return Review(kind, f"Tab {number} of {result['count']}", detail, state)
+    if state in ("sequence", "preview", "suggestion") and kind == "tabs":
+        path = result["targets"] if "targets" in result else (result["target"],)
+        if path == ("undo",):
+            return Review(kind, "Restore previous tab", f"Leave tab {result['active']} and return to the starting tab.", state)
+        route = " → ".join(map(str, (result["active"], *path)))
+        if "replay_pause_ms" in result:
+            route += f" · {result['replay_pause_ms']} ms between moves"
+        return Review(kind, "Review tab navigation", "Tab " + route, state, inferred)
+    return Review(kind, "No move available", "Check the request and tab count.", state)
+
+
+class Workspace:
+    """One explicit process grant. An adapter change drops all prior action tickets."""
+
+    def __init__(self, session):
+        self.session = session
+        self.lease, self.adapters = ExitStack(), ExitStack()
+        self.flow = None
+        self.pid = self.kind = self.check = self.pending = self.ticket = self.listing = None
+        self.writable = self.restore = False
+        self.completed = 0
+
+    @property
+    def can_undo(self):
+        if self.flow:
+            return self.flow.can_undo
+        return self.restore and not self.listing.closed if self.kind == "filter" else self.session.can_undo
+
+    @property
+    def can_replay(self):
+        if self.flow:
+            return self.flow.can_replay
+        return self.kind in ("tabs", "views") and self.session.last_route is not None
+
+    @property
+    def linux_actions(self):
+        return self.flow.linux_actions if self.flow else self.session.linux_actions
+
+    @property
+    def hint_result(self):
+        return self.flow.outcome if self.flow else ""
+
+    def report(self):
+        n = self.completed
+        title = f"Verified {n} change" + ("s" if n != 1 else "")
+        detail = {"scheduled": "Temporary hint requested.", "preview": "Text hint only.",
+                  "missing": "No matching control.", "ambiguous": "Multiple controls matched.",
+                  "stale": "Control changed.", "hidden": "Control hidden or covered."}.get(self.hint_result, "")
+        if self.can_undo:
+            detail += " Review undo to restore the previous state."
+        return title, detail.strip()
+
+    def _drop_adapter(self):
+        self.kind = self.pending = self.ticket = self.listing = None
+        self.flow = None
+        self.restore = False
+        try:
+            self.adapters.close()
+        finally:
+            self.session.disconnect()
+
+    def close(self):
+        self.pid = self.check = None
+        self.writable = False
+        try:
+            self._drop_adapter()
+        finally:
+            self.lease.close()
+
+    def connect(self, pid, handle=0, *, writable=False):
+        self.close()
+        if pid is None:
+            return
+        self.check = self.lease.enter_context(target.bind(pid, handle))
+        self.pid, self.handle, self.writable = pid, handle, writable is True
+
+    def discard(self):
+        self.pending = self.ticket = None
+        if self.flow:
+            self.flow.discard()
+        elif self.kind == "filter":
+            if self.listing:
+                self.listing.pending = None
+        elif self.kind:
+            self.session.discard()
+
+    def _verify(self, stop):
+        if stop is not None and stop.is_set():
+            raise ProbeError("tabs_cancelled")
+        if self.check is None:
+            raise ProbeError("tabs_window")
+        self.check()
+
+    def _open(self, request):
+        kind = request.kind
+        if kind == "workflow" and self.flow and self.flow.reusable(request.steps):
+            return
+        if kind == self.kind and kind != "workflow":
+            if kind == "filter" and self.can_undo:
+                raise ProbeError("filter_occupied")
+            bridge = self.listing if kind == "filter" else self.session.backend
+            if getattr(bridge, "closed", False) is not True:
+                if kind == "filter":
+                    self.listing.clear()
+                return
+        self._drop_adapter()
+        if kind == "workflow":
+            self.flow = Workflow(self.session, self.pid, self.handle, self.writable, self._verify)
+            self.adapters.callback(self.flow.close)
+        elif kind == "filter":
+            self.listing = self.adapters.enter_context(filtering.connect(
+                self.session.run, self.pid, self.writable, handle=self.handle))
+        else:
+            self.session.attach(self.pid, self.handle, find=kind == "find",
+                                settings=kind == "views", writable=self.writable)
+        self.kind = kind
+
+    def _location(self, destination, stop):
+        from .app_guide import default_note
+        # Only fixed guide labels enter these requests. No inferred operations,
+        # keyboard injection or retries against a different app.
+        if destination.ribbon:
+            tab, group = destination.ribbon
+            query = f"Where is the {destination.label} button in the {group} group on the {tab} tab"
+            result = self.session.preview(query, False, cancelled=stop)
+            self._verify(stop)
+            if not result.get("scoped"):
+                return Review("find", "Ribbon unavailable", "Check the selected window.", "abstain")
+            if result["result"] == "missing":
+                profile, command, keys = destination.default
+                return Review("reference", profile.title + " · Default",
+                              "No live match. " + default_note(profile, command, keys), "preview")
+            review = _summary("find", result, self.session, False)
+            if result["result"] in ("scheduled", "hidden", "preview"):
+                return Review("find", "Ribbon path", f"{tab} → {group} → {destination.label}\n" + review.detail,
+                              review.outcome)
+            return review
+        if destination.prefix or destination.default is None:
+            query = "Where is the " + destination.label + " menu item"
+            if destination.prefix:
+                query += " under " + " > ".join(destination.prefix)
+            result = self.session.preview(query, False, cancelled=stop)
+            self._verify(stop)
+            if destination.alternatives and result["result"] == "ambiguous":
+                return Review("find", "Which menu?",
+                              "Ask for " + " or ".join(destination.alternatives) + ".", "abstain")
+            if result["result"] != "missing" or not destination.default:
+                return _summary("find", result, self.session, False)
+            if destination.menu_only:
+                return Review("reference", destination.default[0].title + " · Default",
+                              "No live match. " + default_note(*destination.default), "preview")
+        result = self.session.preview('"' + destination.label + '"', False, cancelled=stop)
+        self._verify(stop)
+        if result["result"] != "missing":
+            return _summary("find", result, self.session, False)
+        profile, command, keys = destination.default
+        return Review("reference", profile.title + " · Default",
+                      "No live match. " + default_note(profile, command, keys), "preview")
+
+    def preview(self, text, ai=False, *, stop=None, progress=None):
+        start = time.perf_counter_ns()
+        self.discard()
+        self._verify(stop)
+        from .app_guide import default_note, editor_hint, location, lookup, named_location, pcb_choices, question
+        topic = question(text)
+        image = getattr(self.check, "image_name", None)
+        if choices := pcb_choices(text, topic, image):
+            self._verify(stop)
+            return Review("find", "Which PCB tool?", f"Did you mean {choices}?\nAsk again with the tool name.", "abstain")
+        destination = named_location(text, topic, image) if topic is not None else location(text, image)
+        if topic is not None and destination is None:
+            if hint := editor_hint(topic):
+                return Review("reference", "Connect to the editor", hint, "abstain")
+            match = lookup(None, topic)
+            if not match and callable(image):
+                match = lookup(image(), topic)
+            self._verify(stop)
+            if match is None:
+                return Review("reference", "No local match",
+                              "Open App guide to review a web search. No keys sent.", "abstain")
+            profile, command, keys = match
+            note = default_note(profile, command, keys)
+            return Review("reference", profile.title + " · Default", note, "preview")
+        safety = self.session.config["safety"]
+
+        def infer(route):
+            self._verify(stop)
+            def check():
+                if stop.is_set():
+                    raise ProbeError("tabs_cancelled")
+            result = self.session.model_call(lambda: self.session._infer(route),
+                                             check=check if stop is not None else None)
+            self._verify(stop)
+            return result
+
+        request = Request("find", text) if destination else plan(
+            text, windows=os.name == "nt", limit=safety["max_batch"], infer=infer if ai is True else None)
+        self._verify(stop)
+        if request is None:
+            self.session.run.emit(dict(event="ask", status="abstain"))
+            return Review("", "No supported action", "Try a tab, a visual hint or a supported local setting.", "abstain")
+        history = request.kind == "history"
+        if history and not (self.can_undo if request.text == "undo" else self.can_replay):
+            return Review("", "No matching history", "Use the same connection and task type.", "abstain")
+        try:
+            if request.kind == "find" and request.steps:
+                from .tours import monitor
+                with monitor(stop) as guard:
+                    self._open(request)
+                    self._verify(stop)
+                    result = self.session.walkthrough(request.steps, guard, progress, ai=ai)
+                    self._verify(stop)
+                return _summary("find", result, self.session, False)
+            if not history:
+                self._open(request)
+            self._verify(stop)
+            if destination:
+                review = self._location(destination, stop)
+                ticket = None
+            elif self.flow:
+                sequence = self.flow.prepare(request, stop)
+                ticket = self.flow.pending
+                title = {"undo": "Review undo", "replay": "Review replay"}.get(sequence.mode, "Review sequence")
+                review = Review("workflow", title, "\n".join(sequence.lines), "sequence", request.inferred)
+            elif self.kind == "filter":
+                if history:
+                    ticket = self.listing.undo()
+                    title, action = "Restore the list", "Clear the filter"
+                else:
+                    ticket = (self.listing.relative_preview(request.query, request.expression)
+                              if request.expression else self.listing.preview(request.query, request.position))
+                    title, action = "Review list selection", f'Filter for “{request.query}”'
+                match = f"match {ticket.position} " if ticket.position else ""
+                review = Review("filter", title, f"{action}\nSelect {match}“{ticket.label}”",
+                                "preview", request.inferred)
+            else:
+                result = self.session.preview(request.text, ai is True and self.kind == "find", cancelled=stop)
+                ticket = self.session.pending
+                review = _summary(self.kind, result, self.session, request.inferred)
+            self._verify(stop)
+            if ticket is not None and self.writable and self.kind != "find":
+                self.pending, self.ticket = review, ticket
+                self.expires = ticket.expires if self.flow else time.monotonic() + 30
+            self.session.run.emit(dict(event="ask", status=review.outcome, ask_ms=elapsed(start)))
+            return review
+        except BaseException:
+            self.discard()
+            raise
+
+    def confirm(self, review, boundary, *, stop=None, progress=None):
+        pending, self.pending = self.pending, None
+        ticket, self.ticket = self.ticket, None
+        self.completed = 0
+        if (not self.writable or pending is None or review is not pending or ticket is None
+                or self.kind != review.kind or time.monotonic() >= self.expires):
+            self.discard()
+            raise ProbeError("tabs_stale")
+        try:
+            self._verify(stop)
+        except ProbeError:
+            self.discard()
+            raise
+        if self.flow:
+            start, status = time.perf_counter_ns(), "failed"
+            try:
+                self.flow.confirm(ticket, boundary, stop, progress)
+                status = "verified" if self.hint_result in ("", "scheduled") else "incomplete"
+            except ProbeError as error:
+                if str(error) in ("tabs_cancelled", "control_cancelled"):
+                    status = "interrupted"
+                raise
+            finally:
+                self.completed = self.flow.completed
+                self.session.run.emit(dict(event="workflow", status=status, hint=self.hint_result,
+                                           steps=sum(stage.count for stage in ticket.stages),
+                                           completed=self.completed, replayed=ticket.mode == "replay",
+                                           workflow_ms=elapsed(start)))
+        elif self.kind == "filter":
+            start = time.perf_counter_ns()
+            try:
+                self.listing.apply(ticket, boundary, self.session.config["safety"], stop=stop,
+                                   progress=(lambda index: progress(index, 2)) if progress else None)
+                self.session.run.emit(dict(event="filter", status="verified", filter_ms=elapsed(start)))
+            finally:
+                self.completed = self.listing.completed
+                self.restore = (not self.listing.closed and
+                                (ticket.position is not None and self.completed > 0
+                                 or ticket.position is None and self.completed == 0))
+        else:
+            try:
+                self.session.confirm(ticket, boundary, stop=stop,
+                                     progress=(lambda _, i, n: progress(i, n)) if progress else None)
+            finally:
+                self.completed = self.session.completed
+        return self.completed
+
+
+def command(args, config, run):
+    if args.apply and (not sys.stdin.isatty() or not sys.stdout.isatty()):
+        raise ProbeError("tabs_invalid_request")
+    with closing(Session(config, run)) as session, closing(Workspace(session)) as work:
+        work.connect(args.pid, writable=args.apply)
+        request = args.task
+        success = True
+        for _ in range(2):
+            review = work.preview(request, args.ai)
+            print(f"PID {work.pid}  |  " + ("AI suggestion  |  " if review.inferred else "") + review.title)
+            encoding = sys.stdout.encoding or "utf-8"
+            detail = review.detail.replace("→", "->").replace("“", '"').replace("”", '"')
+            try:
+                detail.encode(encoding)
+            except UnicodeError:
+                # Never approve a filtered label that cannot be displayed as reviewed.
+                raise ProbeError("filter_request") from None
+            print(detail)
+            if not work.pending:
+                if review.outcome in ("scheduled", "guide") or (review.kind == "views" and session.pending):
+                    time.sleep(3.7)
+                return review.outcome in ("scheduled", "guide", "verified", "hidden", "observed", "preview",
+                                          "sequence", "suggestion", "unchanged")
+            try:
+                if input("Trusted app only. Type APPLY within 30 seconds to confirm > ") != "APPLY":
+                    return success
+            except EOFError:
+                return success
+            try:
+                if work.linux_actions:
+                    from .linux_input import X11Boundary
+                    with closing(X11Boundary()) as boundary:
+                        work.confirm(review, boundary)
+                else:
+                    work.confirm(review, input_boundary())
+            except (ProbeError, KeyboardInterrupt):
+                print(f"Stopped after {work.completed} verified steps. Check the app before retrying.", file=sys.stderr)
+                raise
+            print(*work.report())
+            if work.hint_result == "scheduled":
+                time.sleep(3.7)
+            elif work.hint_result:
+                success = False
+            if not work.can_undo:
+                break
+            request = "undo"
+        return success

@@ -1,0 +1,98 @@
+[
+  {
+    "version": "0.56.0",
+    "wheel_sha256": "331f4ba30c0387de0cd43913aa9ce7f14ff7fb20185f8dd44b3084a11244a69e",
+    "offset_ms": 150,
+    "release_ms": 1617.782,
+    "readiness_calls": 1,
+    "admitted": false
+  },
+  {
+    "version": "0.57.0",
+    "wheel_sha256": "f0e2b8ee9fc7bd0b059c4655d5032dbf5d225bfae2840efb0c38704407911f92",
+    "offset_ms": 150,
+    "release_ms": 12.169,
+    "readiness_calls": 2,
+    "admitted": false
+  },
+  {
+    "version": "0.57.0",
+    "wheel_sha256": "f0e2b8ee9fc7bd0b059c4655d5032dbf5d225bfae2840efb0c38704407911f92",
+    "offset_ms": 500,
+    "release_ms": 7.583,
+    "readiness_calls": 2,
+    "admitted": false
+  },
+  {
+    "version": "0.56.0",
+    "wheel_sha256": "331f4ba30c0387de0cd43913aa9ce7f14ff7fb20185f8dd44b3084a11244a69e",
+    "offset_ms": 500,
+    "release_ms": 1178.29,
+    "readiness_calls": 1,
+    "admitted": false
+  },
+  {
+    "version": "0.56.0",
+    "wheel_sha256": "331f4ba30c0387de0cd43913aa9ce7f14ff7fb20185f8dd44b3084a11244a69e",
+    "offset_ms": 900,
+    "release_ms": 665.805,
+    "readiness_calls": 1,
+    "admitted": false
+  },
+  {
+    "version": "0.57.0",
+    "wheel_sha256": "f0e2b8ee9fc7bd0b059c4655d5032dbf5d225bfae2840efb0c38704407911f92",
+    "offset_ms": 900,
+    "release_ms": 13.479,
+    "readiness_calls": 2,
+    "admitted": false
+  },
+  {
+    "version": "0.57.0",
+    "wheel_sha256": "f0e2b8ee9fc7bd0b059c4655d5032dbf5d225bfae2840efb0c38704407911f92",
+    "offset_ms": 150,
+    "release_ms": 13.303,
+    "readiness_calls": 2,
+    "admitted": false
+  },
+  {
+    "version": "0.56.0",
+    "wheel_sha256": "331f4ba30c0387de0cd43913aa9ce7f14ff7fb20185f8dd44b3084a11244a69e",
+    "offset_ms": 150,
+    "release_ms": 1464.722,
+    "readiness_calls": 1,
+    "admitted": false
+  },
+  {
+    "version": "0.56.0",
+    "wheel_sha256": "331f4ba30c0387de0cd43913aa9ce7f14ff7fb20185f8dd44b3084a11244a69e",
+    "offset_ms": 500,
+    "release_ms": 1093.382,
+    "readiness_calls": 1,
+    "admitted": false
+  },
+  {
+    "version": "0.57.0",
+    "wheel_sha256": "f0e2b8ee9fc7bd0b059c4655d5032dbf5d225bfae2840efb0c38704407911f92",
+    "offset_ms": 500,
+    "release_ms": 20.091,
+    "readiness_calls": 2,
+    "admitted": false
+  },
+  {
+    "version": "0.57.0",
+    "wheel_sha256": "f0e2b8ee9fc7bd0b059c4655d5032dbf5d225bfae2840efb0c38704407911f92",
+    "offset_ms": 900,
+    "release_ms": 7.751,
+    "readiness_calls": 2,
+    "admitted": false
+  },
+  {
+    "version": "0.56.0",
+    "wheel_sha256": "331f4ba30c0387de0cd43913aa9ce7f14ff7fb20185f8dd44b3084a11244a69e",
+    "offset_ms": 900,
+    "release_ms": 728.532,
+    "readiness_calls": 1,
+    "admitted": false
+  }
+]

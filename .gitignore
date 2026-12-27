@@ -1,5 +1,6 @@
 # Keep only the manually reviewable packet in Git.
 /artifacts/*
+**/reminders/
 !/artifacts/critic_packet.md
 **/runs/
 **/captures/
@@ -7,6 +8,12 @@
 **/recordings/
 **/snapshots/
 **/rollback/
+SkyFall-undo-*.json
+Open-Computer-Use-undo-*.json
+*.docx
+*.pdf
+*.mp4
+*.xlsx
 **/models/
 **/weights/
 **/.ollama/
@@ -19,6 +26,15 @@
 *.pth
 *.ckpt
 *.png
+*.gif
+# Synthetic vector-rendered example from benchmarks.ink_lab
+!/docs/guide-preview.png
+!/docs/settings-preview.png
+!/docs/cursor-preview.png
+!/docs/app-guide-preview.png
+!/docs/guide-motion.gif
+!/docs/cursor-captions.gif
+!/docs/tour-motion.gif
 *.jpg
 *.jpeg
 *.webp
@@ -65,3 +81,5 @@ dist/
 .vscode/
 Thumbs.db
 .DS_Store
+osd-compare/
+/everyday.json

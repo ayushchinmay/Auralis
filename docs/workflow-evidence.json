@@ -1,0 +1,351 @@
+{
+  "direct": [
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 1125.757,
+      "case": 1,
+      "ai": false,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 257.527,
+      "case": 2,
+      "ai": false,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 268.065,
+      "case": 3,
+      "ai": false,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 226.695,
+      "case": 4,
+      "ai": false,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 258.218,
+      "case": 5,
+      "ai": false,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 217.581,
+      "case": 6,
+      "ai": false,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 1696.139,
+      "case": 7,
+      "ai": false,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 234.457,
+      "case": 8,
+      "ai": false,
+      "abstained": false
+    }
+  ],
+  "ai": [
+    {
+      "event": "probe",
+      "role": "reflex_router",
+      "status": "ok",
+      "rank": 1,
+      "num_ctx": 2048,
+      "cold_ms": 3893.128,
+      "probe_ms": 136.369,
+      "load_ms": 3630.581,
+      "schema_ok": true,
+      "vram_spill": false,
+      "selected_model": 1
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 1793.829,
+      "case": 1,
+      "ai": true,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 652.934,
+      "case": 2,
+      "ai": true,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 779.835,
+      "case": 3,
+      "ai": true,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 702.887,
+      "case": 4,
+      "ai": true,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 1163.798,
+      "case": 5,
+      "ai": true,
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "status": "verified",
+      "ground_ms": 1165.831,
+      "case": 6,
+      "ai": true,
+      "abstained": false
+    }
+  ],
+  "linux_tabs": [
+    {
+      "event": "linux_tabs_lab",
+      "status": "verified",
+      "linux_tab_ms": 56.412,
+      "linux_batch_ms": 884.805,
+      "linux_motion_ms": 0.471,
+      "linux_escape_ms": 0.533,
+      "linux_focus_ms": 0.503
+    },
+    {
+      "event": "linux_tabs_lab",
+      "status": "verified",
+      "linux_tab_ms": 56.466,
+      "linux_batch_ms": 866.429,
+      "linux_motion_ms": 0.447,
+      "linux_escape_ms": 0.45,
+      "linux_focus_ms": 0.451
+    },
+    {
+      "event": "linux_tabs_lab",
+      "status": "verified",
+      "linux_tab_ms": 50.069,
+      "linux_batch_ms": 882.404,
+      "linux_motion_ms": 0.446,
+      "linux_escape_ms": 0.452,
+      "linux_focus_ms": 0.454
+    }
+  ],
+  "linux_workflows": [
+    {
+      "event": "workflow",
+      "status": "interrupted",
+      "steps": 2,
+      "completed": 1
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 1,
+      "completed": 1,
+      "workflow_ms": 33.223,
+      "replayed": false
+    },
+    {
+      "event": "workflow",
+      "status": "interrupted",
+      "steps": 2,
+      "completed": 2
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 1,
+      "completed": 1,
+      "workflow_ms": 29.86,
+      "replayed": false
+    },
+    {
+      "event": "workflow",
+      "status": "incomplete",
+      "steps": 1,
+      "completed": 1,
+      "hint": "missing"
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 1,
+      "completed": 1,
+      "workflow_ms": 32.762,
+      "replayed": false
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 1,
+      "completed": 1,
+      "hint": "scheduled",
+      "workflow_ms": 270.096,
+      "replayed": false
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 1,
+      "completed": 1,
+      "workflow_ms": 30.946,
+      "replayed": false
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 1,
+      "completed": 1,
+      "hint": "scheduled",
+      "workflow_ms": 57.735,
+      "replayed": true
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 1,
+      "completed": 1,
+      "workflow_ms": 34.344,
+      "replayed": false
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 2,
+      "completed": 2,
+      "hint": "scheduled",
+      "workflow_ms": 1102.105,
+      "replayed": false
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 1,
+      "completed": 1,
+      "workflow_ms": 36.709,
+      "replayed": false
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 2,
+      "completed": 2,
+      "hint": "scheduled",
+      "workflow_ms": 888.135,
+      "replayed": true
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 1,
+      "completed": 1,
+      "workflow_ms": 37.448,
+      "replayed": false
+    }
+  ],
+  "windows_changes": [
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 4,
+      "completed": 4,
+      "workflow_ms": 3169.336,
+      "replayed": false
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 3,
+      "completed": 3,
+      "workflow_ms": 2228.568,
+      "replayed": false
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 4,
+      "completed": 4,
+      "workflow_ms": 3056.399,
+      "replayed": true
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 3,
+      "completed": 3,
+      "workflow_ms": 2200.87,
+      "replayed": false
+    }
+  ],
+  "windows_interrupt": [
+    {
+      "event": "workflow",
+      "status": "interrupted",
+      "steps": 3,
+      "completed": 1
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 1,
+      "completed": 1,
+      "workflow_ms": 136.289,
+      "replayed": false
+    },
+    {
+      "event": "workflow",
+      "status": "interrupted",
+      "steps": 3,
+      "completed": 2
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 2,
+      "completed": 2,
+      "workflow_ms": 1271.621,
+      "replayed": false
+    },
+    {
+      "event": "workflow",
+      "status": "interrupted",
+      "steps": 2,
+      "completed": 1
+    },
+    {
+      "event": "workflow",
+      "status": "verified",
+      "steps": 1,
+      "completed": 1,
+      "workflow_ms": 194.553,
+      "replayed": false
+    }
+  ]
+}

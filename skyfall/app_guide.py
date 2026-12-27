@@ -1,0 +1,796 @@
+"""Offline defaults and menu lookup hints. This module has no dispatch capability."""
+from dataclasses import dataclass
+import re
+
+
+@dataclass(frozen=True)
+class Profile:
+    title: str
+    binaries: tuple[str, ...]
+    keywords: str
+    commands: tuple[tuple[str, str, str], ...]
+    context: str = ""
+    website: str = ""
+
+
+OFFICE_HOME = (
+    ("Copy", "Home → Clipboard → Copy", "copy button"),
+    ("Cut", "Home → Clipboard → Cut", "cut button"),
+    ("Paste", "Home → Clipboard → Paste", "paste button"),
+    ("Format Painter", "Home → Clipboard → Format Painter", "copy formatting|format painter button"),
+)
+
+
+# English menus read from a blank standalone PCB Editor 10.0.3 window.
+# Keep the familiar command name separate from the provider's exact label.
+PCB_MENUS = (
+    ("Hotkey list", "Help → List Hotkeys", "Ctrl+F1", "keyboard shortcuts|hotkeys|list hotkeys|see all shortcuts"),
+    ("Search panel", "View → Panels → Search", "Ctrl+G", "search|search the board"),
+    ("Properties panel", "View → Panels → Properties", "", "properties|see object properties"),
+    ("Appearance panel", "View → Panels → Appearance", "", "appearance|change layer visibility"),
+    ("Net Inspector", "View → Panels → Net Inspector", "", "net inspector panel|inspect nets"),
+    ("Design Blocks", "View → Panels → Design Blocks", "", "design blocks panel|browse design blocks"),
+    ("3D Viewer", "View → 3D Viewer", "Alt+3", "3d view|board viewer|view my board in 3d|see the board in 3d"),
+    ("Footprint Library Browser", "View → Footprint Library Browser", "", "footprint browser|browse footprints"),
+    ("Zoom to Fit", "View → Zoom to Fit", "Home", "fit board|fit the board on screen"),
+    ("Flip Board View", "View → Flip Board View", "", "flip view|flip the board view"),
+    ("Design Rules Checker", "Inspect → Design Rules Checker", "", "drc|design rule check|design rules check|check design rules|run drc|run the drc"),
+    ("Board statistics", "Inspect → Show Board Statistics", "", "show board statistics|board stats|see board statistics"),
+    ("Measure Tool", "Inspect → Measure Tool", "Ctrl+Shift+M", "measure|ruler|measure distances|measure a distance"),
+    ("Clearance Resolution", "Inspect → Clearance Resolution", "", "clearance|check clearance"),
+    ("Route Single Track", "Route → Route Single Track", "X", "route track|single track|route a single track|route a trace"),
+    ("Route Differential Pair", "Route → Route Differential Pair", "6", "differential pair|diff pair|differential pair router|diff pair router|route a differential pair|route a diff pair"),
+    ("Interactive Router Settings", "Route → Interactive Router Settings", "Ctrl+<", "router settings|change router settings"),
+    ("Calculator Tools", "Tools → Calculator Tools", "", "calculator|open the calculator"),
+    ("DRC Rule Editor", "Tools → DRC Rule Editor", "", "rule editor|edit drc rules"),
+    ("Footprint Editor", "Tools → Footprint Editor", "", "edit footprints|edit a footprint"),
+    ("Zone Manager", "Tools → Zone Manager", "", "zones|manage zones"),
+    ("Configure Paths", "Preferences → Configure Paths", "", "paths|configure library paths"),
+    ("Manage Footprint Libraries", "Preferences → Manage Footprint Libraries", "", "footprint libraries|manage my footprint libraries"),
+    ("Manage Design Block Libraries", "Preferences → Manage Design Block Libraries", "", "design block libraries|manage my design block libraries"),
+)
+PCB_PATHS = {title: path for title, path, _, _ in PCB_MENUS}
+
+
+# See docs/app-guide.md for the sources and scope of each default.
+PROFILES = (
+    Profile("Google Chrome", ("chrome.exe",), "chrome browser", (
+        ("Downloads", "Ctrl+J", ""),
+        ("History", "Ctrl+H", "browsing history"),
+        ("Bookmark manager", "Ctrl+Shift+O", "bookmarks"),
+        ("Bookmarks bar", "Ctrl+Shift+B", ""),
+    )),
+    Profile("Microsoft Word", ("winword.exe",), "office word", (
+        ("Ribbon search", "Alt+Q", "search|tell me|find command"),
+        ("Home tab", "Alt+H", "home"),
+        *OFFICE_HOME,
+    )),
+    Profile("Microsoft Excel", ("excel.exe",), "office excel", (
+        ("Ribbon search", "Alt+Q", "search|tell me|find command"),
+        ("Home tab", "Alt+H", "home"),
+        *OFFICE_HOME,
+    )),
+    Profile("Microsoft PowerPoint", ("powerpnt.exe",), "office powerpoint", (
+        ("Ribbon search", "Alt+Q", "search|tell me|find command"),
+        ("Home tab", "Alt+H", "home"),
+        *OFFICE_HOME,
+    )),
+    Profile("Microsoft Outlook", ("outlook.exe",), "office outlook classic", (
+        ("Search mail", "Ctrl+E", "search|find mail"),
+        ("Calendar", "Ctrl+2", ""),
+    ), "Classic Outlook for Windows"),
+    Profile("Microsoft OneNote", ("onenote.exe",), "office onenote", (
+        ("Search all notebooks", "Ctrl+E", "search"),
+        ("Find on page", "Ctrl+F", "find"),
+    )),
+    Profile("Microsoft Teams", ("ms-teams.exe", "teams.exe"), "office teams", (
+        ("Search", "Ctrl+E", ""),
+    ), "Desktop app, personal account"),
+    Profile("Paint", ("mspaint.exe",), "ms paint microsoft paint", (
+        ("Gridlines", "Ctrl+G", "grid|show gridlines"),
+        ("Resize and skew", "Ctrl+W", "resize|resize image"),
+    ), "Classic Paint. Check the current version."),
+    Profile("File Explorer", ("explorer.exe",), "windows explorer", (
+        ("Address bar", "Alt+D", "location bar"),
+        ("Preview pane", "Alt+P", "preview"),
+        ("Search", "Ctrl+E", "search box"),
+        ("Parent folder", "Alt+Up", "up one level"),
+    ), "In a File Explorer window"),
+    Profile("Adobe Photoshop", ("photoshop.exe",), "photoshop ps", (
+        ("Layers panel", "F7", "layers"),
+        ("Color panel", "F6", "color"),
+        ("Info panel", "F8", "info"),
+    )),
+    Profile("Adobe Illustrator", ("illustrator.exe",), "illustrator", (
+        ("Layers panel", "F7", "layers"),
+        ("Color settings", "Ctrl+Shift+K", ""),
+    )),
+    Profile("Adobe Premiere Pro", ("adobe premiere pro.exe",), "premiere premiere pro", (
+        ("Effect controls", "Shift+5", "effects|effect controls panel"),
+        ("Audio clip mixer", "Shift+6", "mixer|audio mixer"),
+        ("Keyboard shortcuts", "Ctrl+Alt+K", "hotkeys"),
+    )),
+    Profile("Adobe After Effects", ("afterfx.exe",), "after effects", (
+        ("Project panel", "Ctrl+0", "project"),
+        ("Effects and presets", "Ctrl+5", "effects|presets"),
+        ("Effect controls", "F3", ""),
+    ), "Effect controls requires a selected layer."),
+    Profile("Adobe Acrobat", ("acrobat.exe", "acrord32.exe"), "reader acrobat pdf", (
+        ("Find in PDF", "Ctrl+F", "find|search"),
+    )),
+    Profile("FL Studio", ("fl64.exe", "fl.exe"), "fruity loops fl studio", (
+        ("Mixer", "F9", "audio mixer"),
+        ("Piano roll", "F7", ""),
+        ("Playlist", "F5", ""),
+        ("Channel rack", "F6", "channels"),
+    )),
+    Profile("Windows Settings", ("systemsettings.exe",), "windows settings", (
+        ("Open Settings", "Win+I", "settings"),
+        ("Search settings", "Ctrl+E", "search|find a setting"),
+    ), "Focus Settings before using search."),
+    Profile("Autodesk Fusion", ("fusion360.exe",), "fusion 360 fusion360", (
+        ("Model toolbox", "S", "toolbox|command search"),
+        ("Browser", "Ctrl+Alt+B", "model browser"),
+        ("Cycle documents", "Ctrl+Tab", "next document"),
+    ), "Model workspace"),
+    Profile("KiCad PCB Editor", ("pcbnew.exe",), "kicad pcb editor",
+            tuple((title, key or path, aliases) for title, path, key, aliases in PCB_MENUS),
+            "PCB Editor 10.0.3. Other editors can differ."),
+    Profile("LTspice", ("ltspice.exe", "ltspicexvii.exe", "xviix64.exe"), "lt spice", (
+        ("SPICE log", "Ctrl+L", "error log|log"),
+        ("Zoom area", "Z", "zoom"),
+    ), "LTspice 26 schematic editor"),
+    Profile("Visual Studio Code", ("code.exe", "code - insiders.exe"), "vs code vscode", (
+        ("Command palette", "Ctrl+Shift+P", "commands"),
+        ("Quick open", "Ctrl+P", "go to file|find file"),
+        ("Recent editors", "Ctrl+Tab", "cycle editors"),
+    )),
+    Profile("PowerToys", ("powertoys.exe", "powertoys.settings.exe", "powertoys.powerlauncher.exe"), "power toys microsoft powertoys", (
+        ("PowerToys Run", "Alt+Space", "run|launcher"),
+        ("Command palette", "Win+Alt+Space", "commands"),
+    ), "The utility must be enabled and running."),
+    Profile("Steam", ("steam.exe", "steamwebhelper.exe"), "steam valve", (
+        ("In-game overlay", "Shift+Tab", "overlay|steam overlay"),
+        ("Overlay settings", "Steam → Settings → In Game", "in game settings"),
+    ), "The overlay shortcut requires a supported game."),
+    Profile("Microsoft Edge", ("msedge.exe",), "edge browser", (
+        ("History", "Ctrl+H", ""),
+        ("Downloads", "Ctrl+J", ""),
+    )),
+    Profile("Mozilla Firefox", ("firefox.exe",), "firefox browser", (
+        ("Address bar", "Alt+D", ""),
+        ("Bookmark page", "Ctrl+D", ""),
+    )),
+    Profile("Brave", ("brave.exe",), "brave browser", (
+        ("Keyboard shortcuts", "Settings → System → Shortcuts", "hotkeys"),
+        ("Previous tab", "Ctrl+Shift+Tab", ""),
+    )),
+    Profile("Opera", ("opera.exe",), "opera browser", (
+        ("Downloads", "Ctrl+J", ""),
+    )),
+    Profile("Windows Terminal", ("windowsterminal.exe",), "terminal", (
+        ("Command palette", "Ctrl+Shift+P", "commands"),
+    )),
+    Profile("Notepad", ("notepad.exe",), "windows notepad", (
+        ("Page setup", "File → Page Setup", "headers|footers"),
+    ), "Classic Notepad menus"),
+    Profile("Snipping Tool", ("snippingtool.exe",), "snip screenshot", (
+        ("Screenshot tool", "Win+Shift+S", "snip"),
+        ("Recording tool", "Win+Shift+R", "screen recording"),
+    )),
+    Profile("Task Manager", ("taskmgr.exe",), "windows processes", (
+        ("Open Task Manager", "Ctrl+Shift+Esc", "processes"),
+    )),
+    Profile("Windows Calculator", ("calculatorapp.exe",), "windows calculator", (
+        ("Scientific mode", "Menu → Scientific", "scientific"),
+        ("Programmer mode", "Menu → Programmer", "programmer"),
+    )),
+    Profile("Microsoft Photos", ("photos.exe",), "windows photos", (
+        ("Next picture", "Right arrow", ""),
+        ("Previous picture", "Left arrow", ""),
+        ("Thumbnails", "Filmstrip", ""),
+    ), "Photo viewing mode"),
+    Profile("OneDrive", ("onedrive.exe",), "cloud microsoft", (
+        ("Sync folders", "Settings → Account → Choose folders", "choose folders"),
+    ), "Use the OneDrive cloud icon first."),
+    Profile("Microsoft Store", ("winstore.app.exe",), "windows store", (
+        ("App library", "Library", "my library"),
+    )),
+    Profile("Spotify", ("spotify.exe",), "music spotify", (
+        ("Search", "Ctrl+L", ""),
+        ("Help", "Ctrl+/", "shortcuts"),
+    )),
+    Profile("WhatsApp Desktop", ("whatsapp.exe",), "whatsapp desktop", (
+        ("Chat search", "Ctrl+Shift+F", "search chat"),
+    )),
+    Profile("Discord", ("discord.exe",), "discord desktop", (
+        ("Quick switcher", "Ctrl+K", "channel search"),
+    )),
+    Profile("Zoom Workplace", ("zoom.exe",), "zoom meetings", (
+        ("Keyboard shortcuts", "Settings → Keyboard shortcuts", "hotkeys"),
+    )),
+    Profile("Slack Desktop", ("slack.exe",), "slack desktop", (
+        ("Keyboard shortcuts", "Ctrl+/", "hotkeys"),
+    )),
+    Profile("VLC media player", ("vlc.exe",), "videolan vlc", (
+        ("Preferences", "Tools → Preferences", "settings"),
+        ("Preferences shortcut", "Ctrl+P", ""),
+    )),
+    Profile("OBS Studio", ("obs64.exe",), "open broadcaster software", (
+        ("Setup wizard", "Tools → Auto-Configuration Wizard", "auto configuration"),
+        ("Audio meters", "Audio Mixer", "audio mixer"),
+    )),
+    Profile("Blender", ("blender.exe",), "3d blender", (
+        ("Menu search", "F3", "search|operator search"),
+    ), "Default Blender keymap"),
+    Profile("GIMP", ("gimp-3.0.exe", "gimp-2.10.exe"), "image editor", (
+        ("Keyboard shortcuts", "Edit → Keyboard Shortcuts", "hotkeys"),
+    )),
+    Profile("Inkscape", ("inkscape.exe",), "svg vector", (
+        ("Keyboard shortcuts", "Edit → Preferences → Interface → Keyboard Shortcuts", "hotkeys"),
+        ("Icon theme", "Edit → Preferences → Interface → Icon theme", ""),
+    )),
+    Profile("Notepad++", ("notepad++.exe",), "notepad plus plus", (
+        ("Find in files", "Ctrl+Shift+F", "search files"),
+    )),
+    Profile("Visual Studio", ("devenv.exe",), "microsoft visual studio ide", (
+        ("Go to all", "Edit → Go To → Go To All", "go to"),
+        ("Code search", "Ctrl+T", "search"),
+    )),
+    Profile("PyCharm", ("pycharm64.exe",), "jetbrains python", (
+        ("Search everywhere", "Shift twice", "search"),
+        ("Find action", "Ctrl+Shift+A", "commands"),
+        ("Go to file", "Ctrl+Shift+N", "find file"),
+    )),
+    Profile("IntelliJ IDEA", ("idea64.exe",), "jetbrains java", (
+        ("Search everywhere", "Shift twice", "search"),
+        ("Keymap", "Settings → Keymap", "shortcuts"),
+    )),
+    Profile("Docker Desktop", ("docker desktop.exe",), "docker containers", (
+        ("Quick search", "Dashboard → Search", "search"),
+        ("Volumes", "Dashboard → Volumes", ""),
+    )),
+    Profile("GitHub Desktop", ("githubdesktop.exe",), "github desktop", (
+        ("Options", "Ctrl+,", "settings"),
+    )),
+    Profile("Google Search", (), "google search engine", (
+        ("Advanced search", "Results → Tools → Advanced Search", "filters"),
+    ), website="google.com"),
+    Profile("YouTube", (), "youtube videos", (
+        ("Keyboard shortcuts", "Profile → Keyboard shortcuts", "hotkeys"),
+    ), website="youtube.com"),
+    Profile("Gmail", (), "google mail gmail", (
+        ("All settings", "Settings → See all settings", "settings"),
+        ("Keyboard shortcuts", "Settings → See all settings → General", ""),
+    ), website="mail.google.com"),
+    Profile("Google Drive", (), "drive files", (
+        ("Search", "/", "file search"),
+    ), website="drive.google.com"),
+    Profile("Google Docs", (), "documents", (
+        ("Tool finder", "Alt+/", "menu search"),
+        ("Keyboard shortcuts", "Ctrl+/", "hotkeys"),
+    ), website="docs.google.com/document"),
+    Profile("Google Sheets", (), "spreadsheet", (
+        ("Tool finder", "Alt+/", "menu search"),
+        ("Keyboard shortcuts", "Ctrl+/", "hotkeys"),
+    ), website="docs.google.com/spreadsheets"),
+    Profile("Google Slides", (), "presentations", (
+        ("Tool finder", "Alt+/", "menu search"),
+        ("Keyboard shortcuts", "Ctrl+/", "hotkeys"),
+    ), website="docs.google.com/presentation"),
+    Profile("Google Calendar", (), "calendar", (
+        ("Search", "/", "search calendar"),
+    ), "Enable Calendar keyboard shortcuts first.", website="calendar.google.com"),
+    Profile("Google Maps", (), "directions", (
+        ("Satellite view", "Layers → Satellite", "layers"),
+    ), website="maps.google.com"),
+    Profile("Google Meet", (), "video meetings", (
+        ("Keyboard shortcuts", "Shift+?", "hotkeys"),
+    ), "During a video meeting", website="meet.google.com"),
+    Profile("Google Photos", (), "photo library", (
+        ("Photo search", "Search → people, places or things", "search"),
+    ), website="photos.google.com"),
+    Profile("Google Translate", (), "translator", (
+        ("Document translation", "Documents → Browse", "documents"),
+        ("Website translation", "Websites", "websites"),
+    ), website="translate.google.com"),
+    Profile("Microsoft 365", (), "office web", (
+        ("Office apps", "App launcher", "launcher"),
+    ), website="microsoft365.com"),
+    Profile("Outlook on the web", (), "hotmail outlook web", (
+        ("Mail search", "Search at top of page", "search|people"),
+    ), website="outlook.live.com"),
+    Profile("OneDrive web", (), "microsoft web files", (
+        ("File permissions", "Select file → Share → Manage access", "manage access"),
+    ), website="onedrive.live.com"),
+    Profile("Teams web", (), "teams browser", (
+        ("Search", "Ctrl+Alt+E", ""),
+    ), "Personal Teams web app", website="teams.microsoft.com"),
+    Profile("Bing", (), "bing search microsoft", (
+        ("File type", "Search with filetype:pdf", "pdf search"),
+        ("Site search", "Search with site:example.com", "domain search"),
+    ), website="bing.com"),
+    Profile("Microsoft Copilot", (), "bing chat", (
+        ("Conversation history", "Upper-left sidebar → History", "history"),
+    ), website="copilot.microsoft.com"),
+    Profile("ChatGPT", (), "openai chatgpt", (
+        ("Chat search", "Ctrl+K", "search|history"),
+    ), website="chatgpt.com"),
+    Profile("Claude", (), "anthropic claude", (
+        ("Projects", "Library → Projects", "project list"),
+        ("New project", "Create → Project", ""),
+    ), website="claude.ai"),
+    Profile("Gemini", (), "google gemini", (
+        ("Recent chats", "Menu → Recent", "history"),
+    ), website="gemini.google.com"),
+    Profile("Perplexity", (), "perplexity search", (
+        ("History search", "Ctrl+K", "history|search"),
+    ), website="perplexity.ai"),
+    Profile("GitHub", (), "github web code", (
+        ("Find file", "T in a repository", "file finder|go to file"),
+    ), "When viewing repository files", website="github.com"),
+    Profile("GitLab", (), "gitlab web", (
+        ("Keyboard shortcuts", "Help → Keyboard shortcuts", "hotkeys"),
+    ), website="gitlab.com"),
+    Profile("Stack Overflow", (), "stack overflow code", (
+        ("Tag search", "Search using [tag]", "tags"),
+    ), website="stackoverflow.com"),
+    Profile("Wikipedia", (), "wikipedia encyclopedia", (
+        ("Article search", "Search box → article title", "search"),
+    ), website="wikipedia.org"),
+    Profile("Reddit", (), "reddit communities", (
+        ("Find a community", "Sidebar → Explore Communities", "communities"),
+        ("Search", "Top search bar", ""),
+    ), website="reddit.com"),
+    Profile("Facebook", (), "meta facebook", (
+        ("Activity log", "Settings and privacy → Activity log", "activity"),
+    ), website="facebook.com"),
+    Profile("Instagram", (), "instagram meta", (
+        ("Find accounts", "Search → account or hashtag", "hashtags|search"),
+    ), website="instagram.com"),
+    Profile("X", (), "twitter x social", (
+        ("Advanced search", "Results → Search filters → Advanced search", "filters"),
+    ), website="x.com"),
+    Profile("LinkedIn", (), "linkedin jobs", (
+        ("Saved jobs", "Jobs → Job tracker → Saved", "jobs"),
+    ), website="linkedin.com"),
+    Profile("WhatsApp Web", (), "whatsapp web", (
+        ("Search messages", "Chats → Search", "search"),
+    ), website="web.whatsapp.com"),
+    Profile("Discord web", (), "discord web", (
+        ("Author search", "Search with from:", "from"),
+        ("Channel search", "Search with in:", "channel"),
+    ), website="discord.com"),
+    Profile("Slack web", (), "slack web", (
+        ("Channel search", "Search with in:", "channel"),
+        ("Author search", "Search with from:", "from"),
+    ), website="app.slack.com"),
+    Profile("Zoom web", (), "zoom web meetings", (
+        ("Upcoming meetings", "Meetings → Upcoming", "meetings"),
+    ), website="zoom.us"),
+    Profile("Netflix", (), "netflix streaming", (
+        ("Play or pause", "Space", "pause"),
+        ("Exit full screen", "Esc", "exit fullscreen"),
+    ), "While playing a video", website="netflix.com"),
+    Profile("Prime Video", (), "amazon prime video", (
+        ("Subtitles", "Playback controls → Subtitles", "captions"),
+    ), "For titles with subtitles", website="primevideo.com"),
+    Profile("Spotify web", (), "spotify web", (
+        ("Artist search", "Search with artist:", "artist"),
+        ("Album search", "Search with album:", "album"),
+    ), website="open.spotify.com"),
+    Profile("Twitch", (), "twitch livestream", (
+        ("Theater mode", "Player → icon beside Settings", "theater"),
+    ), website="twitch.tv"),
+    Profile("Amazon", (), "amazon shopping", (
+        ("Package tracking", "Your Orders → Track package", "track package"),
+    ), website="amazon.com"),
+    Profile("eBay", (), "ebay shopping", (
+        ("Advanced search", "Advanced beside search", "filters"),
+    ), website="ebay.com"),
+    Profile("Canva", (), "design canva", (
+        ("Select all", "Ctrl+A", ""),
+    ), "Focus the editor first.", website="canva.com"),
+    Profile("Figma", (), "design figma", (
+        ("Actions menu", "Ctrl+K", "quick actions|actions"),
+    ), website="figma.com"),
+    Profile("Notion", (), "notes notion", (
+        ("Workspace search", "Ctrl+P", "search"),
+    ), "Outside a text block", website="notion.so"),
+    Profile("Trello", (), "atlassian trello", (
+        ("Board search", "B", "boards"),
+    ), "While viewing a board", website="trello.com"),
+    Profile("Jira", (), "atlassian jira", (
+        ("Quick search", "/", "search"),
+    ), website="atlassian.net"),
+    Profile("Confluence", (), "atlassian wiki", (
+        ("Advanced search", "Search → Enter", "search"),
+    ), website="atlassian.net/wiki"),
+    Profile("Dropbox", (), "dropbox files", (
+        ("Search by folder", "Search → Folder", "folder filter"),
+    ), website="dropbox.com"),
+    Profile("Adobe Acrobat web", (), "pdf online", (
+        ("Export PDF", "Export a PDF → format", "convert pdf"),
+    ), website="acrobat.adobe.com"),
+    Profile("Pinterest", (), "pinterest pins", (
+        ("Find boards", "Search → Boards", "boards"),
+    ), website="pinterest.com"),
+)
+
+
+def search(query):
+    """Filter by app and command together. Preserve context for duplicates."""
+    terms = query.casefold().split()
+    preferred = ALIASES.get(" ".join(terms), " ".join(terms)).casefold()
+    for app in sorted(PROFILES, key=lambda p: p.title.casefold() != preferred):
+        matches = []
+        for title, keys, aliases in app.commands:
+            haystack = f"{app.title} {app.keywords} {app.website} {title} {keys} {aliases}".casefold()
+            if all(term in haystack for term in terms):
+                matches.append((title, keys))
+        if matches:
+            yield app, matches
+
+
+ALIASES = {"chrome": "Google Chrome", "edge": "Microsoft Edge", "word": "Microsoft Word",
+           "excel": "Microsoft Excel", "powerpoint": "Microsoft PowerPoint", "outlook": "Microsoft Outlook",
+           "teams": "Microsoft Teams", "ms paint": "Paint", "photoshop": "Adobe Photoshop",
+           "illustrator": "Adobe Illustrator", "premiere": "Adobe Premiere Pro", "premiere pro": "Adobe Premiere Pro",
+           "after effects": "Adobe After Effects", "acrobat": "Adobe Acrobat", "fusion 360": "Autodesk Fusion",
+           "fusion360": "Autodesk Fusion", "kicad": "KiCad PCB Editor", "lt spice": "LTspice",
+           "vs code": "Visual Studio Code", "vscode": "Visual Studio Code", "power toys": "PowerToys",
+           "twitter": "X", "docs": "Google Docs", "sheets": "Google Sheets"}
+
+
+_TITLES = {p.title.casefold(): p for p in PROFILES}
+_BINARIES = {name: p for p in PROFILES for name in p.binaries}
+_WHERE = (r"(?:where (?:is|are)|where['’]s|where (?:can|do|would) I(?: (?:find|locate))?"
+          r"|how (?:do|can) I (?:find|locate)|which menu (?:has|contains|lets me))")
+
+
+def lookup(binary, topic):
+    """Prefer an explicitly named profile. Never guess a website from a browser PID."""
+    topic = " ".join(topic.casefold().split()).removeprefix("the ")
+    command, sep, name = topic.rpartition(" in ")
+    name = ALIASES.get(name, name).casefold()
+    if sep and name in _TITLES:
+        app = _TITLES[name]
+        topic = command
+    elif type(binary) is str and binary.casefold() in _BINARIES:
+        app = _BINARIES[binary.casefold()]
+    else:
+        return None
+    found = [(app, title, keys) for title, keys, aliases in app.commands
+             if topic and topic in (title.casefold(), *aliases.split("|"))]
+    return found[0] if len(found) == 1 else None
+
+
+# These English GTK paths were observed on blank lab profiles. Never display
+# them as live results until the connected menu provider has verified them.
+EDITOR_MENUS = {
+    "geany": {
+        ("File",): ("Save As", "Page Setup", "Properties", "Print"),
+        ("Project",): ("Properties",),
+        ("Edit",): ("Preferences", "Select All"),
+        ("Edit", "Format"): ("Join Lines", "Increase Indent", "Decrease Indent", "Smart Line Indent"),
+        ("Edit", "Commands"): ("Select Current Paragraph",),
+        ("View",): ("Zoom In", "Zoom Out"),
+        ("Document", "Set Filetype"): ("Programming Languages",),
+    },
+    "mousepad": {
+        ("View",): ("Line Numbers", "Menubar", "Toolbar", "Statusbar", "Fullscreen"),
+        ("View", "Color Scheme"): ("Solarized Dark", "Solarized Light"),
+        ("Search",): ("Find Next", "Find Previous", "Highlight All", "Incremental Search"),
+        ("Edit", "Convert"): ("To Lowercase", "To Uppercase", "Tabs to Spaces", "Strip Trailing Spaces"),
+        ("Edit", "Move"): ("One Line Up", "One Line Down"),
+    },
+}
+
+
+@dataclass(frozen=True, repr=False)
+class Destination:
+    label: str
+    prefix: tuple[str, ...]
+    default: tuple | None = None
+    alternatives: tuple[str, ...] = ()
+    ribbon: tuple[str, str] | None = None
+    menu_only: bool = False
+
+
+def _location_term(text):
+    if type(text) is str and len(text) <= 120 and text.isprintable():
+        match = re.fullmatch(_WHERE + r" (?:(?:the|my) )?([\w '+-]{1,48})\??",
+                             " ".join(text.split()), re.I)
+        if match:
+            return match[1]
+
+
+def pcb_choices(text, topic, image_name):
+    """Resolve common collisions before offering a model or a web search."""
+    if not callable(image_name):
+        return None
+    if topic is not None:
+        term, _, name = topic.rpartition(" in ")
+        if (ALIASES.get(name.casefold(), name).casefold() != "kicad pcb editor"
+                or _named_topic(text) != topic):
+            return None
+        term = term.casefold().removeprefix("the ")
+    else:
+        term = (_location_term(text) or "").casefold()
+    choices = {
+        "routing": "Route Single Track or Route Differential Pair",
+        "footprint tool": "Footprint Editor, Footprint Library Browser or Manage Footprint Libraries",
+        "design rules": "Design Rules Checker or DRC Rule Editor",
+        "libraries": "Manage Footprint Libraries or Manage Design Block Libraries",
+    }
+    if term in choices:
+        binary = image_name()
+        if type(binary) is str and binary.casefold() == "pcbnew.exe":
+            return choices[term]
+
+
+def location(text, image_name):
+    """Match a single location question against only the connected app."""
+    topic = _location_term(text)
+    if not callable(image_name) or not topic:
+        return None
+    from .finder import container_label
+    if not container_label(topic) or lookup(None, topic):
+        return None
+    binary = image_name()
+    if type(binary) is not str:
+        return None
+    if binary in EDITOR_MENUS:
+        matches = [Destination(label, prefix)
+                   for prefix, labels in EDITOR_MENUS[binary].items() for label in labels
+                   if topic.casefold() in (label.casefold(), f"{prefix[0]} {label}".casefold())]
+        if len(matches) > 1:
+            # Recheck all branches rather than choosing a duplicate by insertion order.
+            return Destination(matches[0].label, (), alternatives=tuple(
+                f"{m.prefix[0]} {m.label}" for m in matches))
+        return matches[0] if matches else None
+    default = lookup(binary, topic)
+    if not default:
+        return None
+    profile, command, keys = default
+    if binary.casefold() not in profile.binaries or not container_label(command):
+        return None
+    if profile.title == "KiCad PCB Editor":
+        *parents, label = PCB_PATHS[command].split(" → ")
+        return Destination(label, tuple(parents), default, menu_only=True)
+    path = keys.split(" → ")
+    if (binary.casefold() in ("winword.exe", "excel.exe", "powerpnt.exe")
+            and path == ["Home", "Clipboard", command]):
+        return Destination(command, (), default, ribbon=("Home", "Clipboard"))
+    if profile.title == "FL Studio" and command in FL_VIEW:
+        return Destination(command, ("View",), default)
+    if len(path) > 1 and all(container_label(part) for part in path):
+        return Destination(path[-1], tuple(path[:-1]), default)
+    return Destination(command, (), default)
+
+
+FL_VIEW = ("Mixer", "Piano roll", "Playlist", "Channel rack")
+
+
+def default_note(profile, command, keys):
+    if profile.title == "KiCad PCB Editor":
+        path = PCB_PATHS[command]
+        note = path if keys == path else f"{path}  ·  {keys}"
+        return f"{note}\n{profile.context} No keys sent."
+    if profile.title == "FL Studio" and command in FL_VIEW:
+        command = "View → " + command
+    return f"{command}  ·  {keys}\n{profile.context or 'Windows default. Check custom bindings.'} No keys sent."
+
+
+def _named_topic(text):
+    text = " ".join(text.split())
+    first = re.fullmatch(r"in ([^,]+), " + _WHERE + r" (.+?)\??", text, re.I)
+    if first:
+        name, command = first.groups()
+    else:
+        last = re.fullmatch(_WHERE + r" (.+) in (.+?)\??", text, re.I)
+        if not last:
+            return None
+        command, name = last.groups()
+    if name.casefold() in ALIASES or name.casefold() in _TITLES or name.casefold() in EDITOR_MENUS:
+        return re.sub(r"^my ", "", command, flags=re.I) + " in " + name
+
+
+def named_location(text, topic, image_name):
+    """Use only the explicitly named desktop profile in a matching connection."""
+    if not callable(image_name) or _named_topic(text) != topic:
+        return None
+    command, _, name = topic.rpartition(" in ")
+    editor = name.casefold()
+    if editor in EDITOR_MENUS:
+        binaries = (editor,)
+    else:
+        match = lookup(None, topic)
+        if not match or not match[0].binaries:
+            return None
+        binaries = match[0].binaries
+    binary = image_name()
+    if type(binary) is str and binary.casefold() in binaries:
+        return location("Where is " + command, lambda: binary)
+
+
+def editor_hint(topic):
+    """The Linux editor catalog requires a live connection to verify paths."""
+    command, sep, name = topic.rpartition(" in ")
+    editor = name.casefold()
+    if sep and editor in EDITOR_MENUS and location("Where is " + command, lambda: editor):
+        title = {"geany": "Geany", "mousepad": "Mousepad"}[editor]
+        return f"Connect to {title} in Ask, then ask again to verify its current menu."
+
+
+def question(text):
+    if type(text) is str and text.isprintable() and len(text) <= 120:
+        match = re.fullmatch(r"(?:(?:what is|what's) (?:the )?)?(?:shortcut|hotkey|keyboard shortcut|guide) for (.+?)\??",
+                             text.strip(), re.I)
+        if match:
+            return match[1]
+        return _named_topic(text)
+
+
+def web_query(text):
+    """Never append a PID, process name, screenshot, page URL or inferred text."""
+    from .advice import SENSITIVE
+    if (not isinstance(text, str) or not 2 <= len(text) <= 100 or not text.isprintable()
+            or not re.fullmatch(r"[\w +#-]+", text) or SENSITIVE.search(text)
+            or re.search(r"\d{5}|\w{25}|\b(?:private|bank|address|recovery|auth|bearer|cookie|ssn)\b", text, re.I)):
+        return None
+    topic = " ".join(text.split())
+    return f"{topic} Windows help" if len(topic) >= 2 else None
+
+
+def search_web(text, approve):
+    from urllib.parse import urlencode
+    import webbrowser
+    query = web_query(text)
+    if not query:
+        return "invalid"
+    if approve(query) is not True:
+        return "cancelled"
+    try:
+        opened = webbrowser.open_new_tab("https://www.google.com/search?" + urlencode({"q": query}))
+    except (OSError, webbrowser.Error):
+        opened = False
+    return "requested" if opened else "failed"
+
+
+class GuideDialog:
+    """Search shipped defaults without enumerating installed or open apps."""
+
+    def __init__(self, parent, initial=""):
+        import tkinter as tk
+        from tkinter import messagebox, ttk
+        from .preferences import ACCENT, BORDER, FONT, INK, MUTED, NAV, PAPER, WHITE, label
+
+        win = self.win = tk.Toplevel(parent, bg=PAPER)
+        win.withdraw()
+        win.transient(parent)
+        win.title("Open Computer Use · App guide")
+        scale = min(1.6, max(1, win.winfo_fpixels("1i") / 96))
+        win.geometry(f"{min(int(785*scale), win.winfo_screenwidth()-32)}x"
+                     f"{min(int(560*scale), win.winfo_screenheight()-84)}")
+        header = tk.Frame(win, bg=NAV, padx=22, pady=16)
+        header.pack(fill="x")
+        label(header, "App guide", 17, WHITE, True).pack(side="left")
+        label(header, "APPS & WEBSITES", 9, "#86e5c6", True).pack(side="right")
+        bar = tk.Frame(win, bg=PAPER, padx=20, pady=14)
+        bar.pack(fill="x")
+        label(bar, "Find an app, site or command", 10, INK, True).pack(side="left", padx=(0, 14))
+        query = self.query = tk.StringVar(master=win, value=initial)
+        entry = tk.Entry(bar, textvariable=query, width=15, relief="flat", font=(FONT, 11),
+                         bg=WHITE, fg=INK, highlightthickness=1, highlightbackground=BORDER, highlightcolor=ACCENT)
+        entry.pack(side="left", fill="x", expand=True, ipady=7)
+        tk.Button(bar, text="Clear", font=(FONT, 10, "bold"), bd=0, bg=PAPER, fg=ACCENT, cursor="hand2",
+                  command=lambda: query.set("")).pack(side="right", padx=(10, 0))
+        footer = tk.Frame(win, bg=PAPER, padx=20, pady=13)
+        footer.pack(side="bottom", fill="x")
+        tk.Button(footer, text="Close", bg=ACCENT, fg=WHITE, bd=0, padx=18, pady=7, cursor="hand2",
+                  command=win.destroy, font=(FONT, 10, "bold")).pack(side="right")
+        note = label(footer, "Windows defaults. No keys sent. Searches require review.", 9, MUTED,
+                     wraplength=int(375*scale))
+        note.pack(side="left")
+
+        def browse():
+            def approve(words):
+                return messagebox.askyesno("Search Google in your browser?",
+                    f"Send this search to Google?\n\n{words}\n\nYour browser may save it in history. "
+                    "Check for personal information first.", parent=win, default="no")
+            state = search_web(query.get(), approve)
+            note.configure(text={"invalid": "Enter a short, public topic using words. Omit URLs and personal data.",
+                                 "cancelled": "Cancelled. No search was sent.",
+                                 "requested": "Search requested in your default browser.",
+                                 "failed": "Could not open your browser."}[state])
+        tk.Button(footer, text="Review web search", command=browse, cursor="hand2", bd=0, bg=PAPER,
+                  fg=ACCENT, padx=8, pady=7, font=(FONT, 10, "bold")).pack(side="right", padx=6)
+        body = tk.Frame(win, bg=PAPER)
+        body.pack(fill="both", expand=True, padx=20)
+        side = tk.Frame(body, bg=WHITE)
+        side.pack(side="left", fill="y", padx=(0, 12))
+        count = label(side, "", 9, MUTED, True)
+        count.pack(anchor="w", padx=14, pady=11)
+        apps = self.apps = tk.Listbox(side, bg=WHITE, fg=INK, bd=0, width=25, font=(FONT, 11),
+                                     activestyle="none", exportselection=False, selectbackground="#d7f2e9",
+                                     selectforeground=ACCENT, highlightthickness=0, selectborderwidth=4)
+        scroll = ttk.Scrollbar(side, command=apps.yview)
+        scroll.pack(side="right", fill="y")
+        apps.configure(yscrollcommand=scroll.set)
+        apps.pack(side="left", fill="both", expand=True)
+        viewport = self.viewport = tk.Canvas(body, bg=WHITE, highlightthickness=0, width=1, height=1)
+        detail_scroll = ttk.Scrollbar(body, command=viewport.yview)
+        detail_scroll.pack(side="right", fill="y")
+        viewport.configure(yscrollcommand=detail_scroll.set, yscrollincrement=12)
+        viewport.pack(fill="both", expand=True)
+        detail = tk.Frame(viewport, bg=WHITE, padx=18, pady=14)
+        card = viewport.create_window(0, 0, anchor="nw", window=detail)
+        viewport.bind("<Configure>", lambda e: viewport.itemconfigure(card, width=e.width))
+        detail.bind("<Configure>", lambda e: viewport.configure(scrollregion=viewport.bbox("all")))
+
+        def wheel(event):
+            if event.widget is viewport or str(event.widget).startswith(str(viewport)+"."):
+                up = event.num == 4 or event.delta > 0
+                viewport.yview_scroll(-4 if up else 4, "units")
+                return "break"
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            win.bind(sequence, wheel)
+        for sequence, direction in (("<Prior>", -1), ("<Next>", 1)):
+            win.bind(sequence, lambda e, d=direction: viewport.yview_scroll(d, "pages"))
+        matches = []
+
+        def show(_=None):
+            viewport.yview_moveto(0)
+            for child in detail.winfo_children():
+                child.destroy()
+            if not apps.curselection():
+                label(detail, "No local match", 14, INK, True).pack(anchor="w")
+                label(detail, "Try a shorter name, or use Review web search to look up this topic in a new tab.",
+                      10, MUTED, wraplength=int(350*scale)).pack(anchor="w", pady=8)
+                return
+            profile, commands = matches[apps.curselection()[0]]
+            label(detail, profile.title, 15, INK, True).pack(anchor="w")
+            subtitle = "  ·  ".join(filter(None, (profile.website, profile.context)))
+            if subtitle:
+                label(detail, subtitle, 9, MUTED, wraplength=int(400*scale)).pack(anchor="w", pady=(5, 0))
+            for title, binding in commands:
+                tk.Frame(detail, bg=BORDER, height=1).pack(fill="x", pady=(14, 8))
+                row = tk.Frame(detail, bg=WHITE)
+                row.pack(fill="x")
+                badge = tk.Frame(row, bg=PAPER, padx=9, pady=5)
+                badge.pack(side="right")
+                label(badge, binding, 10, ACCENT, True, wraplength=int(215*scale)).pack()
+                label(row, title, 10, INK, True, wraplength=int(161*scale)).pack(side="left")
+                if profile.title == "KiCad PCB Editor" and binding != PCB_PATHS[title]:
+                    label(detail, PCB_PATHS[title], 9, MUTED, wraplength=int(360*scale)).pack(anchor="w")
+            import sys
+            if sys.platform == "win32":
+                from .voice import spoken_guide
+                words = spoken_guide(profile.title, commands[0][0])
+                example = f'In Ask → Voice, try “{words.capitalize()}?”'
+            else:
+                example = f'In Ask, try “Guide for {commands[0][0].lower()} in {profile.title}”.'
+            label(detail, example,
+                  9, MUTED, wraplength=int(375*scale)).pack(anchor="w", pady=(20, 0))
+
+        def refresh(*_):
+            matches[:] = search(query.get()[:120])
+            count.configure(text=f"{len(matches)} of {len(PROFILES)} guides")
+            apps.delete(0, "end")
+            for profile, _ in matches:
+                apps.insert("end", "  " + profile.title)
+            if matches:
+                apps.selection_set(0)
+                apps.see(0)
+            show()
+
+        query.trace_add("write", refresh)
+        apps.bind("<<ListboxSelect>>", show)
+        win.bind("<Escape>", lambda _: win.destroy())
+        win.bind("<Control-f>", lambda _: entry.focus_set())
+        entry.bind("<Down>", lambda _: apps.focus_set())
+        refresh()
+        win.deiconify()
+        win.grab_set()
+        win.after_idle(entry.focus_set)
