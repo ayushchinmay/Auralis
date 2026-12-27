@@ -233,7 +233,8 @@ def setup(payload, digest):
 
     win = tk.Tk()
     win.title("Open Computer Use Setup")
-    win.configure(bg="#f4f7fa", padx=28, pady=25)
+    # Setup runs before the application package is installed.
+    win.configure(bg="#101419", padx=28, pady=25)
     win.resizable(False, False)
     win.working = False
     win.close_requested = False
@@ -245,7 +246,7 @@ def setup(payload, digest):
             win.destroy()
 
     win.protocol("WM_DELETE_WINDOW", close)
-    ink, accent = "#132842", "#056957"
+    ink, accent = "#e4ebf2", "#76dbc1"
 
     def line(text, size=10, color=ink, weight="normal"):
         label = tk.Label(win, bg=win["bg"], fg=color, text=text, justify="left",
@@ -256,8 +257,13 @@ def setup(payload, digest):
     line("DESKTOP    /    " + release["version"], 9, accent, "bold")
     line("Open Computer Use", 21, ink, "bold")
     status = line("", 12, accent, "bold")
-    detail = line("", 10, "#435772")
-    line(str(root), 9, "#52657a")
+    detail = line("", 10, "#a2b2c2")
+    line(str(root), 9, "#a2b2c2")
+    style = ttk.Style(win)
+    if "clam" in style.theme_names():
+        style.theme_use("clam")
+    style.configure("Horizontal.TProgressbar", troughcolor="#191f27", background="#48c7a5",
+                    bordercolor="#303b47", lightcolor="#48c7a5", darkcolor="#48c7a5")
     progress = ttk.Progressbar(win, mode="indeterminate", length=440)
     progress.pack(fill="x", pady=14)
     row = tk.Frame(win, bg=win["bg"])
@@ -345,8 +351,9 @@ def setup(payload, digest):
                        ("uninstall", "Uninstall")):
         primary = key in ("install", "open", "update")
         buttons[key] = tk.Button(row, text=title, command=lambda k=key: perform(k),
-                                 font=("Segoe UI", 10, "bold"), bg=accent if primary else "white",
-                                 fg="white" if primary else ink, relief="flat", padx=20, pady=9)
-    line("Keep this file to launch or uninstall. Open a newer version to update.", 9, "#52657a")
+                                 font=("Segoe UI", 10, "bold"), bg="#48c7a5" if primary else "#303b47",
+                                 fg="#08261f" if primary else ink, activebackground="#193c38",
+                                 activeforeground=ink, relief="flat", padx=20, pady=9)
+    line("Keep this file to launch or uninstall. Open a newer version to update.", 9, "#a2b2c2")
     perform("status")
     win.mainloop()

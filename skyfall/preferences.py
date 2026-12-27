@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 from uuid import uuid4
 
+from . import theme
 from .config import MOTION, ROLES, guide_seconds, load_config, local_tag, validate_config
 from .maintenance import put, safe
 
@@ -69,8 +70,8 @@ def label(frame, text, size=10, color=INK, bold=False, **options):
                     font=(FONT, size, "bold" if bold else "normal"), padx=0, pady=0, **options)
 
 
-def card(parent):
-    outer = tk.Frame(parent, bg=WHITE, highlightbackground=BORDER, highlightthickness=1,
+def card(parent, bg=WHITE, border=BORDER):
+    outer = tk.Frame(parent, bg=bg, highlightbackground=border, highlightthickness=1,
                      padx=18, pady=15)
     outer.pack(fill="x", pady=(0, 12))
     return outer
@@ -81,6 +82,8 @@ def switch_image(win, on):
     scale = win.winfo_fpixels("1i") / 96
     radius = max(9, round(11 * scale))
     image = tk.PhotoImage(master=win, width=4*radius, height=2*radius)
+    thumb = theme.ON_PRIMARY if on else theme.TEXT
+    track = theme.PRIMARY if on else "#526273"
     for y in range(2*radius):
         for x in range(4*radius):
             cx = max(radius, min(x+.5, 3*radius))
@@ -88,7 +91,7 @@ def switch_image(win, on):
             if dist > radius**2:
                 continue
             knob = (x+.5-radius*(3 if on else 1))**2 + (y+.5-radius)**2
-            image.put(WHITE if knob < (.74*radius)**2 else ACCENT if on else "#778999", (x, y))
+            image.put(thumb if knob < (.74*radius)**2 else track, (x, y))
     return image
 
 
@@ -108,62 +111,59 @@ class SettingsDialog:
             self.path = None
             warning = "Cannot safely edit this settings file."
         self.fields, self.entries, self.nav, self.pages = {}, {}, {}, {}
-        win = self.win = tk.Toplevel(parent)
+        win = self.win = tk.Toplevel(parent, bg=theme.BASE)
         win.withdraw()
         win.title("Open Computer Use settings")
         win.transient(parent)
-        win.configure(bg=PAPER)
         win.bind("<Escape>", lambda _: win.destroy())
         win.bind("<Control-s>", lambda _: self.apply())
         self.images = [switch_image(win, mode) for mode in (False, True)]
         self.scale = scale = min(1.6, max(1, win.winfo_fpixels("1i") / 96))
-        style = ttk.Style(win)
-        style.layout("OCU.TEntry", [("Entry.padding", {"sticky": "nswe", "children": [
-            ("Entry.textarea", {"sticky": "nswe"})]})])
-        style.configure("OCU.TEntry", fieldbackground=WHITE, foreground=INK, padding=(8, 6))
-        sidebar = tk.Frame(win, bg=NAV, padx=14, pady=22, width=int(198*scale))
+        theme.settings_controls(win)
+        sidebar = tk.Frame(win, bg=theme.NAV, padx=14, pady=22, width=int(198*scale))
         sidebar.pack(side="left", fill="y")
         sidebar.pack_propagate(False)
-        brand = tk.Frame(sidebar, bg=NAV)
+        brand = tk.Frame(sidebar, bg=theme.NAV)
         brand.pack(fill="x", padx=9, pady=(0, 32))
-        logo = tk.Canvas(brand, width=32, height=32, bg=NAV, highlightthickness=0)
+        logo = tk.Canvas(brand, width=32, height=32, bg=theme.NAV, highlightthickness=0)
         logo.pack(side="left", padx=(0, 9))
         logo.create_polygon(0, 4, 31, 4, 16, 31, fill="#33ad9b")
-        logo.create_polygon(0, 4, 31, 4, 11, 21, fill=MINT)
-        logo.create_polygon(11, 21, 31, 4, 15, 17, fill=NAV)
-        label(brand, "Open\nComputer Use", 11, WHITE, True).pack(side="left")
+        logo.create_polygon(0, 4, 31, 4, 11, 21, fill=theme.ACCENT)
+        logo.create_polygon(11, 21, 31, 4, 15, 17, fill=theme.NAV)
+        label(brand, "Open\nComputer Use", 11, theme.TEXT, True).pack(side="left")
         label(sidebar, "SETTINGS", 8, "#9bb3c6", True).pack(anchor="w", padx=12, pady=(0, 10))
-        label(sidebar, "Version 0.85.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
-        label(sidebar, "Desktop agent", 10, WHITE, True).pack(side="bottom", anchor="w", padx=12, pady=4)
-        main = tk.Frame(win, bg=PAPER)
+        label(sidebar, "Version 0.85.1", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
+        label(sidebar, "Desktop agent", 10, theme.TEXT, True).pack(side="bottom", anchor="w", padx=12, pady=4)
+        main = tk.Frame(win, bg=theme.BASE)
         main.pack(fill="both", expand=True)
-        foot = tk.Frame(main, bg=WHITE, padx=24, pady=14)
+        foot = tk.Frame(main, bg=theme.SURFACE, padx=24, pady=14)
         foot.pack(side="bottom", fill="x")
-        tk.Frame(main, bg=BORDER, height=1).pack(side="bottom", fill="x")
+        tk.Frame(main, bg=theme.LINE, height=1).pack(side="bottom", fill="x")
 
         def action(title, command, bg, fg):
             btn = tk.Button(foot, text=title, command=command, font=(FONT, 10, "bold"),
                             relief="flat", bd=0, bg=bg, fg=fg, activebackground="#105e55",
-                            activeforeground=WHITE, cursor="hand2", padx=15, pady=8,
+                            activeforeground=theme.TEXT, cursor="hand2", padx=15, pady=8,
                             highlightthickness=1, highlightbackground=bg, highlightcolor="#25af9a")
             btn.pack(side="right", padx=(8, 0))
             return btn
 
-        self.save_button = action("Save settings", self.apply, ACCENT, WHITE)
-        self.close_button = action("Close", win.destroy, PAPER, INK)
-        self.status = label(foot, warning or "Changes apply after restart.", 9, RED if warning else MUTED,
+        self.save_button = action("Save settings", self.apply, theme.PRIMARY, theme.ON_PRIMARY)
+        self.close_button = action("Close", win.destroy, theme.LINE, theme.TEXT)
+        self.status = label(foot, warning or "Changes apply after restart.", 9, theme.ERROR if warning else theme.MUTED,
                             wraplength=int(265*scale))
         self.status.pack(side="left", fill="x", expand=True)
         if self.path is None:
             self.save_button.configure(state="disabled")
 
-        self.canvas = canvas = tk.Canvas(main, bg=PAPER, highlightthickness=0)
-        self.scroll = ttk.Scrollbar(main, command=canvas.yview)
+        self.canvas = canvas = tk.Canvas(main, bg=theme.BASE, highlightthickness=0)
+        self.scroll = ttk.Scrollbar(main, command=canvas.yview, style="OCU.Vertical.TScrollbar")
         canvas.configure(yscrollcommand=self.scroll.set)
         canvas.pack(side="left", fill="both", expand=True)
-        self.body = tk.Frame(canvas, bg=PAPER, padx=26, pady=22)
+        self.body = tk.Frame(canvas, bg=theme.BASE, padx=26, pady=22)
         self.slot = canvas.create_window((0, 0), anchor="nw", window=self.body)
         canvas.bind("<Configure>", self.layout)
+        self.body.bind("<Configure>", self.layout)
         win.bind("<MouseWheel>", lambda e: self.move(-1 if e.delta > 0 else 1))
         win.bind("<Button-4>", lambda _: self.move(-1))
         win.bind("<Button-5>", lambda _: self.move(1))
@@ -174,27 +174,29 @@ class SettingsDialog:
                 ("Voice", "Choose a wake phrase and how long to pause after speaking on Windows.", self.voice),
                 ("Limits & safety", "Adjust response time, memory use and interruption controls.", self.limits),
                 ("Installation", "Set up local AI and manage this copy of Open Computer Use.", self.installation)):
-            page = self.pages[title] = tk.Frame(self.body, bg=PAPER)
+            page = self.pages[title] = tk.Frame(self.body, bg=theme.BASE)
             button = tk.Button(sidebar, text=title, command=lambda k=title: self.select(k), cursor="hand2",
                                relief="flat", anchor="w", bd=0, font=(FONT, 10, "bold"), padx=13, pady=10,
-                               activebackground="#254355", activeforeground=MINT, highlightthickness=1,
-                               highlightbackground=NAV, highlightcolor=MINT)
+                               activebackground="#254355", activeforeground=theme.ACCENT, highlightthickness=1,
+                               highlightbackground=theme.NAV, highlightcolor=theme.ACCENT)
             self.nav[title] = button
             button.pack(fill="x", pady=3)
-            row = tk.Frame(page, bg=PAPER)
+            row = tk.Frame(page, bg=theme.BASE)
             row.pack(fill="x")
-            label(row, title, 19, INK, True).pack(side="left")
+            label(row, title, 19, theme.TEXT, True).pack(side="left")
             if title == "Connection":
-                tk.Label(row, text="LOCAL ONLY", font=(FONT, 8, "bold"), fg=ACCENT,
-                         bg="#d7f2e9", padx=10, pady=5).pack(side="right")
-            label(page, subtitle, 10, MUTED, wraplength=int(485*scale)).pack(anchor="w", pady=(5, 20))
+                tk.Label(row, text="LOCAL ONLY", font=(FONT, 8, "bold"), fg=theme.ACCENT,
+                         bg=theme.SELECTED, padx=10, pady=5).pack(side="right")
+            label(page, subtitle, 10, theme.MUTED, wraplength=int(485*scale)).pack(anchor="w", pady=(5, 20))
             builder(page)
         self.select("Connection")
         width = min(int(810*scale), win.winfo_screenwidth()-32)
-        height = min(int(585*scale), win.winfo_screenheight()-84)
+        height = min(int(754*scale), win.winfo_screenheight()-84)
         win.geometry(f"{width}x{height}")
         win.minsize(min(width, 710), min(height, 430))
+        theme.titlebar(win)
         win.deiconify()
+        theme.titlebar(win)
         win.grab_set()
 
     def move(self, direction):
@@ -202,20 +204,26 @@ class SettingsDialog:
             self.canvas.yview_scroll(direction, "units")
 
     def layout(self, _event=None):
-        self.canvas.itemconfigure(self.slot, width=self.canvas.winfo_width())
-        self.body.update_idletasks()
+        # Let Tk finish geometry changes without entering a nested event loop
+        # when a page switch adds or removes the scrollbar.
+        width = self.canvas.winfo_width()
+        if width <= 1:
+            return
+        if self.body.winfo_width() != width:
+            self.canvas.itemconfigure(self.slot, width=width)
         h = self.body.winfo_reqheight()
-        self.canvas.configure(scrollregion=(0, 0, self.canvas.winfo_width(), h))
-        if h > self.canvas.winfo_height():
+        self.canvas.configure(scrollregion=(0, 0, width, h))
+        overflow = h > self.canvas.winfo_height()
+        if overflow and not self.scroll.winfo_manager():
             self.scroll.pack(side="right", fill="y")
-        else:
+        elif not overflow and self.scroll.winfo_manager():
             self.scroll.pack_forget()
 
     def select(self, title):
         for key, page in self.pages.items():
             page.pack_forget()
             active = key == title
-            self.nav[key].configure(bg="#23475a" if active else NAV, fg=MINT if active else "#c6d4df")
+            self.nav[key].configure(bg=theme.SELECTED if active else theme.NAV, fg=theme.ACCENT if active else "#c6d4df")
         self.pages[title].pack(fill="x")
         self.canvas.yview_moveto(0)
         self.win.after_idle(self.layout)
@@ -230,62 +238,62 @@ class SettingsDialog:
         return variable
 
     def entry(self, parent, section, key, title, hint):
-        row = tk.Frame(parent, bg=WHITE)
+        row = tk.Frame(parent, bg=theme.SURFACE)
         row.pack(fill="x")
-        label(row, title, 10, INK, True).pack(side="left")
-        label(row, hint, 9, MUTED).pack(side="right")
-        box = tk.Frame(parent, bg=BORDER, padx=1, pady=1)
+        label(row, title, 10, theme.TEXT, True).pack(side="left")
+        label(row, hint, 9, theme.MUTED).pack(side="right")
+        box = tk.Frame(parent, bg=theme.LINE, padx=1, pady=1)
         box.pack(fill="x", pady=(8, 0))
         entry = ttk.Entry(box, style="OCU.TEntry", width=16, font=(FONT, 10),
                           textvariable=self.variable(section, key))
         entry.pack(fill="x")
         self.entries[section, key] = entry, title, hint
-        entry.bind("<FocusIn>", lambda _: box.configure(bg=ACCENT))
-        entry.bind("<FocusOut>", lambda _: box.configure(bg=BORDER))
+        entry.bind("<FocusIn>", lambda _: box.configure(bg=theme.ACCENT))
+        entry.bind("<FocusOut>", lambda _: box.configure(bg=theme.LINE))
         if self.path is None:
             entry.state(["readonly"])
 
     def toggle(self, parent, key, title, description, section="ollama"):
-        row = tk.Frame(parent, bg=WHITE)
+        row = tk.Frame(parent, bg=theme.SURFACE)
         row.pack(fill="x")
         check = tk.Checkbutton(row, text=title, variable=self.variable(section, key), image=self.images[0],
                                selectimage=self.images[1], indicatoron=False, relief="flat", borderwidth=0,
-                               bg=WHITE, selectcolor=WHITE, activebackground=WHITE, cursor="hand2",
-                               highlightbackground=WHITE, highlightcolor=ACCENT, highlightthickness=1,
+                               bg=theme.SURFACE, selectcolor=theme.SURFACE, activebackground=theme.SURFACE, cursor="hand2",
+                               highlightbackground=theme.SURFACE, highlightcolor=theme.ACCENT, highlightthickness=1,
                                state="normal" if self.path else "disabled")
         check.pack(side="right", padx=(10, 0))
         for text, bold in ((title, True), (description, False)):
-            item = label(row, text, 10 if bold else 9, INK if bold else MUTED, bold, wraplength=int(390*self.scale))
+            item = label(row, text, 10 if bold else 9, theme.TEXT if bold else theme.MUTED, bold, wraplength=int(390*self.scale))
             item.pack(anchor="w", pady=(0, 3))
             item.bind("<Button-1>", lambda _: check.invoke())
 
     def connection(self, page):
-        box = card(page)
+        box = card(page, theme.SURFACE, theme.LINE)
         self.entry(box, "ollama", "url", "Ollama address", "Loopback only")
-        label(box, "Practice works even when Ollama is offline.", 9, MUTED).pack(anchor="w", pady=(9, 0))
-        box = card(page)
+        label(box, "Practice works even when Ollama is offline.", 9, theme.MUTED).pack(anchor="w", pady=(9, 0))
+        box = card(page, theme.SURFACE, theme.LINE)
         self.toggle(box, "panel_inventory", "Check models at startup",
                     "Check installed models in the background without loading them.")
-        tk.Frame(box, bg=BORDER, height=1).pack(fill="x", pady=14)
+        tk.Frame(box, bg=theme.LINE, height=1).pack(fill="x", pady=14)
         self.toggle(box, "prepare_on_enable", "Prepare AI while I type",
                     "Load a model when I enable local AI in the panel. Uses memory until release.")
-        tk.Frame(box, bg=BORDER, height=1).pack(fill="x", pady=14)
+        tk.Frame(box, bg=theme.LINE, height=1).pack(fill="x", pady=14)
         self.toggle(box, "prepare_after_idle", "Prepare AI again after idle",
                     "If local AI is on, reload on the next edit after idle release. Uses GPU memory.")
         if os.name == "nt":
-            tk.Frame(box, bg=BORDER, height=1).pack(fill="x", pady=14)
+            tk.Frame(box, bg=theme.LINE, height=1).pack(fill="x", pady=14)
             self.toggle(box, "windows_private_diagnostics", "Start Ollama for diagnostics",
                         "If the default port is offline, start a private server for the check.")
         label(page, "Saving settings never downloads models or starts inference.", 9,
-              MUTED, wraplength=450).pack(anchor="w", padx=2, pady=(4, 0))
+              theme.MUTED, wraplength=450).pack(anchor="w", padx=2, pady=(4, 0))
 
     def models(self, page):
         from queue import Empty, SimpleQueue
         from threading import Thread
         from .ollama import ProbeError
-        row = tk.Frame(page, bg=PAPER)
+        row = tk.Frame(page, bg=theme.BASE)
         row.pack(fill="x", pady=(0, 10))
-        note = label(row, "Automatic fallback stays on.", 9, MUTED, wraplength=int(270*self.scale))
+        note = label(row, "Automatic fallback stays on.", 9, theme.MUTED, wraplength=int(270*self.scale))
         note.pack(side="left")
         choices = {}
 
@@ -319,7 +327,8 @@ class SettingsDialog:
             Thread(target=fetch, daemon=True, name="model-inventory").start()
             self.win.after(60, finish)
 
-        scan = tk.Button(row, text="Find installed models", command=refresh, bg=ACCENT, fg=WHITE,
+        scan = tk.Button(row, text="Find installed models", command=refresh, bg=theme.PRIMARY, fg=theme.ON_PRIMARY,
+                         disabledforeground=theme.ON_PRIMARY, activebackground=theme.ACCENT, activeforeground=theme.ON_PRIMARY,
                          state="normal" if self.path else "disabled", relief="flat", padx=10, pady=6,
                          font=(FONT, 9, "bold"), cursor="hand2")
         scan.pack(side="right")
@@ -334,23 +343,24 @@ class SettingsDialog:
 
         for role, title, hint in zip(ROLES, ("Routing", "Cropped vision", "Planning"),
                                      ("Quick decisions", "Approved images only", "Outside the live loop"), strict=True):
-            box = card(page)
+            box = card(page, theme.SURFACE, theme.LINE)
             self.entry(box, role, "candidates", title, hint)
-            combo = choices[role] = ttk.Combobox(box, state="disabled", font=(FONT, 10))
+            combo = choices[role] = ttk.Combobox(box, state="disabled", font=(FONT, 10), style="OCU.TCombobox")
+            theme.dropdown(combo)
             combo.set("Choose installed model")
             combo.pack(fill="x", pady=(8, 0))
             combo.bind("<<ComboboxSelected>>", lambda _, key=role: choose(key))
-        self.toggle(card(page), "small_grid_first", "Prefer smaller vision models",
+        self.toggle(card(page, theme.SURFACE, theme.LINE), "small_grid_first", "Prefer smaller vision models",
                     "Try smaller installed candidates first for grids of up to six buttons.", "roi_grounder")
         label(page, "Separate tags with commas. Other requests follow the order above.", 9,
-              MUTED, wraplength=470).pack(anchor="w")
+              theme.MUTED, wraplength=470).pack(anchor="w")
 
     def overlays(self, page):
-        box = card(page)
+        box = card(page, theme.SURFACE, theme.LINE)
         motion = self.variable("overlay", "motion")
-        row = tk.Frame(box, bg=WHITE)
+        row = tk.Frame(box, bg=theme.SURFACE)
         row.pack(fill="x")
-        canvas = tk.Canvas(box, bg=PAPER, highlightthickness=0, height=int(154*self.scale), width=1)
+        canvas = tk.Canvas(box, bg=theme.BASE, highlightthickness=0, height=int(154*self.scale), width=1)
         canvas.pack(fill="x", pady=(18, 12))
         timer = None
 
@@ -365,8 +375,8 @@ class SettingsDialog:
             cx, cy, scale = w / 2, h * .59, self.scale
             canvas.delete("all")
             canvas.create_rectangle(cx-44*scale, cy-17*scale, cx+44*scale, cy+17*scale,
-                                    fill=WHITE, outline=BORDER)
-            canvas.create_text(cx, cy, text="Print", fill=INK, font=(FONT, 10, "bold"))
+                                    fill=theme.SURFACE, outline=theme.LINE)
+            canvas.create_text(cx, cy, text="Print", fill=theme.TEXT, font=(FONT, 10, "bold"))
 
             def frame():
                 nonlocal timer
@@ -378,40 +388,42 @@ class SettingsDialog:
                 pts = [(cx+64*scale*cos(tau*i/96), cy+32*scale*sin(tau*i/96))
                        for i in range(1+int(96*trace))]
                 if len(pts) > 1:
-                    canvas.create_line(*pts, fill="#1e70fc", width=3*scale, capstyle="round", tags="ink")
+                    canvas.create_line(*pts, fill="#669dff", width=3*scale, capstyle="round", tags="ink")
                 x, y = pts[-1]
                 x += (1-glide)*78*scale
                 y += (1-glide)*32*scale
                 if t > .92:
                     canvas.create_text(cx, cy-52*scale, text="Button", font=(FONT, 9, "bold"),
-                                       fill=ACCENT, tags="ink")
+                                       fill=theme.ACCENT, tags="ink")
                 canvas.create_polygon([(x+a*scale, y+b*scale) for a,b in
                                        ((0,0), (26,7), (26,12), (15,15), (11,26), (7,26))],
-                                      fill=NAV, outline=WHITE, width=2*scale, joinstyle="round", tags="ink")
+                                      fill=theme.NAV, outline=theme.TEXT, width=2*scale, joinstyle="round", tags="ink")
                 if t < 1 and canvas.winfo_ismapped():
                     timer = canvas.after(16, frame)
             frame()
 
         for key in MOTION:
             tk.Radiobutton(row, text=key.title(), value=key, variable=motion, indicatoron=False,
-                           command=preview, selectcolor="#d7f2e9", fg=INK, bg=PAPER, activebackground=MINT,
+                           command=preview, selectcolor=theme.SELECTED, fg=theme.TEXT, bg=theme.BASE,
+                           activebackground=theme.HOVER, activeforeground=theme.ACCENT, disabledforeground=theme.DIM,
                            font=(FONT, 10, "bold"), relief="flat", bd=0, pady=8, cursor="hand2",
                            state="normal" if self.path else "disabled").pack(side="left", fill="x", expand=True, padx=2)
         canvas.bind("<Configure>", lambda _: preview(False))
-        tk.Button(box, text="Preview", command=preview, bg=NAV, fg=WHITE, font=(FONT, 10, "bold"),
+        tk.Button(box, text="Preview", command=preview, bg=theme.LINE, fg=theme.TEXT, activebackground=theme.HOVER, activeforeground=theme.TEXT,
+                  font=(FONT, 10, "bold"),
                   relief="flat", bd=0, padx=14, pady=6, cursor="hand2").pack(anchor="e")
         label(page, "Instant shows the complete hint without animation. The guide never moves your mouse.",
-              9, MUTED, wraplength=int(450*self.scale)).pack(anchor="w")
+              9, theme.MUTED, wraplength=int(450*self.scale)).pack(anchor="w")
 
     def voice(self, page):
-        box = card(page)
+        box = card(page, theme.SURFACE, theme.LINE)
         self.entry(box, "voice", "wake_phrase", "Wake phrase", "2–4 English words")
         label(box, "Use letters and single spaces. For example, Hey cursor or Hello studio.",
-              9, MUTED, wraplength=int(420*self.scale)).pack(anchor="w", pady=(10, 0))
-        box = card(page)
+              9, theme.MUTED, wraplength=int(420*self.scale)).pack(anchor="w", pady=(10, 0))
+        box = card(page, theme.SURFACE, theme.LINE)
         self.entry(box, "voice", "silence_ms", "Pause after speech", "320–1200 ms in steps of 20")
         label(box, "Start with 520 ms. Shorter pauses give faster replies but can cut off words. "
-              "Increase this if you pause mid-sentence.", 9, MUTED,
+              "Increase this if you pause mid-sentence.", 9, theme.MUTED,
               wraplength=int(435*self.scale)).pack(anchor="w", pady=(9, 0))
         for heading, text in (("Microphone off by default",
                                "Choose Voice, then Arm wake phrase. Stay in the panel and say the phrase. "
@@ -419,25 +431,25 @@ class SettingsDialog:
                               ("Local recognition",
                                "Windows listens on the CPU for up to two minutes. A command creates an editable "
                                "draft. In Ask you can allow browser tools to open on voice. No audio is saved.")):
-            box = card(page)
-            label(box, heading, 10, ACCENT, True).pack(anchor="w")
-            label(box, text, 9, MUTED, wraplength=int(435*self.scale)).pack(anchor="w", pady=(7, 0))
+            box = card(page, theme.SURFACE, theme.LINE)
+            label(box, heading, 10, theme.ACCENT, True).pack(anchor="w")
+            label(box, text, 9, theme.MUTED, wraplength=int(435*self.scale)).pack(anchor="w", pady=(7, 0))
 
     def limits(self, page):
         for pair in ((("reflex_router", "num_ctx", "Context", "512–4096 tokens"),
                       ("reflex_router", "keep_alive", "Keep loaded", "1s–60s")),
                      (("safety", "double_esc_ms", "Double Esc", "100–1000 ms"),
                       ("safety", "max_batch", "Batch size", "1–16 steps"))):
-            box = card(page)
+            box = card(page, theme.SURFACE, theme.LINE)
             for i, field in enumerate(pair):
                 box.columnconfigure(i, weight=1, uniform="field")
-                col = tk.Frame(box, bg=WHITE)
+                col = tk.Frame(box, bg=theme.SURFACE)
                 col.grid(row=0, column=i, sticky="ew", padx=(0, 9) if i == 0 else (9, 0))
                 self.entry(col, *field)
-        box = card(page)
-        label(box, "Always protected", 10, ACCENT, True).pack(anchor="w")
+        box = card(page, theme.SURFACE, theme.LINE)
+        label(box, "Always protected", 10, theme.ACCENT, True).pack(anchor="w")
         label(box, "Dry run by default   ·   Password fields excluded   ·   One model at a time",
-              9, MUTED, wraplength=450).pack(anchor="w", pady=(6, 0))
+              9, theme.MUTED, wraplength=450).pack(anchor="w", pady=(6, 0))
 
     def installation(self, page):
         for title, text in (("First run", "Try Practice without a model. For AI, install Ollama and a compatible "
@@ -446,9 +458,9 @@ class SettingsDialog:
                              "Uninstall moves the app to recovery. For a Linux .deb, use your software manager. "
                              "Settings are retained."),
                             ("Settings file", str(self.path) if self.path else "External configuration · Read only")):
-            box = card(page)
-            label(box, title, 10, INK, True).pack(anchor="w")
-            label(box, text, 9, MUTED, wraplength=int(455*self.scale)).pack(anchor="w", pady=(6, 0))
+            box = card(page, theme.SURFACE, theme.LINE)
+            label(box, title, 10, theme.TEXT, True).pack(anchor="w")
+            label(box, text, 9, theme.MUTED, wraplength=int(455*self.scale)).pack(anchor="w", pady=(6, 0))
 
     def apply(self):
         if self.path is None:
@@ -468,7 +480,7 @@ class SettingsDialog:
                 validate_config(updated)
             current = None
             if self.original is not None and self.config == updated:
-                self.status.configure(text="No changes to save.", fg=MUTED)
+                self.status.configure(text="No changes to save.", fg=theme.MUTED)
                 return
             save(self.path, self.original, updated)
             self.original = snapshot(self.path)
@@ -480,7 +492,7 @@ class SettingsDialog:
                              "wake_phrase": "Voice", "silence_ms": "Voice"}.get(key, "Limits & safety"))
                 entry.focus_set()
                 entry.selection_range(0, "end")
-                entry.master.configure(bg=RED)
+                entry.master.configure(bg=theme.ERROR)
                 if key == "wake_phrase":
                     note = "Use 2–4 words of 2–16 letters, up to 36 characters."
                 elif key == "url":
@@ -491,6 +503,6 @@ class SettingsDialog:
                     note = title + " must be in the range " + hint + "."
             else:
                 note = "Check the values and file permissions."
-            self.status.configure(text=note, fg=RED)
+            self.status.configure(text=note, fg=theme.ERROR)
             return
-        self.status.configure(text="Saved. Restart to apply changes.", fg=ACCENT)
+        self.status.configure(text="Saved. Restart to apply changes.", fg=theme.ACCENT)

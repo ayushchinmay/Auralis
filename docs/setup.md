@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.85.0
+# Install Open Computer Use 0.85.1
 
 ## Open a browser tool
 
@@ -36,13 +36,17 @@ and [Edge](https://support.microsoft.com/en-us/edge/keyboard-shortcuts-in-micros
 
 ## Windows x64
 
+Setup, the main panel and Settings use dark backgrounds by default.
+Open Computer Use leaves your Windows theme alone. Windows controls the
+appearance of system dialogs such as the microphone permission prompt.
+
 In **Settings → Voice**, **Pause after speech** controls how much silence
 ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.85.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.85.0.txt)
+1. Get **Open-Computer-Use-0.85.1-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.85.1.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

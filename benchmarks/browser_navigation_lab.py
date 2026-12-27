@@ -1,21 +1,25 @@
 """Exercise the product on a private desktop with a temporary offline browser profile."""
-from contextlib import closing
+from contextlib import closing, nullcontext
 import json
 import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from threading import Event
 import time
 import tkinter as tk
 from unittest.mock import patch
 
 from benchmarks.browser_guide_lab import lab, trial
+from benchmarks.installed_voice_lab import speech_only
 from benchmarks.linux_lab import check
+from benchmarks.voice_lab import chunks, synthesize
 from skyfall.audit import Run, branch
 from skyfall.config import load_config
 from skyfall.panel import Panel
 from skyfall.session import Session
-from skyfall.voice import Draft, guide_vocabulary
+from skyfall.voice import DEFAULTS, guide_vocabulary, transcribe
+from skyfall.windows import compiled_helper
 
 
 def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
@@ -39,8 +43,13 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
             wait()
             panel.attach(pid, hwnd)
             wait()
-            prompt = guide_vocabulary()["where is the task manager in " + app.lower()]
-            draft = Draft(prompt, "draft", 1200, 70, True)
+            phrase = "where is the task manager in " + app.lower()
+            prompt = guide_vocabulary()[phrase]
+            with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+                speech_only(engine)
+                audio = synthesize(sample, phrase, "Zira")
+                draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(), ask=True)
+                check(draft.text == prompt, "task manager recognition")
             panel.voice_draft(draft)
             check(not panel.busy and not panel.auto_open.get() and panel.run_browser.winfo_manager(), "dry run")
             check(window() == [(hwnd, pid)] and len(lab.windows(desk, pid)) == 1, "unexpected action")
@@ -88,6 +97,6 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.85.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.85.1") if "--installed" in sys.argv else None
         for app in ("Chrome", "Edge"):
             print(json.dumps(trial(app, package, paths=2)), flush=True)

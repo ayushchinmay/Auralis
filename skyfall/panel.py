@@ -7,6 +7,7 @@ import time
 from threading import Thread
 import tkinter as tk
 
+from . import theme
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
 from .finder import LabelReview, eligible_label
@@ -154,11 +155,14 @@ class Panel:
         self.voice_updates = SimpleQueue()
         self.text = tk.StringVar()
         root.title("Open Computer Use")
-        root.configure(bg=BG)
+        root.configure(bg=theme.BASE)
+        theme.titlebar(root)
+        root.after_idle(lambda: theme.titlebar(root))
         root.resizable(False, False)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.bind("<Escape>", self.cancel)
         root.bind("<KeyRelease-Return>", self.enter)
+        self.indicators = theme.check_images(root)
         self.draw()
         self.shortcut_store = self.reminder_store = self.next_due = None
         self.init_reminders(getattr(session.run, "preferences", None))
@@ -265,14 +269,15 @@ class Panel:
                     self.preparation_error = ERRORS.get(str(error), ERRORS["unavailable"])
         self.model_controls()
 
-    def label(self, parent, text, size=10, color=INK, bold=False, **kwargs):
+    def label(self, parent, text, size=10, color=theme.TEXT, bold=False, **kwargs):
         return tk.Label(parent, text=text, fg=color, bg=parent["bg"], anchor="w",
                         font=(FONT, size, "bold" if bold else "normal"), **kwargs)
 
-    def button(self, parent, text, command, bg="white", fg=INK, **padding):
+    def button(self, parent, text, command, bg=theme.SURFACE, fg=theme.TEXT, **padding):
         button = tk.Button(parent, text=text, command=command, bg=bg, fg=fg,
                            font=(FONT, 10, "bold"), relief="flat", bd=0, cursor="hand2",
-                           activeforeground=INK, activebackground=MINT, highlightthickness=0,
+                           activeforeground=theme.TEXT, activebackground=theme.SELECTED, highlightthickness=0,
+                           disabledforeground=theme.DIM if bg != theme.PRIMARY else theme.ON_PRIMARY,
                            padx=padding.get("x", 12), pady=padding.get("y", 8))
         self.buttons.append(button)
         return button
@@ -308,7 +313,7 @@ class Panel:
         due = sum(i.due <= now for i in self.open_items)
         self.next_due = min((i.due for i in self.open_items if i.due > now), default=None)
         self.reminder_button.configure(text=f"{due} due" if due else "Reminders",
-                                       bg=MINT if due else BG)
+                                       bg=theme.SELECTED if due else theme.BASE)
         self.root.title(f"Open Computer Use · {due} due" if due else "Open Computer Use")
 
     def open_shortcuts(self, request=""):
@@ -347,56 +352,56 @@ class Panel:
         SettingsDialog(self.root, self.session.config, getattr(self.session.run, "preferences", None))
 
     def draw(self):
-        body = tk.Frame(self.root, bg=BG, padx=24, pady=20)
+        body = tk.Frame(self.root, bg=theme.BASE, padx=24, pady=20)
         body.pack(fill="both")
-        header = tk.Frame(body, bg=BG)
+        header = tk.Frame(body, bg=theme.BASE)
         header.pack(fill="x", pady=(0, 16))
-        logo = tk.Canvas(header, bg=BG, width=36, height=34, highlightthickness=0)
+        logo = tk.Canvas(header, bg=theme.BASE, width=36, height=34, highlightthickness=0)
         logo.pack(side="left", padx=(0, 7))
-        logo.create_polygon(1, 4, 31, 4, 16, 32, fill=GREEN)
-        logo.create_polygon(4, 4, 14, 4, 20, 17, fill=MINT)
+        logo.create_polygon(1, 4, 31, 4, 16, 32, fill=theme.ACCENT)
+        logo.create_polygon(4, 4, 14, 4, 20, 17, fill=theme.SELECTED)
         self.label(header, "Open Computer Use", 14, bold=True).pack(side="left")
-        self.button(header, "Settings", self.open_settings, BG, GREEN, x=6).pack(side="left", padx=6)
+        self.button(header, "Settings", self.open_settings, theme.BASE, theme.ACCENT, x=6).pack(side="left", padx=6)
         if os.name == "nt":
-            self.toggle = self.button(header, "Draw on screen", self.toggle_tools, MINT, GREEN)
+            self.toggle = self.button(header, "Draw on screen", self.toggle_tools, theme.SELECTED, theme.ACCENT)
             self.toggle.pack(side="right")
-            self.button(header, "Clear marks", self.clear_marks, BG, GRAY).pack(side="right")
+            self.button(header, "Clear marks", self.clear_marks, theme.BASE, theme.MUTED).pack(side="right")
             self.tools = self.palette(body)
         else:
-            self.label(header, "AT-SPI", 9, GRAY, True).pack(side="right")
-        self.photo_button = self.button(header, "Photos", self.open_photos, BG, GREEN, x=8)
+            self.label(header, "AT-SPI", 9, theme.MUTED, True).pack(side="right")
+        self.photo_button = self.button(header, "Photos", self.open_photos, theme.BASE, theme.ACCENT, x=8)
         self.photo_button.pack(side="right")
-        self.document_button = self.button(header, "Write", self.open_documents, BG, GREEN, x=6)
+        self.document_button = self.button(header, "Write", self.open_documents, theme.BASE, theme.ACCENT, x=6)
         self.document_button.pack(side="right")
-        convert = tk.Menubutton(header, text="Convert ▾", bg=BG, fg=GREEN, font=(FONT, 10, "bold"))
+        convert = tk.Menubutton(header, text="Convert ▾", bg=theme.BASE, activebackground=theme.SELECTED, activeforeground=theme.ACCENT, fg=theme.ACCENT, font=(FONT, 10, "bold"))
         menu = tk.Menu(convert, tearoff=False)
         menu.add_command(label="Pie chart to bars", command=self.open_chart)
         menu.add_command(label="PDF table to Excel", command=lambda: self.open_chart(True))
         menu.add_command(label="Find a video frame", command=self.open_video)
         convert.configure(menu=menu)
         convert.pack(side="right")
-        self.navigator = outer = tk.Frame(body, bg=BG)
+        self.navigator = outer = tk.Frame(body, bg=theme.BASE)
         outer.pack(fill="x")
-        card = tk.Frame(outer, bg="white", padx=14, pady=12, highlightbackground=LINE, highlightthickness=1)
+        card = tk.Frame(outer, bg=theme.SURFACE, padx=14, pady=12, highlightbackground=theme.LINE, highlightthickness=1)
         card.pack(fill="x")
-        line = tk.Frame(card, bg="white")
+        line = tk.Frame(card, bg=theme.SURFACE)
         line.pack(fill="x", pady=(0, 8))
         self.target = self.label(line, "Practice", 11, bold=True)
         self.target.pack(side="left")
-        self.position = self.label(line, "", 10, GREEN, True)
+        self.position = self.label(line, "", 10, theme.ACCENT, True)
         self.position.pack(side="right")
-        row = tk.Frame(card, bg="white")
+        row = tk.Frame(card, bg=theme.SURFACE)
         row.pack(fill="x")
         if os.name == "nt":
-            self.pick = self.button(row, "Pick window", self.pick_window, MINT, GREEN)
+            self.pick = self.button(row, "Pick window", self.pick_window, theme.SELECTED, theme.ACCENT)
             self.pick.pack(side="left", padx=(0, 8))
-        self.label(row, "PID", 9, GRAY).pack(side="left", padx=(2, 5))
+        self.label(row, "PID", 9, theme.MUTED).pack(side="left", padx=(2, 5))
         self.pid_text = tk.StringVar()
-        self.pid = tk.Entry(row, width=7, textvariable=self.pid_text, bg=BG, relief="flat", fg=INK, font=(FONT, 11))
+        self.pid = tk.Entry(row, width=7, textvariable=self.pid_text, bg=theme.BASE, relief="flat", fg=theme.TEXT, insertbackground=theme.TEXT, disabledbackground=theme.SURFACE, font=(FONT, 11))
         self.pid.pack(side="left", ipady=6)
-        self.button(row, "Connect", self.connect, BG, GREEN, x=8).pack(side="left", padx=(4, 0))
-        self.button(row, "Practice", self.practice, "white", GRAY, x=6).pack(side="right")
-        modes = tk.Frame(card, bg="white")
+        self.button(row, "Connect", self.connect, theme.BASE, theme.ACCENT, x=8).pack(side="left", padx=(4, 0))
+        self.button(row, "Practice", self.practice, theme.SURFACE, theme.MUTED, x=6).pack(side="right")
+        modes = tk.Frame(card, bg=theme.SURFACE)
         modes.pack(fill="x", pady=(9, 0))
 
         def option(title, variable):
@@ -413,9 +418,10 @@ class Panel:
                     (self.view_mode if variable is self.find_mode else self.find_mode).set(False)
                 self.mode_changed()
             control = tk.Checkbutton(modes, text=title, variable=variable, command=choose,
-                                     font=(FONT, 10, "bold"), fg=GREEN, bg="white",
-                                     activebackground="white", anchor="w", padx=0, cursor="hand2")
-            control.pack(side="left")
+                                     selectcolor=theme.SURFACE, highlightbackground=theme.SURFACE, **self.indicators,
+                                     font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.SURFACE,
+                                     activebackground=theme.SURFACE, activeforeground=theme.ACCENT, anchor="w", padx=0, cursor="hand2")
+            control.pack(side="left", padx=(0, 12))
             return control
         self.ask_button = option("Ask", self.ask_mode)
         self.mode_button = option("Find controls", self.find_mode)
@@ -424,89 +430,91 @@ class Panel:
             self.view_menu = tk.Menu(self.root, tearoff=False)
         else:
             self.move_button = option("Allow tab moves", self.move_mode)
-        self.strip = tk.Frame(card, bg="white")
+        self.strip = tk.Frame(card, bg=theme.SURFACE)
         self.labels = []
         for i in range(1, 6):
-            tab = self.label(self.strip, f"Tab {i}", 10, GRAY, True, pady=4)
+            tab = self.label(self.strip, f"Tab {i}", 10, theme.MUTED, True, pady=4)
             tab.configure(anchor="center")
             tab.pack(side="left", padx=2, fill="x", expand=True)
             self.labels.append(tab)
-        heading = tk.Frame(outer, bg=BG)
+        heading = tk.Frame(outer, bg=theme.BASE)
         heading.pack(fill="x", pady=(12, 5))
         self.question = self.label(heading, "Where should I point or move?", 11, bold=True)
         self.question.pack(side="left")
-        self.button(heading, "App guide", self.open_guide, BG, GREEN, y=4).pack(side="right")
-        self.button(heading, "Shortcuts", self.open_shortcuts, BG, GREEN, x=6, y=4).pack(side="right")
-        self.reminder_button = self.button(heading, "Reminders", self.open_reminders, BG, GREEN, x=6, y=4)
+        self.button(heading, "App guide", self.open_guide, theme.BASE, theme.ACCENT, y=4).pack(side="right")
+        self.button(heading, "Shortcuts", self.open_shortcuts, theme.BASE, theme.ACCENT, x=6, y=4).pack(side="right")
+        self.reminder_button = self.button(heading, "Reminders", self.open_reminders, theme.BASE, theme.ACCENT, x=6, y=4)
         self.reminder_button.pack(side="right")
         if os.name == "nt":
-            self.voice_button = self.button(heading, "Voice", self.offer_voice, MINT, GREEN, y=4)
+            self.voice_button = self.button(heading, "Voice", self.offer_voice, theme.SELECTED, theme.ACCENT, y=4)
             self.voice_button.pack(side="right")
-        field = tk.Frame(outer, bg="white", highlightbackground=LINE, highlightthickness=1)
+        field = tk.Frame(outer, bg=theme.SURFACE, highlightbackground=theme.LINE, highlightthickness=1)
         field.pack(fill="x")
         self.entry = tk.Entry(field, textvariable=self.text, width=26, font=(FONT, 12),
-                              bd=0, fg=INK, bg="white", insertbackground=INK)
+                              bd=0, fg=theme.TEXT, bg=theme.SURFACE, insertbackground=theme.TEXT, disabledbackground=theme.SURFACE)
         if self.session.config["ollama"].get("prepare_after_idle") is True:
             # Tk passes only the edit type. A StringVar update from a shortcut or voice is -1.
             self.entry.configure(validate="key", validatecommand=(self.entry.register(self.on_edit), "%d"))
         self.entry.pack(side="left", fill="x", expand=True, padx=12, ipady=12)
-        self.button(field, "Preview", self.preview, INK, "white", x=16, y=12).pack(side="right")
-        self.run_browser = self.button(field, "Open", self.open_browser_tool, GREEN, "white", y=12)
+        self.button(field, "Preview", self.preview, theme.PRIMARY, theme.ON_PRIMARY, x=16, y=12).pack(side="right")
+        self.run_browser = self.button(field, "Open", self.open_browser_tool, theme.SELECTED, theme.ACCENT, y=12)
         self.auto_toggle = tk.Checkbutton(outer, text="Open browser tools on Enter or voice",
-                                          variable=self.auto_open, font=(FONT, 10, "bold"), fg=GREEN, bg=BG,
-                                          activebackground=BG, command=self.reset, cursor="hand2", padx=0)
-        quick = tk.Frame(outer, bg=BG)
+                                          selectcolor=theme.BASE, highlightbackground=theme.BASE, **self.indicators,
+                                          variable=self.auto_open, font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.BASE,
+                                          activebackground=theme.BASE, activeforeground=theme.ACCENT, command=self.reset, cursor="hand2", padx=0)
+        quick = tk.Frame(outer, bg=theme.BASE)
         quick.pack(fill="x", pady=(9, 16))
         self.shortcuts = []
         for i, key in enumerate(("First", "Previous", "Next", "Last")):
-            button = self.button(quick, key, lambda n=i: self.shortcut(n), "white", GREEN, x=8)
+            button = self.button(quick, key, lambda n=i: self.shortcut(n), theme.SURFACE, theme.ACCENT, x=8)
             button.pack(side="left", expand=True, fill="x", padx=(0, 5 if i < 3 else 0))
             self.shortcuts.append(button)
-        self.note = note = tk.Frame(outer, bg=INK, padx=16, pady=13)
+        self.note = note = tk.Frame(outer, bg=theme.NAV, padx=16, pady=13)
         note.pack(fill="x")
-        self.summary = self.label(note, "", 14, MINT, True, width=33)
+        self.summary = self.label(note, "", 14, theme.ACCENT, True, width=33)
         self.summary.pack(fill="x")
         self.detail = self.label(note, "", 10, "#e1e9ed", justify="left", wraplength=390, height=2, width=48)
         self.detail.pack(fill="x", pady=(3, 10))
-        actions = tk.Frame(note, bg=INK)
+        actions = tk.Frame(note, bg=theme.NAV)
         actions.pack(fill="x")
-        self.undo = self.button(actions, "Review undo", lambda: self.quick("undo"), "#314453", "white")
+        self.undo = self.button(actions, "Review undo", lambda: self.quick("undo"), theme.LINE, theme.TEXT)
         self.undo.pack(side="left")
-        self.replay = self.button(actions, "Replay", lambda: self.quick("replay"), "#314453", "white", x=9)
+        self.replay = self.button(actions, "Replay", lambda: self.quick("replay"), theme.LINE, theme.TEXT, x=9)
         self.replay.pack(side="left", padx=(6, 0))
-        self.apply = self.button(actions, "Apply move", self.confirm, MINT, GREEN)
+        self.apply = self.button(actions, "Apply move", self.confirm, theme.SELECTED, theme.ACCENT)
         self.apply.pack(side="right")
-        self.remember = self.button(actions, "Remember hint", self.save_hint, MINT, GREEN)
-        self.crop_button = self.button(actions, "Review crop", self.pick_crop, MINT, GREEN)
-        self.names_button = self.button(actions, "Review labels", self.pick_labels, MINT, GREEN)
-        self.forget = self.button(actions, "Forget hints", self.forget_hints, "#314453", "white")
-        ai_row = tk.Frame(outer, bg=BG)
+        self.remember = self.button(actions, "Remember hint", self.save_hint, theme.SELECTED, theme.ACCENT)
+        self.crop_button = self.button(actions, "Review crop", self.pick_crop, theme.SELECTED, theme.ACCENT)
+        self.names_button = self.button(actions, "Review labels", self.pick_labels, theme.SELECTED, theme.ACCENT)
+        self.forget = self.button(actions, "Forget hints", self.forget_hints, theme.LINE, theme.TEXT)
+        ai_row = tk.Frame(outer, bg=theme.BASE)
         ai_row.pack(fill="x", pady=(10, 1))
-        self.prepare_button = self.button(ai_row, "Prepare AI", self.toggle_preparation, MINT, GREEN, x=8, y=4)
+        self.prepare_button = self.button(ai_row, "Prepare AI", self.toggle_preparation, theme.SELECTED, theme.ACCENT, x=8, y=4)
         self.prepare_button.pack(side="right")
         self.checkbox = tk.Checkbutton(ai_row, text="Use local AI for unfamiliar phrases", variable=self.ai,
-                                       font=(FONT, 10, "bold"), fg=INK, bg=BG, activebackground=BG,
+                                       selectcolor=theme.BASE, highlightbackground=theme.BASE, **self.indicators,
+                                       font=(FONT, 10, "bold"), fg=theme.TEXT, bg=theme.BASE, activebackground=theme.BASE, activeforeground=theme.ACCENT,
                                        command=self.change_ai, cursor="hand2", anchor="w", padx=0)
         self.checkbox.pack(side="left")
-        self.ai_note = self.label(outer, "", 9, GRAY, wraplength=420, justify="left")
+        self.ai_note = self.label(outer, "", 9, theme.MUTED, wraplength=420, justify="left")
         self.ai_note.pack(fill="x")
         if os.name == "nt":
-            self.voice_card = card = tk.Frame(outer, bg=INK, padx=16, pady=13)
-            self.voice_title = self.label(card, "", 14, MINT, True)
+            self.voice_card = card = tk.Frame(outer, bg=theme.NAV, padx=16, pady=13)
+            self.voice_title = self.label(card, "", 14, theme.ACCENT, True)
             self.voice_title.pack(fill="x")
             self.voice_detail = self.label(card, "", 10, "#e1e9ed", justify="left", wraplength=380, height=3)
             self.voice_detail.pack(fill="x", pady=(3, 10))
             # These controls stay active while normal actions are locked.
-            row = tk.Frame(card, bg=INK)
+            row = tk.Frame(card, bg=theme.NAV)
             row.pack(fill="x")
-            self.voice_back = tk.Button(row, text="Cancel", command=self.cancel, bg="#314453", fg="white",
+            self.voice_back = tk.Button(row, text="Cancel", command=self.cancel, bg=theme.LINE, fg=theme.TEXT,
                                         relief="flat", padx=14, pady=8, font=(FONT, 10, "bold"))
             self.voice_back.pack(side="left")
-            self.voice_start = tk.Button(row, text="Listen once", command=self.start_voice, bg=MINT, fg=GREEN,
+            self.voice_start = tk.Button(row, text="Listen once", command=self.start_voice, bg=theme.SELECTED, fg=theme.ACCENT,
                                          relief="flat", padx=14, pady=8, font=(FONT, 10, "bold"))
             self.voice_start.pack(side="right")
             self.voice_wake = tk.Button(row, text="Arm wake phrase", command=lambda: self.start_voice(wake=True),
-                                        bg="#314453", fg="white", relief="flat", padx=12, pady=8,
+                                        bg=theme.LINE, fg=theme.TEXT, relief="flat", padx=12, pady=8,
                                         font=(FONT, 10, "bold"))
             self.voice_wake.pack(side="right", padx=10)
 
@@ -521,7 +529,7 @@ class Panel:
         self.voice_start.configure(state="normal")
         self.voice_wake.configure(state="normal")
         self.voice_back.focus_set()
-        self.voice_title.configure(text="One voice request", fg=MINT)
+        self.voice_title.configure(text="One voice request", fg=theme.ACCENT)
         phrase = self.session.config.get("voice", {}).get("wake_phrase", "Hey cursor")
         self.voice_detail.configure(text=f'Listen once for 7 seconds or wait up to 2 minutes for “{phrase}” first. '
                                          'Local microphone only. No audio saved. Stay in this window.')
@@ -558,7 +566,7 @@ class Panel:
         except ProbeError:
             self.cancel()
         if self.stop.is_set():
-            self.voice_title.configure(text="Cancelling…", fg=MINT)
+            self.voice_title.configure(text="Cancelling…", fg=theme.ACCENT)
             return
         while True:
             try:
@@ -571,7 +579,7 @@ class Panel:
                 self.voice_detail.configure(text=f'Say “{phrase}”, then wait for Listening before your command. '
                                                  'Esc or switching windows stops the microphone.')
             elif stage == "awake":
-                self.voice_title.configure(text="Wake phrase heard", fg=MINT)
+                self.voice_title.configure(text="Wake phrase heard", fg=theme.ACCENT)
                 self.voice_detail.configure(text="Wait for Listening before speaking your command.")
             elif stage == "listening":
                 example = ("“Where is the preview pane in File Explorer?”" if self.ask_mode.get() else
@@ -580,7 +588,7 @@ class Panel:
                 self.voice_title.configure(text="●  Listening", fg="#ffb5a5")
                 self.voice_detail.configure(text=f"Try {example}. Pause to finish. Esc cancels.")
             else:
-                self.voice_title.configure(text="Checking speech…", fg=MINT)
+                self.voice_title.configure(text="Checking speech…", fg=theme.ACCENT)
                 self.voice_detail.configure(text="Microphone off. Your request stays on this computer.")
 
     def hide_voice(self):
@@ -604,42 +612,42 @@ class Panel:
         self.message("Review what I heard", "Edit the request if needed, then choose Preview. No action has run.")
 
     def palette(self, body):
-        tools = tk.Frame(body, bg=BG)
+        tools = tk.Frame(body, bg=theme.BASE)
         self.label(tools, "Screen ink", 16, bold=True).pack(fill="x")
-        self.label(tools, "Type a label or leave it blank to draw without text.", 10, GRAY).pack(fill="x", pady=(2, 10))
-        box = tk.Frame(tools, bg="white", padx=12, pady=12, highlightbackground=LINE, highlightthickness=1)
+        self.label(tools, "Type a label or leave it blank to draw without text.", 10, theme.MUTED).pack(fill="x", pady=(2, 10))
+        box = tk.Frame(tools, bg=theme.SURFACE, padx=12, pady=12, highlightbackground=theme.LINE, highlightthickness=1)
         box.pack(fill="x")
-        self.caption = tk.Entry(box, width=34, font=(FONT, 12), relief="flat", bg="white", fg=INK)
+        self.caption = tk.Entry(box, width=34, font=(FONT, 12), relief="flat", bg=theme.SURFACE, fg=theme.TEXT, insertbackground=theme.TEXT)
         self.caption.pack(fill="x")
-        row = tk.Frame(tools, bg=BG)
+        row = tk.Frame(tools, bg=theme.BASE)
         row.pack(fill="x", pady=(10, 15))
         self.color = tk.StringVar(value=COLORS[0])
         self.swatches = []
-        for color, fg, bg in zip(COLORS, ("#1458cc", "#af2a32", "#087255"),
-                                ("#dceaff", "#ffe4e6", "#c4f5de")):
+        for color, fg, bg in zip(COLORS, ("#9abbff", "#ffaaaa", "#82ddad"),
+                                ("#18365b", "#4a252f", "#164033")):
             swatch = tk.Radiobutton(row, text=color.title(), font=(FONT, 10, "bold"),
-                                    bg=BG, fg=fg, selectcolor=bg, activebackground=bg,
+                                    bg=theme.BASE, fg=fg, selectcolor=bg, activebackground=bg,
                                     activeforeground=fg, variable=self.color, value=color, cursor="hand2")
             swatch.pack(side="left", expand=True, fill="x")
             self.swatches.append(swatch)
-        grid = tk.Frame(tools, bg=BG)
+        grid = tk.Frame(tools, bg=theme.BASE)
         grid.pack(fill="x")
         grid.columnconfigure((0, 1), weight=1, uniform="tool")
         self.tool_buttons = {}
         titles = ("Point + text", "Circle", "Arrow", "Freehand", "Text only")
         for i, (tool, title) in enumerate(zip(TOOLS, titles, strict=True)):
-            button = self.button(grid, title, lambda t=tool: self.stroke(t), INK, "white", y=13)
+            button = self.button(grid, title, lambda t=tool: self.stroke(t), theme.SURFACE, theme.TEXT, y=13)
             padding = (0, 4) if i % 2 == 0 else (4, 0)
             button.grid(row=i // 2, column=i % 2, columnspan=2 if tool == "text" else 1,
                         sticky="ew", padx=0 if tool == "text" else padding, pady=(0, 8))
             self.tool_buttons[tool] = button
-        footer = tk.Frame(tools, bg=BG)
+        footer = tk.Frame(tools, bg=theme.BASE)
         footer.pack(fill="x", pady=(8, 10))
-        self.button(footer, "Undo last mark", self.undo_mark, "white", GREEN).pack(side="left")
-        self.button(footer, "Done", self.toggle_tools, MINT, GREEN, x=22).pack(side="right")
-        self.ink_note = self.label(tools, "", 10, GRAY, justify="left", wraplength=370, width=45, height=3)
+        self.button(footer, "Undo last mark", self.undo_mark, theme.SURFACE, theme.ACCENT).pack(side="left")
+        self.button(footer, "Done", self.toggle_tools, theme.SELECTED, theme.ACCENT, x=22).pack(side="right")
+        self.ink_note = self.label(tools, "", 10, theme.MUTED, justify="left", wraplength=370, width=45, height=3)
         self.ink_note.pack(fill="x")
-        self.label(tools, "Marks fade after 90 seconds. No screen capture.", 9, GRAY).pack(fill="x", pady=(8, 0))
+        self.label(tools, "Marks fade after 90 seconds. No screen capture.", 9, theme.MUTED).pack(fill="x", pady=(8, 0))
         return tools
 
     def enter(self, _):
@@ -758,8 +766,8 @@ class Panel:
         if pid is None:
             self.strip.pack(fill="x", pady=(10, 0))
             for index, label in enumerate(self.labels, 1):
-                label.configure(bg=MINT if index == view.active else BG,
-                                fg=GREEN if index == view.active else GRAY)
+                label.configure(bg=theme.SELECTED if index == view.active else theme.BASE,
+                                fg=theme.ACCENT if index == view.active else theme.MUTED)
         else:
             self.strip.pack_forget()
 
@@ -1265,25 +1273,25 @@ class Panel:
     def show_labels(self, review):
         self.busy = True
         self.navigator.pack_forget()
-        self.review_frame = frame = tk.Frame(self.navigator.master, bg=BG)
+        self.review_frame = frame = tk.Frame(self.navigator.master, bg=theme.BASE)
         frame.pack(fill="x")
         self.label(frame, f"Find “{review.name}”", 14, bold=True, wraplength=420, justify="left").pack(fill="x")
-        self.label(frame, "Review every label. Discard if any are sensitive.", 10, GRAY).pack(fill="x", pady=(3, 10))
-        box = tk.Frame(frame, bg="white")
+        self.label(frame, "Review every label. Discard if any are sensitive.", 10, theme.MUTED).pack(fill="x", pady=(3, 10))
+        box = tk.Frame(frame, bg=theme.SURFACE)
         box.pack(fill="x")
         names = tk.Text(box, width=42, height=min(14, len(review.labels) + 2), font=(FONT, 11),
-                        wrap="word", padx=10, pady=8, bg="white", fg=INK, bd=0, exportselection=False)
+                        wrap="word", padx=10, pady=8, bg=theme.SURFACE, fg=theme.TEXT, bd=0, exportselection=False)
         scroll = tk.Scrollbar(box, command=names.yview)
         scroll.pack(side="right", fill="y")
         names.configure(yscrollcommand=scroll.set)
         names.pack(side="left", fill="both", expand=True)
-        names.tag_configure("role", foreground=GREEN, font=(FONT, 10, "bold"))
+        names.tag_configure("role", foreground=theme.ACCENT, font=(FONT, 10, "bold"))
         for option in review.labels:
             names.insert("end", option.kind.title() + "    ", "role")
             names.insert("end", option.text + "\n")
         names.configure(state="disabled")
         self.label(frame, "Local Ollama will see this request and the entire list.\nHints only. This review closes in 30 seconds.",
-                   10, GRAY, justify="left").pack(fill="x", pady=10)
+                   10, theme.MUTED, justify="left").pack(fill="x", pady=10)
         count = len(review.labels)
         self.approval_row(frame, f"Use {count} label" + ("s" if count > 1 else ""))
 
@@ -1311,32 +1319,33 @@ class Panel:
             raise ProbeError("crop_blocked") from None
         self.busy = True
         self.navigator.pack_forget()
-        self.review_frame = frame = tk.Frame(self.navigator.master, bg=BG)
+        self.review_frame = frame = tk.Frame(self.navigator.master, bg=theme.BASE)
         frame.pack(fill="x")
         self.label(frame, f"Find “{review.request.name}”", 14, bold=True, wraplength=440,
                    justify="left").pack(fill="x")
         self.label(frame, "Skip sensitive content. This preview closes in 30 seconds.",
-                   10, GRAY).pack(fill="x", pady=(2, 8))
+                   10, theme.MUTED).pack(fill="x", pady=(2, 8))
         # Keep the full image visible on short displays without cropping it again.
         if photo.height() + 340 > self.root.winfo_screenheight():
             photo = photo.subsample(2)
-        picture = tk.Label(frame, image=photo, bg="white", bd=1, relief="solid")
+        picture = tk.Label(frame, image=photo, bg=theme.SURFACE, bd=1, relief="solid")
         picture.image = photo
         picture.pack(pady=(0, 10))
         self.label(frame, "Check with Windows OCR. Open Computer Use will recheck the area\nbefore drawing a hint. No clicks.",
-                   10, GRAY, justify="left").pack(fill="x")
+                   10, theme.MUTED, justify="left").pack(fill="x")
         self.vision_opt_in = tk.BooleanVar(value=False)
-        tk.Checkbutton(frame, variable=self.vision_opt_in, bg=BG, activebackground=BG, fg=INK,
+        tk.Checkbutton(frame, variable=self.vision_opt_in, bg=theme.BASE, activebackground=theme.BASE, fg=theme.TEXT,
+                       selectcolor=theme.BASE, highlightbackground=theme.BASE, **self.indicators,
                        text="If OCR misses, send this crop and label to local Ollama",
                        font=(FONT, 10, "bold"), anchor="w").pack(fill="x", pady=10)
         self.approval_row(frame, "Check label")
 
     def approval_row(self, frame, action):
-        row = tk.Frame(frame, bg=BG)
+        row = tk.Frame(frame, bg=theme.BASE)
         row.pack(fill="x")
         for approve, label in ((False, "Discard"), (True, action)):
             button = tk.Button(row, text=label, command=lambda yes=approve: self.finish_review(yes),
-                               bg=GREEN if approve else "white", fg="white" if approve else INK,
+                               bg=theme.PRIMARY if approve else theme.SURFACE, fg=theme.ON_PRIMARY if approve else theme.TEXT,
                                relief="flat", padx=14, pady=9, font=(FONT, 10, "bold"))
             button.pack(side="right" if approve else "left")
             if not approve:

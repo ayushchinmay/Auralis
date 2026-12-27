@@ -113,6 +113,13 @@ def drive(root):
             browser.assert_called_once_with('https://www.google.com/search?q=Unknown+synthetic+app+Windows+help')
         press('Close')
         press('Settings')
+        from tkinter import ttk
+        from skyfall import theme
+        assert root.cget('background') == theme.BASE
+        style = ttk.Style(root)
+        assert style.lookup('OCU.TEntry', 'fieldbackground') == theme.FIELD
+        assert style.lookup('OCU.TCombobox', 'fieldbackground', ('readonly',)) == theme.FIELD
+        assert style.lookup('OCU.TCombobox', 'fieldbackground', ('disabled',)) == theme.SURFACE
         entries = [w for w in children(root) if w.winfo_class() == 'TEntry']
         assert len(entries)==10
         phrase, = [w for w in entries if w.get() == 'Hey cursor']
@@ -120,6 +127,9 @@ def drive(root):
         phrase.insert(0, 'Hello studio')
         for tab in ('Models', 'Voice', 'Limits & safety', 'Installation', 'Connection', 'Cursor & overlays'):
             press(tab)
+            for widget in children(root):
+                if widget.winfo_ismapped() and widget.winfo_class() in ('Canvas', 'Toplevel', 'Frame', 'Label'):
+                    assert max(widget.winfo_rgb(widget.cget('background'))) < 32768
             assert any(w.winfo_class()=='Label' and w.cget('text')==tab and w.winfo_ismapped() for w in children(root))
             if tab == 'Models':
                 import time
@@ -209,7 +219,7 @@ with patch.object(tk.Tk,'mainloop',drive), patch('tkinter.messagebox.showerror',
 def main():
     if not branch().startswith("lab/"):
         raise SystemExit("Use a lab branch.")
-    setup = Path("artifacts/distributions/Open-Computer-Use-0.85.0-Setup.pyw").resolve(strict=True)
+    setup = Path("artifacts/distributions/Open-Computer-Use-0.85.1-Setup.pyw").resolve(strict=True)
     with (nullcontext() if os.name == "nt" else private_x11()), TemporaryDirectory() as temp:
         home = Path(temp).resolve()
         env = dict(os.environ, LOCALAPPDATA=str(home), HOME=str(home), USERPROFILE=str(home))
@@ -225,7 +235,7 @@ def main():
 
         check(invoke(setup, "status") == "Not installed" and not root.exists(), "profile")
         invoke("-c", DRIVER, setup, "install", root)
-        check(invoke(setup, "status") == "Installed 0.85.0", "version")
+        check(invoke(setup, "status") == "Installed 0.85.1", "version")
         config = root/"data/config.yaml"
         data = json.loads(config.read_bytes())
         data["ollama"]["panel_inventory"] = False
@@ -248,7 +258,7 @@ def main():
         prior["version"] = "0.28.0"
         record.write_text(json.dumps(prior), encoding="utf8")
         invoke("-c", DRIVER, setup, "update", root)
-        check(invoke(setup, "status") == "Installed 0.85.0", "update")
+        check(invoke(setup, "status") == "Installed 0.85.1", "update")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke("-c", DRIVER, setup, "uninstall", root)
         check(invoke(setup, "status") == "Not installed", "uninstall")

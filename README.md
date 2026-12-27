@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.85.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.85.1-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.85.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.85.1.txt).
 Practice works offline without a model.
 
 In **Ask → Pick window**, select Chrome or Edge. Turn on **Open browser tools
@@ -32,6 +32,7 @@ a model. For one request, leave the switch off and choose **Open**.
 Moving the mouse or pressing a key interrupts remaining steps. A menu can
 stay open after interruption. See [scope and limitations](docs/setup.md).
 
+Setup, the main panel and all six **Settings** pages open in dark mode.
 Use **Settings** to change model priorities, context and interruption limits.
 Save and restart. On Windows, close the panel and reopen Setup to **Update** or **Uninstall**.
 Setup retains your data and a recovery copy of the previous application.
