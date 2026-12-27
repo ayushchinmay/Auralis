@@ -22,6 +22,28 @@ with two skips in an isolated Alpine guest. The Linux archive, graphical
 setup and extracted Debian package passed their fixture checks. A full
 system package installation on Debian or Ubuntu remains unverified.
 
+## Windows submenu guide after 0.80.0
+
+The [submenu trials](code-submenu-evidence.json) use the same editor
+as the title-bar tests below. Run `python -m benchmarks.code_menu_lab nested`
+with VS Code closed in the Windows lab. Only this mode requests a
+maximized window, enables editor accessibility support and uses a separate
+UI Automation client to expand View and Appearance before the preview.
+It requires a blank profile with a checked Minimap. It never invokes Minimap.
+
+In three runs the accessibility tree included Appearance and a checked
+Minimap, both flagged offscreen. The app returned only View as verified.
+The test checked the layer bounds against the View target and expected
+two-line caption width, then dismissed the layer. It did not read pixels.
+Preview to visible layer took 191, 202 and 226 ms, excluding editor startup,
+attachment and expansion. The default custom and native trials separately
+checked five visible and three unavailable menu roots in total.
+
+In a separate WinForms fixture with visible descendants, the pointer
+advanced to Appearance in 285 ms and Minimap in 209 ms. The fixture
+recorded zero activations. Live tracking down that path in VS Code
+remains unverified. The app never expands menus during these previews.
+
 ## VS Code title-bar hints on Windows
 
 The [observations](code-menu-evidence.json) cover VS Code 1.143.1, English

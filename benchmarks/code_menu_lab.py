@@ -1,4 +1,4 @@
-"""Read only a blank VS Code window on an inactive Windows lab desktop."""
+"""Inspect a blank VS Code window. Optional nested mode expands two lab menus only."""
 from contextlib import closing, ExitStack
 import ctypes as c
 import json
@@ -67,6 +67,74 @@ while ($todo.Count -and $count -lt 400) {
     return targets
 
 
+def expand_fixture(hwnd, pid, name):
+    """Expand only View and Appearance in the marked, empty test profile."""
+    script = r"""
+$ErrorActionPreference='Stop'
+Add-Type -AssemblyName UIAutomationClient
+$root=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]HWND_VALUE)
+function Match-Child($parent,$kind,$label,$class) {
+    $found=@($parent.FindAll([System.Windows.Automation.TreeScope]::Children,
+        [System.Windows.Automation.Automation]::ControlViewCondition) | Where-Object {
+            $m=$_.Current
+            $m.ProcessId -eq PID_VALUE -and !$m.IsPassword -and $m.IsEnabled -and
+            $m.ControlType.ProgrammaticName -eq "ControlType.$kind" -and
+            (!$class -or $m.ClassName.Split(' ') -contains $class) -and
+            (!$label -or $m.Name -ceq $label -or
+             ($label -eq 'Minimap' -and $m.Name -cmatch '^. Minimap$'))
+        })
+    if($found.Count -ne 1){throw "Expected a single $kind"}
+    return $found[0]
+}
+function Expand-Fixture($item) {
+    if($root.Current.ProcessId -ne PID_VALUE -or $root.Current.IsPassword -or
+       $root.Current.Name -cne 'TITLE_VALUE' -or $root.Current.ClassName -ne 'Chrome_WidgetWin_1' -or
+       $item.Current.ProcessId -ne PID_VALUE -or $item.Current.IsPassword -or
+       $item.Current.Name -cnotin 'View','Appearance'){throw 'Target changed'}
+    $item.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Start-Sleep -Milliseconds 650
+}
+$queue=New-Object System.Collections.Queue
+$queue.Enqueue($root)
+$doc=$null
+$budget=100
+while($queue.Count){
+    $node=$queue.Dequeue()
+    foreach($child in $node.FindAll([System.Windows.Automation.TreeScope]::Children,
+            [System.Windows.Automation.Automation]::ControlViewCondition)){
+        if(--$budget -lt 0){throw 'Unexpected shell size'}
+        $meta=$child.Current
+        if($meta.ProcessId -ne PID_VALUE -or $meta.IsPassword -or $meta.IsOffscreen){continue}
+        if($meta.ControlType.ProgrammaticName -eq 'ControlType.Pane'){$queue.Enqueue($child)}
+        if($meta.ControlType.ProgrammaticName -eq 'ControlType.Document'){
+            if($doc){throw 'Multiple documents'}
+            $doc=$child
+        }
+    }
+}
+$group=Match-Child $doc Group '' ''
+$work=Match-Child $group Pane '' 'monaco-workbench'
+$bar=Match-Child $work MenuBar '' 'menubar'
+$view=Match-Child $bar MenuItem View 'menubar-menu-button'
+if($view.Current.IsOffscreen){throw 'View hidden'}
+Expand-Fixture $view
+$menu=Match-Child $view Menu '' 'actions-container'
+$appearance=Match-Child $menu MenuItem Appearance 'monaco-submenu-item'
+Expand-Fixture $appearance
+$nested=Match-Child $menu Menu '' 'actions-container'
+$leaf=Match-Child $nested CheckBox Minimap 'checked'
+if($leaf.Current.Name -cnotmatch '(^| )Minimap$'){throw 'Unexpected item'}
+"$($appearance.Current.IsOffscreen) $($leaf.Current.IsOffscreen)"
+"""
+    exe = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
+    result = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command",
+                             script.replace("HWND_VALUE", str(hwnd)).replace("PID_VALUE", str(pid))
+                             .replace("TITLE_VALUE", name)], capture_output=True, timeout=15,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
+    check(not result.returncode, "lab expansion failed " + result.stderr[:70].decode("ascii", "replace"))
+    check(result.stdout.strip() == b"True True", "recheck submenu visibility on this VS Code build")
+
+
 def measure(name, home, style):
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
@@ -74,7 +142,8 @@ def measure(name, home, style):
     check(home.resolve() == home and home.name == name and not any(home.iterdir())
           and home.parent.parent == Path("artifacts/runs").resolve(), "lab folder")
     exe = Path(os.environ["LOCALAPPDATA"])/"Programs/Microsoft VS Code/Code.exe"
-    check(exe.is_file() and not (exe.parent/"data").exists() and style in ("custom", "native"), "installation")
+    nested = style == "nested"
+    check(exe.is_file() and not (exe.parent/"data").exists() and style in ("custom", "native", "nested"), "installation")
     profile = home/"profile"
     (profile/"User").mkdir(parents=True)
     (home/"extensions").mkdir()
@@ -84,6 +153,9 @@ def measure(name, home, style):
                 "telemetry.telemetryLevel": "off", "update.mode": "none", "extensions.autoUpdate": False,
                 "extensions.autoCheckUpdates": False, "workbench.enableExperiments": False,
                 "chat.disableAIFeatures": True, "http.proxy": "http://127.0.0.1:1"}
+    if nested:
+        settings.update({"window.titleBarStyle": "custom", "window.newWindowDimensions": "maximized",
+                         "editor.accessibilitySupport": "on"})
     (profile/"User/settings.json").write_text(json.dumps(settings), encoding="utf8")
     args = [exe, "--user-data-dir="+str(profile), "--extensions-dir="+str(home/"extensions"),
             "--disable-extensions", "--disable-updates", "--disable-telemetry", "--disable-crash-reporter",
@@ -119,6 +191,9 @@ def measure(name, home, style):
             with closing(Session(load_config(Path("config.yaml")), run)) as session:
                 session.attach(code.pid, find=True, handle=hwnd)
                 helper = session.backend.process.pid
+                if nested:
+                    check(target() == [hwnd], "target changed")
+                    expand_fixture(hwnd, code.pid, name)
                 for label, scope in (("Minimap", "View > Appearance"), ("Settings", "File > Preferences"),
                                      ("New Terminal", "Terminal"), ("Minimap", "Nonexistent")):
                     check(target() == [hwnd], "target changed")
@@ -134,6 +209,7 @@ def measure(name, home, style):
                             sleep(.005)
                         x, y = targets[anchor]
                         caption = "1 / " + str(len(result["requested_path"])) + "   ·   " + anchor.upper()
+                        caption += "\nGuide   " + " → ".join(result["requested_path"][1:]).upper()
                         pad = int(max(165, min(560, 70+len(caption)*15))*1.12)
                         right = min(x+pad, lab.user.GetSystemMetrics(0))
                         bounds = []
@@ -152,6 +228,8 @@ def measure(name, home, style):
                     while lab.layers(desk, helper):
                         check(monotonic() < end, "stale hint")
                         sleep(.005)
+                    if nested:
+                        break
                 check(target() == [hwnd], "unexpected window")
             run.finish(False)
             return dict(style=style, hmenu=bool(lab.user.GetMenu(hwnd)), rows=rows, visible=sorted(targets))
@@ -179,7 +257,7 @@ def main():
         with (home/"result.json").open("x") as f:
             json.dump(row, f)
         return
-    check(sys.argv[1:] in (["custom"], ["native"]), "specify custom or native")
+    check(sys.argv[1:] in (["custom"], ["native"], ["nested"]), "specify custom, native or nested")
     name = "OCU-"+uuid4().hex
     desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
     check(desk, "inactive desktop unavailable")

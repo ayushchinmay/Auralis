@@ -36,8 +36,16 @@ outer workbench. A native title bar can expose the same entries as
 buttons. Both lookups require a visible menu bar in the connected window.
 In the blank 1.143.1 test profile, **View** and **File** were available
 in both modes. **Terminal** was available only with the native title bar.
-These checks cover the initial pointer. Opening nested menus remains
-under the user's control.
+In the maximized test profile **Terminal** also appeared on the custom
+bar. Available space can change what the menu exposes.
+
+In the Windows source build after 0.80.0 the first line of a menu hint
+shows the last verified step, for example **1 / 3 · VIEW**. The second
+line shows the requested route, for example **Guide  APPEARANCE → MINIMAP**.
+Open menus yourself. If the next item cannot be verified, the pointer
+stays on the last confirmed item or disappears when its check fails.
+In VS Code 1.143.1 Windows reported both submenu items as offscreen in
+our isolated desktop test, even after the test opened the menus.
 
 ### Spoken questions on Windows
 

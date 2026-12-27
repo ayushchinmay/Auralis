@@ -1078,7 +1078,12 @@ sealed partial class ControlBridge
     static string BranchCaption(Hit hit)
     {
         int depth = hit.lineage.Count - 1; // the menu bar itself is not a step
-        return depth + " / " + hit.branch.Length + "   ·   " + hit.name;
+        string caption = depth + " / " + hit.branch.Length + "   ·   " + hit.name;
+        // The second line is the requested route, never a claim that hidden
+        // descendants are visible. Drop each step as it is revalidated.
+        if (depth < hit.branch.Length)
+            caption += "\nGuide   " + String.Join(" → ", hit.branch.Skip(depth));
+        return caption;
     }
 
     static bool Extends(Hit previous, Hit next)
