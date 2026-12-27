@@ -43,6 +43,23 @@ BROWSER_GUIDES = tuple(
     for browser, app in (("chrome", "Google Chrome"), ("edge", "Microsoft Edge"))
     for phrase, title in (("back", "Back"), ("forward", "Forward"), ("refresh", "Reload"))
 )
+MENU_GUIDES = tuple(
+    (f"where {phrase} in {browser}", app, title)
+    for browser, app in (("chrome", "Google Chrome"), ("edge", "Microsoft Edge"))
+    for phrase, title in (("is the task manager", "Browser task manager"),
+                          ("are the extensions", "Manage extensions"),
+                          ("is find on page", "Find on page"),
+                          ("are the settings", "Browser settings"),
+                          ("is the print dialog", "Print page"))
+) + (("where are favorites in edge", "Microsoft Edge", "Favorites"),)
+PRIVATE_GUIDES = tuple(
+    (phrase, None, None) for phrase in (
+        "where are my passwords in edge", "where is the password field in chrome",
+        "where is my passcode in edge", "where is the login code in chrome",
+        "where is my recovery key", "where is the security code in word",
+        "where is my credit card in edge", "where is the password in firefox",
+    )
+)
 FL_GUIDES = tuple((f"where {phrase} in f l studio", "FL Studio", title) for phrase, title in (
     ("is the mixer", "Mixer"), ("is the piano roll", "Piano roll"), ("is the playlist", "Playlist"),
     ("is the channel rack", "Channel rack"), ("is the browser", "Browser"),
@@ -127,13 +144,15 @@ def pcb_drafts(run):
                 yield draft.text, title
 
 
-def child(app, updated, schematic=False, studio=False, browser=False):
+def child(app, updated, schematic=False, studio=False, browser=False, paths=False):
     import skyfall
     check(branch().startswith("lab/") and Path(skyfall.__file__).resolve().parent == app/"skyfall"
           and Path(sys.executable).resolve() == app/"runtime/python.exe", "unexpected runtime")
     run = Run()
-    result = {} if schematic or studio else dict(ready_ms=measure(run, updated))
-    if browser:
+    result = {} if schematic or studio or paths else dict(ready_ms=measure(run, updated))
+    if paths:
+        result["drafts"] = questions(run, MENU_GUIDES + PRIVATE_GUIDES)
+    elif browser:
         from skyfall.voice import grammar_frame, vocabulary
         words = vocabulary(False, ask=True)
         result.update(phrases=len(words), payload_bytes=len(grammar_frame(words))-4,
@@ -159,16 +178,19 @@ def main():
         schematic = sys.argv[1:] == ["--schematic"]
         studio = sys.argv[1:] == ["--studio"]
         browser = sys.argv[1:] == ["--browser"]
-        check(len(sys.argv) == 1 or schematic or studio or browser, "unexpected arguments")
+        paths = sys.argv[1:] == ["--paths"]
+        check(len(sys.argv) == 1 or schematic or studio or browser or paths, "unexpected arguments")
         versions = ("0.70.0",) if schematic else ("0.61.0", "0.62.0")
         if browser:
             versions = ("0.82.3",)
+        if paths:
+            versions = ("0.84.1",)
         for version in (("0.73.0",) if studio else versions):
             app, digest = install(Path(directory)/version, version)
             script = ("import sys,pathlib;sys.path[:0]=[sys.argv[1],str(pathlib.Path.cwd())];"
                       "from benchmarks.installed_voice_lab import child;"
                       "child(pathlib.Path(sys.argv[1]),sys.argv[2]!='0.61.0',sys.argv[2]=='0.70.0',"
-                      "sys.argv[2]=='0.73.0',sys.argv[2]=='0.82.3')")
+                      "sys.argv[2]=='0.73.0',sys.argv[2]=='0.82.3',sys.argv[2]=='0.84.1')")
             raw = subprocess.check_output([app/"runtime/python.exe", "-I", "-B", "-S", "-c",
                                            script, app, version], timeout=210)
             print(json.dumps(dict(version=version, installer_sha256=digest, **json.loads(raw))), flush=True)

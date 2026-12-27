@@ -140,6 +140,17 @@ static class SpeechBridge
             choices.Add(new SrgsItem(new SrgsText(group.Key.Head), new SrgsItem(0, 1, "the"),
                                      names, new SrgsText(group.Key.Tail)));
         }
+        // Give sensitive requests a rejection path. Without it a constrained
+        // recognizer can force an unrelated command with a similar sound.
+        // These phrases have no entry in the command index returned to Ask.
+        var apps = words.Select(word => question.Match(word)).Where(m => m.Success)
+                        .Select(m => m.Groups[3].Value).Distinct().ToArray();
+        if (apps.Length > 0)
+            choices.Add(new SrgsItem(new SrgsOneOf("where is", "where are"),
+                         new SrgsItem(0, 1, new SrgsOneOf("the", "my")),
+                         new SrgsOneOf("password", "passwords", "password field", "passcode",
+                                       "login code", "security code", "recovery key", "credit card"),
+                         new SrgsItem(0, 1, new SrgsOneOf(apps))));
         foreach (string word in words)
             if (phrases.Contains(word)) choices.Add(new SrgsItem(word));
         return new SrgsRule("commands", choices);

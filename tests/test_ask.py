@@ -22,7 +22,11 @@ from skyfall.target import bind
 
 class InstalledWindowsTests(unittest.TestCase):
     def test_packaged_previews_and_model_admission(self):
-        from benchmarks.windows_installed_ai import REPORT, score
+        from benchmarks.windows_installed_ai import CURRENT, REPORT, VERSION, score
+        current = json.loads(CURRENT.read_bytes())
+        self.assertEqual(score(current, VERSION)["count"], 16)
+        with self.assertRaisesRegex(RuntimeError, "wrong installer"):
+            score(current, "0.83.1")
         data = json.loads(REPORT.read_bytes())
         self.assertEqual(score(data)["count"], 16)
         for key, value in (("installer", "unknown"), ("previews", data["previews"][:-1]),

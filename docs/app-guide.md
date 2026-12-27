@@ -1,6 +1,6 @@
 # App guide for Windows, Linux and the web
 
-The guide covers 52 desktop profiles and 50 websites with 270 commands or paths.
+The guide covers 52 desktop profiles and 50 websites with 281 commands or paths.
 It includes the requested creative and engineering tools alongside common
 apps and sites. It is a curated selection without a measured usage ranking.
 See the [Microsoft Store popular apps](https://www.microsoft.com/en-us/store/most-popular/apps/pc)
@@ -12,6 +12,27 @@ or `Where is the mixer in FL Studio?`. Name a website explicitly. Website addres
 identify guide entries and are never loaded automatically. The guide does not
 read page URLs or browser history. For an unknown topic, **Review web search**
 offers a Google query. Google and the browser may keep approved searches.
+
+### Windows browser menus
+
+Connect to a Chrome or Edge window in Ask. Try “Where is the task manager?”
+or “Point to print page.” The bubble appears beside the verified three-dot
+button. You follow the path yourself. The English defaults below come from
+private Windows browser profiles. A customized menu can differ. When the
+button is missing, the guide keeps the path in Ask and skips drawing.
+
+| Request | Chrome menu | Edge menu |
+| --- | --- | --- |
+| Task manager | More tools → Task manager | More tools → Browser task manager |
+| Extensions | Extensions → Manage extensions | Extensions → Manage extensions |
+| Find on page | Find and edit → Find | Find on page |
+| Browser settings | Settings | Settings |
+| Print page | Print | Print |
+| Favorites | Use the separate Bookmark manager guide | Favorites |
+
+The [Chrome shortcut guide](https://support.google.com/chrome/answer/157179?hl=en)
+and [Edge shortcut guide](https://support.microsoft.com/en-us/edge/keyboard-shortcuts-in-microsoft-edge)
+cover the keyboard alternatives. None of these hints sends a shortcut.
 No result is treated as a command. Do not include personal or confidential data.
 
 ### Visual Studio Code

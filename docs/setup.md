@@ -1,9 +1,15 @@
-# Install Open Computer Use 0.83.1
+# Install Open Computer Use 0.84.1
 
 On Windows, connect to Chrome or Edge and ask “Where are downloads?”
 The guide points to the browser menu and shows the default shortcut.
 If it cannot verify the toolbar button, it shows only the shortcut.
 This request never opens the menu or selects a matching button on the page.
+
+For a submenu, try “Where is the task manager?” or “Underline manage extensions.”
+The bubble points to the three-dot button and gives the default English menu
+path. For example, Chrome shows **More tools → Task manager**. You open
+the menu yourself. If the button is unavailable, the path stays in Ask.
+Try “Circle browser settings then point to print page” for two hints.
 
 Try “Where is the back button?”, “Where is forward?” or “Where is refresh?”
 The guide checks enabled browser toolbar buttons, ignoring page controls with
@@ -19,8 +25,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.83.1-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.83.1.txt)
+1. Get **Open-Computer-Use-0.84.1-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.84.1.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

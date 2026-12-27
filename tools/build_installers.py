@@ -1,4 +1,5 @@
 """Package the verified setup programs and matching bootstrap scripts."""
+import argparse
 from hashlib import sha256
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -6,11 +7,13 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from build_setup import load_release
 
 
-def build():
+def build(*, windows_only=False):
     version = load_release()["version"]
     base = f"Open-Computer-Use-{version}"
     dist = Path("artifacts/distributions")
     for platform, script in (("Windows-x64", "Install.ps1"), ("Linux", "install.sh")):
+        if windows_only and platform != "Windows-x64":
+            continue
         files = [(dist / (base + "-Setup.pyw"))]
         if platform == "Windows-x64":
             files.append(dist / (base + "-Windows-x64-Setup.exe"))
@@ -35,4 +38,6 @@ def build():
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--windows-only", action="store_true")
+    build(windows_only=parser.parse_args().windows_only)

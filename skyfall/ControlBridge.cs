@@ -1357,6 +1357,14 @@ sealed partial class ControlBridge
                       command == "forward" ? "Forward   ·   Alt+Right" :
                       command == "downloads" ? "Downloads   ·   Ctrl+J" :
                       command == "history" ? "History   ·   Ctrl+H" :
+                      command == "tasks" ? (browser == "chrome" ? "More tools → Task manager   ·   Shift+Esc"
+                                                               : "More tools → Browser task manager") :
+                      command == "extensions" ? "Extensions → Manage extensions" :
+                      command == "settings" ? "Settings" :
+                      command == "printpage" ? "Print   ·   Ctrl+P" :
+                      command == "findpage" ? (browser == "chrome" ? "Find and edit → Find   ·   Ctrl+F"
+                                                                  : "Find on page   ·   Ctrl+F") :
+                      browser == "msedge" && command == "favorites" ? "Favorites   ·   Ctrl+Shift+O" :
                       browser == "chrome" && command == "bookmarks" ? "Bookmark manager   ·   Ctrl+Shift+O" :
                       browser == "chrome" && command == "bar" ? "Bookmarks bar   ·   Ctrl+Shift+B" : null;
         return hint == null ? null : new Container { browser = browser, name = button, browserHint = hint };

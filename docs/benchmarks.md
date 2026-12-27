@@ -1,5 +1,42 @@
 # Open Computer Use measurements
 
+## Windows browser menu guidance in 0.84.1
+
+In [private browser trials](windows-browser-paths-evidence.json) the installed
+app drew 11 hints beside the verified toolbar menu and showed 11 text-only
+answers in windows without toolbars. Page buttons with the same labels
+never received a mark. The lab opened the actual menus independently after
+each session to check all paths. The product does not open menus during
+these previews. These are English defaults for the tested Windows profiles.
+
+| Browser | First visible hint | Median subsequent hint | Paths |
+| --- | ---: | ---: | ---: |
+| Chrome | 568 ms | 348 ms | 5 |
+| Edge | 589 ms | 363 ms | 6 |
+
+Times include drawing and polling for visibility. The samples cover one
+session per layout. No model was needed for these requests.
+
+In the 0.84.0 lab build, one of two synthetic speakers asking about a
+Chrome password received an unrelated draft. The draft never executed.
+The 0.84.1 offline grammar gives sensitive phrases a rejection path.
+Windows David and Zira produced 22 expected guide drafts and 28 refusals,
+including the original example and eight additional sensitive requests
+per voice. No microphone was used. These results cannot predict recognition
+with a real microphone, different accents or background noise.
+
+Use `python -m benchmarks.compare_browser_paths` to check the saved trials.
+To repeat in a Windows lab checkout, run
+`python -m benchmarks.browser_paths_lab --installed` and
+`python -m benchmarks.installed_voice_lab --paths`.
+
+The separate [installed Ask check](windows-ai-841-evidence.json) repeated
+all 16 cases from 0.83.1 successfully. The mixed preview median increased
+from 111 to 135 ms. The maximum was 1.124 s. Cold model preparation took
+3.588 s, including 3.334 s loading and a 132 ms schema probe, with no
+reported VRAM spill. Use `python -m benchmarks.windows_installed_ai --score`
+to compare the saved runs.
+
 ## Windows x64 installer 0.83.1
 
 The [installed Windows trials](browser-tour-831-evidence.json) completed

@@ -15,14 +15,16 @@ from benchmarks.linux_lab import check
 from skyfall.audit import Run, branch, public_row
 
 
-VERSION = "0.83.1"
+VERSION = "0.84.1"
 DOCS = Path(__file__).resolve().parents[1]/"docs"
 REPORT = DOCS/"windows-ai-831-evidence.json"
+CURRENT = DOCS/"windows-ai-841-evidence.json"
 
 
-def score(data):
-    sums = (DOCS/f"SHA256SUMS-{VERSION}.txt").read_text().splitlines()
-    check(data["installer"] + f"  Open-Computer-Use-{VERSION}-Windows-x64-Setup.exe" in sums, "wrong installer")
+def score(data, version="0.83.1"):
+    check(version in ("0.83.1", VERSION), "unknown build")
+    sums = (DOCS/f"SHA256SUMS-{version}.txt").read_text().splitlines()
+    check(data["installer"] + f"  Open-Computer-Use-{version}-Windows-x64-Setup.exe" in sums, "wrong installer")
     probes = [p for p in data["probes"] if p["status"] == "ok"]
     check(len(probes) == 1 and probes[0]["role"] == "reflex_router" and probes[0]["schema_ok"] is True
           and probes[0]["vram_spill"] is False and probes[0]["num_ctx"] == 2048
@@ -59,7 +61,8 @@ def child(app):
 
 def main():
     if sys.argv[1:] == ["--score"]:
-        print(json.dumps(score(json.loads(REPORT.read_bytes()))))
+        print(json.dumps({"0.83.1": score(json.loads(REPORT.read_bytes())),
+                          VERSION: score(json.loads(CURRENT.read_bytes()), VERSION)}))
         return
     check(len(sys.argv) == 1, "unexpected arguments")
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
@@ -72,7 +75,7 @@ def main():
         data = json.loads(result)
         report = dict(installer=digest, **data)
         print(json.dumps(report), flush=True)
-        score(report)
+        score(report, VERSION)
 
 
 if __name__ == "__main__":

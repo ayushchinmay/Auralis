@@ -1,5 +1,5 @@
 """Browser defaults must never point at same-name controls inside a page."""
-from contextlib import closing
+from contextlib import closing, contextmanager
 import ctypes as c
 import json
 import os
@@ -96,7 +96,7 @@ def bounds(desk, pid):
     return result
 
 
-def observe(name, home, app, compact, spoken=False, address_voice=False, marks=False, tour=False):
+def observe(name, home, app, compact, spoken=False, address_voice=False, marks=False, tour=False, paths=False):
     from benchmarks.edge_page_lab import contain, owned
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
@@ -107,7 +107,12 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
     check(home.name == name and home.resolve() == home and not any(home.iterdir()), "lab home")
     page = home/"guide.html"
     with page.open("x", encoding="utf8") as f:
-        f.write(PAGE)
+        if paths:
+            decoys = "".join(f"<button>{label}</button>" for label in (
+                "Task manager", "Manage extensions", "Settings", "Find on page", "Print page", "Favorites"))
+            f.write(PAGE.replace("</div>", decoys + "</div>"))
+        else:
+            f.write(PAGE)
     args = [APPS[app], "--user-data-dir="+str(home/"profile"), "--no-first-run", "--no-default-browser-check",
             "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-background-mode",
             "--disable-component-update", "--disable-gpu", "--disable-default-apps", "--no-pings",
@@ -136,6 +141,12 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
             navigation = [[row[1:3] for row in locations if row[0] == code] for code in (2, 3, 4)]
             decoy, = [row[1:] for row in locations if not row[0] and row[2] > 250]
             check(len(toolbar) == int(not compact), "unexpected browser toolbar")
+            if paths:
+                from benchmarks.browser_paths_lab import exercise
+                report = exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window)
+                with (home/"results.json").open("x") as out:
+                    json.dump(report, out)
+                return
             run, rows, timings = Run(), [], []
             run.motion = "standard"
             with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
@@ -215,13 +226,31 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
             time.sleep(.4)
 
 
+@contextmanager
+def profile_directory():
+    temp = TemporaryDirectory(dir=Path("artifacts/runs").resolve())
+    try:
+        yield temp.name
+    finally:
+        # Windows can briefly hold Session Storage after the observer's job exits.
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                temp.cleanup()
+                break
+            except PermissionError as exc:
+                if getattr(exc, "winerror", None) != 32 or time.monotonic() >= deadline:
+                    raise
+                time.sleep(.1)
+
+
 def trial(app, installed=None, compact=False, spoken=False, address_voice=False, marks=False, tour=False,
-          *, source=None):
+          *, source=None, paths=False):
     name = "OCU-"+uuid4().hex
     desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
     check(desk, "desktop unavailable")
     try:
-        with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as directory:
+        with profile_directory() as directory:
             home = Path(directory)/name
             home.mkdir()
             package = installed[0] if installed else source or Path.cwd()
@@ -231,7 +260,7 @@ def trial(app, installed=None, compact=False, spoken=False, address_voice=False,
                        "assert pathlib.Path(skyfall.__file__).resolve().parent==pathlib.Path(sys.path[0])/'skyfall';"
                        "runpy.run_module('benchmarks.browser_guide_lab',run_name='__main__')")
             args = [python, "-I", "-B", "-S", "-c", command, package, name, home, app,
-                    str(int(compact) + (8 if tour else 6 if marks else 4 if address_voice else 2*int(spoken)))]
+                    str(int(compact) + (10 if paths else 8 if tour else 6 if marks else 4 if address_voice else 2*int(spoken)))]
             with lab.launch(desk, name, args, Path.cwd()) as reader:
                 check(lab.kernel.WaitForSingleObject(reader.process, 150000 if spoken or address_voice else 70000) == 0,
                       "observer timeout")
@@ -248,10 +277,10 @@ def main():
     if len(sys.argv) == 5:
         home = Path(sys.argv[2])
         try:
-            check(sys.argv[4] in tuple(map(str, range(10))), "unknown lab mode")
+            check(sys.argv[4] in tuple(map(str, range(12))), "unknown lab mode")
             mode = int(sys.argv[4])
             observe(sys.argv[1], home, sys.argv[3], bool(mode % 2), 2 <= mode < 6, 4 <= mode < 6,
-                    6 <= mode < 8, mode >= 8)
+                    6 <= mode < 8, 8 <= mode < 10, mode >= 10)
         except Exception as exc:
             if home.name == sys.argv[1] and lab.uuid_valid(home.name[4:]) and (home/"guide.html").exists():
                 with (home/"error").open("x") as out:

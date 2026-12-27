@@ -148,8 +148,34 @@ BROWSER_NAVIGATION = (
     ("Forward", "Alt+Right", "forward button|go forward"),
 )
 
+# English Windows defaults. Only the menu button itself is checked live.
+WINDOWS_BROWSER_PATHS = {
+    "Google Chrome": (
+        ("Browser task manager", "More tools → Task manager", "Shift+Esc", "task manager"),
+        ("Manage extensions", "Extensions → Manage extensions", "", "extensions|extension manager"),
+        ("Find on page", "Find and edit → Find", "Ctrl+F", "find in page|find bar"),
+        ("Browser settings", "Settings", "", "settings"),
+        ("Print page", "Print", "Ctrl+P", "print dialog"),
+    ),
+    "Microsoft Edge": (
+        ("Browser task manager", "More tools → Browser task manager", "", "task manager"),
+        ("Manage extensions", "Extensions → Manage extensions", "", "extensions|extension manager"),
+        ("Find on page", "Find on page", "Ctrl+F", "find in page|find bar"),
+        ("Browser settings", "Settings", "", "settings"),
+        ("Print page", "Print", "Ctrl+P", "print dialog"),
+        ("Favorites", "Favorites", "Ctrl+Shift+O", "favourites"),
+    ),
+}
+
+
+def _browser_commands(title):
+    for command, path, keys, aliases in WINDOWS_BROWSER_PATHS[title]:
+        yield command, "Menu → " + path + ("  ·  " + keys if keys else ""), aliases
+
+
 PROFILES = (
     Profile("Google Chrome", ("chrome.exe",), "chrome browser", (
+        *_browser_commands("Google Chrome"),
         ("Downloads", "Ctrl+J", ""),
         ("History", "Ctrl+H", "browsing history"),
         ("Bookmark manager", "Ctrl+Shift+O", "bookmarks"),
@@ -254,6 +280,7 @@ PROFILES = (
         ("Overlay settings", "Steam → Settings → In Game", "in game settings"),
     ), "The overlay shortcut requires a supported game."),
     Profile("Microsoft Edge", ("msedge.exe",), "edge browser", (
+        *_browser_commands("Microsoft Edge"),
         ("History", "Ctrl+H", "browsing history"),
         ("Downloads", "Ctrl+J", ""),
         *BROWSER_NAVIGATION,
@@ -678,7 +705,9 @@ def browser_location(text, topic, image_name):
         if not term:
             return None
         term = re.sub(r"^(?:the|my) ", "", term, flags=re.I)
-        command, sep, app = term.casefold().partition(" in ")
+        command, sep, app = term.casefold().rpartition(" in ")
+        if term.casefold() in _BROWSER_TERMS:
+            command, sep = term.casefold(), ""
         if command not in _BROWSER_TERMS:
             return None
         if sep and ALIASES.get(app, app).casefold() not in _BROWSER_NAMES:
@@ -735,6 +764,8 @@ FL_WINDOWS = ("Mixer", "Piano roll", "Playlist", "Channel rack")
 
 
 def default_note(profile, command, keys):
+    if profile.title in WINDOWS_BROWSER_PATHS and keys.startswith("Menu → "):
+        return f"{keys}\nDefault path. No keys sent."
     if path := MENU_PATHS.get(profile.title, {}).get(command):
         note = path if keys == path else f"{path}  ·  {keys}"
         return f"{note}\n{profile.context} No keys sent."

@@ -10,6 +10,51 @@ from skyfall.ollama import ProbeError
 
 
 class GuideTests(TestCase):
+    def test_installed_windows_menu_paths_and_rejected_speech(self):
+        import json
+        from benchmarks.compare_browser_paths import REPORT, score
+        data = json.loads(REPORT.read_bytes())
+        scored = score(data)
+        self.assertEqual(scored["speech"], {"correct": 22, "declined": 28})
+        self.assertEqual([scored[name]["visible"] for name in ("Chrome", "Edge")], [5, 6])
+        data["voice"]["drafts"][25+11+8+3] = "wrong"
+        with self.assertRaisesRegex(RuntimeError, "unexpected draft"):
+            score(data)
+        data = json.loads(REPORT.read_bytes())
+        data["windows"][0]["children"]["Find and edit"] = [["Find on page"]]
+        with self.assertRaisesRegex(RuntimeError, "submenu"):
+            score(data)
+
+    def test_browser_menu_defaults_match_selected_browser_and_never_send_keys(self):
+        from skyfall.finder import WindowsFinder
+        process, reply = Mock(), Mock(return_value="scheduled")
+        session = Mock(config={"safety": {"max_batch": 6}})
+        session.backend = WindowsFinder(process, reply)
+        with closing(Workspace(session)) as work:
+            with patch("skyfall.ask.target.bind", return_value=nullcontext(Mock())):
+                work.connect(123, writable=True)
+            for browser, task, token, route in (
+                ("chrome", "Where is the task manager?", "tasks", "More tools → Task manager"),
+                ("msedge", "Circle task manager", "tasks", "More tools → Browser task manager"),
+                ("chrome", "Find the find in page", "findpage", "Find and edit → Find"),
+                ("msedge", "Where is Find on page?", "findpage", "Find on page"),
+                ("msedge", "Where are favourites?", "favorites", "Favorites"),
+                ("chrome", "Where is the extension manager?", "extensions", "Extensions → Manage extensions"),
+            ):
+                work.check.image_name.return_value = browser + ".exe"
+                process.stdin.write.reset_mock()
+                result = work.preview(task, True)
+                self.assertIn("Menu → " + route, result.detail)
+                self.assertIn("No keys sent", result.detail)
+                self.assertFalse(work.pending or work.ticket)
+                process.stdin.write.assert_called_once_with(f"browser {browser} {token}\n".encode())
+            process.stdin.write.reset_mock()
+            self.assertEqual(work.preview("Circle settings then click Print", True).outcome, "abstain")
+            self.assertEqual(work.preview("Where are favorites in Edge?", True).kind, "reference")
+            process.stdin.write.assert_not_called()
+            session.preview.assert_not_called()
+            session.model_call.assert_not_called()
+
     def test_packaged_browser_mark_targets(self):
         import json
         from benchmarks.compare_browser_marks import REPORT, score

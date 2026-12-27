@@ -287,10 +287,14 @@ class WindowsFinder:
     @staticmethod
     def _browser_token(browser, command):
         token = {"Downloads": "downloads", "History": "history", "Address bar": "address",
+                 "Browser task manager": "tasks", "Manage extensions": "extensions",
+                 "Find on page": "findpage", "Browser settings": "settings",
+                 "Print page": "printpage", "Favorites": "favorites",
                  "Reload": "reload", "Back": "back", "Forward": "forward",
                  "Bookmark manager": "bookmarks", "Bookmarks bar": "bar"}.get(command)
         if (browser not in ("chrome", "msedge") or not token
-                or (browser == "msedge" and token in ("bookmarks", "bar"))):
+                or (browser == "msedge" and token in ("bookmarks", "bar"))
+                or (browser == "chrome" and token == "favorites")):
             raise ProbeError("control_query")
         return token
 
