@@ -1,5 +1,56 @@
 # Open Computer Use measurements
 
+## Windows Edge page verification
+
+The [Windows lab](../benchmarks/edge_page_lab.py) ran the verified 0.56.0
+wheel on three private non-input desktops. Each session used a fresh private
+Ollama server and seven fresh Edge 159.0.4402.78 profiles. The first four
+requests repeated the [published HTML task](https://openskydive.bot/benchmarks-everyday-html-page.html).
+The rest varied the heading, count, subject and filename.
+
+| Request | Passed | Median to draft | Median through browser verification |
+| --- | ---: | ---: | ---: |
+| First request per session | 3/3 | 7.490 s | 8.356 s |
+| Same request with model resident | 9/9 | 0.749 s | 1.578 s |
+| Other briefs with model resident | 9/9 | 0.915 s | 1.778 s |
+
+The largest measured cold costs were private server startup (2.443 s
+median including backend selection) and model loading (3.623 s median
+reported by Ollama). The three cold totals ranged from 8.032 to 9.002 s.
+A separate development run before the packaged trials took 16.922 s on
+its first request. These measurements do not bound startup time. Each
+packaged session selected qwen3.5:4b at 2,048 tokens. The admission probe
+reported 3,071,289,588 bytes resident, all on GPU, and at least 2.23 GiB free
+at its recorded samples. The measurements exclude compiler and panel startup.
+
+The clock starts with the HTML editor, synthetic Desktop destination and
+browser permission already selected. The lab invokes generation and immediate
+approval, simulates the focus token, and uses the normal file creation path.
+It adds profile isolation, network restrictions, software rendering and
+forced accessibility to the Edge command. Each 250 ms polling cycle begins
+after saving or after the preceding unsuccessful check. Timing ends when
+the [UIA reader](../benchmarks/EdgeReadback.cs) finishes. The reader checks
+a visible document, the exact file URI, heading text before the list and
+every visible list item in order. A separate HTML parser checks h1 and list
+structure. Deliberately wrong URIs and final items failed all 42 negative
+checks. This tests structural accuracy and text agreement. Factual accuracy,
+physical foreground input and a user's existing browser profile are outside
+this test.
+
+The first prototype lost track of Edge when it changed process. The current
+observer follows windows on its own desktop that match the Edge executable
+and belong to its Windows job. The private job closes with the observer.
+
+The [reference](https://openskydive.bot/benchmarks-everyday-html-page.html)
+reports Skydive passing in 30.4 s and Freefall timing out at 180 s. The
+Windows runs finished sooner on this workflow. Different machines,
+applications, input modes and automated approvals prevent a direct ranking.
+See the [recorded trials](edge-page-evidence.json). Run
+`python -m benchmarks.compare_edge` for offline scoring. On a Windows lab
+branch with the recorded wheel, installed Edge and an idle local Ollama
+installation, `python -m benchmarks.edge_page_lab --ai` runs one session.
+Omit `--ai` for a single escaped-text test without model use.
+
 ## Find the first red frame in 0.56.0
 
 The [packaged viewer](video-evidence.json) paused at 12.000 seconds
@@ -730,7 +781,8 @@ All nine additional runs passed on three other briefs. The router chose
 `qwen3.5:4b` at 2,048 tokens with no reported spill. On Windows alone
 the offscreen panel drafted in 6.285 s cold, revoked stale approval three
 ways and refused replacement. Its focus token was simulated and Edge
-launch was blocked. A real Windows browser remains untested.
+launch was blocked. The [later Edge lab](#windows-edge-page-verification)
+tested browser launch and readback on Windows.
 
 Structural success does not prove accuracy. The first package passed
 the structural checks but a separate Windows sample incorrectly tied

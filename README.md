@@ -252,7 +252,9 @@ filename is editable. Review the result and destination before selecting
 on Linux requires a separate opt-in. Browser policies can affect private
 windows. The page uses a fixed template with escaped text and no scripts.
 
-See the [browser comparison](docs/benchmarks.md#static-html-page)
+The [Windows Edge lab](docs/benchmarks.md#windows-edge-page-verification)
+checked the saved file and visible browser text on 21 generated pages.
+See also the [Firefox comparison](docs/benchmarks.md#static-html-page)
 and [GitHub checks](docs/workflow.md#github-checks).
 
 ## Try the panel
