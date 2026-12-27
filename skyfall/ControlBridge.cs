@@ -279,8 +279,16 @@ sealed partial class ControlBridge
         }
     }
 
-    // Browser commands are outside the web document. Never consult UIA names,
-    // values, URLs or accelerator strings for this lookup.
+    // Only inspect fixed toolbar button names after verifying the native class.
+    // The reload control changes to Stop and the history buttons share a class.
+    static bool BrowserButton(Container scope, AutomationElement button)
+    {
+        string kind = button.Current.ClassName;
+        if (scope.name == null) return kind == "BrowserAppMenuButton";
+        return kind == (scope.name == "Reload" || scope.name == "Refresh" ? "ReloadButton" : "BackForwardButton")
+            && button.Current.Name == scope.name;
+    }
+
     string BrowserMenu(Container scope, AutomationElement root, out Hit match)
     {
         match = null;
@@ -325,7 +333,7 @@ sealed partial class ControlBridge
                         var b = button.Cached;
                         if (b.ControlType != ControlType.Button || b.ProcessId != app.Id ||
                             b.IsOffscreen || b.IsPassword || !b.IsEnabled || !Safe(button, true) ||
-                            button.Current.ClassName != "BrowserAppMenuButton") continue;
+                            !BrowserButton(scope, button)) continue;
                         if (match != null) return "ambiguous";
                         var id = button.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) as int[];
                         if (id == null || id.Length == 0) return "stale";
@@ -706,7 +714,7 @@ sealed partial class ControlBridge
         if (hit.scope != null && hit.scope.browser != null)
             return !viaShortcut && node.Current.ProcessId == app.Id && node.Current.IsEnabled &&
                 !node.Current.IsOffscreen && node.Current.ControlType == ControlType.Button &&
-                Safe(node, false) && node.Current.ClassName == "BrowserAppMenuButton" &&
+                Safe(node, false) && BrowserButton(hit.scope, node) &&
                 hit.id.SequenceEqual(node.GetRuntimeId()) && hit.rect == Bounds(node.Current.BoundingRectangle);
         if (hit.kind == "searchbox")
             return !viaShortcut && node.Current.ProcessId == app.Id && node.Current.IsEnabled &&
@@ -1435,7 +1443,12 @@ sealed partial class ControlBridge
         if (command == "clear") { route.Clear(); return "cleared"; }
         if (args.Length == 3 && args[0] == "browser" && (args[1] == "chrome" || args[1] == "msedge"))
         {
-            string hint = args[2] == "downloads" ? "Downloads   ·   Ctrl+J" :
+            string button = args[2] == "reload" ? (args[1] == "chrome" ? "Reload" : "Refresh") :
+                            args[2] == "back" ? "Back" : args[2] == "forward" ? "Forward" : null;
+            string hint = args[2] == "reload" ? button + "   ·   Ctrl+R" :
+                          args[2] == "back" ? "Back   ·   Alt+Left" :
+                          args[2] == "forward" ? "Forward   ·   Alt+Right" :
+                          args[2] == "downloads" ? "Downloads   ·   Ctrl+J" :
                           args[2] == "history" ? "History   ·   Ctrl+H" :
                           args[1] == "chrome" && args[2] == "bookmarks" ? "Bookmark manager   ·   Ctrl+Shift+O" :
                           args[1] == "chrome" && args[2] == "bar" ? "Bookmarks bar   ·   Ctrl+Shift+B" : null;
@@ -1444,10 +1457,11 @@ sealed partial class ControlBridge
             query = "BROWSER MENU";
             byKey = false;
             Hit anchor;
-            string anchorState = Search(out anchor, scope: new Container { browser = args[1] });
+            string anchorState = Search(out anchor, scope: new Container { browser = args[1], name = button });
             if (anchorState != "found") return anchorState;
             pending = anchor;
-            return Show("ring", token, "Browser menu   ·   Default\n" + hint);
+            string heading = button == null ? "Browser menu" : "Browser toolbar";
+            return Show("ring", token, heading + "   ·   Default\n" + hint);
         }
         if ((args.Length == 5 || (args.Length == 7 && args[3] == "group" && args[5] == "tab" &&
              args[6].Length <= 256 && args[1] != "any")) &&

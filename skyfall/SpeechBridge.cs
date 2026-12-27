@@ -66,7 +66,8 @@ static class SpeechBridge
             using (var reader = new BinaryReader(pipe))
             {
                 int size = reader.ReadInt32();
-                if (size < 5 || size > 65536) return 2;
+                // Match voice.MAX_GRAMMAR_BYTES before allocating the frame.
+                if (size < 5 || size > 72 * 1024) return 2;
                 byte[] bytes = reader.ReadBytes(size);
                 if (bytes.Length != size) return 2;
                 var words = System.Text.Encoding.ASCII.GetString(bytes).Split('|');

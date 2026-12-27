@@ -1,14 +1,21 @@
-# Install Open Computer Use 0.82.1
+# Install Open Computer Use 0.82.3
 
 On Windows, connect to Chrome or Edge and ask “Where are downloads?”
 The guide points to the browser menu and shows the default shortcut.
 If it cannot verify the toolbar button, it shows only the shortcut.
 This request never opens the menu or selects a matching button on the page.
 
+Try “Where is the back button?”, “Where is forward?” or “Where is refresh?”
+The guide checks enabled browser toolbar buttons, ignoring page controls with
+the same names. It uses the English button labels and falls back to shortcut
+text if the browser uses another language or the button is unavailable.
+Shortcut references are available for [Chrome](https://support.google.com/chrome/answer/157179?hl=en)
+and [Edge](https://support.microsoft.com/en-us/edge/keyboard-shortcuts-in-microsoft-edge).
+
 ## Windows x64
 
-1. Get **Open-Computer-Use-0.82.1-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.82.1.txt)
+1. Get **Open-Computer-Use-0.82.3-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.82.3.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -31,7 +38,7 @@ support. It may be unavailable on Windows N editions.
 
 ## Debian and Ubuntu desktops
 
-Open **open-computer-use_0.82.1_all.deb** with your graphical package installer.
+Open **open-computer-use_0.82.3_all.deb** with your graphical package installer.
 Choose **Install**, review dependencies and authorize the system installation.
 You need a distribution with Python 3.11+ and a graphical installer that handles
 local packages. Missing dependencies including poppler-utils for PDF tables and FFmpeg for video

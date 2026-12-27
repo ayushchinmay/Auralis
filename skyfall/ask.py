@@ -229,18 +229,23 @@ class Workspace:
         self.kind = kind
 
     def _location(self, destination, stop):
-        from .app_guide import BROWSER_GUIDES, default_note
+        from .app_guide import BROWSER_GUIDES, BROWSER_NAVIGATION, default_note
         if destination.default and destination.default[0].title in BROWSER_GUIDES:
             profile, command, keys = destination.default
             note = default_note(profile, command, keys)
             backend = self.session.backend
             browser = {"Google Chrome": "chrome", "Microsoft Edge": "msedge"}.get(profile.title)
+            navigation = any(command == entry[0] for entry in BROWSER_NAVIGATION)
             if browser and isinstance(backend, WindowsFinder):
                 status = backend.browser_menu(browser, command, stop)
                 self._verify(stop)
                 if status == "scheduled":
                     self.session.guiding = True
+                    if navigation:
+                        return Review("find", profile.title + " toolbar", note, status)
                     return Review("find", profile.title + " menu", "Open the highlighted menu. " + note, status)
+            if navigation:
+                note += " The button may be unavailable."
             return Review("reference", profile.title + " · Default", note, "preview")
         # Only fixed guide labels enter these requests. No inferred operations,
         # keyboard injection or retries against a different app.

@@ -27,7 +27,7 @@ internal sealed class Ink
             default: return 1;
         }
     }
-    public double MotionMs { get { return Follow ? (Tool == "ring" ? 640 : 490) : 300; } }
+    public double MotionMs { get { return Follow ? (Tool == "ring" ? 280 : 240) : 300; } }
 
     public Ink(string tool, Color color, string caption, params Point[] path)
     {

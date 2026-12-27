@@ -141,12 +141,19 @@ MENU_PATHS = {**EDITOR_PATHS, "FL Studio": {title: path for title, path, _, _ in
 
 
 # See docs/app-guide.md for the sources and scope of each default.
+BROWSER_NAVIGATION = (
+    ("Reload", "Ctrl+R", "refresh|refresh button|reload button|refresh page|reload page"),
+    ("Back", "Alt+Left", "back button|go back"),
+    ("Forward", "Alt+Right", "forward button|go forward"),
+)
+
 PROFILES = (
     Profile("Google Chrome", ("chrome.exe",), "chrome browser", (
         ("Downloads", "Ctrl+J", ""),
         ("History", "Ctrl+H", "browsing history"),
         ("Bookmark manager", "Ctrl+Shift+O", "bookmarks"),
         ("Bookmarks bar", "Ctrl+Shift+B", ""),
+        *BROWSER_NAVIGATION,
     )),
     Profile("Microsoft Word", ("winword.exe",), "office word", (
         ("Ribbon search", "Alt+Q", "search|tell me|find command"),
@@ -243,6 +250,7 @@ PROFILES = (
     Profile("Microsoft Edge", ("msedge.exe",), "edge browser", (
         ("History", "Ctrl+H", "browsing history"),
         ("Downloads", "Ctrl+J", ""),
+        *BROWSER_NAVIGATION,
     )),
     Profile("Mozilla Firefox", ("firefox.exe",), "firefox browser", (
         ("Address bar", "Alt+D", ""),

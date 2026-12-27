@@ -10,6 +10,72 @@ from skyfall.ollama import ProbeError
 
 
 class GuideTests(TestCase):
+    def test_navigation_installer_traces(self):
+        import json
+        from pathlib import Path
+        from statistics import median
+        docs = Path(__file__).parents[1]/"docs"
+        data = json.loads((docs/"browser-navigation-evidence.json").read_bytes())
+        keys = ["Ctrl+J", "Ctrl+H", "Ctrl+J", "Ctrl+H", "Alt+Left", "Alt+Right", "Ctrl+R"]
+        medians = []
+        for version in ("0.82.1", "0.82.3"):
+            record = data[version]
+            name = f"Open-Computer-Use-{version}-Windows-x64-Setup.exe"
+            self.assertIn(record["installer_sha256"]+"  "+name,
+                          (docs/f"SHA256SUMS-{version}.txt").read_text().splitlines())
+            self.assertEqual([(t["app"], t["compact"]) for t in record["trials"]],
+                             [("Chrome", False), ("Edge", False), ("Chrome", True)])
+            warm = []
+            for trial in record["trials"]:
+                targets = [trial["toolbar"]]*4 + trial["navigation"]
+                for i, (row, timing, target, expected) in enumerate(zip(
+                        trial["rows"], trial["timings"], targets, keys, strict=True)):
+                    kind, status, ms, layers, shortcut = row
+                    drawn, cleared = timing
+                    self.assertGreater(ms, 0)
+                    self.assertTrue(0 < cleared < 1000)
+                    if version == "0.82.1" and i >= 4:
+                        self.assertIsNone(shortcut)
+                        continue
+                    self.assertEqual(shortcut, expected)
+                    if trial["compact"]:
+                        self.assertEqual((kind, status, layers, drawn, target),
+                                         ("reference", "preview", [], None, []))
+                        continue
+                    self.assertEqual((kind, status), ("find", "scheduled"))
+                    self.assertGreaterEqual(drawn, ms)
+                    (x, y), = target
+                    (left, top, right, bottom), = layers
+                    self.assertTrue(left <= x < right and top <= y < bottom < trial["decoy"][1])
+                    if 1 <= i <= 3:
+                        warm.append(drawn)
+            self.assertEqual(len(warm), 6)
+            medians.append(round(median(warm)))
+        self.assertEqual(medians, [723, 389])
+        voice = data["0.82.3"]["voice"]
+        self.assertEqual(voice["installer_sha256"], data["0.82.3"]["installer_sha256"])
+        self.assertEqual((voice["phrases"], voice["payload_bytes"]), (1670, 66301))
+        self.assertEqual(voice["drafts"], (["correct"]*6 + ["declined"]*6)*2)
+
+    def test_cancel_as_browser_hint_is_scheduled(self):
+        from threading import Event
+        from skyfall.finder import WindowsFinder
+        stop = Event()
+        session = Mock(config={"safety": {"max_batch": 8}})
+        def reply():
+            stop.set()
+            return "scheduled"
+        session.backend = WindowsFinder(Mock(), reply)
+        with closing(Workspace(session)) as work:
+            with patch("skyfall.ask.target.bind", return_value=nullcontext(Mock())):
+                work.connect(123, writable=True)
+            work.check.image_name.return_value = "chrome.exe"
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                work.preview("Where is reload?", True, stop=stop)
+            session.discard.assert_called_once()
+            self.assertFalse(work.ticket or work.pending)
+            session.model_call.assert_not_called()
+
     def test_installed_browser_guide_overlay_positions(self):
         import json
         from pathlib import Path
@@ -58,16 +124,24 @@ class GuideTests(TestCase):
                     ("chrome", "Where are downloads in Chrome?", "downloads", "Ctrl+J"),
                     ("chrome", "Where is the bookmark manager?", "bookmarks", "Ctrl+Shift+O"),
                     ("chrome", "Where is the bookmarks bar?", "bar", "Ctrl+Shift+B"),
+                    ("chrome", "Where is the refresh button?", "reload", "Ctrl+R"),
+                    ("msedge", "Where is reload in Edge?", "reload", "Ctrl+R"),
+                    ("msedge", "Where is the back button?", "back", "Alt+Left"),
+                    ("chrome", "Where is forward in Chrome?", "forward", "Alt+Right"),
                     ("msedge", "Where is History?", "history", "Ctrl+H"),
                     ("msedge", "Where is browsing history in Edge?", "history", "Ctrl+H")):
                 work.check.image_name.return_value = browser + ".exe"
-                for status in ("scheduled", "missing", "ambiguous", "hidden", "stale"):
+                for status in ("scheduled", "missing", "ambiguous", "hidden", "stale", "budget"):
                     reply.return_value = status
                     process.stdin.write.reset_mock()
                     review = work.preview(question_text, True)
                     process.stdin.write.assert_called_once_with(f"browser {browser} {token}\n".encode())
                     self.assertEqual(review.outcome, "scheduled" if status == "scheduled" else "preview")
                     self.assertIn(keys, review.detail)
+                    if token in ("reload", "back", "forward"):
+                        self.assertNotIn("highlighted menu", review.detail)
+                        self.assertEqual("unavailable" in review.detail, status != "scheduled")
+                        self.assertIn("No keys sent", review.detail)
                     self.assertFalse(work.ticket or work.pending)
             process.stdin.write.reset_mock()
             work.preview("Where are downloads in Chrome?", True)

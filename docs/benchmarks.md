@@ -1,5 +1,49 @@
 # Open Computer Use measurements
 
+## Browser navigation and finished drawing in Windows 0.82.3
+
+The [installer traces](browser-navigation-evidence.json) measure from the
+request through the helper's finished-drawing signal and a check for the
+click-through window. In standard motion, six matching warm menu requests
+had a median of **723 ms in 0.82.1 and 389 ms in 0.82.3**. The first
+request in each browser took 902 and 950 ms before, 604 and 634 ms after.
+The main change is shorter Windows drawing time. Animated control rings
+now take 280 ms and following arrows and underlines 240 ms before the
+motion multiplier. The animation still runs after the preview returns.
+These are small samples on one machine, excluding connection and human
+reaction. Other lab work ran concurrently. They do not measure model inference
+or monitor refresh.
+
+On a Windows lab branch run `python -m benchmarks.browser_guide_lab --prior`
+and then repeat with `--installed`. Each uses a fresh private desktop,
+temporary installation and browser profile. The local page builds a
+three-entry history and moves to the middle so both directions are available.
+It has duplicate page buttons and a password field. The first four requests
+alternate Downloads and History. Back, Forward and Refresh follow.
+
+Rows hold review kind, result, preview milliseconds, layer rectangles and
+the recognized shortcut. Timings hold completed drawing and subsequent
+discard-to-disappearance milliseconds. A null drawing time means the helper
+was not asked to show a layer. The lab polls for completion every 10 ms
+and disappearance every 2 ms. Discard is a software request, distinct from
+physical barge-in. The test records no page data or screen captures.
+
+In the new build all 14 normal-window hints covered the expected native
+button centers and stayed above the decoys. All seven toolbar-free requests
+returned shortcut text only. The previous build put the Chrome Refresh hint
+over the page and failed to identify any of the six new normal-window
+shortcuts. Rectangle coverage distinguishes toolbar from page, but cannot
+resolve adjacent buttons inside the same layer or prove pixel-level placement.
+
+The unreleased 0.82.2 build exceeded the 64 KiB voice frame limit.
+In 0.82.3 both sides enforce 72 KiB, 2,048 phrases and 80 ASCII characters
+per phrase. The actual Ask frame has 1,670 phrases and 66,301 payload bytes.
+Run `python -m benchmarks.installed_voice_lab --browser` to test the installed
+recognizer. David and Zira each supplied six synthetic browser questions
+and six unsupported requests. All 12 supported drafts matched and all 12
+unsupported requests were declined. No microphone, wake word or real speech
+was tested. This measures draft selection only.
+
 ## Windows browser menu guidance in 0.82.1
 
 The [installer traces](browser-guide-evidence.json) compare two builds on the
@@ -10,7 +54,8 @@ Edge overlays covered the native menu button and excluded the page Downloads
 button. All four Chrome app-window questions returned shortcut text without
 an overlay when the native toolbar was absent. No input was sent.
 
-On a Windows lab branch with both installers present, run
+To reproduce this historical fixture, use the lab at commit `4e79312`
+on a Windows lab branch with both installers present. Run
 `python -m benchmarks.browser_guide_lab --prior` and repeat with
 `--installed`. Each fresh desktop tests Downloads and History with the app
 named and then without it. Rows contain review kind, result, preview time

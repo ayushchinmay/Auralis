@@ -23,9 +23,11 @@ PAGE = """<!doctype html><meta charset=utf-8>
 <title>OCU test ready</title>
 <div style="margin:250px 30px" role="toolbar" aria-label="Chrome">
 <button>Downloads</button><button>History</button>
+<button>Back</button><button>Forward</button><button>Reload</button><button>Refresh</button>
 <button>Customize and control Google Chrome</button><button>Settings and more</button>
 <input type=password aria-label="Downloads"></div>
-<script>for(const e of ['click','keydown','input']) addEventListener(e,()=>document.title='Unexpected action',true)</script>
+<script>for(const e of ['click','keydown','input']) addEventListener(e,()=>document.title='Unexpected action',true)
+history.pushState({}, '', '#second'); history.pushState({}, '', '#third'); history.back()</script>
 """
 APPS = {"Chrome": Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
         "Edge": Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")}
@@ -48,6 +50,14 @@ while($q.Count -and $n -lt 300){
         $m=$node.Current
         if($m.ProcessId -ne PROCESS_ID -or $m.IsPassword -or $m.IsOffscreen){continue}
         $type=$m.ControlType.ProgrammaticName.Split('.')[-1]
+        if($type -eq 'Button' -and $m.IsEnabled -and $p.Current.ClassName -in 'ToolbarView','EdgeToolbarView' -and
+           $m.ClassName -in 'BackForwardButton','ReloadButton') {
+            $code=@{Back=2;Forward=3;Reload=4;Refresh=4}[$m.Name]
+            if ($code) {
+                $r=$m.BoundingRectangle
+                "$code $([int]($r.Left+$r.Width/2)) $([int]($r.Top+$r.Height/2))"
+            }
+        }
         if($type -in 'Pane','Group','ToolBar','Custom','Window','Document'){$q.Enqueue($node)}
         if($type -eq 'Button' -and $m.ClassName -eq 'BrowserAppMenuButton' -and
             $p.Current.ClassName -in 'ToolbarView','EdgeToolbarView') {
@@ -110,33 +120,44 @@ def observe(name, home, app, compact):
             (hwnd, pid), = window()
             time.sleep(.7)
             locations = inspect_toolbar(pid, hwnd)
-            toolbar = [row[1:] for row in locations if row[0]]
+            toolbar = [row[1:] for row in locations if row[0] == 1]
+            navigation = [[row[1:] for row in locations if row[0] == code] for code in (2, 3, 4)]
             decoy, = [row[1:] for row in locations if not row[0] and row[2] > 250]
             check(len(toolbar) == int(not compact), "unexpected browser toolbar")
-            run, rows = Run(), []
-            run.motion = "instant"
+            run, rows, timings = Run(), [], []
+            run.motion = "standard"
             with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
                 work.connect(pid, hwnd)
                 for task in ("Where are downloads in " + app, "Where is history in " + app,
-                             "Where are my downloads", "Where is history"):
+                             "Where are my downloads", "Where is history", "Where is the back button?",
+                             "Where is forward in " + app, "Where is refresh?"):
                     check(window() == [(hwnd, pid)], "window changed")
                     start = time.perf_counter_ns()
                     review = work.preview(task, False)
                     ms = round((time.perf_counter_ns()-start)/1e6, 3)
                     positions = []
+                    visible_ms = None
                     if review.outcome == "scheduled":
                         limit = time.monotonic()+2
                         while not session.backend.showing():
                             check(time.monotonic() < limit, "no visible hint")
                             time.sleep(.01)
                         positions = bounds(desk, session.backend.process.pid)
+                        visible_ms = round((time.perf_counter_ns()-start)/1e6, 3)
                     check(not work.ticket and not session.router and window() == [(hwnd, pid)], "unexpected action")
-                    rows.append([review.kind, review.outcome, ms, positions, "Ctrl+J" in review.detail,
-                                 "Ctrl+H" in review.detail])
+                    shortcut = next((key for key in ("Ctrl+J", "Ctrl+H", "Alt+Left", "Alt+Right", "Ctrl+R")
+                                     if key in review.detail), None)
+                    rows.append([review.kind, review.outcome, ms, positions, shortcut])
+                    clear = time.perf_counter_ns()
                     work.discard()
+                    while bounds(desk, session.backend.process.pid):
+                        check(time.perf_counter_ns()-clear < 1_000_000_000, "hint survived dismissal")
+                        time.sleep(.002)
+                    timings.append([visible_ms, round((time.perf_counter_ns()-clear)/1e6, 3)])
             run.finish(False)
             with (home/"results.json").open("x") as out:
-                json.dump(dict(app=app, compact=compact, rows=rows, toolbar=toolbar, decoy=decoy), out)
+                json.dump(dict(app=app, compact=compact, rows=rows, toolbar=toolbar, decoy=decoy,
+                               timings=timings, navigation=navigation), out)
         finally:
             lab.isolated(desk, name)
             for h, _, _ in owned(desk, job, APPS[app]):
@@ -184,10 +205,10 @@ def main():
                     out.write(type(exc).__name__+" "+str(exc)[:100])
             raise
         return
-    check(sys.argv[1:] in ([], ["--installed"], ["--prior"]), "unexpected arguments")
+    check(sys.argv[1:] in ([], ["--installed"], ["--prior"], ["--legacy"]), "unexpected arguments")
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        version = "0.82.0" if "--prior" in sys.argv else "0.82.1"
+        version = "0.82.0" if "--legacy" in sys.argv else "0.82.1" if "--prior" in sys.argv else "0.82.3"
         installed = install(Path(tmp)/"private", version) if len(sys.argv) == 2 else None
         for app in APPS:
             print(json.dumps(trial(app, installed)), flush=True)

@@ -17,6 +17,9 @@ from .windows import compiled_helper
 
 NUMBERS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 PREFIXES = ("circle", "point to", "underline", "draw an arrow to")
+# Keep aligned with SpeechBridge. This bounds the ASCII list, excluding
+# the four-byte frame header. Phrase count and length are independent caps.
+MAX_GRAMMAR_BYTES = 72 * 1024
 SPOKEN_ALIASES = {
     "Measure Tool": "ruler", "Route Differential Pair": "differential pair router",
     "Manage Footprint Libraries": "footprint libraries", "Design Rules Checker": "d r c",
@@ -153,7 +156,7 @@ def grammar_frame(phrases):
             not re.fullmatch("[a-z ]{2,80}", word) or not word.strip() for word in phrases):
         raise ProbeError("voice_engine")
     payload = "|".join(phrases).encode("ascii")
-    if len(payload) > 65536:
+    if len(payload) > MAX_GRAMMAR_BYTES:
         raise ProbeError("voice_engine")
     return len(payload).to_bytes(4, "little") + payload
 

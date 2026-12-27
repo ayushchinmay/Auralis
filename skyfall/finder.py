@@ -286,6 +286,7 @@ class WindowsFinder:
 
     def browser_menu(self, browser, command, stop):
         token = {"Downloads": "downloads", "History": "history",
+                 "Reload": "reload", "Back": "back", "Forward": "forward",
                  "Bookmark manager": "bookmarks", "Bookmarks bar": "bar"}.get(command)
         if (browser not in ("chrome", "msedge") or not token
                 or (browser == "msedge" and token in ("bookmarks", "bar"))):
@@ -294,7 +295,14 @@ class WindowsFinder:
             raise ProbeError("tabs_cancelled")
         previous, self.stop = self.stop, stop
         try:
-            result = self._ask(f"browser {browser} {token}")
+            try:
+                result = self._ask(f"browser {browser} {token}")
+            except ProbeError as error:
+                # The helper explicitly exhausted its read-only walk. Never
+                # retry against document labels or suppress a transport error.
+                if str(error) != "control_budget":
+                    raise
+                return "missing"
             if result not in ("missing", "ambiguous", "hidden", "stale", "scheduled"):
                 raise ProbeError("control_provider")
             return result
