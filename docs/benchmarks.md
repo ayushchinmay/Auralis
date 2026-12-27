@@ -1,5 +1,28 @@
 # Open Computer Use measurements
 
+## Chrome appearance in 0.91.0
+
+Run `python -m benchmarks.chrome_appearance_lab --installed` on a Windows
+lab branch with the checksum-pinned installer. This uses the installed
+Ask panel and Chrome in two disposable offline profiles on separate
+private desktops. The test supplies a voice draft directly and simulates
+the foreground input clock. It tests neither microphone accuracy nor
+delivery of hardware input.
+
+The starting page imitates the Settings title. A separate UI Automation
+reader checks the internal Chrome address and the actual control values.
+The test covers the three bookmarks bar states, Home button, tab groups
+and Ctrl+Tab. It checks the manual approval boundary, an already-matching
+request, restoration and refusal of a stale undo after another change.
+The last read must match the starting preferences. These trials use no
+model, browser extension or competitor software.
+
+The installed build verified four changes at 940 × 720 and three at
+1440 × 900. Both profiles ended with their original preferences. The
+narrow-window trial rejected a stale undo. A separate upgrade from
+0.90.0 kept the prior build recoverable and preserved settings and a
+synthetic user note through restart and uninstall.
+
 ## Windows application startup in 0.90.0
 
 Run the startup trials from a Windows lab branch with the checksum-pinned

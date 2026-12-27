@@ -256,6 +256,11 @@ static partial class BrowserNav
                            Environment.SpecialFolder.LocalApplicationData}.Any(folder =>
                 String.Equals(image, Path.Combine(Environment.GetFolderPath(folder), relative), StringComparison.OrdinalIgnoreCase)));
             using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize)) {
+                if (args[3] == "chromeoption" && args.Length == 5) {
+                    timeLimit = 12000;
+                    ChangeSetting();
+                    return 0;
+                }
                 if (args[3] == "sudoku" && args.Length == 6) {
                     timeLimit = 55000;
                     return Sudoku(int.Parse(args[5]));

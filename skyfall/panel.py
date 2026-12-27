@@ -661,6 +661,9 @@ class Panel:
         if self.automatic_action() is True:
             self.open_destination()
             return
+        if self.navigation_action() == "Change Chrome":
+            self.preview_chrome()
+            return
         if self.navigation_action() in ("Open", "Open with AI", "Open app"):
             self.message("Review what I heard", "Choose Open to navigate or Preview to check the request.")
             return
@@ -740,6 +743,9 @@ class Panel:
         if (self.target_image and self.ask_mode.get() and self.work.pid and
                 self.pid_text.get().strip() == str(self.work.pid)):
             text = self.text.get().strip()
+            from .chrome_appearance import request as preference
+            if preference(text, self.target_image):
+                return "Change Chrome"
             if task := request(text, self.target_image):
                 return {"step": "Fill one", "solve": "Solve", "undo": "Undo cells"}[task]
             if plan(text, self.target_image):
@@ -747,9 +753,24 @@ class Panel:
             if self.ai.get() and navigation_question(text, self.target_image):
                 return "Open with AI"
 
+    def preview_chrome(self):
+        from .chrome_appearance import OPTIONS, request
+        key, value = request(self.text.get().strip(), self.target_image)
+        if key == "undo":
+            receipt = self.work.chrome_receipt
+            if not receipt:
+                self.message("Nothing to undo", "No verified Chrome change in this connection.")
+                return
+            key, value = receipt.key, receipt.before
+        title, choices = OPTIONS[key]
+        self.message(title, f"“{choices[value]}” will change this Chrome profile and may sync. "
+                     "Check the picked window before confirming.")
+
     def open_destination(self, *, preview=False):
         if self.busy or self.closing or not (action := self.navigation_action()):
             return
+        if preview and action == "Change Chrome":
+            return self.preview_chrome()
         text, ai = self.text.get().strip(), self.ai.get()
         if action == "Open board":
             if preview:
@@ -766,6 +787,11 @@ class Panel:
             self.message("Stopped", "Could not monitor input. Try picking the window again.")
             return
         self.stop.clear()
+        if action == "Change Chrome":
+            self.message("Checking Chrome…", "Move the mouse or press Esc to stop. Check Appearance if interrupted.")
+            self.dispatch(lambda: self.work.chrome_appearance(text, boundary=boundary, stop=self.stop),
+                          lambda result: self.message(result.title, result.detail))
+            return
         if action in ("Solve", "Fill one", "Undo cells"):
             self.message("Checking Sudoku…" if preview else "Working on Sudoku…",
                          "Move the mouse or press Esc to stop.")
@@ -904,6 +930,10 @@ class Panel:
                 label = label + CATALOG[app].title if label else action
             else:
                 label = action
+            if action == "Change Chrome":
+                from .chrome_appearance import OPTIONS, request
+                key, value = request(self.text.get().strip(), self.target_image)
+                label = "Undo Chrome" if key == "undo" else OPTIONS[key][1][value]
             self.open_button.configure(text=label)
             self.open_button.pack(side="right")
         else:
@@ -934,7 +964,10 @@ class Panel:
             self.move_button.configure(state=state)
         if not self.plan:
             self.apply.configure(state="disabled")
-        if not (self.work.can_undo if self.ask_mode.get() else self.session.can_undo):
+        if action == "Change Chrome":
+            if not self.work.chrome_receipt:
+                self.undo.configure(state="disabled")
+        elif not (self.work.can_undo if self.ask_mode.get() else self.session.can_undo):
             self.undo.configure(state="disabled")
         if not (self.work.can_replay if self.ask_mode.get() else self.session.last_route):
             self.replay.configure(state="disabled")
@@ -985,6 +1018,8 @@ class Panel:
                 self.auto_toggle.pack_forget()
                 self.launch_toggle.pack_forget()
                 self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
+            elif self.navigation_action() == "Change Chrome":
+                self.preview_chrome()
             elif self.target_image in EDITOR_IMAGES:
                 app = EDITOR_IMAGES[self.target_image]
                 example = {"code": "Open Search then Problems", "pcbnew": "Open board statistics",
@@ -993,7 +1028,7 @@ class Panel:
                 self.message(EDITOR_NAMES[app] + " connected", "Try “" + example + "”. " + mode)
             elif self.target_image:
                 mode = "Enter and voice open matching tools." if self.auto_open.get() else "Choose Open to run or Preview for guidance."
-                example = "Open appearance settings then languages" if self.target_image == "chrome.exe" else "Open download settings"
+                example = "Show the bookmarks bar" if self.target_image == "chrome.exe" else "Open download settings"
                 if self.auto_sudoku.get():
                     example, mode = "Solve this Sudoku", "Enter or voice fills empty cells. Move the mouse to stop."
                 self.message("Browser connected", "Try “" + example + "”. " + mode)
@@ -1170,6 +1205,8 @@ class Panel:
             self.dispatch(self.session.release_model, lambda _: self.reset())
 
     def quick(self, text):
+        if text == "undo" and self.navigation_action() == "Change Chrome":
+            text = "Undo Chrome change"
         self.text.set(text)
         self.preview()
 
@@ -1320,6 +1357,12 @@ class Panel:
         if self.navigation_action() in ("Open board", "Solve", "Fill one", "Undo cells"):
             return self.open_destination(preview=True)
         if os.name == "nt":
+            from .chrome_appearance import request as preference
+            if preference(text, "chrome.exe"):
+                if self.navigation_action() == "Change Chrome":
+                    return self.preview_chrome()
+                self.message("Pick a Chrome window", "Choose Pick window and switch to the Chrome profile you want to change.")
+                return
             from .sudoku import request
             if request(text, "chrome.exe") or request(text, "msedge.exe"):
                 self.message("Pick a Sudoku window", "Choose the matching Chrome or Edge board, then ask again.")
@@ -1673,6 +1716,10 @@ class Panel:
         # When several windows matched, keep the request for a manual Open.
         # Selecting a window by itself never executes the saved text.
         requested = self.named_app() if pid and handle else None
+        if pid and handle and self.ask_mode.get():
+            from .chrome_appearance import request
+            if request(self.text.get().strip(), "chrome.exe"):
+                requested = "chrome"
         draft = self.text.get() if requested else ""
         self.auto_open.set(False)
         self.allow_start.set(False)

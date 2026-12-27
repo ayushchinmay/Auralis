@@ -1,0 +1,156 @@
+"""Check appearance changes in an offline, disposable Chrome profile."""
+from contextlib import closing
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+import tkinter as tk
+from unittest.mock import patch
+
+from benchmarks.browser_guide_lab import lab, trial
+from benchmarks.linux_lab import check
+from skyfall.audit import Run, branch
+from skyfall.config import load_config
+from skyfall.panel import Panel
+from skyfall.session import Session
+from skyfall.voice import Draft
+
+
+def observe(pid, hwnd):
+    script = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient
+$root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]WINDOW)
+$docs = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+    (New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [System.Windows.Automation.ControlType]::Document)))
+foreach ($doc in $docs) {
+    if ($doc.Current.ProcessId -ne PROCESS_ID -or $doc.Current.IsOffscreen -or
+        $doc.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -cne 'chrome://settings/appearance'){continue}
+    foreach ($node in $doc.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+                                    [System.Windows.Automation.Automation]::ControlViewCondition)) {
+        $m = $node.Current
+        if($m.IsPassword -or $m.ProcessId -ne PROCESS_ID){continue}
+        if ($m.Name -ceq 'Bookmarks bar' -and $m.ControlType -eq [System.Windows.Automation.ControlType]::ComboBox) {
+            'bar='+$node.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+        }
+        if ($m.ControlType -eq [System.Windows.Automation.ControlType]::Button) {
+            $key=@{'Show home button'='home'; 'Show tab groups in bookmarks bar'='groups';
+                   'Switch between two most recently used tabs with Ctrl+Tab'='recent'}[$m.Name]
+            if ($key) { $key+'='+$node.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState }
+        }
+    }
+}
+"""
+    exe = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
+    result = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command",
+                             script.replace("WINDOW", str(hwnd)).replace("PROCESS_ID", str(pid))],
+                            capture_output=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
+    check(not result.returncode, "observer failed")
+    return dict(line.split("=", 1) for line in result.stdout.decode("ascii").splitlines())
+
+
+def exercise(desk, name, pid, hwnd, app, compact):
+    lab.isolated(desk, name)
+    run = Run()
+    config = load_config(Path("config.yaml"))
+    config["ollama"]["auto_pull"] = False
+    boundary = (100, hwnd)
+    # The hidden desktop cannot be foreground. Simulate only the input clock.
+    with (closing(Session(config, run)) as session,
+          patch("skyfall.interruption.input_reader", return_value=lambda: boundary),
+          patch("skyfall.panel.input_boundary", return_value=boundary)):
+        root = tk.Tk()
+        panel = Panel(root, session, start_in_ask=True)
+
+        def wait():
+            deadline = time.monotonic() + 20
+            while panel.busy:
+                lab.isolated(desk, name)
+                check(time.monotonic() < deadline, "panel timed out")
+                root.update()
+                time.sleep(.015)
+            root.update()
+
+        def change(text, expected="changed"):
+            lab.isolated(desk, name)
+            panel.text.set(text)
+            check(panel.navigation_action() == "Change Chrome" and not panel.automatic_action(), "approval")
+            panel.preview()
+            check(not panel.busy and panel.open_button.winfo_manager(), "preview started a job")
+            index = len(run.events)
+            panel.open_button.invoke()
+            wait()
+            rows = [e["status"] for e in run.events[index:] if e["event"] == "chrome_appearance"]
+            check(rows == [expected], text + " " + str(rows) + " " + panel.summary.cget("text"))
+            check("Unexpected action" not in str(lab.windows(desk, pid)) and not session.router, "unexpected action")
+
+        try:
+            wait()
+            initial = dict(lab.windows(desk, pid))[hwnd]
+            first = "Show the bookmarks bar in Chrome"
+            panel.text.set(first)
+            panel.preview()
+            check(not panel.navigation_action() and not panel.busy, "unpicked window")
+            panel.attach(pid, hwnd)
+            wait()
+            check(panel.text.get() == first, "lost draft")
+            panel.auto_toggle.invoke()
+            panel.sudoku_toggle.invoke()
+            panel.voice_draft(Draft("Show bookmarks bar", "draft", 800, 20, True))
+            check(panel.open_button.cget("text") == "Always show" and "sync" in panel.detail.cget("text"),
+                  "missing action or warning")
+            check(not panel.busy and dict(lab.windows(desk, pid))[hwnd] == initial, "voice changed state")
+            check(not observe(pid, hwnd), "decoy was trusted")
+            undo = "Undo Chrome change"
+            change(first)
+            check(observe(pid, hwnd)["bar"] == "Always show", "bookmarks not shown")
+            change(first, "present")
+            panel.undo.invoke()
+            check(panel.text.get() == undo and panel.open_button.cget("text") == "Undo Chrome"
+                  and not panel.busy, "missing undo review")
+            change(undo, "undone")
+            original = observe(pid, hwnd)
+            check(original["bar"] == "Only show on New Tab page", "lost third state")
+            if compact:
+                change("Hide bookmarks bar")
+                stale = panel.work.chrome_receipt
+                change("Show bookmarks bar on new tabs only")
+                # Simulate an external edit between a verified action and its undo.
+                panel.work.chrome_receipt = stale
+                change(undo, "stale")
+                check(panel.work.chrome_receipt is None, "stale receipt")
+                change("Turn on recent tab switching")
+                check(observe(pid, hwnd)["recent"] == "On", "Ctrl+Tab not changed")
+                change(undo, "undone")
+            else:
+                change("Show home button")
+                check(observe(pid, hwnd)["home"] == "On", "home not shown")
+                change(undo, "undone")
+                change("Hide tab groups in the bookmarks bar")
+                check(observe(pid, hwnd)["groups"] == "Off", "groups not hidden")
+                change(undo, "undone")
+            check(observe(pid, hwnd) == original, "original appearance not restored")
+            panel.attach(None)
+            wait()
+            check(not panel.work.chrome_receipt and not panel.auto_open.get(), "stale connection")
+        finally:
+            panel.close()
+    run.finish(False)
+    return dict(app=app, compact=compact, decoy_ignored=True, voice_preview=True, restored=True,
+                changes=sum(e["event"] == "chrome_appearance" and e["status"] == "changed" for e in run.events))
+
+
+if __name__ == "__main__":
+    check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
+    check(sys.argv[1:] in ([], ["--installed"]), "unexpected arguments")
+    lab.api()
+    with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
+        from benchmarks.installed_menu_lab import install
+        package = install(Path(tmp)/"private", "0.91.0") if "--installed" in sys.argv else None
+        for compact in (True, False):
+            print(json.dumps(trial("Chrome", package, compact, paths=6)), flush=True)

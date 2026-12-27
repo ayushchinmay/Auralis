@@ -58,7 +58,6 @@ static partial class BrowserNav
         return api;
     }
 
-#if EDITOR_NAV
     static ILegacyAccessible DefaultAction(AutomationElement item)
     {
         var api = PassiveClient();
@@ -67,7 +66,9 @@ static partial class BrowserNav
         Require(matches.Length() == 1);
         return PassiveWriter(matches, 0, item);
     }
-#else
+
+#if !EDITOR_NAV
+
     static IElements PassiveEdits(Grid grid)
     {
         var api = PassiveClient();

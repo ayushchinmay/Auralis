@@ -107,6 +107,7 @@ class Workspace:
         self._view_binding = self._pending_phrase = None
         self.completed = 0
         self.sudoku_receipt = None
+        self.chrome_receipt = None
 
     @property
     def can_undo(self):
@@ -150,6 +151,7 @@ class Workspace:
 
     def close(self):
         self.sudoku_receipt = None
+        self.chrome_receipt = None
         self.pid = self.check = None
         self.writable = False
         try:
@@ -349,6 +351,28 @@ class Workspace:
         self.session.run.emit(dict(event="control", status="scheduled", lookup_ms=elapsed(start)))
         return Review("find", "Follow the menu", " → ".join(result["menu_path"]) +
                       "\nOpen the menus yourself. The pointer follows for up to 8 seconds.", "scheduled")
+
+    def chrome_appearance(self, text, *, boundary, stop):
+        from .chrome_appearance import OPTIONS, request, run_option
+        self.discard()
+        self._verify(stop)
+        task = request(text, self.check.image_name())
+        if task is None:
+            return Review("chrome_appearance", "Unavailable", "Pick a Chrome window.", "abstain")
+        state = run_option(self, task, boundary, stop)
+        if state == "changed":
+            old = OPTIONS[task[0]][1][self.chrome_receipt.before]
+            title, note = "Change verified", f"Keep Appearance open. Choose Review undo to restore “{old}”."
+        else:
+            title, note = {
+                "present": ("Already set", "Verified the requested value. Nothing changed."),
+                "undone": ("Restored", "Verified the previous Chrome setting."),
+                "stale": ("Setting unavailable", "Undo requires the original Appearance tab and the last verified setting."),
+                "limit": ("Batch limit", "This setting needs more steps than allowed."),
+                "unavailable": ("Control unavailable", "Check Chrome's language, zoom and managed preferences."),
+                "uncertain": ("Check Appearance", "Could not verify the final value. Check Chrome before trying again."),
+            }[state]
+        return Review("chrome_appearance", title, note, state)
 
     def sudoku(self, text, *, boundary, stop, preview=False, progress=None):
         from .sudoku import request, run_board

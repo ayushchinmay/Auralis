@@ -42,6 +42,25 @@ Refuse unexpected process handoffs, timeouts and extra windows. Never
 retry a launch automatically. Stop leaves a started program running
 to preserve work.
 
+## Persistent Chrome appearance changes
+
+Allow one explicit, confirmed preference in a picked Windows Chrome
+window. The executable must match the verified Chrome installation.
+Only the bookmarks bar, Home button, tab groups on that bar and recent
+tab switching have write handlers. Never convert a guide, model result,
+voice draft or automatic navigation permission into a settings change.
+
+Require a matching internal Appearance document, process, view hierarchy,
+control type, label and ID. Recheck its runtime identity and previous
+value before dispatch. A dropdown must expose exactly the three known
+choices under the same control and one owned popup. Reserve an extra
+action to collapse that list if it stays open after selection. Recheck
+the popup, control and new value before collapsing. Preserve a single
+verified before and after value with the document and control fingerprint
+in memory. Reject stale undo and avoid replay on uncertain completion.
+The fingerprint cannot detect a value changed away and back between reads.
+Chrome may sync a change or a restoration to other devices.
+
 ## Windows requests that name an app
 
 With no selected window or PID, a named request can open existing

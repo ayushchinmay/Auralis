@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.90.0
+# Install Open Computer Use 0.91.0
 
 ## Open an application
 
@@ -202,6 +202,35 @@ Try “Where is the back button?”, “Where is forward?” or “Where is refr
 The guide checks enabled browser toolbar buttons, ignoring page controls with
 the same names. It uses the English button labels and falls back to shortcut
 text if the browser uses another language or the button is unavailable.
+
+### Change Chrome appearance
+
+In **Ask → Pick window**, select the Chrome window for the profile you
+want to change. Use an ordinary English Chrome window on Windows.
+Check the proposed change, then click the button next to **Preview**.
+For example, “Show bookmarks bar” offers **Always show**. The cursor
+opens Settings → Appearance, reads the current preference, makes the
+change if needed and checks the result. The tab stays open.
+
+| Preference | Try saying or typing |
+| --- | --- |
+| Bookmarks bar | “Show bookmarks bar”, “Hide bookmarks bar” or “Show bookmarks bar on new tabs only” |
+| Home button | “Show home button” or “Hide home button” |
+| Tab groups | “Show tab groups in bookmarks bar” or “Hide tab groups in bookmarks bar” |
+| Ctrl+Tab between the two most recent tabs | “Turn on recent tab switching” or “Turn off recent tab switching” |
+
+Enter and speech preview these requests even when automatic navigation
+is enabled. Changes apply to the picked profile and can sync to other
+devices. Keep the same window, connection and Appearance tab open.
+To restore the last verified change, choose **Review undo** while the
+request is still in the box or ask “Undo Chrome change”. Click **Undo
+Chrome** to confirm. A request that already matches keeps the previous
+undo. Reconnecting discards it.
+
+The app refuses to undo if it cannot match the same control and value.
+Chrome versions, policies or controls outside the visible area can
+prevent a match. If interrupted, check Appearance before retrying.
+A change already sent can finish even if verification stops.
 Shortcut references are available for [Chrome](https://support.google.com/chrome/answer/157179?hl=en)
 and [Edge](https://support.microsoft.com/en-us/edge/keyboard-shortcuts-in-microsoft-edge).
 
@@ -216,8 +245,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.90.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.90.0.txt)
+1. Get **Open-Computer-Use-0.91.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.91.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

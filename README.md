@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.90.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.91.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.90.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.91.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -63,7 +63,7 @@ success. It never ends a process.
 
 Try “Open privacy settings then languages” or “Open download settings”.
 The cursor follows the browser menu and Settings navigation, checks the
-destination and leaves the section open. The app does not change preferences.
+destination and leaves the section open. Navigation leaves preferences unchanged.
 It also opens Extensions and Settings in both browsers and Downloads in Chrome.
 These routes use English controls and work offline without a model.
 For one request, leave the switch off and choose **Open**.
@@ -73,6 +73,13 @@ Only the fixed list of browser sections is available to the model.
 **Preview** still shows guidance. Switching targets clears the permission.
 Moving the mouse or pressing a key interrupts remaining steps. A menu can
 stay open after interruption. See [scope and limitations](docs/setup.md).
+
+**Change a Chrome preference.** Pick an English Chrome window, type
+“Show the bookmarks bar” and choose **Always show**. The cursor opens
+Appearance, selects the requested value and checks it. Keep that tab open
+and ask “Undo Chrome change” to restore the previous value. These profile
+changes can sync. Each needs its own confirmation, even with automatic
+navigation enabled. See [all four preferences](docs/setup.md#change-chrome-appearance).
 
 Setup, the main panel and all six **Settings** pages open in dark mode.
 Use **Settings** to change model priorities, context and interruption limits.

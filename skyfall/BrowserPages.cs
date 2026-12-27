@@ -159,12 +159,14 @@ static partial class BrowserNav
         bool expand = opener && edge;
         object pattern = node.GetCurrentPattern(expand ? ExpandCollapsePattern.Pattern : InvokePattern.Pattern);
         if (expand) Require(((ExpandCollapsePattern)pattern).Current.ExpandCollapseState == ExpandCollapseState.Collapsed);
+        var passive = !edge ? DefaultAction(node) : null;
         PointAt(node, opener ? "Settings menu" : section.name);
         Require(Windows(true).Count == 0 && DocumentAddress(doc) == Address(origin) &&
             MenuControl(node, opener ? ControlType.Button : edge ? ControlType.RadioButton : ControlType.MenuItem,
                         opener ? (edge ? "Settings menu" : "Main menu") : section.name));
         Check();
-        if (expand) ((ExpandCollapsePattern)pattern).Expand();
+        if (passive != null) passive.DoDefaultAction();
+        else if (expand) ((ExpandCollapsePattern)pattern).Expand();
         else ((InvokePattern)pattern).Invoke();
     }
 

@@ -182,6 +182,10 @@ def vocabulary(finder, *, ask=False, browser=None):
                     phrases["open " + item.title.lower().replace("3d", "three d")] = "Open " + item.title
             if browser in ("chrome.exe", "msedge.exe"):
                 from .navigation import SECTIONS, intent
+                if browser == "chrome.exe":
+                    from .chrome_appearance import COMMANDS
+                    for phrase in COMMANDS:
+                        phrases[phrase] = phrase.capitalize()
                 phrases.update({"solve this sudoku": "Solve this Sudoku", "solve sudoku": "Solve Sudoku",
                                 "next sudoku move": "Next Sudoku move", "undo sudoku": "Undo Sudoku"})
                 app = "chrome" if browser == "chrome.exe" else "edge"

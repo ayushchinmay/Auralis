@@ -36,6 +36,10 @@ verified three-dot button. The English defaults below come from
 private Windows browser profiles. A customized menu can differ. When the
 button is missing, the guide keeps the path in Ask and skips drawing.
 
+For a profile change, use a [specific Chrome appearance request](setup.md#change-chrome-appearance)
+such as “Show home button”. This requires a picked window and a separate
+confirmation. The guide and automatic opening options grant no write access.
+
 | Request | Chrome menu | Edge menu |
 | --- | --- | --- |
 | Task manager | More tools → Task manager | More tools → Browser task manager |
