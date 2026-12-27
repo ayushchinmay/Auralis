@@ -740,7 +740,8 @@ sealed partial class ControlBridge
                 if (child != IntPtr.Zero) todo.Enqueue(Tuple.Create(child, next));
                 if (scoped || name != wanted) continue;
                 if (found != null) return "ambiguous";
-                string key = parts.Length == 2 && Hotkey.IsMatch(parts[1]) ? parts[1] : "-";
+                string key = parts.Length == 2 && (Hotkey.IsMatch(parts[1]) ||
+                    Regex.IsMatch(parts[1], @"\AF(?:[1-9]|1[0-2])\z")) ? parts[1] : "-";
                 found = "path " + key + " " + String.Join(" ", next);
             }
         }

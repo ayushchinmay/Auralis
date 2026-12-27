@@ -998,7 +998,7 @@ class Panel:
         from .reminders import TASK
         if TASK.match(" ".join(text.split())):
             return self.open_reminders(text)
-        from .app_guide import question, lookup
+        from .app_guide import default_note, question, lookup
         topic = question(text)
         if not self.work.pid or self.pid_text.get().strip() != str(self.work.pid) or not text:
             self.reset()
@@ -1008,8 +1008,7 @@ class Panel:
                     self.open_guide(topic)
                     return
                 profile, command, keys = match
-                self.message(profile.title + " · Default", f"{command}  ·  {keys}\n"
-                             + (profile.context or "Windows default. No keys sent."))
+                self.message(profile.title + " · Default", default_note(profile, command, keys))
                 return
             if text:
                 self.message("Connect first", "Connect to the trusted app before asking.")

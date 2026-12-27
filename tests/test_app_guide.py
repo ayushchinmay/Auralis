@@ -1,13 +1,79 @@
 """No test opens a real browser, loads a model or sends input."""
+from contextlib import nullcontext
 from unittest import TestCase
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
-from skyfall.app_guide import PROFILES, lookup, question, search, search_web
+from skyfall.app_guide import EDITOR_MENUS, PROFILES, location, lookup, question, search, search_web
 from skyfall.ask import Workspace
+from skyfall.ollama import ProbeError
 
 
 class GuideTests(TestCase):
+    def test_location_is_exact_and_bound_to_the_connected_profile(self):
+        for binary, query, label, path in (
+                ("FL64.exe", "Where is the mixer?", "Mixer", ("View",)),
+                ("fl.exe", "Where's the channels?", "Channel rack", ("View",)),
+                ("Adobe Premiere Pro.exe", "Where is the mixer?", "Audio clip mixer", ()),
+                ("notepad.exe", "How can I find headers?", "Page Setup", ("File",)),
+                ("vlc.exe", "Where is settings?", "Preferences", ("Tools",))):
+            item = location(query, lambda: binary)
+            self.assertEqual((item.label, item.prefix), (label, path))
+        for text in ("where is the mixer in FL Studio?", "where is the password?", "shortcut for mixer",
+                     "Where is the Mixer then click it?", "Where is mixer or playlist?", "Where is History?"):
+            self.assertIsNone(location(text, self.fail))
+        for binary in ("fake/fl64.exe", "chrome.exe", None, "fl64.exe.bak"):
+            self.assertIsNone(location("Where is the mixer?", lambda: binary))
+        for binary, paths in EDITOR_MENUS.items():
+            for prefix, labels in paths.items():
+                for label in labels:
+                    item = location(f"Where is {prefix[0]} {label}?", lambda: binary)
+                    self.assertEqual((item.label, item.prefix, item.default), (label, prefix, None))
+        self.assertEqual(location("Where is properties?", lambda: "geany").alternatives,
+                         ("File Properties", "Project Properties"))
+
+    def test_live_location_never_arms_input_or_falls_back_on_uncertainty(self):
+        for state in ("stale", "ambiguous", "missing"):
+            session = Mock(config={"safety": {"max_batch": 8}})
+            workspace = Workspace(session)
+            with patch("skyfall.ask.target.bind", return_value=nullcontext(Mock())):
+                workspace.connect(123, writable=True)
+            workspace.check.image_name.return_value = "fl64.exe"
+            workspace.ticket = workspace.pending = object()
+            session.preview.side_effect = [{"result": state, "menu_lookup": True},
+                                           {"result": "missing", "literal": True}]
+            result = workspace.preview("Where is the mixer?", ai=True)
+            self.assertIsNone(workspace.ticket)
+            self.assertIsNone(workspace.pending)
+            if state == "missing":
+                self.assertIn("View → Mixer", result.detail)
+                self.assertIn("No live match", result.detail)
+                self.assertIn("F9", result.detail)
+                self.assertEqual(session.preview.call_args.args, ('"Mixer"', False))
+            else:
+                self.assertEqual(result.outcome, "abstain")
+                self.assertNotIn("F9", result.detail)
+                self.assertEqual(session.preview.call_count, 1)
+            self.assertEqual(session.preview.call_args_list[0].args, ("Where is the Mixer menu item under View", False))
+            session.model_call.assert_not_called()
+            with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+                workspace.confirm(result, None)
+
+    def test_location_rechecks_process_before_any_fallback(self):
+        session = Mock(config={"safety": {"max_batch": 8}})
+        work = Workspace(session)
+        with patch("skyfall.ask.target.bind", return_value=nullcontext(Mock())):
+            work.connect(123)
+        work.check.image_name.return_value = "fl64.exe"
+        def changed(*args, **kwargs):
+            work.check.side_effect = ProbeError("tabs_window")
+            return {"result": "missing", "menu_lookup": True}
+        session.preview.side_effect = changed
+        with self.assertRaisesRegex(ProbeError, "tabs_window"):
+            work.preview("Where is the mixer?")
+        self.assertEqual(session.preview.call_count, 1)
+        self.assertIsNone(work.pending)
+
     def test_offline_coverage_and_every_example(self):
         self.assertEqual(len({app.title for app in PROFILES}), 100)
         self.assertEqual(sum(bool(app.website) for app in PROFILES), 50)

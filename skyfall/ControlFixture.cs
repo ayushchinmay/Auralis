@@ -19,8 +19,12 @@ sealed class ControlFixture : Form
             new MenuItem("Zoom &Out", delegate { presses++; }),
             new MenuItem("Unavailable") { Enabled = false } });
         extra = new MenuItem("Other");
-        var view = new MenuItem("&View", new[] { zoom, new MenuItem("Reset"), extra });
-        var tools = new MenuItem("&Tools", new[] { new MenuItem("Reset"), new MenuItem("Password") });
+        var view = new MenuItem("&View", new[] { zoom, new MenuItem("Reset"), extra,
+            new MenuItem("Mixer", delegate { presses++; }, Shortcut.F9),
+            new MenuItem("Channel rack", delegate { presses++; }, Shortcut.F6),
+            new MenuItem("Piano roll", delegate { presses++; }, Shortcut.F7) });
+        var tools = new MenuItem("&Tools", new[] { new MenuItem("Reset"), new MenuItem("Password"),
+            new MenuItem("Mixer", delegate { presses++; }, Shortcut.F2) });
         foreach (var menu in new[] { view, zoom, tools }) menu.Popup += delegate { expansions++; };
         Menu = new MainMenu(new[] { view, tools });
     }

@@ -1,4 +1,4 @@
-"""Offline Windows defaults. This module has no dispatch capability."""
+"""Offline defaults and menu lookup hints. This module has no dispatch capability."""
 from dataclasses import dataclass
 import re
 
@@ -417,6 +417,83 @@ def lookup(binary, topic):
              for title, keys, aliases in app.commands
              if topic and topic in (title.casefold(), *aliases.split("|"))]
     return found[0] if len(found) == 1 else None
+
+
+# These English GTK paths were observed on blank lab profiles. Never display
+# them as live results until the connected menu provider has verified them.
+EDITOR_MENUS = {
+    "geany": {
+        ("File",): ("Save As", "Page Setup", "Properties", "Print"),
+        ("Project",): ("Properties",),
+        ("Edit",): ("Preferences", "Select All"),
+        ("Edit", "Format"): ("Join Lines", "Increase Indent", "Decrease Indent", "Smart Line Indent"),
+        ("Edit", "Commands"): ("Select Current Paragraph",),
+        ("View",): ("Zoom In", "Zoom Out"),
+        ("Document", "Set Filetype"): ("Programming Languages",),
+    },
+    "mousepad": {
+        ("View",): ("Line Numbers", "Menubar", "Toolbar", "Statusbar", "Fullscreen"),
+        ("View", "Color Scheme"): ("Solarized Dark", "Solarized Light"),
+        ("Search",): ("Find Next", "Find Previous", "Highlight All", "Incremental Search"),
+        ("Edit", "Convert"): ("To Lowercase", "To Uppercase", "Tabs to Spaces", "Strip Trailing Spaces"),
+        ("Edit", "Move"): ("One Line Up", "One Line Down"),
+    },
+}
+
+
+@dataclass(frozen=True, repr=False)
+class Destination:
+    label: str
+    prefix: tuple[str, ...]
+    default: tuple | None = None
+    alternatives: tuple[str, ...] = ()
+
+
+def location(text, image_name):
+    """Match a single location question against only the connected app."""
+    if not callable(image_name) or type(text) is not str or not text.isprintable() or len(text) > 120:
+        return None
+    match = re.fullmatch(r"(?:where is|where's|how (?:do|can) I find) (?:the )?([\w '+-]{1,48})\??",
+                         " ".join(text.split()), re.I)
+    if not match:
+        return None
+    from .finder import container_label
+    topic = match[1]
+    if not container_label(topic) or lookup(None, topic):
+        return None
+    binary = image_name()
+    if type(binary) is not str:
+        return None
+    if binary in EDITOR_MENUS:
+        matches = [Destination(label, prefix)
+                   for prefix, labels in EDITOR_MENUS[binary].items() for label in labels
+                   if topic.casefold() in (label.casefold(), f"{prefix[0]} {label}".casefold())]
+        if len(matches) > 1:
+            # Recheck all branches rather than choosing a duplicate by insertion order.
+            return Destination(matches[0].label, (), alternatives=tuple(
+                f"{m.prefix[0]} {m.label}" for m in matches))
+        return matches[0] if matches else None
+    default = lookup(binary, topic)
+    if not default:
+        return None
+    profile, command, keys = default
+    if binary.casefold() not in profile.binaries or not container_label(command):
+        return None
+    path = keys.split(" → ")
+    if profile.title == "FL Studio" and command in FL_VIEW:
+        return Destination(command, ("View",), default)
+    if len(path) > 1 and all(container_label(part) for part in path):
+        return Destination(path[-1], tuple(path[:-1]), default)
+    return Destination(command, (), default)
+
+
+FL_VIEW = ("Mixer", "Piano roll", "Playlist", "Channel rack")
+
+
+def default_note(profile, command, keys):
+    if profile.title == "FL Studio" and command in FL_VIEW:
+        command = "View → " + command
+    return f"{command}  ·  {keys}\n{profile.context or 'Windows default. Check custom bindings.'} No keys sent."
 
 
 def question(text):

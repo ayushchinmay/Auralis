@@ -60,7 +60,8 @@ class FinderTests(unittest.TestCase):
         ai.assert_not_called()
 
     def test_menu_map_denies_untrusted_labels_and_keys(self):
-        for reply in ("path - UGlu Wm9vbQ==", "path - UmVjZW50 Wm9vbQ==", "path - ???", "path - Vmlldw==",
+        for reply in ("path F13 Wm9vbQ==", "path F0 Wm9vbQ==", "path f9 Wm9vbQ==", "path F09 Wm9vbQ==",
+                      "path - UGlu Wm9vbQ==", "path - UmVjZW50 Wm9vbQ==", "path - ???", "path - Vmlldw==",
                       "path Ctrl+X+Y Wm9vbQ==", "path - " + "Wm9vbQ== " * 7, "path - Vmlldwo= Wm9vbQ=="):
             with self.assertRaisesRegex(ProbeError, "control_provider"):
                 WindowsFinder(Mock(), lambda: reply).menu_path("Zoom")

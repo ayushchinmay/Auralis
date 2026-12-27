@@ -98,6 +98,18 @@ def bind(pid, window=0):
                 _require(not select.select([fd], [], [], 0)[0] and same_user(pid))
             except (OSError, ValueError):
                 raise ProbeError("tabs_window") from None
+
+        def image_name():
+            # Only use the basename to select a read-only menu guide.
+            check()
+            try:
+                name = os.path.basename(os.readlink(f"/proc/{pid}/exe"))
+            except OSError:
+                return None
+            check()
+            return name if name in ("geany", "mousepad") else None
+
+        check.image_name = image_name
         check()
         yield check
     finally:

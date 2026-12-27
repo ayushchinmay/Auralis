@@ -9,7 +9,7 @@ import time
 from . import filtering, target
 from .interruption import input_boundary
 from .ollama import ProbeError
-from .requests import plan
+from .requests import Request, plan
 from .router import elapsed
 from .session import Session
 from .workflows import Workflow
@@ -191,11 +191,34 @@ class Workspace:
                                 settings=kind == "views", writable=self.writable)
         self.kind = kind
 
+    def _location(self, destination, stop):
+        from .app_guide import default_note
+        # Only fixed guide labels enter these requests. No inferred operations,
+        # keyboard injection or retries against a different app.
+        if destination.prefix or destination.default is None:
+            query = "Where is the " + destination.label + " menu item"
+            if destination.prefix:
+                query += " under " + " > ".join(destination.prefix)
+            result = self.session.preview(query, False, cancelled=stop)
+            self._verify(stop)
+            if destination.alternatives and result["result"] == "ambiguous":
+                return Review("find", "Which menu?",
+                              "Ask for " + " or ".join(destination.alternatives) + ".", "abstain")
+            if result["result"] != "missing" or not destination.default:
+                return _summary("find", result, self.session, False)
+        result = self.session.preview('"' + destination.label + '"', False, cancelled=stop)
+        self._verify(stop)
+        if result["result"] != "missing":
+            return _summary("find", result, self.session, False)
+        profile, command, keys = destination.default
+        return Review("reference", profile.title + " · Default",
+                      "No live match. " + default_note(profile, command, keys), "preview")
+
     def preview(self, text, ai=False, *, stop=None, progress=None):
         start = time.perf_counter_ns()
         self.discard()
         self._verify(stop)
-        from .app_guide import lookup, question
+        from .app_guide import default_note, location, lookup, question
         topic = question(text)
         if topic is not None:
             image = getattr(self.check, "image_name", None)
@@ -207,7 +230,7 @@ class Workspace:
                 return Review("reference", "No local match",
                               "Open App guide to review a web search. No keys sent.", "abstain")
             profile, command, keys = match
-            note = f"{command}  ·  {keys}\n{profile.context or 'Windows default. Check custom bindings.'} No keys sent."
+            note = default_note(profile, command, keys)
             return Review("reference", profile.title + " · Default", note, "preview")
         safety = self.session.config["safety"]
 
@@ -221,8 +244,9 @@ class Workspace:
             self._verify(stop)
             return result
 
-        request = plan(text, windows=os.name == "nt", limit=safety["max_batch"],
-                       infer=infer if ai is True else None)
+        destination = location(text, getattr(self.check, "image_name", None))
+        request = Request("find", text) if destination else plan(
+            text, windows=os.name == "nt", limit=safety["max_batch"], infer=infer if ai is True else None)
         self._verify(stop)
         if request is None:
             self.session.run.emit(dict(event="ask", status="abstain"))
@@ -242,7 +266,10 @@ class Workspace:
             if not history:
                 self._open(request)
             self._verify(stop)
-            if self.flow:
+            if destination:
+                review = self._location(destination, stop)
+                ticket = None
+            elif self.flow:
                 sequence = self.flow.prepare(request, stop)
                 ticket = self.flow.pending
                 title = {"undo": "Review undo", "replay": "Review replay"}.get(sequence.mode, "Review sequence")

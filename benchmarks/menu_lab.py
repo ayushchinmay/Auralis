@@ -3,6 +3,7 @@ from contextlib import closing
 from pathlib import Path
 from statistics import median
 import time
+from unittest.mock import patch
 
 from benchmarks.linux_lab import check
 from skyfall.ask import Workspace
@@ -54,6 +55,19 @@ def main():
             check(preview.outcome == "abstain" and "under View" in preview.detail, "clarification")
             preview = workspace.preview("Where is the Reset menu item under Tools?", False)
             check(preview.title == "Menu path" and "Tools → Reset" in preview.detail, "Ask branch")
+            # Substitute only the advisory basename. Keep the original fixture
+            # process handle, owner checks, real menu reads and UIA path.
+            with patch.object(workspace.check, "image_name", return_value="FL64.exe"):
+                for topic, label, key in (("mixer", "Mixer", "F9"), ("audio mixer", "Mixer", "F9"),
+                                          ("channels", "Channel rack", "F6"), ("piano roll", "Piano roll", "F7")):
+                    preview = workspace.preview("Where is the " + topic + "?", True)
+                    check(preview.title == "Menu path" and ("View → " + label) in preview.detail
+                          and key in preview.detail and preview.outcome == "hidden", "automatic path")
+                preview = workspace.preview("Where is the playlist?", True)
+                check(preview.kind == "reference" and "No live match" in preview.detail and "F5" in preview.detail,
+                      "static fallback")
+                check(workspace.pending is None and not session.fallback_request and session.router is None,
+                      "advisory only")
         session.attach(fixture.pid, find=True)
         for label, expected in (("Password", "missing"), ("Unavailable", "missing"), ("Reset", "ambiguous")):
             check(session.preview("circle the "+label+" menu item", False)["result"] == expected, label)

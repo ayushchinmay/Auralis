@@ -2330,3 +2330,40 @@ Reproduce on a lab branch with `python -m benchmarks.menu_lab` on Windows and
 `python -m benchmarks.linux_menu_lab` inside the disposable Linux lab. Add
 `--editor` to the Linux command for the paired Geany run. Use an empty
 profile and the lab's private display.
+
+## Automatic menu lookup in 0.49.0
+
+The connected Ask panel can use the application's guide to narrow a menu
+search without requiring the user to supply the branch. On blank GTK editors
+the lab compared “Where is the [label] menu item?” (full search) with
+“Where is the [label]?” (automatic branch). Each pair used the same command
+in the same window. The lab checked the entire returned path against a
+separate AT-SPI traversal, overlay scheduling and unchanged keyboard focus.
+No model ran and no input was armed.
+
+| Packaged build | Unique commands | Full search median ms | Automatic median ms | First automatic ms |
+|---|---:|---:|---:|---:|
+| Geany | 13 | 417.936 | 65.859 | 394.629 |
+| Mousepad | 17 | 188.484 | 33.256 | 346.574 |
+
+Both modes passed all 30 paired commands. The lab also checked the two
+Geany Properties entries separately. Asking for File Properties or Project
+Properties returned the respective path, while Properties alone asked for
+clarification. Those cases are excluded from timings because the unqualified
+question has no unique target.
+
+The first automatic request included starting the guide and was slower in
+Mousepad than the first full search (266.941 ms). Subsequent pairs alternate
+which request comes first. Times run from Ask preview to scheduling, without
+waiting for the first visible frame. The small sample covers known English
+commands in two apps. These measurements compare two Open Computer Use
+lookup methods. See the [individual measurements](automatic-menu-evidence.json)
+in [guide order](../skyfall/app_guide.py).
+
+Reproduce in a disposable Linux guest on a lab branch with
+`python3 -m benchmarks.linux_menu_lab --editor --catalog` and repeat with
+`--mousepad`. On Windows, `python -m benchmarks.menu_lab` uses a simulated
+FL Studio basename with an offscreen native menu, including a second Mixer
+entry under Tools. It verifies the View path and displayed F9 key, plus the
+default-only fallback for a missing Playlist entry. It does not exercise
+FL Studio's own rendering or accessibility support.

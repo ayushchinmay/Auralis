@@ -23,6 +23,26 @@ A basename match can be spoofed and never authorizes dispatch. No keys
 are sent. Use **Find controls** with a **menu item** request to check a
 standard native menu against the running app instead.
 
+### Connected location questions
+
+In **Ask**, “Where is the mixer?” checks the profile of the selected app.
+An exact command or alias can supply a branch to check in a live native menu.
+The [FL Studio View menu](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/menu_view.htm)
+provides the defaults for Mixer, Piano roll, Playlist and Channel rack.
+If a Windows menu is absent, Open Computer Use checks for the exact control
+label. A remaining miss can show a clearly marked profile default. An
+ambiguous or stale live result stops the search. A custom interface may
+expose neither a standard menu nor a usable accessibility label.
+
+On Linux, the connected guide also recognizes 15 Geany paths and 17 Mousepad
+paths observed in blank test profiles. They are separate from the Windows
+and website catalog. The app checks the selected process before and after
+reading its executable name. A guide entry can narrow an accessibility
+search but cannot grant permissions, send keys or activate a command.
+For example, ask for “File Properties” or “Project Properties” in Geany.
+The bare label “Properties” checks all branches and requests clarification
+when both entries are available. Localized or customized menus can differ.
+
 These are reference entries. They do not establish live application
 compatibility. Focus, platform, app version, language and custom shortcuts
 can change the result. The Paint entry uses a Microsoft community reference.

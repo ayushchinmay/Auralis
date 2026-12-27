@@ -74,10 +74,55 @@ def fixture():
     Gtk.main()
 
 
+def catalog(backend, name, display, window):
+    from pathlib import Path
+    from benchmarks.menu_pairs import snapshot
+    from skyfall.app_guide import EDITOR_MENUS
+    from skyfall.ask import Workspace
+    from skyfall.audit import Run
+    from skyfall.config import load_config
+    from skyfall.session import Session
+
+    paths = snapshot(backend)
+    run = Run()
+    with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
+        work.connect(backend.pid)
+        check(work.check.image_name() == name, "editor identity")
+        values = [[], []]
+        for prefix, labels in EDITOR_MENUS[name].items():
+            for label in labels:
+                expected = (*prefix, label)
+                check(paths.count(expected) == 1, "independent menu tree")
+                repeated = sum(path[-1] == label for path in paths) > 1
+                for mode in ((0, 1) if len(values[0]) % 2 else (1, 0)):
+                    topic = prefix[0] + " " + label if repeated else label
+                    text = "Where is the " + (topic + "?" if mode else label + " menu item?")
+                    start = time.monotonic()
+                    review = work.preview(text, ai=True)
+                    ms = round((time.monotonic()-start)*1000, 3)
+                    if not repeated:
+                        values[mode].append(ms)
+                    if repeated and not mode:
+                        check(review.outcome == "abstain", "ambiguous baseline")
+                    else:
+                        check(review.title == "Menu path" and review.detail.splitlines()[0] == " → ".join(expected)
+                              and review.outcome == "scheduled", "menu lookup " + topic)
+                    check(not work.pending and not session.pending and not session.router
+                          and not session.fallback_request and not review.inferred, "unexpected action")
+                    check(display.get_input_focus().focus == window, "focus change")
+        if name == "geany":
+            review = work.preview("Where is Properties?", True)
+            check(review.outcome == "abstain" and "Project Properties" in review.detail, "ambiguous topic")
+        check(snapshot(backend) == paths, "menu changed")
+        for mode, samples in zip(("full", "automatic"), values):
+            print(name, mode, "median ms", median(samples), samples)
+    run.finish(False)
+
+
 def test(editor):
     from Xlib import X
     with private_x11() as (server, display, stack):
-        if editor and "--mousepad" in sys.argv and "--compare" in sys.argv:
+        if editor and "--mousepad" in sys.argv and ("--compare" in sys.argv or "--catalog" in sys.argv):
             app = stack.enter_context(process("/usr/bin/mousepad"))
             time.sleep(1)
         elif editor:
@@ -105,6 +150,9 @@ def test(editor):
         check(window and app.poll() is None, "application")
         window.set_input_focus(X.RevertToParent, X.CurrentTime)
         display.sync()
+        if editor and "--catalog" in sys.argv:
+            catalog(backend, "mousepad" if "--mousepad" in sys.argv else "geany", display, window)
+            return
 
         def find(label):
             return locate(backend, "Where is the " + label + " menu item?", "ring")

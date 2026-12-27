@@ -252,7 +252,8 @@ class WindowsFinder:
                 or grounding.normalize(path[-1]) != grounding.normalize(name)
                 or len(path) <= len(prefix)
                 or any(grounding.normalize(path[i]) != grounding.normalize(s) for i, s in enumerate(prefix))
-                or parts[1] != "-" and shortcut(parts[1]) != parts[1]):
+                or parts[1] != "-" and shortcut(parts[1]) != parts[1]
+                and not re.fullmatch(r"F(?:[1-9]|1[0-2])", parts[1])):
             raise ProbeError("control_provider")
         return dict(result="preview", kind="menu", menu_path=path, shortcut="" if parts[1] == "-" else parts[1])
 

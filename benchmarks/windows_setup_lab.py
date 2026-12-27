@@ -44,6 +44,13 @@ with closing(Session(load_config(root/'data/config.local.yaml'), run)) as sessio
     assert not session.pending and session.router is None
     session.ink.open()
     session.ink.dismiss()
+    from skyfall.ask import Workspace
+    with closing(Workspace(session)) as work:
+        work.connect(int(sys.argv[2]))
+        work.check.image_name = lambda: "fl64.exe"
+        review = work.preview("Where is the mixer?", True)
+        assert review.title == "Menu path" and "F9" in review.detail and "View" in review.detail
+        assert not work.pending and not session.router and not session.fallback_request
 run.finish(False)
 """
 
@@ -53,7 +60,7 @@ def main():
         raise SystemExit("Use the Windows lab with the verified installer digest.")
     folder = Path("artifacts/distributions")
     previous = (folder / "SkyFall-0.29.0-Setup.pyw").resolve(strict=True)
-    current = (folder / "Open-Computer-Use-0.48.0-Windows-x64-Setup.exe").read_bytes()
+    current = (folder / "Open-Computer-Use-0.49.0-Windows-x64-Setup.exe").read_bytes()
     check(sha256(previous.read_bytes()).hexdigest() == OLD and sha256(current).hexdigest() == sys.argv[1],
           "installer digest")
     with TemporaryDirectory(prefix="SkyFall lab ") as tmp:
@@ -93,7 +100,7 @@ def main():
         with locked(root):
             invoke(installer, "update", expected=2)
         invoke(installer, "update")
-        check(inspect_app(app) == "0.48.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
+        check(inspect_app(app) == "0.49.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "upgrade retention")
         check(inspect_app(next(root.glob("recovery-0.29.0-*"))) == "0.29.0", "recovery")
         invoke(ui, "panel")
@@ -128,7 +135,7 @@ def main():
         invoke(installer, "uninstall")
         check(not app.exists(), "uninstall")
         invoke(installer, "install")
-        check(inspect_app(app) == "0.48.0", "install")
+        check(inspect_app(app) == "0.49.0", "install")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "retention")
         invoke(app/"runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app/"Open Computer Use.pyw", "restart", root)
         invoke(ui, "panel")
