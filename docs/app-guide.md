@@ -31,6 +31,12 @@ extensions. The connected lookup requires the matching VS Code executable
 and the named menu branch. If the provider cannot verify it, Ask reports
 a default. It never opens a terminal, changes settings or sends the shortcut.
 
+When only the first part of a route is visible, Ask also shows the
+Windows default shortcut if the guide has one. For example, the blank
+Windows profile reported **Ctrl+Alt+B** for Secondary Side Bar,
+**Ctrl+NumPad0** for Reset Zoom and **Ctrl+Shift+5** for Split Terminal.
+Custom bindings can differ. See the [menu audit](benchmarks.md#vs-code-menu-audit).
+
 On Windows, a custom title bar can expose the menu under VS Code's
 outer workbench. A native title bar can expose the same entries as
 buttons. Both lookups require a visible menu bar in the connected window.

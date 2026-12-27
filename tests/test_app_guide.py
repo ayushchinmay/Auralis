@@ -10,6 +10,38 @@ from skyfall.ollama import ProbeError
 
 
 class GuideTests(TestCase):
+    def test_code_menu_defaults_match_blank_windows_profile(self):
+        import json
+        from pathlib import Path
+        from skyfall.app_guide import CODE_MENUS
+        evidence = Path(__file__).parents[1]/"docs/code-guide-evidence.json"
+        matches = json.loads(evidence.read_bytes())["menu_matches"]
+        self.assertEqual(matches, [list(entry[:3]) for entry in CODE_MENUS])
+
+    def test_partial_menu_hint_only_adds_the_matching_default_shortcut(self):
+        session = Mock(config={"safety": {"max_batch": 8}})
+        with closing(Workspace(session)) as work:
+            with patch("skyfall.ask.target.bind", return_value=nullcontext(Mock())):
+                work.connect(123, writable=True)
+            work.check.image_name.return_value = "Code.exe"
+            for label, keys in (("Reset Zoom", "Ctrl+NumPad0"), ("Secondary Side Bar", "Ctrl+Alt+B"),
+                                ("Minimap", None)):
+                path = ("View", "Appearance", label)
+                for current, requested, expected in ((path[:1], path, keys), (path[:2], path, keys),
+                                                     (path, path, None), (("File",), path, None),
+                                                     (path[:1], ("View", "Other"), None)):
+                    session.preview.return_value = dict(result="scheduled", menu_path=current,
+                                                        requested_path=requested, shortcut="")
+                    review = work.preview(f"Where is {label} in VS Code?", True)
+                    self.assertEqual(review.outcome, "scheduled")
+                    self.assertEqual("Windows default" in review.detail, bool(expected))
+                    if expected:
+                        self.assertIn(expected, review.detail)
+                        self.assertIn("Still to verify", review.detail)
+                    self.assertFalse(work.pending or work.ticket)
+                    self.assertEqual(session.preview.call_args.args[1], False)
+            session.model_call.assert_not_called()
+
     def test_code_questions_keep_the_menu_scope_and_discard_other_apps(self):
         from skyfall.app_guide import CODE_MENUS, default_note, named_location
         from skyfall.finder import menu_request

@@ -22,6 +22,24 @@ with two skips in an isolated Alpine guest. The Linux archive, graphical
 setup and extracted Debian package passed their fixture checks. A full
 system package installation on Debian or Ubuntu remains unverified.
 
+## VS Code menu audit
+
+All [20 guide entries](code-guide-evidence.json) matched the menu metadata
+in VS Code 1.143.1 on Windows. The audit compared 15 View entries, two
+File entries, Go to File and two Terminal entries. The first Terminal
+run flagged a missing binding for Split Terminal. Both entries matched
+after adding Ctrl+Shift+5. A separate inspection of View supplied the
+bindings for Secondary Side Bar and Reset Zoom.
+
+With the signed editor closed on a Windows lab checkout, run
+`python -m benchmarks.code_menu_lab audit-view` and repeat with
+`audit-file`, `audit-go` and `audit-terminal`. Each run creates its own
+blank profile and expands only menu parents. The audit checks the
+label and shortcut together at the requested level, allowing the menu's
+ellipsis or checked indicator. It includes disabled and offscreen items.
+These results establish menu defaults only. They do not establish
+visibility, pointer placement, key dispatch or successful execution.
+
 ## Windows submenu guide after 0.80.0
 
 The [submenu trials](code-submenu-evidence.json) use the same editor

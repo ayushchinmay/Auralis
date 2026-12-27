@@ -1,0 +1,107 @@
+{
+  "version": "1.143.1",
+  "platform": "Windows",
+  "profile": "blank, maximized, English, custom title bar",
+  "menu_matches": [
+    [
+      "Command palette",
+      "View → Command Palette",
+      "Ctrl+Shift+P"
+    ],
+    [
+      "Quick open",
+      "Go → Go to File",
+      "Ctrl+P"
+    ],
+    [
+      "Settings",
+      "File → Preferences → Settings",
+      "Ctrl+,"
+    ],
+    [
+      "Keyboard Shortcuts",
+      "File → Preferences → Keyboard Shortcuts",
+      "Ctrl+K Ctrl+S"
+    ],
+    [
+      "Word Wrap",
+      "View → Word Wrap",
+      "Alt+Z"
+    ],
+    [
+      "Minimap",
+      "View → Appearance → Minimap",
+      ""
+    ],
+    [
+      "Breadcrumbs",
+      "View → Appearance → Breadcrumbs",
+      ""
+    ],
+    [
+      "Sticky Scroll",
+      "View → Appearance → Sticky Scroll",
+      ""
+    ],
+    [
+      "Status Bar",
+      "View → Appearance → Status Bar",
+      ""
+    ],
+    [
+      "Primary Side Bar",
+      "View → Appearance → Primary Side Bar",
+      "Ctrl+B"
+    ],
+    [
+      "Secondary Side Bar",
+      "View → Appearance → Secondary Side Bar",
+      "Ctrl+Alt+B"
+    ],
+    [
+      "Panel",
+      "View → Appearance → Panel",
+      "Ctrl+J"
+    ],
+    [
+      "Zen Mode",
+      "View → Appearance → Zen Mode",
+      "Ctrl+K Z"
+    ],
+    [
+      "Full Screen",
+      "View → Appearance → Full Screen",
+      "F11"
+    ],
+    [
+      "Render Whitespace",
+      "View → Appearance → Render Whitespace",
+      ""
+    ],
+    [
+      "Zoom In",
+      "View → Appearance → Zoom In",
+      "Ctrl+="
+    ],
+    [
+      "Zoom Out",
+      "View → Appearance → Zoom Out",
+      "Ctrl+-"
+    ],
+    [
+      "Reset Zoom",
+      "View → Appearance → Reset Zoom",
+      "Ctrl+NumPad0"
+    ],
+    [
+      "New Terminal",
+      "Terminal → New Terminal",
+      "Ctrl+Shift+`"
+    ],
+    [
+      "Split Terminal",
+      "Terminal → Split Terminal",
+      "Ctrl+Shift+5"
+    ]
+  ]
+}

@@ -1,4 +1,4 @@
-"""Inspect a blank VS Code window. Optional nested mode expands two lab menus only."""
+"""Inspect a blank VS Code window. Nested and audit modes expand lab menu parents only."""
 from contextlib import closing, ExitStack
 import ctypes as c
 import json
@@ -67,8 +67,11 @@ while ($todo.Count -and $count -lt 400) {
     return targets
 
 
-def expand_fixture(hwnd, pid, name):
-    """Expand only View and Appearance in the marked, empty test profile."""
+AUDITS = {"audit-view": "View", "audit-file": "File", "audit-go": "Go", "audit-terminal": "Terminal"}
+
+
+def expand_fixture(hwnd, pid, name, style):
+    """Expand only fixed menu parents in the marked, empty test profile."""
     script = r"""
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient
@@ -90,7 +93,7 @@ function Expand-Fixture($item) {
     if($root.Current.ProcessId -ne PID_VALUE -or $root.Current.IsPassword -or
        $root.Current.Name -cne 'TITLE_VALUE' -or $root.Current.ClassName -ne 'Chrome_WidgetWin_1' -or
        $item.Current.ProcessId -ne PID_VALUE -or $item.Current.IsPassword -or
-       $item.Current.Name -cnotin 'View','Appearance'){throw 'Target changed'}
+       $item.Current.Name -cnotin 'View','Appearance','File','Preferences','Go','Terminal'){throw 'Target changed'}
     $item.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
     Start-Sleep -Milliseconds 650
 }
@@ -115,13 +118,35 @@ while($queue.Count){
 $group=Match-Child $doc Group '' ''
 $work=Match-Child $group Pane '' 'monaco-workbench'
 $bar=Match-Child $work MenuBar '' 'menubar'
-$view=Match-Child $bar MenuItem View 'menubar-menu-button'
-if($view.Current.IsOffscreen){throw 'View hidden'}
-Expand-Fixture $view
-$menu=Match-Child $view Menu '' 'actions-container'
-$appearance=Match-Child $menu MenuItem Appearance 'monaco-submenu-item'
-Expand-Fixture $appearance
-$nested=Match-Child $menu Menu '' 'actions-container'
+$top=Match-Child $bar MenuItem 'ROOT_VALUE' 'menubar-menu-button'
+if($top.Current.IsOffscreen){throw 'Menu hidden'}
+Expand-Fixture $top
+$menu=Match-Child $top Menu '' 'actions-container'
+if('ROOT_VALUE' -in 'View','File'){
+    $sub=if('ROOT_VALUE' -eq 'View'){'Appearance'}else{'Preferences'}
+    $appearance=Match-Child $menu MenuItem $sub 'monaco-submenu-item'
+    Expand-Fixture $appearance
+    $nested=Match-Child $menu Menu '' 'actions-container'
+}
+if('MODE_VALUE' -eq 'audit'){
+    foreach($level in 0,1){
+        $parent=if($level){$nested}else{$menu}
+        if(!$parent){continue}
+        foreach($entry in $parent.FindAll([System.Windows.Automation.TreeScope]::Children,
+                [System.Windows.Automation.Automation]::ControlViewCondition)){
+            $x=$entry.Current
+            if($x.ProcessId -ne PID_VALUE -or $x.IsPassword -or
+               $x.ControlType.ProgrammaticName -notin 'ControlType.MenuItem','ControlType.CheckBox'){continue}
+            $label=$x.Name
+            if($x.ControlType.ProgrammaticName -eq 'ControlType.CheckBox' -and
+               $x.ClassName.Split(' ') -contains 'checked'){$label=$label -replace '^[^\x00-\x7f] ',''}
+            if($label -cmatch '^[A-Za-z ]{2,42}(\.\.\.)?( [A-Za-z0-9+,=\x60-]+){0,2}$'){
+                "$level $label"
+            }
+        }
+    }
+    exit 0
+}
 $leaf=Match-Child $nested CheckBox Minimap 'checked'
 if($leaf.Current.Name -cnotmatch '(^| )Minimap$'){throw 'Unexpected item'}
 "$($appearance.Current.IsOffscreen) $($leaf.Current.IsOffscreen)"
@@ -129,9 +154,24 @@ if($leaf.Current.Name -cnotmatch '(^| )Minimap$'){throw 'Unexpected item'}
     exe = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
     result = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command",
                              script.replace("HWND_VALUE", str(hwnd)).replace("PID_VALUE", str(pid))
-                             .replace("TITLE_VALUE", name)], capture_output=True, timeout=15,
+                             .replace("TITLE_VALUE", name).replace("ROOT_VALUE", AUDITS.get(style, "View"))
+                             .replace("MODE_VALUE", "audit" if style in AUDITS else "nested")],
+                            capture_output=True, timeout=15,
                             creationflags=subprocess.CREATE_NO_WINDOW)
     check(not result.returncode, "lab expansion failed " + result.stderr[:70].decode("ascii", "replace"))
+    if style in AUDITS:
+        from skyfall.app_guide import CODE_MENUS
+        rows = result.stdout.decode("ascii").splitlines()
+        verified, missing = [], []
+        for title, path, key, _ in CODE_MENUS:
+            root, *parents, label = path.split(" → ")
+            if root != AUDITS[style]:
+                continue
+            check(parents in ([], ["Appearance" if root == "View" else "Preferences"]), "unknown submenu")
+            options = [f"{len(parents)} {label}{dots}" + (" "+key if key else "") for dots in ("", "...")]
+            (verified if sum(rows.count(option) for option in options) == 1 else missing).append(title)
+        check(verified or missing, "empty guide section")
+        return dict(root=AUDITS[style], verified=verified, missing=missing)
     check(result.stdout.strip() == b"True True", "recheck submenu visibility on this VS Code build")
 
 
@@ -142,8 +182,8 @@ def measure(name, home, style):
     check(home.resolve() == home and home.name == name and not any(home.iterdir())
           and home.parent.parent == Path("artifacts/runs").resolve(), "lab folder")
     exe = Path(os.environ["LOCALAPPDATA"])/"Programs/Microsoft VS Code/Code.exe"
-    nested = style == "nested"
-    check(exe.is_file() and not (exe.parent/"data").exists() and style in ("custom", "native", "nested"), "installation")
+    nested = style == "nested" or style in AUDITS
+    check(exe.is_file() and not (exe.parent/"data").exists() and (nested or style in ("custom", "native")), "installation")
     profile = home/"profile"
     (profile/"User").mkdir(parents=True)
     (home/"extensions").mkdir()
@@ -183,6 +223,11 @@ def measure(name, home, style):
             sleep(1)
             lab.user.GetMenu.argtypes = [c.c_void_p]
             lab.user.GetMenu.restype = c.c_void_p
+            if style in AUDITS:
+                check(target() == [hwnd], "target changed")
+                report = expand_fixture(hwnd, code.pid, name, style)
+                check(target() == [hwnd], "target changed")
+                return report
             run = Run()
             run.motion = "instant"
             targets = structure(hwnd, code.pid)
@@ -193,7 +238,7 @@ def measure(name, home, style):
                 helper = session.backend.process.pid
                 if nested:
                     check(target() == [hwnd], "target changed")
-                    expand_fixture(hwnd, code.pid, name)
+                    expand_fixture(hwnd, code.pid, name, style)
                 for label, scope in (("Minimap", "View > Appearance"), ("Settings", "File > Preferences"),
                                      ("New Terminal", "Terminal"), ("Minimap", "Nonexistent")):
                     check(target() == [hwnd], "target changed")
@@ -257,7 +302,7 @@ def main():
         with (home/"result.json").open("x") as f:
             json.dump(row, f)
         return
-    check(sys.argv[1:] in (["custom"], ["native"], ["nested"]), "specify custom, native or nested")
+    check(len(sys.argv) == 2 and sys.argv[1] in ("custom", "native", "nested", *AUDITS), "unknown lab mode")
     name = "OCU-"+uuid4().hex
     desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
     check(desk, "inactive desktop unavailable")
@@ -271,6 +316,7 @@ def main():
                 row = json.loads((home/"result.json").read_bytes())
                 check("error" not in row, str(row))
                 print(json.dumps(row))
+                check(not row.get("missing"), "VS Code defaults changed")
     finally:
         lab.user.CloseDesktop(desk)
 

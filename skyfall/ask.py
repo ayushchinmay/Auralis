@@ -1,7 +1,7 @@
 """Resolve one request, inspect only the required adapters and require a fresh human review."""
 
 from contextlib import ExitStack, closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import os
 import sys
 import time
@@ -241,7 +241,17 @@ class Workspace:
                 return Review("find", "Which menu?",
                               "Ask for " + " or ".join(destination.alternatives) + ".", "abstain")
             if result["result"] != "missing" or not destination.default:
-                return _summary("find", result, self.session, False)
+                review = _summary("find", result, self.session, False)
+                # A live root can hide a useful guide shortcut. Keep it separate
+                # from the provider's shortcut and never pass it to dispatch.
+                path = (*destination.prefix, destination.label)
+                if (destination.default and result["result"] in ("scheduled", "preview")
+                        and result.get("requested_path") == path and not result.get("shortcut")
+                        and result.get("menu_path") in (path[:i] for i in range(1, len(path)))):
+                    keys = destination.default[2]
+                    if "→" not in keys:
+                        return replace(review, detail=review.detail + f"\nWindows default · {keys} (may vary)")
+                return review
             if destination.menu_only:
                 return Review("reference", destination.default[0].title + " · Default",
                               "No live match. " + default_note(*destination.default), "preview")
