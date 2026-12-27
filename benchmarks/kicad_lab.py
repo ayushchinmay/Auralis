@@ -54,7 +54,8 @@ def inspect(desk, hwnd, pid, name, phrases, spoken=False, schematic=False):
 
     catalog = app_guide.SCHEMATIC_MENUS if schematic else app_guide.PCB_MENUS
     run = Run()
-    run.motion = "instant"
+    timed = spoken in ("standard", "instant")
+    run.motion = spoken if timed else "instant"
     rows = []
     with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
         work.connect(pid, hwnd)
@@ -64,7 +65,19 @@ def inspect(desk, hwnd, pid, name, phrases, spoken=False, schematic=False):
             text = (f"Where is {title} in KiCad?" if index%2 == 0 else
                     "In KiCad, where can I find "+aliases.split("|")[0]+"?")
             cases.append((text, title))
-        if schematic:
+        if timed:
+            from benchmarks.kicad_speech import measure
+
+            def inspect_layer():
+                lab.isolated(desk, name)
+                helper = session.backend.process
+                check(Path(helper.args[0]) == Path(windows.__file__).parents[1] /
+                      "runtime/bridges/ControlBridge.exe", "wrong installed helper")
+                return lab.layers(desk, helper.pid)
+
+            rows = measure(run, session, work, schematic, verify, inspect_layer)
+            cases = []
+        elif schematic:
             for term in ("labels", "symbols", "sheets", "buses"):
                 lab.isolated(desk, name)
                 answer = work.preview("Where are the "+term+" in KiCad?", True)
@@ -113,6 +126,9 @@ def inspect(desk, hwnd, pid, name, phrases, spoken=False, schematic=False):
         check(work.preview("Where is mixer in FL Studio?", True).kind == "reference", "wrong app")
         check(not any(title in str(run.events) for title, *_ in catalog), "leaked label")
     run.finish(False)
+    if timed:
+        return dict(editor="schematic" if schematic else "pcb", motion=spoken, rows=rows,
+                    checked_bindings=True, wrong_app_declined=True)
     return dict(draw_ms=rows, checked_bindings=True, wrong_app_declined=True,
                 clarifications=len(AMBIGUOUS) if phrases else 4 if schematic else 0)
 
@@ -201,13 +217,15 @@ def main():
     if schematic:
         sys.argv.pop(1)
     spoken = sys.argv[1:2] == ["--spoken"]
+    if sys.argv[1:2] in (["--standard"], ["--instant"]):
+        spoken = sys.argv[1][2:]
     if spoken:
         sys.argv.pop(1)
         check(len(sys.argv) == 3, "use installed voice lab")
     phrases = sys.argv[1:2] == ["--phrases"]
     if phrases:
         sys.argv.pop(1)
-    check(len(sys.argv) in (1, 3) and not (schematic and (spoken or phrases)), "unexpected arguments")
+    check(len(sys.argv) in (1, 3) and not (schematic and (spoken is True or phrases)), "unexpected arguments")
     if len(sys.argv) == 3:
         _, name, folder = sys.argv
         home = Path(folder)
@@ -252,7 +270,7 @@ def trial(phrases, installed=None, *, spoken=False, version=None, schematic=Fals
             if phrases:
                 args.insert(-2, "--phrases")
             if spoken:
-                args.insert(-2, "--spoken")
+                args.insert(-2, "--spoken" if spoken is True else "--"+spoken)
             with lab.launch(desk, name, args, Path.cwd()) as child:
                 check(lab.kernel.WaitForSingleObject(child.process, 60000) == 0, "timeout")
                 if (home/"error").exists():

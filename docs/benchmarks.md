@@ -3,6 +3,55 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## From the last spoken word to a KiCad hint in 0.74.1
+
+All 24 requests produced the expected menu path, the live shortcut where
+present and one finished click-through overlay. For the shortest time to
+the full hint, select **Settings → Cursor & overlays → Instant**, save
+and restart. Both modes use the same speech endpoint and review flow.
+
+| Last voiced frame to completed hint | Standard | Instant |
+| --- | ---: | ---: |
+| Median across 12 requests | 897 ms | 601 ms |
+| First request in PCB Editor | 1,818 ms | 832 ms |
+| First request in Schematic Editor | 1,186 ms | 894 ms |
+| Median of 10 subsequent requests | 889 ms | 597 ms |
+| Slowest subsequent request | 967 ms | 650 ms |
+| Completed under one second | 10/12 | 12/12 |
+
+Median time from scheduling to confirming the completed drawing was
+315 ms with Standard and 4 ms with Instant. The 520 ms silence setting
+accounts for most of the remaining delay. First requests include opening
+the accessibility bridge. The first PCB Standard request alone took
+917 ms from starting preview to scheduling the drawing. The four sessions
+ran in a fixed order, with only one first request per combination.
+This does not isolate the effect of OS caching or background activity.
+
+The [lab](../benchmarks/kicad_speech.py) used a temporary installation
+and four blank KiCad 10.0.3 sessions on inactive Windows desktops.
+David and Zira each spoke three questions per editor and mode. The PCB
+questions covered the board viewer, search panel and ruler. The schematic
+questions covered the sheet tree, wire tool and simulator. A separate
+native menu read checked the path and binding before and after each trial.
+The lab dismissed each hint and checked that the layer disappeared.
+
+The clock starts when the last 20 ms synthetic PCM frame above 327.68
+RMS reaches the local recognizer's input loop. Audio is paced in real
+time. The lab checks the draft against the expected command and app
+before requesting a read-only preview. Timing ends when the Windows helper
+reports a completed drawing and window enumeration confirms one layer.
+This excludes microphone latency, recognizer startup, human review time
+and display refresh. It does not establish pixel placement, natural speech
+accuracy or relative speed against another agent.
+
+Use `python -m benchmarks.compare_kicad_speech` to rescore the
+[recorded trials](kicad-speech-evidence.json). Each row's eight offsets
+in milliseconds since starting transcription mark first frame, last
+voiced frame, final input frame, draft returned, preview requested,
+hint scheduled, draw verified and dismissal verified. To repeat the
+Windows lab, run `python -m benchmarks.kicad_speech` on a lab branch with
+the verified 0.74.1 installer, English speech components and KiCad 10.0.3.
+
 ## Spoken guide aliases in 0.74.1
 
 Windows Ask recognizes both the command names and the offline guide's

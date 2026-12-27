@@ -13,6 +13,31 @@ from skyfall.voice import guide_vocabulary
 
 
 class SchematicGuideTests(TestCase):
+    def test_paced_speech_to_verified_windows_hint(self):
+        from benchmarks.compare_kicad_speech import score, EVIDENCE, CASES
+        data = json.loads(EVIDENCE.read_bytes())
+        results = score(data)
+        for mode in ("instant", "standard"):
+            self.assertEqual(results[mode]["n"], 12)
+        self.assertLess(results["instant"]["median_ms"]["after_voice"],
+                        results["standard"]["median_ms"]["after_voice"])
+        guide = guide_vocabulary()
+        for editor, cases in CASES.items():
+            binary = "pcbnew.exe" if editor == "pcb" else "eeschema.exe"
+            for utterance, title, path, key in cases:
+                draft = guide[utterance]
+                target = named_location(draft, question(draft), lambda: binary)
+                self.assertEqual(target.default[1:], (title, key or path))
+                self.assertEqual(" → ".join((*target.prefix, target.label)), path)
+        for field, invalid in (("rows", []), ("checked_bindings", False), ("motion", "instant"),
+                               ("installer_sha256", "0"*64), ("wrong_app_declined", False)):
+            with self.assertRaises(RuntimeError):
+                score([{**data[0], field: invalid}, *data[1:]])
+        row = data[-1]["rows"][-1]
+        for field, invalid in (("ms", [1]*8), ("last", row["last"]-1), ("case", 0)):
+            with self.assertRaises(RuntimeError):
+                score([*data[:-1], dict(data[-1], rows=[*data[-1]["rows"][:-1], {**row, field: invalid}])])
+
     def test_recorded_native_and_cpu_voice_results(self):
         from benchmarks.installed_voice_lab import GUIDES, SCHEMATIC, REFUSALS
         from benchmarks.compare_short import elapsed
