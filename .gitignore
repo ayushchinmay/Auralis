@@ -12,6 +12,7 @@ SkyFall-undo-*.json
 Open-Computer-Use-undo-*.json
 *.docx
 *.pdf
+*.mp4
 *.xlsx
 **/models/
 **/weights/

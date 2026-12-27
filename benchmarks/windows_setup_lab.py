@@ -40,6 +40,12 @@ review = table.preview(pdf)
 assert review.rows == (("Product", "Units", "Sales"), ("Blue pen", "12", "42.75"),
                        ("Paper", "6", "33"), ("Folder", "19", "57"))
 assert table.confirm(review, DispatchGuard(None)).read_bytes() == review.payload
+clip = source.with_suffix(".mp4")
+if clip.exists():
+    from threading import Event
+    from skyfall.video import decode, snapshot
+    frame = decode(snapshot(clip), "red", Event())
+    assert (frame.number, frame.ms) == (360, 12000)
 run = Run(root/'data/artifacts')
 with closing(Session(load_config(root/'data/config.local.yaml'), run)) as session:
     session.attach(int(sys.argv[2]), find=True)
@@ -70,11 +76,11 @@ run.finish(False)
 
 
 def main():
-    if os.name != "nt" or not branch().startswith("lab/") or len(sys.argv) != 2:
+    if os.name != "nt" or not branch().startswith("lab/") or len(sys.argv) not in (2, 3):
         raise SystemExit("Use the Windows lab with the verified installer digest.")
     folder = Path("artifacts/distributions")
     previous = (folder / "SkyFall-0.29.0-Setup.pyw").resolve(strict=True)
-    current = (folder / "Open-Computer-Use-0.55.0-Windows-x64-Setup.exe").read_bytes()
+    current = (folder / "Open-Computer-Use-0.56.0-Windows-x64-Setup.exe").read_bytes()
     check(sha256(previous.read_bytes()).hexdigest() == OLD and sha256(current).hexdigest() == sys.argv[1],
           "installer digest")
     with TemporaryDirectory(prefix="SkyFall lab ") as tmp:
@@ -114,7 +120,7 @@ def main():
         with locked(root):
             invoke(installer, "update", expected=2)
         invoke(installer, "update")
-        check(inspect_app(app) == "0.55.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
+        check(inspect_app(app) == "0.56.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "upgrade retention")
         check(inspect_app(next(root.glob("recovery-0.29.0-*"))) == "0.29.0", "recovery")
         invoke(ui, "panel")
@@ -131,6 +137,9 @@ def main():
         (home/"Chart"/"Synthetic.pptx").write_bytes(chart_fixture())
         from benchmarks.table_lab import fixture as pdf_fixture
         (home/"Chart"/"Synthetic.pdf").write_bytes(pdf_fixture())
+        if len(sys.argv) == 3:
+            from benchmarks.video_lab import windows_fixture
+            (home/"Chart"/"Synthetic.mp4").write_bytes(windows_fixture(sys.argv[2]))
         with compiled_helper(SimpleNamespace(directory=home), "ControlFixture") as program, helper_process(
                 program, "menus") as (fixture, reply):
             check(reply() == "ready", "fixture startup")
@@ -154,7 +163,7 @@ def main():
         invoke(installer, "uninstall")
         check(not app.exists(), "uninstall")
         invoke(installer, "install")
-        check(inspect_app(app) == "0.55.0", "install")
+        check(inspect_app(app) == "0.56.0", "install")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "retention")
         invoke(app/"runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app/"Open Computer Use.pyw", "restart", root)
         invoke(ui, "panel")

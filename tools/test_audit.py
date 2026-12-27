@@ -9,7 +9,7 @@ from audit_history import issues
 class AuditTests(unittest.TestCase):
     def test_object_types(self):
         for name in (b".env", b"runs", b"capture.jsonl", b"secret.pem", b"data.gguf", b"credentials.json",
-                     b"Sales.PDF", b"sales-table.xlsx"):
+                     b"clip.MP4", b"Sales.PDF", b"sales-table.xlsx"):
             tree = b"100644 README.md\0" + bytes(20) + b"100644 " + name + b"\0" + bytes(20)
             self.assertTrue(list(issues(b"tree", tree)))
         self.assertTrue(list(issues(b"tree", b"120000 link\0" + bytes(20))))

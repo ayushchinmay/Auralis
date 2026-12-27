@@ -130,7 +130,7 @@ class Panel:
         self.preparation_error = ""
         self.reported_release_failure = False
         self.busy = self.closing = False
-        self.photos = self.documents = self.charts = None
+        self.photos = self.documents = self.charts = self.video = None
         self.drawing = self.discard_result = False
         self.plan = self.countdown = None
         self.review_hint = None
@@ -365,6 +365,7 @@ class Panel:
         menu = tk.Menu(convert, tearoff=False)
         menu.add_command(label="Pie chart to bars", command=self.open_chart)
         menu.add_command(label="PDF table to Excel", command=lambda: self.open_chart(True))
+        menu.add_command(label="Find a video frame", command=self.open_video)
         convert.configure(menu=menu)
         convert.pack(side="right")
         self.navigator = outer = tk.Frame(body, bg=BG)
@@ -633,6 +634,16 @@ class Panel:
         self.busy = True
         self.controls()
 
+    def open_video(self, color="red"):
+        if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
+            return
+        from .video_dialog import VideoDialog
+        self.reset()
+        self.video = VideoDialog(self, color)
+        self.busy = True
+        self.controls()
+        return self.video
+
     def open_chart(self, table=False, filename=None):
         if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
             return
@@ -871,6 +882,9 @@ class Panel:
         if self.documents:
             self.documents.cancel()
             return
+        if self.video:
+            self.video.cancel()
+            return
         if self.charts:
             self.charts.cancel()
             return
@@ -1014,6 +1028,9 @@ class Panel:
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        from .video import TASK as video_task
+        if match := video_task.fullmatch(" ".join(text.split())):
+            return self.open_video(match[1].lower())
         from .charts import TASK as chart_task
         from .tables import TASK as table_task
         match = table_task.fullmatch(" ".join(text.split()))
@@ -1409,6 +1426,9 @@ class Panel:
         self.root.after_cancel(self.idle_check)
         if self.documents:
             self.documents.close()
+            return
+        if self.video:
+            self.video.close()
             return
         if self.charts:
             self.charts.close()

@@ -8,16 +8,16 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.55.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.56.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.55.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.56.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.55.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.56.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -300,6 +300,23 @@ submit your request or grant access to the screen or app labels.
   select a compatible installed CUDA runtime for its own private process.
   Set it to `false` or omit it for Ollama's normal discovery. This does
   not change an existing server, driver or system settings.
+
+### Find a video frame
+
+Choose **Convert → Find a video frame** or enter `Find the frame where the screen turns red.`
+Choose red, green or blue, then select a trusted local MP4 in a private folder.
+The viewer pauses on the first match. Use **Previous** and **Next** or the arrow
+keys to inspect nearby frames. **First match** returns instantly. Esc clears
+the preview. To try another color, select it and choose **Find first match**.
+
+Time starts at the first displayed frame. Frame numbers start at 1. At least
+80% of a 24 × 16 sample grid must show the chosen color strongly. Small objects,
+muted colors and letterboxing can prevent a match. The search covers up to
+60 seconds or 1,800 frames, with a 12-second processing deadline. Use a
+self-contained H.264 MP4 up to 8 MiB and 1920 × 1080 or portrait equivalent.
+Windows needs Media Foundation and Linux needs FFmpeg. Use trusted clips only.
+The decoder runs in a separate process under your account. The viewer does
+not play audio, edit the clip, control QuickTime or send frames to a model.
 
 ### Copy a PDF table into Excel
 

@@ -1,5 +1,32 @@
 # Open Computer Use measurements
 
+## Find the first red frame in 0.56.0
+
+The [packaged viewer](video-evidence.json) paused at 12.000 seconds
+(zero-based index 360) in all six trials. Median request-to-preview time was
+363.3 ms on Windows and 213.4 ms in the Linux guest, three runs per OS.
+The timer starts with the prompt in a running panel, includes the dialog,
+snapshot, decoder startup and Tk image update, and substitutes a fixed
+file selection for human input. Windows used a hidden panel and Linux used
+Xvfb. These timings exclude startup, voice, file selection time and physical
+display latency.
+
+The [lab](../benchmarks/video_lab.py) generates a silent 320 × 180 H.264 clip
+at 30 fps with a small red decoy and white orientation marker. It checks the
+timestamp, rendered pixels, paused state, neighboring frames, cancellation
+and unchanged source. Linux also checked a single blue frame, green at
+25 fps and no match. The Windows installer lab verified the same red frame
+through its bundled Python. On Windows the viewer lab requires the clip path
+as its only argument. The installer lab accepts it as an optional argument
+after the installer digest. Both check the recorded synthetic SHA-256.
+The Linux viewer lab expects the pinned everyday.json in its working directory.
+
+The [published QuickTime task](https://openskydive.bot/benchmarks-everyday-quicktime-scrub.html)
+reports a Skydive voice success in 42.2 seconds and a Freefall typed failure
+after 180.169 seconds. Our viewer uses the same request and target time with
+a different clip, application, OS and input path. These results establish
+local frame selection only. A head-to-head speed comparison remains open.
+
 ## Stale link hints in Chrome on Windows in 0.55.0
 
 In the [paired test](../benchmarks/chrome_compare.py), both verified wheels

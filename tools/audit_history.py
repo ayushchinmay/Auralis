@@ -6,7 +6,7 @@ import time
 
 PRIVATE = re.compile(rb"(?i)(?:^|/)(?:\.env(?:\..*)?|\.aws|\.ssh|\.ollama|\.codex|secrets?(\..*)?|"
                      rb"credentials?(\..*)?|captures|runs|snapshots|recordings|screenshots|rollback|weights|models|"
-                     rb".+\.(?:pdf|xlsx|pem|key|pfx|p12|gguf|safetensors|vhdx|jsonl|log|sqlite3?|exe|dll|zip|whl|pyc))$")
+                     rb".+\.(?:pdf|mp4|xlsx|pem|key|pfx|p12|gguf|safetensors|vhdx|jsonl|log|sqlite3?|exe|dll|zip|whl|pyc))$")
 CREDENTIAL = re.compile(rb"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|"
                         rb"\b(?:gh[pousr]_[A-Za-z0-9]{32,}|github_pat_[A-Za-z0-9_]{50,}|"
                         rb"sk-(?:proj-)?[A-Za-z0-9_-]{32,}|AKIA[A-Z0-9]{16})\b|"
