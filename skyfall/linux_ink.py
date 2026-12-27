@@ -264,10 +264,34 @@ class Layer:
     def __init__(self, display, api):
         self.display, self.api = display, api
         self.duration_scale = MOTION.get(os.environ.get("OCU_GUIDE_MOTION"), 1.0)
-        self.window = self.timer = self.activity = self.native = None
+        self.window = self.timer = self.activity = self.native = self.watch = None
+
+    def watch_activity(self, glib):
+        # This dedicated X connection subscribes only to dismissal events.
+        # Keep the frame check too, since Xlib may already have buffered input.
+        activity = self.activity
+
+        def ready(_fd, condition):
+            if self.activity is not activity:
+                return False
+            if condition == glib.IO_IN:
+                try:
+                    activity.verify()
+                    return True
+                except Exception:
+                    pass
+            self.watch = None  # returning False removes the source being dispatched
+            self.clear()
+            return False
+
+        self.watch = glib.io_add_watch(activity.connection.fileno(), glib.PRIORITY_HIGH,
+                                       glib.IO_IN | glib.IO_HUP | glib.IO_ERR | glib.IO_NVAL, ready)
 
     def clear(self):
         from gi.repository import GLib
+        if self.watch is not None:
+            GLib.source_remove(self.watch)
+            self.watch = None
         if self.activity is not None:
             self.activity.close()
             self.activity = None
@@ -426,6 +450,8 @@ class Layer:
         result = self.mount(request["box"], self.owner)
         if result == "scheduled":
             self.start = time.monotonic()
+            if self.activity is not None:
+                self.watch_activity(GLib)
             self.next_check = .055 if follow else .09
             self.timer = GLib.timeout_add(16, self.tick)
         return result

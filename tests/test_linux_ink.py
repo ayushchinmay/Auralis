@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, Mock, patch
 
 from skyfall.audit import public_row, timings
 from skyfall.config import load_config, validate_config
-from skyfall.linux_ink import X11Guide, current, indicator
+from skyfall.linux_ink import Layer, X11Guide, current, indicator
 from skyfall.linux_paint import badge_top, canvas, dart_position, describe, paint
 from skyfall.ollama import ProbeError
 from skyfall.session import Session
@@ -18,6 +18,59 @@ from skyfall.tabs import Strip
 
 
 class GuideTests(unittest.TestCase):
+    def test_paired_dismissal_evidence_requires_complete_matching_sweeps(self):
+        from benchmarks.compare_linux_stop import REPORT, VERSIONS, compare
+        data = json.loads(REPORT.read_text())
+        scores = compare(data)
+        for version in VERSIONS:
+            batch = data[version]
+            self.assertEqual(scores[version]["standard"]["n"], 24)
+            self.assertEqual(scores[version]["instant"]["n"], 24)
+            rows = batch["rows"]
+            for change in (dict(recovered=False), dict(wheel_sha256="wrong"),
+                           dict(rows=rows[1:]), dict(rows=[rows[1], *rows[1:]]),
+                           dict(rows=[[*rows[0][:4], float("nan")], *rows[1:]])):
+                with self.assertRaises(RuntimeError):
+                    compare({**data, version: {**batch, **change}})
+
+    def test_event_watch_cancels_on_input_or_broken_connection(self):
+        for condition in (1, 2, 3, 4, 8):
+            layer = Layer(Mock(), Mock())
+            layer.activity, layer.clear = Mock(), Mock()
+            glib = Mock(IO_IN=1, IO_HUP=2, IO_ERR=4, IO_NVAL=8, PRIORITY_HIGH=-100)
+            glib.io_add_watch.return_value = 39
+            layer.activity.connection.fileno.return_value = 17
+            layer.watch_activity(glib)
+            fd, priority, mask, ready = glib.io_add_watch.call_args.args
+            self.assertEqual((fd, priority, mask), (17, -100, 15))
+            self.assertTrue(ready(fd, 1))
+            self.assertEqual(layer.watch, 39)
+            layer.activity.verify.reset_mock()
+            layer.activity.verify.side_effect = ProbeError("tabs_cancelled")
+            self.assertFalse(ready(fd, condition))
+            self.assertEqual(layer.activity.verify.call_count, int(condition == 1))
+            self.assertIsNone(layer.watch)
+            layer.clear.assert_called_once_with()
+
+    def test_old_watch_cannot_cancel_replacement_overlay(self):
+        layer = Layer(Mock(), Mock())
+        layer.activity = old = Mock()
+        glib = Mock(IO_IN=1, IO_HUP=2, IO_ERR=4, IO_NVAL=8)
+        glib.io_add_watch.return_value = 12
+        layer.watch_activity(glib)
+        ready = glib.io_add_watch.call_args.args[-1]
+        events = []
+        glib.source_remove.side_effect = lambda source: events.append(source)
+        old.close.side_effect = lambda: events.append("close")
+        with patch.dict("sys.modules", {"gi.repository": SimpleNamespace(GLib=glib)}), \
+                patch("skyfall.linux_ink.signal.alarm", create=True):
+            layer.clear()
+        self.assertEqual(events, [12, "close"])
+        layer.activity, layer.watch = Mock(), 13
+        self.assertFalse(ready(17, 2))
+        self.assertEqual(layer.watch, 13)
+        layer.activity.close.assert_not_called()
+
     def test_caption_clears_bottom_and_top_edge_pointer(self):
         for y in (0, 24, 80, 166, 180):
             for progress in (0, .25, .5, .75, 1):

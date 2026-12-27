@@ -3,6 +3,42 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Linux walkthrough dismissal in 0.75.2
+
+The GTK helper now listens for activity on its dedicated X11 connection
+between animation frames. It keeps checking for events already buffered
+by Xlib on the frame timer. The helper removes the listener before closing
+the connection or replacing the hint. Menu tracking keeps its own input
+rules so moving the pointer over an expandable menu remains possible.
+
+| Hint | Build | Stops | Median | 95th percentile | Maximum |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Standard, still drawing | 0.75.1 | 24/24 | 10.41 ms | 15.29 ms | 15.31 ms |
+| Standard, still drawing | 0.75.2 | 24/24 | 1.46 ms | 1.92 ms | 2.33 ms |
+| Instant, drawing complete | 0.75.1 | 24/24 | 11.27 ms | 16.35 ms | 16.55 ms |
+| Instant, drawing complete | 0.75.2 | 24/24 | 2.27 ms | 3.52 ms | 4.90 ms |
+
+The [lab](../benchmarks/linux_stop.py) ran the previous wheel first, then
+the new wheel in the same disposable Alpine guest. Each run used a private
+Xvfb server, accessibility bus and GTK fixture. The two steps circled Print
+and underlined the Grid checkbox. At each step, the harness introduced motion,
+Escape or temporary focus loss at offsets of 47, 102, 179 and 232 ms.
+It checked the visible shape, empty input region and animation state first.
+
+Timing starts just before sending the event and ends when window enumeration
+first observes no visible helper window. The parent stays inside its progress
+callback until 25 ms after dismissal. Every trial required a live helper,
+latched cancellation, no subsequent step and no change to the selected tab
+or Print activation count. Both modes completed a full walkthrough before
+and after the interruptions.
+
+Run `python -m benchmarks.compare_linux_stop` to score the
+[paired observations](linux-stop-evidence.json). Times include display
+round trips and sampling overhead. They cover these synthetic X11 inputs
+and offsets only. A blocked GTK thread or slow accessibility provider can
+delay dismissal. The test does not measure Wayland, physical display refresh
+or the interruption latency of Skydive and Freefall.
+
 ## Stopping before a workflow draws its final hint in 0.75.1
 
 After a reviewed tab change, the finder now samples the same input monitor
