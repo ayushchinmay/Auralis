@@ -81,7 +81,10 @@ For trusted development checkouts only, enable
 and runs synthetic unit tests, audit tests, preview timings and browser
 evidence validation. It executes code from the checkout. Never enable
 it for unreviewed branches. GitHub Actions uses a read-only hosted
-workflow. Check job status separately, as a startup failure runs no tests.
+workflow for pull requests targeting `main` and pushes to `main`.
+Lab pushes rely on the local hook until a PR is open. This avoids two
+hosted runs for each update to an open PR. Check job status separately,
+as a startup failure runs no tests.
 
 Run `python -I tools/audit_history.py`, `python tools/test_audit.py`,
 `python -m unittest discover -s tests` and `python -m benchmarks.fast_path`.

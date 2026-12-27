@@ -1,7 +1,7 @@
 name: Open Computer Use checks
 on:
   push:
-    branches: ["lab/**", "main"]
+    branches: [main]
   pull_request:
     branches: [main]
 permissions:
