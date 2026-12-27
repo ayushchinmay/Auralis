@@ -555,12 +555,18 @@ personal profile, an external URL or a user-selected window.
 ```sh
 python3 -m benchmarks.direction_lab --preflight
 python3 -m benchmarks.direction_lab --measure
+python3 -m benchmarks.direction_lab --during-pause
 ```
 
 Preflight checks target refusal, unsupported keys, a different arrow
 sequence and cancellation after an input event on the private display.
 Measurement runs exactly three trials, reporting JSON with every title
 poll as `[milliseconds, key count, score]`. Preserve failed attempts too.
+The pause sweep uses a separate connection to the verified private server.
+Run the same lab script with each wheel, 0.82.4 and 0.82.5. Keep the
+default 800 ms pause between cycles. The sweep rejects a late sender,
+an extra key, or reuse of the consumed approval. The recorded package
+comparison includes the three direct and three AI trials for 0.82.5.
 Use `python -m benchmarks.direction_language` to run the language-only
 cases on a host with an idle local Ollama installation. On a quiet Windows
 lab desktop, add `--tabs` to check an approved six-step tab path, undo,
@@ -596,6 +602,7 @@ to verify the Git blob ID, instruction, published times and final counters.
 python -m benchmarks.compare_directions
 python -m benchmarks.compare_directions --reference /path/to/everyday.json
 python -m benchmarks.compare_directions --v078 --reference /path/to/everyday.json
+python -m benchmarks.compare_directions --pauses --reference /path/to/everyday.json
 ```
 
 For the 0.78.0 interruption measurements, run the isolated direction lab

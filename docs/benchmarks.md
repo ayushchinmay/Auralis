@@ -1,5 +1,55 @@
 # Open Computer Use measurements
 
+## Interruption during a Linux batch in 0.82.5
+
+The [paired Chromium trials](browser-pause-evidence.json) interrupt every
+pause in the 20-key task from a second X11 connection. Both wheels stopped
+at the intended key in all 19 trials. After 250 ms the title, page counter
+and trusted key log still matched the expected prefix. All attempts to
+reuse a cancelled approval failed.
+
+| Wheel | Pauses | Median cancellation | Longest observed |
+|---|---:|---:|---:|
+| 0.82.4 | 19 | 3.2392 ms | 5.5357 ms |
+| 0.82.5 | 19 | 0.1465 ms | 0.5386 ms |
+
+Timing starts immediately before the separate sender requests synthetic
+motion and ends when the batch reports cancellation. Offsets vary from
+8 to 24 ms plus scheduling overhead. The app still waits 40 ms inside
+a cycle and 800 ms between cycles. During a pause the guard wakes directly
+on input, focus changes or socket failure and checks the software stop flag
+at intervals of up to 2 ms plus scheduling overhead. It checks ownership
+and focus again before dispatch. These measurements cover a local private
+Xvfb display, excluding physical device latency and input already in flight.
+The numbers are observations, not deadlines.
+
+### Shared browser scenario
+
+The [published results](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+were checked against the pinned Git blob. On Chromium 142.0.7444.59 the
+0.82.5 wheel sent all 20 arrows in the specified order and reached score
+88 in three direct and three model-reviewed runs. Median time to the first
+passing 250 ms poll was **4.254 s direct** and **4.753 s with a warm local
+model**. The published macOS observations were 9.770 s for Skydive and
+31.434 s for Freefall. The warm median clears the published five-second
+tie margin against Skydive by only 17 ms, less than one poll interval.
+
+The model could only veto an independently parsed sequence. The first
+configured router passed the JSON check in 138 ms with 2,048 tokens of
+context and no reported VRAM spill. Cold preparation took 5.379 s before
+the trials and is excluded. Including preparation would change the
+comparison. The Linux guest received only a fixed accept or decline answer
+from a local Windows host. No other model was needed.
+
+This is a lab-only key adapter with automated review, using the original
+offline page on a private display. It tests sequence execution and
+interruption. It does not measure puzzle strategy or authorize arbitrary
+desktop key injection. Hardware, OS, speech input, approval and startup
+differ across products. The [everyday comparison](everyday.md) gives the
+broader scope. A separate GTK test of the packaged app verified tab
+selection, mixed requests, Undo, Replay and cancellation on motion,
+Escape and transient focus loss.
+
 ## Spoken browser questions and Linux overlay timing in 0.82.4
 
 The [paced voice traces](spoken-browser-evidence.json) connect Windows

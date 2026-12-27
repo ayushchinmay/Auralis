@@ -15,6 +15,7 @@ RESULTS_BLOB = "78413ce4ae424d4af409e4ed3596ddfee420d4b1"
 REPORT = Path(__file__).resolve().parents[1] / "docs" / "direction-evidence.json"
 RELEASE = REPORT.with_name("browser-release-evidence.json")
 CURRENT = REPORT.with_name("browser-078-evidence.json")
+PAUSES = REPORT.with_name("browser-pause-evidence.json")
 
 
 def reference(raw):
@@ -69,10 +70,33 @@ def stops(rows, positions, *, before=False):
     return dict(n=len(rows), median_ms=median(delays), max_ms=max(delays))
 
 
-def compare(data, *, release=False, current=False):
+def pause_comparison(data):
+    versions = ("0.82.4", "0.82.5")
+    check(set(data["pauses"]) == set(versions) and data["chromium"] == "142.0.7444.59"
+          and data["reference_ms"] == {"skydive": 9770, "freefall": 31434}, "unmatched comparison")
+    result = {}
+    for version in versions:
+        run = data["pauses"][version]
+        manifest = PAUSES.with_name(f"SHA256SUMS-{version}.txt").read_text().splitlines()
+        check(f'{run["wheel_sha256"]}  open_computer_use-{version}-py3-none-any.whl' in manifest,
+              "wheel mismatch")
+        rows = run["rows"]
+        result[version] = stops(rows, range(1, 20))
+        for row in rows:
+            delay = row["offset_ms"]
+            check(type(delay) in (int, float) and isfinite(delay)
+                  and row["pause_ms"] == (800 if row["after"] % 4 == 0 else 40)
+                  and 8 + row["after"] * 7 % 17 <= delay < row["pause_ms"], "invalid injection time")
+    check(data["wheel_sha256"] == data["pauses"][versions[-1]]["wheel_sha256"], "mixed releases")
+    return result
+
+
+def compare(data, *, release=False, current=False, pauses=False):
     check(data["fixture_commit"] == REVISION and data["fixture_sha256"] == DIGEST
           and data["results_blob"] == RESULTS_BLOB, "source mismatch")
     summary = {}
+    if pauses:
+        summary["during_pause"] = pause_comparison(data)
     if release or current:
         version = "0.78.0" if current else "0.75.0"
         manifest = REPORT.with_name(f"SHA256SUMS-{version}.txt").read_text().splitlines()
@@ -82,12 +106,13 @@ def compare(data, *, release=False, current=False):
     if current:
         summary["before_dispatch"] = stops(data["before_dispatch"], range(20), before=True)
         summary["final_stop"] = stops(data["final_stop"], [20])
+    if current or pauses:
         probes = data["probes"]
         check(len(probes) == 1 and probes[0]["schema_ok"] is True
               and probes[0]["vram_spill"] is False and probes[0]["status"] == "ok"
               and probes[0]["role"] == "reflex_router" and 0 < probes[0]["probe_ms"] < 1000,
               "router probe failed")
-    groups = ("direct", "ai") if release or current else ("first_direct", "first_ai", "direct", "ai")
+    groups = ("direct", "ai") if release or current or pauses else ("first_direct", "first_ai", "direct", "ai")
     for name in groups:
         batch = data[name]
         check(len(batch) == 3, "keep all three trials")
@@ -107,13 +132,15 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--release", action="store_true", help="score the 0.75.0 wheel and takeover tests")
     mode.add_argument("--v078", action="store_true", help="score 0.78.0 including pre-dispatch interruptions")
+    mode.add_argument("--pauses", action="store_true", help="score paired input during the 19 inter-key pauses")
     parser.add_argument("--reference", type=Path, help="upstream bench/results/everyday.json")
     args = parser.parse_args()
-    source = CURRENT if args.v078 else RELEASE if args.release else REPORT
+    source = PAUSES if args.pauses else CURRENT if args.v078 else RELEASE if args.release else REPORT
     data = json.loads(source.read_text(encoding="utf-8"))
     if args.reference:
         check(reference(args.reference.read_bytes()) == data["reference_ms"], "incorrect reference times")
-    print(json.dumps(compare(data, release=args.release, current=args.v078), indent=2, allow_nan=False))
+    print(json.dumps(compare(data, release=args.release, current=args.v078, pauses=args.pauses),
+                     indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":

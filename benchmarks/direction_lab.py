@@ -348,7 +348,7 @@ def trial(browser, agent, live_vote):
                 keys=keys, score=score, verified_keys=agent.completed, polls=judge.samples)
 
 
-def takeover(browser, agent, after, *, before_dispatch=False):
+def takeover(browser, agent, after, *, before_dispatch=False, during_pause=False):
     from Xlib import X
     from Xlib.ext import xtest  # register XTEST on the private display
     started = None
@@ -363,13 +363,45 @@ def takeover(browser, agent, after, *, before_dispatch=False):
             browser.display.xtest_fake_input(X.MotionNotify, x=24 + index, y=29 + index)
             browser.display.sync()
 
+    # Drive a second connection while the caller is actually waiting. A move
+    # in the progress callback alone only tests the next synchronous check.
+    trigger, abort = Event(), Event()
+    delay_ms = 8 + (after * 7) % 17
+    errors = []
+    pause_start = None
+
+    def inject():
+        nonlocal started
+        try:
+            with closing(local_display()) as sender:
+                owned_server(sender, browser.server)
+                if not trigger.wait(12) or abort.wait(delay_ms/1000):
+                    return
+                check(sender.get_input_focus().focus.id == browser.window.id, "lost fixture focus")
+                started = time.perf_counter()
+                sender.xtest_fake_input(X.MotionNotify, x=64+after, y=72+after)
+                sender.sync()
+        except Exception as error:
+            errors.append(error)
+
+    class TimedGuard(X11Guard):
+        def dwell(self, seconds):
+            nonlocal pause_start
+            if during_pause and agent.completed == after:
+                pause_start = time.perf_counter()
+                trigger.set()
+            super().dwell(seconds)
+
     ticket = agent.preview(TASK)
     if before_dispatch:
         # Inject after page revalidation but before the adapter's last guard.
         browser.before_dispatch = lambda: move(agent.completed, len(EXPECTED))
-    with X11Guard(X11Boundary()) as guard:
+    with TimedGuard(X11Boundary()) as guard:
+        if during_pause:
+            worker = Thread(target=inject, daemon=True)
+            worker.start()
         try:
-            agent.confirm(ticket, guard, progress=None if before_dispatch else move)
+            agent.confirm(ticket, guard, progress=None if before_dispatch or during_pause else move)
         except ProbeError as error:
             ended = time.perf_counter()
             check(started is not None and str(error) == "tabs_cancelled" and guard.stop.is_set(),
@@ -378,6 +410,11 @@ def takeover(browser, agent, after, *, before_dispatch=False):
             raise RuntimeError("missed takeover")
         finally:
             browser.before_dispatch = None
+            if during_pause:
+                abort.set()
+                trigger.set()
+                worker.join(2)
+                check(not worker.is_alive() and not errors, "fixture sender failed")
     completed = agent.completed
     check(completed == after and agent.pending is None, "wrong stop point")
     with X11Guard(X11Boundary()) as fresh:
@@ -391,8 +428,14 @@ def takeover(browser, agent, after, *, before_dispatch=False):
     keys, _ = read_title(browser.display, browser.window)
     check(keys == browser.read().count == after and browser.order() == EXPECTED[:after],
           "unexpected input after takeover")
-    return dict(after=after, verified_keys=completed, observed_keys=keys, exact_prefix=True,
-                replay_rejected=True, cancel_ms=round((ended - started) * 1000, 4))
+    result = dict(after=after, verified_keys=completed, observed_keys=keys, exact_prefix=True,
+                  replay_rejected=True, cancel_ms=round((ended - started) * 1000, 4))
+    if during_pause:
+        offset = (started-pause_start)*1000
+        duration = agent.safety["step_pause_ms"] if after % 4 == 0 else 40
+        check(delay_ms <= offset < duration, "input outside pause")
+        result.update(offset_ms=round(offset, 4), pause_ms=duration)
+    return result
 
 
 def main():
@@ -400,6 +443,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--preflight", action="store_true")
     mode.add_argument("--takeover", action="store_true", help="interrupt each gap between keys")
+    mode.add_argument("--during-pause", action="store_true", help="move independently during each dwell")
     mode.add_argument("--before-dispatch", action="store_true", help="interrupt immediately before each key")
     mode.add_argument("--final-stop", action="store_true", help="interrupt on the final acknowledgement")
     mode.add_argument("--measure", action="store_true", help="three consecutive direct trials")
@@ -409,12 +453,12 @@ def main():
     config = load_config(Path("config.yaml"))
     with private_x11() as (server, display, stack), chromium(stack) as driver:
         print("Chromium", driver.version, flush=True)
-        if args.takeover or args.final_stop or args.before_dispatch:
+        if args.takeover or args.final_stop or args.before_dispatch or args.during_pause:
             positions = range(0 if args.before_dispatch else 1, len(EXPECTED))
             for after in ((len(EXPECTED),) if args.final_stop else positions):
                 browser = Browser(server, display, driver)
                 row = takeover(browser, DirectionSession(browser, config["safety"]), after,
-                               before_dispatch=args.before_dispatch)
+                               before_dispatch=args.before_dispatch, during_pause=args.during_pause)
                 if args.before_dispatch:
                     row["before_key"] = after + 1
                 print(json.dumps(row, allow_nan=False), flush=True)

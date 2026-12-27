@@ -1,6 +1,7 @@
 """One X11 approval. A pending event invalidates the entire remaining batch."""
 
 import os
+import select
 import socket
 import time
 from threading import Event
@@ -173,12 +174,29 @@ class X11Guard:
 
     def dwell(self, seconds):
         end = time.monotonic() + seconds
+        self.check()
+        # The dedicated boundary has no outstanding requests after verify().
+        # Input, focus changes and connection closure all wake the socket.
+        # Do not consume events or poll the server throughout a long pause.
         while True:
-            self.check()
-            remaining = end - time.monotonic()
+            now = time.monotonic()
+            remaining = end - now
             if remaining <= 0:
+                self.check()
                 return
-            self.stop.wait(min(.005, remaining))
+            if self.stop.is_set() or self.boundary.failed or now - self.boundary.started >= 30:
+                self.boundary.failed = True
+                self.check()
+            try:
+                connection = self.boundary.connection
+                readable, _, exceptional = select.select([connection], [], [connection], min(.002, remaining))
+                if not readable and not exceptional:
+                    continue
+            except Exception:
+                # An invalid descriptor or Xlib failure also revokes approval.
+                pass
+            self.boundary.failed = True
+            self.check()
 
     def __exit__(self, *_):
         self.boundary.close()

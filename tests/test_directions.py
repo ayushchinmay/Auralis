@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock
 
 from benchmarks.direction_lab import EXPECTED, TASK
-from benchmarks.compare_directions import CURRENT, RELEASE, REPORT, compare, reference, validate
+from benchmarks.compare_directions import CURRENT, PAUSES, RELEASE, REPORT, compare, reference, validate
 from skyfall.audit import public_row
 from skyfall.directions import DirectionSession, Pattern, Surface, check_meaning, interpret
 from skyfall.interruption import DispatchGuard
@@ -15,6 +15,24 @@ from skyfall.tabs import Strip, sequence
 
 
 class DirectionEvidenceTests(unittest.TestCase):
+    def test_interruption_during_every_inter_key_pause(self):
+        data = json.loads(PAUSES.read_bytes())
+        summary = compare(data, pauses=True)
+        for group in ("direct", "ai"):
+            self.assertEqual(summary[group]["passed"], 3)
+        for version in ("0.82.4", "0.82.5"):
+            self.assertEqual(summary["during_pause"][version]["n"], 19)
+            for field, value in (("observed_keys", 2), ("exact_prefix", False), ("pause_ms", 800),
+                                 ("offset_ms", 0), ("offset_ms", 40), ("offset_ms", float("nan")),
+                                 ("replay_rejected", False)):
+                changed = json.loads(PAUSES.read_bytes())
+                changed["pauses"][version]["rows"][0][field] = value
+                with self.assertRaises(RuntimeError):
+                    compare(changed, pauses=True)
+        data["wheel_sha256"] = data["pauses"]["0.82.4"]["wheel_sha256"]
+        with self.assertRaises(RuntimeError):
+            compare(data, pauses=True)
+
     def setUp(self):
         self.data = json.loads(REPORT.read_text(encoding="utf-8"))
 

@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 import json
+import socket
 from pathlib import Path
 from types import SimpleNamespace
 import time
@@ -28,6 +29,41 @@ def boundary():
 
 
 class GuardTest(unittest.TestCase):
+    def test_pause_cancels_without_consuming_input_or_waiting_for_another_reply(self):
+        for mode in ("event", "closed", "invalid"):
+            b = boundary()
+            with self.subTest(mode=mode):
+                receiver, sender = socket.socketpair()
+                with receiver, sender, X11Guard(b) as guard:
+                    display = b.connection
+                    display.fileno.side_effect = receiver.fileno
+                    if mode == "event":
+                        sender.sendall(b"x")
+                    elif mode == "closed":
+                        sender.close()
+                    else:
+                        receiver.close()
+                    with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                        guard.dwell(.1)
+                    self.assertTrue(guard.cancelled and guard.stop.is_set())
+                    with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                        guard.check()
+                    self.assertEqual(display.get_input_focus.call_count, 2)
+                    display.next_event.assert_not_called()
+                    if mode == "event":
+                        self.assertEqual(receiver.recv(1), b"x")
+
+    def test_quiet_pause_preserves_duration_and_revalidates_before_return(self):
+        b = boundary()
+        receiver, sender = socket.socketpair()
+        with receiver, sender, X11Guard(b) as guard:
+            b.connection.fileno.side_effect = receiver.fileno
+            start = time.monotonic()
+            guard.dwell(.025)
+            self.assertGreaterEqual(time.monotonic()-start, .025)
+            self.assertEqual(b.connection.get_input_focus.call_count, 3)
+            self.assertFalse(guard.stop.is_set())
+
     def test_input_failure_focus_expiry_and_event_presence_deny_without_reading_keys(self):
         for reason in ("expired", "changed", "events", "failure", "socket"):
             with self.subTest(reason=reason):
@@ -59,6 +95,21 @@ class GuardTest(unittest.TestCase):
             b.connection.pending_events.side_effect = lambda: guard.stop.set() or 0
             with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
                 guard.dwell(.01)
+
+    def test_external_stop_while_socket_is_quiet(self):
+        b = boundary()
+        with X11Guard(b) as guard:
+            def wait(read, write, errors, timeout):
+                self.assertEqual((read, write, errors), ([b.connection], [], [b.connection]))
+                self.assertTrue(0 < timeout <= .002)
+                guard.stop.set()
+                return [], [], []
+            with patch("skyfall.linux_input.select.select", side_effect=wait) as blocked:
+                with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                    guard.dwell(.8)
+            blocked.assert_called_once()
+            self.assertTrue(guard.cancelled)
+            b.connection.next_event.assert_not_called()
 
     def test_subscription_or_panel_focus_error_closes_connection(self):
         with patch("skyfall.linux_input.local_display") as display, patch.object(
