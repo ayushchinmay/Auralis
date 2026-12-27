@@ -54,6 +54,14 @@ static partial class ViewVisibility
                 clipboard.Items.Add(copy);
                 clipboard.Items.Add(paste);
                 editing.Items.Add(other);
+                var grid = new RibbonCheckBox { Label = "Grid" };
+                var snap = new RibbonRadioButton { Label = "Snap" };
+                AutomationProperties.SetName(grid, "Grid");
+                AutomationProperties.SetName(snap, "Snap");
+                grid.Click += delegate { clicked = true; };
+                snap.Click += delegate { clicked = true; };
+                editing.Items.Add(grid);
+                editing.Items.Add(snap);
                 home.Items.Add(clipboard);
                 home.Items.Add(editing);
                 ribbon.Items.Add(home);
@@ -156,6 +164,13 @@ sealed partial class ControlBridge
             return 119;
         if (nested("Clipboard", "Insert") != "missing" || nested("Wrong", "Home") != "missing") return 123;
         if (nested("Clipboard", "Password") != "invalid") return 124;
+        var editScope = " group " + encode("Editing") + " tab " + encode("Home");
+        if (!bridge.Respond("within checkbox " + encode("Grid") + editScope).StartsWith("found checkbox "))
+            return 135;
+        if (!bridge.Respond("within radio " + encode("Snap") + editScope).StartsWith("found radio "))
+            return 136;
+        if (bridge.Respond("within link " + encode("Grid") + editScope) != "missing") return 137;
+        if (bridge.Respond("within button " + encode("Snap") + editScope) != "missing") return 138;
         var timer = Stopwatch.StartNew();
         for (int i = 0; i < 11; i++)
         {

@@ -6,7 +6,7 @@ import json
 import time
 
 from .annotations import GUIDES
-from .finder import Match, valid_scope
+from .finder import Match, valid_within
 from .grounding import Candidate, LIMIT, Position, ShortLabel, choose, normalize as _normalize, shortened
 from .linux_ink import X11Guide
 from .ollama import ProbeError
@@ -145,6 +145,10 @@ class _Scoped:
     name: str
     parent: str
     title: str
+    tab: str | None = None
+
+    def parents(self):
+        return [self.parent, self.title] + ([self.tab] if self.tab is not None else [])
 
 
 class LinuxFinder(_AtSpi):
@@ -180,13 +184,16 @@ class LinuxFinder(_AtSpi):
         roles = control_roles(role)
         excluded = (role.PASSWORD_TEXT, role.ENTRY, role.TEXT, role.COMBO_BOX, role.SPIN_BUTTON)
         scope = name if isinstance(name, _Scoped) else None
-        parent_path = None
+        parent_path = tab_path = None
+        nested = scope is not None and scope.tab is not None
         if scope:
-            if not valid_scope(kind, scope.name, scope.parent, scope.title):
+            if not valid_within(kind, scope.name, scope.parents()):
                 raise ProbeError("control_query")
             parent_roles = {"group": (role.PANEL, getattr(role, "GROUPING", role.PANEL)),
                             "toolbar": (role.TOOL_BAR,), "tab": (role.PAGE_TAB,)}[scope.parent]
             parent_title = _normalize(scope.title)
+            if nested:
+                tab_title = _normalize(scope.tab)
             name = scope.name
         partial = name if isinstance(name, ShortLabel) else None
         position = name if isinstance(name, Position) else None
@@ -197,11 +204,11 @@ class LinuxFinder(_AtSpi):
                 or (partial and shortened(kind, target) != name)):
             raise ProbeError("control_query")
         deadline = time.monotonic() + 3.5
-        stack, budget, result = [(self.app, scope is None)], 1200, None
+        stack, budget, result = [(self.app, scope is None, not nested)], 1200, None
         while stack:
             if time.monotonic() > deadline:
                 raise ProbeError("control_budget")
-            node, inside = stack.pop()
+            node, inside, in_tab = stack.pop()
             if node.get_process_id() != self.pid:
                 continue
             category = node.get_role()
@@ -216,11 +223,23 @@ class LinuxFinder(_AtSpi):
             flags = node.get_state_set()
             if flags.contains(state.EDITABLE) or flags.contains(state.DEFUNCT):
                 continue
-            if scope and category in parent_roles:
+            if nested and category == role.PAGE_TAB:
+                if (not flags.contains(state.SHOWING) or not flags.contains(state.ENABLED)
+                        or not flags.contains(state.SELECTED) or _normalize(node.get_name()) != tab_title):
+                    continue
+                if tab_path is not None:
+                    return Match("ambiguous"), None
+                tab_path = node.path
+                if type(tab_path) is not str or not tab_path:
+                    return Match("stale"), None
+                in_tab, inside = True, False
+            if scope and in_tab and category in parent_roles:
                 if not flags.contains(state.SHOWING) or not flags.contains(state.ENABLED):
                     continue
                 if scope.parent == "tab" and not flags.contains(state.SELECTED):
                     continue
+                if nested:
+                    inside = False
                 if _normalize(node.get_name()) == parent_title:
                     if parent_path is not None:
                         return Match("ambiguous"), None
@@ -257,9 +276,10 @@ class LinuxFinder(_AtSpi):
             if not 0 <= count <= budget:
                 raise ProbeError("control_budget")
             budget -= count
-            stack.extend((node.get_child_at_index(i), inside) for i in range(count))
+            stack.extend((node.get_child_at_index(i), inside, in_tab) for i in range(count))
         if scope and result:
-            self.signature = sha256(parent_path.encode("utf8")).hexdigest()
+            identity = json.dumps((tab_path, parent_path)) if nested else parent_path
+            self.signature = sha256(identity.encode("utf8")).hexdigest()
         if position:
             state, index = choose(position, candidates)
             if index is None:
@@ -279,7 +299,7 @@ class LinuxFinder(_AtSpi):
 
     def _metadata(self, kind, name, match):
         if isinstance(name, _Scoped):
-            return dict(kind=kind, name=name.name, within=[name.parent, name.title],
+            return dict(kind=kind, name=name.name, within=name.parents(),
                         signature=self.signature, role=match.kind)
         if isinstance(name, ShortLabel):
             return dict(kind=kind, short=asdict(name), signature=self.signature, role=match.kind)
@@ -291,7 +311,7 @@ class LinuxFinder(_AtSpi):
         self.pending = None
         try:
             if within is not None:
-                if type(within) not in (tuple, list) or len(within) != 2:
+                if not valid_within(kind, name, within):
                     raise ProbeError("control_query")
                 name = _Scoped(name, *within)
             match, node = self._search(kind, name)

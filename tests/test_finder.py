@@ -259,6 +259,17 @@ class FinderTests(unittest.TestCase):
 
 
 class AtSpiControlTests(unittest.TestCase):
+    def test_nested_lab_scores_both_reference_formats_and_validates_the_trials(self):
+        import json
+        from pathlib import Path
+        from benchmarks.nested_lab import score
+        data = json.loads((Path(__file__).parents[1] / "docs/nested-evidence.json").read_bytes())
+        self.assertEqual(score(data), dict(hits=[16, 4, 16], refusals=[16, 0, 0], median_ms=9.45))
+        for key, bad in (("shown", [0, 5, 2, 5]), ("activations", 1), ("rows", []),
+                         ("order", list(range(8))), ("removal_ms", [5, 900])):
+            with self.assertRaises(RuntimeError):
+                score(dict(data, layouts=[data["layouts"][0], dict(data["layouts"][1], **{key: bad})]))
+
     def test_scope_benchmark_retains_both_orders_and_rejections(self):
         import json
         from pathlib import Path
@@ -345,6 +356,57 @@ class AtSpiControlTests(unittest.TestCase):
         for parent in (("toolbar", "Account"), ("group", "Recent"), ("entry", "Home"), ("tab", "")):
             with self.assertRaisesRegex(ProbeError, "control_query"):
                 backend.find("any", "Align", within=parent)
+
+    def test_nested_group_and_tab_identity_rechecked_before_drawing(self):
+        for role, query in (("push_button", "button"), ("check_box", "checkbox"),
+                            ("radio_button", "radio button"), ("link", "link")):
+            child = self.node(role, "Preview")
+            group = self.node("grouping", "Options", (child,))
+            group.path = "/group"
+            states = ("enabled", "showing", "selected")
+            tab = self.node("page_tab", "Home", (group,), states=states)
+            tab.path = "/tab"
+            outside = self.node("panel", "Options", (self.node(role, "Preview"),))
+            inactive = self.node("page_tab", "Home", (group,))
+            reader = self.reader(tab, outside, inactive)
+            request = f"Preview {query} in Options group on Home tab"
+            hit = locate(reader, request, "point", suggest=self.fail)
+            self.assertEqual(hit["result"], "preview")
+            outside.get_name.assert_not_called()
+            inactive.get_name.assert_not_called()
+            inactive.get_child_count.assert_not_called()
+            for change in (tab, group):
+                self.assertEqual(reader.find(hit["kind"], "Preview", within=("group", "Options", "Home")).state,
+                                 "found")
+                self.assertIs(reader.pending[-1], child)
+                self.assertEqual(reader._metadata(*reader.pending[:3])["within"], ["group", "Options", "Home"])
+                change.path += "/new"
+                self.assertEqual(reader.show("point"), "stale")
+                self.assertIsNone(reader.pending)
+            duplicate = self.node("page_tab", "Home", states=states)
+            duplicate.path = "/other"
+            self.assertEqual(locate(self.reader(tab, duplicate), request, "point")["result"], "ambiguous")
+
+    def test_nested_scope_rejects_private_and_malformed_ancestors(self):
+        from skyfall.finder import valid_within
+        reader = self.reader()
+        for role, parent in (("any", ("group", "Options", "Home")),
+                             ("button", ("toolbar", "Options", "Home")),
+                             ("link", ("group", "Login", "Home")),
+                             ("checkbox", ("group", "Mix", "Recent")),
+                             ("radio", ("group", "Mixer", None))):
+            self.assertFalse(valid_within(role, "Preview", parent))
+            with self.assertRaisesRegex(ProbeError, "control_query"):
+                reader.find(role, "Preview", within=parent)
+        child = self.node("check_box", "Mute")
+        inner = self.node("panel", "Drums", (child,))
+        outer = self.node("panel", "Vocals", (inner,))
+        outer.path = "/outer"
+        tab = self.node("page_tab", "Mix", (outer,), states=("enabled", "showing", "selected"))
+        tab.path = "/page"
+        result = locate(self.reader(tab), "Mute checkbox in Vocals group on Mix tab", "point", suggest=self.fail)
+        self.assertEqual(result, {"result": "missing", "scoped": True})
+        child.get_name.assert_not_called()
 
     def test_closed_menu_and_excluded_branches(self):
         visible = ("enabled", "showing", "visible")

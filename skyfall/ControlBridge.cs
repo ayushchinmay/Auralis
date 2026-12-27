@@ -311,6 +311,10 @@ sealed partial class ControlBridge
                         if (tabs != null) tabs.Enqueue(tabDescend);
                         continue;
                     }
+                    // Typed lookups never consider controls in other groups or roles.
+                    // Tab and menu nodes can contain matches, so still check and traverse those.
+                    if (scope != null && kind != "tab" && kind != "menu" &&
+                        (!inScope || (role != "any" && kind != role))) continue;
                     if (!Safe(node, true))
                     {
                         // Never read a value-bearing sibling's name to resolve an untyped query.
@@ -916,7 +920,7 @@ sealed partial class ControlBridge
         query = null;
         if (command == "clear") { route.Clear(); return "cleared"; }
         if ((args.Length == 5 || (args.Length == 7 && args[3] == "group" && args[5] == "tab" &&
-             args[6].Length <= 256 && args[1] == "button")) &&
+             args[6].Length <= 256 && args[1] != "any")) &&
             args[0] == "within" && args[2].Length <= 256 && args[4].Length <= 256 &&
             new[] { "any", "button", "checkbox", "radio", "link" }.Contains(args[1]))
         {

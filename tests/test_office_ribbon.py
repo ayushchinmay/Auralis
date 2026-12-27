@@ -73,3 +73,15 @@ class RibbonTests(TestCase):
         steps = parse("Circle Copy button in Clipboard group on Home tab then "
                       "underline Paste button in Clipboard group on Home tab", 3)
         self.assertEqual([s.within for s in steps], [("group", "clipboard", "home")]*2)
+
+    def test_explicit_roles_use_same_scope_and_reject_wrong_provider_role(self):
+        for title, role in (("check box", "checkbox"), ("radio button", "radio"), ("link", "link")):
+            work, stream = self.workspace("local.exe", ["found " + role + " -", "scheduled"])
+            query = f"Circle Preview {title} in Options group on Home tab"
+            self.assertEqual(work.preview(query, True).outcome, "scheduled")
+            self.assertEqual(stream.getvalue().decode().splitlines(), [
+                f"within {role} {encode('preview')} group {encode('options')} tab {encode('home')}",
+                "show ring"])
+            provider = WindowsFinder(Mock(), lambda: "found button -")
+            with self.assertRaisesRegex(ProbeError, "control_provider"):
+                locate(provider, query.removeprefix("Circle "), "ring")

@@ -1,5 +1,48 @@
 # Open Computer Use measurements
 
+## Nested controls on Linux and Windows in 0.53.0
+
+The [GTK lab](../benchmarks/nested_lab.py) displayed two notebooks with
+Recording and Playback selected independently. Each tab had Vocals and
+Drums groups, each with a Solo button and a Mute checkbox. A second
+layout reversed notebook and group order. The lab used widget allocations
+from the fixture to check the AT-SPI targets independently.
+
+| Resolver and context | Correct target | Correct refusal |
+| --- | ---: | ---: |
+| Open Computer Use, live AT-SPI | 16/16 | 16/16 |
+| Freefall matcher, names and types | 4/16 | 0/16 |
+| Freefall matcher, names only | 16/16 | 0/16 |
+
+The [pinned Freefall matcher](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+received the same prompts and all visible candidate roles, titles and
+widget geometry in reading order. Its label field included both ancestors,
+either “Vocals group Recording tab” or “Vocals Recording”. Both formats
+are reported because that choice changed the valid-target result.
+Negative cases included incomplete paths, absent controls, wrong roles
+and an inactive tab. Returning a candidate counts as a pick. Later agent
+stages could still decline it. This measures a component on synthetic
+inputs. Neither full Freefall nor Skydive ran in this lab.
+
+The packaged Linux lookup took 9.450 ms median over 32 requests including
+refusals. This covers parsing and tree lookup, excluding setup, rendering
+and verification. Both four-step tours drew at the expected positions
+with empty input shapes. Creating a duplicate group or switching tabs
+cleared each hint within 118 ms of requesting the change. Focus stayed
+on the fixture. No control fired, and no model or vision fallback ran.
+
+Three separate [Windows WPF runs](../benchmarks/ribbon_lab.py) found
+the Grid checkbox and Snap radio button and declined wrong-role requests.
+All 33 Copy lookups matched the intended automation ID. The 30 warm
+lookups took 50.790 ms median and 72.296 ms p95. The two labs used
+different layouts and timing boundaries. Nested link success was tested
+with simulated providers only.
+
+See [individual measurements](nested-evidence.json). Use a disposable
+Linux lab branch with GTK 3, AT-SPI, Xvfb, XInput and the same pinned
+resolver and fixture slices as the [grounding lab](../benchmarks/grounding_lab.py).
+Run `python3 -m benchmarks.nested_lab` as an unprivileged test user.
+
 ## Selected ribbon tab and group in 0.52.0
 
 Six [Windows lab](../benchmarks/ribbon_lab.py) runs used the packaged

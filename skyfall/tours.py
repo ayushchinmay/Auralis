@@ -97,7 +97,7 @@ def play(backend, steps, guard, *, progress=None, suggest=None, wait=None):
     pins = []
     try:
         for index, item in enumerate(steps, 1):
-            if item.within is not None and not supports_scope(backend, item.within):
+            if item.within is not None and not supports_scope(backend):
                 return report("missing", index)
         missing = {}
         for index, item in enumerate(steps, 1):

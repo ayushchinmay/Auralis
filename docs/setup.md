@@ -1,9 +1,9 @@
-# Install Open Computer Use 0.52.0
+# Install Open Computer Use 0.53.0
 
 ## Windows x64
 
-1. Get **Open-Computer-Use-0.52.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.52.0.txt)
+1. Get **Open-Computer-Use-0.53.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.53.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -12,7 +12,7 @@
 
 ## Debian and Ubuntu desktops
 
-Open **open-computer-use_0.52.0_all.deb** with your graphical package installer.
+Open **open-computer-use_0.53.0_all.deb** with your graphical package installer.
 Choose **Install**, review dependencies and authorize the system installation.
 You need a distribution with Python 3.11+ and a graphical installer that handles
 local packages. Missing dependencies including poppler-utils for PDF tables

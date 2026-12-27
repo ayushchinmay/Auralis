@@ -24,7 +24,8 @@ _WITHIN_ROLE = re.compile(r"^(.+? (?:button|checkbox|check box|link)) (?:in|on|u
                           r"(.+?) (group|toolbar|tab)$", re.I)
 _WITHIN = re.compile(r"^(.+) (?:in|on|under) (?:the )?(.+?) (group|toolbar)$", re.I)
 _SCOPED_ROLES = ("button", "checkbox", "radio", "link")
-_RIBBON = re.compile(r"^(.+? button) (?:in|under) (?:the )?(.+?) (group) on (?:the )?(.+?) tab$", re.I)
+_RIBBON = re.compile(r"^(.+? (?:button|checkbox|check box|link)) (?:in|under) (?:the )?"
+                     r"(.+?) (group) on (?:the )?(.+?) tab$", re.I)
 
 
 def within_request(text):
@@ -72,24 +73,27 @@ def valid_scope(kind, target, parent, title):
             and type(title) is str and container_label(target) and parent_label(parent, title))
 
 
-def supports_scope(backend, within=None):
+def valid_within(kind, target, within):
+    return (type(within) in (tuple, list) and len(within) in (2, 3)
+            and valid_scope(kind, target, within[0], within[1])
+            and (len(within) == 2 or (kind in _SCOPED_ROLES and within[0] == "group"
+                                      and container_label(within[2]))))
+
+
+def supports_scope(backend):
     from .atspi import LinuxFinder
-    if within and len(within) == 3:
-        return isinstance(backend, WindowsFinder)
     return isinstance(backend, (WindowsFinder, LinuxFinder))
 
 
 def scoped_target(match):
     """Bind an exact label to a named parent. Never shorten either one."""
     kind, target = parse_target(match[1])
-    parent, title = match[3].lower(), match[2]
-    if not valid_scope(kind, target, parent, title):
-        return None
+    within = (match[3].lower(), match[2])
     if match.re is _RIBBON:
-        if kind != "button" or not container_label(match[4]):
-            return None
-        return kind, target, (parent, title, match[4])
-    return kind, target, (parent, title)
+        within += (match[4],)
+    if not valid_within(kind, target, within):
+        return None
+    return kind, target, within
 
 
 @dataclass(frozen=True)
@@ -266,13 +270,9 @@ class WindowsFinder:
 
     def find(self, kind, name, *, by_key=False, within=None):
         if within is not None:
-            if not isinstance(within, (tuple, list)) or len(within) not in (2, 3):
+            if by_key or not valid_within(kind, name, within):
                 raise ProbeError("control_query")
             parent, title = within[:2]
-            if len(within) == 3 and (kind != "button" or parent != "group" or not container_label(within[2])):
-                raise ProbeError("control_query")
-            if by_key or not valid_scope(kind, name, parent, title):
-                raise ProbeError("control_query")
         if kind == "searchbox":
             if name != "Search" or by_key:
                 raise ProbeError("control_query")
@@ -513,7 +513,7 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
     scoped = None if prefix else within_request(request)
     if scoped:
         binding = scoped_target(scoped)
-        if not binding or not supports_scope(backend, binding[2]):
+        if not binding or not supports_scope(backend):
             return dict(result="missing", scoped=True)
         kind, target, within = binding
         hit = backend.find(kind, target, within=within)

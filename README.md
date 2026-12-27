@@ -8,16 +8,16 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.52.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.53.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.52.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.53.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.52.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.53.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -80,6 +80,12 @@ checks **Home → Clipboard → button**. If the ribbon is collapsed or
 unavailable, the panel can show the default path. To specify your own
 location, try “Circle the Copy button in the Clipboard group on the Home tab.”
 A matching button outside the requested tab or group is ineligible.
+
+On Windows and Linux, you can combine both names with an explicit
+button, checkbox, radio button or link. For example, try “Circle the
+Mute checkbox in the Drums group on the Playback tab.” You can also
+chain hints with “then”. The named tab must already be selected.
+Duplicate groups, unselected tabs and changed controls stop the hint.
 
 In **Ask** or **Find controls**, specify both the control and its location.
 Try “Where is the Copy button in the Clipboard group?” or “Circle the
