@@ -1,0 +1,206 @@
+// A fixed 9x9 adapter. No keys, coordinates, general text insertion or submit.
+using System;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Automation;
+
+static partial class BrowserNav
+{
+    static string Digest(string s)
+    {
+        using (var sha = SHA256.Create())
+            return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(s))).Replace("-", "").ToLowerInvariant();
+    }
+
+    static bool PuzzlePage(string address)
+    {
+        if (address == null || address.Length > 12000) return false;
+        if (Regex.IsMatch(address, @"\Ahttps://east\.websudoku\.com/(?:\?(?:level=[1-4](?:&set_id=[0-9]{1,14})?)?)?\z"))
+            return true;
+
+        // Offline sheets have a pinned, script-free template. Only cell digits vary.
+        const string prefix = "data:text/html;base64,";
+        if (!address.StartsWith(prefix, StringComparison.Ordinal)) return false;
+        var bytes = Convert.FromBase64String(address.Substring(prefix.Length));
+        if (prefix + Convert.ToBase64String(bytes) != address) return false;
+        string html = new UTF8Encoding(false, true).GetString(bytes);
+        string empty = Regex.Replace(html, "class=s0 readonly value=[1-9]", "class=d0 maxlength=1");
+        return Digest(empty) == "fb53857ad9d3b32c85f5f45927f678c312cde7ab631c601deed02f445a954c94";
+    }
+
+    sealed class Grid
+    {
+        public int[] tableId;
+        public AutomationElement[] cells = new AutomationElement[81];
+        public string digits, identity;
+    }
+
+    static Grid ReadGrid(AutomationElement doc, string address)
+    {
+        Check();
+        Require(Windows(true).Count == 0 && DocumentAddress(doc) == address);
+        var tables = doc.FindAll(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Table),
+            new PropertyCondition(AutomationElement.AutomationIdProperty, "puzzle_grid")));
+        Require(tables.Count == 1);
+        var table = tables[0];
+        Require(table.Current.ProcessId == pid && table.Current.ClassName == "t" &&
+                !table.Current.IsOffscreen && !table.Current.IsPassword);
+        // Exclude frames and embedded documents even when their controls mimic the board.
+        var parent = table;
+        for (int depth = 0; ; ++depth) {
+            Require(depth < 16);
+            parent = TreeWalker.ControlViewWalker.GetParent(parent);
+            Require(parent != null && parent.Current.ProcessId == pid);
+            if (parent.Current.ControlType == ControlType.Document) {
+                Require(Automation.Compare(parent, doc));
+                break;
+            }
+        }
+
+        var cache = new CacheRequest();
+        cache.Add(AutomationElement.AutomationIdProperty);
+        cache.Add(AutomationElement.ClassNameProperty);
+        cache.Add(AutomationElement.BoundingRectangleProperty);
+        cache.Add(AutomationElement.IsOffscreenProperty);
+        cache.Add(AutomationElement.IsEnabledProperty);
+        cache.Add(ValuePattern.ValueProperty);
+        cache.Add(ValuePattern.IsReadOnlyProperty);
+        AutomationElementCollection edits;
+        var safeEdits = new AndCondition(
+            new PropertyCondition(AutomationElement.ProcessIdProperty, pid),
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
+            new PropertyCondition(AutomationElement.IsPasswordProperty, false));
+        using (cache.Activate()) edits = table.FindAll(TreeScope.Descendants, safeEdits);
+        Require(edits.Count == 81);
+        var grid = new Grid();
+        grid.tableId = table.GetRuntimeId();
+        var digits = new char[81];
+        var signature = new StringBuilder(address);
+        foreach (var part in new[] {doc, table}) signature.Append("|" + String.Join(",", part.GetRuntimeId()));
+        for (int i = 0; i < 81; ++i) {
+            var field = edits[i];
+            var info = field.Cached;
+            int x = i % 9, y = i / 9;
+            Require(!info.IsOffscreen && info.IsEnabled && info.AutomationId == "f" + x + y);
+            var box = info.BoundingRectangle;
+            Require(!box.IsEmpty && box.Width > 4 && box.Height > 4 && box.Width < 400 && box.Height < 400);
+            if (x > 0) Require(box.Left > grid.cells[i-1].Cached.BoundingRectangle.Left);
+            if (y > 0) Require(box.Top > grid.cells[i-9].Cached.BoundingRectangle.Top);
+            bool given = (bool)field.GetCachedPropertyValue(ValuePattern.IsReadOnlyProperty);
+            string value = (string)field.GetCachedPropertyValue(ValuePattern.ValueProperty);
+            Require(info.ClassName == (given ? "s0" : "d0"));
+            Require((!given && value == "") || (value.Length == 1 && value[0] >= '1' && value[0] <= '9'));
+            signature.Append(given ? "|g" : "|w").Append(String.Join(",", field.GetRuntimeId()));
+            digits[i] = value.Length == 0 ? '0' : value[0];
+            grid.cells[i] = field;
+        }
+        grid.digits = new string(digits);
+        grid.identity = Digest(signature.ToString());
+        Check();
+        return grid;
+    }
+
+    static string CellText(char c) { return c == '0' ? "" : c.ToString(); }
+
+    static void SetDigit(AutomationElement doc, string address, Grid grid, int index, char digit, string caption, IElements entries)
+    {
+        Check();
+        var cell = grid.cells[index];
+        var pattern = (ValuePattern)cell.GetCurrentPattern(ValuePattern.Pattern);
+        var writer = PassiveWriter(entries, index, cell);
+        PointAt(cell, caption);
+        var c = cell.Current;
+        Require(Windows(true).Count == 0 && DocumentAddress(doc) == address &&
+                c.ProcessId == pid && c.IsEnabled && !c.IsOffscreen && !c.IsPassword &&
+                c.ControlType == ControlType.Edit && c.ClassName == "d0" &&
+                c.AutomationId == "f" + (index % 9) + (index / 9) &&
+                !pattern.Current.IsReadOnly && pattern.Current.Value == CellText(grid.digits[index]));
+        Check();
+        string next = CellText(digit);
+        writer.SetValue(next);
+        long until = timer.ElapsedMilliseconds + 450;
+        while (true) {
+            Require(!cell.Current.IsPassword);
+            string value = pattern.Current.Value;
+            if (value == next) return;
+            Require(value == CellText(grid.digits[index]) && timer.ElapsedMilliseconds < until);
+            // On Stop, finish observing the already-issued write for safe undo.
+            // Check() is mandatory again before any subsequent action.
+            Thread.Sleep(10);
+        }
+    }
+
+    static int Sudoku(int batch)
+    {
+        int completed = 0;
+        try {
+            stage = "page";
+            Check();
+            Require(batch >= 1 && batch <= 16 && Windows(true).Count == 0);
+            // A browser that has not seen an accessibility client yet may
+            // publish the visible document shortly after the first query.
+            AutomationElement doc;
+            while ((doc = VisibleDocument()) == null) {
+                Require(timer.ElapsedMilliseconds < 1400);
+                Check();
+                Thread.Sleep(40);
+            }
+            string address = DocumentAddress(doc);
+            Require(PuzzlePage(address));
+            stage = "grid";
+            Grid grid = ReadGrid(doc, address);
+            // One private pipe. No board data in arguments, diagnostics or audit logs.
+            Console.WriteLine("ready " + grid.identity + " " + grid.digits);
+            Console.Out.Flush();
+            string command = Console.ReadLine();
+            if (command == null || command == "stop") return 0;
+            stage = "changed";
+            Require(Regex.IsMatch(command, @"\A(fill|undo) [0-9]{81}\z"));
+            bool undo = command.StartsWith("undo ", StringComparison.Ordinal);
+            string target = command.Substring(5);
+            var changes = Enumerable.Range(0, 81).Where(i => grid.digits[i] != target[i]).ToArray();
+            Require(changes.Length > 0);
+            foreach (int index in changes) {
+                Require(grid.cells[index].Cached.ClassName == "d0" &&
+                        (undo ? target[index] == '0' : grid.digits[index] == '0'));
+            }
+            var expected = grid.digits.ToCharArray();
+            stage = "passive";
+            var entries = PassiveEdits(grid);
+            stage = "changed";
+            while (true) {
+                // Re-read the entire board between batches, including after the last move.
+                Check();
+                var visible = VisibleDocument();
+                Require(visible != null && Automation.Compare(doc, visible));
+                Grid current = ReadGrid(doc, address);
+                Require(current.identity == grid.identity && current.digits == new string(expected));
+                if (completed == changes.Length) break;
+                if (completed > 0) {
+                    Console.WriteLine("batch " + completed);
+                    Console.Out.Flush();
+                    Require(Console.ReadLine() == "continue");
+                    Check();
+                }
+                int stop = Math.Min(completed + batch, changes.Length);
+                while (completed < stop) {
+                    int index = changes[completed];
+                    string caption = (undo ? "Undo" : target[index].ToString()) +
+                        "   " + (completed + 1) + "/" + changes.Length;
+                    SetDigit(doc, address, current, index, target[index], caption, entries);
+                    expected[index] = target[index];
+                    ++completed;
+                }
+            }
+            Console.WriteLine("done " + completed);
+            return 0;
+        } catch (Exception) {
+            Console.WriteLine(stage + " " + completed);
+            return 1;
+        }
+    }
+}

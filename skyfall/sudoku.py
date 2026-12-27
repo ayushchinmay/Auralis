@@ -1,0 +1,257 @@
+"""Local, script-free Sudoku sheet and commands for a picked Windows browser."""
+from base64 import b64encode
+from dataclasses import dataclass
+import re
+import subprocess
+from threading import Timer
+
+from .interruption import DispatchGuard
+from .ollama import ProbeError
+from .windows import compiled_helper
+
+
+PRACTICE = ("530070000600195000098000060800060003400803001700020006"
+            "060000280000419005000080079")
+SHEET = """<!doctype html><html lang=en><meta charset=utf-8>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Sudoku | Open Computer Use</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10151d;color:#ebf4ff;font:16px 'Segoe UI',sans-serif}
+main{width:min(92vw,72vh,520px);margin:4vh auto}h1{font-size:28px;margin:4px 0 18px}
+b{font-size:11px;letter-spacing:.16em;color:#77e4cd}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+td{padding:0;border:1px solid #394759}
+td:nth-child(3n+1){border-left:2px solid #87a0b8}td:last-child{border-right:2px solid #87a0b8}
+tr:nth-child(3n+1){border-top:2px solid #87a0b8}tr:last-child{border-bottom:2px solid #87a0b8}
+input{width:100%;aspect-ratio:1;height:auto;font:600 min(4.4vw,4.4vh,27px) 'Segoe UI';padding:0;border:0;
+background:#1d2a37;color:#77e4cd;text-align:center}input[readonly]{background:#273646;color:#eef4fa}
+input:focus{outline:2px solid #77e4cd;outline-offset:-3px}p{color:#b4c5da;font-size:14px}
+</style><main><b>OPEN COMPUTER USE</b><h1>Sudoku</h1>
+<table id=puzzle_grid class=t>{}</table>
+<p>Use 1 to 9 once in each row, column and box. In Ask, try “Solve this Sudoku”.</p>
+</main></html>"""
+
+
+def sheet(grid=PRACTICE):
+    if not isinstance(grid, str) or not re.fullmatch(r"[0-9]{81}", grid):
+        raise ValueError("Expected 81 digits")
+    rows = []
+    for y in range(9):
+        cells = []
+        for x in range(9):
+            digit = grid[y * 9 + x]
+            attrs = 'class=d0 maxlength=1' if digit == '0' else f'class=s0 readonly value={digit}'
+            cells.append(f'<td id=c{x}{y}><input id=f{x}{y} size=2 {attrs}></td>')
+        rows.append("<tr>" + "".join(cells) + "</tr>")
+    data = SHEET.replace("{}", "".join(rows)).encode("utf8")
+    return "data:text/html;base64," + b64encode(data).decode("ascii")
+
+
+def request(text, image):
+    if type(text) is not str or not text.isprintable() or len(text) > 100:
+        return None
+    if image not in ("chrome.exe", "msedge.exe"):
+        return None
+    words = " ".join(text.casefold().split()).removeprefix("please ").rstrip(".!?")
+    for app, exe in (("chrome", "chrome.exe"), ("edge", "msedge.exe")):
+        if image == exe:
+            words = words.removesuffix(" in " + app)
+    if re.fullmatch(r"(?:solve|finish|complete) (?:(?:the|this|my) )?(?:web )?sudoku(?: puzzle)?", words):
+        return "solve"
+    if words in ("solve one sudoku cell", "fill one sudoku cell", "next sudoku move"):
+        return "step"
+    if words in ("undo sudoku", "undo sudoku moves", "undo the sudoku moves"):
+        return "undo"
+
+
+def practice_request(text):
+    if type(text) is str and text.isprintable() and len(text) <= 120:
+        m = re.fullmatch(r"open (?:practice )?sudoku(?: ([0-9.]{81}))?", text.strip().lower())
+        if m:
+            return (m[1] or PRACTICE).replace(".", "0")
+
+
+def open_sheet(grid):
+    from .pages import browser
+    launcher = browser()
+    if not launcher:
+        raise ProbeError("page_browser")
+    try:
+        subprocess.Popen([*launcher, sheet(grid)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+    except OSError:
+        raise ProbeError("page_browser") from None
+
+
+UNITS = tuple((i // 9, 9 + i % 9, 18 + i // 27 * 3 + i % 9 // 3) for i in range(81))
+
+
+def solve(grid, check=lambda: None, *, budget=150000):
+    """Find a unique completion, stopping after two solutions or a bounded search."""
+    if type(grid) is not str or not re.fullmatch(r"[0-9]{81}", grid):
+        return "invalid", None
+    board = list(map(int, grid))
+    used = [0] * 27
+    remaining = []
+    for i, digit in enumerate(board):
+        if not digit:
+            remaining.append(i)
+            continue
+        bit = 1 << digit
+        for unit in UNITS[i]:
+            if used[unit] & bit:
+                return "invalid", None
+            used[unit] |= bit
+
+    answers = []
+    nodes = 0
+
+    def visit(depth):
+        nonlocal nodes
+        if nodes % 128 == 0:
+            check()
+        nodes += 1
+        if nodes > budget:
+            return
+        if depth == len(remaining):
+            answers.append("".join(map(str, board)))
+            return
+        minimum = 10
+        for j in range(depth, len(remaining)):
+            r, c, b = UNITS[remaining[j]]
+            options = 0x3fe & ~(used[r] | used[c] | used[b])
+            if not options:
+                return
+            if (count := options.bit_count()) < minimum:
+                best, choices, minimum = j, options, count
+                if count == 1:
+                    break
+        remaining[depth], remaining[best] = remaining[best], remaining[depth]
+        index = remaining[depth]
+        while choices and len(answers) < 2 and nodes <= budget:
+            bit = choices & -choices
+            choices ^= bit
+            board[index] = bit.bit_length() - 1
+            for unit in UNITS[index]:
+                used[unit] |= bit
+            visit(depth + 1)
+            for unit in UNITS[index]:
+                used[unit] ^= bit
+        board[index] = 0
+        remaining[depth], remaining[best] = remaining[best], remaining[depth]
+
+    visit(0)
+    if nodes > budget:
+        return "limit", None
+    if len(answers) != 1:
+        return ("ambiguous" if answers else "invalid"), None
+    return ("unique" if remaining else "complete"), answers[0]
+
+
+@dataclass(frozen=True, repr=False)
+class Receipt:
+    identity: str
+    before: str
+    after: str
+
+
+def proposal(task, identity, grid, receipt, check):
+    if task == "undo":
+        if not receipt or identity != receipt.identity or grid != receipt.after:
+            return "stale", None
+        return "restore", receipt.before
+    if task not in ("step", "solve"):
+        return "invalid", None
+    status, answer = solve(grid, check)
+    if status != "unique":
+        return status, None
+    if task == "step":
+        i = grid.index("0")
+        answer = grid[:i] + answer[i] + grid[i+1:]
+    return status, answer
+
+
+def exchange(proc, task, receipt, preview, check, progress=None):
+    """Only the grid, a session fingerprint and a proposed set of digits cross this pipe."""
+    line = proc.stdout.readline(180).strip()
+    ready = re.fullmatch(rb"ready ([0-9a-f]{64}) ([0-9]{81})", line)
+    if not ready:
+        return "page" if line == b"page 0" else "grid", 0, receipt
+    identity, grid = (field.decode("ascii") for field in ready.groups())
+    check()
+    status, answer = proposal(task, identity, grid, receipt, check)
+    if answer is None or preview:
+        proc.stdin.write(b"stop\n")
+        proc.stdin.flush()
+        return status, sum(a != b for a, b in zip(grid, answer or grid)), receipt
+    changes = [i for i in range(81) if grid[i] != answer[i]]
+    check()
+    command = "undo" if task == "undo" else "fill"
+    proc.stdin.write(f"{command} {answer}\n".encode("ascii"))
+    proc.stdin.flush()
+    previous = 0
+    while True:
+        result = re.fullmatch(rb"(done|changed|passive|batch) ([0-9]{1,2})", proc.stdout.readline(40).strip())
+        if not result or not previous <= int(result[2]) <= len(changes):
+            return "changed", 0, None
+        if result[1] != b"batch":
+            break
+        if not previous < int(result[2]) < len(changes):
+            return "changed", 0, None
+        previous = int(result[2])
+        if progress:
+            progress(previous, len(changes))
+        try:
+            check()
+        except ProbeError:
+            # The helper is paused. Read its verified count before returning.
+            proc.stdin.write(b"stop\n")
+        else:
+            proc.stdin.write(b"continue\n")
+        proc.stdin.flush()
+    count = int(result[2])
+    if count:
+        expected = list(grid)
+        for index in changes[:count]:
+            expected[index] = answer[index]
+        prior = receipt.before if task == "undo" else grid
+        receipt = None if prior == "".join(expected) else Receipt(identity, prior, "".join(expected))
+    if result[1] != b"done" or count != len(changes) or proc.wait(timeout=3) != 0:
+        return "changed", count, receipt
+    return {"undo": "undone", "solve": "solved", "step": "filled"}[task], count, receipt
+
+
+def run_board(work, task, boundary, stop, *, preview=False, progress=None):
+    work._verify(stop)
+    image = (work.check.image_name() or "").lower()
+    if (image not in ("chrome.exe", "msedge.exe") or not work.writable or not work.handle
+            or boundary is None or task not in ("step", "solve", "undo")):
+        raise ProbeError("tabs_window")
+    batch = work.session.config["safety"]["max_batch"]
+    with (DispatchGuard(boundary, stop, target_focus=work.handle) as guard,
+          compiled_helper(work.session.run, "BrowserNav") as program):
+        def check():
+            guard.check()
+            work._verify(stop)
+
+        check()
+        args = [program, str(work.pid), str(work.handle), image[:-4], "sudoku", guard.signal.key, str(batch)]
+        with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              creationflags=subprocess.CREATE_NO_WINDOW) as proc:
+            timer = Timer(60, proc.kill)
+            timer.daemon = True
+            timer.start()
+            try:
+                state, count, work.sudoku_receipt = exchange(proc, task, work.sudoku_receipt, preview, check, progress)
+            except (OSError, subprocess.SubprocessError):
+                state, count = "changed", 0
+            finally:
+                timer.cancel()
+                timer.join()
+                if proc.poll() is None:
+                    proc.kill()
+        work.session.run.emit(dict(event="sudoku", status=state, cells=count, preview=preview))
+        if stop.is_set() and state not in ("solved", "undone", "filled"):
+            return "interrupted", count
+        work._verify(None)
+        return state, count

@@ -30,6 +30,7 @@ static partial class BrowserNav
     static uint thread;
     static int pid;
     static bool edge;
+    static int timeLimit = 8000;
     static EventWaitHandle cancel;
     static readonly Stopwatch timer = Stopwatch.StartNew();
     static string stage = "window";
@@ -62,7 +63,7 @@ static partial class BrowserNav
     }
     static void Check()
     {
-        Require(timer.ElapsedMilliseconds < 8000 && BrowserWindow(root) && !IsIconic(root)
+        Require(timer.ElapsedMilliseconds < timeLimit && BrowserWindow(root) && !IsIconic(root)
             && IsWindowEnabled(root) && GetWindow(root, 4) == IntPtr.Zero && !cancel.WaitOne(0));
     }
     static List<IntPtr> Windows(bool owned)
@@ -255,6 +256,10 @@ static partial class BrowserNav
                            Environment.SpecialFolder.LocalApplicationData}.Any(folder =>
                 String.Equals(image, Path.Combine(Environment.GetFolderPath(folder), relative), StringComparison.OrdinalIgnoreCase)));
             using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize)) {
+                if (args[3] == "sudoku" && args.Length == 6) {
+                    timeLimit = 55000;
+                    return Sudoku(int.Parse(args[5]));
+                }
                 Console.WriteLine(Navigate(args[3], args.Length == 6 ? args[5] : null));
             }
             return 0;

@@ -89,7 +89,7 @@ def public_row(row):
                             "crop", "ocr", "roi", "ocr_lab", "vision_lab", "batch", "guard_lab", "advice_lab",
                             "labels", "label_lab", "filter", "filter_lab", "search_lab", "search_variant",
                           "voice", "voice_lab", "endpoint_lab", "linux_lab", "linux_tabs_lab", "views", "view_lab",
-                          "photos", "tour", "document", "inventory", "browser_navigation"):
+                          "photos", "tour", "document", "inventory", "browser_navigation", "sudoku"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
@@ -98,6 +98,9 @@ def public_row(row):
     if public.get("event") == "browser_navigation":
         # Omit which app and which section the user opened from the shared packet.
         public["status"] = "verified" if status in ("present", "opened") else "incomplete"
+    if public.get("event") == "sudoku":
+        public["status"] = ("verified" if status in ("solved", "filled", "undone", "complete")
+                            else "preview" if status in ("unique", "restore") else "incomplete")
     if public.get("event") == "inventory" and type(row.get("matches")) is int and 0 <= row["matches"] <= 32:
         public["matches"] = row["matches"]
     if row.get("event") == "probe":

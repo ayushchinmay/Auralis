@@ -1,5 +1,4 @@
-// Internal destinations for the Windows browser helper. The only document
-// content traversed here is the navigation pane of a verified Settings page.
+// Internal destinations and document identity for the Windows browser helper.
 using System;
 using System.Collections.Generic;
 using System.Linq;

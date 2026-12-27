@@ -1,4 +1,37 @@
-# Install Open Computer Use 0.86.0
+# Install Open Computer Use 0.87.0
+
+## Solve a Sudoku
+
+1. In **Ask**, type “Open Sudoku” and choose **Open board**. Open Computer
+   Use requests an Edge InPrivate window with an offline practice board.
+   For your own puzzle, add a space and 81 digits in row order. Use a zero or
+   a dot for each blank. Only use public puzzle data. The browser launch
+   command and local page address contain the starting puzzle.
+2. Use **Pick window** and select the puzzle. Keep the entire grid visible.
+   Type “Solve this Sudoku”. **Preview** checks for a unique solution without
+   editing. **Solve** starts the cursor. To fill just one cell, ask
+   “Next Sudoku move” and click **Fill one**.
+3. For automatic entry, enable **Fill Sudoku on Enter or voice** for this
+   connection. Press Enter or use **Voice → Arm wake phrase**, say “Hey
+   cursor”, wait for Listening and say “Solve this Sudoku”. Automatic entry
+   starts off and resets when you reconnect. The browser menu permission
+   alone cannot approve puzzle edits.
+4. Move the mouse or press Esc to stop. The current digit may finish.
+   “Undo Sudoku” followed by **Undo cells** removes the last action's
+   verified entries only while the same board, window and connection are
+   unchanged. A refresh, user edit or new connection can invalidate undo.
+
+The solver runs on the CPU. It preserves all existing digits, including
+your own entries. Conflicting or ambiguous puzzles and searches that reach
+the work limit leave the sheet unchanged. It checks each digit and the whole
+grid between batches. It uses no screenshots, browser extension or Ollama
+model. The app never presses a submission button.
+
+The verified practice sheet works in Chrome and Edge on Windows. There is
+also an experimental adapter for the [direct Web Sudoku board](https://east.websudoku.com/).
+The adapter expects a visible 9×9 grid with ordinary digits. Frames, pencil
+marks and layout changes can prevent recognition. The website can see
+edits on its own page. Live site editing has not been tested.
 
 ## Open a browser tool
 
@@ -69,8 +102,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.86.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.86.0.txt)
+1. Get **Open-Computer-Use-0.87.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.87.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

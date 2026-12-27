@@ -106,6 +106,7 @@ class Workspace:
         self.writable = self.restore = False
         self._view_binding = self._pending_phrase = None
         self.completed = 0
+        self.sudoku_receipt = None
 
     @property
     def can_undo(self):
@@ -148,6 +149,7 @@ class Workspace:
             self.session.disconnect()
 
     def close(self):
+        self.sudoku_receipt = None
         self.pid = self.check = None
         self.writable = False
         try:
@@ -347,6 +349,32 @@ class Workspace:
         self.session.run.emit(dict(event="control", status="scheduled", lookup_ms=elapsed(start)))
         return Review("find", "Follow the menu", " → ".join(result["menu_path"]) +
                       "\nOpen the menus yourself. The pointer follows for up to 8 seconds.", "scheduled")
+
+    def sudoku(self, text, *, boundary, stop, preview=False, progress=None):
+        from .sudoku import request, run_board
+        self.discard()
+        self._verify(stop)
+        task = request(text, (self.check.image_name() or "").lower())
+        if os.name != "nt" or not task:
+            return Review("sudoku", "Unavailable", "Choose a Chrome or Edge puzzle window.", "abstain")
+        status, count = run_board(self, task, boundary, stop, preview=preview, progress=progress)
+        detail = {
+            "page": ("Unsupported page", "Use Open Sudoku or the direct east.websudoku.com board."),
+            "grid": ("Board unavailable", "Keep all 81 cells visible. Check the zoom and pencil marks."),
+            "stale": ("Undo unavailable", "The board must match the last move in this connection."),
+            "ambiguous": ("Multiple solutions", "No edits made. Check the clues."),
+            "invalid": ("No solution", "Check existing digits for mistakes. No edits made."),
+            "limit": ("Search limit reached", "Could not verify a unique answer. No edits made."),
+            "complete": ("Sudoku already solved", "All rows, columns and boxes are valid."),
+            "unique": ("One solution", f"Ready to fill {count} empty cells. No changes yet."),
+            "restore": ("Undo available", f"Ready to clear {count} entries from the last action."),
+            "undone": ("Restored original entries", f"Removed {count} verified entries."),
+            "filled": ("Filled one cell", "Request Undo Sudoku to restore it."),
+            "solved": ("Sudoku solved", f"Verified all 81 cells. Filled {count}. Use Undo Sudoku to restore."),
+        }
+        title, note = detail.get(status, (f"Stopped after {count} verified",
+                                         "Check the board. Try Undo Sudoku before continuing."))
+        return Review("sudoku", title, note, status)
 
     def navigate(self, text, *, boundary, stop, ai=False):
         """Run only a recognized navigation request under a fresh interactive grant."""

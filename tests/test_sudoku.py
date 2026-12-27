@@ -1,0 +1,120 @@
+from base64 import b64decode
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+import re
+from unittest import TestCase
+from unittest.mock import Mock
+
+from skyfall.audit import public_row
+from skyfall.ollama import ProbeError
+from skyfall.sudoku import PRACTICE, Receipt, exchange, practice_request, proposal, request, sheet, solve
+from skyfall.voice import grammar_frame, vocabulary
+
+
+SOLUTION = "534678912672195348198342567859761423426853791713924856961537284287419635345286179"
+KEY = "a"*64
+
+
+class SudokuTests(TestCase):
+    def test_board_and_ambiguous_puzzles(self):
+        self.assertEqual(solve(PRACTICE), ("unique", SOLUTION))
+        self.assertEqual(solve(SOLUTION), ("complete", SOLUTION))
+        self.assertEqual(solve("0"*81), ("ambiguous", None))
+        self.assertEqual(solve(PRACTICE, budget=2), ("limit", None))
+        self.assertEqual(solve(PRACTICE[:2]+"1"+PRACTICE[3:]), ("invalid", None))
+        for invalid in (None, "1"*81, "0"*82, "0"*80+"\n", "0"*80+"２"):
+            self.assertEqual(solve(invalid), ("invalid", None))
+
+    def test_more_than_one_layout(self):
+        # A different clue pattern with no relationship to the practice grid.
+        custom = ("100007090030020008009600500005300900010080002600004000"
+                  "300000010040000007007000300")
+        state, result = solve(custom)
+        self.assertEqual(state, "unique")
+        self.assertTrue(all(c == "0" or c == v for c, v in zip(custom, result, strict=True)))
+        for i in range(9):
+            self.assertEqual(set(result[i::9]), set("123456789"))
+            self.assertEqual(set(result[9*i:9*(i+1)]), set("123456789"))
+            start = (i // 3)*27 + (i % 3)*3
+            self.assertEqual({result[start+y*9+x] for y in range(3) for x in range(3)}, set("123456789"))
+        for shift in (1, 3, 7):
+            letters = "123456789"
+            table = str.maketrans(letters, letters[shift:]+letters[:shift])
+            grid = PRACTICE.translate(table)
+            expected = SOLUTION.translate(table)
+            self.assertEqual(solve(grid), ("unique", expected))
+            self.assertEqual(proposal("step", KEY, grid, None, lambda: None),
+                             ("unique", expected[:3]+grid[3:]))
+
+    def test_preserve_user_entries(self):
+        partial = SOLUTION[:5] + PRACTICE[5:]
+        receipt = Receipt(KEY, partial, SOLUTION)
+        self.assertEqual(proposal("undo", KEY, SOLUTION, receipt, None), ("restore", partial))
+        self.assertEqual(proposal("undo", "other", SOLUTION, receipt, None), ("stale", None))
+        self.assertEqual(proposal("undo", KEY, partial, receipt, None), ("stale", None))
+
+    def test_exact_intent_only(self):
+        self.assertEqual(request("Solve this Sudoku in Edge", "msedge.exe"), "solve")
+        self.assertEqual(request("Next Sudoku move", "chrome.exe"), "step")
+        self.assertEqual(request("Undo Sudoku", "chrome.exe"), "undo")
+        for phrase in ("Do not solve Sudoku", "solve Sudoku then submit", "solve Sudoku in Edge",
+                       "solve password game", "finish sudoku\n", "next sudoku move then submit"):
+            self.assertIsNone(request(phrase, "chrome.exe"))
+        self.assertIsNone(request("Solve Sudoku", "fake.exe"))
+        self.assertIsNone(practice_request("Open Sudoku https://example.org"))
+        self.assertEqual(practice_request("open sudoku "+PRACTICE.replace("0", ".")), PRACTICE)
+        for image in ("chrome.exe", "msedge.exe"):
+            words = vocabulary(False, ask=True, browser=image)
+            self.assertEqual(request(words["solve this sudoku"], image), "solve")
+            self.assertLessEqual(len(grammar_frame(words)), 72*1024+4)
+
+    def test_offline_sheet_is_pinned_and_inert(self):
+        body = b64decode(sheet().split(",")[1])
+        self.assertEqual(body.count(b"<input "), 81)
+        self.assertNotIn(b"<script", body)
+        self.assertIn(b"default-src 'none'", body)
+        normalized = re.sub(rb"class=s0 readonly value=[1-9]", b"class=d0 maxlength=1", body)
+        self.assertIn(sha256(normalized).hexdigest(), Path("skyfall/Sudoku.cs").read_text())
+        with self.assertRaises(ValueError):
+            sheet("<script>alert(1)</script>")
+
+    def helper(self, status="done 51", grid=PRACTICE):
+        return Mock(stdout=BytesIO(f"ready {KEY} {grid}\n{status}\n".encode()), stdin=BytesIO(),
+                    wait=Mock(return_value=0))
+
+    def test_preview_abstention_and_cancel_send_no_writes(self):
+        for grid, preview, state in [(PRACTICE, True, "unique"), ("0"*81, False, "ambiguous"),
+                                     (SOLUTION, False, "complete")]:
+            proc = self.helper(grid=grid)
+            self.assertEqual(exchange(proc, "solve", None, preview, Mock())[0], state)
+            self.assertEqual(proc.stdin.getvalue(), b"stop\n")
+        proc = self.helper()
+        with self.assertRaises(ProbeError):
+            exchange(proc, "solve", None, False, Mock(side_effect=ProbeError("tabs_cancelled")))
+        self.assertEqual(proc.stdin.getvalue(), b"")
+
+    def test_stop_records_only_verified_prefix(self):
+        proc = self.helper("batch 8\nchanged 8")
+        cancelled = [False]
+
+        def guard():
+            if cancelled[0]:
+                raise ProbeError("tabs_cancelled")
+
+        def stop(count, total):
+            cancelled[0] = True
+            self.assertEqual((count, total), (8, 51))
+
+        state, count, receipt = exchange(proc, "solve", None, False, guard, stop)
+        self.assertEqual((state, count), ("changed", 8))
+        self.assertEqual(receipt.before, PRACTICE)
+        self.assertEqual(receipt.after.count("0"), 43)
+        self.assertTrue(proc.stdin.getvalue().endswith(b"\nstop\n"))
+        self.assertEqual(proposal("undo", KEY, receipt.after, receipt, None), ("restore", PRACTICE))
+
+    def test_no_false_completion_or_shared_grid(self):
+        for status in ("done 11", "done 52", "changed 51", "batch 8\nbatch 8", "secret", "done 51 extra"):
+            self.assertEqual(exchange(self.helper(status), "solve", None, False, Mock())[0], "changed")
+        self.assertEqual(public_row(dict(event="sudoku", status="solved", grid=SOLUTION, key=KEY)),
+                         dict(event="sudoku", status="verified"))

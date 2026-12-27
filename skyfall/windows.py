@@ -184,6 +184,8 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     extras = [str(source.with_name("Guide.cs"))] if name in ink else []
     if name == "BrowserNav":
         extras.append(str(source.with_name("BrowserPages.cs")))
+        extras.append(str(source.with_name("Sudoku.cs")))
+        extras.append(str(source.with_name("PassiveValue.cs")))
     if name == "WakeSample":
         source = source.with_name("WakeBridge.cs")
         extras = ["/define:WAKE_SAMPLE"]

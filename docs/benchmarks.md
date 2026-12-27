@@ -1,5 +1,27 @@
 # Open Computer Use measurements
 
+## Windows Sudoku in 0.87.0
+
+Run `python -m benchmarks.sudoku_lab --installed` on a Windows lab branch
+with the checksum-pinned installer. This uses private desktops, synthetic
+speech and fresh, offline Chrome and Edge profiles. No browser accessibility
+flag is required. An independent UI Automation reader checks all 81 values
+against the known solution and starting board. The lab also verifies that
+menu access alone cannot fill a puzzle, signals Stop after the first batch,
+checks partial undo and rejects altered markup containing a password field.
+
+| Installed app, one offline run per browser | Cells filled | Time | Stop and restore |
+| --- | ---: | ---: | --- |
+| Chrome | 51 | 2.184 s | Stopped at 8 and restored |
+| Edge | 51 | 2.140 s | Stopped at 8 and restored |
+
+The time interval starts at the recognized voice draft and ends when
+the panel finishes verifying the grid. It excludes browser launch,
+microphone capture, speech recognition and the initial dry run. The
+foreground input clock is simulated on the isolated desktop. This is
+an offline practice-board check. It does not test a live third-party
+page, general puzzle reasoning or relative speed against other products.
+
 ## Windows browser navigation in 0.86.0
 
 The installer tests use real Chrome and Edge with disposable profiles,

@@ -9,6 +9,29 @@ so old and new installations cannot claim the GPU independently. Do
 not rename personal folders, discard user preferences or publish the
 repository. The private GitHub repository uses Open-Computer-Use.
 
+## Windows Sudoku
+
+The browser menu permission does not grant puzzle edits. Require a specific
+action or a separate, per-connection opt-in for Enter and voice. Undo always
+requires its button. The browser must have been picked by window and pass
+the existing process, user, elevation, ownership and executable checks.
+
+Accept only the pinned script-free data page or the direct HTTPS Web Sudoku
+board on the east host. The user must trust that website and the browser
+profile. Websites and extensions can observe edits and change the page.
+An address match cannot prove the behavior of page scripts. Do not use this
+with confidential data. The practice board appears in the browser launch
+argument. No cell values, page address or undo data belong in run logs.
+
+Require one visible 9×9 board, consistent field identities and a unique
+solution. Recheck the UI Automation target immediately before writing a
+digit through the matching accessibility object. Check each result and
+verify the entire grid between batches. Stop on mismatches without retry.
+While stopping, observe an already-issued write briefly to record a possible
+undo. Do not clear an entry unless the prior connection, board identity
+and complete post-action grid still match. An interrupted provider,
+navigation or process exit can leave changes that require manual review.
+
 ## Automatic setup and configuration
 
 Assume the user trusts the extracted release, the operating system and

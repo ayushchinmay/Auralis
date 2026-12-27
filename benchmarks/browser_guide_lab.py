@@ -122,11 +122,16 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
             "--host-resolver-rules=MAP * ~NOTFOUND", "--proxy-server=127.0.0.1:1",
             "--force-renderer-accessibility", "--window-position=10,10", "--window-size=940,720", page.as_uri()]
     job = contain()
+    if paths == 4:
+        from benchmarks.sudoku_lab import address
+        args.remove("--force-renderer-accessibility")
+        ready = "Sudoku | Open Computer Use"
+        args[-1] = address(compact)
     if app == "Edge" and paths not in (2, 3):
         args[1:1] = ["--inprivate", "--new-window"]
     if paths == 3 and not compact:
         args[-2] = "--window-size=1440,900"
-    if compact and paths != 3:
+    if compact and paths not in (3, 4):
         args[-1] = "--app=" + args[-1]
     with lab.launch(desk, name, args, home):
         try:
@@ -140,6 +145,12 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
                 time.sleep(.08)
             (hwnd, pid), = window()
             time.sleep(.7)
+            if paths == 4:
+                from benchmarks.sudoku_lab import exercise
+                report = exercise(desk, name, pid, hwnd, app, compact)
+                with (home/"results.json").open("x") as out:
+                    json.dump(report, out)
+                return
             locations = inspect_toolbar(pid, hwnd)
             address = [row[1:] for row in locations if row[0] == 5]
             toolbar = [row[1:] for row in locations if row[0] == 1]
@@ -273,7 +284,7 @@ def trial(app, installed=None, compact=False, spoken=False, address_voice=False,
             args = [python, "-I", "-B", "-S", "-c", command, package, name, home, app,
                     str(int(compact) + mode)]
             with lab.launch(desk, name, args, Path.cwd()) as reader:
-                check(lab.kernel.WaitForSingleObject(reader.process, 150000 if spoken or address_voice or paths == 3 else 70000) == 0,
+                check(lab.kernel.WaitForSingleObject(reader.process, 150000 if spoken or address_voice or paths in (3, 4) else 70000) == 0,
                       "observer timeout")
                 if (home/"error").exists():
                     raise RuntimeError((home/"error").read_text())
@@ -288,7 +299,7 @@ def main():
     if len(sys.argv) == 5:
         home = Path(sys.argv[2])
         try:
-            check(sys.argv[4] in tuple(map(str, range(16))), "unknown lab mode")
+            check(sys.argv[4] in tuple(map(str, range(18))), "unknown lab mode")
             mode = int(sys.argv[4])
             observe(sys.argv[1], home, sys.argv[3], bool(mode % 2), 2 <= mode < 6, 4 <= mode < 6,
                     6 <= mode < 8, 8 <= mode < 10, max(0, (mode-8)//2))

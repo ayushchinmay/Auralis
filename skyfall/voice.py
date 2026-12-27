@@ -141,6 +141,8 @@ def vocabulary(finder, *, ask=False, browser=None):
             phrases.update(menus)
             if browser in ("chrome.exe", "msedge.exe"):
                 from .navigation import SECTIONS, intent
+                phrases.update({"solve this sudoku": "Solve this Sudoku", "solve sudoku": "Solve Sudoku",
+                                "next sudoku move": "Next Sudoku move", "undo sudoku": "Undo Sudoku"})
                 app = "chrome" if browser == "chrome.exe" else "edge"
                 topics = [entry[0].lower().removesuffix(" settings") + " settings" for entry in SECTIONS.values()]
                 for topic in topics:
