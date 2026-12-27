@@ -1041,11 +1041,14 @@ class Panel:
         from .reminders import TASK
         if TASK.match(" ".join(text.split())):
             return self.open_reminders(text)
-        from .app_guide import default_note, question, lookup
+        from .app_guide import default_note, editor_hint, question, lookup
         topic = question(text)
         if not self.work.pid or self.pid_text.get().strip() != str(self.work.pid) or not text:
             self.reset()
             if topic:
+                if hint := editor_hint(topic):
+                    self.message("Connect to the editor", hint)
+                    return
                 match = lookup(None, topic)
                 if not match:
                     self.open_guide(topic)
@@ -1073,7 +1076,7 @@ class Panel:
                 detail += "\nPreview only. Allow tab moves and reconnect to apply."
             self.detail.configure(height=0)
             self.message(title, detail)
-            if result.kind == "reference" and result.outcome == "abstain" and topic:
+            if result.kind == "reference" and result.outcome == "abstain" and topic and not editor_hint(topic):
                 self.root.after_idle(lambda: self.open_guide(topic))
         self.dispatch(lambda: self.work.preview(text, ai, stop=self.stop, progress=self.tour_progress), review, cancellable=True)
 

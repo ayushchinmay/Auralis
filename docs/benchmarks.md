@@ -1,5 +1,45 @@
 # Open Computer Use measurements
 
+## Named app questions and native menu hints in 0.58.0
+
+The [Windows menu test](../benchmarks/menu_overlay.py) compared verified
+wheels on separate non-input desktops. Both received the same short Mixer
+question eleven times. Timing starts at Ask preview and ends after the
+helper reports drawing complete and the observer detects one native
+click-through layer. The first call includes attachment and compilation.
+
+| Windows measurement | 0.57.0 | 0.58.0 |
+| --- | ---: | ---: |
+| First request | 1,347 ms | 1,282 ms |
+| Median of ten subsequent requests | 176.4 ms | 97.1 ms |
+
+The new menu anchor search checks direct menu bars and their immediate
+items. It repeats the scoped lookup before drawing and while monitoring
+the hint. Both versions read the native menu hierarchy. The fixture has
+two Mixer commands under different menus. The harness substitutes the
+FL Studio profile name on a real fixture connection, preserving process
+and window checks. This is a WinForms test, not a run in FL Studio.
+Each package ran once in version order with instant motion.
+
+On 0.58.0 the named question drew a hint in 84.9 ms. The fixture then
+changed the View binding from F9 to F8. The layer disappeared within
+137.4 ms of the change acknowledgement. The next named request reported
+F8 and drew in 85.5 ms. Neither test opened menus or invoked commands.
+
+On Linux, the [live editor test](../benchmarks/linux_menu_lab.py) asked
+about all 15 Geany and 17 Mousepad catalog paths on blank profiles in
+private X11 sessions. Every named question returned the path from an
+independent AT-SPI traversal and scheduled a hint without changing focus.
+Medians including the first request were 58.6 ms and 35.9 ms respectively.
+Linux timing ends at scheduling, before verifying any drawn layer.
+Neither platform needed a model or an image fallback.
+
+See the [raw timings](named-menu-evidence.json). Use
+`python -m benchmarks.menu_overlay` with both wheels on a Windows lab branch.
+In the isolated Linux lab run
+`python -m benchmarks.linux_menu_lab --editor --catalog` for Geany and
+add `--mousepad` for Mousepad.
+
 ## Stopping private Ollama startup
 
 When an idle Windows system has no service on the default port, the panel

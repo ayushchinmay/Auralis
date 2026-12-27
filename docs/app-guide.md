@@ -25,6 +25,20 @@ standard native menu against the running app instead.
 
 ### Connected location questions
 
+Name the connected desktop app before or after the question. For example,
+`In Excel, where can I find Format Painter?` and `Where is Format Painter in Excel?`
+check the same ribbon path. The app name must match the connected executable's
+profile. A named Windows default remains available without a connection or
+when a different app is connected. Website guidance stays offline. Use
+`Guide for mixer in FL Studio` to request the default even while connected.
+For a supported Geany or Mousepad location, connect to that editor first.
+
+For a standard Windows menu, the helper verifies the command hierarchy
+and shortcut before looking for a drawing target. It checks only top-level
+items on menu bars directly under the window. A matching name elsewhere in
+the document cannot anchor the hint. If accessibility does not expose the
+bar there, the verified menu path can still appear in the panel.
+
 Word, Excel and PowerPoint include English Home ribbon paths for
 [Cut, Copy and Paste](https://support.microsoft.com/en-us/excel/move-or-copy-cells-rows-and-columns)
 and [Format Painter](https://support.microsoft.com/en-gb/word/use-the-format-painter).

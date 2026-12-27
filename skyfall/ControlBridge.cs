@@ -77,7 +77,7 @@ sealed partial class ControlBridge
         public string kind, key, name, queryRole;
         public string menuRequest, menuResult;
         public Rectangle rect;
-        public bool hidden, inferred;
+        public bool hidden, inferred, bar;
         public int grade;
         public PositionGroup group;
         public Container scope;
@@ -242,7 +242,7 @@ sealed partial class ControlBridge
 
     // Cache only non-content metadata. Do not walk editable, password or foreign subtrees.
     string Search(out Hit match, List<Hit> collect = null, PositionGroup group = null,
-                  PositionGroup fallback = null, Container scope = null)
+                  PositionGroup fallback = null, Container scope = null, bool bar = false)
     {
         match = null;
         Owner();
@@ -310,6 +310,18 @@ sealed partial class ControlBridge
                     if (clock.ElapsedMilliseconds > 3500) return "budget";
                     var meta = node.Cached;
                     if (meta.ProcessId != app.Id || meta.IsPassword || !meta.IsEnabled) continue;
+                    if (bar)
+                    {
+                        // An HMENU path begins on the window's menu bar. A matching
+                        // label in a document, popup or submenu is not its anchor.
+                        if (Object.ReferenceEquals(parent, root))
+                        {
+                            if (meta.ControlType == ControlType.MenuBar && Safe(node, true))
+                                queue.Enqueue(node);
+                            continue;
+                        }
+                        if (meta.ControlType != ControlType.MenuItem) continue;
+                    }
                     if (role == "searchbox" && group == null && collect == null &&
                         meta.ControlType == ControlType.Edit && !meta.IsOffscreen && SearchBox(node))
                     {
@@ -379,7 +391,7 @@ sealed partial class ControlBridge
                             kind != "tab" && kind != "menu") unverifiedSibling = true;
                         continue;
                     }
-                    if (kind == "tab" || kind == "menu")
+                    if (!bar && (kind == "tab" || kind == "menu"))
                     {
                         queue.Enqueue(node);
                         if (inside != null) inside.Enqueue(descend);
@@ -448,7 +460,7 @@ sealed partial class ControlBridge
                     else if (match != null) return "ambiguous";
                     var id = (int[])node.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty);
                     if (id == null || id.Length == 0) return "stale";
-                    var candidate = new Hit { element = node, kind = kind, id = id, key = Shortcut(node),
+                    var candidate = new Hit { element = node, kind = kind, id = id, key = Shortcut(node), bar = bar,
                                               rect = Bounds(meta.BoundingRectangle), hidden = meta.IsOffscreen };
                     if (exact) match = candidate;
                     else
@@ -674,7 +686,7 @@ sealed partial class ControlBridge
         if (prior == null) return "stale";
         Hit hit;
         if (prior.group != null) hit = Recheck(prior.group);
-        else if (Search(out hit, scope: prior.scope) != "found") return "stale";
+        else if (Search(out hit, scope: prior.scope, bar: prior.bar) != "found") return "stale";
         if (hit == null || !hit.id.SequenceEqual(prior.id) ||
             hit.rect != prior.rect || hit.kind != prior.kind || hit.key != prior.key ||
             hit.hidden != prior.hidden) return "stale";
@@ -685,7 +697,7 @@ sealed partial class ControlBridge
         var label = query;
         var requestedRole = role;
         bool viaShortcut = byKey;
-        bool recheckSearch = prior.inferred || hit.kind == "searchbox" || goal != null || prior.scope != null;
+        bool recheckSearch = prior.bar || prior.inferred || hit.kind == "searchbox" || goal != null || prior.scope != null;
         if (!screen.Contains(box) || !Same(hit, label, viaShortcut) ||
             ((stopKey != null || recheckSearch) && !Exposed(hit))) return "stale";
         bool uncertain = hit.group != null && hit.group.partial;
@@ -744,7 +756,7 @@ sealed partial class ControlBridge
                         (state != null && ReadIndicator(hit) != state) ||
                         (prior.menuResult != null && inspector.MenuPath(prior.menuRequest) != prior.menuResult) ||
                         (hit.group != null && inspector.Recheck(hit.group) == null) ||
-                        (recheckSearch && (inspector.Search(out live, scope: prior.scope) != "found" ||
+                        (recheckSearch && (inspector.Search(out live, scope: prior.scope, bar: prior.bar) != "found" ||
                                            !hit.id.SequenceEqual(live.id))) ||
                         ((stopKey != null || recheckSearch) && !Exposed(hit))) break;
                     if (!current() || (hit.panelUnchanged != null && !hit.panelUnchanged())) break;
@@ -1037,9 +1049,10 @@ sealed partial class ControlBridge
             return "found searchbox -";
         }
         byKey = args[0] == "key";
+        bool bar = args.Length == 3 && args[0] == "bar" && args[1] == "menu";
         bool description = args[0] == "describe";
         bool other = args.Length == 4 && (args[0] == "hint" || description) && args[3].Length <= 64;
-        if ((!other && args.Length != 3) || (!byKey && args[0] != "find" && args[0] != "hint" && !description) || args[2].Length > 768 ||
+        if ((!other && args.Length != 3) || (!bar && !byKey && args[0] != "find" && args[0] != "hint" && !description) || args[2].Length > 768 ||
             (args[1] != "any" && !Roles.ContainsValue(args[1]))) return "invalid";
         role = args[1];
         var text = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(args[2]));
@@ -1048,8 +1061,8 @@ sealed partial class ControlBridge
         if (args[0] == "hint" || description)
             return Short(other ? Normalize(new UTF8Encoding(false, true).GetString(Convert.FromBase64String(args[3]))) : null, description);
         Hit hit;
-        string state = Search(out hit);
-        allowCrop = state == "missing";
+        string state = Search(out hit, bar: bar);
+        allowCrop = !bar && state == "missing";
         if (state != "found") return state;
         pending = hit;
         return "found " + hit.kind + " " + hit.key;

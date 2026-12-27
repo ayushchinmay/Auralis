@@ -10,7 +10,7 @@ sealed class ControlFixture : Form
     readonly GroupBox group;
     int presses;
     int expansions;
-    MenuItem zoom, extra;
+    MenuItem zoom, extra, mixer;
 
     void AddMenus()
     {
@@ -19,8 +19,8 @@ sealed class ControlFixture : Form
             new MenuItem("Zoom &Out", delegate { presses++; }),
             new MenuItem("Unavailable") { Enabled = false } });
         extra = new MenuItem("Other");
-        var view = new MenuItem("&View", new[] { zoom, new MenuItem("Reset"), extra,
-            new MenuItem("Mixer", delegate { presses++; }, Shortcut.F9),
+        mixer = new MenuItem("Mixer", delegate { presses++; }, Shortcut.F9);
+        var view = new MenuItem("&View", new[] { zoom, new MenuItem("Reset"), extra, mixer,
             new MenuItem("Channel rack", delegate { presses++; }, Shortcut.F6),
             new MenuItem("Piano roll", delegate { presses++; }, Shortcut.F7) });
         var tools = new MenuItem("&Tools", new[] { new MenuItem("Reset"), new MenuItem("Password"),
@@ -109,6 +109,7 @@ sealed class ControlFixture : Form
         else if (line == "enable") print.Enabled = true;
         else if (line == "count") { Console.WriteLine(presses); return; }
         else if (line == "opened") { Console.WriteLine(expansions); return; }
+        else if (line == "remap-mixer") mixer.Shortcut = Shortcut.F8;
         else if (line == "disable-menu") zoom.Enabled = false;
         else if (line == "enable-menu") zoom.Enabled = true;
         else if (line == "rename-menu") zoom.Text = "Magnification";

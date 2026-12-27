@@ -24,7 +24,7 @@ class FinderTests(unittest.TestCase):
             result = locate(WindowsFinder(child, lambda: next(replies)), text, "ring", suggest=self.fail)
             self.assertEqual(result["menu_path"], ("View", "Reset"))
             calls = [x.args[0] for x in child.stdin.write.call_args_list]
-            self.assertEqual(calls, [b"menupath UmVzZXQKVmlldw==\n", b"find menu Vmlldw==\n", calls[0]])
+            self.assertEqual(calls, [b"menupath UmVzZXQKVmlldw==\n", b"bar menu Vmlldw==\n", calls[0]])
         for reply in ("path - VG9vbHM= UmVzZXQ=", "path - UmVzZXQ="):
             with self.assertRaisesRegex(ProbeError, "control_provider"):
                 locate(WindowsFinder(Mock(), lambda: reply), text, "point")
@@ -49,7 +49,7 @@ class FinderTests(unittest.TestCase):
             backend = WindowsFinder(child, lambda: next(replies))
             result = locate(backend, "Where is the Zoom In menu item?", "ring", suggest=ai)
             calls = [x.args[0] for x in child.stdin.write.call_args_list]
-            self.assertEqual(calls[:3], [b"menupath Wm9vbSBJbg==\n", b"find menu Vmlldw==\n", calls[0]])
+            self.assertEqual(calls[:3], [b"menupath Wm9vbSBJbg==\n", b"bar menu Vmlldw==\n", calls[0]])
             if update == wire:
                 self.assertEqual(result["menu_path"], ("View", "Zoom", "Zoom In"))
                 self.assertEqual(result["shortcut"], "Ctrl+I")

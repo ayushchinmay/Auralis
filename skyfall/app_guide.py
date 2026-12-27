@@ -412,20 +412,24 @@ ALIASES = {"chrome": "Google Chrome", "edge": "Microsoft Edge", "word": "Microso
            "twitter": "X", "docs": "Google Docs", "sheets": "Google Sheets"}
 
 
+_TITLES = {p.title.casefold(): p for p in PROFILES}
+_BINARIES = {name: p for p in PROFILES for name in p.binaries}
+_WHERE = r"(?:where is|where's|where can I find|how (?:do|can) I find)"
+
+
 def lookup(binary, topic):
     """Prefer an explicitly named profile. Never guess a website from a browser PID."""
     topic = " ".join(topic.casefold().split()).removeprefix("the ")
     command, sep, name = topic.rpartition(" in ")
     name = ALIASES.get(name, name).casefold()
-    if sep and name in {p.title.casefold() for p in PROFILES}:
-        candidates = [p for p in PROFILES if p.title.casefold() == name]
+    if sep and name in _TITLES:
+        app = _TITLES[name]
         topic = command
-    elif type(binary) is str:
-        candidates = [p for p in PROFILES if binary.casefold() in p.binaries]
+    elif type(binary) is str and binary.casefold() in _BINARIES:
+        app = _BINARIES[binary.casefold()]
     else:
         return None
-    found = [(app, title, keys) for app in candidates
-             for title, keys, aliases in app.commands
+    found = [(app, title, keys) for title, keys, aliases in app.commands
              if topic and topic in (title.casefold(), *aliases.split("|"))]
     return found[0] if len(found) == 1 else None
 
@@ -465,7 +469,7 @@ def location(text, image_name):
     """Match a single location question against only the connected app."""
     if not callable(image_name) or type(text) is not str or not text.isprintable() or len(text) > 120:
         return None
-    match = re.fullmatch(r"(?:where is|where's|how (?:do|can) I find) (?:the )?([\w '+-]{1,48})\??",
+    match = re.fullmatch(_WHERE + r" (?:the )?([\w '+-]{1,48})\??",
                          " ".join(text.split()), re.I)
     if not match:
         return None
@@ -511,17 +515,54 @@ def default_note(profile, command, keys):
     return f"{command}  ·  {keys}\n{profile.context or 'Windows default. Check custom bindings.'} No keys sent."
 
 
+def _named_topic(text):
+    text = " ".join(text.split())
+    first = re.fullmatch(r"in ([^,]+), " + _WHERE + r" (.+?)\??", text, re.I)
+    if first:
+        name, command = first.groups()
+    else:
+        last = re.fullmatch(_WHERE + r" (.+) in (.+?)\??", text, re.I)
+        if not last:
+            return None
+        command, name = last.groups()
+    if name.casefold() in ALIASES or name.casefold() in _TITLES or name.casefold() in EDITOR_MENUS:
+        return command + " in " + name
+
+
+def named_location(text, topic, image_name):
+    """Use only the explicitly named desktop profile in a matching connection."""
+    if not callable(image_name) or _named_topic(text) != topic:
+        return None
+    command, _, name = topic.rpartition(" in ")
+    editor = name.casefold()
+    if editor in EDITOR_MENUS:
+        binaries = (editor,)
+    else:
+        match = lookup(None, topic)
+        if not match or not match[0].binaries:
+            return None
+        binaries = match[0].binaries
+    binary = image_name()
+    if type(binary) is str and binary.casefold() in binaries:
+        return location("Where is " + command, lambda: binary)
+
+
+def editor_hint(topic):
+    """The Linux editor catalog requires a live connection to verify paths."""
+    command, sep, name = topic.rpartition(" in ")
+    editor = name.casefold()
+    if sep and editor in EDITOR_MENUS and location("Where is " + command, lambda: editor):
+        title = {"geany": "Geany", "mousepad": "Mousepad"}[editor]
+        return f"Connect to {title} in Ask, then ask again to verify its current menu."
+
+
 def question(text):
     if type(text) is str and text.isprintable() and len(text) <= 120:
         match = re.fullmatch(r"(?:(?:what is|what's) (?:the )?)?(?:shortcut|hotkey|keyboard shortcut|guide) for (.+?)\??",
                              text.strip(), re.I)
         if match:
             return match[1]
-        named = re.fullmatch(r"(?:where is|where's|how do I find|how can I find) (.+ in (.+?))\??",
-                             text.strip(), re.I)
-        if named and (named[2].casefold() in ALIASES or any(p.title.casefold() == named[2].casefold()
-                                                             for p in PROFILES)):
-            return named[1]
+        return _named_topic(text)
 
 
 def web_query(text):

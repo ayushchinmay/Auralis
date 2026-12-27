@@ -58,6 +58,21 @@ class RibbonTests(TestCase):
             self.assertIsNone(work.pending)
             self.assertIsNone(work.session.fallback_request)
 
+    def test_named_office_requires_the_right_program_and_ribbon(self):
+        for exe, title in (("WINWORD.EXE", "Word"), ("excel.exe", "Microsoft Excel"),
+                           ("powerpnt.exe", "PowerPoint")):
+            work, stream = self.workspace(exe, ["found button -", "scheduled", "ambiguous"])
+            live = work.preview(f"In {title}, where can I find copy formatting?", True)
+            self.assertEqual(live.title, "Ribbon path")
+            self.assertIn("Home → Clipboard → Format Painter", live.detail)
+            self.assertEqual(work.preview(f"Where is Copy in {title}?", True).outcome, "abstain")
+            self.assertEqual(len(stream.getvalue().splitlines()), 3)
+            self.assertIsNone(work.pending)
+            self.assertIsNone(work.session.router)
+        work, stream = self.workspace("EXCEL.EXE", [])
+        self.assertEqual(work.preview("Where is Copy in Word?", True).kind, "reference")
+        self.assertFalse(stream.getvalue())
+
     def test_wrong_program_and_private_labels(self):
         self.assertIsNone(location("Where is the Format Painter?", lambda: "fake-winword.exe"))
         finder = WindowsFinder(Mock(), self.fail)

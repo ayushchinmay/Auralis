@@ -10,6 +10,78 @@ from skyfall.ollama import ProbeError
 
 
 class GuideTests(TestCase):
+    def test_packaged_named_menu_observations(self):
+        import json
+        from pathlib import Path
+        from statistics import median
+        from benchmarks.compare_short import elapsed
+        from skyfall.app_guide import EDITOR_MENUS
+        docs = Path(__file__).parents[1]/"docs"
+        data = json.loads((docs/"named-menu-evidence.json").read_bytes())
+        prior, release = data["windows"]
+        for record, version in zip((prior, release), ("0.57.0", "0.58.0")):
+            self.assertEqual(record["version"], version)
+            self.assertIn(record["wheel_sha256"]+f"  open_computer_use-{version}-py3-none-any.whl",
+                          (docs/f"SHA256SUMS-{version}.txt").read_text().splitlines())
+            self.assertEqual(record["activations"], 0)
+            self.assertEqual(record["popups"], 0)
+            self.assertEqual(len(record["draw_ms"]), 11)
+            for ms in record["draw_ms"]:
+                elapsed(ms)
+        self.assertLess(median(release["draw_ms"][1:]), median(prior["draw_ms"][1:]))
+        for key in ("named_ms", "dismiss_ms", "updated_ms"):
+            self.assertLess(elapsed(release[key]), 1000)
+        self.assertEqual(data["linux"]["wheel_sha256"], release["wheel_sha256"])
+        for editor, menu in EDITOR_MENUS.items():
+            samples = data["linux"][editor]
+            self.assertEqual(len(samples), sum(map(len, menu.values())))
+            for ms in samples:
+                elapsed(ms)
+
+    def test_named_location_only_reads_the_matching_profile(self):
+        session = Mock(config={"safety": {"max_batch": 8}})
+        work = Workspace(session)
+        self.addCleanup(work.close)
+        with patch("skyfall.ask.target.bind", return_value=nullcontext(Mock())):
+            work.connect(123, writable=True)
+        work.check.image_name.return_value = "FL64.exe"
+        session.preview.return_value = {"result": "hidden", "menu_path": ("View", "Mixer"), "shortcut": "F8"}
+        for text in ("In FL Studio, where is the mixer?", "Where can I find audio mixer in FL Studio?",
+                     "  in   FL   Studio,   HOW do I find the mixer?"):
+            review = work.preview(text, True)
+            self.assertEqual(review.title, "Menu path")
+            self.assertIn("F8", review.detail)
+            self.assertNotIn("F9", review.detail)
+            self.assertIsNone(work.pending)
+            self.assertIsNone(work.ticket)
+            session.preview.assert_called_once_with("Where is the Mixer menu item under View", False, cancelled=None)
+            session.preview.reset_mock()
+        for text in ("Guide for mixer in FL Studio", "Shortcut for mixer in FL Studio",
+                     "Where is mixer in Premiere?", "Where is history in ChatGPT?",
+                     "In FL Studio, where is mixer then click it?", "Where is Audio Mixer in Geany?"):
+            review = work.preview(text, True)
+            self.assertEqual(review.kind, "reference")
+        session.preview.assert_not_called()
+        session.model_call.assert_not_called()
+
+    def test_named_editor_does_not_cross_process_or_guess_duplicate(self):
+        session = Mock(config={"safety": {"max_batch": 8}})
+        work = Workspace(session)
+        self.addCleanup(work.close)
+        with patch("skyfall.ask.target.bind", return_value=nullcontext(Mock())):
+            work.connect(123)
+        work.check.image_name.return_value = "geany"
+        session.preview.return_value = {"result": "ambiguous", "menu_lookup": True}
+        review = work.preview("Where is Properties in Geany?", True)
+        self.assertIn("Project Properties", review.detail)
+        self.assertEqual(review.outcome, "abstain")
+        session.preview.reset_mock()
+        review = work.preview("In Mousepad, where is Find Next?", True)
+        self.assertEqual(review.outcome, "abstain")
+        self.assertIn("Connect to Mousepad", review.detail)
+        session.preview.assert_not_called()
+        session.model_call.assert_not_called()
+
     def test_location_is_exact_and_bound_to_the_connected_profile(self):
         for binary, query, label, path in (
                 ("FL64.exe", "Where is the mixer?", "Mixer", ("View",)),

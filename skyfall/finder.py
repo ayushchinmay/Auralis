@@ -268,7 +268,9 @@ class WindowsFinder:
             raise ProbeError("control_provider")
         return dict(result="preview", kind="menu", menu_path=path, shortcut="" if parts[1] == "-" else parts[1])
 
-    def find(self, kind, name, *, by_key=False, within=None):
+    def find(self, kind, name, *, by_key=False, within=None, menu_bar=False):
+        if menu_bar and (kind != "menu" or type(name) is not str or by_key or within is not None):
+            raise ProbeError("control_query")
         if within is not None:
             if by_key or not valid_within(kind, name, within):
                 raise ProbeError("control_query")
@@ -303,6 +305,8 @@ class WindowsFinder:
         if other:
             payload += " " + b64encode(other.encode("ascii")).decode("ascii")
         command = "key" if by_key else "describe" if description else "hint" if partial else "find"
+        if menu_bar:
+            command = "bar"
         if within is not None:
             command = "within"
             payload += " " + parent + " " + b64encode(title.encode()).decode("ascii")
@@ -563,7 +567,7 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
                 return route
             # UIA is used only to highlight the first visible menu, never to
             # open it or invoke the leaf. Keep the breadcrumb if UIA is absent.
-            top = backend.find("menu", route["menu_path"][0])
+            top = backend.find("menu", route["menu_path"][0], menu_bar=True)
             check()
             if backend.menu_path(name, prefix) != route:
                 return {"result": "stale"}

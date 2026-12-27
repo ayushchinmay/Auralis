@@ -66,6 +66,20 @@ def main():
                 preview = workspace.preview("Where is the playlist?", True)
                 check(preview.kind == "reference" and "No live match" in preview.detail and "F5" in preview.detail,
                       "static fallback")
+                check(send("remap-mixer") == "ok", "remap")
+                named = []
+                for text in ("Where is the mixer in FL Studio?", "In FL Studio, where can I find audio mixer?")*10:
+                    before = time.perf_counter()
+                    preview = workspace.preview(text, True)
+                    named.append(round((time.perf_counter()-before)*1000, 3))
+                    check(preview.title == "Menu path" and "View → Mixer" in preview.detail
+                          and "F8" in preview.detail and "F9" not in preview.detail and "F2" not in preview.detail
+                          and not preview.inferred and not workspace.pending, "live remap")
+                print("named remap ms", named)
+                preview = workspace.preview("Guide for mixer in FL Studio", True)
+                check(preview.kind == "reference" and "F9" in preview.detail, "explicit default")
+                preview = workspace.preview("Where is the mixer in Premiere?", True)
+                check(preview.kind == "reference" and "Shift+6" in preview.detail, "wrong process")
                 check(workspace.pending is None and not session.fallback_request and session.router is None,
                       "advisory only")
         session.attach(fixture.pid, find=True)

@@ -88,19 +88,22 @@ def catalog(backend, name, display, window):
     with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
         work.connect(backend.pid)
         check(work.check.image_name() == name, "editor identity")
-        values = [[], []]
+        values = [[], [], []]
         for prefix, labels in EDITOR_MENUS[name].items():
             for label in labels:
                 expected = (*prefix, label)
                 check(paths.count(expected) == 1, "independent menu tree")
                 repeated = sum(path[-1] == label for path in paths) > 1
-                for mode in ((0, 1) if len(values[0]) % 2 else (1, 0)):
+                for mode in ((0, 1, 2) if len(values[0]) % 2 else (2, 1, 0)):
                     topic = prefix[0] + " " + label if repeated else label
                     text = "Where is the " + (topic + "?" if mode else label + " menu item?")
+                    if mode == 2:
+                        text = (f"In {name}, where can I find {topic}?" if len(values[2]) % 2
+                                else f"Where is {topic} in {name}?")
                     start = time.monotonic()
                     review = work.preview(text, ai=True)
                     ms = round((time.monotonic()-start)*1000, 3)
-                    if not repeated:
+                    if not repeated or mode == 2:
                         values[mode].append(ms)
                     if repeated and not mode:
                         check(review.outcome == "abstain", "ambiguous baseline")
@@ -114,7 +117,7 @@ def catalog(backend, name, display, window):
             review = work.preview("Where is Properties?", True)
             check(review.outcome == "abstain" and "Project Properties" in review.detail, "ambiguous topic")
         check(snapshot(backend) == paths, "menu changed")
-        for mode, samples in zip(("full", "automatic"), values):
+        for mode, samples in zip(("full", "automatic", "named"), values):
             print(name, mode, "median ms", median(samples), samples)
     run.finish(False)
 

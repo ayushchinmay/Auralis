@@ -234,10 +234,13 @@ class Workspace:
         start = time.perf_counter_ns()
         self.discard()
         self._verify(stop)
-        from .app_guide import default_note, location, lookup, question
+        from .app_guide import default_note, editor_hint, location, lookup, named_location, question
         topic = question(text)
-        if topic is not None:
-            image = getattr(self.check, "image_name", None)
+        image = getattr(self.check, "image_name", None)
+        destination = named_location(text, topic, image) if topic is not None else location(text, image)
+        if topic is not None and destination is None:
+            if hint := editor_hint(topic):
+                return Review("reference", "Connect to the editor", hint, "abstain")
             match = lookup(None, topic)
             if not match and callable(image):
                 match = lookup(image(), topic)
@@ -260,7 +263,6 @@ class Workspace:
             self._verify(stop)
             return result
 
-        destination = location(text, getattr(self.check, "image_name", None))
         request = Request("find", text) if destination else plan(
             text, windows=os.name == "nt", limit=safety["max_batch"], infer=infer if ai is True else None)
         self._verify(stop)
