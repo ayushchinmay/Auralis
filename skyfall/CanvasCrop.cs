@@ -170,19 +170,27 @@ sealed partial class ControlBridge
         var image = Unchanged(c);
         if (image == null) return "stale";
         c.checkedOnce = true;
+        var boxes = ButtonBoxes(image);
         string result = "unavailable";
 #if LOCAL_OCR
-        try { result = Recognize(image, name); }
+        try { result = Recognize(image, name, boxes); }
         catch (Exception) { result = "unavailable"; }
 #endif
-        if (result == "missing" || result == "unavailable") result += ButtonGrid(image);
+        if (result == "missing" || result == "unavailable") result += ButtonGrid(boxes);
         if (result != "ambiguous") reviewedCrop = c;
         return result;
     }
 
-    // Equal-sized controls on a flat background can be addressed by reading order.
-    // Keep this local. The model never supplies coordinates for a detected grid.
-    static string ButtonGrid(byte[] image)
+    // A complete grid may have different column widths and row heights.
+    // Keep coordinates local even when a model is needed to read the labels.
+    static string ButtonGrid(Rectangle[] boxes)
+    {
+        if (boxes == null) return "";
+        var centers = boxes.Select(b => (b.Left + b.Width / 2) + "," + (b.Top + b.Height / 2));
+        return " " + boxes.Count(b => b.Top == boxes[0].Top) + " " + String.Join(" ", centers);
+    }
+
+    static Rectangle[] ButtonBoxes(byte[] image)
     {
         using (var stream = new MemoryStream(image))
         using (var bitmap = new Bitmap(stream))
@@ -192,7 +200,7 @@ sealed partial class ControlBridge
             var pixels = new int[w * h];
             try
             {
-                if (data.Stride != w * 4) return "";
+                if (data.Stride != w * 4) return null;
                 Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
             }
             finally { bitmap.UnlockBits(data); }
@@ -226,23 +234,51 @@ sealed partial class ControlBridge
                 if (width < 36 || height < 20 || top == 0 || left == 0 || bottom == h - 1 || right == w - 1 ||
                     tail < width * height * .65 || tail == width * height) continue;
                 boxes.Add(new Rectangle(left, top, width, height));
-                if (boxes.Count > 16) return "";
+                if (boxes.Count > 16) return null;
             }
-            if (boxes.Count < 2 || boxes.Any(b => b.Size != boxes[0].Size)) return "";
-            var xs = boxes.Select(b => b.Left).Distinct().OrderBy(x => x).ToArray();
-            var ys = boxes.Select(b => b.Top).Distinct().OrderBy(y => y).ToArray();
-            if (xs.Length * ys.Length != boxes.Count ||
-                xs.Skip(1).Where((x, i) => x - xs[i] < boxes[0].Width).Any() ||
-                ys.Skip(1).Where((y, i) => y - ys[i] < boxes[0].Height).Any()) return "";
-            var centers = boxes.OrderBy(b => b.Top).ThenBy(b => b.Left).Select(b =>
-                (b.Left + b.Width / 2) + "," + (b.Top + b.Height / 2));
-            return " " + xs.Length + " " + String.Join(" ", centers);
+            if (boxes.Count < 2) return null;
+            var columns = boxes.Select(b => new { b.Left, b.Right }).Distinct().OrderBy(c => c.Left).ToArray();
+            var rows = boxes.Select(b => new { b.Top, b.Bottom }).Distinct().OrderBy(r => r.Top).ToArray();
+            if (columns.Length * rows.Length != boxes.Count || boxes.Distinct().Count() != boxes.Count ||
+                columns.Skip(1).Where((c, i) => c.Left < columns[i].Right).Any() ||
+                rows.Skip(1).Where((r, i) => r.Top < rows[i].Bottom).Any()) return null;
+            return boxes.OrderBy(b => b.Top).ThenBy(b => b.Left).ToArray();
         }
     }
 
 #if LOCAL_OCR
-    // Compare contiguous words on one line. Neither OCR text nor pixels enter diagnostics.
-    static string Recognize(byte[] image, string name)
+    // OCR may merge neighboring buttons into one line. Use pixel boundaries to
+    // separate them and never accept a substring such as Save inside Save As.
+    static string ReadButtons(OcrResult result, Rectangle[] boxes, string name)
+    {
+        var labels = boxes.Select(b => new List<string>()).ToArray();
+        foreach (var line in result.Lines)
+        foreach (var word in line.Words)
+        {
+            var rect = word.BoundingRect;
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                var cell = boxes[i];
+                if (rect.Right <= cell.Left || rect.Left >= cell.Right ||
+                    rect.Bottom <= cell.Top || rect.Top >= cell.Bottom) continue;
+                if (rect.Left < cell.Left || rect.Right > cell.Right ||
+                    rect.Top < cell.Top || rect.Bottom > cell.Bottom) return "missing";
+                labels[i].Add(word.Text);
+            }
+        }
+        string found = null;
+        for (int i = 0; i < boxes.Length; i++)
+        {
+            if (Normalize(String.Join(" ", labels[i])) != name) continue;
+            if (found != null) return "ambiguous";
+            var b = boxes[i];
+            found = String.Format("point {0} {1}", b.Left + b.Width / 2, b.Top + b.Height / 2);
+        }
+        if (labels.Any(label => label.Count == 0)) return "missing";
+        return found ?? "missing";
+    }
+
+    static string Recognize(byte[] image, string name, Rectangle[] boxes)
     {
         var engine = OcrEngine.TryCreateFromUserProfileLanguages();
         if (engine == null) return "unavailable";
@@ -275,27 +311,20 @@ sealed partial class ControlBridge
                     Thread.Sleep(4);
                 }
                 var result = operation.GetResults();
+                if (boxes != null) return ReadButtons(result, boxes, name);
                 string found = null;
                 foreach (var line in result.Lines)
                 {
-                    for (int i = 0; i < line.Words.Count; i++)
+                    if (line.Words.Count == 0 || line.Words.Count > 12 || Normalize(line.Text) != name) continue;
+                    var box = line.Words[0].BoundingRect;
+                    foreach (var word in line.Words.Skip(1))
                     {
-                        string text = "";
-                        var box = line.Words[i].BoundingRect;
-                        for (int j = i; j < line.Words.Count && j < i + 12; j++)
-                        {
-                            var word = line.Words[j];
-                            var next = word.BoundingRect;
-                            if (next.Left - box.Right > Math.Max(8, box.Height)) break;
-                            box.Union(next);
-                            text += (j == i ? "" : " ") + word.Text;
-                            if (Normalize(text) != name) continue;
-                            if (found != null) return "ambiguous";
-                            found = String.Format("point {0} {1}", (int)(box.X + box.Width / 2),
-                                                  (int)(box.Y + box.Height / 2));
-                            break;
-                        }
+                        if (word.BoundingRect.Left - box.Right > Math.Max(8, box.Height)) return "missing";
+                        box.Union(word.BoundingRect);
                     }
+                    if (found != null) return "ambiguous";
+                    found = String.Format("point {0} {1}", (int)(box.X + box.Width / 2),
+                                          (int)(box.Y + box.Height / 2));
                 }
                 return found ?? "missing";
             }

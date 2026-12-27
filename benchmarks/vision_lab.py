@@ -23,6 +23,9 @@ CASES = ((0, "Publish", 0), (3, "Zoom", 1), (5, "Open", 2),
          (1, "Export", None), (7, "Publish", None))
 FRESH = ((9, "Reset", 1), (9, "Layout", 4), (10, "Browse", 0), (10, "Options", 2),
          (10, "Stop", 5), (9, "Help", None))
+MIXED = ((11, "Export", 0), (11, "Export All", 1), (11, "Solo", 2), (11, "Solo Safe", 3),
+         (12, "Print", 4), (12, "Print Preview", 5), (12, "Save", None), (12, "Preview", None),
+         (13, "Export", None), (11, "Canvas tools", None))
 
 
 def require(value, message):
@@ -40,6 +43,9 @@ def inside(slot, point, layout):
         left, top, width, height = 31 + slot % 2 * 218, 42 + slot // 2 * 65, 201, 54
     elif layout == 10:
         left, top, width, height = 128, 40 + slot * 33, 224, 28
+    elif layout >= 11:
+        left, width = ((16, 137), (166, 298))[slot % 2]
+        top, height = ((48, 43), (102, 58), (171, 52))[slot // 2]
     return left <= x < left + width and top <= y < top + height
 
 
@@ -86,7 +92,12 @@ def suite(session, fixture, receive, ai, cases):
         def force_miss(review):
             # Keep native identity and digest checks, withhold OCR output from the model.
             absent = Request("Fixture sentinel", review.request.tool)
-            return original(Review(absent, review.crop, review.expires))
+            response = original(Review(absent, review.crop, review.expires))
+            if cases is MIXED:
+                grid = response[2]
+                require(grid is not None and grid.columns == 2 and len(grid.centers) == 6 and
+                        all(inside(i, point, layout) for i, point in enumerate(grid.centers)), "mixed grid")
+            return response
 
         for case, (layout, label, expected) in enumerate(cases, 1):
             send(str(layout))
@@ -115,7 +126,9 @@ def suite(session, fixture, receive, ai, cases):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ai", action="store_true", help="exercise installed visual models on synthetic crops")
-    parser.add_argument("--fresh", action="store_true", help="alternate labels, sizes, rows and columns")
+    layouts = parser.add_mutually_exclusive_group()
+    layouts.add_argument("--fresh", action="store_true", help="alternate labels, sizes, rows and columns")
+    layouts.add_argument("--mixed", action="store_true", help="uneven buttons and overlapping labels")
     args = parser.parse_args()
     if not branch().startswith("lab/"):
         raise SystemExit("Run on a lab/* branch.")
@@ -127,7 +140,8 @@ def main():
             require(ready() == "ready", "offscreen fixture")
             try:
                 session.attach(app.pid, find=True)
-                passed = suite(session, app, ready, args.ai, FRESH if args.fresh else CASES)
+                cases = MIXED if args.mixed else FRESH if args.fresh else CASES
+                passed = suite(session, app, ready, args.ai, cases)
             finally:
                 session.close()
     finally:

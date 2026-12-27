@@ -50,15 +50,22 @@ sealed class VisionFixture : Form
         {
             g.DrawString("Canvas tools", title, dark, 17, 14);
             string[] alternate = { "Browse", "Reset", "Options", "Format", "Layout", "Stop" };
+            string[] pairs = { "Export", "Export All", "Solo", "Solo Safe", "Zoom", "Zoom In" };
+            string[] longer = { "Load", "Save As", "Mute", "Mute Track", "Print", "Print Preview" };
             for (int i = 0; i < 6; i++)
             {
                 var box = new Rectangle(18 + (i % 3) * 151, 52 + (i / 3) * 89, 140, 72);
                 if (layout == 9) box = new Rectangle(31 + i % 2 * 218, 42 + i / 2 * 65, 201, 54);
                 if (layout == 10) box = new Rectangle(128, 40 + i * 33, 224, 28);
+                if (layout >= 11)
+                    box = new Rectangle(i % 2 == 0 ? 16 : 166, new int[] {48, 102, 171}[i / 2],
+                                        i % 2 == 0 ? 137 : 298, new int[] {43, 58, 52}[i / 2]);
                 g.FillRectangle(layout >= 9 ? Brushes.LightCyan : Brushes.White, box);
                 g.DrawRectangle(pen, box);
                 string name = labels[(i + layout) % 6];
                 if (layout >= 9) name = alternate[i];
+                if (layout >= 11) name = layout == 12 ? longer[i] : pairs[i];
+                if (layout == 13 && i == 5) name = "Export";
                 if (layout == 7 && i < 2) name = "Publish";
                 g.DrawString(name, label, dark, box, fmt);
             }
@@ -72,7 +79,7 @@ sealed class VisionFixture : Form
         if (line == "protect") Controls.Add(entry);
         else if (line == "unprotect") Controls.Remove(entry);
         else if (line == "move") Left -= 10;
-        else if (Int32.TryParse(line, out next) && next >= 0 && next <= 10) layout = next;
+        else if (Int32.TryParse(line, out next) && next >= 0 && next <= 13) layout = next;
         else { Console.WriteLine("invalid"); return; }
         Refresh();
         Console.WriteLine("ok");

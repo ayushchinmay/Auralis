@@ -2222,3 +2222,42 @@ human review time or a head-to-head speedup in the same application.
 See [observations](reminder-evidence.json) and [test code](../benchmarks/reminder_lab.py).
 To repeat, run `python -m benchmarks.reminder_lab everyday.json output.json`
 on a Windows lab branch with the pinned reference JSON and a fresh output path.
+
+## Painted buttons with similar names in 0.46.0
+
+On a Windows laptop with a 6 GB RTX 3060, the [mixed lab](../benchmarks/vision_lab.py)
+requested six targets and four refusals on offscreen 480 × 240 canvases. Each
+row had a different height and the right column was wider. A correct target
+required a point inside the independently specified button bounds. A correct
+refusal required no mark. No clicks or visible overlays were permitted.
+
+| Request | Earlier OCR | Full-label OCR | Forced local vision |
+|---|---|---|---|
+| Export | ambiguous | hit | hit |
+| Export All | hit | hit | hit |
+| Solo | ambiguous | hit | hit |
+| Solo Safe | hit | hit | hit |
+| Print | ambiguous | hit | hit |
+| Print Preview | hit | hit | hit |
+| Save (only Save As present) | false mark | refused | refused |
+| Preview (only Print Preview present) | false mark | refused | refused |
+| Export (duplicate) | refused | refused | refused |
+| Canvas tools (heading) | false mark | refused | refused |
+
+| Path | Correct | p50 ms | p95 ms |
+|---|---:|---:|---:|
+| OCR before change at fb7d625 with new fixture | 4/10 | 62.003 | 81.262 |
+| Full-label OCR | 10/10 | 65.439 | 79.346 |
+| Forced OCR miss and qwen3.5:4b | 10/10 | 5780.852 | 6397.258 |
+
+The timer starts with the approved crop, after accessibility lookup and
+capture. It includes stale checks, recognition and the offscreen mark check
+when a point was returned. AI turns include a fresh model probe, load and
+eviction. All ten used a 2048-token context, reported no spill and left the
+private service empty. The original OCR suites also passed 8/8 and 6/6.
+
+These are single passes on English synthetic controls. OCR can still omit a
+word or misread a glyph. Outside a detected grid the recognizer checks whole
+lines and cannot distinguish all headings from controls. This test does not
+establish performance on arbitrary apps or a lead over other products.
+See the [reproduction steps](workflow.md#cropped-image-tests).

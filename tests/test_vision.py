@@ -184,6 +184,17 @@ class VisionTests(unittest.TestCase):
         with self.assertRaises(ProbeError):
             grid.resolve({"labels": ["Print"]}, "Print")
 
+    def test_uneven_grid_requires_whole_button_labels(self):
+        crop = replace(self.crop, width=480, height=240)
+        grid = Grid.parse("2 84,69 315,69 84,131 315,131 84,197 315,197", crop)
+        labels = {"labels": ["Load", "Save As", "Mute", "Mute Track", "Print", "Print Preview"]}
+        self.assertEqual(grid.resolve(labels, "Print"), (84, 197))
+        self.assertEqual(grid.resolve(labels, "Print Preview"), (315, 197))
+        for fragment in ("Save", "Preview", "Track", "Canvas tools"):
+            self.assertIsNone(grid.resolve(labels, fragment))
+        with self.assertRaises(ProbeError):
+            Grid.parse("2 84,69 315,69 84,131 316,131 84,197 315,197", crop)
+
     def test_untrusted_bridge_bounds_and_timeout(self):
         for value in ("png 8192 56 X", "png 80 64 $$$$", "png 120 120 " + b64encode(b"hi").decode(),
                       "png 200 200 " + "A" * 1_200_000, "provider", "stale", "blocked"):

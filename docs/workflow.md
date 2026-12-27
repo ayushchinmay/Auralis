@@ -816,12 +816,16 @@ On `lab/roi-grounding` or a current lab branch, run these from the checkout.
 ```sh
 python -m benchmarks.vision_lab
 python -m benchmarks.vision_lab --fresh
+python -m benchmarks.vision_lab --mixed
 python -m benchmarks.vision_lab --ai
 python -m benchmarks.vision_lab --ai --fresh
+python -m benchmarks.vision_lab --ai --mixed
 ```
 
 The helper opens a borderless, offscreen synthetic canvas and rejects external
-PIDs. The first two commands test installed Windows OCR. The AI runs use a
+PIDs. The first three commands test installed Windows OCR. The mixed suite
+checks uneven rows and columns, similar labels, duplicates and a heading.
+Its AI run also verifies every native grid center before inference. The AI runs use a
 deliberately absent OCR query so the model must read the labels itself. Each
 turn includes a residency check and confirmed unload. One daemon serves the
 suite. No weights are pulled and no images enter the review packet.
