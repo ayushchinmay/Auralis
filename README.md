@@ -8,16 +8,16 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.62.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.63.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.62.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.63.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.62.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.63.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -78,6 +78,21 @@ your browser for a new Google search tab. Cancel to stay offline. No search
 results are executed and no shortcuts are pressed.
 
 ![Searching the offline app guide](docs/app-guide-preview.png)
+
+### Desktop appearance
+
+In **Ask**, type `Turn on Dark Mode.` or `Switch to light mode` and
+choose **Preview**. No app connection or local model is needed.
+
+* On Windows, **Open Colors** takes you to Personalization → Colors.
+  Make the choice yourself in Windows Settings.
+* On a local GNOME X11 desktop, check the current and proposed preference.
+  Choose **Apply** within 30 seconds. Open Computer Use checks the result.
+  **Undo** restores the previous preference while the dialog is open.
+  Closing the dialog keeps the change. Other desktops show manual guidance.
+
+See the [isolated preference test](docs/benchmarks.md#desktop-appearance-in-0630)
+for the timing, interruption and rollback checks.
 
 ### Find a control in a group, toolbar or tab
 

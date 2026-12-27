@@ -1,9 +1,9 @@
-# Install Open Computer Use 0.62.0
+# Install Open Computer Use 0.63.0
 
 ## Windows x64
 
-1. Get **Open-Computer-Use-0.62.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.62.0.txt)
+1. Get **Open-Computer-Use-0.63.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.63.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -26,7 +26,7 @@ support. It may be unavailable on Windows N editions.
 
 ## Debian and Ubuntu desktops
 
-Open **open-computer-use_0.62.0_all.deb** with your graphical package installer.
+Open **open-computer-use_0.63.0_all.deb** with your graphical package installer.
 Choose **Install**, review dependencies and authorize the system installation.
 You need a distribution with Python 3.11+ and a graphical installer that handles
 local packages. Missing dependencies including poppler-utils for PDF tables and FFmpeg for video
@@ -144,3 +144,11 @@ reminder store. History survives updates, reinstallations and uninstall.
 Protect the data/reminders folder like other local documents. Each save
 or status change adds one record, up to 1,024 records. Nothing is pruned
 automatically. Use the panel for the due count. No startup task is added.
+
+## Desktop appearance
+
+For desktop appearance questions in **Ask**, Windows provides a link
+to its Colors page. The optional Linux **Apply** action requires a local
+GNOME X11 session, Python Xlib, PyGObject, the GNOME desktop schemas,
+dconf and `/usr/bin/gsettings`. On other desktops use the system settings
+directly. Open Computer Use does not request administrator access for this.

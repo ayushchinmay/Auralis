@@ -1029,6 +1029,10 @@ class Panel:
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        from .appearance import TASK as appearance_task, AppearanceDialog
+        if match := appearance_task.fullmatch(text):
+            self.reset()
+            return AppearanceDialog(self.root, match[1].lower())
         from .video import TASK as video_task
         if match := video_task.fullmatch(" ".join(text.split())):
             return self.open_video(match[1].lower())

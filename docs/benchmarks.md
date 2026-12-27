@@ -1,5 +1,48 @@
 # Open Computer Use measurements
 
+## Desktop appearance in 0.63.0
+
+The [public Dark Mode request](https://openskydive.bot/benchmarks-everyday-dark-mode.html)
+asks for a system appearance change. The [lab](../benchmarks/appearance_lab.py)
+checks the [pinned results file](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+and submits the same instruction through the Ask panel.
+
+| Product | Environment and input | Passing observations | Time |
+| --- | --- | ---: | ---: |
+| Open Computer Use 0.63.0 | Linux Xvfb, typed, immediate test approval | 10/10 | 254 ms median through verification |
+| Skydive Default | Published macOS run, voice | 1/1 | 9,952 ms |
+| Freefall 0.3.0 | Published macOS run, typed | 1/1 | 4,913 ms |
+
+The [ten local runs](appearance-evidence.json) used a private D-Bus
+session, fresh home and real GNOME desktop schema with dconf in an
+Alpine WSL guest. Xvfb ran the panel without GNOME Shell. The test set
+the GNOME desktop identifier in this private session. The measured outcome
+is a persisted color preference. A full desktop repaint was not measured.
+The published macOS runs began with Appearance settings open and checked
+AppleInterfaceStyle. The operating systems, input paths and approval steps
+differ. Under the reference video's five-second tie convention the local
+time ties Freefall and is faster than Skydive on this single preference task.
+
+The clock starts when the harness inserts the instruction into the open
+panel. Each row gives milliseconds through preview, approved write and
+in-process verification, start of the first scheduled 250 ms observation,
+and completion of independent readback with both gsettings and dconf.
+Median preview took 9.93 ms and verified write took 17.48 ms from the start.
+There was no model inference or human review delay. After timing, Undo
+restored the unset user override in every trial. Separate checks verified
+an explicit default, refusal to overwrite an outside change before Apply
+or Undo, and cancellation on pointer movement just before dispatch.
+A concurrent write between the final check and the system command remains
+possible. Closing the dialog ends the undo opportunity.
+
+Reproduce on a lab branch inside an isolated Linux guest with the pinned
+`everyday.json` in the working directory, Xvfb, dconf, gsettings and the
+GNOME desktop schemas. Run `python -m benchmarks.appearance_lab`.
+The Windows version of this lab only checks the guidance UI with the
+[Colors settings link](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings)
+mocked. Windows users choose the mode themselves. No Windows theme
+change is scored here.
+
 ## Windows Ask voice in 0.62.0
 
 The Windows EXE adds the speech recognizer, capture and wake helpers
