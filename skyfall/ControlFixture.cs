@@ -13,6 +13,31 @@ sealed class ControlFixture : Form
     int presses;
     int expansions;
     MenuItem zoom, extra, mixer;
+    Panel appearance, minimap, duplicateMenu, viewItem;
+
+    Panel Item(Control parent, string label, int x, int y, int width, int height)
+    {
+        var item = new Panel { AccessibleRole = AccessibleRole.MenuItem, AccessibleName = label,
+            Bounds = new Rectangle(x, y, width, height) };
+        item.Click += delegate { presses++; };
+        parent.Controls.Add(item);
+        return item;
+    }
+
+    void AddAccessibleMenus()
+    {
+        group.Visible = false;
+        var bar = new Panel { AccessibleRole = AccessibleRole.MenuBar, AccessibleName = "Main",
+            Bounds = new Rectangle(5, 5, 820, 235) };
+        Controls.Add(bar);
+        viewItem = Item(bar, "View", 5, 5, 500, 215);
+        appearance = Item(viewItem, "Appearance", 120, 60, 350, 130);
+        minimap = Item(appearance, "Minimap", 165, 62, 150, 45);
+        duplicateMenu = Item(appearance, "Minimap", 5, 62, 130, 45);
+        var otherBranch = Item(bar, "Tools", 520, 5, 270, 215);
+        Item(otherBranch, "Minimap", 12, 30, 150, 45);
+        duplicateMenu.Visible = minimap.Visible = appearance.Visible = false;
+    }
 
     [DllImport("user32.dll")] static extern bool TrackPopupMenuEx(IntPtr menu, uint flags, int x, int y,
                                                                  IntPtr owner, IntPtr unused);
@@ -152,6 +177,16 @@ sealed class ControlFixture : Form
         else if (line == "duplicate-menu") extra.Text = "Zoom In";
         else if (line == "fixture-view") OpenFixtureMenu(0);
         else if (line == "fixture-tools") OpenFixtureMenu(1);
+        else if (line == "show-appearance") appearance.Visible = true;
+        else if (line == "item-handles")
+        {
+            Console.WriteLine("{0} {1} {2}", viewItem.Handle, appearance.Handle, minimap.Handle);
+            return;
+        }
+        else if (line == "show-minimap") minimap.Visible = true;
+        else if (line == "hide-appearance") appearance.Visible = false;
+        else if (line == "duplicate-minimap") duplicateMenu.Visible = true;
+        else if (line == "hide-view") viewItem.Visible = false;
         else { Console.WriteLine("error"); return; }
         Console.WriteLine("ok");
     }
@@ -180,6 +215,7 @@ sealed class ControlFixture : Form
                                             args.Length == 1 && args[0] == "audio"))
         {
             if (scaled || (args.Length == 1 && args[0] == "menus")) app.AddMenus();
+            if (args.Length == 1 && args[0] == "accessible") app.AddAccessibleMenus();
             Application.Run(app);
         }
     }

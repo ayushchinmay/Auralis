@@ -283,6 +283,13 @@ class WindowsFinder:
         reply = self._ask("menupath " + b64encode(payload).decode("ascii"))
         if reply == "unsupported":
             return None
+        if prefix and re.fullmatch(r"visible [1-6]", reply):
+            requested = (*prefix, name)
+            depth = int(reply[-1])
+            if depth > len(requested):
+                raise ProbeError("control_provider")
+            return dict(result="preview", kind="menu", menu_path=requested[:depth],
+                        requested_path=requested, shortcut="")
         if reply in ("missing", "ambiguous", "stale"):
             return {"result": reply, "menu_lookup": True}
         parts = reply.split(" ")
@@ -514,6 +521,13 @@ def can_interpret(name, kind="any"):
 
 
 def menu_note(result):
+    if "requested_path" in result:
+        path = result["menu_path"]
+        remaining = result["requested_path"][len(path):]
+        note = "Visible at preview: " + " → ".join(path)
+        if remaining:
+            note += "\nStill to verify: " + " → ".join(remaining)
+        return note + "\nOpen menus yourself. No command was activated."
     if result.get("menu_lookup"):
         if result["result"] == "ambiguous":
             return "Name the menu branch, for example “Where is the Reset menu item under View?”"
@@ -604,6 +618,12 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
         if route is not None:
             if "menu_path" not in route:
                 return route
+            if "requested_path" in route:
+                route["result"] = backend.show(tool)
+                if cancelled is not None and cancelled.is_set():
+                    backend.clear()
+                    check()
+                return {"result": "stale"} if route["result"] == "stale" else route
             # UIA is used only to highlight the first visible menu, never to
             # open it or invoke the leaf. Keep the breadcrumb if UIA is absent.
             top = backend.find("menu", route["menu_path"][0], menu_bar=True)

@@ -92,6 +92,15 @@ exposes the next row, the cursor points to it and shows the remaining path.
 The last hint includes the shortcut when available. You decide whether
 to select the command. Close the menu to dismiss the hint.
 
+For a custom Windows menu without a native menu handle, name a branch
+such as `Where is the Minimap menu item under View > Appearance?`.
+The panel separates visible steps from those still to verify. Open
+each menu yourself. For up to 8.5 seconds, the pointer can advance
+along the same visible UI Automation hierarchy. It stops when a tracked
+row disappears, becomes ambiguous or is covered. Menus exposed as
+document content or as detached popup windows are unsupported here.
+An offline guide entry does not guarantee live tracking in that app.
+
 If two menus have an item with the same name, include the menu in your
 question. In **Ask**, connect to a window and try these examples.
 

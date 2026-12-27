@@ -1,0 +1,129 @@
+{
+  "uia": [
+    {
+      "middle_ms": 159.289,
+      "leaf_ms": 184.197,
+      "positions": [
+        [
+          295
+        ],
+        [
+          317
+        ],
+        [
+          342
+        ]
+      ],
+      "activations": 0,
+      "covered_hidden": true,
+      "duplicate_declined": true,
+      "wrong_branch_declined": true
+    },
+    {
+      "middle_ms": 143.163,
+      "leaf_ms": 218.197,
+      "positions": [
+        [
+          295
+        ],
+        [
+          317
+        ],
+        [
+          342
+        ]
+      ],
+      "activations": 0,
+      "covered_hidden": true,
+      "duplicate_declined": true,
+      "wrong_branch_declined": true
+    },
+    {
+      "middle_ms": 133.314,
+      "leaf_ms": 252.211,
+      "positions": [
+        [
+          295
+        ],
+        [
+          317
+        ],
+        [
+          342
+        ]
+      ],
+      "activations": 0,
+      "covered_hidden": true,
+      "duplicate_declined": true,
+      "wrong_branch_declined": true
+    }
+  ],
+  "native": [
+    {
+      "aware": false,
+      "follow_ms": [
+        [
+          98.362,
+          97.054,
+          53.617
+        ],
+        [
+          11.511,
+          46.555,
+          48.104
+        ],
+        [
+          94.181,
+          58.514,
+          35.021
+        ],
+        [
+          60.375,
+          118.393,
+          39.284
+        ],
+        [
+          141.243,
+          91.776,
+          50.163
+        ]
+      ],
+      "cleared": true,
+      "wrong_declined": true,
+      "activations": 0
+    },
+    {
+      "aware": true,
+      "follow_ms": [
+        [
+          85.299,
+          29.287,
+          50.714
+        ],
+        [
+          27.558,
+          38.281,
+          46.553
+        ],
+        [
+          118.596,
+          19.138,
+          39.546
+        ],
+        [
+          39.645,
+          29.688,
+          61.582
+        ],
+        [
+          125.964,
+          82.545,
+          35.581
+        ]
+      ],
+      "cleared": true,
+      "wrong_declined": true,
+      "activations": 0
+    }
+  ]
+}

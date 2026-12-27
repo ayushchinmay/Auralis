@@ -161,17 +161,100 @@ def inspect(name, aware):
     return dict(aware=aware, follow_ms=rows, cleared=True, wrong_declined=True, activations=0)
 
 
+def accessible(name):
+    from contextlib import closing
+    from skyfall.config import load_config
+    from skyfall.session import Session
+    desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
+    lab.isolated(desk, name)
+    u = lab.user
+    u.SetThreadDpiAwarenessContext(c.c_void_p(-4))
+    u.MoveWindow.argtypes = [w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.BOOL]
+    u.GetMenu.argtypes = [w.HWND]
+    run = Run()
+    run.motion = "instant"
+    with compiled_helper(run, "ControlFixture") as app, helper_process(app, "accessible") as (child, receive):
+        check(receive() == "ready", "fixture")
+        hwnd, = [h for h, title in lab.windows(desk, child.pid) if title == "Synthetic control lab"]
+        check(not u.GetMenu(hwnd) and u.MoveWindow(hwnd, 120, 110, 890, 475, True), "custom menu fixture")
+        def send(command, expected="ok"):
+            child.stdin.write(command.encode()+b"\n")
+            child.stdin.flush()
+            check(receive() == expected, "fixture reply")
+        with closing(Session(load_config(Path("config.yaml")), run)) as session:
+            session.attach(child.pid, find=True)
+            helper = session.backend.process.pid
+            def preview(depth):
+                response = session.preview("Where is the Minimap menu item under View > Appearance?", False)
+                check(response["result"] == "scheduled" and response["menu_path"] ==
+                      ("View", "Appearance", "Minimap")[:depth], "branch lookup " + str(response)[:65])
+                check(not session.pending and not session.router, "unexpected work")
+            child.stdin.write(b"item-handles\n")
+            child.stdin.flush()
+            items = list(map(int, receive().split()))
+            def changed(depth):
+                start = monotonic()
+                rect = w.RECT()
+                owner = w.DWORD()
+                handle = items[depth-1]
+                check(u.GetWindowThreadProcessId(handle, c.byref(owner)) and owner.value == child.pid
+                      and u.GetWindowRect(handle, c.byref(rect)), "item bounds")
+                y = (rect.top + rect.bottom) // 2
+                while monotonic()-start < 1.5:
+                    layer = lab.layers(desk, helper)
+                    if len(layer) == 1 and abs(layer[0]-y) <= 2:
+                        return layer, round((monotonic()-start)*1000, 3)
+                    sleep(.005)
+                raise RuntimeError("unexpected pointer position " + str((depth, layer, y)))
+            preview(1)
+            first, _ = changed(1)
+            send("show-appearance")
+            second, middle = changed(2)
+            send("show-minimap")
+            third, leaf = changed(3)
+            send("hide-appearance")
+            wait_hidden(desk, helper)
+            send("show-appearance")
+            preview(3)
+            changed(3)
+            with helper_process(app, "accessible") as (other, ready):
+                check(ready() == "ready", "second menu fixture")
+                foreign, = [h for h, title in lab.windows(desk, other.pid) if title == "Synthetic control lab"]
+                check(u.MoveWindow(foreign, 120, 110, 890, 475, True), "cover window")
+                other.stdin.write(b"show-appearance\nshow-minimap\n")
+                other.stdin.flush()
+                check(ready() == ready() == "ok", "cover menu")
+                wait_hidden(desk, helper)
+                other.stdin.write(b"count\n")
+                other.stdin.flush()
+                check(ready() == "0", "other window activation")
+            preview(3)
+            changed(3)
+            send("duplicate-minimap")
+            wait_hidden(desk, helper)
+            result = session.preview("Where is the Minimap menu item under View > Appearance?", False)
+            check(result["result"] == "ambiguous", "duplicate accepted")
+            send("hide-view")
+            result = session.preview("Where is the Minimap menu item under View > Appearance?", False)
+            check(result["result"] == "missing" and not lab.layers(desk, helper), "wrong branch")
+            send("count", "0")
+            send("opened", "0")
+    run.finish(False)
+    return dict(middle_ms=middle, leaf_ms=leaf, positions=[first, second, third], activations=0,
+                covered_hidden=True, duplicate_declined=True, wrong_branch_declined=True)
+
+
 def main():
     check(sys.platform == "win32" and branch().startswith("lab/"), "Windows lab only")
     lab.api()
-    if len(sys.argv) == 3:
-        _, name, folder = sys.argv
+    if len(sys.argv) == 3 or len(sys.argv) == 4 and sys.argv[3] == "--accessible":
+        _, name, folder = sys.argv[:3]
         lab.isolated(lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId()), name)
         out = Path(folder)
         check(out.resolve() == out and out.parent == Path("artifacts/runs").resolve() and out.name.startswith("menu-"),
               "lab folder")
         try:
-            result = [inspect(name, aware) for aware in (False, True)]
+            result = accessible(name) if len(sys.argv) == 4 else [inspect(name, aware) for aware in (False, True)]
         except Exception as exc:
             result = dict(error=type(exc).__name__, reason=str(exc)[:90] if type(exc) is RuntimeError else "")
         with (out/"report.json").open("x") as stream:
@@ -192,7 +275,8 @@ def main():
                           "runpy.run_module('benchmarks.menu_follow_lab',run_name='__main__')")
                 args = [sys.executable, "-B", "-c", script, package, name, tmp]
             else:
-                check(len(sys.argv) == 1, "arguments")
+                check(len(sys.argv) == 1 or sys.argv[1:] == ["--accessible"], "arguments")
+                args.extend(sys.argv[1:])
                 digest = None
             with lab.launch(desk, name, args, Path.cwd()) as child:
                 check(lab.kernel.WaitForSingleObject(child.process, 60000) == 0, "timeout")

@@ -3,6 +3,30 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Windows menu hints without a native menu handle
+
+Three [source runs](accessible-menu-evidence.json) on separate inactive
+Windows desktops used a synthetic WinForms accessibility tree. The form
+exposed a menu bar with **View → Appearance → Minimap**, plus a second
+Minimap under Tools. Only the fixture made menu rows visible. We checked
+the passive overlay's vertical center against each control's independently
+reported window bounds within two pixels. The median delay from the
+fixture's acknowledgement to the observed pointer update was 143 ms
+for Appearance and 218 ms for Minimap.
+
+In each run, hiding Appearance dismissed the hint. Covering the target
+with another process showing the same menu also dismissed it. Duplicate
+Minimap entries under Appearance were ambiguous. With View hidden, the
+Tools entry never received a hint. Activation counts stayed at zero.
+The existing native menu test also passed five sequences in each of two
+DPI modes. Tests ran concurrently on separate desktops. These timings
+measure the synthetic provider and exclude user input time.
+
+Run `python -m benchmarks.menu_follow_lab --accessible` on a Windows lab
+branch for the UI Automation case and omit the flag for native menus.
+This fixture models nested visible menu items. It does not establish
+that a specific Electron build exposes that hierarchy.
+
 ## Visual Studio Code guide speech
 
 On the Windows lab branch, `python -m benchmarks.code_speech` tested

@@ -76,6 +76,8 @@ sealed partial class ControlBridge
         public int[] id;
         public string kind, key, name, queryRole;
         public string menuRequest, menuResult;
+        public string[] branch;
+        public List<int[]> lineage;
         public Rectangle rect;
         public bool hidden, inferred, bar;
         public int grade;
@@ -728,7 +730,12 @@ sealed partial class ControlBridge
         pending = null;
         if (prior == null) return "stale";
         Hit hit;
-        if (prior.group != null) hit = Recheck(prior.group);
+        if (prior.branch != null)
+        {
+            if (stopKey != null || prior.inferred || goal != null || approvedCaption != null ||
+                VisibleBranch(prior.branch, out hit) != "found" || !Extends(prior, hit)) return "stale";
+        }
+        else if (prior.group != null) hit = Recheck(prior.group);
         else if (Search(out hit, scope: prior.scope, bar: prior.bar) != "found") return "stale";
         if (hit == null || !hit.id.SequenceEqual(prior.id) ||
             hit.rect != prior.rect || hit.kind != prior.kind || hit.key != prior.key ||
@@ -740,7 +747,7 @@ sealed partial class ControlBridge
         var label = query;
         var requestedRole = role;
         bool viaShortcut = byKey;
-        bool recheckSearch = prior.bar || prior.inferred || hit.kind == "searchbox" || goal != null || prior.scope != null;
+        bool recheckSearch = prior.branch != null || prior.bar || prior.inferred || hit.kind == "searchbox" || goal != null || prior.scope != null;
         if (!screen.Contains(box) || !Same(hit, label, viaShortcut) ||
             ((stopKey != null || recheckSearch) && !Exposed(hit))) return "stale";
         bool uncertain = hit.group != null && hit.group.partial;
@@ -770,9 +777,12 @@ sealed partial class ControlBridge
             if (parts[1] != "-") hint += (hint.Length > 0 ? "     " : "Shortcut   ") + parts[1];
             if (hint.Length > 0) caption += "\n" + hint;
         }
+        if (prior.branch != null) caption = BranchCaption(hit);
         var ink = Ink.ForControl(tool, box, screen, caption);
+        var branchInk = ink;
         PopupHint popup = null;
         Func<Ink> follow = null;
+        if (prior.branch != null) follow = () => Volatile.Read(ref branchInk);
         if (menuLabels != null)
             follow = () => {
                 var live = Volatile.Read(ref popup);
@@ -788,6 +798,7 @@ sealed partial class ControlBridge
             clock.ElapsedMilliseconds < Interlocked.Read(ref validUntil);
         var watchdog = new Thread(new ThreadStart(delegate {
             ControlBridge inspector = null;
+            Hit lastBranch = hit;
             try
             {
                 if (hit.group != null || recheckSearch || prior.menuResult != null)
@@ -814,27 +825,40 @@ sealed partial class ControlBridge
                     }
                     Hit live;
                     if (!current()) break;
-                    if (prior.menuResult != null && inspector.MenuPath(prior.menuRequest, indices) != prior.menuResult)
-                        break;
-                    PopupHint next = null;
-                    if (indices != null)
+                    if (prior.branch != null)
                     {
-                        if (GetMenu(window) != menuRoot || !indices.SequenceEqual(initialIndices)) break;
-                        var previous = Volatile.Read(ref popup);
-                        next = inspector.PopupTarget(indices, menuLabels, menuKey, screen, tool, previous);
-                        if (next == null && (previous != null || clock.ElapsedMilliseconds >= 3600)) break;
+                        if (inspector.VisibleBranch(prior.branch, out live) != "found" ||
+                            !Extends(lastBranch, live) || !screen.Contains(live.rect) ||
+                            !inspector.Same(live, live.name, false) || !inspector.Exposed(live) ||
+                            !inspector.Visible(live.rect)) break;
+                        if (live.lineage.Count > lastBranch.lineage.Count)
+                            Volatile.Write(ref branchInk, Ink.ForControl(tool, live.rect, screen, BranchCaption(live)));
+                        lastBranch = live;
                     }
-                    // When the native popup is exposed it is the new drawing target.
-                    // Keep checking the original UIA identity as well as the menu path.
-                    if (!Same(hit, label, viaShortcut)) break;
-                    if (next == null && ((state != null && ReadIndicator(hit) != state) ||
-                        (hit.group != null && inspector.Recheck(hit.group) == null) ||
-                        (recheckSearch && (inspector.Search(out live, scope: prior.scope, bar: prior.bar) != "found" ||
-                                           !hit.id.SequenceEqual(live.id))) ||
-                        ((stopKey != null || recheckSearch) && !Exposed(hit)))) break;
-                    if (!current() || (hit.panelUnchanged != null && !hit.panelUnchanged())) break;
+                    else
+                    {
+                        if (prior.menuResult != null && inspector.MenuPath(prior.menuRequest, indices) != prior.menuResult)
+                            break;
+                        PopupHint next = null;
+                        if (indices != null)
+                        {
+                            if (GetMenu(window) != menuRoot || !indices.SequenceEqual(initialIndices)) break;
+                            var previous = Volatile.Read(ref popup);
+                            next = inspector.PopupTarget(indices, menuLabels, menuKey, screen, tool, previous);
+                            if (next == null && (previous != null || clock.ElapsedMilliseconds >= 3600)) break;
+                        }
+                        // When the native popup is exposed it is the new drawing target.
+                        // Keep checking the original UIA identity as well as the menu path.
+                        if (!Same(hit, label, viaShortcut)) break;
+                        if (next == null && ((state != null && ReadIndicator(hit) != state) ||
+                            (hit.group != null && inspector.Recheck(hit.group) == null) ||
+                            (recheckSearch && (inspector.Search(out live, scope: prior.scope, bar: prior.bar) != "found" ||
+                                               !hit.id.SequenceEqual(live.id))) ||
+                            ((stopKey != null || recheckSearch) && !Exposed(hit)))) break;
+                        if (!current() || (hit.panelUnchanged != null && !hit.panelUnchanged())) break;
 
-                    if (next != null) Volatile.Write(ref popup, next);
+                        if (next != null) Volatile.Write(ref popup, next);
+                    }
                     long expiry = Interlocked.Read(ref validUntil);
                     long checkedAt = clock.ElapsedMilliseconds;
                     if (checkedAt >= expiry ||
@@ -855,7 +879,8 @@ sealed partial class ControlBridge
                 using (var stop = stopKey == null ? null :
                     EventWaitHandle.OpenExisting(@"Local\SkyFall-" + stopKey, EventWaitHandleRights.Synchronize))
                 using (var layer = InkLayer.Present(ink, screen, 1.12f, lifetime,
-                    () => current() && (stop == null || !stop.WaitOne(0)) && Visible(box), stopKey != null, dismissal, follow))
+                    () => current() && (stop == null || !stop.WaitOne(0)) &&
+                        Visible(prior.branch == null ? box : Volatile.Read(ref branchInk).Target), stopKey != null, dismissal, follow))
                 {
                     if (layer.IsDisposed) return;
                     Action finished = () => {
@@ -1050,16 +1075,102 @@ sealed partial class ControlBridge
         return found ?? "missing";
     }
 
+    static string BranchCaption(Hit hit)
+    {
+        int depth = hit.lineage.Count - 1; // the menu bar itself is not a step
+        return depth + " / " + hit.branch.Length + "   ·   " + hit.name;
+    }
+
+    static bool Extends(Hit previous, Hit next)
+    {
+        if (next.lineage.Count < previous.lineage.Count) return false;
+        for (int i = 0; i < previous.lineage.Count; i++)
+            if (!previous.lineage[i].SequenceEqual(next.lineage[i])) return false;
+        return previous.lineage.Count != next.lineage.Count || previous.rect == next.rect;
+    }
+
+    // No native menu handle. Follow only a visible, connected menu hierarchy.
+    // Never search popup windows, document content or unrelated sibling menus.
+    string VisibleBranch(string[] labels, out Hit hit)
+    {
+        hit = null;
+        Owner();
+        if (GetMenu(window) != IntPtr.Zero) return "stale";
+        var root = AutomationElement.FromHandle(window);
+        if (root.Current.ProcessId != app.Id || root.Current.IsPassword) return "stale";
+        var clock = Stopwatch.StartNew();
+        int remaining = 400;
+        var parents = new Queue<AutomationElement>();
+        parents.Enqueue(root);
+        var ids = new List<int[]>();
+        using (cache.Activate())
+        {
+            for (int i = -1; i < labels.Length; i++)
+            {
+                AutomationElement match = null;
+                while (parents.Count != 0)
+                {
+                    var parent = parents.Dequeue();
+                    var children = parent.FindAll(TreeScope.Children, Automation.ControlViewCondition);
+                    remaining -= children.Count;
+                    if (remaining < 0 || clock.ElapsedMilliseconds > 1000) return "budget";
+                    foreach (AutomationElement node in children)
+                    {
+                        var meta = node.Cached;
+                        if (meta.ProcessId != app.Id || meta.IsPassword || !meta.IsEnabled || meta.IsOffscreen) continue;
+                        var type = meta.ControlType;
+                        if (i < 0 ? type == ControlType.Pane || type == ControlType.TitleBar :
+                                    type == ControlType.Menu)
+                        {
+                            if (Safe(node, true)) parents.Enqueue(node);
+                            continue;
+                        }
+                        if (type != (i < 0 ? ControlType.MenuBar : ControlType.MenuItem) ||
+                            !Safe(node, true) || (i >= 0 && Normalize(node.Current.Name) != labels[i])) continue;
+                        if (match != null) return "ambiguous";
+                        match = node;
+                    }
+                }
+                if (match == null) break;
+                var id = match.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) as int[];
+                if (id == null || id.Length == 0 || ids.Any(old => old.SequenceEqual(id))) return "stale";
+                ids.Add(id);
+                if (i >= 0)
+                {
+                    var rect = Bounds(match.Cached.BoundingRectangle);
+                    if (rect.IsEmpty) return "stale";
+                    hit = new Hit { element = match, kind = "menu", name = labels[i], id = id,
+                                    rect = rect, key = Shortcut(match), branch = labels, lineage = ids };
+                }
+                parents.Enqueue(match);
+            }
+        }
+        Owner();
+        return hit == null ? "missing" : "found";
+    }
+
     string MenuPath(string encoded, List<int> indices = null)
     {
         Owner();
         var root = GetMenu(window);
-        if (root == IntPtr.Zero) return "unsupported";
         var labels = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(encoded))
             .Split('\n').Select(Normalize).ToArray();
         if (labels.Length > 6 || labels.Any(s => !MenuLabel.IsMatch(s) || Sensitive.IsMatch(s) || PrivateMenu.IsMatch(s)))
             return "missing";
         var prefix = labels.Skip(1).ToArray();
+        if (root == IntPtr.Zero)
+        {
+            if (prefix.Length == 0 || indices != null) return "unsupported";
+            pending = null;
+            Hit visible;
+            string state = VisibleBranch(prefix.Concat(labels.Take(1)).ToArray(), out visible);
+            if (state != "found") return state;
+            pending = visible;
+            role = "menu";
+            query = visible.name;
+            byKey = false;
+            return "visible " + (visible.lineage.Count - 1);
+        }
         var first = ReadMenuPath(root, labels[0], prefix);
         if (first.StartsWith("path ") && ReadMenuPath(root, labels[0], prefix, indices) != first) return "stale";
         Owner();

@@ -15,6 +15,26 @@ from skyfall.windows import compiled_helper
 
 
 class FinderTests(unittest.TestCase):
+    def test_custom_menu_reports_only_the_verified_prefix(self):
+        from skyfall.finder import menu_note
+        query = "Where is the Minimap menu item under View > Appearance?"
+        path = ("View", "Appearance", "Minimap")
+        for depth in (1, 2, 3):
+            process = Mock()
+            replies = iter((f"visible {depth}", "scheduled"))
+            result = locate(WindowsFinder(process, lambda: next(replies)), query, "point", suggest=self.fail)
+            self.assertEqual(result["menu_path"], path[:depth])
+            self.assertEqual(result["requested_path"], path)
+            self.assertEqual("Still to verify" in menu_note(result), depth != 3)
+            self.assertNotIn("App-reported path", menu_note(result))
+            self.assertEqual(process.stdin.write.call_count, 2)
+        for bad in ("visible 0", "visible 4", "visible 60", "visible 1 extra"):
+            with self.assertRaisesRegex(ProbeError, "control_provider"):
+                locate(WindowsFinder(Mock(), lambda: bad), query, "point", suggest=self.fail)
+        replies = iter(("visible 2", "stale"))
+        self.assertEqual(locate(WindowsFinder(Mock(), lambda: next(replies)), query, "point"),
+                         {"result": "stale"})
+
     def test_paired_branch_lookup_keeps_wrong_menu_cases(self):
         from benchmarks.compare_branches import REPORT, VERSIONS, score
         import json
