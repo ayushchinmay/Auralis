@@ -2261,3 +2261,38 @@ word or misread a glyph. Outside a detected grid the recognizer checks whole
 lines and cannot distinguish all headings from controls. This test does not
 establish performance on arbitrary apps or a lead over other products.
 See the [reproduction steps](workflow.md#cropped-image-tests).
+
+## Small text and cold vision fallback in 0.47.0
+
+The dark mixer fixture uses 10 px Segoe UI labels, including “Mixer” beside
+“Mixer track”. With original-size OCR, only the four negative requests
+passed. Doubling the image for OCR gave 12/12 at 101.380 ms median, compared
+with 12/12 at 136.401 ms for tripling it. The implementation doubles only
+when at least half the detected cells have interior ink up to 11 pixels high.
+Boxes and returned centers stay in the original coordinate system.
+
+The subsequent combined OCR run passed 44/44 at 77.147 ms p50 and 110.384 ms
+p95, including eight new cases on a light toolbar with 11 px labels. These
+measurements start after approval and stop after the offscreen mark check
+or refusal. They exclude human interaction and visible overlay rendering.
+
+With the OCR answer deliberately withheld, the same 12 dark mixer requests
+were run once per model on a 6 GB RTX 3060. Each used a cold model and a
+2048-token context. Times below are in milliseconds.
+
+| Vision policy | Correct | Load p50 | Image request p50 | Eviction p50 | Turn p50 | Turn p95 |
+|---|---:|---:|---:|---:|---:|---:|
+| qwen3.5:4b only | 12/12 | 3856.311 | 1057.910 | 104.691 | 5887.796 | 6057.127 |
+| Automatic, selected qwen3.5:2b | 12/12 | 3685.883 | 511.938 | 107.928 | 4988.733 | 5400.648 |
+
+The default reduced p50 by 899 ms (15.3%) in this sample. Timing includes
+the synthetic smoke checks and verifying that the service was empty. Both
+models passed every eviction check with no reported spill. A local daemon
+served each suite. System load varied and these sequential runs are small.
+File size is a ranking heuristic, never a substitute for verifying memory fit.
+The experiment covers grid transcription only. Free-form localization,
+larger grids and routing retain their configured order.
+The light toolbar also passed 8/8 with automatic 2B selection at 5269.793 ms
+p50 and 6858.652 ms p95. The [per-turn timings](compact-vision-evidence.json)
+follow the [fixture order](../benchmarks/vision_lab.py). Failed cases use
+one-based indices.

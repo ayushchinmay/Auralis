@@ -62,6 +62,7 @@ def validate_config(config):
 
     roles = config["roles"]
     require(isinstance(roles, dict) and set(roles) == set(ROLES), "roles")
+    require(type(roles["roi_grounder"].get("small_grid_first", False)) is bool, "small_grid_first")
     for name, role in roles.items():
         tags = role["candidates"]
         require(isinstance(tags, list) and 0 < len(tags) <= 32, "candidates")

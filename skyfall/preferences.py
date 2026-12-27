@@ -120,7 +120,7 @@ class SettingsDialog:
         logo.create_polygon(11, 21, 31, 4, 15, 17, fill=NAV)
         label(brand, "Open\nComputer Use", 11, WHITE, True).pack(side="left")
         label(sidebar, "SETTINGS", 8, "#9bb3c6", True).pack(anchor="w", padx=12, pady=(0, 10))
-        label(sidebar, "Version 0.46.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
+        label(sidebar, "Version 0.47.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
         label(sidebar, "Desktop agent", 10, WHITE, True).pack(side="bottom", anchor="w", padx=12, pady=4)
         main = tk.Frame(win, bg=PAPER)
         main.pack(fill="both", expand=True)
@@ -232,10 +232,10 @@ class SettingsDialog:
         if self.path is None:
             entry.state(["readonly"])
 
-    def toggle(self, parent, key, title, description):
+    def toggle(self, parent, key, title, description, section="ollama"):
         row = tk.Frame(parent, bg=WHITE)
         row.pack(fill="x")
-        check = tk.Checkbutton(row, text=title, variable=self.variable("ollama", key), image=self.images[0],
+        check = tk.Checkbutton(row, text=title, variable=self.variable(section, key), image=self.images[0],
                                selectimage=self.images[1], indicatoron=False, relief="flat", borderwidth=0,
                                bg=WHITE, selectcolor=WHITE, activebackground=WHITE, cursor="hand2",
                                highlightbackground=WHITE, highlightcolor=ACCENT, highlightthickness=1,
@@ -264,7 +264,9 @@ class SettingsDialog:
         for role, title, hint in zip(ROLES, ("Routing", "Cropped vision", "Planning"),
                                      ("Quick decisions", "Approved images only", "Outside the live loop"), strict=True):
             self.entry(card(page), role, "candidates", title, hint)
-        label(page, "Separate model tags with commas. Open Computer Use checks candidates in order.", 9,
+        self.toggle(card(page), "small_grid_first", "Prefer smaller vision models",
+                    "Try smaller installed candidates first for grids of up to six buttons.", "roi_grounder")
+        label(page, "Separate tags with commas. Other requests follow the order above.", 9,
               MUTED, wraplength=470).pack(anchor="w")
 
     def overlays(self, page):

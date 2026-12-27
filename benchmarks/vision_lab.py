@@ -26,6 +26,12 @@ FRESH = ((9, "Reset", 1), (9, "Layout", 4), (10, "Browse", 0), (10, "Options", 2
 MIXED = ((11, "Export", 0), (11, "Export All", 1), (11, "Solo", 2), (11, "Solo Safe", 3),
          (12, "Print", 4), (12, "Print Preview", 5), (12, "Save", None), (12, "Preview", None),
          (13, "Export", None), (11, "Canvas tools", None))
+COMPACT = ((14, "Piano roll", 0), (14, "Channel rack", 1), (14, "Mixer", 2),
+           (15, "Piano roll", 3), (15, "Channel rack", 4), (15, "Mixer", 5),
+           (14, "Mute group", 5), (15, "Mute", 1), (16, "Mute", None),
+           (14, "Channel", None), (15, "Track", None), (14, "Playlist", None))
+LIGHT = ((17, "New layer", 0), (17, "New", 1), (17, "Select all", 2), (17, "Deselect", 3),
+         (17, "Crop", 4), (17, "Crop image", 5), (17, "Select", None), (17, "Image", None))
 
 
 def require(value, message):
@@ -93,7 +99,7 @@ def suite(session, fixture, receive, ai, cases):
             # Keep native identity and digest checks, withhold OCR output from the model.
             absent = Request("Fixture sentinel", review.request.tool)
             response = original(Review(absent, review.crop, review.expires))
-            if cases is MIXED:
+            if layout >= 11:
                 grid = response[2]
                 require(grid is not None and grid.columns == 2 and len(grid.centers) == 6 and
                         all(inside(i, point, layout) for i, point in enumerate(grid.centers)), "mixed grid")
@@ -106,6 +112,7 @@ def suite(session, fixture, receive, ai, cases):
             with (patch.object(bridge, "ocr", side_effect=force_miss if ai else original),
                   patch.object(bridge, "mark", wraps=bridge.mark) as mark):
                 start = time.perf_counter_ns()
+                event_start = len(session.run.events)
                 result = session.analyze_crop(review, approved=True, ai=ai)
                 ms = elapsed(start)
                 point = mark.call_args.args[1] if mark.called else None
@@ -115,6 +122,10 @@ def suite(session, fixture, receive, ai, cases):
                 require(not session.pending and not session.can_undo and not session.guiding, "armed action")
                 if client:
                     require(not client.models("ps"), "vision was not evicted")
+                    probes = [r for r in session.run.events[event_start:] if r.get("selected_model")]
+                    require(result["source"] == "vision" and len(probes) == 1
+                            and probes[0].get("evicted") is True and probes[0].get("vram_spill") is False,
+                            "missing vision residency evidence")
                 correct += int(ok)
                 mode = "vision" if result["source"] == "vision" else "ocr"
                 session.run.emit({"event": mode + "_lab", "status": "verified" if ok else "wrong",
@@ -126,14 +137,25 @@ def suite(session, fixture, receive, ai, cases):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ai", action="store_true", help="exercise installed visual models on synthetic crops")
+    parser.add_argument("--candidate", help="isolate one configured vision candidate without fallback or pulls")
     layouts = parser.add_mutually_exclusive_group()
     layouts.add_argument("--fresh", action="store_true", help="alternate labels, sizes, rows and columns")
     layouts.add_argument("--mixed", action="store_true", help="uneven buttons and overlapping labels")
+    layouts.add_argument("--compact", action="store_true", help="small light labels on dark mixer controls")
+    layouts.add_argument("--light", action="store_true", help="small dark labels on light toolbar controls")
+    layouts.add_argument("--all", action="store_true", help="run all layouts in one session")
     args = parser.parse_args()
     if not branch().startswith("lab/"):
         raise SystemExit("Run on a lab/* branch.")
+    config = load_config(Path("config.yaml"))
+    policy = config["roles"]["roi_grounder"]
+    if args.candidate is not None:
+        if not args.ai or args.candidate not in policy["candidates"]:
+            parser.error("--candidate requires --ai and a configured roi_grounder tag")
+        policy["candidates"] = [args.candidate]
+        policy["allow_pull"] = False
     run = Run()
-    session = Session(load_config(Path("config.yaml")), run)
+    session = Session(config, run)
     passed = False
     try:
         with compiled_helper(run, "VisionFixture") as program, helper_process(program) as (app, ready):
@@ -141,6 +163,12 @@ def main():
             try:
                 session.attach(app.pid, find=True)
                 cases = MIXED if args.mixed else FRESH if args.fresh else CASES
+                if args.compact:
+                    cases = COMPACT
+                if args.light:
+                    cases = LIGHT
+                if args.all:
+                    cases = CASES + FRESH + MIXED + COMPACT + LIGHT
                 passed = suite(session, app, ready, args.ai, cases)
             finally:
                 session.close()

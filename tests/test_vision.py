@@ -9,11 +9,11 @@ import unittest
 from unittest.mock import Mock, patch
 
 from skyfall.audit import Run, packet
-from skyfall.config import load_config
+from skyfall.config import load_config, validate_config
 from skyfall.finder import Match, WindowsFinder
 from skyfall.ollama import ProbeError
 from skyfall.session import Session
-from skyfall.vision import Crop, Grid, decode_point, ground
+from skyfall.vision import Crop, Grid, decode_point, ground, vision_candidates
 from tests.test_probes import CONFIG, FakeOllama
 
 
@@ -117,6 +117,9 @@ class VisionTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0]["options"]["num_ctx"], 2048)
         self.assertEqual(calls[0]["keep_alive"], "15s")
+        probe, = [e for e in self.run.events if e["event"] == "probe"]
+        self.assertIs(probe["evicted"], True)
+        self.assertGreaterEqual(probe["eviction_ms"], 0)
         self.assertIsNone(self.session.pending)
         text = packet(self.run.events) + (self.run.directory / "run.jsonl").read_text()
         for item in ("private-pixels", "workshop", "No desktop pixels captured"):
@@ -158,6 +161,11 @@ class VisionTests(unittest.TestCase):
             with self.assertRaisesRegex(ProbeError, "eviction_failed"):
                 self.session.analyze_crop(self.review(), approved=True, ai=True)
         self.finder.mark.assert_not_called()
+        cancelled, failed = [e for e in self.run.events if e["event"] == "probe"]
+        self.assertIs(cancelled["evicted"], True)
+        self.assertIs(failed["evicted"], False)
+        self.assertEqual(failed["status"], "eviction_failed")
+        self.assertNotIn("eviction_ms", failed)
 
     def test_reject_malformed_answers_without_retrying_the_image(self):
         for response in ('{"count":1,"x":true,"y":2}', '{"count":1,"x":9.9,"y":2}',
@@ -183,6 +191,47 @@ class VisionTests(unittest.TestCase):
             self.assertIsNone(grid.resolve({"labels": [text, "Cancel", "Open", "Zoom"]}, "Open"))
         with self.assertRaises(ProbeError):
             grid.resolve({"labels": ["Print"]}, "Print")
+
+    def test_grid_size_preference_is_scoped_and_optional(self):
+        policy = self.config["roles"]["roi_grounder"]
+        order = list(enumerate(policy["candidates"], 1))
+        tags = policy["candidates"]
+        installed = {tags[0]: {"size": 4}, tags[1]: {"size": 2}, tags[2]: {"size": 2},
+                     tags[3]: {"size": True}, "outside:1b": {"size": 1}}
+        grid = Grid.parse("2 20,25 75,25 20,55 75,55", self.crop)
+        self.assertEqual(vision_candidates(policy, installed, grid), [order[i] for i in (1, 2, 0, 3)])
+        self.assertEqual(vision_candidates(policy, installed, None), order)
+        large = Grid.parse("1 20,5 20,15 20,25 20,35 20,45 20,55 20,65", self.crop)
+        self.assertEqual(vision_candidates(policy, installed, large), order)
+        for value in (False, None):
+            if value is None:
+                policy.pop("small_grid_first")
+            else:
+                policy["small_grid_first"] = value
+            validate_config(self.config)
+            self.assertEqual(vision_candidates(policy, installed, grid), order)
+        policy["small_grid_first"] = 1
+        with self.assertRaisesRegex(ValueError, "small_grid_first"):
+            validate_config(self.config)
+
+    def test_smaller_grid_choice_must_pass_probe_before_pixels(self):
+        tags = self.config["roles"]["roi_grounder"]["candidates"]
+        self.model.tags = set(tags[:2])
+        self.model.bad_json.add(tags[1])
+        original = self.model.models
+        def inventory(endpoint):
+            rows = original(endpoint)
+            if endpoint == "tags":
+                rows[tags[1]]["size"] //= 2
+            return rows
+        self.model.response = '{"labels":["Workshop","Back"]}'
+        grid = Grid.parse("2 20,25 75,25", self.crop)
+        with patch.object(self.model, "models", side_effect=inventory):
+            point = ground(self.model, self.config, self.run, self.review(), None, grid)
+        self.assertEqual(point, (20, 25))
+        self.assertEqual([body["model"] for body in self.model.crop_calls()], [tags[0]])
+        self.assertEqual([(r["rank"], r["status"], r["evicted"]) for r in self.run.events
+                          if r["event"] == "probe"], [(2, "schema_failed", True), (1, "ok", True)])
 
     def test_uneven_grid_requires_whole_button_labels(self):
         crop = replace(self.crop, width=480, height=240)

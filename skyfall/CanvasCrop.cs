@@ -170,10 +170,11 @@ sealed partial class ControlBridge
         var image = Unchanged(c);
         if (image == null) return "stale";
         c.checkedOnce = true;
-        var boxes = ButtonBoxes(image);
+        int scale;
+        var boxes = ButtonBoxes(image, out scale);
         string result = "unavailable";
 #if LOCAL_OCR
-        try { result = Recognize(image, name, boxes); }
+        try { result = Recognize(image, name, boxes, scale); }
         catch (Exception) { result = "unavailable"; }
 #endif
         if (result == "missing" || result == "unavailable") result += ButtonGrid(boxes);
@@ -190,8 +191,9 @@ sealed partial class ControlBridge
         return " " + boxes.Count(b => b.Top == boxes[0].Top) + " " + String.Join(" ", centers);
     }
 
-    static Rectangle[] ButtonBoxes(byte[] image)
+    static Rectangle[] ButtonBoxes(byte[] image, out int scale)
     {
+        scale = 1;
         using (var stream = new MemoryStream(image))
         using (var bitmap = new Bitmap(stream))
         {
@@ -207,6 +209,7 @@ sealed partial class ControlBridge
             var visited = new bool[pixels.Length];
             var queue = new int[pixels.Length];
             var boxes = new List<Rectangle>();
+            int compact = 0;
             int[] steps = { -w, w, -1, 1 };
             for (int p = 0; p < pixels.Length; p++)
             {
@@ -235,6 +238,17 @@ sealed partial class ControlBridge
                     tail < width * height * .65 || tail == width * height) continue;
                 boxes.Add(new Rectangle(left, top, width, height));
                 if (boxes.Count > 16) return null;
+                // Estimate ink height inside the flat fill, ignoring edge antialiasing.
+                int first = bottom, last = top;
+                for (int y = top + 2; y <= bottom - 2; y++)
+                    for (int x = left + 2; x <= right - 2; x++)
+                        if (pixels[y * w + x] != pixels[p])
+                        {
+                            first = Math.Min(first, y);
+                            last = y;
+                            break;
+                        }
+                if (last >= first && last - first < 11) compact++;
             }
             if (boxes.Count < 2) return null;
             var columns = boxes.Select(b => new { b.Left, b.Right }).Distinct().OrderBy(c => c.Left).ToArray();
@@ -242,6 +256,7 @@ sealed partial class ControlBridge
             if (columns.Length * rows.Length != boxes.Count || boxes.Distinct().Count() != boxes.Count ||
                 columns.Skip(1).Where((c, i) => c.Left < columns[i].Right).Any() ||
                 rows.Skip(1).Where((r, i) => r.Top < rows[i].Bottom).Any()) return null;
+            if (compact * 2 >= boxes.Count) scale = 2;
             return boxes.OrderBy(b => b.Top).ThenBy(b => b.Left).ToArray();
         }
     }
@@ -249,7 +264,7 @@ sealed partial class ControlBridge
 #if LOCAL_OCR
     // OCR may merge neighboring buttons into one line. Use pixel boundaries to
     // separate them and never accept a substring such as Save inside Save As.
-    static string ReadButtons(OcrResult result, Rectangle[] boxes, string name)
+    static string ReadButtons(OcrResult result, Rectangle[] boxes, string name, int scale)
     {
         var labels = boxes.Select(b => new List<string>()).ToArray();
         foreach (var line in result.Lines)
@@ -259,10 +274,10 @@ sealed partial class ControlBridge
             for (int i = 0; i < boxes.Length; i++)
             {
                 var cell = boxes[i];
-                if (rect.Right <= cell.Left || rect.Left >= cell.Right ||
-                    rect.Bottom <= cell.Top || rect.Top >= cell.Bottom) continue;
-                if (rect.Left < cell.Left || rect.Right > cell.Right ||
-                    rect.Top < cell.Top || rect.Bottom > cell.Bottom) return "missing";
+                if (rect.Right <= cell.Left * scale || rect.Left >= cell.Right * scale ||
+                    rect.Bottom <= cell.Top * scale || rect.Top >= cell.Bottom * scale) continue;
+                if (rect.Left < cell.Left * scale || rect.Right > cell.Right * scale ||
+                    rect.Top < cell.Top * scale || rect.Bottom > cell.Bottom * scale) return "missing";
                 labels[i].Add(word.Text);
             }
         }
@@ -278,13 +293,15 @@ sealed partial class ControlBridge
         return found ?? "missing";
     }
 
-    static string Recognize(byte[] image, string name, Rectangle[] boxes)
+    static string Recognize(byte[] image, string name, Rectangle[] boxes, int scale)
     {
         var engine = OcrEngine.TryCreateFromUserProfileLanguages();
         if (engine == null) return "unavailable";
         using (var stream = new MemoryStream(image))
-        using (var bitmap = new Bitmap(stream))
+        using (var original = new Bitmap(stream))
+        using (var enlarged = scale == 1 ? null : new Bitmap(original, original.Width * scale, original.Height * scale))
         {
+            var bitmap = enlarged ?? original;
             var bounds = new Rectangle(0, 0, bitmap.Width, bitmap.Height);
             var data = bitmap.LockBits(bounds, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
             byte[] rgba = new byte[bitmap.Width * bitmap.Height * 4];
@@ -311,7 +328,7 @@ sealed partial class ControlBridge
                     Thread.Sleep(4);
                 }
                 var result = operation.GetResults();
-                if (boxes != null) return ReadButtons(result, boxes, name);
+                if (boxes != null) return ReadButtons(result, boxes, name, scale);
                 string found = null;
                 foreach (var line in result.Lines)
                 {

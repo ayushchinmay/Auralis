@@ -26,6 +26,7 @@
       "allow_pull": true
     },
     "roi_grounder": {
+      "small_grid_first": true,
       "candidates": ["qwen3-vl:4b", "qwen3.5:4b", "qwen3.5:2b", "gemma4:e4b"],
       "num_ctx": 2048,
       "keep_alive": "15s",

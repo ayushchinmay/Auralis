@@ -131,13 +131,25 @@ def check_cancelled(cancelled):
         raise ProbeError("control_cancelled")
 
 
+def vision_candidates(policy, installed, grid):
+    # Preserve policy ranks in audit packets, including when a small grid
+    # needs only transcription. A manifest size is never proof of VRAM fit.
+    ranked = list(enumerate(policy["candidates"], 1))
+    if grid and len(grid.centers) <= 6 and policy.get("small_grid_first") is True:
+        def size(item):
+            value = installed.get(item[1], {}).get("size")
+            return value if type(value) is int and value > 0 else float("inf")
+        ranked.sort(key=size)
+    return ranked
+
+
 def ground(client, config, run, review, cancelled, grid=None, *, source=None):
     """Probe in order. Never resend an approved crop, including after failure."""
     policy = config["roles"]["roi_grounder"]
     with admitted(client, run.directory.parent, source) as client:
         check_cancelled(cancelled)
         installed = client.models("tags")
-        for rank, tag in enumerate(policy["candidates"], 1):
+        for rank, tag in vision_candidates(policy, installed, grid):
             check_cancelled(cancelled)
             row = probe_row("roi_grounder", tag, rank, policy)
             if tag not in installed:
@@ -148,7 +160,6 @@ def ground(client, config, run, review, cancelled, grid=None, *, source=None):
                     row["status"] = status
                     if request is not None:
                         row["selected_model"] = tag
-                        run.emit(row.copy())
                         prompt = (
                             "Locate the button or control with this exact visible label: "
                             + json.dumps(review.request.name)
@@ -173,18 +184,16 @@ def ground(client, config, run, review, cancelled, grid=None, *, source=None):
                                 })
                                 ms = elapsed(start)
                         point = decode_point(response, review.crop, grid, review.request.name)
-                if row["selected_model"]:
-                    # Eviction and the empty /ps check must finish before releasing a point.
-                    check_cancelled(cancelled)
-                    run.emit(dict(event="roi", status="abstain" if point is None else "preview",
-                                  vision_ms=ms))
-                    return point
             except ProbeError as exc:
-                if row["selected_model"]:
-                    raise
                 row["status"] = str(exc)
-                if row["status"] in ABORT:
+                if row["selected_model"] or row["status"] in ABORT:
                     run.emit(row)
                     raise
+            # Only the completed turn includes final residency and eviction evidence.
             run.emit(row)
+            if row["selected_model"]:
+                check_cancelled(cancelled)
+                run.emit(dict(event="roi", status="abstain" if point is None else "preview",
+                              vision_ms=ms))
+                return point
     raise ProbeError("no_vision")

@@ -44,7 +44,7 @@ sealed class VisionFixture : Form
         if (layout == 8) return;
         using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
         using (var title = new Font("Segoe UI", 17, FontStyle.Bold, GraphicsUnit.Pixel))
-        using (var label = new Font("Segoe UI", 18, GraphicsUnit.Pixel))
+        using (var label = new Font("Segoe UI", layout == 17 ? 11 : layout >= 14 ? 10 : 18, GraphicsUnit.Pixel))
         using (var dark = new SolidBrush(Color.FromArgb(28, 43, 70)))
         using (var pen = new Pen(Color.FromArgb(166, 185, 207)))
         {
@@ -52,6 +52,9 @@ sealed class VisionFixture : Form
             string[] alternate = { "Browse", "Reset", "Options", "Format", "Layout", "Stop" };
             string[] pairs = { "Export", "Export All", "Solo", "Solo Safe", "Zoom", "Zoom In" };
             string[] longer = { "Load", "Save As", "Mute", "Mute Track", "Print", "Print Preview" };
+            string[] mixer = { "Piano roll", "Channel rack", "Mixer", "Mixer track", "Mute", "Mute group" };
+            string[] toolbar = { "New layer", "New", "Select all", "Deselect", "Crop", "Crop image" };
+            bool inverted = layout >= 14 && layout <= 16;
             for (int i = 0; i < 6; i++)
             {
                 var box = new Rectangle(18 + (i % 3) * 151, 52 + (i / 3) * 89, 140, 72);
@@ -60,14 +63,17 @@ sealed class VisionFixture : Form
                 if (layout >= 11)
                     box = new Rectangle(i % 2 == 0 ? 16 : 166, new int[] {48, 102, 171}[i / 2],
                                         i % 2 == 0 ? 137 : 298, new int[] {43, 58, 52}[i / 2]);
-                g.FillRectangle(layout >= 9 ? Brushes.LightCyan : Brushes.White, box);
+                g.FillRectangle(inverted ? dark : layout >= 9 ? Brushes.LightCyan : Brushes.White, box);
                 g.DrawRectangle(pen, box);
                 string name = labels[(i + layout) % 6];
                 if (layout >= 9) name = alternate[i];
                 if (layout >= 11) name = layout == 12 ? longer[i] : pairs[i];
                 if (layout == 13 && i == 5) name = "Export";
+                if (inverted) name = mixer[(i + (layout == 15 ? 3 : 0)) % 6];
+                if (layout == 16 && i == 1) name = "Mute";
+                if (layout == 17) name = toolbar[i];
                 if (layout == 7 && i < 2) name = "Publish";
-                g.DrawString(name, label, dark, box, fmt);
+                g.DrawString(name, label, inverted ? Brushes.White : dark, box, fmt);
             }
         }
     }
@@ -79,7 +85,7 @@ sealed class VisionFixture : Form
         if (line == "protect") Controls.Add(entry);
         else if (line == "unprotect") Controls.Remove(entry);
         else if (line == "move") Left -= 10;
-        else if (Int32.TryParse(line, out next) && next >= 0 && next <= 13) layout = next;
+        else if (Int32.TryParse(line, out next) && next >= 0 && next <= 17) layout = next;
         else { Console.WriteLine("invalid"); return; }
         Refresh();
         Console.WriteLine("ok");

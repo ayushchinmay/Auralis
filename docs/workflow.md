@@ -820,6 +820,10 @@ python -m benchmarks.vision_lab --mixed
 python -m benchmarks.vision_lab --ai
 python -m benchmarks.vision_lab --ai --fresh
 python -m benchmarks.vision_lab --ai --mixed
+python -m benchmarks.vision_lab --all
+python -m benchmarks.vision_lab --ai --compact --candidate qwen3.5:4b
+python -m benchmarks.vision_lab --ai --compact
+python -m benchmarks.vision_lab --ai --light
 ```
 
 The helper opens a borderless, offscreen synthetic canvas and rejects external
@@ -829,6 +833,10 @@ Its AI run also verifies every native grid center before inference. The AI runs 
 deliberately absent OCR query so the model must read the labels itself. Each
 turn includes a residency check and confirmed unload. One daemon serves the
 suite. No weights are pulled and no images enter the review packet.
+Use `--compact` for dark mixer buttons and `--light` for light toolbar buttons.
+`--all` combines all five sets. The optional `--candidate` flag restricts
+the in-memory lab policy to one configured model. Its rank in that run is
+one. Leave it out to test normal settings and candidate selection.
 
 ### First-step comparison
 
