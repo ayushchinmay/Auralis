@@ -1,16 +1,34 @@
 // A separate, offscreen process for the control guide lab. No external window handles.
 using System;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
 sealed class ControlFixture : Form
 {
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
     readonly Button print, other;
     readonly GroupBox group;
     int presses;
     int expansions;
     MenuItem zoom, extra, mixer;
+
+    [DllImport("user32.dll")] static extern bool TrackPopupMenuEx(IntPtr menu, uint flags, int x, int y,
+                                                                 IntPtr owner, IntPtr unused);
+    [DllImport("user32.dll")] static extern IntPtr GetThreadDesktop(uint id);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool GetUserObjectInformation(IntPtr obj, int index, out int value, int size, out int count);
+
+    void OpenFixtureMenu(int index)
+    {
+        int active, length;
+        if (!GetUserObjectInformation(GetThreadDesktop(GetCurrentThreadId()), 6, out active, 4, out length)
+                || active != 0 || length != 4 || Menu == null) return;
+        // TPM_RETURNCMD | TPM_NONOTIFY. Ignore all results.
+        TrackPopupMenuEx(Menu.MenuItems[index].Handle, 0x180, 178, 255, Handle, IntPtr.Zero);
+    }
 
     void AddMenus()
     {
@@ -114,6 +132,8 @@ sealed class ControlFixture : Form
         else if (line == "enable-menu") zoom.Enabled = true;
         else if (line == "rename-menu") zoom.Text = "Magnification";
         else if (line == "duplicate-menu") extra.Text = "Zoom In";
+        else if (line == "fixture-view") OpenFixtureMenu(0);
+        else if (line == "fixture-tools") OpenFixtureMenu(1);
         else { Console.WriteLine("error"); return; }
         Console.WriteLine("ok");
     }
@@ -135,10 +155,12 @@ sealed class ControlFixture : Form
     [STAThread]
     static void Main(string[] args)
     {
+        bool scaled = args.Length == 1 && args[0] == "menus-dpi";
+        if (scaled && !SetProcessDpiAwarenessContext(new IntPtr(-4))) return;
         Application.EnableVisualStyles();
         using (var app = new ControlFixture(args.Length == 1 && args[0] == "studio"))
         {
-            if (args.Length == 1 && args[0] == "menus") app.AddMenus();
+            if (scaled || (args.Length == 1 && args[0] == "menus")) app.AddMenus();
             Application.Run(app);
         }
     }

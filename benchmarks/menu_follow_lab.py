@@ -1,0 +1,207 @@
+"""Exercise only the synthetic Windows menu fixture on a new non-input desktop."""
+import ctypes as c
+from ctypes import wintypes as w
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from time import monotonic, sleep
+from uuid import uuid4
+
+from benchmarks import chrome_lab as lab
+from benchmarks.linux_lab import check
+from skyfall.audit import Run, branch
+from skyfall.windows import compiled_helper, helper_process
+
+
+class Bar(c.Structure):
+    _fields_ = [("size", w.DWORD), ("rect", w.RECT), ("menu", w.HANDLE),
+                ("window", w.HWND), ("flags", w.DWORD)]
+
+
+def wait_popup(desk, pid, menu):
+    u = lab.user
+    until = monotonic()+1
+    while monotonic() < until:
+        for h, _ in lab.windows(desk, pid):
+            cls = c.create_unicode_buffer(50)
+            u.GetClassNameW(h, cls, 50)
+            info = Bar(size=c.sizeof(Bar))
+            if cls.value == "#32768" and u.GetMenuBarInfo(h, -4, 0, c.byref(info)) and info.menu == menu:
+                return h
+        sleep(.005)
+    raise RuntimeError("popup absent")
+
+
+def wait_hidden(desk, helper):
+    until = monotonic()+.8
+    while lab.layers(desk, helper):
+        check(monotonic() < until, "layer remained")
+        sleep(.005)
+
+
+def wait_target(desk, pid, owner, helper, menu, index, caption, start):
+    u = lab.user
+    popup = wait_popup(desk, pid, menu)
+    r = w.RECT()
+    check(u.GetMenuItemRect(None, menu, index, c.byref(r)), "row bounds")
+    a, b = w.POINT(r.left, r.top), w.POINT(r.right, r.bottom)
+    u.LogicalToPhysicalPointForPerMonitorDPI.argtypes = [w.HWND, c.POINTER(w.POINT)]
+    for point in (a, b):
+        check(u.LogicalToPhysicalPointForPerMonitorDPI(owner, c.byref(point)), "display scaling")
+    x = (a.x+b.x)//2
+    check(u.WindowFromPoint(w.POINT(x, (a.y+b.y)//2)) == popup, "obscured popup")
+    # Independent expected bounds of the passive point layer, clipped at the display edge.
+    pad = int(max(165, min(560, 70+len(caption)*15))*1.12)
+    last = None
+    while monotonic()-start < 1.5:
+        for h, _ in lab.windows(desk, helper):
+            rect = w.RECT()
+            if not u.GetWindowRect(h, c.byref(rect)):
+                continue
+            last = (rect.left, rect.right, rect.bottom)
+            if (abs(rect.bottom-(b.y+140)) <= 2 and abs(rect.left-max(0, x-pad)) <= 2
+                    and abs(rect.right-min(u.GetSystemMetrics(0), x+pad)) <= 2):
+                check(len(lab.layers(desk, helper)) == 1, "passive layer")
+                return round((monotonic()-start)*1000, 3)
+        sleep(.005)
+    raise RuntimeError(f"did not follow {last} {(x-pad,x+pad,b.y+140)}")
+
+
+def inspect(name, aware):
+    desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
+    lab.isolated(desk, name)
+    u = lab.user
+    u.SetThreadDpiAwarenessContext(c.c_void_p(-4))
+    u.WindowFromPoint.argtypes = [w.POINT]
+    u.WindowFromPoint.restype = w.HWND
+    u.GetMenu.restype = u.GetSubMenu.restype = w.HANDLE
+    u.GetMenu.argtypes = [w.HWND]
+    u.GetSubMenu.argtypes = [w.HANDLE, c.c_int]
+    u.GetMenuBarInfo.argtypes = [w.HWND, w.LONG, w.LONG, c.POINTER(Bar)]
+    u.GetMenuItemRect.argtypes = [w.HWND, w.HANDLE, w.UINT, c.POINTER(w.RECT)]
+    u.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, c.c_int]
+    u.MoveWindow.argtypes = [w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.BOOL]
+    run = Run()
+    run.motion = "instant"
+    with compiled_helper(run, "ControlFixture") as app, helper_process(app, "menus-dpi" if aware else "menus") as (child, receive):
+        check(receive() == "ready", "fixture")
+        hwnd, = [h for h, title in lab.windows(desk, child.pid) if title == "Synthetic control lab"]
+        check(u.MoveWindow(hwnd, 80, 100, 790, 430, True), "position")
+        root = u.GetMenu(hwnd)
+        view = u.GetSubMenu(root, 0)
+        zoom = u.GetSubMenu(view, 0)
+        check(root and view and zoom, "menus")
+
+        def post(message, arg, extra=0):
+            lab.isolated(desk, name)
+            owner = w.DWORD()
+            check(child.poll() is None and u.GetWindowThreadProcessId(hwnd, c.byref(owner))
+                  and owner.value == child.pid and u.GetMenu(hwnd) == root, "fixture changed")
+            check(u.PostMessageW(hwnd, message, arg, extra), "fixture message")
+
+        from contextlib import closing
+        from skyfall.config import load_config
+        from skyfall.session import Session
+        rows = []
+
+        def command(line):
+            child.stdin.write(line + b"\n")
+            child.stdin.flush()
+
+        with closing(Session(load_config(Path("config.yaml")), run)) as session:
+            session.attach(child.pid, find=True)
+            helper = session.backend.process.pid
+
+            def ready():
+                result = session.preview("Where is the Zoom In menu item under View > Zoom?", False)
+                check(result["result"] == "scheduled" and result["menu_path"] == ("View", "Zoom", "Zoom In")
+                      and not session.router and not session.pending, "menu hint")
+                until = monotonic()+2
+                while not session.backend.showing():
+                    check(monotonic() < until, "no initial drawing")
+                    sleep(.005)
+                check(len(lab.layers(desk, helper)) == 1, "initial layer")
+
+            for case in ["nested"]*5 + ["clear", "wrong"]:
+                ready()
+                sleep(.2 if len(rows) % 2 else 0)
+                try:
+                    start = monotonic()
+                    command(b"fixture-tools" if case == "wrong" else b"fixture-view")
+                    if case == "wrong":
+                        other = u.GetSubMenu(root, 1)
+                        wait_popup(desk, child.pid, other)
+                        sleep(.3)
+                        check(not lab.layers(desk, helper), "wrong branch followed")
+                        continue
+                    first = wait_target(desk, child.pid, hwnd, helper, view, 0, "2 / 3   ·   Zoom\nZoom In", start)
+                    if case == "clear":
+                        session.discard()
+                        wait_hidden(desk, helper)
+                        wait_popup(desk, child.pid, view)
+                        continue
+                    post(0x100, 0x28)
+                    sleep(.04)
+                    start = monotonic()
+                    post(0x100, 0x27)
+                    second = wait_target(desk, child.pid, hwnd, helper, zoom, 0,
+                                         "3 / 3   ·   Zoom In\nShortcut   Ctrl+I", start)
+                finally:
+                    start = monotonic()
+                    post(0x1f, 0)
+                    check(receive() == "ok", "popup")
+                    if sys.exc_info()[0] is None:
+                        wait_hidden(desk, helper)
+                rows.append([first, second, round((monotonic()-start)*1000, 3)])
+        child.stdin.write(b"count\n")
+        child.stdin.flush()
+        check(receive() == "0", "unexpected activation")
+    run.finish(False)
+    return dict(aware=aware, follow_ms=rows, cleared=True, wrong_declined=True, activations=0)
+
+
+def main():
+    check(sys.platform == "win32" and branch().startswith("lab/"), "Windows lab only")
+    lab.api()
+    if len(sys.argv) == 3:
+        _, name, folder = sys.argv
+        lab.isolated(lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId()), name)
+        out = Path(folder)
+        check(out.resolve() == out and out.parent == Path("artifacts/runs").resolve() and out.name.startswith("menu-"),
+              "lab folder")
+        try:
+            result = [inspect(name, aware) for aware in (False, True)]
+        except Exception as exc:
+            result = dict(error=type(exc).__name__, reason=str(exc)[:90] if type(exc) is RuntimeError else "")
+        with (out/"report.json").open("x") as stream:
+            json.dump(result, stream)
+        return
+    name = "OCU-"+uuid4().hex
+    desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
+    check(desk, "private desktop")
+    try:
+        with TemporaryDirectory(prefix="menu-", dir=Path("artifacts/runs").resolve()) as tmp:
+            args = [sys.executable, "-B", "-m", "benchmarks.menu_follow_lab", name, tmp]
+            if sys.argv[1:] == ["--wheel"]:
+                from benchmarks.edge_page_lab import wheel
+                package = Path(tmp)/"package"
+                digest = wheel(package, "0.64.0")
+                script = ("import sys,runpy,pathlib;sys.path.insert(0,sys.argv.pop(1));import skyfall;"
+                          "assert pathlib.Path(skyfall.__file__).resolve().parent==pathlib.Path(sys.path[0])/'skyfall';"
+                          "runpy.run_module('benchmarks.menu_follow_lab',run_name='__main__')")
+                args = [sys.executable, "-B", "-c", script, package, name, tmp]
+            else:
+                check(len(sys.argv) == 1, "arguments")
+                digest = None
+            with lab.launch(desk, name, args, Path.cwd()) as child:
+                check(lab.kernel.WaitForSingleObject(child.process, 60000) == 0, "timeout")
+                result = json.loads((Path(tmp)/"report.json").read_bytes())
+                check("error" not in result, str(result))
+                print(json.dumps(dict(wheel_sha256=digest, sessions=result)))
+    finally:
+        lab.user.CloseDesktop(desk)
+
+
+if __name__ == "__main__":
+    main()

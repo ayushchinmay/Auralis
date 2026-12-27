@@ -154,12 +154,14 @@ sealed partial class ControlBridge
         return false;
     }
 
-    ControlBridge(int pid, IntPtr expected, bool aware)
+    ControlBridge(int pid, IntPtr expected, bool aware, int[] watch = null, IntPtr root = default(IntPtr))
     {
         this.aware = aware;
         app = Process.GetProcessById(pid);
         birth = app.StartTime.Ticks;
-        window = app.MainWindowHandle;
+        trackedPath = watch;
+        trackedMenu = root;
+        window = watch == null ? app.MainWindowHandle : expected;
         if (window == IntPtr.Zero || (expected != IntPtr.Zero && expected != window) ||
             app.SessionId != Process.GetCurrentProcess().SessionId) throw new InvalidOperationException();
         Owner();
@@ -171,11 +173,37 @@ sealed partial class ControlBridge
             cache.Add(prop);
     }
 
+    // Set only on the read-only watchdog's separate inspector. Never use
+    // a popup as a new search root or a grant for an input operation.
+    readonly IntPtr trackedMenu;
+    readonly int[] trackedPath;
+
+    bool TrackedPopup(IntPtr candidate)
+    {
+        if (trackedPath == null || candidate == IntPtr.Zero || trackedMenu == IntPtr.Zero ||
+            GetMenu(window) != trackedMenu) return false;
+        uint pid, ownerPid;
+        var thread = GetWindowThreadProcessId(candidate, out pid);
+        if (thread == 0 || pid != app.Id || thread != GetWindowThreadProcessId(window, out ownerPid) ||
+            ownerPid != pid) return false;
+        var info = new MenuInfo { size = Marshal.SizeOf(typeof(MenuInfo)) };
+        if (!GetMenuBarInfo(candidate, -4, 0, ref info) || info.menu == IntPtr.Zero) return false;
+        var menu = trackedMenu;
+        for (int i = 0; i < trackedPath.Length - 1; i++)
+        {
+            menu = GetSubMenu(menu, trackedPath[i]);
+            if (menu == IntPtr.Zero) return false;
+            if (menu == info.menu) return true;
+        }
+        return false;
+    }
+
     void Owner()
     {
         uint pid;
         app.Refresh();
-        if (app.HasExited || window != app.MainWindowHandle || birth != app.StartTime.Ticks ||
+        if (app.HasExited || birth != app.StartTime.Ticks ||
+            (window != app.MainWindowHandle && !TrackedPopup(app.MainWindowHandle)) ||
             GetWindowThreadProcessId(window, out pid) == 0 || pid != app.Id)
             throw new InvalidOperationException();
     }
@@ -710,17 +738,32 @@ sealed partial class ControlBridge
             caption = Describe(hit.kind, label, false, false, null, null) + "\n" + Answer(goal, state);
         }
         else if (!uncertain && hit.key != "-") caption += (caption.Contains("\n") ? "   ·   " : "\nShortcut   ") + hit.key;
+        string[] menuLabels = null;
+        string menuKey = "-";
+        var initialIndices = new List<int>();
+        var menuRoot = prior.menuResult == null ? IntPtr.Zero : GetMenu(window);
         if (prior.menuResult != null)
         {
-            if (MenuPath(prior.menuRequest) != prior.menuResult) return "stale";
+            if (MenuPath(prior.menuRequest, initialIndices) != prior.menuResult || menuRoot != GetMenu(window))
+                return "stale";
             var parts = prior.menuResult.Split(' ');
             var labels = parts.Skip(2).Select(s => Encoding.UTF8.GetString(Convert.FromBase64String(s))).ToArray();
-            caption = "Menu   ·   " + labels[0];
+            if (prior.bar && labels.Length > 1 && stopKey == null) menuLabels = labels;
+            menuKey = parts[1];
+            caption = (menuLabels == null ? "Menu" : "1 / " + labels.Length) + "   ·   " + labels[0];
             string hint = String.Join("  ›  ", labels.Skip(1));
             if (parts[1] != "-") hint += (hint.Length > 0 ? "     " : "Shortcut   ") + parts[1];
             if (hint.Length > 0) caption += "\n" + hint;
         }
         var ink = Ink.ForControl(tool, box, screen, caption);
+        PopupHint popup = null;
+        Func<Ink> follow = null;
+        if (menuLabels != null)
+            follow = () => {
+                var live = Volatile.Read(ref popup);
+                return live == null ? ink : live.Visible(window) ? live.ink : null;
+            };
+        int lifetime = follow == null ? 3600 : 8500;
         ObserveHint(caption);
         var dismissal = activeHint = new HintDismissal();
         // A separate MTA watches the provider. The overlay expires even if the provider hangs.
@@ -733,10 +776,13 @@ sealed partial class ControlBridge
             try
             {
                 if (hit.group != null || recheckSearch || prior.menuResult != null)
-                    inspector = new ControlBridge(app.Id, window, aware) { role = requestedRole, query = label };
-                while (current() && clock.ElapsedMilliseconds < 3600)
+                    inspector = new ControlBridge(app.Id, window, aware,
+                        menuLabels == null ? null : initialIndices.ToArray(), menuRoot)
+                        { role = requestedRole, query = label };
+                var indices = menuLabels == null ? null : new List<int>();
+                while (current() && clock.ElapsedMilliseconds < lifetime)
                 {
-                    if (hit.panelUnchanged == null) Thread.Sleep(125);
+                    if (hit.panelUnchanged == null) Thread.Sleep(follow == null ? 125 : 70);
                     else
                     {
                         // Check the selected tab between full scans. Only the full
@@ -752,14 +798,28 @@ sealed partial class ControlBridge
                         }
                     }
                     Hit live;
-                    if (!current() || !Same(hit, label, viaShortcut) ||
-                        (state != null && ReadIndicator(hit) != state) ||
-                        (prior.menuResult != null && inspector.MenuPath(prior.menuRequest) != prior.menuResult) ||
+                    if (!current()) break;
+                    if (prior.menuResult != null && inspector.MenuPath(prior.menuRequest, indices) != prior.menuResult)
+                        break;
+                    PopupHint next = null;
+                    if (indices != null)
+                    {
+                        if (GetMenu(window) != menuRoot || !indices.SequenceEqual(initialIndices)) break;
+                        var previous = Volatile.Read(ref popup);
+                        next = inspector.PopupTarget(indices, menuLabels, menuKey, screen, tool, previous);
+                        if (next == null && (previous != null || clock.ElapsedMilliseconds >= 3600)) break;
+                    }
+                    // When the native popup is exposed it is the new drawing target.
+                    // Keep checking the original UIA identity as well as the menu path.
+                    if (!Same(hit, label, viaShortcut)) break;
+                    if (next == null && ((state != null && ReadIndicator(hit) != state) ||
                         (hit.group != null && inspector.Recheck(hit.group) == null) ||
                         (recheckSearch && (inspector.Search(out live, scope: prior.scope, bar: prior.bar) != "found" ||
                                            !hit.id.SequenceEqual(live.id))) ||
-                        ((stopKey != null || recheckSearch) && !Exposed(hit))) break;
+                        ((stopKey != null || recheckSearch) && !Exposed(hit)))) break;
                     if (!current() || (hit.panelUnchanged != null && !hit.panelUnchanged())) break;
+
+                    if (next != null) Volatile.Write(ref popup, next);
                     long expiry = Interlocked.Read(ref validUntil);
                     long checkedAt = clock.ElapsedMilliseconds;
                     if (checkedAt >= expiry ||
@@ -779,8 +839,8 @@ sealed partial class ControlBridge
             {
                 using (var stop = stopKey == null ? null :
                     EventWaitHandle.OpenExisting(@"Local\SkyFall-" + stopKey, EventWaitHandleRights.Synchronize))
-                using (var layer = InkLayer.Present(ink, screen, 1.12f, 3600,
-                    () => current() && (stop == null || !stop.WaitOne(0)) && Visible(box), stopKey != null, dismissal))
+                using (var layer = InkLayer.Present(ink, screen, 1.12f, lifetime,
+                    () => current() && (stop == null || !stop.WaitOne(0)) && Visible(box), stopKey != null, dismissal, follow))
                 {
                     if (layer.IsDisposed) return;
                     Action finished = () => {
@@ -814,14 +874,99 @@ sealed partial class ControlBridge
 
     // Standard Win32 menus expose their closed hierarchy via HMENU. Never send
     // WM_COMMAND, synthesize input, or open a submenu just to discover its children.
+    [StructLayout(LayoutKind.Sequential)]
+    struct MenuRect
+    {
+        public int left, top, right, bottom;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct MenuInfo
+    {
+        public int size;
+        public MenuRect rect;
+        public IntPtr menu, child;
+        public int flags;
+    }
+    [DllImport("user32.dll")] static extern bool GetMenuBarInfo(IntPtr popup, int obj, int item, ref MenuInfo info);
+    [DllImport("user32.dll")] static extern bool GetMenuItemRect(IntPtr owner, IntPtr menu, int index, out MenuRect rect);
+
+    [DllImport("user32.dll")] static extern bool LogicalToPhysicalPointForPerMonitorDPI(IntPtr window, ref Point point);
+    static Rectangle PopupBox(IntPtr owner, MenuRect rect)
+    {
+        var a = new Point(rect.left, rect.top);
+        var b = new Point(rect.right, rect.bottom);
+        if (!LogicalToPhysicalPointForPerMonitorDPI(owner, ref a) ||
+            !LogicalToPhysicalPointForPerMonitorDPI(owner, ref b)) return Rectangle.Empty;
+        return Rectangle.FromLTRB(a.X, a.Y, b.X, b.Y);
+    }
+
+    sealed class PopupHint
+    {
+        public Ink ink;
+        public IntPtr menu, popup;
+        public int index, depth;
+
+        public bool Visible(IntPtr owner)
+        {
+            MenuRect rect;
+            uint pid, appId;
+            var b = ink.Target;
+            // Nested popup borders overlap a few pixels of the parent row.
+            int inset = Math.Min(12, b.Width / 4);
+            var thread = GetWindowThreadProcessId(owner, out appId);
+            return thread != 0 && thread == GetWindowThreadProcessId(popup, out pid) && pid == appId &&
+                GetMenuItemRect(IntPtr.Zero, menu, index, out rect) && PopupBox(owner, rect) == b &&
+                WindowFromPoint(new Point(b.Left + b.Width / 2, b.Top + b.Height / 2)) == popup &&
+                WindowFromPoint(new Point(b.Left + inset, b.Top + 2)) == popup &&
+                WindowFromPoint(new Point(b.Right - inset, b.Top + 2)) == popup &&
+                WindowFromPoint(new Point(b.Left + inset, b.Bottom - 3)) == popup &&
+                WindowFromPoint(new Point(b.Right - inset, b.Bottom - 3)) == popup;
+        }
+    }
+
+    PopupHint PopupTarget(List<int> indices, string[] labels, string key, Rectangle screen, string tool, PopupHint previous)
+    {
+        // Only follow the exact branch just verified twice. A popup elsewhere in
+        // the same process (including a context menu) is not evidence of this path.
+        if (indices.Count != labels.Length) return null;
+        var menu = GetMenu(window);
+        PopupHint last = null;
+        for (int i = 1; i < indices.Count; i++)
+        {
+            menu = GetSubMenu(menu, indices[i-1]);
+            MenuRect rect;
+            if (menu == IntPtr.Zero || !GetMenuItemRect(IntPtr.Zero, menu, indices[i], out rect)) break;
+            var box = PopupBox(window, rect);
+            if (box.Width < 8 || box.Height < 8 || !screen.Contains(box)) return null;
+            var popup = WindowFromPoint(new Point(box.Left + box.Width / 2, box.Top + box.Height / 2));
+            var info = new MenuInfo { size = Marshal.SizeOf(typeof(MenuInfo)) };
+            uint pid;
+            if (popup == IntPtr.Zero || GetWindowThreadProcessId(popup, out pid) == 0 || pid != app.Id ||
+                !GetMenuBarInfo(popup, -4, 0, ref info) || info.menu != menu) return null;
+            if (previous != null && previous.depth == i && previous.menu == menu && previous.popup == popup &&
+                previous.index == indices[i] && previous.ink.Target == box) last = previous;
+            else
+            {
+                string caption = (i+1) + " / " + labels.Length + "   ·   " + labels[i];
+                if (i+1 < labels.Length) caption += "\n" + String.Join("  ›  ", labels.Skip(i+1));
+                else if (key != "-") caption += "\nShortcut   " + key;
+                last = new PopupHint { ink = Ink.ForControl(tool, box, screen, caption),
+                    menu = menu, popup = popup, index = indices[i], depth = i };
+            }
+            if (!last.Visible(window)) return null;
+        }
+        return last;
+    }
+
     static readonly Regex MenuLabel = new Regex(@"^[\p{L}\p{M}0-9][\p{L}\p{M}0-9 '+-]{0,39}$");
     static readonly Regex PrivateMenu = new Regex(@"\d{4}|\b(?:RECENT|HISTORY|CLIPBOARD|ACCOUNT|PRIVATE|IGNORE|INSTRUCTIONS?)\b");
 
-    string ReadMenuPath(IntPtr root, string wanted, string[] prefix)
+    string ReadMenuPath(IntPtr root, string wanted, string[] prefix, List<int> indices = null)
     {
         const uint ByPosition = 0x400;
         var clock = Stopwatch.StartNew();
         var visited = new HashSet<IntPtr>();
+        var ancestors = indices == null ? null : new Dictionary<IntPtr, Tuple<IntPtr, int>>();
         var todo = new Queue<Tuple<IntPtr, string[]>>();
         todo.Enqueue(Tuple.Create(root, new string[0]));
         string found = null;
@@ -864,9 +1009,24 @@ sealed partial class ControlBridge
                     if (matchedBranch) return "ambiguous";
                     matchedBranch = true;
                 }
-                if (child != IntPtr.Zero) todo.Enqueue(Tuple.Create(child, next));
+                if (child != IntPtr.Zero)
+                {
+                    if (ancestors != null)
+                    {
+                        if (ancestors.ContainsKey(child) || child == root) return "stale";
+                        ancestors.Add(child, Tuple.Create(parent, index));
+                    }
+                    todo.Enqueue(Tuple.Create(child, next));
+                }
                 if (scoped || name != wanted) continue;
                 if (found != null) return "ambiguous";
+                if (indices != null)
+                {
+                    indices.Clear();
+                    indices.Add(index);
+                    for (var p = parent; p != root; p = ancestors[p].Item1)
+                        indices.Insert(0, ancestors[p].Item2);
+                }
                 string key = parts.Length == 2 && (Hotkey.IsMatch(parts[1]) ||
                     Regex.IsMatch(parts[1], @"\A(?:F(?:[1-9]|1[0-2])|[A-Z0-9]|Home|Ctrl\+<)\z")) ? parts[1] : "-";
                 found = "path " + key + " " + String.Join(" ", next);
@@ -875,7 +1035,7 @@ sealed partial class ControlBridge
         return found ?? "missing";
     }
 
-    string MenuPath(string encoded)
+    string MenuPath(string encoded, List<int> indices = null)
     {
         Owner();
         var root = GetMenu(window);
@@ -886,7 +1046,7 @@ sealed partial class ControlBridge
             return "missing";
         var prefix = labels.Skip(1).ToArray();
         var first = ReadMenuPath(root, labels[0], prefix);
-        if (first.StartsWith("path ") && ReadMenuPath(root, labels[0], prefix) != first) return "stale";
+        if (first.StartsWith("path ") && ReadMenuPath(root, labels[0], prefix, indices) != first) return "stale";
         Owner();
         return GetMenu(window) == root ? first : "stale";
     }

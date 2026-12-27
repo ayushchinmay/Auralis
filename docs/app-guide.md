@@ -40,6 +40,20 @@ standard native menu against the running app instead.
 
 ### Connected location questions
 
+On Windows a standard menu can show a numbered, click-through hint.
+For example, ask “Where is the Zoom In menu item under View > Zoom?”
+in a window with that menu path. Open **View** while the first hint is
+visible, then expand **Zoom**. When the native popup matches the verified
+path, the guide moves to **Zoom In**. You operate the menus yourself.
+
+The first hint lasts about 3.6 seconds. An open path can extend the total
+to 8.5 seconds. Closing the popup or changing the branch can end the
+hint. Custom menus, occlusion, moving between displays and applications
+that rebuild menus may prevent following. Check the text path in the
+panel if the cursor stops. The [Windows test](benchmarks.md#windows-menu-following-in-0640)
+uses synthetic native menus. KiCad's closed paths have been verified
+separately.
+
 Name the connected desktop app before or after the question. For example,
 `In Excel, where can I find Format Painter?` and `Where is Format Painter in Excel?`
 check the same ribbon path. The app name must match the connected executable's

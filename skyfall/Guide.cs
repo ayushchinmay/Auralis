@@ -412,8 +412,7 @@ internal class InkLayer : Form
         }
     }
 
-    public static InkLayer Present(Ink ink, Rectangle screen, float scale, int lifetime, Func<bool> valid,
-                                   bool monitorInput = false, HintDismissal dismissal = null)
+    static Rectangle DrawingBounds(Ink ink, Rectangle screen, float scale)
     {
         int minX = ink.Path[0].X, minY = ink.Path[0].Y, maxX = minX, maxY = minY;
         foreach (var pt in ink.Path)
@@ -433,6 +432,14 @@ internal class InkLayer : Form
             minX - padX, minY - padY, maxX + padX, maxY + padY));
         if (bounds.Width <= 0 || bounds.Height <= 0 || (long)bounds.Width * bounds.Height > 11000000)
             throw new InvalidOperationException("bounds");
+        return bounds;
+    }
+
+    public static InkLayer Present(Ink ink, Rectangle screen, float scale, int lifetime, Func<bool> valid,
+                                   bool monitorInput = false, HintDismissal dismissal = null,
+                                   Func<Ink> follow = null)
+    {
+        var bounds = DrawingBounds(ink, screen, scale);
         var layer = new InkLayer(bounds);
         var clock = Stopwatch.StartNew();
         var tick = new Timer { Interval = 16 };
@@ -443,6 +450,22 @@ internal class InkLayer : Form
         Action update = delegate {
             long ms = clock.ElapsedMilliseconds;
             if (ms >= lifetime || !valid()) { tick.Dispose(); layer.Close(); return; }
+            if (follow != null)
+            {
+                var next = follow();
+                if (next == null) { tick.Dispose(); layer.Close(); return; }
+                if (next != ink)
+                {
+                    ink = next;
+                    bounds = DrawingBounds(ink, screen, scale);
+                    // The user opened a popup. Reposition only our passive layer.
+                    if (!SetWindowPos(layer.Handle, new IntPtr(-1), bounds.X, bounds.Y,
+                                      bounds.Width, bounds.Height, 0x10))
+                        throw new InvalidOperationException("position");
+                    animated = false;
+                    layer.Finished = false;
+                }
+            }
             double progress = animated ? Math.Min(1, ms / duration) : 1;
             bool fading = speed > 0 && ms > lifetime - 220;
             if (layer.Finished && !fading) return;
@@ -453,7 +476,7 @@ internal class InkLayer : Form
                 layer.Finished = true;
                 if (layer.FinishedDrawing != null) layer.FinishedDrawing();
             }
-            tick.Interval = (monitorInput || !layer.Finished || fading) ? 16 : 80;
+            tick.Interval = (monitorInput || !layer.Finished || fading) ? 16 : follow != null ? 32 : 80;
         };
         tick.Tick += delegate {
             try { update(); }

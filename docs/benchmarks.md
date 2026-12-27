@@ -1,5 +1,51 @@
 # Open Computer Use measurements
 
+## Windows menu following in 0.64.0
+
+Ask for a standard menu path. While the hint is visible, open the
+highlighted menu yourself. The overlay can now point to the next row.
+The guide reads the hierarchy twice, checks the indices and validates
+the popup against the exact submenu, process and UI thread. Only the
+read-only overlay monitor can treat that popup as part of the original
+window. The cursor and input focus stay under your control.
+
+The [private Windows lab](../benchmarks/menu_follow_lab.py) uses a
+synthetic WinForms window with a real native menu. The fixture opens
+View, then the harness posts Down and Right to the fixture to expand
+Zoom. The production bridge receives no instruction to advance the hint.
+The observer checks the popup handle, row geometry and the position and
+styles of the single click-through layer. Timings include polling and
+the fixture opening the menu. Drawing uses instant motion.
+
+| Stage | Observations | Median | Slowest |
+| --- | ---: | ---: | ---: |
+| Open View to hint on Zoom | 10 | 95.7 ms | 130.9 ms |
+| Expand Zoom to hint on Zoom In | 10 | 69.0 ms | 120.5 ms |
+| Cancel menu to layer gone | 10 | 36.9 ms | 46.4 ms |
+
+The [recorded wheel runs](menu-follow-evidence.json) include five
+sequences per DPI mode, with Windows scaling the first fixture and
+the second handling per-monitor DPI. Neither fixture registered a
+command. Each also checked the wrong branch and explicit dismissal
+while the popup stayed open. Use `python -m benchmarks.menu_follow_lab --wheel`
+on a Windows lab branch. This tests the location of the overlay window,
+without reading pixels from the user's desktop.
+
+The separate blank KiCad editor check verified all 24 closed menu paths,
+bindings and initial overlays. Attempts to open its View menu on the
+non-input desktop did not produce a visible popup. Following a live
+KiCad popup remains unverified. The results also do not cover custom
+menus, mixed-monitor transitions or competitor menu guidance.
+
+The first KiCad run overlapped other Windows checks. To separate that
+observation from the timing comparison, `python -m benchmarks.kicad_lab --compare-closed`
+ran the 0.63.0, 0.64.0, 0.64.0 and 0.63.0 wheels sequentially with new
+profiles. All 96 paths passed. Excluding each session's first hint,
+the median was 22.2 ms for 0.63.0 and 20.1 ms for 0.64.0 across 46
+observations each. Two sessions per build are insufficient to infer
+a speedup. Wheel startup includes local compilation, which the Windows
+EXE avoids.
+
 ## Desktop appearance in 0.63.0
 
 The [public Dark Mode request](https://openskydive.bot/benchmarks-everyday-dark-mode.html)

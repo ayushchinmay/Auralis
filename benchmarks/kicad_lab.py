@@ -182,6 +182,10 @@ def observe(name, home, phrases, spoken=False):
 def main():
     check(sys.platform == "win32" and branch().startswith("lab/"), "Windows lab only")
     lab.api()
+    if sys.argv[1:] == ["--compare-closed"]:
+        for version in ("0.63.0", "0.64.0", "0.64.0", "0.63.0"):
+            print(json.dumps(trial(False, version=version)), flush=True)
+        return
     spoken = sys.argv[1:2] == ["--spoken"]
     if spoken:
         sys.argv.pop(1)
@@ -206,7 +210,7 @@ def main():
     print(json.dumps(trial(phrases)))
 
 
-def trial(phrases, installed=None, *, spoken=False):
+def trial(phrases, installed=None, *, spoken=False, version=None):
     check(sys.platform == "win32" and branch().startswith("lab/"), "Windows lab only")
     check(not spoken or (installed and not phrases), "installed voice only")
     name = "OCU-"+uuid4().hex
@@ -222,7 +226,7 @@ def trial(phrases, installed=None, *, spoken=False):
                 python = package/"runtime/python.exe"
             else:
                 package = home.parent/"package"
-                digest = wheel(package, "0.60.0" if phrases else "0.59.0")
+                digest = wheel(package, version or ("0.60.0" if phrases else "0.59.0"))
                 python = sys.executable
             command = ("import sys,runpy,pathlib;sys.path.insert(0,str(pathlib.Path.cwd()));"
                        "sys.path.insert(0,sys.argv.pop(1));import skyfall;"
