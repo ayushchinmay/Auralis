@@ -221,6 +221,16 @@ the next case. The test pipe has no model cancellation protocol.
 
 ## Phrase lookup lab
 
+Run `python -m benchmarks.compare_audio_controls` to rescore the
+0.70.0 and 0.71.1 wheels offline. Use `python -m unittest tests.test_audio_controls`
+for matching and evidence checks. On Windows, run
+`python -m benchmarks.audio_controls` on a lab branch with the offscreen
+fixture. In the private Linux guest described below, stage the same
+pinned reference files and run `python -m benchmarks.meaning_pairs --transport`
+once per wheel without a model. Run the mixer pipe below in the order
+0.70.0, 0.71.1, 0.71.1, 0.70.0 with one private server at a time.
+Use the same verified wheel for the host and guest in each trial.
+
 Use `python -m unittest tests.test_phrasing` and
 `python -m benchmarks.compare_phrases` to verify the current rules
 and rescore [0.20 evidence](phrasing-evidence.json) alongside the

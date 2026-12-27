@@ -40,11 +40,19 @@ _RESERVED = frozenset("save open close new print copy paste cut undo redo cancel
                       "start next previous first last yes all off more back done apply".split())
 
 
+def button_initials(kind, name):
+    """Two letters require deliberate capitalization and an explicit button role."""
+    return (kind == "button" and type(name) is str and re.fullmatch("[A-Z]{2}", name) is not None
+            and name not in ("OK", "NO", "GO", "ON", "UP", "DO", "IF", "OR"))
+
+
 def shortened(kind, name):
     """Role-free phrases only get an exact alternate. Partial words always require a role."""
     if kind not in ("any", *ROLES) or type(name) is not str or not name.isascii():
         return None
     label = normalize(name)
+    if button_initials(kind, name):
+        return ShortLabel(kind, label, initials=True)
     if kind in ("any", "button", "menu") and command(label) and not SENSITIVE.search(label):
         return ShortLabel(kind, label, description=True)
     if (not 3 <= len(label) <= 40 or not _WORDS.fullmatch(label) or len(label.split()[-1]) < 3
@@ -79,6 +87,11 @@ class ShortLabel:
     kind: str
     name: str
     description: bool = False
+    initials: bool = False
+
+    @property
+    def original(self):
+        return self.name.upper() if self.initials else self.name
 
     @cached_property
     def alternate(self):
@@ -101,6 +114,10 @@ class ShortLabel:
             return int(role in ("button", "menu") and title == self.alternate)
         if len(title) > 48 or not _WORDS.fullmatch(title) or _EXCLUDED.search(title) or SENSITIVE.search(title):
             return 0
+        if self.initials:
+            words = title.split()
+            return int(len(words) == 2 and all(len(word) >= 3 for word in words)
+                       and "".join(word[0] for word in words) == self.name)
         if title == self.alternate:
             return 1
         if self.kind == "any":
@@ -109,6 +126,10 @@ class ShortLabel:
             return 1
         if " " in title and "".join(word[0] for word in title.split()) == self.name:
             return 1
+        if " " in self.name:
+            parts, words = self.name.split(), title.split()
+            if len(parts) == len(words) and all(len(p) >= 3 and w.startswith(p) for p, w in zip(parts, words)):
+                return 1
         return int(spelling_slip(self.name, title))
 
 

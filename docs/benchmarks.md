@@ -3,6 +3,54 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Mixer and toolbar lookup in 0.71.1
+
+On a synthetic GTK mixer, 0.71.1 recovered all five missed controls from
+the previous build. It matched two abbreviations and three descriptions
+of audio settings, reverse playback and export preview. Both builds
+declined all twelve negative requests per pass. We ran the same 36
+[development cases](../benchmarks/mixer_cases.py) twice per build in
+the order 0.70.0, 0.71.1, 0.71.1, 0.70.0.
+
+| Task and resolver | Intended control | Correct refusal | Total correct |
+|---|---:|---:|---:|
+| Mixer, 0.70.0 | 38/48 | 24/24 | 62/72 |
+| Mixer, 0.71.1 | 48/48 | 24/24 | 72/72 |
+| Mixer, Freefall matcher | 34/48 | 6/24 | 40/72 |
+| Second toolbar, 0.70.0 | 2/13 | 14/14 | 16/27 |
+| Second toolbar, 0.71.1 | 13/13 | 14/14 | 27/27 |
+| Second toolbar, Freefall matcher | 8/13 | 7/14 | 15/27 |
+
+Mixer median lookup across all decisions fell from 51.92 to 47.35 ms,
+and p95 from 422.10 to 354.45 ms. Local inference calls fell from
+24 to 10. The 14 paired requests that avoided inference all finished
+sooner (median 396.36 to 51.99 ms). Ten were previously misses. For
+the four that found the correct control on both builds, the median
+fell from 412.60 to 52.59 ms. The private Windows router selected
+qwen3.5:4b with 2,048 tokens and no reported GPU spill on all four runs.
+
+The [second toolbar](../benchmarks/transport_cases.py) was written after
+packaging 0.71.1 and ran once per build with inference disabled. Median
+lookup **rose** from 10.41 to 14.93 ms. The new build scheduled 13
+hints and the old build scheduled two. The timing includes refusals,
+so it cannot isolate the cost of matching.
+
+The Linux guest verified each scheduled layer's origin, empty input
+shape and unchanged focus. Both fixtures reported zero activations.
+The clock ends at scheduling or refusal, before independent overlay
+checks, and excludes model startup. Host load varied. The
+[Freefall match_ax function](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+received identical text and equivalent accessible role, label and geometry.
+These are component comparisons on authored fixtures. Neither full
+competitor ran here, and the results do not measure FL Studio.
+
+The [Windows lab](../benchmarks/audio_controls.py) verified 14 possible
+matches by disabling each intended control and repeating the request.
+It declined 16 other requests and recorded zero activations. This
+offscreen test uses a lab build of the UIA bridge that disables drawing.
+See the [recorded observations](audio-controls-evidence.json) and
+[reproduction steps](workflow.md#phrase-lookup-lab).
+
 ## Schematic menu guidance in 0.70.0
 
 The Windows installer drew the correct menu hint for **96 of 96** queries

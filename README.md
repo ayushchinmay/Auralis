@@ -9,16 +9,16 @@ See the [interruption tests on 0.69.0](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.70.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.71.1-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.70.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.71.1_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.70.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.71.1.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -696,7 +696,7 @@ placeholder. This read-only hint never requests the field value or name.
 It skips password controls and stops on duplicates. An unsupported app can
 return no match. The lookup does not use a model, screenshot or web search.
 
-**Short names.** Include the role and at least three letters. For
+**Short names.** Include the role and normally at least three letters. For
 example, `Circle the Pref button then underline the STG checkbox` works
 in **Ask** or **Find controls**. The app's exact label always
 wins. If there is no exact match, Open Computer Use can use a word prefix, a
@@ -709,6 +709,20 @@ words and sensitive labels restricted. A possible match never clicks
 the control or authorizes a change. A new competing label dismisses the
 hint. For exact-only lookup use `"Pref" button` in **Find controls**.
 Full names are best when the screen contains similar controls.
+
+To shorten several words together, keep at least three letters from the
+start of each word in order. Try `Circle the fav plu button` for Favorite
+Plugins. For a two-word button title you can also type two capital
+initials, such as `Point to the AS button` for Audio Settings. Both
+words must have at least three letters. If Audio Settings and Automation
+Setup are both available, spell out the intended name. Two-letter
+initials never match a prefix such as Assign.
+
+**Mixer hints.** Try `Circle audio preferences`, `Underline freeze this track`
+or `Point to snap to the beat`. The guide looks for Audio Settings, Freeze
+Track or Snap to Beat in the connected accessibility tree. These are
+read-only hints. They neither play audio nor modify a project. See the
+[mixer and toolbar checks](docs/benchmarks.md#mixer-and-toolbar-lookup-in-0711).
 
 **Alternate phrasing.** Open Computer Use can check one alternate title in the
 same scan. Try `Circle the gain of the bass track` for Bass Track Gain,

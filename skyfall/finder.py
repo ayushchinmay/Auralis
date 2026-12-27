@@ -292,10 +292,10 @@ class WindowsFinder:
         description = partial and name.description
         other = None
         if partial:
-            if by_key or grounding.shortened(kind, name.name) != name:
+            if by_key or grounding.shortened(kind, name.original) != name:
                 raise ProbeError("control_query")
             other = name.alternate
-            name = name.name
+            name = name.original
         if (kind not in ("any", *KINDS) or not isinstance(name, str) or not name.isprintable()
                 or not 1 <= len(name) <= 120):
             raise ProbeError("control_query")
@@ -469,9 +469,9 @@ def lookup(backend, kind, name, check, *, allow_short=True):
     return hit
 
 
-def can_interpret(name):
+def can_interpret(name, kind="any"):
     """Never weaken a recognized phrase into a different model guess after a miss."""
-    return (meaning.permitted(name) and fallback_allowed(name)
+    return (meaning.permitted(name) and fallback_allowed(name) and not grounding.button_initials(kind, name)
             and not phrasing.structured(grounding.normalize(name))
             and not phrasing.command(grounding.normalize(name)))
 
@@ -611,7 +611,7 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
         if hit.state == "found" and hit.kind != remembered.kind:
             return {"result": "stale"}
         replayed = True
-    elif hit.state == "missing" and suggest is not None and can_interpret(name):
+    elif hit.state == "missing" and suggest is not None and can_interpret(name, kind):
         command = suggest(name)
         check()
         if meaning.accepted(name, command):

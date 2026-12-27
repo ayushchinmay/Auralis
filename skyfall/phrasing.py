@@ -17,13 +17,22 @@ _COMMANDS = (
     ("settings", r"(?:app|application|program) preferences|configure (?:this|the) (?:app|application|program)"),
     ("help", r"get (?:help|assistance)|consult the (?:manual|documentation)"),
     ("search", r"(?:look for|locate|find) a (?:word|phrase)(?: in (?:this|the) document)?"),
+    ("reverse audio", r"(?:play (?:the |this )?audio backwards|reverse (?:the|this) audio)"),
+    ("freeze track", r"freeze (?:this|the|my) track"),
+    ("export preview", r"(?:listen to|hear|audition|preview) (?:the|my|this) mix before (?:i export|exporting)"),
+    ("render preview", r"(?:listen to|hear|audition|preview) (?:the|my|this) mix before (?:i render|rendering)"),
 )
+_PREFERENCES = re.compile(r"(?:where do i )?(?:(?:change|adjust|configure) (?:the |my )?)?"
+                          r"(audio|video|midi|playback|recording) preferences")
 
 
 def command(phrase):
     """One conventional label for a complete request. No substring or token scoring."""
     if len(phrase) <= 80 and re.fullmatch(r"[a-z]+(?: [a-z]+){1,12}", phrase):
         body = _INTRO.sub("", phrase)
+        preferences = _PREFERENCES.fullmatch(body)
+        if preferences:
+            return preferences[1] + " settings"
         for label, pattern in _COMMANDS:
             if re.fullmatch(pattern, body):
                 return label
@@ -57,6 +66,9 @@ _STOP = frozenset("and or if of for how an a the with from in into this that it 
 
 def structured(phrase):
     """Keep all qualifiers. A recognized phrase cannot fall back to a looser command."""
+    snap = re.fullmatch(r"snap to the (grid|beat)", phrase)
+    if snap:
+        return "snap to " + snap[1]
     color = _PALETTE.fullmatch(phrase)
     if color:
         return color[1].replace("grey", "gray")

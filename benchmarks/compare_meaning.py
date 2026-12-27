@@ -93,7 +93,7 @@ def pairs(run, suite, labels=LABELS):
                 counts[verdict] += 1
                 counts["informal"] += int(category == "informal" and verdict == "hit")
                 counts["correct"] += int(expected == actual)
-    return {**result, **{k: stats(v) for k, v in timed.items()}}
+    return {**result, **{k: stats(v) if v else {"n": 0} for k, v in timed.items()}}
 
 
 def walkthrough(tour):

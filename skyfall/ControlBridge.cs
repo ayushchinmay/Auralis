@@ -120,13 +120,21 @@ sealed partial class ControlBridge
     {
         if (title.Length > 48 || !Words.IsMatch(title) || Excluded.IsMatch(title) || Sensitive.IsMatch(title))
             return false;
+        if (target.Length == 2)
+        {
+            var pair = title.Split(' ');
+            return pair.Length == 2 && pair[0].Length >= 3 && pair[1].Length >= 3 &&
+                   pair[0][0] == target[0] && pair[1][0] == target[1];
+        }
         if ((" " + title).Contains(" " + target)) return true;
         if (title.Contains(" ") && new string(title.Split(' ').Select(w => w[0]).ToArray()) == target)
             return true;
-        if (Math.Abs(target.Length - title.Length) > 1) return false;
         var source = target.Split(' ');
         var words = title.Split(' ');
         if (source.Length != words.Length) return false;
+        if (source.Length > 1 && source.Select((p, i) => p.Length >= 3 &&
+            words[i].StartsWith(p, StringComparison.Ordinal)).All(value => value)) return true;
+        if (Math.Abs(target.Length - title.Length) > 1) return false;
         int changed = -1;
         bool anchored = false;
         for (int i = 0; i < words.Length; i++)
@@ -524,8 +532,15 @@ sealed partial class ControlBridge
             if ((role != "any" && role != "button" && role != "menu") || query.Length > 80 ||
                 !Regex.IsMatch(query, @"^[A-Z]+(?: [A-Z]+){1,12}$") || Sensitive.IsMatch(query) ||
                 Excluded.IsMatch(Regex.Replace(query, @"^COMMAND (FOR|TO) ", "")) ||
-                !new[] { "ZOOM IN", "ZOOM OUT", "UNDO", "REDO", "PRINT", "SAVE", "SETTINGS", "HELP", "SEARCH" }
+                !new[] { "ZOOM IN", "ZOOM OUT", "UNDO", "REDO", "PRINT", "SAVE", "SETTINGS", "HELP", "SEARCH",
+                         "AUDIO SETTINGS", "VIDEO SETTINGS", "MIDI SETTINGS", "PLAYBACK SETTINGS",
+                         "RECORDING SETTINGS", "REVERSE AUDIO", "FREEZE TRACK", "EXPORT PREVIEW", "RENDER PREVIEW" }
                     .Contains(alternate)) return "stale";
+        }
+        else if (query.Length == 2)
+        {
+            if (role != "button" || alternate != null || !Regex.IsMatch(query, @"^[A-Z]{2}$") ||
+                new[] { "OK", "NO", "GO", "ON", "UP", "DO", "IF", "OR" }.Contains(query)) return "stale";
         }
         else if ((role == "any" && alternate == null) || query.Length < 3 || query.Length > 40 || !Words.IsMatch(query) ||
             Excluded.IsMatch(query) || Sensitive.IsMatch(query) || query.Split(' ').Last().Length < 3)
@@ -1217,6 +1232,7 @@ sealed partial class ControlBridge
         role = args[1];
         var text = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(args[2]));
         query = byKey ? text : Normalize(text);
+        if (args[0] == "hint" && query.Length == 2 && query != text) return "invalid";
         if (query.Length == 0 || (byKey && !Hotkey.IsMatch(query))) return "invalid";
         if (args[0] == "hint" || description)
             return Short(other ? Normalize(new UTF8Encoding(false, true).GetString(Convert.FromBase64String(args[3]))) : null, description);

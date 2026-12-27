@@ -104,7 +104,7 @@ def play(backend, steps, guard, *, progress=None, suggest=None, wait=None):
             check()
             hit = search(item)
             if (hit.state == "missing" and suggest is not None and not item.literal and item.within is None
-                    and can_interpret(item.name)):
+                    and can_interpret(item.name, item.role)):
                 missing[index] = item.name
                 continue
             if hit.state != "found":

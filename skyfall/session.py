@@ -27,10 +27,13 @@ def guidance(text):
         return None, text
     match = re.fullmatch(
         r"(?:(?:please|can you|could you) )*(circle|highlight|point (?:at|to)|show me|"
-        r"underline|(?:draw )?an? arrow (?:at|to)) (.+)", " ".join(text.casefold().split()))
+        r"underline|(?:draw )?an? arrow (?:at|to)) (.+)", " ".join(text.split()), re.I | re.ASCII)
     if not match:
         return None, text
-    verb, request = match.groups()
+    verb, request = match[1].casefold(), match[2]
+    # Capitalization is meaningful only for explicit two-letter button initials.
+    if not re.fullmatch(r"(?i:(?:the )?)[A-Z]{2}(?i: button)[?.!]*", request, re.ASCII):
+        request = request.casefold()
     tool = ("arrow" if "arrow" in verb else "pen" if verb == "underline" else
             "ring" if verb in ("circle", "highlight") else "point")
     return tool, request

@@ -10,7 +10,7 @@ import time
 from benchmarks.grounding_lab import COMMIT, FIXTURE, RESOLVER, read_reference
 from benchmarks.linux_lab import check, overlay, owned_server, private_x11, process, reply, vanished
 from benchmarks.meaning_cases import ADDITIONAL
-from benchmarks import mixer_cases
+from benchmarks import mixer_cases, transport_cases
 from benchmarks.short_lab import CASES, LABELS, ROLES, snapshot, fixture
 from skyfall import meaning
 from skyfall.audit import Run, branch
@@ -78,6 +78,8 @@ def trial(key, session, relay, matcher, server, display):
     from Xlib.ext import shape
 
     labels, roles = (mixer_cases.LABELS, mixer_cases.ROLES) if key == "mixer" else (LABELS, ROLES)
+    if key == "transport":
+        labels, roles = transport_cases.LABELS, transport_cases.ROLES
     with process(sys.executable, "-m", "benchmarks.meaning_pairs", "--fixture", key) as app:
         ready, xid = reply(app).split()
         check(ready == "ready", "fixture not ready")
@@ -113,7 +115,7 @@ def trial(key, session, relay, matcher, server, display):
             hit = matcher(text, frame)
             other = next(paths[p] for p, cell in nodes if cell is hit[0]) if hit else None
             start = time.perf_counter_ns()
-            answer = session.preview(text, True)
+            answer = session.preview(text, key != "transport")
             took = elapsed(start)
             actual = None
             if answer["result"] == "scheduled":
@@ -143,6 +145,18 @@ def main():
         raise SystemExit("Use a disposable unprivileged Linux lab guest with the fixed case pipe.")
     if sys.argv[1:] == ["--fixture", "mixer"]:
         return fixture("mixer", mixer_cases.LABELS, mixer_cases.ROLES)
+    if sys.argv[1:] == ["--fixture", "transport"]:
+        return fixture("transport", transport_cases.LABELS, transport_cases.ROLES)
+    if sys.argv[1:] == ["--transport"]:
+        matcher, _, _ = read_reference()
+        run = Run()
+        with private_x11() as (server, display, _), closing(Session(load_config(Path("config.yaml")), run)) as session:
+            os.environ.update(GSETTINGS_BACKEND="memory", GIO_USE_VFS="local")
+            data = trial("transport", session, Relay(transport_cases.CASES), matcher, server, display)
+            check(session.router is None, "unexpected inference")
+        run.finish(False)
+        print(json.dumps(dict(commit=COMMIT, resolver=RESOLVER, fixture=FIXTURE, transport=data)))
+        return
     if len(sys.argv) == 3 and sys.argv[1] == "--fixture" and sys.argv[2] in LABELS:
         return fixture(sys.argv[2])
     if sys.argv[1:] not in (["--pipe"], ["--pipe", "--additional"], ["--pipe", "--mixer"]):

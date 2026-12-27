@@ -201,7 +201,7 @@ class LinuxFinder(_AtSpi):
         possible, repeated = None, False
         candidates, nodes, identities = [], [], []
         if (not target or (position and position.kind != kind)
-                or (partial and shortened(kind, target) != name)):
+                or (partial and shortened(kind, partial.original) != name)):
             raise ProbeError("control_query")
         deadline = time.monotonic() + 3.5
         stack, budget, result = [(self.app, scope is None, not nested)], 1200, None

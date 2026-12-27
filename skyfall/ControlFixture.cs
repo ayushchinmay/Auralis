@@ -57,7 +57,7 @@ sealed class ControlFixture : Form
         }
     }
 
-    ControlFixture(bool studio)
+    ControlFixture(bool studio, bool audio)
     {
         StartPosition = FormStartPosition.Manual;
         Location = new Point(SystemInformation.VirtualScreen.Left - 1320, 0);
@@ -65,19 +65,25 @@ sealed class ControlFixture : Form
         Text = "Synthetic control lab";
         group = new GroupBox { Text = "Page", Bounds = new Rectangle(24, 20, 800, 230) };
         Controls.Add(group);
-        if (studio)
+        if (studio || audio)
         {
             group.Height = 350;
-            foreach (string title in new[] { "Custom Color", "Light Green", "Snap to Grid", "Normalize Audio",
+            var labels = audio ? new[] {
+                "Favorite Plugins", "Audio Settings", "Reverse Audio", "Export Preview", "Render Preview",
+                "Freeze Track", "Video Settings", "Playback Settings", "Normalize Audio", "Track Volume",
+                "Master Volume", "Master Voices", "Save", "Export Mix", "Settings", "Assign",
+                "Audio", "Password Settings", "Snap to Beat", "Snap to Grid"
+            } : new[] { "Custom Color", "Light Green", "Snap to Grid", "Normalize Audio",
                 "Playback Speed", "Resize Image", "Split Clip", "Freeze Track", "Loop Region", "Invert Selection",
                 "Page Layout", "Adjust Brightness", "Rotate Left", "Rotate Right", "Full Screen", "Color Balance",
                 "Crop Image", "Mix Audio", "Track Volume", "Text Alignment", "Very Light Green", "Light Blue",
-                "Color Balance", "Settings" })
+                "Color Balance", "Settings" };
+            foreach (string title in labels)
             {
                 int slot = group.Controls.Count;
                 Control item = new Button();
-                if (slot == 1 || slot == 20 || slot == 21) item = new RadioButton();
-                if (slot == 2) item = new CheckBox();
+                if (studio && (slot == 1 || slot == 20 || slot == 21)) item = new RadioButton();
+                if (audio ? slot >= 18 : slot == 2) item = new CheckBox();
                 item.Text = item.AccessibleName = title;
                 item.Bounds = new Rectangle(12 + 184 * (slot % 4), 24 + 50 * (slot / 4), 160, 32);
                 item.Click += delegate { presses++; };
@@ -158,7 +164,8 @@ sealed class ControlFixture : Form
         bool scaled = args.Length == 1 && args[0] == "menus-dpi";
         if (scaled && !SetProcessDpiAwarenessContext(new IntPtr(-4))) return;
         Application.EnableVisualStyles();
-        using (var app = new ControlFixture(args.Length == 1 && args[0] == "studio"))
+        using (var app = new ControlFixture(args.Length == 1 && args[0] == "studio",
+                                            args.Length == 1 && args[0] == "audio"))
         {
             if (scaled || (args.Length == 1 && args[0] == "menus")) app.AddMenus();
             Application.Run(app);
