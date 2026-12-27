@@ -116,11 +116,12 @@ def menu_vocabulary():
 def named_commands():
     """The spoken app is mandatory. Keep connected-only phrases out of this grammar."""
     from .editors import DESTINATIONS, NAMES, SHARED
+    from .launch import CATALOG
     from .navigation import intent
     words = {}
     for app, entries in DESTINATIONS.items():
         for key, entry in entries.items():
-            speech = {"code": "vs code", "pcbnew": "key cad", "eeschema": "key cad schematic"}[app]
+            speech = {"pcbnew": "key cad", "eeschema": "key cad schematic"}.get(app, CATALOG[app].spoken)
             if app == "pcbnew" and key in SHARED:
                 speech = "key cad p c b editor"
             topic = entry.title.lower().replace("3d", "three d")
@@ -158,7 +159,7 @@ def vocabulary(finder, *, ask=False, browser=None):
             menus = menu_vocabulary()
             if phrases.keys() & menus.keys():
                 raise ProbeError("voice_engine")
-            from .editors import IMAGES, DESTINATIONS
+            from .editors import IMAGES, DESTINATIONS, OFFICE
             if browser == "named":
                 # An unscoped menu lookup requires a connected window. Use
                 # that space for explicit, closed-vocabulary app requests.
@@ -181,6 +182,11 @@ def vocabulary(finder, *, ask=False, browser=None):
                     phrase, _, app = spoken.rpartition(" in ")
                     action, _, target = command.rpartition(" in ")
                     phrases[f"open {app} then {phrase}"] = f"Open {target} then {action}"
+                    if target in OFFICE.values():
+                        verb = "are" if action.endswith("s") else "is"
+                        for article in ("", "the "):
+                            question = f"where {verb} {article}" + spoken.removeprefix("open ")
+                            phrases[question] = f"Where {verb} {article}" + command.removeprefix("Open ") + "?"
                 for first in ("open search in vs code", "open downloads in chrome", "open settings in edge"):
                     for second in ("open task manager in chrome", "open search in vs code", "open settings in edge"):
                         if first.rpartition(" in ")[-1] != second.rpartition(" in ")[-1]:

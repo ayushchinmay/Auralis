@@ -184,7 +184,7 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     extras = [str(source.with_name("Guide.cs"))] if name in ink else []
     if name == "EditorNav":
         extras.append("/define:EDITOR_NAV")
-        extras.extend(str(source.with_name(n)) for n in ("CodeNav.cs", "KiCadNav.cs", "PassiveValue.cs"))
+        extras.extend(str(source.with_name(n)) for n in ("CodeNav.cs", "KiCadNav.cs", "OfficeNav.cs", "PassiveValue.cs"))
     if name == "BrowserNav":
         extras.append(str(source.with_name("BrowserPages.cs")))
         extras.append(str(source.with_name("ChromeAppearance.cs")))
@@ -218,6 +218,11 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     try:
         with TemporaryDirectory(dir=run.directory) as temp:
             program = Path(temp).resolve() / (name + ".exe")
+            if name == "EditorNav":
+                from .editors import office_resource
+                routes = program.with_name("ribbon.txt")
+                routes.write_bytes(office_resource())
+                extras.append("/resource:" + str(routes) + ",OfficeRoutes")
             args = [str(framework / "csc.exe"), "/nologo", "/target:exe", "/out:" + str(program),
                     *("/r:" + ref for ref in references), str(source), *extras]
             options = dict(stdin=subprocess.DEVNULL, capture_output=True,

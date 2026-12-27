@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.92.0
+# Install Open Computer Use 0.93.0
 
 ## Open an application
 
@@ -22,13 +22,14 @@ window, edit the PID, change modes or restart.
 | Windows catalog | Scope |
 | --- | --- |
 | Chrome, Edge, VS Code, KiCad PCB Editor, KiCad Schematic Editor | Start or switch, then navigate to supported tools |
-| Word, Excel, PowerPoint, OneNote, File Explorer, VLC, Audacity | Start or switch only |
+| Word, Excel, PowerPoint | Start or switch, try [ribbon navigation](#open-an-office-ribbon-menu) in a document window |
+| OneNote, File Explorer, VLC, Audacity | Start or switch only |
 
 Use a trusted installation. The catalog matches specific Windows
 installation paths, publishers, products and window classes. It targets
-Office16 desktop apps, KiCad 10.0 and English Windows. The second row
+Office16 desktop apps, KiCad 10.0 and English Windows. The last two rows
 passed file identity checks on the development machine. Startup and
-window switching for that row still need isolated application tests.
+window switching for those rows still need isolated application tests.
 Other versions, languages, custom locations or updated publishers may
 fail the checks.
 
@@ -64,8 +65,8 @@ involving menus, type the full request. Enter and speech require
 automatic opening to run tools and both switches to start apps.
 
 Use two to four distinct programs from the catalog. Keep each app's
-steps together. Put Task Manager, KiCad dialogs, Quick Open or the
-command palette last. The default eight-action limit covers the whole
+steps together. Put Task Manager, KiCad dialogs, Office dropdowns,
+Quick Open or the command palette last. The default eight-action limit covers the whole
 request, including any required startups. Each program must have one
 verified installation and at most one matching window.
 
@@ -79,7 +80,7 @@ mode, window or PID clears it.
 ## Name a running app
 
 Windows starts in **Ask**. Leave the PID blank and name a running Chrome,
-Edge, VS Code, KiCad PCB Editor or KiCad Schematic Editor window. These
+Edge, Word, Excel, PowerPoint, VS Code, KiCad PCB Editor or KiCad Schematic Editor window. These
 commands open tools inside an app. Startup is optional as described above.
 
 1. Type “Open privacy settings in Edge” or “Open Search then Problems in
@@ -110,6 +111,31 @@ window**. A matching draft stays in the field for manual review.
 Picking a window, editing the PID, changing mode or restarting clears
 automatic permission. To return to named requests, choose **Practice**
 then **Ask**. Puzzle edits and other tasks keep their own approvals.
+
+## Open an Office ribbon menu
+
+This is a Windows preview tested with a disposable ribbon fixture.
+Compatibility with the installed Office apps still needs verification.
+Use a trusted document window with an expanded English ribbon. A start
+screen, collapsed group or custom ribbon can prevent verification.
+
+In **Ask**, try “Where are the margins in Word?”, “Open conditional
+formatting in Excel” or “Open slide size in PowerPoint”. Choose **Open**
+once or enable **Open tools in named apps on Enter or voice** for this
+session. With **Pick window**, say “Open margins” or “Open Insert tab”.
+Typing “Open Review then Layout then Margins” in a picked Word window
+selects two tabs and leaves the dropdown open.
+
+| App | Tabs | Dropdowns |
+| --- | --- | --- |
+| Word | Home, Insert, Draw, Design, Layout, References, Mailings, Review, View | Margins, Orientation, Size, Columns, Shapes, Page Number, Table of Contents, Bullets, Numbering |
+| Excel | Home, Insert, Draw, Page Layout, Formulas, Data, Review, View | Conditional Formatting, Format as Table, Cell Styles, Freeze Panes, Shapes |
+| PowerPoint | Home, Insert, Draw, Design, Transitions, Animations, Slide Show, Review, View | Layout, Arrange, Slide Size, Shapes |
+
+The cursor checks the selected tab and expanded menu. It leaves the
+choice to you. Even “Open freeze panes” only opens that menu. No option
+is applied. Stop cancels the next action and leaves the current tab or
+menu in place. Press Escape to dismiss an open dropdown.
 
 ## Open editor tools
 
@@ -283,8 +309,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.92.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.92.0.txt)
+1. Get **Open-Computer-Use-0.93.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.93.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

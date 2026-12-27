@@ -38,7 +38,7 @@ def _app_list(text):
 
 def _can_continue(app, routes):
     # Separate windows, modal dialogs and transient pickers end a request.
-    return not routes or (app not in ("pcbnew", "eeschema") and
+    return not routes or (app not in ("pcbnew", "eeschema") and not routes[-1][1].startswith("menu") and
                           routes[-1][1] not in ("tasks", "palette", "quick"))
 
 

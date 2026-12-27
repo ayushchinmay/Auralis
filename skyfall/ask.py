@@ -505,6 +505,10 @@ class Workspace:
                               " → ".join(LABELS[key] for _, key in routes), state)
             detail = "Verified open." if state == "opened" else "Already open."
             return Review("navigation", label, ("Local AI chose this destination. " if question else "") + detail, state)
+        from .editors import OFFICE
+        if routes[0][0] in OFFICE and state == "section":
+            return Review("navigation", "Ribbon unavailable", "Could not verify " + label +
+                          ". Check that the English ribbon is expanded and the requested controls are visible.", state)
         return Review("navigation", "Stopped" if len(states) == 1 else f"Stopped after {len(states)-1} verified",
                       "Could not verify " + label +
                       ". Check the window before retrying. No more actions are queued.", state)
@@ -522,11 +526,11 @@ class Workspace:
         if (callable(image) and os.name == "nt" and type(text) is str and
                 text.lower().startswith(("where", "open", "show ", "go to", "take me", "bring up", "navigate", "please"))):
             from .navigation import LABELS, SECTIONS, plan as nav_plan, navigation_question
-            from .editors import DESTINATIONS, IMAGES
+            from .editors import DESTINATIONS, IMAGES, OFFICE
             program = image()
             routes = nav_plan(text, program)
             if isinstance(program, str) and program.lower() in IMAGES:
-                if routes and (len(routes) > 1 or not text.lower().startswith("where")):
+                if routes and (routes[0][0] in OFFICE or len(routes) > 1 or not text.lower().startswith("where")):
                     self._verify(stop)
                     steps = " → ".join(DESTINATIONS[app][key].path for app, key in routes)
                     return Review("navigation", "Editor preview", steps + ". Choose Open to navigate.", "preview")

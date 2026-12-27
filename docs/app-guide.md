@@ -17,7 +17,9 @@ offers a Google query. Google and the browser may keep approved searches.
 
 With no connected window, **Ask** can [open supported tools](setup.md#name-a-running-app)
 in a single running Chrome, Edge, VS Code or standalone KiCad editor
-window. **Open** authorizes that request. The Enter and voice option is
+window. The [Office preview](setup.md#open-an-office-ribbon-menu) also
+targets Word, Excel and PowerPoint ribbon tabs and dropdowns.
+**Open** authorizes that request. The Enter and voice option is
 off by default. The separate [Apps picker](setup.md#open-an-application)
 supports starting or focusing 12 Windows applications. A guide entry
 alone does not authorize automation.

@@ -1,5 +1,39 @@
 # Open Computer Use measurements
 
+## Windows ribbon navigation in 0.93.0
+
+The test host loaded the installed editor helper on private non-input
+desktops. It exposed a WPF ribbon and independent controls, including
+a password box and a button with the same name as a ribbon menu.
+The host observed the selected tab, open dropdowns and item clicks.
+
+| Check | Result |
+| --- | --- |
+| Tabs | Recognized the existing Home tab, selected Insert then Layout, and rejected a stale expected tab. |
+| Dropdowns | Opened Margins, Conditional Formatting and Slide Size. A repeated Margins request left it open. Zero item clicks. |
+| Guards | Stopped on cancellation, selection change during pointing, duplicate tabs, a disabled control, wrong app and unrecognized routes. |
+| Speech | Synthetic Windows Zira audio resolved three named Office requests to the expected app and menu IDs. |
+
+Unit tests cover the mapping of all 26 tabs and 18 dropdowns. The
+fixture exercises representative UI Automation paths and uses a pointer
+observer. It does not exercise Office startup, native Office controls,
+window discovery or foreground transfer. No personal document was opened.
+The installed upgrade from 0.92.0 retained settings and a synthetic note
+through restart and removal. A recovery copy of 0.92.0 remained available.
+
+Separate regression checks with temporary Chrome and VS Code profiles
+and simulated focus confirmed that the spoken Chrome Task Manager
+question opened the actual task list and a spoken two-app request kept
+its startup permission check. No competing product was timed.
+
+Reproduce on a Windows lab branch with both checksum-pinned installers.
+
+```powershell
+python -m benchmarks.editor_navigation_lab --installed office/tabs office/menus office/guards office/voice
+python -m benchmarks.editor_navigation_lab --installed launch/chrome launch/sequence-voice
+python -m benchmarks.windows_upgrade_lab
+```
+
 ## Multi-app requests in 0.92.0
 
 The installed Windows build passed four trials on private desktops.

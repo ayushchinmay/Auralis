@@ -32,7 +32,56 @@ SIDEBAR = {
     "debug": Destination("Run and Debug", "Run and Debug", ("debug sidebar", "debug view")),
     "addons": Destination("Extensions", "Extensions", ("extensions view", "extensions panel")),
 }
+OFFICE = {"winword": "Word", "excel": "Excel", "powerpnt": "PowerPoint"}
+RIBBON_TABS = {
+    "winword": ("Home", "Insert", "Draw", "Design", "Layout", "References", "Mailings", "Review", "View"),
+    "excel": ("Home", "Insert", "Draw", "Page Layout", "Formulas", "Data", "Review", "View"),
+    "powerpnt": ("Home", "Insert", "Draw", "Design", "Transitions", "Animations", "Slide Show", "Review", "View"),
+}
+# Only expansion is allowed on a menu. Its default button action may edit
+# the document and must never be used as a substitute.
+RIBBON_MENUS = {
+    "winword": (
+        ("Layout", "Page Setup", "Margins", "page margins"),
+        ("Layout", "Page Setup", "Orientation", "page orientation"),
+        ("Layout", "Page Setup", "Size", "paper size", "page size"),
+        ("Layout", "Page Setup", "Columns"),
+        ("Insert", "Illustrations", "Shapes"),
+        ("Insert", "Header & Footer", "Page Number", "page numbers"),
+        ("References", "Table of Contents", "Table of Contents"),
+        ("Home", "Paragraph", "Bullets"),
+        ("Home", "Paragraph", "Numbering"),
+    ),
+    "excel": (
+        ("Home", "Styles", "Conditional Formatting"),
+        ("Home", "Styles", "Format as Table"),
+        ("Home", "Styles", "Cell Styles"),
+        ("View", "Window", "Freeze Panes", "freeze panes options"),
+        ("Insert", "Illustrations", "Shapes"),
+    ),
+    "powerpnt": (
+        ("Home", "Slides", "Layout", "slide layout", "slide layouts"),
+        ("Home", "Drawing", "Arrange"),
+        ("Design", "Customize", "Slide Size"),
+        ("Insert", "Illustrations", "Shapes"),
+    ),
+}
+
+
+def ribbon_destinations(app):
+    items = {}
+    for tab in RIBBON_TABS[app]:
+        name = tab.lower()
+        items["tab"+name.replace(" ", "")] = Destination(tab+" tab", tab, (name, name+" ribbon"))
+    for tab, group, menu_label, *aliases in RIBBON_MENUS[app]:
+        name = menu_label.lower()
+        items["menu"+name.replace(" ", "")] = Destination(
+            menu_label, " → ".join((tab, group, menu_label)), (name+" menu", *aliases))
+    return items
+
+
 DESTINATIONS = {
+    **{app: ribbon_destinations(app) for app in OFFICE},
     "code": {
         **SIDEBAR,
         "palette": menu(CODE_MENUS, "Command palette", "commands"),
@@ -59,8 +108,8 @@ DESTINATIONS = {
     },
 }
 IMAGES = {app + ".exe": app for app in DESTINATIONS}
-NAMES = {"code": "VS Code", "pcbnew": "KiCad PCB Editor", "eeschema": "KiCad Schematic Editor"}
-APP = r"(?:visual studio code|vs code|vscode|(?:kicad )?(?:schematic|pcb) editor|kicad)"
+NAMES = {"code": "VS Code", "pcbnew": "KiCad PCB Editor", "eeschema": "KiCad Schematic Editor", **OFFICE}
+APP = r"(?:visual studio code|vs code|vscode|(?:kicad )?(?:schematic|pcb) editor|kicad|(?:microsoft )?(?:word|excel|power ?point))"
 COMMAND = re.compile(
     rf"(?:please )?(?:open|show|go to|take me to|bring up|where(?: is| are|'s)|where can i find) "
     rf"(?:(?:the|my) )?(?:(?P<prefix>{APP})(?:'s)? )?(?P<topic>[a-z3 ]+?)"
@@ -68,7 +117,21 @@ COMMAND = re.compile(
 )
 SCOPES = {"code": {"vs code", "visual studio code", "vscode"},
           "pcbnew": {"kicad", "kicad pcb editor", "pcb editor"},
-          "eeschema": {"kicad", "kicad schematic editor", "schematic editor"}}
+          "eeschema": {"kicad", "kicad schematic editor", "schematic editor"},
+          **{app: {name.lower(), "microsoft "+name.lower()} for app, name in OFFICE.items()}}
+SCOPES["powerpnt"].update(("power point", "microsoft power point"))
+
+
+def office_resource():
+    """Embed only known routes into the native helper. No run-time paths or labels as arguments."""
+    lines = []
+    for app in OFFICE:
+        for key, item in DESTINATIONS[app].items():
+            fields = [app, key, *item.path.split(" → ")]
+            if len(fields) not in (3, 5) or any(not re.fullmatch("[A-Za-z &]+", f) for f in fields):
+                raise ValueError("Invalid ribbon route")
+            lines.append("|".join(fields))
+    return "\n".join(lines).encode("ascii")
 
 
 def plan(text, app):
@@ -91,7 +154,7 @@ def plan(text, app):
                 if match["topic"] in (entry.title.lower(), *entry.aliases)]
         if len(keys) != 1 or (app, keys[0]) in routes:
             return ()
-        if routes and routes[-1][1] not in SIDEBAR:
+        if routes and routes[-1][1] not in SIDEBAR and not (app in OFFICE and routes[-1][1].startswith("tab")):
             return ()  # A popup or a dialog must end the request.
         routes.append((app, keys[0]))
     return tuple(routes)

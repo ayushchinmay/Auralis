@@ -1,4 +1,4 @@
-"""Run navigation only on marked, disposable VS Code and KiCad windows."""
+"""Run navigation only on marked, disposable Windows fixtures and profiles."""
 from contextlib import closing
 import json
 import os
@@ -70,7 +70,10 @@ def main():
 
             def run(*args):
                 return exercise(app, task, *args, audio=audio)
-            if app == "launch":
+            if app == "office":
+                from benchmarks.office_lab import exercise_ribbon
+                result = exercise_ribbon(name, home, task)
+            elif app == "launch":
                 from benchmarks.launch_lab import exercise_start
                 result = exercise_start(name, home, job, task)
             elif app in ("code", "native", "custom"):
@@ -85,7 +88,7 @@ def main():
         return
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.92.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.93.0") if "--installed" in sys.argv else None
         for arg in sys.argv[1:]:
             if arg != "--installed":
                 app, _, task = arg.partition("/")

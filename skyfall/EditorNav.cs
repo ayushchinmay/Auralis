@@ -31,6 +31,9 @@ static partial class EditorNav
     static readonly Stopwatch timer = Stopwatch.StartNew();
     static string stage = "window";
     static InkLayer pointer;
+    static readonly Dictionary<string, string> OfficeClasses = new Dictionary<string, string> {
+        {"winword", "OpusApp"}, {"excel", "XLMAIN"}, {"powerpnt", "PPTFrameClass"}
+    };
 
     static void Require(bool ok) { if (!ok) throw new InvalidOperationException(); }
 
@@ -46,7 +49,8 @@ static partial class EditorNav
     static void Check()
     {
         Require(!cancel.WaitOne(0) && timer.ElapsedMilliseconds < 8500 &&
-                IsWindow(root, app == "code" ? "Chrome_WidgetWin_1" : "wxWindowNR") &&
+                IsWindow(root, OfficeClasses.ContainsKey(app) ? OfficeClasses[app] :
+                         app == "code" ? "Chrome_WidgetWin_1" : "wxWindowNR") &&
                 GetWindow(root, 4) == IntPtr.Zero && IsWindowEnabled(root));
     }
 
@@ -66,7 +70,7 @@ static partial class EditorNav
 
     static bool AllowedImage(string path)
     {
-        if (app != "code" && app != "pcbnew" && app != "eeschema") return false;
+        if (app != "code" && app != "pcbnew" && app != "eeschema" && !OfficeClasses.ContainsKey(app)) return false;
         var roots = new List<string>();
         foreach (var id in new[] {Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86}) {
             string folder = Environment.GetFolderPath(id);
@@ -76,7 +80,8 @@ static partial class EditorNav
             var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             if (Path.IsPathRooted(local)) roots.Add(Path.Combine(local, "Programs"));
         }
-        string relative = app == "code" ? @"Microsoft VS Code\Code.exe" : @"KiCad\10.0\bin\" + app + ".exe";
+        string relative = OfficeClasses.ContainsKey(app) ? @"Microsoft Office\root\Office16\" + app + ".exe" :
+            app == "code" ? @"Microsoft VS Code\Code.exe" : @"KiCad\10.0\bin\" + app + ".exe";
         return roots.Any(folder => String.Equals(Path.Combine(folder, relative), path, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -95,7 +100,16 @@ static partial class EditorNav
                 Require(!cancel.WaitOne(0));
                 if (app == "code")
                     Console.WriteLine(Code(args[3], args.Length == 6 ? args[5] : null));
-                else {
+                else if (OfficeClasses.ContainsKey(app)) {
+                    Check();
+                    stage = "section";
+                    var ribbon = new OfficeRibbon(AutomationElement.FromHandle(root), pid, app, Check,
+                        (node, caption) => {
+                            var r = node.Current.BoundingRectangle;
+                            PointAt(new Rectangle((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height), caption);
+                        });
+                    Console.WriteLine(ribbon.Navigate(args[3], args.Length == 6 ? args[5] : null));
+                } else {
                     Require(args.Length == 5);
                     Console.WriteLine(KiCad(args[3]));
                 }

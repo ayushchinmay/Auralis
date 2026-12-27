@@ -1,4 +1,6 @@
 """Verified navigation for one named or picked window. The native helper receives fixed action IDs."""
+from contextlib import contextmanager
+from pathlib import Path
 import re
 import subprocess
 
@@ -184,11 +186,28 @@ def cost(routes):
                for app, key in routes)
 
 
+@contextmanager
+def checked_image(routes, pid, handle):
+    from .ollama import ProbeError
+    app = routes[0][0]
+    if any(owner != app for owner, _ in routes):
+        raise ProbeError("named_changed")
+    if app not in editors.OFFICE:
+        yield
+        return
+    from . import launch, named_window, target
+    with launch.executable(app, named_window.Desktop()) as image, target.bind(pid, handle) as check:
+        if Path(check.image_path() or "") != image:
+            raise ProbeError("launch_untrusted")
+        yield
+
+
 def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=None):
     """One input boundary across the batch, one new observation per destination."""
     results = []
     editor = routes[0][0] in editors.DESTINATIONS
     with (DispatchGuard(boundary, stop, target_focus=handle) as guard,
+          checked_image(routes, pid, handle),
           compiled_helper(run, "EditorNav" if editor else "BrowserNav") as program):
         for index, (app, action) in enumerate(routes):
             verify(stop)

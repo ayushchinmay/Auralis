@@ -25,14 +25,14 @@ APPS = {
     "code": (CHROMIUM, r"Microsoft VS Code\Code.exe"),
     "pcbnew": (WX, r"KiCad\10.0\bin\pcbnew.exe"),
     "eeschema": (WX, r"KiCad\10.0\bin\eeschema.exe"),
+    "winword": ("OpusApp", r"Microsoft Office\root\Office16\WINWORD.EXE"),
+    "excel": ("XLMAIN", r"Microsoft Office\root\Office16\EXCEL.EXE"),
+    "powerpnt": ("PPTFrameClass", r"Microsoft Office\root\Office16\POWERPNT.EXE"),
 }
 # A match here authorizes window selection only. The menu helpers have
 # separate, smaller sets of applications and actions.
 WINDOWS_APPS = {
     **APPS,
-    "winword": ("OpusApp", r"Microsoft Office\root\Office16\WINWORD.EXE"),
-    "excel": ("XLMAIN", r"Microsoft Office\root\Office16\EXCEL.EXE"),
-    "powerpnt": ("PPTFrameClass", r"Microsoft Office\root\Office16\POWERPNT.EXE"),
     "onenote": ("Framework::CFrame", r"Microsoft Office\root\Office16\ONENOTE.EXE"),
     "audacity": (WX, r"Audacity\Audacity.exe"),
     "vlc": ("Qt5QWindowIcon", r"VideoLAN\VLC\vlc.exe"),
