@@ -22,6 +22,11 @@ off by default. The separate [Apps picker](setup.md#open-an-application)
 supports starting or focusing 12 Windows applications. A guide entry
 alone does not authorize automation.
 
+To move between programs, [name each app in order](setup.md#use-several-apps-in-one-request).
+For example, “Open Search in VS Code then open Task Manager in Chrome”
+finishes in the task list. Only the supported tools in each program
+are available in a sequence.
+
 ### Windows browser menus
 
 In **Ask → Pick window**, choose Chrome or Edge. “Where is the task manager?”

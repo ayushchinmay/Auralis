@@ -1,0 +1,237 @@
+"""Plan a whole named Windows request before opening any application."""
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
+from functools import partial
+from pathlib import Path
+import re
+
+from . import launch, named_window, navigation, target
+from .interruption import DispatchGuard
+from .ollama import ProbeError
+
+
+@dataclass(frozen=True, repr=False)
+class Step:
+    app: str
+    command: str = ""
+    explicit: bool = False
+
+    def routes(self):
+        return navigation.plan(self.command, self.app + ".exe") if self.command else ()
+
+    def describe(self, startup):
+        text = ("Open " if startup or self.explicit else "Use running ") + launch.CATALOG[self.app].title
+        if self.command:
+            routes = self.routes()
+            text += " → " + (" → ".join(navigation.LABELS[key] for _, key in routes) or "Local AI picks one view")
+        return text
+
+
+def _app_list(text):
+    """A shared opening verb applies only to an exact list of catalog names."""
+    match = re.fullmatch(r"(?:please )?(?:open|start|launch) (.+?)[.!]?", text)
+    if match:
+        names = re.split(r", (?:and )?| (?:and|then) ", match[1])
+        if 2 <= len(names) <= 4 and all(name in launch.ALIASES for name in names):
+            return [Step(launch.ALIASES[name], explicit=True) for name in names]
+
+
+def _can_continue(app, routes):
+    # Separate windows, modal dialogs and transient pickers end a request.
+    return not routes or (app not in ("pcbnew", "eeschema") and
+                          routes[-1][1] not in ("tasks", "palette", "quick"))
+
+
+def parse(text, *, ai=False):
+    """Each group names its app. Only a validated same-app route may omit a repeated name."""
+    if (type(text) is not str or not text.isprintable() or len(text) > 240 or
+            not any(token in text.lower() for token in (" then ", " and ", ", "))):
+        return ()
+    text = " ".join(text.lower().replace("’", "'").split())
+    if not text.isascii() or launch.request(text) or navigation.named_app(text, ai=ai):
+        return ()
+    steps = _app_list(text) or []
+    if not steps:
+        parts = re.split(r",? (?:and then |then |and (?=(?:open|start|launch|bring up) ))", text)
+        if not 2 <= len(parts) <= 8:
+            return ()
+        initial = _app_list(parts[0])
+        if initial:
+            steps.extend(initial)
+            parts = parts[1:]
+        elif not launch.request(parts[0]) and not navigation.named_app(parts[0], ai=ai):
+            # The user can name a single app at the end of a view sequence,
+            # e.g. “Open Search then Problems in VS Code”.
+            for size in range(2, min(len(parts), 5)):
+                group = " then ".join(parts[:size])
+                if app := navigation.named_app(group, ai=ai):
+                    steps.append(Step(app, group))
+                    parts = parts[size:]
+                    break
+        for part in parts:
+            explicit = launch.request(part)
+            if (explicit and steps and steps[-1].app == "code" and explicit[0] == "explorer"
+                    and navigation.plan(part, "code.exe")):
+                return ()  # File Explorer could mean the editor's own Explorer view.
+            app = explicit[0] if explicit else navigation.named_app(part, ai=ai)
+            if app and (not steps or steps[-1].app != app):
+                steps.append(Step(app, explicit[1] if explicit else part, bool(explicit)))
+                continue
+            if not steps or explicit:
+                return ()
+            previous = steps[-1]
+            if previous.app not in named_window.APPS:
+                return ()
+            # Reparse the entire group to preserve the destination order and
+            # terminal-dialog rules of the single-application planner.
+            command = previous.command + " then " + part if previous.command else part
+            if not previous.command and not navigation.plan(command, previous.app + ".exe"):
+                command = "open " + part
+            if not navigation.plan(command, previous.app + ".exe"):
+                return ()
+            steps[-1] = Step(previous.app, command, previous.explicit)
+    if not 2 <= len(steps) <= 4 or len({s.app for s in steps}) != len(steps):
+        return ()
+    if any(not _can_continue(s.app, s.routes()) for s in steps[:-1]):
+        return ()
+    return tuple(steps)
+
+
+def replay_command(steps, prepared):
+    """Retain only fixed app and tool names. Reparse without a model before offering Replay."""
+    clauses = []
+    for step, (routes, _) in zip(steps, prepared, strict=True):
+        name = launch.CATALOG[step.app].title
+        if step.explicit:
+            clauses.append("Open " + name)
+        for i, (_, key) in enumerate(routes):
+            suffix = " in " + name if not step.explicit and not i else ""
+            clauses.append("Open " + navigation.LABELS[key] + suffix)
+    command = " then ".join(clauses)
+    again = parse(command)
+    if len(again) == len(steps) and all(
+            (new.app, new.explicit, new.routes()) == (old.app, old.explicit, option[0])
+            for new, old, option in zip(again, steps, prepared, strict=True)):
+        return command
+
+
+@dataclass
+class Destination:
+    path: Path
+    window: tuple | None
+
+
+@contextmanager
+def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit):
+    """Pin every available process and every signed executable before the first effect."""
+    with ExitStack() as leases:
+        panel = leases.enter_context(target.caller(boundary[1]))
+        desktop = named_window.Desktop()
+        targets = {}
+        budget = 0
+        with DispatchGuard(boundary, stop) as guard:
+            for step, (routes, _) in zip(steps, prepared, strict=True):
+                guard.check()
+                app = step.app
+                path = leases.enter_context(launch.executable(app, desktop))
+                guard.check()
+                try:
+                    window = leases.enter_context(named_window.select(app, stop, expected_path=path))
+                except ProbeError as error:
+                    if (str(error) != "named_missing" or
+                            not (startup is True or (explicit is True and step.explicit))):
+                        raise
+                    if app == "explorer":
+                        launch._shell_pid(desktop, path)
+                    window = None
+                budget += max(1, navigation.cost(routes) + int(window is None))
+                if budget > limit:
+                    raise ProbeError("sequence_limit")
+                targets[app] = Destination(path, window)
+            panel()
+            guard.check()
+
+        def acquire(app, current, previous):
+            entry = targets[app]
+
+            def verify_source():
+                panel()
+                if previous is None:
+                    if current != boundary:
+                        raise ProbeError("named_focus")
+                else:
+                    if current != (boundary[0], previous[1]):
+                        raise ProbeError("named_focus")
+                    previous[2](stop)
+
+            with DispatchGuard(current, stop) as guard:
+                verify_source()
+                if entry.window:
+                    entry.window[2](stop)
+                guard.check()
+            launched = entry.window is None
+            if launched:
+                pid, handle, _ = launch._start_checked(app, desktop, entry.path, current, stop, verify_source)
+                entry.window = leases.enter_context(named_window.select(app, stop, expected_path=entry.path))
+                if entry.window[:2] != (pid, handle):
+                    raise ProbeError("named_changed")
+            return entry.window, launched
+
+        yield acquire
+
+
+def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress):
+    from .ask import Review
+
+    limit = work.session.config["safety"]["max_batch"]
+    prepared = []
+    budget = 0
+    for index, step in enumerate(steps):
+        if stop.is_set():
+            raise ProbeError("tabs_cancelled")
+        option = (work._plan_navigation(step.command, step.app+".exe", boundary, stop, ai)
+                  if step.command else ((), False))
+        if isinstance(option, Review):
+            return option
+        routes, _ = option
+        if step.command and (not routes or any(app != step.app for app, _ in routes)):
+            raise ProbeError("named_changed")
+        if index < len(steps)-1 and not _can_continue(step.app, routes):
+            return Review("navigation", "Put the dialog last", "A separate window must end the sequence.", "abstain")
+        budget += max(1, navigation.cost(routes))
+        if budget > limit:
+            raise ProbeError("sequence_limit")
+        prepared.append(option)
+
+    current, previous = boundary, None
+    complete = []
+    with destinations(steps, prepared, boundary, stop, startup=startup, explicit=explicit, limit=limit) as acquire:
+        for step, option in zip(steps, prepared, strict=True):
+            title = launch.CATALOG[step.app].title
+            if progress:
+                progress(len(complete), len(steps), title)
+            window, launched = acquire(step.app, current, previous)
+            pid, handle, verify, focus = window
+            activate = partial(focus, previous=previous)
+            if step.command:
+                reply = work._navigate(option, pid, handle, verify, current, stop, activate)
+                if reply.outcome not in ("opened", "present"):
+                    return Review("navigation", f"Stopped at {title}", reply.detail, reply.outcome)
+                title += " → " + navigation.LABELS[option[0][-1][1]]
+            else:
+                with DispatchGuard(current, stop, target_focus=handle) as guard:
+                    verify(stop)
+                    activate(guard)
+                    verify(stop)
+                    guard.check()
+                    if guard.boundary[1] != handle:
+                        raise ProbeError("named_focus")
+                work.session.run.emit(dict(event="application", status="opened" if launched else "present"))
+            complete.append(title)
+            previous, current = window, (boundary[0], handle)
+            if stop.is_set() and len(complete) != len(steps):
+                return Review("navigation", f"Stopped after {len(complete)} of {len(steps)} apps",
+                              "\n".join(complete), "interrupted")
+    if not stop.is_set():
+        work.app_replay = replay_command(steps, prepared)
+    return Review("navigation", f"Verified {len(steps)} apps", "\n".join(complete), "opened")

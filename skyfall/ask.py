@@ -106,6 +106,7 @@ class Workspace:
         self.writable = self.restore = False
         self._view_binding = self._pending_phrase = None
         self.completed = 0
+        self.app_replay = None
         self.sudoku_receipt = None
         self.chrome_receipt = None
 
@@ -150,6 +151,7 @@ class Workspace:
             self.session.disconnect()
 
     def close(self):
+        self.app_replay = None
         self.sudoku_receipt = None
         self.chrome_receipt = None
         self.pid = self.check = None
@@ -399,6 +401,19 @@ class Workspace:
         title, note = detail.get(status, (f"Stopped after {count} verified",
                                          "Check the board. Try Undo Sudoku before continuing."))
         return Review("sudoku", title, note, status)
+
+    def navigate_sequence(self, text, *, boundary, stop, ai=False, allow_start=False, explicit=False, progress=None):
+        """One approved multi-app turn. Keep all window leases out of the connected workspace."""
+        from .app_sequence import execute, parse
+        if (os.name != "nt" or self.pid is not None or self.check is not None or
+                not boundary or stop is None):
+            raise ProbeError("tabs_window")
+        steps = parse(text, ai=ai)
+        self.app_replay = None
+        if not steps:
+            return Review("navigation", "Check the sequence", "Name one supported app per group.", "abstain")
+        return execute(self, steps, boundary, stop, ai=ai, startup=allow_start, explicit=explicit,
+                       progress=progress)
 
     def navigate_named(self, text, *, boundary, stop, ai=False, allow_start=False):
         """Grant only this request. Never connect the discovered app to other tools."""

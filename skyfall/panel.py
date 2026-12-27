@@ -45,6 +45,7 @@ ERRORS = {
     "named_hidden": "Restore the window on this desktop and close any open dialog before trying again.",
     "named_changed": "The matching window changed. Check the app before trying again.",
     "named_focus": "Windows could not bring the app forward. Use Pick window instead.",
+    "sequence_limit": "Too many steps including startup. Try fewer apps or views.",
     "launch_missing": "No supported installation found. Open the app yourself if you trust it.",
     "launch_ambiguous": "Multiple installations found. Open the one you want, then pick its window.",
     "launch_untrusted": "Could not verify the installed file and its publisher. Startup blocked.",
@@ -661,6 +662,9 @@ class Panel:
         if self.automatic_action() is True:
             self.open_destination()
             return
+        if self.navigation_action() in ("Open apps", "Run tools"):
+            self.preview_sequence()
+            return
         if self.navigation_action() == "Change Chrome":
             self.preview_chrome()
             return
@@ -717,8 +721,8 @@ class Panel:
 
     def automatic_action(self):
         action = self.navigation_action()
-        return ((self.auto_open.get() and action in ("Open", "Open with AI"))
-                or (self.auto_open.get() and self.allow_start.get() and action == "Open app")
+        return ((self.auto_open.get() and action in ("Open", "Open with AI", "Run tools"))
+                or (self.auto_open.get() and self.allow_start.get() and action in ("Open app", "Open apps"))
                 or (self.auto_sudoku.get() and action in ("Solve", "Fill one")))
 
     def named_app(self):
@@ -730,6 +734,22 @@ class Panel:
                 return command[0]
             return named_app(self.text.get().strip(), ai=self.ai.get())
 
+    def app_steps(self):
+        if (os.name == "nt" and self.ask_mode.get() and self.work.pid is None and
+                not self.target_image and not self.pid_text.get().strip()):
+            from .app_sequence import parse
+            return parse(self.text.get().strip(), ai=self.ai.get())
+        return ()
+
+    def preview_sequence(self):
+        steps = self.app_steps()
+        startup = self.allow_start.get()
+        detail = [s.describe(startup) for s in steps]
+        if startup or any(s.explicit for s in steps):
+            detail.append("Starting apps can restore work or use the network.")
+        self.detail.configure(height=max(3, len(detail)+sum(len(line) > 45 for line in detail)))
+        self.message(f"{len(steps)} apps · Preview", "\n".join(detail))
+
     def navigation_action(self):
         from .navigation import plan, navigation_question
         from .sudoku import practice_request, request
@@ -740,6 +760,8 @@ class Panel:
             if start_request(self.text.get().strip()):
                 return "Open app"
             return "Open" if plan(self.text.get().strip(), app+".exe") else "Open with AI"
+        if self.work.pid is None and (steps := self.app_steps()):
+            return "Open apps" if any(step.explicit for step in steps) else "Run tools"
         if (self.target_image and self.ask_mode.get() and self.work.pid and
                 self.pid_text.get().strip() == str(self.work.pid)):
             text = self.text.get().strip()
@@ -771,6 +793,8 @@ class Panel:
             return
         if preview and action == "Change Chrome":
             return self.preview_chrome()
+        if preview and action in ("Open apps", "Run tools"):
+            return self.preview_sequence()
         text, ai = self.text.get().strip(), self.ai.get()
         if action == "Open board":
             if preview:
@@ -787,6 +811,14 @@ class Panel:
             self.message("Stopped", "Could not monitor input. Try picking the window again.")
             return
         self.stop.clear()
+        if action in ("Open apps", "Run tools"):
+            startup = self.allow_start.get()
+            self.message("Checking all apps…", "Move the mouse or press Esc to stop.")
+            self.dispatch(lambda: self.work.navigate_sequence(
+                text, boundary=boundary, stop=self.stop, ai=ai, allow_start=startup, explicit=action == "Open apps",
+                progress=lambda done, count, app: self.app_updates.put((done, count, app))),
+                lambda result: self.message(result.title, result.detail))
+            return
         if action == "Change Chrome":
             self.message("Checking Chrome…", "Move the mouse or press Esc to stop. Check Appearance if interrupted.")
             self.dispatch(lambda: self.work.chrome_appearance(text, boundary=boundary, stop=self.stop),
@@ -969,7 +1001,9 @@ class Panel:
                 self.undo.configure(state="disabled")
         elif not (self.work.can_undo if self.ask_mode.get() else self.session.can_undo):
             self.undo.configure(state="disabled")
-        if not (self.work.can_replay if self.ask_mode.get() else self.session.last_route):
+        sequence = self.ask_mode.get() and self.work.app_replay and not self.pid_text.get().strip()
+        self.replay.configure(text="Replay apps" if sequence else "Replay")
+        if not sequence and not (self.work.can_replay if self.ask_mode.get() else self.session.last_route):
             self.replay.configure(state="disabled")
         if self.review_hint is None:
             self.remember.configure(state="disabled")
@@ -978,6 +1012,7 @@ class Panel:
         self.model_controls()
 
     def pid_changed(self, *_):
+        self.work.app_replay = None
         self.auto_open.set(False)
         self.allow_start.set(False)
         self.auto_sudoku.set(False)
@@ -1008,12 +1043,14 @@ class Panel:
                     self.launch_toggle.pack(anchor="w", before=self.note)
                 how = ("Enter or voice brings a single matching window forward and opens the tool."
                        if self.auto_open.get() else "Choose Open to bring one matching window forward. Enter previews.")
-                if self.allow_start.get() or self.navigation_action() == "Open app":
+                if self.navigation_action() in ("Open apps", "Run tools"):
+                    self.preview_sequence()
+                elif self.allow_start.get() or self.navigation_action() == "Open app":
                     how = ("Enter or voice can start apps." if self.auto_open.get() and self.allow_start.get()
                            else "Choose Open to start or switch to an app.")
                     self.message("Open an app", how + " Apps may restore previous work or use the network.")
                 else:
-                    self.message("Name an app", "Try “Open Excel” or “Open the task manager in Chrome”. " + how)
+                    self.message("Name an app", "Try “Open Chrome and VS Code” or “Open Excel”. " + how)
             elif self.work.pid is None:
                 self.auto_toggle.pack_forget()
                 self.launch_toggle.pack_forget()
@@ -1062,11 +1099,21 @@ class Panel:
         self.review_hint = None
         self.review_ticket = None
         self.controls()
+        self.app_updates = SimpleQueue()
         future = self.executor.submit(job)
+        app_status = None
 
         def poll():
+            nonlocal app_status
             if self.voice_focus is not None:
                 self.voice_progress()
+            while True:
+                try:
+                    app_status = self.app_updates.get_nowait()
+                except Empty:
+                    break
+                index, total, title = app_status
+                self.message(f"{index+1} of {total} · {title}", "Move the mouse or press Esc to stop.")
             while True:
                 try:
                     index, total = self.tour_updates.get_nowait()
@@ -1106,7 +1153,11 @@ class Panel:
                     self.strip.pack_forget()
                     self.target.configure(text="No target")
                     self.position.configure(text="")
-                if applied and self.ask_mode.get():
+                if app_status:
+                    index, total, title = app_status
+                    self.message(f"Stopped at {title}", f"Verified {index} of {total} apps. " +
+                                 ERRORS.get(str(error), "Check the last window before retrying."))
+                elif applied and self.ask_mode.get():
                     self.message(f"Stopped · {self.work.completed} verified",
                                  "Check the app before retrying. A change may have taken effect. " +
                                  ("Review undo to restore verified steps." if self.work.can_undo else ""))
@@ -1205,6 +1256,8 @@ class Panel:
             self.dispatch(self.session.release_model, lambda _: self.reset())
 
     def quick(self, text):
+        if text == "replay" and self.ask_mode.get() and self.work.app_replay and not self.pid_text.get().strip():
+            text = self.work.app_replay
         if text == "undo" and self.navigation_action() == "Change Chrome":
             text = "Undo Chrome change"
         self.text.set(text)
@@ -1268,6 +1321,7 @@ class Panel:
         self.mode_changed()
 
     def mode_changed(self, *, initial=False):
+        self.work.app_replay = None
         find = self.find_mode.get()
         for button in (self.undo, self.replay, self.apply, self.forget, self.remember, self.crop_button, self.names_button):
             button.pack_forget()
@@ -1341,6 +1395,8 @@ class Panel:
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        if self.navigation_action() in ("Open apps", "Run tools"):
+            return self.preview_sequence()
         if app := self.named_app():
             from .launch import CATALOG, request as start_request
             from .navigation import plan, preview_path

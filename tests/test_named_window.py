@@ -119,6 +119,23 @@ class NamedWindowTests(TestCase):
             verify(None)  # After dispatch, a dialog may disable the parent.
         self.desktop.activate.assert_called_once_with(501)
 
+    def test_sequence_cannot_adopt_an_unverified_installation_or_foreground_window(self):
+        with (self.windows(), self.assertRaisesRegex(ProbeError, "named_changed"),
+              named_window.select("chrome", self.signal, expected_path=r"C:\Lab\chrome.exe")):
+            self.fail("different signed path")
+        previous = (88, 700, Mock(), Mock())
+        with self.windows(), named_window.select("chrome", self.signal, expected_path=self.chrome) as window:
+            guard = Mock(boundary=(22, 900))
+            with self.assertRaisesRegex(ProbeError, "named_focus"):
+                window[3](guard, previous=previous)
+            previous[2].assert_not_called()
+            guard.boundary = (22, 700)
+            previous[2].side_effect = ProbeError("named_changed")
+            with self.assertRaisesRegex(ProbeError, "named_changed"):
+                window[3](guard, previous=previous)
+            previous[2].assert_called_once_with(self.signal)
+            self.desktop.activate.assert_not_called()
+
     def test_ai_does_not_guess_or_select_an_app_and_no_access_leaks(self):
         with self.windows(), patch("skyfall.navigation.navigate_many") as native:
             def open_tool(text):

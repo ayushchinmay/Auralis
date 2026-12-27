@@ -168,6 +168,12 @@ def vocabulary(finder, *, ask=False, browser=None):
                 for app in CATALOG.values():
                     for verb in ("open", "start"):
                         phrases[verb + " " + app.spoken] = "Open " + app.title
+                    for other in CATALOG.values():
+                        if other != app:
+                            pair = f"open {app.spoken} and {other.spoken}"
+                            phrases[pair] = f"Open {app.title} and {other.title}"
+                            if "vs code" in pair:
+                                phrases[pair.replace("vs code", "visual studio code")] = phrases[pair]
                     for name in app.aliases:
                         if name.startswith(("google ", "microsoft ", "visual studio ")):
                             phrases["open " + name] = "Open " + app.title
@@ -175,6 +181,10 @@ def vocabulary(finder, *, ask=False, browser=None):
                     phrase, _, app = spoken.rpartition(" in ")
                     action, _, target = command.rpartition(" in ")
                     phrases[f"open {app} then {phrase}"] = f"Open {target} then {action}"
+                for first in ("open search in vs code", "open downloads in chrome", "open settings in edge"):
+                    for second in ("open task manager in chrome", "open search in vs code", "open settings in edge"):
+                        if first.rpartition(" in ")[-1] != second.rpartition(" in ")[-1]:
+                            phrases[first+" and "+second] = tools[first]+" then "+tools[second]
             else:
                 phrases.update(menus)
             if browser in IMAGES:

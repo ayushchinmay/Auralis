@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.91.0
+# Install Open Computer Use 0.92.0
 
 ## Open an application
 
@@ -39,6 +39,43 @@ If an app redirects to a background process, takes over 15 seconds to
 show its window or receives new input, check the app before retrying.
 Stop cancels the next action and leaves a started program running.
 
+## Use several apps in one request
+
+Start in **Ask** with no window selected. Type a request and check the
+order shown in the preview. Try these examples.
+
+| Request | Result |
+| --- | --- |
+| Open Chrome and VS Code | Start or switch to each program in order |
+| Open Chrome then open Downloads then start VS Code then open Search then Problems | Open a browser page, then open two editor views |
+| Open Explorer in VS Code then open Task Manager in Chrome | Use both running programs and finish at the browser task list |
+| Open Downloads in Chrome then where can I change the keys for commands in VS Code? | With local AI enabled, choose an editor view before the first action |
+
+**Open apps** permits startup for the apps you explicitly ask to start
+or open. **Run tools** uses running programs. To allow a tool request
+to start a missing program, enable **Start apps if needed**. The preview
+marks each program as **Open** or **Use running**. Starting an app may
+load plug-ins, restore files and tabs or use the network.
+
+For speech, try “Open Chrome and Visual Studio Code”. The English
+recognizer supports pairs of catalog app names. Use the full name
+“Visual Studio Code” if the abbreviation is unclear. For sequences
+involving menus, type the full request. Enter and speech require
+automatic opening to run tools and both switches to start apps.
+
+Use two to four distinct programs from the catalog. Keep each app's
+steps together. Put Task Manager, KiCad dialogs, Quick Open or the
+command palette last. The default eight-action limit covers the whole
+request, including any required startups. Each program must have one
+verified installation and at most one matching window.
+
+If a check fails mid-request, the remaining steps stop. Programs and
+views already opened stay open. Check them before retrying.
+**Replay apps** puts a verified sequence back into the preview. The app
+keeps only fixed app and view names for replay in this session. Replay
+checks permissions and windows again and skips inference. A change of
+mode, window or PID clears it.
+
 ## Name a running app
 
 Windows starts in **Ask**. Leave the PID blank and name a running Chrome,
@@ -55,7 +92,8 @@ commands open tools inside an app. Startup is optional as described above.
    “Open command palette in VS Code”. Each microphone session takes one
    request. Try recognition with the automatic option off first.
 
-Use one app per request. The next request can name a different app.
+To visit another app in the same request, add “then” and name its tool
+and program.
 The optional local AI setting allows typed questions such as “Where can
 I change the keys for commands in VS Code?”. The app name has to be
 explicit even with AI enabled. For KiCad tools shared by both editors,
@@ -245,8 +283,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.91.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.91.0.txt)
+1. Get **Open-Computer-Use-0.92.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.92.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

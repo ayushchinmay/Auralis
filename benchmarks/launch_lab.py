@@ -24,24 +24,8 @@ from skyfall.voice import DEFAULTS, transcribe
 from skyfall.windows import compiled_helper
 
 
-def exercise_start(name, home, job, task):
-    check(branch().startswith("lab/") and task in ("chrome","msedge","code","app","stop","ai","pcbnew","eeschema"), "lab request")
-    desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
-    lab.isolated(desk, name)
-    check(home.name == name and home.resolve() == home and not any(home.iterdir())
-          and home.parent.parent == Path("artifacts/runs").resolve(), "blank lab required")
-    app = {"app": "chrome", "stop": "chrome", "ai": "code"}.get(task, task)
+def profile_flags(app, home, name):
     kicad = app in ("pcbnew", "eeschema")
-    if kicad:
-        from benchmarks.kicad_lab import observe
-        # Seed a local first-run profile before the cold launch. The product
-        # itself never accepts a setup prompt or dismisses any dialogs.
-        observe(name, home, False, schematic=app == "eeschema", exercise=lambda *_: True)
-    run = Run()
-    config = load_config(Path("config.yaml"))
-    config["ollama"]["auto_pull"] = False
-    desktop = named_window.Desktop()
-    requested, children, images = [], [], []
     profile = home/"blank"
     (profile/"User").mkdir(parents=True)
     (home/"extensions").mkdir()
@@ -64,6 +48,115 @@ def exercise_start(name, home, job, task):
         flags += ["--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-background-mode",
                   "--disable-component-update", "--disable-default-apps", "--no-pings",
                   "--window-size=1440,900", "about:blank"]
+    return flags
+
+
+SEQUENCES = ("sequence", "sequence-stop", "sequence-voice", "sequence-ai")
+
+
+def sequence(panel, task, children, requested, run, desk, wait):
+    """Cold start two different apps, then reuse them in reverse order."""
+    wait()
+    command = "Open Chrome then open Downloads then start VS Code then open Search then Problems"
+    panel.text.set(command + " then run a terminal")
+    check(not panel.navigation_action(), "partial command")
+    panel.text.set(command)
+    panel.preview()
+    check(not children and not requested and "VS Code" in panel.detail.cget("text"), "preview activated apps")
+    if task == "sequence-voice":
+        with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+            audio = synthesize(sample, "open chrome and visual studio code", "Zira")
+            draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                               Event(), ask=True, browser="named")
+        check(draft.text == "Open Chrome and VS Code", "pair recognition")
+        panel.auto_toggle.invoke()
+        panel.voice_draft(draft)
+        wait()
+        check(not children and not panel.busy and not panel.automatic_action(), "implicit startup permission")
+        panel.launch_toggle.invoke()
+        panel.voice_draft(draft)
+        wait()
+        check(len(children) == len(requested) == 2 and panel.summary.cget("text") == "Verified 2 apps",
+              "pair startup " + panel.detail.cget("text"))
+        return dict(spoken=True, verified=2, dry_run=True)
+    if task == "sequence-ai":
+        panel.checkbox.invoke()
+        wait()
+        panel.launch_toggle.invoke()
+        panel.text.set("Open downloads in Chrome then where can I change the keys for commands in VS Code?")
+        check(panel.navigation_action() == "Run tools", "unrecognized AI route")
+    original = run.emit
+
+    def emit(row):
+        original(row)
+        if task == "sequence-stop" and row["event"] == "browser_navigation":
+            panel.stop.set()
+
+    with patch.object(run, "emit", side_effect=emit):
+        panel.open_button.invoke()
+        wait()
+    check(not panel.work.pid and not panel.work.check, "leaked connection")
+    keys = [e["action"] for e in run.events if e["event"] in ("browser_navigation", "editor_navigation")
+            and e["status"] in ("present", "opened")]
+    check(keys and keys[0] == "downloads", "missing first step " + panel.detail.cget("text"))
+    check(dict(lab.windows(desk, children[0].pid))[requested[0]].startswith("Download history"), "wrong page")
+    if task == "sequence-stop":
+        check(keys == ["downloads"] and len(children) == len(requested) == 1 and panel.stop.is_set(),
+              "second application started after stop")
+        check(panel.summary.cget("text") == "Stopped after 1 of 2 apps", "interruption summary")
+        return dict(stopped_after=keys, second_started=False)
+    expected = ["downloads", "bindings"] if task == "sequence-ai" else ["downloads", "find", "problems"]
+    check(keys == expected and len(children) == len(requested) == 2, "actions "+str(keys)+" "+panel.detail.cget("text"))
+    check(panel.summary.cget("text") == "Verified 2 apps", "result")
+    check_code(requested[1], children[1].pid, expected[-1])
+    if task == "sequence-ai":
+        model = panel.session.router.row["selected_model"]
+        requested.clear()
+        panel.replay.invoke()
+        check(panel.text.get() == "Open Downloads in Chrome then Open Keyboard Shortcuts in VS Code"
+              and not panel.busy and not requested, "unsafe replay draft")
+        with patch.object(panel.session, "model_call", side_effect=RuntimeError("repeated inference")):
+            panel.open_button.invoke()
+            wait()
+        check(panel.summary.cget("text") == "Verified 2 apps" and len(children) == len(requested) == 2,
+              "replay failed " + panel.detail.cget("text"))
+        check_code(requested[1], children[1].pid, "bindings")
+        return dict(verified=keys, model=model, replay_without_model=True)
+    # Return the simulated foreground to the panel for a fresh request.
+    handles = requested.copy()
+    requested.clear()
+    panel.text.set("Open Explorer in VS Code then open Task Manager in Chrome")
+    panel.open_button.invoke()
+    wait()
+    check(requested == handles[::-1] and len(children) == 2, "reuse " + panel.detail.cget("text"))
+    check(panel.summary.cget("text") == "Verified 2 apps", "second result")
+    check_code(handles[1], children[1].pid, "explorer")
+    check("Task Manager - Google Chrome" in dict(lab.windows(desk, children[0].pid)).values(), "missing task window")
+    return dict(verified=keys, reused=["explorer", "tasks"], starts=len(children))
+
+
+def exercise_start(name, home, job, task):
+    check(branch().startswith("lab/") and task in ("chrome","msedge","code","app","stop","ai","pcbnew","eeschema",
+                                                *SEQUENCES), "lab request")
+    desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
+    lab.isolated(desk, name)
+    check(home.name == name and home.resolve() == home and not any(home.iterdir())
+          and home.parent.parent == Path("artifacts/runs").resolve(), "blank lab required")
+    app = {"app": "chrome", "stop": "chrome", "ai": "code"}.get(task, task)
+    kicad = app in ("pcbnew", "eeschema")
+    if kicad:
+        from benchmarks.kicad_lab import observe
+        # Seed a local first-run profile before the cold launch. The product
+        # itself never accepts a setup prompt or dismisses any dialogs.
+        observe(name, home, False, schematic=app == "eeschema", exercise=lambda *_: True)
+    run = Run()
+    config = load_config(Path("config.yaml"))
+    config["ollama"]["auto_pull"] = False
+    desktop = named_window.Desktop()
+    requested, children, images = [], [], []
+    apps = ("chrome", "code") if task in SEQUENCES else (app,)
+    profiles = {key: home/key if task in SEQUENCES else home for key in apps}
+    flags = {key: profile_flags(key, path, name) for key, path in profiles.items()}
 
     with ExitStack() as stack, closing(Session(config, run)) as session:
         root = tk.Tk()
@@ -72,7 +165,7 @@ def exercise_start(name, home, job, task):
         origin = root.winfo_id()
 
         def wait():
-            until = time.monotonic()+45
+            until = time.monotonic()+65
             while panel.busy:
                 lab.isolated(desk, name)
                 check(time.monotonic() < until, "app timeout")
@@ -82,17 +175,20 @@ def exercise_start(name, home, job, task):
 
         def activate(hwnd):
             lab.isolated(desk, name)
-            check(len(children)==1 and any(h == hwnd and pid == children[0].pid
-                  for h,pid,_ in owned(desk, job, images[0])), "wrong focus request")
+            check(any(h == hwnd and pid == child.pid for child, image in zip(children, images, strict=True)
+                      for h,pid,_ in owned(desk, job, image)), "wrong focus request")
             requested.append(hwnd)
             return True
 
         def private_launch(args, **options):
             lab.isolated(desk, name)
-            check(not children and args == [options["executable"]] and not options["shell"], "duplicate or arguments")
+            check(len(children) < len(apps) and args == [options["executable"]] and not options["shell"],
+                  "duplicate or arguments")
             exe = Path(args[0])
-            check(exe.stem.lower() == app and exe.is_file() and
-                  (app != "code" or not (exe.parent/"data").exists()), "wrong executable")
+            key = apps[len(children)]
+            check(exe.stem.lower() == key and exe.is_file() and
+                  (key != "code" or not (exe.parent/"data").exists()), "wrong executable")
+            home = profiles[key]
             images.append(exe)
             # The only executable comes from the production signature gate.
             # Replace the normal profile and launch on the explicitly inactive desktop.
@@ -109,7 +205,7 @@ def exercise_start(name, home, job, task):
                 env["PATH"] = str(exe.parent)+";"+env["PATH"]
                 env["PYTHONNOUSERSITE"] = "1"
             with patch.dict(os.environ, env, clear=True):
-                child = stack.enter_context(lab.launch(desk, name, [exe, *flags], home))
+                child = stack.enter_context(lab.launch(desk, name, [exe, *flags[key]], home))
             children.append(child)
             if task == "stop":
                 panel.stop.set()
@@ -123,6 +219,8 @@ def exercise_start(name, home, job, task):
             DEVNULL=subprocess.DEVNULL, Popen=private_launch)))
         try:
             check(not panel.allow_start.get() and panel.launch_toggle.winfo_ismapped(), "initial permission")
+            if task in SEQUENCES:
+                return sequence(panel, task, children, requested, run, desk, wait)
             panel.shortcuts[0].invoke()
             root.update()
             choices = {button.cget("text"): button for button in panel.app_choices.winfo_children()

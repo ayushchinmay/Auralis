@@ -159,19 +159,24 @@ def start(app, boundary, stop):
         raise ProbeError("tabs_cancelled")
     desktop = named_window.Desktop()
     with target.caller(boundary[1]) as panel, executable(app, desktop) as path:
-        with DispatchGuard(boundary, stop) as guard:
-            allowed = {_shell_pid(desktop, path)} if app == "explorer" else set()
-            _absent(desktop, app, set(named_window._paths(app, desktop.folder)), stop)
-            panel()
-            guard.check()
-        # After CreateProcess, foreground transitions are legal only for this
-        # new PID (or the verified Explorer shell). Do not use the generic
-        # foreground watcher while the new app creates its splash window.
-        if stop.is_set() or input_boundary() != boundary:
-            raise ProbeError("tabs_cancelled")
-        child = _spawn(path)
-        allowed.add(child.pid)
-        return _wait(desktop, app, path, allowed, boundary, stop)
+        return _start_checked(app, desktop, path, boundary, stop, panel)
+
+
+def _start_checked(app, desktop, path, boundary, stop, verify_source):
+    """Caller holds the signed image lock and the original panel lease."""
+    with DispatchGuard(boundary, stop) as guard:
+        allowed = {_shell_pid(desktop, path)} if app == "explorer" else set()
+        _absent(desktop, app, set(named_window._paths(app, desktop.folder)), stop)
+        verify_source()
+        guard.check()
+    # After CreateProcess, foreground transitions are legal only for this
+    # new PID (or the verified Explorer shell). Do not use the generic
+    # foreground watcher while the new app creates its splash window.
+    if stop.is_set() or input_boundary() != boundary:
+        raise ProbeError("tabs_cancelled")
+    child = _spawn(path)
+    allowed.add(child.pid)
+    return _wait(desktop, app, path, allowed, boundary, stop)
 
 
 @contextmanager

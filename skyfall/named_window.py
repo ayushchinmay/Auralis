@@ -143,7 +143,7 @@ def _single(desktop, app, paths, stop):
 
 
 @contextmanager
-def select(app, stop):
+def select(app, stop, *, expected_path=None):
     """Hold the process through interpretation, focus transfer and verification."""
     if os.name != "nt" or app not in WINDOWS_APPS or stop is None or stop.is_set():
         raise ProbeError("tabs_cancelled")
@@ -152,6 +152,11 @@ def select(app, stop):
     identity = _single(desktop, app, paths, stop)
     pid, hwnd, _ = identity
     with bind(pid, hwnd) as check:
+        if expected_path is not None:
+            paths = {ntpath.normcase(expected_path)}
+            if ntpath.normcase(check.image_path() or "") not in paths:
+                raise ProbeError("named_changed")
+
         def verify(signal):
             check()
             # A successful dispatch may disable the editor or open a second
@@ -163,13 +168,21 @@ def select(app, stop):
                         ntpath.normcase(check.image_path() or "") not in paths):
                     raise ProbeError("named_changed")
 
-        def focus(guard):
+        def focus(guard, *, previous=None):
             guard.check()
             if guard.boundary[1] == hwnd:
                 return
-            caller = w.DWORD()
-            if (not desktop.identity(guard.boundary[1], c.byref(caller)) or caller.value != os.getpid()):
-                raise ProbeError("named_focus")
+            if previous is None:
+                caller = w.DWORD()
+                if (not desktop.identity(guard.boundary[1], c.byref(caller)) or caller.value != os.getpid()):
+                    raise ProbeError("named_focus")
+            else:
+                # A sequence retains the preceding window lease. Never adopt
+                # an unrelated foreground window as the source of the handoff.
+                _, source, verify_previous, _ = previous
+                if guard.boundary[1] != source:
+                    raise ProbeError("named_focus")
+                verify_previous(stop)
             guard.check()
             if not desktop.activate(hwnd):
                 raise ProbeError("named_focus")

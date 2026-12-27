@@ -1,0 +1,228 @@
+"""No real desktop, program starts, or model calls in these tests."""
+from contextlib import ExitStack, contextmanager, nullcontext
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+from skyfall import app_sequence, launch, named_window
+from skyfall.ask import Workspace, Review
+from skyfall.interruption import ApprovalStop
+from skyfall.ollama import ProbeError
+from skyfall.panel import Panel
+from skyfall.voice import grammar_frame, vocabulary
+
+
+class AppSequenceTests(TestCase):
+    def test_complete_plans_and_scoped_substeps(self):
+        parse = app_sequence.parse
+        steps = parse("Open Chrome then open downloads then start VS Code then open Search then Problems")
+        self.assertEqual([(s.app, s.explicit, s.routes()) for s in steps], [
+            ("chrome", True, (("chrome", "downloads"),)),
+            ("code", True, (("code", "find"), ("code", "problems")))])
+        self.assertEqual([s.app for s in parse("Open Excel, Word, and PowerPoint")], ["excel", "winword", "powerpnt"])
+        self.assertEqual([s.app for s in parse("Open Chrome and VS Code then open Search")], ["chrome", "code"])
+        self.assertEqual([s.app for s in parse("Open Search then Problems in VS Code, then open privacy in Chrome")],
+                         ["code", "chrome"])
+        self.assertEqual([s.explicit for s in parse("Open Word then open the task manager in Chrome")], [True, False])
+        self.assertEqual([s.app for s in parse("Open Word then Excel")], ["winword", "excel"])
+
+    def test_unknown_duplicate_unsafe_or_modal_tails_abstain(self):
+        for text in ("Open Chrome then run a terminal", "Open Chrome then open Word then save",
+                     "Open Chrome and VS Code then enter my password", "Open Excel then open a file",
+                     "Open Explorer in VS Code then delete downloads in Chrome",
+                     "Open Chrome then show bookmarks bar then open Excel", "Open Excel and Excel",
+                     "Open the task manager in Chrome then open VS Code",
+                     "Open Keyboard Shortcuts in KiCad then open Word", "Open Word and Chrome\n",
+                     "Open Chrome then open Notepad", "Open Chrome, Edge, Word, Excel, OneNote",
+                     "Open Chrome then open VS Code then open Chrome", "Open Chrome",
+                     "Open Word and start Edge --help", "Open Word then go to https://example.org",
+                     "Open VS Code then open file explorer then open Word",
+                     "Open Quick Open in VS Code then open Chrome", "Open Search then Problems", None):
+            self.assertFalse(app_sequence.parse(text, ai=True), text)
+
+    def test_voice_pairs_are_exact_and_never_leak_into_a_connected_window(self):
+        words = vocabulary(False, ask=True, browser="named")
+        self.assertLessEqual(len(grammar_frame(words)), 72*1024 + 4)
+        for app, first in launch.CATALOG.items():
+            for other, second in launch.CATALOG.items():
+                if app == other:
+                    continue
+                phrase = f"open {first.spoken} and {second.spoken}"
+                self.assertEqual([step.app for step in app_sequence.parse(words[phrase])], [app, other])
+        self.assertEqual(words["open chrome and visual studio code"], "Open Chrome and VS Code")
+        self.assertEqual([step.app for step in app_sequence.parse(
+            words["open search in vs code and open task manager in chrome"])], ["code", "chrome"])
+        self.assertNotIn("open chrome and vs code", vocabulary(False, ask=True, browser="chrome.exe"))
+        panel = Mock()
+        for action in ("Open apps", "Run tools"):
+            panel.navigation_action.return_value = action
+            for auto in (True, False):
+                for startup in (True, False):
+                    panel.auto_open.get.return_value = auto
+                    panel.allow_start.get.return_value = startup
+                    self.assertEqual(Panel.automatic_action(panel), auto and (startup or action == "Run tools"))
+
+    def setUp(self):
+        self.work = Workspace(Mock(config={"safety": {"max_batch": 8}}))
+        self.stop = ApprovalStop()
+        self.initial = (123, 10)
+        self.focused = self.initial
+        self.windows = {"chrome": (100, 20), "code": (101, 30)}
+        self.leases = set()
+        self.opened = []
+        self.focus = []
+        self.signed = []
+        self.errors = {}
+        self.checked = []
+        self.tools = []
+
+    @contextmanager
+    def signed_image(self, app, desktop):
+        self.signed.append(app)
+        if app in self.errors and self.errors[app] == "launch_untrusted":
+            raise ProbeError("launch_untrusted")
+        self.leases.add(app)
+        try:
+            yield Path(app+".exe")
+        finally:
+            self.leases.remove(app)
+
+    @contextmanager
+    def select(self, app, stop, *, expected_path):
+        self.assertEqual(expected_path, Path(app+".exe"))
+        if app in self.errors or app not in self.windows:
+            raise ProbeError(self.errors.get(app, "named_missing"))
+        pid, hwnd = self.windows[app]
+
+        def verify(signal):
+            self.assertIn(app, self.leases)
+            if self.windows.get(app) != (pid, hwnd):
+                raise ProbeError("named_changed")
+            self.checked.append(app)
+
+        def focus(guard, *, previous):
+            guard.check()
+            self.assertEqual(guard.boundary[1], 10 if not previous else previous[1])
+            self.focus.append(app)
+            self.focused = guard.boundary = (123, hwnd)
+
+        yield pid, hwnd, verify, focus
+
+    def guard(self, boundary, stop, **kwargs):
+        def check():
+            if stop.is_set() or self.focused != guard.boundary:
+                raise ProbeError("tabs_cancelled")
+        guard = SimpleNamespace(boundary=boundary, check=check)
+        return nullcontext(guard)
+
+    def start(self, app, desktop, path, boundary, stop, verify_source):
+        verify_source()
+        self.assertEqual(self.leases, {"chrome", "code"})
+        self.assertEqual(boundary, self.focused)
+        self.opened.append(app)
+        self.windows[app] = (100 + len(self.opened), 40 + len(self.opened))
+        return (*self.windows[app], 9)
+
+    def navigate(self, prepared, pid, hwnd, verify, boundary, stop, focus):
+        with self.guard(boundary, stop) as guard:
+            verify(stop)
+            focus(guard)
+            guard.check()
+            self.tools.append(prepared[0])
+        return Review("navigation", "ok", "", "opened")
+
+    def send(self, text, *, progress=None, ai=False, explicit=False, startup=False):
+        with ExitStack() as stack:
+            stack.enter_context(patch("skyfall.ask.os", SimpleNamespace(name="nt")))
+            stack.enter_context(patch("skyfall.app_sequence.target.caller", return_value=nullcontext(Mock())))
+            stack.enter_context(patch.object(named_window, "Desktop"))
+            stack.enter_context(patch.object(named_window, "select", self.select))
+            stack.enter_context(patch.object(launch, "executable", self.signed_image))
+            stack.enter_context(patch.object(launch, "_start_checked", self.start))
+            stack.enter_context(patch.object(app_sequence, "DispatchGuard", self.guard))
+            stack.enter_context(patch("skyfall.interruption.DispatchGuard", self.guard))
+            stack.enter_context(patch.object(self.work, "_navigate", self.navigate))
+            stack.callback(lambda: self.assertFalse(self.leases))
+            return self.work.navigate_sequence(text, boundary=self.initial, stop=self.stop, progress=progress,
+                                               ai=ai, allow_start=startup, explicit=explicit)
+
+    def test_every_destination_is_checked_before_effects(self):
+        for error in ("named_missing", "named_ambiguous", "named_hidden", "launch_untrusted"):
+            self.errors["code"] = error
+            with self.assertRaisesRegex(ProbeError, error):
+                self.send("Open Chrome then open Search in VS Code", explicit=True)
+            self.assertFalse(self.focus or self.opened or self.tools)
+        self.assertIsNone(self.work.pid)
+        self.assertIsNone(self.work.check)
+
+    def test_exact_permissions_and_combined_startup_budget(self):
+        self.windows.clear()
+        for grant in (False, 1):
+            with self.assertRaisesRegex(ProbeError, "named_missing"):
+                self.send("Open Chrome and VS Code", explicit=grant)
+        self.work.session.config["safety"]["max_batch"] = 4
+        text = "Open Downloads in Chrome then open Search in VS Code"
+        with self.assertRaisesRegex(ProbeError, "sequence_limit"):
+            self.send(text, startup=True)
+        self.assertFalse(self.opened or self.focus)
+        self.work.session.config["safety"]["max_batch"] = 5
+        self.assertEqual(self.send(text, startup=True).title, "Verified 2 apps")
+        self.assertEqual(self.opened, ["chrome", "code"])
+        self.assertEqual(self.tools, [(("chrome", "downloads"),), (("code", "find"),)])
+
+    def test_stop_physical_input_or_window_change_cancels_before_handoff(self):
+        def interrupt(index, count, name):
+            if index:
+                self.focused = (124, self.focused[1])
+
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.send("Open Chrome and VS Code", progress=interrupt)
+        self.assertEqual(self.focus, ["chrome"])
+        self.focused, self.focus = self.initial, []
+
+        def replace(index, count, name):
+            if index:
+                self.windows["chrome"] = (999, 20)
+
+        with self.assertRaisesRegex(ProbeError, "named_changed"):
+            self.send("Open Chrome and VS Code", progress=replace)
+        self.assertEqual(self.focus, ["chrome"])
+        self.stop.set()
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.send("Open Chrome and VS Code")
+        self.assertFalse(self.opened)
+
+    def test_ai_abstains_before_any_app_action(self):
+        text = "Open Chrome then where can I change the keys for commands in VS Code?"
+        self.assertFalse(app_sequence.parse(text))
+        self.work.session.model_call.return_value = None
+        self.assertEqual(self.send(text, ai=True, explicit=True).outcome, "abstain")
+        self.work.session.model_call.assert_called_once()
+        self.assertFalse(self.signed or self.focus or self.opened)
+        self.assertIsNone(self.work.app_replay)
+        self.work.pid = 55
+        with self.assertRaisesRegex(ProbeError, "tabs_window"):
+            self.send("Open Chrome and VS Code")
+
+    def test_replay_drops_model_question_and_preserves_each_start_permission(self):
+        text = "Open Chrome then where can I change the keys for commands in VS Code?"
+        self.work.session.model_call.return_value = ("code", "bindings")
+        self.assertEqual(self.send(text, ai=True, explicit=True).outcome, "opened")
+        self.assertEqual(self.work.app_replay, "Open Chrome then Open Keyboard Shortcuts in VS Code")
+        self.assertEqual([s.explicit for s in app_sequence.parse(self.work.app_replay)], [True, False])
+        self.focused = self.initial
+        self.windows.pop("code")
+        with self.assertRaisesRegex(ProbeError, "named_missing"):
+            self.send(self.work.app_replay, explicit=True)
+        self.work.session.model_call.assert_called_once()
+        self.assertIsNone(self.work.app_replay)
+
+    def test_wrong_app_or_transient_ai_choice_stops_before_first_action(self):
+        text = "Where can I change keys in VS Code then open Chrome"
+        self.work.session.model_call.return_value = ("code", "palette")
+        self.assertEqual(self.send(text, ai=True, explicit=True).outcome, "abstain")
+        self.work.session.model_call.return_value = ("msedge", "privacy")
+        with self.assertRaisesRegex(ProbeError, "named_changed"):
+            self.send(text, ai=True, explicit=True)
+        self.assertFalse(self.signed or self.opened or self.focus)

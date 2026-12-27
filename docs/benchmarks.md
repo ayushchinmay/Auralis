@@ -1,5 +1,33 @@
 # Open Computer Use measurements
 
+## Multi-app requests in 0.92.0
+
+The installed Windows build passed four trials on private desktops.
+The lab starts Chrome and VS Code with disposable profiles, substitutes
+the foreground transfer and input clock, and supplies synthesized speech.
+It uses the actual executable checks, panel, window selection, UI Automation
+and menu actions. It does not establish that Windows will grant foreground
+access on a particular interactive desktop.
+
+| Trial | Observed result |
+| --- | --- |
+| Cold start and reuse | Opened Chrome Downloads, then VS Code Search and Problems. A fresh request reused both windows in reverse order and finished in Chrome Task Manager. |
+| Stop between programs | Stop after verified Chrome Downloads prevented VS Code startup. |
+| Spoken pair | “Open Chrome and Visual Studio Code” stayed in preview until startup was enabled, then opened both programs. The shorter “VS Code” in this pair was rejected in a separate synthetic test. |
+| Local planning and replay | Qwen3.5 4B chose Keyboard Shortcuts for the second app. A separate observer checked the keybindings view. Replaying the resolved request succeeded with the model call disabled. |
+
+The upgrade check verified 0.91.0 to 0.92.0, restart, settings retention,
+recovery and uninstall in a disposable profile. These are functional
+checks. No competitor was run. To reproduce on a Windows lab branch,
+use the checksum-pinned installers. The last command also needs an
+eligible local Ollama model. Downloads are disabled.
+
+```powershell
+python -m benchmarks.editor_navigation_lab --installed launch/sequence launch/sequence-stop launch/sequence-voice
+python -m benchmarks.windows_upgrade_lab
+python -m benchmarks.editor_navigation_lab --installed launch/sequence-ai
+```
+
 ## Chrome appearance in 0.91.0
 
 Run `python -m benchmarks.chrome_appearance_lab --installed` on a Windows

@@ -11,11 +11,12 @@ repository. The private GitHub repository uses Open-Computer-Use.
 
 ## Windows application startup
 
-An explicit application request with its Open button permits one start.
+An explicit application request with its Open button permits one start
+per explicitly named program.
 A named tool request uses an existing window by default. Enter and
 speech require both automatic navigation and the startup permission to
-start an app. Require one exact catalog name and a complete same-app
-route. An unsupported tail, a model abstention or insufficient budget
+start an app. Require one exact catalog name for each group of actions
+and a complete route. An unsupported tail, a model abstention or insufficient budget
 cannot authorize startup.
 
 Only the absence of a matching window can trigger a start. Recheck
@@ -66,7 +67,7 @@ Chrome may sync a change or a restoration to other devices.
 With no selected window or PID, a named request can open existing
 browser and editor tools. Preview resolves only the bundled menu paths.
 Only Open or the session's explicit Enter and voice permission starts
-discovery. The full command must identify one supported application.
+discovery. Each group must identify one supported application.
 The model cannot select the application. Reject multiple matches, hidden
 or minimized targets, unverified processes and nonstandard paths.
 
@@ -89,6 +90,26 @@ automatic permission and restore a matching draft for review only.
 An optional foreground confirmation uses a fixed destination label.
 Suppress it on changed input or a mismatched window. A drawing failure
 must not trigger another action.
+
+### Requests across apps
+
+Resolve the entire command and all optional model selections before
+acting. Permit two to four distinct catalog apps in order. Verify and
+hold the original panel, signed images and existing processes. Charge
+the shared action budget for all required startups before the first
+effect. Recheck missing windows before launching. Never replace a
+vanished preselected window by starting the application.
+
+Keep the original input timestamp across all groups. Verify the preceding
+window before transferring focus or permitting the next startup. An
+interruption, failed check or unexpected foreground change stops the
+remaining actions. Do not close programs to undo navigation.
+
+Only complete, verified sequences qualify for session replay. Regenerate
+the request from known catalog and tool names. Parse it without inference
+and require the same programs, routes and startup scope. Replay previews
+that command and takes a fresh grant. Never cache process IDs, focus
+permission, window handles or user text in the replay entry.
 
 ## Windows editor tools
 

@@ -10,18 +10,25 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.91.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.92.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.91.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.92.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
 use the Open button to start it or switch to its existing window. Try
 “Open Chrome then open Task Manager” or “Start VS Code then open Search
 then Problems”. No file name or custom command line is accepted.
+
+**Run a sequence across apps.** Try “Open Chrome then open Downloads
+then start VS Code then open Search then Problems”. Check the preview
+and choose **Open apps**. For existing windows, try “Open Explorer in
+VS Code then open Task Manager in Chrome” and choose **Run tools**.
+**Replay apps** previews the last verified sequence without another
+model call. See [multi-app requests and permissions](docs/setup.md#use-several-apps-in-one-request).
 
 With one normal Chrome window running, type
 “Where is the task manager in Chrome?” and choose **Open in Chrome**.
