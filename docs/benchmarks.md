@@ -1,5 +1,35 @@
 # Open Computer Use measurements
 
+## Windows Stop during an animated walkthrough in 0.82.6
+
+The [installed Chrome trials](windows-button-evidence.json) timed the
+panel's Stop handler through disappearance of the native overlay window.
+Each condition interrupts each of three UIA targets 45 and 105 ms into
+drawing, on a private inactive desktop with a fresh Chrome profile.
+
+| Windows installer | Ordinary median (6) | Stalled median (6) | Stalled maximum |
+|---|---:|---:|---:|
+| 0.82.5 | 12.122 ms | 127.883 ms | 134.463 ms |
+| 0.82.6 | 1.568 ms | 1.783 ms | 1.988 ms |
+
+In the stalled trials a synthetic input sampler holds the watcher for
+up to 120 ms. All six new overlays disappeared before releasing the
+watcher. All six prior overlays waited for the timeout. The walkthrough
+callback stays blocked during measurement so its cleanup cannot dismiss
+the overlay. Both versions stopped at the requested step, left the page
+untouched and completed a fresh walkthrough afterwards.
+
+This measures a direct call to the installed panel handler with roughly
+1 ms polling, excluding physical input, event delivery, display refresh
+and the time for the Python worker to return. Runs were sequential on
+one machine under varying load. These small samples do not establish
+latency bounds or a comparison with other products.
+
+On a Windows lab branch with both verified installers present, run
+`python -m benchmarks.button_stop_lab --previous` and then
+`python -m benchmarks.button_stop_lab`. Run
+`python -m benchmarks.compare_button` to rescore the recorded samples.
+
 ## Interruption during a Linux batch in 0.82.5
 
 The [paired Chromium trials](browser-pause-evidence.json) interrupt every

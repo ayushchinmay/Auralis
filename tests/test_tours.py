@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from benchmarks.takeover_lab import compare
+from benchmarks.compare_button import compare as button_times
 from benchmarks.compare_tours import DOCS, timings, windows_stops
 from skyfall.ask import Workspace
 from skyfall.audit import public_row
@@ -32,6 +33,16 @@ def fixture():
 
 
 class WalkthroughTests(unittest.TestCase):
+    def test_installed_stop_while_watcher_is_held(self):
+        runs = json.loads((DOCS/"windows-button-evidence.json").read_bytes())
+        results = button_times(runs)
+        self.assertEqual(results["0.82.6"]["stalled"]["n"], 6)
+        for mode in ("button", "stalled"):
+            self.assertLess(results["0.82.6"][mode]["median_ms"], results["0.82.5"][mode]["median_ms"])
+        runs[1]["stops"][-1]["watcher_timed_out"] = True
+        with self.assertRaisesRegex(RuntimeError, "watcher dependency"):
+            button_times(runs)
+
     def test_parent_identity_survives_preflight(self):
         text = ("Circle Solo in the Vocals group then point to Solo in Drums group "
                 "then underline Zoom In button on the View tab")

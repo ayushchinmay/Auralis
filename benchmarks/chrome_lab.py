@@ -141,6 +141,8 @@ def observe(name, home, mode=None):
         from benchmarks import chrome_watch as scenario
     elif mode == "--links":
         from benchmarks import chrome_links as scenario
+    elif mode == "--button-stop":
+        from benchmarks import button_stop_lab as scenario
     elif mode in ("--moving-stop", "--instant-stop"):
         from benchmarks import chrome_stop as scenario
     with page.open("x", encoding="utf8") as f:
@@ -163,7 +165,7 @@ def observe(name, home, mode=None):
                 raise RuntimeError("no isolated browser window")
             hwnd, = matches
             run = Run()
-            run.motion = "standard" if mode == "--moving-stop" else "instant"
+            run.motion = "standard" if mode in ("--moving-stop", "--button-stop") else "instant"
             with closing(Session(load_config(Path("config.yaml")), run)) as session:
                 session.attach(browser.pid, find=True, handle=hwnd)
                 rows = []
@@ -281,7 +283,8 @@ def main():
     if sys.platform != "win32" or not branch().startswith("lab/"):
         raise SystemExit("Windows lab only")
     api()
-    mode = sys.argv.pop() if sys.argv[-1] in ("--links", "--watch", "--moving-stop", "--instant-stop") else None
+    modes = ("--links", "--watch", "--moving-stop", "--instant-stop", "--button-stop")
+    mode = sys.argv.pop() if sys.argv[-1] in modes else None
     if len(sys.argv) == 3:
         home = Path(sys.argv[2])
         try:
