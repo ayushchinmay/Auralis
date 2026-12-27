@@ -8,16 +8,16 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.65.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.66.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.65.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.66.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.65.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.66.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -405,6 +405,14 @@ files. The conversion stays local and needs no model or Office installation.
 ### Create a document
 
 Choose **Write** in the header. This works without connecting to an app.
+
+For a short invitation, reminder or thank-you note, enter a request and
+choose **Quick draft**. Try `Invite Mia to lunch on Friday at 12:30`,
+`Remind Leo about rehearsal on Monday` or `Thank Jo for packing 28 boxes`.
+Use one capitalized first name. The template runs offline without loading
+a model. If it cannot match your request, you can edit the request, type
+your own text or choose **Draft with local AI**. Quick draft creates text
+only. It never sends a message, sets a reminder or creates a calendar event.
 
 1. Type in the large editor, or describe the document in the smaller
    request field and choose **Draft with local AI**. Try `Write a note

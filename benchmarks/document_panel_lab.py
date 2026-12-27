@@ -20,7 +20,7 @@ from skyfall.panel import Panel
 from skyfall.session import Session
 
 
-def exercise(panel, folder, ai):
+def exercise(panel, folder, ai, quick=False):
     panel.document_button.invoke()
     dialog = panel.documents
     if os.name == "nt":
@@ -29,11 +29,25 @@ def exercise(panel, folder, ai):
     check(dialog.win.winfo_height() <= 700 and not dialog.writer.get(), "initial editor state")
     with patch("tkinter.filedialog.askdirectory", return_value=str(folder)):
         dialog.pick.invoke()
+    if quick:
+        dialog.page_box.invoke()
+        dialog.task.set(TASK)
+        check(dialog.quick["state"] == "disabled", "HTML template enabled")
+        dialog.page_box.invoke()
+        for refused in ("Write a report", "Thank Ada for her API key"):
+            dialog.task.set(refused)
+            dialog.quick.invoke()
+            check(not dialog.text() and not dialog.review and dialog.save["state"] == "disabled"
+                  and not list(folder.iterdir()), "unsafe quick draft")
     dialog.task.set(TASK)
     dialog.name.set("Sample")
     target = folder / "Sample.docx"
     start = time.perf_counter_ns()
-    if ai:
+    if quick:
+        dialog.quick.invoke()
+        check("Alex" in dialog.text() and "Friday's demo at 3 PM" in dialog.text(), "quick draft")
+        check(not panel.session.router and not panel.session.models.busy, "unexpected model")
+    elif ai:
         dialog.generate.invoke()
         limit = time.monotonic() + 60
         while dialog.busy:
@@ -46,7 +60,10 @@ def exercise(panel, folder, ai):
         dialog.body.insert("1.0", "Welcome to the rehearsal.")
     wait(dialog)
     draft_ms = round((time.perf_counter_ns()-start) / 1e6, 3)
-    check(dialog.generate["state"] == "disabled", "draft overwrite possible")
+    check(dialog.generate["state"] == dialog.quick["state"] == "disabled", "draft overwrite possible")
+    original = dialog.text()
+    dialog.quick.invoke()
+    check(dialog.text() == original, "quick overwrite")
     dialog.inspect.invoke()
     wait(dialog)
     check(not target.exists() and not dialog.accept.get() and dialog.save["state"] == "disabled", "premature save")
@@ -97,7 +114,7 @@ def exercise(panel, folder, ai):
     return dict(ai=ai, draft_ms=draft_ms, lines=len(lines), exact=True, collision=True, revocations=3)
 
 
-def main(ai=False):
+def main(ai=False, quick=False):
     if not branch().startswith("lab/") or (ai and os.name != "nt"):
         raise SystemExit("Requires a lab branch. Live local AI here is Windows only.")
     run = Run()
@@ -111,7 +128,7 @@ def main(ai=False):
         panel = Panel(root, session)
         try:
             root.update()
-            result = exercise(panel, folder, ai)
+            result = exercise(panel, folder, ai, quick)
             check(not any(v in str(run.events) for v in ("Alex", "Friday", "Sample.docx", str(folder))), "private log")
         finally:
             with patch("tkinter.messagebox.askyesno", return_value=True):
@@ -123,4 +140,5 @@ def main(ai=False):
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(quick=sys.argv[1:] == ["--quick"])

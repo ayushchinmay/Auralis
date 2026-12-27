@@ -1,5 +1,50 @@
 # Open Computer Use measurements
 
+## Offline letter templates in 0.66.0
+
+The [published invitation](https://openskydive.bot/benchmarks-everyday-pages-letter.html)
+asks for a short letter with a recipient, weekday, event and time. The
+[lab](../benchmarks/letter_lab.py) inserted the identical request into the
+open Write panel and chose **Quick draft**. Each of three fresh Linux
+profiles ran the invitation once with Writer closed, three more times
+with Writer running, then a thank-you note, a reminder and another invitation.
+All 21 DOCX files matched the reviewed text in editable Writer paragraphs
+and contained the expected details. No model was loaded. This measures
+the template option for supported wording. The AI button is unchanged.
+
+| Workflow | Passes | First passing poll | Completed readback |
+| --- | ---: | ---: | ---: |
+| Quick draft, Writer closed | 3/3 | 1.529 s | 2.406 s |
+| Quick draft, Writer running | 9/9 | 0.258 s | 1.167 s |
+| Three other template briefs | 9/9 | 0.259 s | 1.195 s |
+| Skydive Default, published Pages voice trial | 1/1 | 10.160 s | Unreported |
+| Freefall 0.3.0, published Pages typed trial | 1/1 | 7.005 s | Unreported |
+
+Local columns are medians. The observer polled every 250 ms or later
+if a previous check was still running. The first observation clock uses
+the start of the successful poll. Full readback includes the accessibility
+calls needed to verify every line. In the cold runs the template draft
+appeared in the panel in a median 3.7 ms. A separate Windows offscreen
+panel test used a simulated focus token, edited the draft, revoked approval
+three ways, checked the saved DOCX and refused to replace it. Windows
+editor launch was outside that test.
+
+On this invitation the median first passing poll was 8.63 s earlier
+than Skydive and 5.48 s earlier than Freefall in the
+[pinned macOS results](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json).
+The request was known during development. The test used Linux Xvfb,
+typed input, a preselected folder, a fixed filename and immediate lab
+approval. It excludes time spent reviewing and choosing a destination.
+Platforms, editors, input methods and hardware differed. The comparisons
+do not measure general writing ability or establish a product ranking.
+An earlier development trial without Writer's GTK accessibility plugin
+timed out. The recorded runs used the Alpine libreoffice-gtk package.
+
+[Recorded trials](quick-draft-evidence.json) ·
+[Offline scorer](../benchmarks/compare_templates.py). Reproduce with
+`python3 -m benchmarks.letter_lab --quick` in a disposable non-root Linux
+guest on a lab branch with an empty home, Xvfb, AT-SPI and Writer.
+
 ## Linux menu following in 0.65.0
 
 The [private X11 lab](../benchmarks/linux_follow_lab.py) ran the packaged wheel

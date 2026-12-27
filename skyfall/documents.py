@@ -56,6 +56,49 @@ def _brief(task):
         raise ProbeError("document_text")
 
 
+_NAME = r"(?P<name>[^\W\d_]{1,40}(?:[’'-][^\W\d_]{1,24})?)"
+_WRITE = (r"(?:create a new (?:(?:pages|word|writer) )?document and )?"
+          r"(?:write|draft|compose) (?:a|an) (?:(?:short|brief|polite) )?")
+_NOTE = _WRITE + r"(?:letter|note|message) (?:to|for) " + _NAME
+_FORMS = (
+    (r"invite " + _NAME + r" to ", "invite"),
+    (_NOTE + r" inviting (?:them|him|her) to ", "invite"),
+    (_WRITE + r"invitation to " + _NAME + r" for ", "invite"),
+    (r"remind " + _NAME + r" about ", "remind"),
+    (_WRITE + r"reminder (?:to|for) " + _NAME + r" about ", "remind"),
+    (r"thank " + _NAME + r" for ", "thank"),
+    (_NOTE + r" thanking (?:them|him|her) for ", "thank"),
+    (_WRITE + r"thank[ -]you note to " + _NAME + r" for ", "thank"),
+)
+_QUICK = tuple((re.compile(form + r"(?P<topic>[^\W_][\w ’'&,:-]{0,158}[\w’'])\.?", re.I), kind)
+               for form, kind in _FORMS)
+
+
+def quick_draft(task):
+    """User-selected templates only. Never open a model, editor or file here."""
+    _brief(task)
+    for pattern, kind in _QUICK:
+        match = pattern.fullmatch(task.strip())
+        if not match:
+            continue
+        name, topic = match.group("name", "topic")
+        if (not name[0].isupper() or name.casefold() in {"me", "us", "them", "him", "her", "everyone"}
+                or not any(c.isalpha() for c in topic)
+                or re.search(r"\b(?:then|also|instead|send|email|save|delete|attach|include|mention|forward|"
+                             r"ignore|download|upload|sign|cc|bcc)\b", topic, re.I)):
+            return None
+        if kind == "invite":
+            body = f"Please join me for {topic}. Let me know if you can make it."
+        elif kind == "remind":
+            body = f"Just a reminder about {topic}. Let me know if you have any questions."
+        else:
+            body = f"Thank you for {topic}. I really appreciate it."
+        text = validate(f"Hi {name},\n{body}")
+        if _details(text) == _details(task):
+            return text
+    return None
+
+
 def compose(router, task):
     """Only the user's brief crosses the loopback boundary. The reply can supply text alone."""
     _brief(task)

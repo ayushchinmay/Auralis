@@ -1,0 +1,524 @@
+{
+  "sessions": [
+    [
+      {
+        "template_ms": 1.678,
+        "draft_ms": 4.53,
+        "panel_ms": 80.46,
+        "observed_ms": 1536.928,
+        "read_ms": 2847.247,
+        "polls": [
+          8.254,
+          259.172,
+          512.176,
+          763.126,
+          1015.089,
+          1284.353,
+          1536.928
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 1.027,
+        "draft_ms": 3.31,
+        "panel_ms": 67.174,
+        "observed_ms": 256.513,
+        "read_ms": 1285.381,
+        "polls": [
+          6.212,
+          256.513
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 0.854,
+        "draft_ms": 3.245,
+        "panel_ms": 71.133,
+        "observed_ms": 259.637,
+        "read_ms": 1187.668,
+        "polls": [
+          7.042,
+          259.637
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 1.09,
+        "draft_ms": 2.973,
+        "panel_ms": 70.503,
+        "observed_ms": 257.472,
+        "read_ms": 1162.118,
+        "polls": [
+          5.638,
+          257.472
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 0.734,
+        "draft_ms": 2.919,
+        "panel_ms": 67.945,
+        "observed_ms": 258.993,
+        "read_ms": 1176.205,
+        "polls": [
+          5.394,
+          258.993
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 0.747,
+        "draft_ms": 2.916,
+        "panel_ms": 67.923,
+        "observed_ms": 257.884,
+        "read_ms": 1156.144,
+        "polls": [
+          5.17,
+          257.884
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 0.76,
+        "draft_ms": 2.658,
+        "panel_ms": 66.543,
+        "observed_ms": 258.68,
+        "read_ms": 1195.274,
+        "polls": [
+          5.073,
+          258.68
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      }
+    ],
+    [
+      {
+        "template_ms": 1.243,
+        "draft_ms": 3.656,
+        "panel_ms": 81.627,
+        "observed_ms": 1274.487,
+        "read_ms": 2406.211,
+        "polls": [
+          6.658,
+          260.901,
+          514.98,
+          769.371,
+          1023.283,
+          1274.487
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 1.066,
+        "draft_ms": 3.385,
+        "panel_ms": 71.536,
+        "observed_ms": 258.457,
+        "read_ms": 1296.787,
+        "polls": [
+          6.83,
+          258.457
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 0.735,
+        "draft_ms": 2.811,
+        "panel_ms": 68.699,
+        "observed_ms": 258.087,
+        "read_ms": 1158.615,
+        "polls": [
+          5.281,
+          258.087
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 0.783,
+        "draft_ms": 2.611,
+        "panel_ms": 67.704,
+        "observed_ms": 258.376,
+        "read_ms": 1205.366,
+        "polls": [
+          4.875,
+          258.376
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 1.114,
+        "draft_ms": 3.814,
+        "panel_ms": 69.956,
+        "observed_ms": 259.228,
+        "read_ms": 1414.579,
+        "polls": [
+          6.402,
+          259.228
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 0.945,
+        "draft_ms": 3.149,
+        "panel_ms": 67.199,
+        "observed_ms": 258.877,
+        "read_ms": 1418.873,
+        "polls": [
+          5.474,
+          258.877
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 0.953,
+        "draft_ms": 3.421,
+        "panel_ms": 74.011,
+        "observed_ms": 258.815,
+        "read_ms": 1481.387,
+        "polls": [
+          5.925,
+          258.815
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      }
+    ],
+    [
+      {
+        "template_ms": 1.258,
+        "draft_ms": 3.608,
+        "panel_ms": 86.937,
+        "observed_ms": 1529.371,
+        "read_ms": 2384.939,
+        "polls": [
+          6.841,
+          259.626,
+          511.432,
+          762.123,
+          1024.359,
+          1275.378,
+          1529.371
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 0.784,
+        "draft_ms": 2.793,
+        "panel_ms": 68.271,
+        "observed_ms": 258.566,
+        "read_ms": 1166.779,
+        "polls": [
+          5.236,
+          258.566
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 0.925,
+        "draft_ms": 2.951,
+        "panel_ms": 67.342,
+        "observed_ms": 260.165,
+        "read_ms": 1147.49,
+        "polls": [
+          5.883,
+          260.165
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 0.825,
+        "draft_ms": 3.358,
+        "panel_ms": 68.909,
+        "observed_ms": 259.676,
+        "read_ms": 1165.366,
+        "polls": [
+          5.855,
+          259.676
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 0.879,
+        "draft_ms": 3.206,
+        "panel_ms": 66.396,
+        "observed_ms": 256.533,
+        "read_ms": 1187.953,
+        "polls": [
+          5.478,
+          256.533
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 0.937,
+        "draft_ms": 3.325,
+        "panel_ms": 73.118,
+        "observed_ms": 256.857,
+        "read_ms": 1167.3,
+        "polls": [
+          6.272,
+          256.857
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": false,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      },
+      {
+        "template_ms": 0.88,
+        "draft_ms": 3.055,
+        "panel_ms": 68.812,
+        "observed_ms": 255.739,
+        "read_ms": 1209.905,
+        "polls": [
+          5.084,
+          255.739
+        ],
+        "lines": 2,
+        "terms": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "invite": true,
+        "exact": true,
+        "editable": true,
+        "unavailable": []
+      }
+    ]
+  ],
+  "windows": {
+    "ai": false,
+    "draft_ms": 13.95,
+    "lines": 3,
+    "exact": true,
+    "collision": true,
+    "revocations": 3,
+    "probes": []
+  },
+  "wheel_sha256": "a10aefea632824f459ef1d63ff277eb20a1cfd8de1133c5752afb5d4d2f10bb1",
+  "results_blob": "78413ce4ae424d4af409e4ed3596ddfee420d4b1",
+  "reference": {
+    "skydive": {
+      "passed": true,
+      "ms": 10160,
+      "mode": "voice"
+    },
+    "freefall": {
+      "passed": true,
+      "ms": 7005,
+      "mode": "typed"
+    }
+  }
+}

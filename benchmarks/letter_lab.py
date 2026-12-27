@@ -1,6 +1,6 @@
 """Run the public letter brief through the desktop panel and read the result from Writer."""
 
-from contextlib import closing
+from contextlib import closing, nullcontext
 import json
 import os
 from pathlib import Path
@@ -140,7 +140,7 @@ def read_frame(api, desktop, name):
         return contents(matches[0], 0)
 
 
-def run_trial(index, panel, folder, desktop, api, cases):
+def run_trial(index, panel, folder, desktop, api, cases, *, quick=False):
     from gi.repository import GLib
     task, expected = cases[index]
     panel.document_button.invoke()
@@ -196,10 +196,16 @@ def run_trial(index, panel, folder, desktop, api, cases):
             tick()
         panel.root.update()
 
-    with patch("skyfall.document_dialog.draft", model):
+    with (nullcontext() if quick else patch("skyfall.document_dialog.draft", model)):
         start = time.perf_counter_ns()
         dialog.task.set(task)
-        dialog.generate.invoke()
+        if quick:
+            template_start = time.perf_counter_ns()
+            dialog.quick.invoke()
+            template_ms = elapsed(template_start)
+            check(panel.session.router is None and not panel.session.models.busy, "unexpected model")
+        else:
+            dialog.generate.invoke()
         pump()
         generated = elapsed(start)
         if cases is not CASES and not dialog.text():
@@ -234,14 +240,15 @@ def run_trial(index, panel, folder, desktop, api, cases):
     print("case", index, "ms", polls[-1], "lines", count, "matched", sum(terms), "invitation", invite,
           file=sys.stderr, flush=True)
     dialog.close()
-    return dict(draft_ms=generated, panel_ms=panel_ms, observed_ms=polls[-1], read_ms=end, polls=polls,
+    extra = {"template_ms": template_ms} if quick else {}
+    return dict(**extra, draft_ms=generated, panel_ms=panel_ms, observed_ms=polls[-1], read_ms=end, polls=polls,
                 lines=count, terms=terms, invite=invite, exact=True, editable=True, unavailable=unavailable)
 
 
 def main():
     if (sys.platform != "linux" or os.getuid() == 0 or not branch().startswith("lab/")
-            or sys.argv[1:] not in (["--pipe"], ["--pipe", "--transfer"], ["--pipe", "--fresh"])):
-        raise SystemExit("Requires a private guest, lab branch and fixed host pipe.")
+            or sys.argv[1:] not in (["--pipe"], ["--pipe", "--transfer"], ["--pipe", "--fresh"], ["--quick"])):
+        raise SystemExit("Requires a private Linux guest, lab branch and either --quick or a fixed host pipe.")
     with private_x11():
         import gi
         gi.require_version("Atspi", "2.0")
@@ -258,7 +265,10 @@ def main():
             panel = Panel(root, session)
             root.update()
             cases = FRESH if "--fresh" in sys.argv else TRANSFER if "--transfer" in sys.argv else CASES
-            rows = [run_trial(i, panel, folder, desktop, Atspi, cases) for i in range(len(cases))]
+            quick = "--quick" in sys.argv
+            rows = [run_trial(i, panel, folder, desktop, Atspi, cases, quick=quick) for i in range(len(cases))]
+            if quick:
+                check(not any(e["event"] == "probe" for e in run.events), "model probe")
             panel.close()
         run.finish(False)
         check(sum(e == {"event": "document", "status": "verified"} for e in run.events)

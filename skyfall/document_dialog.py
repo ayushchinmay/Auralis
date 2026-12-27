@@ -9,14 +9,14 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 from . import pages
-from .documents import Documents, WRITER, draft, draft_page
+from .documents import Documents, WRITER, draft, draft_page, quick_draft
 from .interruption import DispatchGuard, input_boundary
 from .ollama import ProbeError
 from .panel import BG, ERRORS, FONT, GRAY, GREEN, INK, MINT
 
 
 MESSAGES = {
-    "document_text": "Use plain text without secrets. Up to 480 characters for AI and 4,000 for the document.",
+    "document_text": "Use plain text without secrets. Up to 480 characters for a request and 4,000 for the document.",
     "document_name": "Use a simple name of up to 48 letters, numbers, spaces, hyphens or underscores.",
     "document_exists": "That name is already in use. Choose another. Nothing was replaced.",
     "document_stale": "Review expired or changed. Check the document and destination again.",
@@ -75,6 +75,7 @@ class DocumentDialog:
         self.entry.pack(side="left", fill="x", expand=True, ipady=8)
         self.generate = button(line, "Draft with local AI", self.compose)
         self.generate.pack(side="right", padx=(8, 0))
+        self.quick = button(line, "Quick draft", self.template)
         self.body = tk.Text(w, height=10, width=56, wrap="word", relief="flat", padx=14, pady=12, spacing1=3,
                             font=(FONT, 11), fg=INK, undo=True, exportselection=False)
         self.body.pack(fill="both", expand=True, pady=(10, 2))
@@ -115,6 +116,7 @@ class DocumentDialog:
     def format_changed(self):
         self.writer.set(False)
         self.browser.set(False)
+        self.quick.pack_forget()
         self.reader.pack_forget()
         self.launch.pack_forget()
         if self.page.get():
@@ -124,7 +126,9 @@ class DocumentDialog:
             self.extension.configure(text=".html")
             self.save.configure(text="Create HTML")
         else:
-            self.explanation = "Type your own text below or describe a draft. Only the request goes to local AI."
+            self.quick.pack(side="right", padx=(8, 0))
+            self.explanation = ("Quick draft uses offline templates for invites, reminders and thanks. "
+                                "Try “Invite Mia to lunch on Friday.” Local AI sees only your request.")
             if sys.platform == "linux" and os.access(WRITER, os.X_OK):
                 self.launch.pack(before=self.accept_box, anchor="w")
             self.extension.configure(text=".docx")
@@ -141,7 +145,9 @@ class DocumentDialog:
     def controls(self):
         for widget in (self.pick, self.entry, self.filename, self.body, self.launch, self.page_box, self.reader):
             widget.configure(state="disabled" if self.busy else "normal")
-        self.generate.configure(state="disabled" if self.busy or self.text() or not self.task.get().strip() else "normal")
+        blocked = self.busy or self.text() or not self.task.get().strip()
+        self.generate.configure(state="disabled" if blocked else "normal")
+        self.quick.configure(state="disabled" if blocked or self.page.get() else "normal")
         self.inspect.configure(state="normal" if self.folder and self.text().strip() and not self.busy else "disabled")
         ready = self.review and not self.busy
         self.accept_box.configure(state="normal" if ready else "disabled")
@@ -173,6 +179,24 @@ class DocumentDialog:
         if folder:
             self.folder = Path(folder)
             self.invalidate()
+
+    def template(self):
+        if self.busy or self.text() or self.page.get():
+            return
+        self.invalidate()
+        try:
+            text = quick_draft(self.task.get())
+        except ProbeError:
+            self.status.configure(text=MESSAGES["document_text"])
+            return
+        if not text:
+            self.status.configure(text="Try “Invite Mia to lunch”, “Remind Leo about rehearsal” "
+                                       "or “Thank Jo for helping”. Use local AI for other requests.")
+            return
+        self.body.insert("1.0", text)
+        self.body.edit_modified(False)
+        self.invalidate()
+        self.status.configure(text="Template draft. Check the name and details before review. Nothing was sent.")
 
     def compose(self):
         if self.busy or self.text():
