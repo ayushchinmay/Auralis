@@ -10,20 +10,29 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.89.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.90.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.89.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.90.0.txt).
 Practice works offline without a model.
 
-**Windows opens in Ask.** With one normal Chrome window running, type
+**Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
+use the Open button to start it or switch to its existing window. Try
+“Open Chrome then open Task Manager” or “Start VS Code then open Search
+then Problems”. No file name or custom command line is accepted.
+
+With one normal Chrome window running, type
 “Where is the task manager in Chrome?” and choose **Open in Chrome**.
 To act on Enter or speech, enable **Open tools in named apps on Enter or
 voice**. Choose **Voice → Arm wake phrase**, say “Hey cursor”, wait for
 Listening, then ask the question. Try “Open Search then Problems in VS Code”
 by typing, or “Open board statistics in KiCad” by voice.
+
+To let a tool request start a closed app, also enable **Start apps if
+needed**. Both switches start off. Starting an app can restore work or
+use the network. See [app support and startup limits](docs/setup.md#open-an-application).
 
 The app finds one matching window for that request, brings it forward,
 opens the tool and checks the result. A temporary caption can confirm the

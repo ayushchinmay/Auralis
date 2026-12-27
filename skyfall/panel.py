@@ -39,12 +39,18 @@ ERRORS = {
     "filter_protected": "An input is protected or editable. No filter allowed.",
     "filter_control": "This app needs one supported local Filter box and a standard WPF list.",
     "tabs_window": "Choose a running app's main window.",
-    "named_missing": "No matching window. Open the app first, then try again.",
+    "named_missing": "No matching window. Enable Start apps if needed or open the app first. Check the batch limit.",
     "named_ambiguous": "More than one window matches. Use Pick window to choose one.",
     "named_unavailable": "Could not verify a standard installation. Use Pick window to choose a trusted app.",
     "named_hidden": "Restore the window on this desktop and close any open dialog before trying again.",
     "named_changed": "The matching window changed. Check the app before trying again.",
     "named_focus": "Windows could not bring the app forward. Use Pick window instead.",
+    "launch_missing": "No supported installation found. Open the app yourself if you trust it.",
+    "launch_ambiguous": "Multiple installations found. Open the one you want, then pick its window.",
+    "launch_untrusted": "Could not verify the installed file and its publisher. Startup blocked.",
+    "launch_failed": "Windows could not start this application.",
+    "launch_handoff": "A different process opened the window. Check the app and pick the window to continue.",
+    "launch_timeout": "No ready window appeared in time. The app may still be starting. Check before retrying.",
     "tabs_ambiguous_strip": "Choose a window with exactly one accessible tab strip.",
     "tabs_cancelled": "Input changed. Review the destination again.",
     "tabs_sequence": "Use distinct destinations, such as “tab 2 then last tab”. Check the tab count and batch limit.",
@@ -149,6 +155,7 @@ class Panel:
         self.ai = tk.BooleanVar(value=False)
         self.ask_mode = tk.BooleanVar(value=start_in_ask)
         self.auto_open = tk.BooleanVar(value=False)
+        self.allow_start = tk.BooleanVar(value=False)
         self.auto_sudoku = tk.BooleanVar(value=False)
         self.target_image = None
         self.find_mode = tk.BooleanVar(value=False)
@@ -473,6 +480,11 @@ class Panel:
                                           selectcolor=theme.BASE, highlightbackground=theme.BASE, **self.indicators,
                                           variable=self.auto_open, font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.BASE,
                                           activebackground=theme.BASE, activeforeground=theme.ACCENT, command=self.reset, cursor="hand2", padx=0)
+        self.launch_toggle = tk.Checkbutton(outer, text="Start apps if needed", variable=self.allow_start,
+                                            selectcolor=theme.BASE, highlightbackground=theme.BASE, **self.indicators,
+                                            font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.BASE,
+                                            activebackground=theme.BASE, activeforeground=theme.ACCENT,
+                                            command=self.reset, cursor="hand2", padx=0)
         self.sudoku_toggle = tk.Checkbutton(outer, text="Fill Sudoku on Enter or voice",
                                             variable=self.auto_sudoku, selectcolor=theme.BASE, **self.indicators,
                                             font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.BASE,
@@ -485,6 +497,15 @@ class Panel:
             button = self.button(quick, key, lambda n=i: self.shortcut(n), theme.SURFACE, theme.ACCENT, x=8)
             button.pack(side="left", expand=True, fill="x", padx=(0, 5 if i < 3 else 0))
             self.shortcuts.append(button)
+        if os.name == "nt":
+            from .launch import CATALOG
+            self.app_choices = tk.Frame(outer, bg=theme.SURFACE, padx=6, pady=6)
+            self.label(self.app_choices, "Choose an app to preview", 10, theme.ACCENT, True).grid(
+                row=0, column=0, columnspan=3, sticky="w", padx=5, pady=(0, 4))
+            for i, name in enumerate(sorted(item.title for item in CATALOG.values())):
+                self.app_choices.columnconfigure(i % 3, weight=1, uniform="apps")
+                self.button(self.app_choices, name, lambda value=name: self.choose_app(value),
+                            theme.BASE, theme.TEXT, x=6, y=4).grid(row=1+i//3, column=i%3, padx=3, pady=2, sticky="ew")
         self.note = note = tk.Frame(outer, bg=theme.NAV, padx=16, pady=13)
         note.pack(fill="x")
         self.summary = self.label(note, "", 14, theme.ACCENT, True, width=33)
@@ -555,6 +576,9 @@ class Panel:
             if self.work.pid is None:
                 self.voice_detail.configure(text='Name the app in your request. A matching window will come forward '
                                                  'and open the tool. Stay in this panel while speaking.')
+                if self.allow_start.get():
+                    self.voice_detail.configure(text='Named commands can start supported apps and open tools. '
+                                                     'Apps may restore sessions or connect to the network.')
         if self.auto_sudoku.get():
             tools = " Browser tools can also open." if self.auto_open.get() else ""
             self.voice_detail.configure(text=f'After “{phrase}”, wait for Listening. “Solve Sudoku” will fill the board.'
@@ -637,7 +661,7 @@ class Panel:
         if self.automatic_action() is True:
             self.open_destination()
             return
-        if self.navigation_action() in ("Open", "Open with AI"):
+        if self.navigation_action() in ("Open", "Open with AI", "Open app"):
             self.message("Review what I heard", "Choose Open to navigate or Preview to check the request.")
             return
         self.message("Review what I heard", "Edit the request if needed, then choose Preview. No action has run.")
@@ -691,12 +715,16 @@ class Panel:
     def automatic_action(self):
         action = self.navigation_action()
         return ((self.auto_open.get() and action in ("Open", "Open with AI"))
+                or (self.auto_open.get() and self.allow_start.get() and action == "Open app")
                 or (self.auto_sudoku.get() and action in ("Solve", "Fill one")))
 
     def named_app(self):
         if (os.name == "nt" and self.ask_mode.get() and self.work.pid is None and
                 not self.target_image and not self.pid_text.get().strip()):
+            from .launch import request
             from .navigation import named_app
+            if command := request(self.text.get().strip()):
+                return command[0]
             return named_app(self.text.get().strip(), ai=self.ai.get())
 
     def navigation_action(self):
@@ -705,6 +733,9 @@ class Panel:
         if os.name == "nt" and self.ask_mode.get() and practice_request(self.text.get()):
             return "Open board"
         if app := self.named_app():
+            from .launch import request as start_request
+            if start_request(self.text.get().strip()):
+                return "Open app"
             return "Open" if plan(self.text.get().strip(), app+".exe") else "Open with AI"
         if (self.target_image and self.ask_mode.get() and self.work.pid and
                 self.pid_text.get().strip() == str(self.work.pid)):
@@ -748,10 +779,12 @@ class Panel:
                                                  preview=preview, progress=report),
                           lambda result: self.message(result.title, result.detail), cancellable=preview)
             return
-        self.message("Finding a view with local AI…" if action == "Open with AI"
+        self.message("Opening app…" if action == "Open app" else "Finding a view with local AI…" if action == "Open with AI"
                      else "Opening tool…", "Move the mouse or press Esc to stop.")
-        navigate = self.work.navigate_named if self.named_app() else self.work.navigate
-        self.dispatch(lambda: navigate(text, boundary=boundary, stop=self.stop, ai=ai),
+        named = self.named_app()
+        navigate = self.work.navigate_named if named else self.work.navigate
+        options = {"allow_start": self.allow_start.get() or action == "Open app"} if named else {}
+        self.dispatch(lambda: navigate(text, boundary=boundary, stop=self.stop, ai=ai, **options),
                       lambda result: self.message(result.title, result.detail), cancellable=True)
 
     def open_documents(self):
@@ -854,12 +887,21 @@ class Panel:
 
     def controls(self):
         state = "disabled" if self.busy else "normal"
+        if os.name == "nt" and self.ask_mode.get():
+            if self.work.pid is None and not self.pid_text.get().strip():
+                choices = ("Apps ▴" if self.app_choices.winfo_manager() else "Apps ▾", "Browser", "Editor", "Puzzle")
+            else:
+                choices = ("Tabs", "Point", "View", "Filter")
+            for button, label in zip(self.shortcuts, choices):
+                button.configure(text=label)
         self.auto_toggle.configure(state=state)
+        self.launch_toggle.configure(state=state)
         self.sudoku_toggle.configure(state=state)
         if action := self.navigation_action():
             if app := self.named_app():
-                from .navigation import APP_NAMES
-                label = "Open in " + APP_NAMES[app] if action == "Open" else action
+                from .launch import CATALOG
+                label = {"Open": "Open in ", "Open app": "Open "}.get(action)
+                label = label + CATALOG[app].title if label else action
             else:
                 label = action
             self.open_button.configure(text=label)
@@ -904,11 +946,15 @@ class Panel:
 
     def pid_changed(self, *_):
         self.auto_open.set(False)
+        self.allow_start.set(False)
         self.auto_sudoku.set(False)
         if not self.busy:
             self.reset()
 
     def reset(self):
+        if os.name == "nt" and self.app_choices.winfo_manager():
+            self.app_choices.pack_forget()
+            self.note.pack(fill="x", before=self.checkbox.master)
         if (self.plan is not None or self.review_hint is not None or self.session.guiding or self.review_ticket
                 or self.work.hint_result):
             # This worker is serialized ahead of any subsequent preview or confirmation.
@@ -926,11 +972,18 @@ class Panel:
                 if not self.auto_toggle.winfo_manager() and self.note.winfo_manager():
                     self.auto_toggle.configure(text="Open tools in named apps on Enter or voice")
                     self.auto_toggle.pack(anchor="w", before=self.note)
+                    self.launch_toggle.pack(anchor="w", before=self.note)
                 how = ("Enter or voice brings a single matching window forward and opens the tool."
                        if self.auto_open.get() else "Choose Open to bring one matching window forward. Enter previews.")
-                self.message("Name an open app", "Try “Open the task manager in Chrome” or “Open Search in VS Code”. " + how)
+                if self.allow_start.get() or self.navigation_action() == "Open app":
+                    how = ("Enter or voice can start apps." if self.auto_open.get() and self.allow_start.get()
+                           else "Choose Open to start or switch to an app.")
+                    self.message("Open an app", how + " Apps may restore previous work or use the network.")
+                else:
+                    self.message("Name an app", "Try “Open Excel” or “Open the task manager in Chrome”. " + how)
             elif self.work.pid is None:
                 self.auto_toggle.pack_forget()
+                self.launch_toggle.pack_forget()
                 self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
             elif self.target_image in EDITOR_IMAGES:
                 app = EDITOR_IMAGES[self.target_image]
@@ -1043,6 +1096,10 @@ class Panel:
 
     def cancel(self, _=None):
         self.resume_on_insert = False
+        if not self.busy and os.name == "nt" and self.app_choices.winfo_manager():
+            self.reset()
+            self.entry.focus_set()
+            return
         if not self.busy and self.cancel_preparation():
             self.model_controls()
             self.reset()
@@ -1116,10 +1173,28 @@ class Panel:
         self.text.set(text)
         self.preview()
 
+    def choose_app(self, name):
+        if self.busy or self.closing or not self.ask_mode.get() or self.work.pid or self.pid_text.get().strip():
+            return
+        self.text.set("Open " + name)
+        self.entry.focus_set()
+        self.entry.icursor("end")
+        self.preview()
+
     def shortcut(self, index):
         if self.ask_mode.get():
             examples = ["Next tab", "Circle the Print button", "Show gridlines", 'Filter for "Lake" then select the second match']
-            if os.name != "nt":
+            if os.name == "nt" and self.work.pid is None and not self.pid_text.get().strip():
+                if index == 0:
+                    if self.app_choices.winfo_manager():
+                        self.reset()
+                    else:
+                        self.note.pack_forget()
+                        self.app_choices.pack(fill="x", before=self.checkbox.master)
+                        self.shortcuts[0].configure(text="Apps ▴")
+                    return
+                examples = ["", "Open privacy settings in Chrome", "Open Search then Problems in VS Code", "Open Sudoku"]
+            elif os.name != "nt":
                 examples[2:] = ["Circle tab 2", "Next tab then last tab"]
             self.text.set(examples[index])
             self.entry.focus_set()
@@ -1230,10 +1305,17 @@ class Panel:
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
         if app := self.named_app():
-            from .navigation import APP_NAMES, plan, preview_path
-            routes = plan(text, app + ".exe")
-            steps = " → ".join(preview_path(*step) for step in routes) if routes else "Local AI can select one view"
-            self.message(APP_NAMES[app] + " · Preview", steps + ". Choose Open to use one matching window.")
+            from .launch import CATALOG, request as start_request
+            from .navigation import plan, preview_path
+            explicit = start_request(text)
+            command = explicit[1] if explicit else text
+            routes = plan(command, app + ".exe") if command else ()
+            steps = " → ".join(preview_path(*step) for step in routes)
+            if command and not steps:
+                steps = "Local AI can select one view"
+            scope = ("Start or switch to " if explicit or self.allow_start.get() else "Use a running window of ")
+            self.message(CATALOG[app].title + " · Preview", scope + CATALOG[app].title +
+                         (" → " + steps if steps else "") + ". Choose Open to proceed.")
             return
         if self.navigation_action() in ("Open board", "Solve", "Fill one", "Undo cells"):
             return self.open_destination(preview=True)
@@ -1593,8 +1675,10 @@ class Panel:
         requested = self.named_app() if pid and handle else None
         draft = self.text.get() if requested else ""
         self.auto_open.set(False)
+        self.allow_start.set(False)
         self.auto_sudoku.set(False)
         self.auto_toggle.pack_forget()
+        self.launch_toggle.pack_forget()
         self.sudoku_toggle.pack_forget()
         self.target_image = None
         find = self.find_mode.get()
@@ -1647,6 +1731,7 @@ class Panel:
 
     def pick_window(self, remaining=3):
         self.auto_open.set(False)
+        self.allow_start.set(False)
         self.auto_sudoku.set(False)
         self.plan = None
         self.busy = True

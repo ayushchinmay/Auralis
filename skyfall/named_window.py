@@ -16,7 +16,7 @@ from .target import bind
 
 # Same standard locations as the native navigation helpers. Resolve the
 # known folders through Windows, not PATH, an app alias or a user command.
-PROGRAMS, X86, LOCAL = 0x26, 0x2a, 0x1c
+PROGRAMS, X86, LOCAL, WINDOWS = 0x26, 0x2a, 0x1c, 0x24
 CHROMIUM = "Chrome_WidgetWin_1"
 WX = "wxWindowNR"
 APPS = {
@@ -26,12 +26,24 @@ APPS = {
     "pcbnew": (WX, r"KiCad\10.0\bin\pcbnew.exe"),
     "eeschema": (WX, r"KiCad\10.0\bin\eeschema.exe"),
 }
+# A match here authorizes window selection only. The menu helpers have
+# separate, smaller sets of applications and actions.
+WINDOWS_APPS = {
+    **APPS,
+    "winword": ("OpusApp", r"Microsoft Office\root\Office16\WINWORD.EXE"),
+    "excel": ("XLMAIN", r"Microsoft Office\root\Office16\EXCEL.EXE"),
+    "powerpnt": ("PPTFrameClass", r"Microsoft Office\root\Office16\POWERPNT.EXE"),
+    "onenote": ("Framework::CFrame", r"Microsoft Office\root\Office16\ONENOTE.EXE"),
+    "audacity": (WX, r"Audacity\Audacity.exe"),
+    "vlc": ("Qt5QWindowIcon", r"VideoLAN\VLC\vlc.exe"),
+    "explorer": ("CabinetWClass", "explorer.exe"),
+}
 
 
 def _paths(app, folder):
-    relative = APPS[app][1]
-    for source in (PROGRAMS, X86, LOCAL):
-        if source == LOCAL and app in ("pcbnew", "eeschema"):
+    relative = WINDOWS_APPS[app][1]
+    for source in ((WINDOWS,) if app == "explorer" else (PROGRAMS, X86, LOCAL)):
+        if source == LOCAL and app not in ("chrome", "msedge", "code"):
             continue
         base = folder(source)
         if base and ntpath.isabs(base):
@@ -63,6 +75,7 @@ class Desktop:
         self.attribute = api(dwm.DwmGetWindowAttribute, c.c_long, w.HWND, w.DWORD, c.c_void_p, w.DWORD)
         self.known_folder = api(shell.SHGetFolderPathW, c.c_long, w.HWND, c.c_int, w.HANDLE, w.DWORD, w.LPWSTR)
         self.activate = api(user.SetForegroundWindow, w.BOOL, w.HWND)
+        self.shell = api(user.GetShellWindow, w.HWND)
 
     def folder(self, source):
         path = c.create_unicode_buffer(260)
@@ -107,7 +120,7 @@ class Desktop:
 
 def _single(desktop, app, paths, stop):
     found = None
-    for candidate in desktop.roots(APPS[app][0]):
+    for candidate in desktop.roots(WINDOWS_APPS[app][0]):
         if stop.is_set():
             raise ProbeError("tabs_cancelled")
         pid, hwnd, _ = candidate
@@ -132,7 +145,7 @@ def _single(desktop, app, paths, stop):
 @contextmanager
 def select(app, stop):
     """Hold the process through interpretation, focus transfer and verification."""
-    if os.name != "nt" or app not in APPS or stop is None or stop.is_set():
+    if os.name != "nt" or app not in WINDOWS_APPS or stop is None or stop.is_set():
         raise ProbeError("tabs_cancelled")
     desktop = Desktop()
     paths = set(_paths(app, desktop.folder))

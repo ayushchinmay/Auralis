@@ -9,6 +9,39 @@ so old and new installations cannot claim the GPU independently. Do
 not rename personal folders, discard user preferences or publish the
 repository. The private GitHub repository uses Open-Computer-Use.
 
+## Windows application startup
+
+An explicit application request with its Open button permits one start.
+A named tool request uses an existing window by default. Enter and
+speech require both automatic navigation and the startup permission to
+start an app. Require one exact catalog name and a complete same-app
+route. An unsupported tail, a model abstention or insufficient budget
+cannot authorize startup.
+
+Only the absence of a matching window can trigger a start. Recheck
+absence after verifying one standard installation. Require an unelevated
+panel, lock the image and its ancestors against replacement, reject
+reparse points and check the embedded signature, signer and signed
+version resource. File Explorer also requires a matching desktop shell.
+Use the fixed executable directly, with no user arguments, shell command,
+document or URL. Normal profile loading can still run extensions,
+restore previous work and start network activity. Users need to trust
+their Windows installation, certificate store and application profiles.
+
+The [Windows trust check](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/nf-wintrust-winverifytrust)
+requires success and uses [cache-only retrieval](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/ns-wintrust-wintrust_data).
+It does not obtain fresh revocation information. Identity checks cover
+the executable at launch time. They do not certify its dependencies,
+documents or behavior. Existing windows keep their separate user,
+process, executable path and UI checks.
+
+Require the same input timestamp through startup and allow foreground
+transitions only to the launched process or the existing verified
+Explorer shell. Reacquire the same unique window before navigation.
+Refuse unexpected process handoffs, timeouts and extra windows. Never
+retry a launch automatically. Stop leaves a started program running
+to preserve work.
+
 ## Windows requests that name an app
 
 With no selected window or PID, a named request can open existing
@@ -21,7 +54,9 @@ or minimized targets, unverified processes and nonstandard paths.
 The selector enumerates top-level windows on the calling desktop,
 checks class and ownership and queries the executable paths of matching
 classes. It does not read titles or documents to choose a target. It holds
-a same-user, non-elevated process handle during the request. Recheck the
+a same-user, non-elevated process handle from selection through dispatch.
+For a named request the optional model chooses its tool before selection.
+Recheck the
 window, process, thread and unique match around the focus transfer and
 before each destination. The normal browser and editor helpers still
 verify their own targets and results. Windows can deny foreground access.

@@ -1,5 +1,43 @@
 # Open Computer Use measurements
 
+## Windows application startup in 0.90.0
+
+Run the startup trials from a Windows lab branch with the checksum-pinned
+installer. The last command needs a local model. Downloads are disabled.
+
+```powershell
+python -m benchmarks.editor_navigation_lab --installed launch/app launch/chrome launch/msedge launch/code launch/pcbnew launch/eeschema launch/stop
+python -m benchmarks.windows_upgrade_lab
+python -m benchmarks.named_window_lab
+python -m benchmarks.editor_navigation_lab --installed launch/ai
+```
+
+Each startup trial starts without a matching window on a private desktop.
+The app selects and verifies the executable and requests a process with
+no arguments. The lab checks the request, substitutes a private desktop
+and disposable application profiles at process creation and simulates
+foreground and input events. The Windows processes, accessibility trees,
+menu actions and result checks are real. The KiCad trials first initialize
+their disposable settings. Speech uses synthesized samples.
+
+All eight installed trials passed. Chrome opened from a spoken request,
+and a second request reused that window. Another Chrome run opened Task
+Manager. Edge opened Privacy. VS Code selected Search and then Problems.
+KiCad opened Board Statistics and the Electrical Rules Checker in their
+respective editors. Stop immediately after Chrome startup prevented
+the requested menu action. In the last trial the local `qwen3.5:4b`
+router selected Keyboard Shortcuts before VS Code started. A separate
+observer verified that the editor displayed the keybindings.
+
+The file identity check was also exercised separately for all twelve
+[catalog entries](setup.md#open-an-application) installed on the development
+machine. An identity match alone does not establish that window discovery
+or activation works for that app. No live Office, Explorer, VLC or Audacity
+window was opened in these trials. Profile restoration, plug-ins,
+foreground behavior on a user's desktop and live microphone accuracy
+remain outside this test. These are functional checks, with no competitor
+latency comparison.
+
 ## Windows named requests in 0.89.0
 
 The installed copy resolved a running application without a PID or a

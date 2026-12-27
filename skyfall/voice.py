@@ -158,10 +158,25 @@ def vocabulary(finder, *, ask=False, browser=None):
             menus = menu_vocabulary()
             if phrases.keys() & menus.keys():
                 raise ProbeError("voice_engine")
-            phrases.update(menus)
             from .editors import IMAGES, DESTINATIONS
             if browser == "named":
-                phrases.update(named_commands())
+                # An unscoped menu lookup requires a connected window. Use
+                # that space for explicit, closed-vocabulary app requests.
+                from .launch import CATALOG
+                tools = named_commands()
+                phrases.update(tools)
+                for app in CATALOG.values():
+                    for verb in ("open", "start"):
+                        phrases[verb + " " + app.spoken] = "Open " + app.title
+                    for name in app.aliases:
+                        if name.startswith(("google ", "microsoft ", "visual studio ")):
+                            phrases["open " + name] = "Open " + app.title
+                for spoken, command in tools.items():
+                    phrase, _, app = spoken.rpartition(" in ")
+                    action, _, target = command.rpartition(" in ")
+                    phrases[f"open {app} then {phrase}"] = f"Open {target} then {action}"
+            else:
+                phrases.update(menus)
             if browser in IMAGES:
                 for item in DESTINATIONS[IMAGES[browser]].values():
                     phrases["open " + item.title.lower().replace("3d", "three d")] = "Open " + item.title

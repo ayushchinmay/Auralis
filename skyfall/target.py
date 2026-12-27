@@ -83,6 +83,14 @@ def _windows(pid, window):
 
 
 @contextmanager
+def caller(window):
+    """Verify our own unelevated panel before starting any other application."""
+    _require(os.name == "nt" and type(window) is int and 0 < window < 2**63)
+    with _windows(os.getpid(), window) as check:
+        yield check
+
+
+@contextmanager
 def bind(pid, window=0):
     _require(type(pid) is int and 0 < pid < 2**31 and pid != os.getpid()
              and type(window) is int and 0 <= window < 2**63)

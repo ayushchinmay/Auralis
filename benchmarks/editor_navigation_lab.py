@@ -25,11 +25,12 @@ SPEECH = {"stats": "open board statistics", "palette": "open command palette",
 
 
 def trial(app, task, package):
+    from benchmarks.browser_guide_lab import profile_directory
     name = "OCU-"+uuid4().hex
     desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
     check(desk, "desktop unavailable")
     try:
-        with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as directory:
+        with profile_directory() as directory:
             home = Path(directory)/name
             home.mkdir()
             source = package[0] if package else Path.cwd()
@@ -69,7 +70,10 @@ def main():
 
             def run(*args):
                 return exercise(app, task, *args, audio=audio)
-            if app in ("code", "native", "custom"):
+            if app == "launch":
+                from benchmarks.launch_lab import exercise_start
+                result = exercise_start(name, home, job, task)
+            elif app in ("code", "native", "custom"):
                 result = code_menu_lab.measure(name, home, "nested" if app == "code" else app, exercise=run)
             else:
                 check(app in ("pcb", "schematic"), "unknown app")
@@ -81,7 +85,7 @@ def main():
         return
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.89.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.90.0") if "--installed" in sys.argv else None
         for arg in sys.argv[1:]:
             if arg != "--installed":
                 app, _, task = arg.partition("/")

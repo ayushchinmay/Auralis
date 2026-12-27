@@ -1,10 +1,49 @@
-# Install Open Computer Use 0.89.0
+# Install Open Computer Use 0.90.0
+
+## Open an application
+
+Start in **Ask** with the PID empty. Choose **Apps ▾** and a program to
+preview your request, or type “Open Excel”. Choose **Open Excel** to
+switch to a matching window or start the program. Preview and the picker
+do not scan installed files or start anything.
+
+Try “Open Chrome then open Task Manager”, “Open Edge and open privacy
+settings” or “Start VS Code then open Search then Problems”. The Open
+button for an explicit app request allows one startup. A tool question
+like “Where is the task manager in Chrome?” normally requires a running
+app. Enable **Start apps if needed** to allow startup for tool requests.
+
+For hands-free startup, enable both **Open tools in named apps on Enter
+or voice** and **Start apps if needed**. Choose **Voice → Arm wake phrase**,
+say “Hey cursor”, wait for Listening and say “Open Chrome”. Try speech
+with the switches off first. Both permissions reset when you pick a
+window, edit the PID, change modes or restart.
+
+| Windows catalog | Scope |
+| --- | --- |
+| Chrome, Edge, VS Code, KiCad PCB Editor, KiCad Schematic Editor | Start or switch, then navigate to supported tools |
+| Word, Excel, PowerPoint, OneNote, File Explorer, VLC, Audacity | Start or switch only |
+
+Use a trusted installation. The catalog matches specific Windows
+installation paths, publishers, products and window classes. It targets
+Office16 desktop apps, KiCad 10.0 and English Windows. The second row
+passed file identity checks on the development machine. Startup and
+window switching for that row still need isolated application tests.
+Other versions, languages, custom locations or updated publishers may
+fail the checks.
+
+Programs may restore tabs or documents, load plug-ins or use the network.
+No document, URL or user-supplied command-line option is passed. The
+agent will not dismiss a setup prompt. Startup costs one batch step.
+If an app redirects to a background process, takes over 15 seconds to
+show its window or receives new input, check the app before retrying.
+Stop cancels the next action and leaves a started program running.
 
 ## Name a running app
 
 Windows starts in **Ask**. Leave the PID blank and name a running Chrome,
 Edge, VS Code, KiCad PCB Editor or KiCad Schematic Editor window. These
-commands open tools inside an app. They do not start programs.
+commands open tools inside an app. Startup is optional as described above.
 
 1. Type “Open privacy settings in Edge” or “Open Search then Problems in
    VS Code”. **Preview** shows the route without looking for any window.
@@ -177,8 +216,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.89.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.89.0.txt)
+1. Get **Open-Computer-Use-0.90.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.90.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

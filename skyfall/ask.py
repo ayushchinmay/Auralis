@@ -376,15 +376,41 @@ class Workspace:
                                          "Check the board. Try Undo Sudoku before continuing."))
         return Review("sudoku", title, note, status)
 
-    def navigate_named(self, text, *, boundary, stop, ai=False):
+    def navigate_named(self, text, *, boundary, stop, ai=False, allow_start=False):
         """Grant only this request. Never connect the discovered app to other tools."""
-        from .named_window import select
-        from .navigation import named_app
+        from . import launch
+        from .interruption import DispatchGuard
+        from .navigation import cost, named_app
         if (os.name != "nt" or self.pid is not None or self.check is not None or
-                boundary is None or stop is None or not (app := named_app(text, ai=ai))):
+                boundary is None or stop is None):
             raise ProbeError("tabs_window")
-        with select(app, stop) as (pid, handle, verify, focus):
-            return self._navigate(text, app+".exe", pid, handle, verify, boundary, stop, ai, focus)
+        explicit = launch.request(text)
+        app, command = explicit or (named_app(text, ai=ai), text)
+        if not app:
+            raise ProbeError("tabs_window")
+        if stop.is_set():
+            raise ProbeError("tabs_cancelled")
+        # Resolve before launch. An abstention or over-budget command must
+        # have no side effects, including starting the named program.
+        prepared = self._plan_navigation(command, app+".exe", boundary, stop, ai) if command else ((), False)
+        if isinstance(prepared, Review):
+            return prepared
+        fits = cost(prepared[0]) + 1 <= self.session.config["safety"]["max_batch"]
+        with launch.acquire(app, boundary, stop, allow_start=allow_start is True and fits) as (window, launched):
+            pid, handle, verify, focus = window
+            if command:
+                return self._navigate(prepared, pid, handle, verify, boundary, stop, focus)
+            with DispatchGuard(boundary, stop, target_focus=handle) as guard:
+                verify(stop)
+                focus(guard)
+                verify(stop)
+                guard.check()
+                if guard.boundary[1] != handle:
+                    raise ProbeError("named_focus")
+            state = "opened" if launched else "present"
+            self.session.run.emit(dict(event="application", status=state))
+            return Review("navigation", launch.CATALOG[app].title,
+                          "Started and verified." if launched else "Switched to the open window.", state)
 
     def navigate(self, text, *, boundary, stop, ai=False):
         """Run only a recognized navigation request under a fresh interactive grant."""
@@ -392,11 +418,14 @@ class Workspace:
         self._verify(stop)
         if os.name != "nt" or not self.writable or not self.handle or boundary is None:
             raise ProbeError("tabs_window")
-        return self._navigate(text, self.check.image_name(), self.pid, self.handle, self._verify, boundary, stop, ai)
+        prepared = self._plan_navigation(text, self.check.image_name(), boundary, stop, ai, self._verify)
+        if isinstance(prepared, Review):
+            return prepared
+        return self._navigate(prepared, self.pid, self.handle, self._verify, boundary, stop)
 
-    def _navigate(self, text, image, pid, handle, verify, boundary, stop, ai, focus=None):
+    def _plan_navigation(self, text, image, boundary, stop, ai, verify=None):
         from .interruption import DispatchGuard
-        from .navigation import LABELS, cost, navigate_many, plan as nav_plan, select_section, navigation_question
+        from .navigation import cost, plan as nav_plan, select_section, navigation_question
         routes = nav_plan(text, image)
         question = navigation_question(text, image) if not routes and ai is True else None
         if not routes and not question:
@@ -409,12 +438,18 @@ class Workspace:
                 route = self.session.model_call(
                     lambda: self.session._infer(lambda router: select_section(router, question)), check=guard.check)
                 guard.check()
-                verify(stop)
+                if verify is not None:
+                    verify(stop)
             if route is None:
                 return Review("navigation", "No clear destination", "Name a specific view or settings section.", "abstain")
             routes = (route,)
             if cost(routes) > limit:
                 return Review("navigation", "Batch limit", "This destination needs more steps than allowed.", "abstain")
+        return routes, bool(question)
+
+    def _navigate(self, prepared, pid, handle, verify, boundary, stop, focus=None):
+        from .navigation import LABELS, navigate_many
+        routes, question = prepared
         states = navigate_many(self.session.run, pid, handle, routes, boundary, stop, verify, focus=focus)
         label, state = LABELS[routes[len(states)-1][1]], states[-1]
         if state in ("opened", "present"):
