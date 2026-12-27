@@ -23,7 +23,7 @@ def main():
         )
         if result.returncode or result.stdout.strip() != b"pass":
             raise RuntimeError(f"Offscreen ink checks failed ({result.returncode})")
-        for mode, duration in (("slow", 960), ("standard", 640), ("fast", 320), ("instant", 0)):
+        for mode, duration in (("slow", 420), ("standard", 280), ("fast", 140), ("instant", 0)):
             result = subprocess.run(
                 [program, "motion-test"], cwd=run.directory, stdin=subprocess.DEVNULL,
                 env=dict(os.environ, OCU_GUIDE_MOTION=mode), capture_output=True,

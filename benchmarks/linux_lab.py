@@ -230,10 +230,13 @@ def click_through(server, display, app, xid, child, box):
 def check_clients(run, display, app):
     import tkinter as tk
     from benchmarks.panel_lab import pump
+    from skyfall.config import load_config
     from skyfall.panel import Panel
     from skyfall.session import Session
 
-    session = Session({}, run)
+    config = load_config(Path("config.yaml"))
+    config["ollama"]["panel_inventory"] = False
+    session = Session(config, run)
     window = tk.Tk()
     # The GTK fixture has moved to x=530. Keep the entire button exposed
     # even when wider branding or different Tk fonts increase the panel width.
@@ -322,7 +325,7 @@ def exercise(run, server, display, app, xid, trials):
     check(reply(app, "enable") == "ok", "enable")
     time.sleep(.08)
     focus = display.get_input_focus().focus
-    for mode, minimum in (("slow", .96), ("standard", .64), ("fast", .32), ("instant", 0)):
+    for mode, minimum in (("slow", .42), ("standard", .28), ("fast", .14), ("instant", 0)):
         run.motion = mode
         with ExitStack() as motion_stack:
             preview = Session({}, run)

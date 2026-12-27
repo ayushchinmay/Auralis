@@ -11,7 +11,7 @@ from benchmarks.linux_lab import private_x11, check
 from skyfall.audit import branch
 
 DRIVER = """
-import runpy, sys, tkinter as tk
+import json, runpy, sys, tkinter as tk
 from pathlib import Path
 from unittest.mock import patch
 script, mode, profile = sys.argv[1:]
@@ -109,7 +109,7 @@ def drive(root):
         press('Close')
         press('Settings')
         entries = [w for w in children(root) if w.winfo_class() == 'TEntry']
-        assert len(entries)==9
+        assert len(entries)==10
         phrase, = [w for w in entries if w.get() == 'Hey cursor']
         phrase.delete(0, 'end')
         phrase.insert(0, 'Hello studio')
@@ -126,6 +126,13 @@ def drive(root):
             path = profile/'data/config.local.yaml'
             return path.read_bytes() if path.exists() else None
         original = saved_settings()
+        pause, = [w for w in entries if w.get() == '520']
+        pause.delete(0, 'end')
+        pause.insert(0, '330')
+        press('Save settings')
+        assert pause.winfo_ismapped() and saved_settings() == original
+        pause.delete(0, 'end')
+        pause.insert(0, '620')
         batch, = [w for w in entries if w.get() == '8']
         batch.delete(0, 'end')
         batch.insert(0, '17')
@@ -165,6 +172,10 @@ def drive(root):
         press('Close')
         press('Settings')
         assert any(w.winfo_class() == 'TEntry' and w.get() == 'http://127.0.0.1:11555' for w in children(root))
+        press('Voice')
+        saved_pause = json.loads((profile/'data/config.local.yaml').read_bytes()).get('voice', {}).get('silence_ms', 520)
+        assert any(w.winfo_class() == 'TEntry' and w.winfo_ismapped() and w.get() == str(saved_pause)
+                   for w in children(root))
         press('Close')
     if mode in ('settings', 'restart'):
         root.tk.call(root.protocol('WM_DELETE_WINDOW'))
@@ -178,7 +189,7 @@ with patch.object(tk.Tk,'mainloop',drive), patch('tkinter.messagebox.showerror',
 def main():
     if not branch().startswith("lab/"):
         raise SystemExit("Use a lab branch.")
-    setup = Path("artifacts/distributions/Open-Computer-Use-0.82.3-Setup.pyw").resolve(strict=True)
+    setup = Path("artifacts/distributions/Open-Computer-Use-0.82.4-Setup.pyw").resolve(strict=True)
     with (nullcontext() if os.name == "nt" else private_x11()), TemporaryDirectory() as temp:
         home = Path(temp).resolve()
         env = dict(os.environ, LOCALAPPDATA=str(home), HOME=str(home), USERPROFILE=str(home))
@@ -194,7 +205,7 @@ def main():
 
         check(invoke(setup, "status") == "Not installed" and not root.exists(), "profile")
         invoke("-c", DRIVER, setup, "install", root)
-        check(invoke(setup, "status") == "Installed 0.82.3", "version")
+        check(invoke(setup, "status") == "Installed 0.82.4", "version")
         config = root/"data/config.yaml"
         data = json.loads(config.read_bytes())
         data["ollama"]["panel_inventory"] = False
@@ -207,6 +218,7 @@ def main():
         check(json.loads((root/"data/config.local.yaml").read_bytes())["safety"]["max_batch"] == 4, "settings")
         check(json.loads((root/"data/config.local.yaml").read_bytes())["overlay"]["motion"] == "instant", "motion")
         check(json.loads((root/"data/config.local.yaml").read_bytes())["voice"]["wake_phrase"] == "Hello studio", "wake")
+        check(json.loads((root/"data/config.local.yaml").read_bytes())["voice"]["silence_ms"] == 620, "voice pause")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke(setup, "update", expected=2)
         note = root/"data/personal note.txt"
@@ -216,7 +228,7 @@ def main():
         prior["version"] = "0.28.0"
         record.write_text(json.dumps(prior), encoding="utf8")
         invoke("-c", DRIVER, setup, "update", root)
-        check(invoke(setup, "status") == "Installed 0.82.3", "update")
+        check(invoke(setup, "status") == "Installed 0.82.4", "update")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke("-c", DRIVER, setup, "uninstall", root)
         check(invoke(setup, "status") == "Not installed", "uninstall")

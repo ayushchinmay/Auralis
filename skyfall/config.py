@@ -6,6 +6,13 @@ import re
 
 # Duration multipliers for the visual guide only. Never scale input or safety timers.
 MOTION = {"slow": 1.5, "standard": 1.0, "fast": .5, "instant": 0.0}
+
+
+def guide_seconds(tool):
+    """Unscaled duration shared by the settings preview and X11 layer."""
+    return .28 if tool == "ring" else .24
+
+
 ROLES = ("reflex_router", "roi_grounder", "planner_critic")
 VOICE_DEFAULTS = {"activation": "once", "device": "cpu", "silence_ms": 520, "min_confidence": 65,
                   "wake_phrase": "Hey cursor"}

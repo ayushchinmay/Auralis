@@ -2,6 +2,8 @@
 
 from math import cos, hypot, pi, sin
 
+from .config import guide_seconds
+
 
 def canvas(screen_width, screen_height, box):
     x, y, w, h = box
@@ -120,7 +122,7 @@ def paint(bounds, box, title, tool, seconds, rtl=False, step=None, *, partial=Fa
     cx, cy = x + w / 2, y + h / 2
     if title in ("Checkbox", "Radio") and tool in ("point", "arrow") and w > 80:
         cx = x + (w - 10 if rtl else 10)
-    duration = .64 if tool == "ring" else .49
+    duration = guide_seconds(tool)
     glide = 1 - max(0, 1 - seconds / (.28*duration)) ** 3
     progress = 1 - max(0, 1 - max(0, seconds / duration - .28) / .62) ** 2
 

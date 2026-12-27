@@ -23,7 +23,7 @@ def installer(version):
 
 def main():
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
-    prior, current = installer("0.82.1"), installer("0.82.3")
+    prior, current = installer("0.82.3"), installer("0.82.4")
     with TemporaryDirectory(prefix="upgrade-", dir="artifacts/runs") as tmp:
         home = Path(tmp).resolve()
         root = home / "Open Computer Use"
@@ -36,7 +36,7 @@ def main():
             subprocess.run(args, env=env, cwd=home, check=True, timeout=100)
 
         invoke(prior, "install")
-        check(inspect_app(app) == "0.82.1", "prior build")
+        check(inspect_app(app) == "0.82.3", "prior build")
         note = root / "data" / "Synthetic user note.txt"
         note.write_bytes(b"keep this note")
         settings = root / "data" / "config.local.yaml"
@@ -46,19 +46,20 @@ def main():
         settings.write_text(json.dumps(config), encoding="utf8")
         before = settings.read_bytes()
         invoke(current, "update")
-        check(inspect_app(app) == "0.82.3", "updated build")
-        recovery, = root.glob("recovery-0.82.1-*")
-        check(inspect_app(recovery) == "0.82.1", "prior version not recoverable")
+        check(inspect_app(app) == "0.82.4", "updated build")
+        recovery, = root.glob("recovery-0.82.3-*")
+        check(inspect_app(recovery) == "0.82.3", "prior version not recoverable")
         check(settings.read_bytes() == before, "profile changed during upgrade")
         for mode in ("settings", "restart"):
             invoke(app / "runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app / "Open Computer Use.pyw", mode, root)
         saved = json.loads(settings.read_bytes())
+        check(saved["voice"]["silence_ms"] == 620, "voice pause not saved")
         check(saved["ollama"]["prepare_after_idle"] is True and saved["ollama"]["prepare_on_enable"] is True,
               "new preparation preferences")
         invoke(current, "uninstall")
         check(not app.exists() and note.read_bytes() == b"keep this note"
-              and json.loads(settings.read_bytes()) == saved and inspect_app(recovery) == "0.82.1", "retention")
-        print("Verified 0.82.1 to 0.82.3, recovery, saved preferences, restart, uninstall and note retention.")
+              and json.loads(settings.read_bytes()) == saved and inspect_app(recovery) == "0.82.3", "retention")
+        print("Verified 0.82.3 to 0.82.4, recovery, saved preferences, restart, uninstall and note retention.")
 
 
 if __name__ == "__main__":

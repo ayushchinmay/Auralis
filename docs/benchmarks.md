@@ -1,5 +1,64 @@
 # Open Computer Use measurements
 
+## Spoken browser questions and Linux overlay timing in 0.82.4
+
+The [paced voice traces](spoken-browser-evidence.json) connect Windows
+speech recognition to a reviewed Ask preview on the installed builds.
+Each normal browser session tests Back, Forward and Refresh with two
+synthetic voices and two endpoint settings. Back and Forward have similar
+UIA classes and the page includes decoys. The 0.82.4 installer produced
+24 correct native hints and six shortcut-only answers in a Chrome app
+window without the toolbar. No microphone, model or input injection was
+used. In the product the user reviews the draft. The lab supplies that
+review only for an exact app and command match.
+
+| Pause after speech | Median to draft | Median to completed hint | Median including speech |
+|---|---:|---:|---:|
+| 520 ms (default) | 551 ms | 915 ms | 3,167 ms |
+| 320 ms | 354 ms | 721 ms | 2,974 ms |
+
+Each row summarizes 12 requests including first use in the 520 ms group.
+The first two clocks start at delivery of the final 20 ms frame with RMS
+at least 110. The third starts before recognizer launch and includes paced
+speech. All exclude synthesis, browser startup, connecting and human review.
+These short English prompts do not cover pauses within longer commands.
+Earlier trailing-word trials below show why 520 ms remains the default.
+
+The observer uses physical pixels and checks both independently observed
+button centers and expected layer edges. For this specific layout the
+right edge is 4 + 627 pixels beyond the button, the bottom 3 + 140 pixels
+below it, allowing two pixels for rounding. This distinguishes adjacent
+buttons even though each transparent window contains all three centers.
+The test checks geometry and finished drawing, without capturing pixels.
+Six additional software discards during drawing cleared the layer within
+5.87 ms and it stayed gone at the recheck 320 ms later. Physical input
+and recognition of real speakers require separate tests.
+
+Run `python -m benchmarks.spoken_browser` on a Windows lab branch with the
+installer present. Add `--previous` for 0.82.3. Rescore offline with
+`python -m benchmarks.compare_spoken_browser`.
+
+### Linux GTK and AT-SPI
+
+Using the two verified wheels on the same private Alpine Xvfb fixture,
+three warm Print button rings per speed took the following milliseconds
+from request through final draw. Other lab tests ran concurrently.
+
+| Motion | 0.82.3 | 0.82.4 |
+|---|---|---|
+| Slow | 1021.4, 1009.4, 1023.0 | 484.5, 482.7, 468.9 |
+| Standard | 676.2, 679.4, 682.1 | 329.2, 330.3, 332.9 |
+| Fast | 365.0, 366.7, 359.7 | 188.4, 185.3, 185.3 |
+| Instant | 30.6, 30.4, 30.4 | 36.7, 37.9, 35.5 |
+
+The standard median fell from 679.4 to 330.3 ms. Instant skips animation
+and was slightly slower here. Both builds preserved focus, passed one
+synthetic click through the layer, rejected covered controls and dismissed
+on state changes. GTK warned of a missing theme icon in the guest. This
+fixture verified behavior and window shapes, not desktop theme fidelity.
+Use `python -m benchmarks.linux_lab --trials 4` in a disposable non-root
+Linux lab. The historical build uses the previous motion thresholds.
+
 ## Browser navigation and finished drawing in Windows 0.82.3
 
 The [installer traces](browser-navigation-evidence.json) measure from the

@@ -55,7 +55,7 @@ while($q.Count -and $n -lt 300){
             $code=@{Back=2;Forward=3;Reload=4;Refresh=4}[$m.Name]
             if ($code) {
                 $r=$m.BoundingRectangle
-                "$code $([int]($r.Left+$r.Width/2)) $([int]($r.Top+$r.Height/2))"
+                "$code $([int]($r.Left+$r.Width/2)) $([int]($r.Top+$r.Height/2)) $([int]$r.Right) $([int]$r.Bottom)"
             }
         }
         if($type -in 'Pane','Group','ToolBar','Custom','Window','Document'){$q.Enqueue($node)}
@@ -89,10 +89,14 @@ def bounds(desk, pid):
     return result
 
 
-def observe(name, home, app, compact):
+def observe(name, home, app, compact, spoken=False):
     from benchmarks.edge_page_lab import contain, owned
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
+    # UI Automation returns physical pixels. GetWindowRect must use them too.
+    awareness = lab.user.SetThreadDpiAwarenessContext
+    awareness.argtypes, awareness.restype = [c.c_void_p], c.c_void_p
+    check(awareness(-4), "per-monitor DPI awareness unavailable")
     check(home.name == name and home.resolve() == home and not any(home.iterdir()), "lab home")
     page = home/"guide.html"
     with page.open("x", encoding="utf8") as f:
@@ -121,13 +125,21 @@ def observe(name, home, app, compact):
             time.sleep(.7)
             locations = inspect_toolbar(pid, hwnd)
             toolbar = [row[1:] for row in locations if row[0] == 1]
-            navigation = [[row[1:] for row in locations if row[0] == code] for code in (2, 3, 4)]
+            navigation = [[row[1:3] for row in locations if row[0] == code] for code in (2, 3, 4)]
             decoy, = [row[1:] for row in locations if not row[0] and row[2] > 250]
             check(len(toolbar) == int(not compact), "unexpected browser toolbar")
             run, rows, timings = Run(), [], []
             run.motion = "standard"
             with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
                 work.connect(pid, hwnd)
+                if spoken:
+                    from benchmarks.spoken_browser import measure
+                    result = measure(desk, run, work, app, compact, locations,
+                                     lambda: window() == [(hwnd, pid)])
+                    run.finish(False)
+                    with (home/"results.json").open("x") as out:
+                        json.dump(result, out)
+                    return
                 for task in ("Where are downloads in " + app, "Where is history in " + app,
                              "Where are my downloads", "Where is history", "Where is the back button?",
                              "Where is forward in " + app, "Where is refresh?"):
@@ -168,7 +180,7 @@ def observe(name, home, app, compact):
             time.sleep(.4)
 
 
-def trial(app, installed=None, compact=False):
+def trial(app, installed=None, compact=False, spoken=False):
     name = "OCU-"+uuid4().hex
     desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
     check(desk, "desktop unavailable")
@@ -182,9 +194,11 @@ def trial(app, installed=None, compact=False):
                        "sys.path.insert(0,sys.argv.pop(1));import skyfall;"
                        "assert pathlib.Path(skyfall.__file__).resolve().parent==pathlib.Path(sys.path[0])/'skyfall';"
                        "runpy.run_module('benchmarks.browser_guide_lab',run_name='__main__')")
-            args = [python, "-I", "-B", "-S", "-c", command, package, name, home, app, str(int(compact))]
+            args = [python, "-I", "-B", "-S", "-c", command, package, name, home, app,
+                    str(int(compact) + 2*int(spoken))]
             with lab.launch(desk, name, args, Path.cwd()) as reader:
-                check(lab.kernel.WaitForSingleObject(reader.process, 70000) == 0, "observer timeout")
+                check(lab.kernel.WaitForSingleObject(reader.process, 150000 if spoken else 70000) == 0,
+                      "observer timeout")
                 if (home/"error").exists():
                     raise RuntimeError((home/"error").read_text())
                 return json.loads((home/"results.json").read_bytes())
@@ -198,7 +212,8 @@ def main():
     if len(sys.argv) == 5:
         home = Path(sys.argv[2])
         try:
-            observe(sys.argv[1], home, sys.argv[3], sys.argv[4] == "1")
+            check(sys.argv[4] in ("0", "1", "2", "3"), "unknown lab mode")
+            observe(sys.argv[1], home, sys.argv[3], sys.argv[4] in ("1", "3"), sys.argv[4] in ("2", "3"))
         except Exception as exc:
             if home.name == sys.argv[1] and lab.uuid_valid(home.name[4:]) and (home/"guide.html").exists():
                 with (home/"error").open("x") as out:

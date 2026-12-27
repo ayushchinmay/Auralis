@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 from uuid import uuid4
 
-from .config import MOTION, ROLES, load_config, validate_config
+from .config import MOTION, ROLES, guide_seconds, load_config, validate_config
 from .maintenance import put, safe
 
 
@@ -120,7 +120,7 @@ class SettingsDialog:
         logo.create_polygon(11, 21, 31, 4, 15, 17, fill=NAV)
         label(brand, "Open\nComputer Use", 11, WHITE, True).pack(side="left")
         label(sidebar, "SETTINGS", 8, "#9bb3c6", True).pack(anchor="w", padx=12, pady=(0, 10))
-        label(sidebar, "Version 0.82.3", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
+        label(sidebar, "Version 0.82.4", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
         label(sidebar, "Desktop agent", 10, WHITE, True).pack(side="bottom", anchor="w", padx=12, pady=4)
         main = tk.Frame(win, bg=PAPER)
         main.pack(fill="both", expand=True)
@@ -158,7 +158,7 @@ class SettingsDialog:
                 ("Connection", "Choose how to connect to Ollama on this computer.", self.connection),
                 ("Models", "Put your preferred local model first in each list.", self.models),
                 ("Cursor & overlays", "Choose how quickly the guide draws a hint.", self.overlays),
-                ("Voice", "Set a wake phrase for the Windows desktop panel.", self.voice),
+                ("Voice", "Choose a wake phrase and how long to pause after speaking on Windows.", self.voice),
                 ("Limits & safety", "Adjust response time, memory use and interruption controls.", self.limits),
                 ("Installation", "Set up local AI and manage this copy of Open Computer Use.", self.installation)):
             page = self.pages[title] = tk.Frame(self.body, bg=PAPER)
@@ -290,7 +290,7 @@ class SettingsDialog:
                 canvas.after_cancel(timer)
                 timer = None
             start = monotonic()
-            duration = .64 * MOTION[motion.get()] if animate else 0
+            duration = guide_seconds("ring") * MOTION[motion.get()] if animate else 0
             w, h = canvas.winfo_width(), canvas.winfo_height()
             cx, cy, scale = w / 2, h * .59, self.scale
             canvas.delete("all")
@@ -338,6 +338,11 @@ class SettingsDialog:
         self.entry(box, "voice", "wake_phrase", "Wake phrase", "2–4 English words")
         label(box, "Use letters and single spaces. For example, Hey cursor or Hello studio.",
               9, MUTED, wraplength=int(420*self.scale)).pack(anchor="w", pady=(10, 0))
+        box = card(page)
+        self.entry(box, "voice", "silence_ms", "Pause after speech", "320–1200 ms in steps of 20")
+        label(box, "Start with 520 ms. Shorter pauses give faster replies but can cut off words. "
+              "Increase this if you pause mid-sentence.", 9, MUTED,
+              wraplength=int(435*self.scale)).pack(anchor="w", pady=(9, 0))
         for heading, text in (("Microphone off by default",
                                "Choose Voice, then Arm wake phrase. Stay in the panel and say the phrase. "
                                "Wait for Listening, then say one command. Press Esc to cancel."),
@@ -402,7 +407,7 @@ class SettingsDialog:
             if current in self.entries:
                 entry, title, hint = self.entries[current]
                 self.select({"url": "Connection", "candidates": "Models",
-                             "wake_phrase": "Voice"}.get(key, "Limits & safety"))
+                             "wake_phrase": "Voice", "silence_ms": "Voice"}.get(key, "Limits & safety"))
                 entry.focus_set()
                 entry.selection_range(0, "end")
                 entry.master.configure(bg=RED)

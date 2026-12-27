@@ -11,7 +11,7 @@ import sys
 import time
 
 from .annotations import GUIDES
-from .config import MOTION
+from .config import MOTION, guide_seconds
 
 
 class X11Guide:
@@ -380,7 +380,7 @@ class Layer:
             if valid:
                 if not self.final_frame:
                     progress = elapsed / self.duration_scale
-                    self.final_frame = progress >= (.64 if self.request["tool"] == "ring" else .49)
+                    self.final_frame = progress >= guide_seconds(self.request["tool"])
                     self.frame(progress)
                 return True
         except Exception:
