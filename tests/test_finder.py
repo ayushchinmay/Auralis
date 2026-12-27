@@ -15,9 +15,46 @@ from skyfall.windows import compiled_helper
 
 
 class FinderTests(unittest.TestCase):
+    def test_paired_branch_lookup_keeps_wrong_menu_cases(self):
+        from benchmarks.compare_branches import REPORT, VERSIONS, score
+        import json
+        data = json.loads(REPORT.read_bytes())
+        results = score(data)
+        for editor in ("geany", "mousepad"):
+            self.assertEqual(results[editor][VERSIONS[1]]["correct"], 12)
+            self.assertEqual(results[editor][VERSIONS[0]]["targets"], 0)
+        rows = data[VERSIONS[1]]["geany"]["rows"]
+        rows[0][4:6] = [False, "preview"]
+        self.assertEqual(score(data)["geany"][VERSIONS[1]]["targets"], 7)
+        rows[-1][2] = 5
+        with self.assertRaises(RuntimeError):
+            score(data)
+
+    def test_natural_menu_questions_bind_the_whole_branch(self):
+        from skyfall.finder import menu_request
+        from skyfall.requests import plan
+        for text, leaf, parents in (
+            ("Where is Zoom In in the View menu?", "Zoom In", ("View",)),
+            ("Where can I find Open under the Project menu?", "Open", ("Project",)),
+            ("Where is Detect from Content in the Indent Type submenu of Document?",
+             "Detect from Content", ("Document", "Indent Type")),
+            ("Find the Mixer in View menu", "Mixer", ("View",)),
+        ):
+            self.assertEqual(menu_request(text), (leaf, parents))
+            for windows in (True, False):
+                self.assertEqual(plan(text, windows=windows, limit=4, infer=self.fail).kind, "find")
+        for question in ("Where is Password in the View menu?", "Where is Print in the Recent submenu of File?",
+                         "Where is Open in the Type here menu?", "Where is Open in the View or File menu?",
+                         "Where is Open in the File menu then click Save in the Edit menu?"):
+            self.assertEqual(menu_request(question), ())
+            self.assertIsNone(plan(question, windows=True, limit=4, infer=self.fail))
+        self.assertIsNone(menu_request("Where is the Mixer in FL Studio?"))
+        self.assertIsNone(menu_request("Where is Print in the File toolbar?"))
+
     def test_explicit_menu_branch_survives_ask_and_provider_checks(self):
         from skyfall.requests import plan
-        for text in ("Where is the Reset menu item under View?", "Reset menu item in the View menu"):
+        for text in ("Where is the Reset menu item under View?", "Reset menu item in the View menu",
+                     "Where is Reset in the View menu?"):
             self.assertEqual(plan(text, windows=True, limit=4, infer=self.fail).kind, "find")
             child = Mock()
             replies = iter(("path - Vmlldw== UmVzZXQ=", "missing", "path - Vmlldw== UmVzZXQ="))

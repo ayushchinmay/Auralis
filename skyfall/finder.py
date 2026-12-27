@@ -43,17 +43,35 @@ def menu_request(text):
     text = " ".join(text.split()).rstrip("?.! ")
     match = re.search(r" menu item (?:under|in)\b", text, re.I)
     if not match:
-        return None
-    try:
-        kind, leaf = parse_target(text[:match.start()] + " menu item")
-    except ProbeError:
-        return ()
-    suffix = re.sub(r"^the | menu$", "", text[match.end():].strip(), flags=re.I)
-    prefix = tuple(s.strip() for s in suffix.split(">"))
-    if (kind != "menu" or not 1 <= len(prefix) <= 5
-            or not all(container_label(s) for s in (leaf, *prefix))):
+        # Require an explicit menu noun so app names and spatial queries keep
+        # their existing meaning. Keep "In" in commands such as "Zoom In".
+        spoken = re.fullmatch(
+            r"(?:where is|where can I find|locate|find) (?:the )?(.+) (?:in|under) (?:the )?"
+            r"(.+?) (menu|submenu of (?:the )?(.+))", text, re.I)
+        if not spoken:
+            return None
+        leaf, parent, _, root = spoken.groups()
+        prefix = (root, parent) if root else (parent,)
+        if any(re.search(r"\b(?:menu|submenu|under|in the|do not|never|unless|instead|also)\b", part, re.I)
+               for part in (leaf, *prefix)):
+            return ()
+    else:
+        try:
+            kind, leaf = parse_target(text[:match.start()] + " menu item")
+        except ProbeError:
+            return ()
+        if kind != "menu":
+            return ()
+        suffix = re.sub(r"^the | menu$", "", text[match.end():].strip(), flags=re.I)
+        prefix = tuple(s.strip() for s in suffix.split(">"))
+    if not container_label(leaf) or not 1 <= len(prefix) <= 5 or not all(menu_parent(s) for s in prefix):
         return ()
     return leaf, prefix
+
+
+def menu_parent(value):
+    # These are noun phrases in a read-only path. Keep the verb blocked elsewhere.
+    return value.casefold() in ("indent type", "file type", "data type") or container_label(value)
 
 
 def container_label(value):
@@ -257,7 +275,7 @@ class WindowsFinder:
 
     def menu_path(self, name, prefix=()):
         """Return only the requested path. A native menu is independent of UIA visibility."""
-        if not eligible_label(name) or len(prefix) > 5 or not all(container_label(s) for s in prefix):
+        if not eligible_label(name) or len(prefix) > 5 or not all(menu_parent(s) for s in prefix):
             return {"result": "missing", "menu_lookup": True}
         payload = "\n".join((name, *prefix)).encode()
         if len(payload) > 576:

@@ -3,6 +3,54 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Choosing the right menu branch in 0.76.0
+
+The [test questions](../benchmarks/branch_lab.py) name a menu or a submenu
+in ordinary English. For example, “Where is Open in the Project menu?”
+and “Where is Open in the File menu?” have distinct answers in Geany.
+Each blank editor had eight valid paths and four deliberately wrong branches
+containing a real menu name and a command that exists elsewhere.
+
+| Build or matcher | Correct paths | Correct refusals | Total |
+| --- | ---: | ---: | ---: |
+| Open Computer Use 0.75.2 | 0/16 | 8/8 | 8/24 |
+| Open Computer Use 0.76.0 | 16/16 | 8/8 | 24/24 |
+| Freefall matcher, full questions | 10/16 | 4/8 | 14/24 |
+| Freefall matcher, command and ancestors only | 13/16 | 0/8 | 13/24 |
+
+Both releases ran in the same isolated Linux guest, with separate Xvfb
+displays and fresh profiles. The independent traversal verified each answer
+and checked that the layout stayed unchanged. The previous build could use
+explicit “menu item under” syntax, which these questions omit. The first
+development pass missed Geany's Indent Type submenu. A narrow exception for
+menu headings containing the noun Type fixed that case. These are development
+examples, with no held-out claim.
+
+For a hit, Ask had to return the full breadcrumb and finish painting a
+click-through layer with a nonempty visible region. The timing includes
+request parsing, AT-SPI lookup, instant-mode drawing and the shape check.
+The median of eight successful requests was 78.52 ms in Geany and 34.34 ms
+in Mousepad. First requests took 429 ms and 289 ms respectively. Editor
+startup and speech are excluded. No model was requested.
+
+The pinned [Freefall match_ax function](https://github.com/walidboulanouar/freefall/blob/855d3eeb535fd69f07bb223c2dac695e5e71addf/src/freefall/live/resolve.py#L157)
+received titles, menu roles and ancestor names from the same provider order.
+It received credit for the right index or abstention without a drawing
+requirement. The compact variant received command words followed by ancestors
+from nearest to farthest. This compares target decisions only. The complete
+Freefall and Skydive apps were not timed or run here.
+
+In a separate Windows fixture on an inactive desktop, two Mixer requests
+returned different shortcuts under View and Tools. A third request found
+View → Zoom → Zoom In. Two mismatched branches were declined. The fixture
+reported zero menu openings and zero activations.
+
+Run `python -m benchmarks.compare_branches` to score the
+[retained evidence](branch-evidence.json). Each Linux row records the
+expected index, returned index, both reference indices, draw flag, outcome
+and elapsed milliseconds. Use `python -m benchmarks.menu_overlay --branches`
+on a Windows lab branch for the native fixture.
+
 ## Linux walkthrough dismissal in 0.75.2
 
 The GTK helper now listens for activity on its dedicated X11 connection

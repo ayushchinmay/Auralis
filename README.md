@@ -4,21 +4,21 @@ Open Computer Use is a local desktop assistant for finding controls, drawing on 
 navigating tabs and lists, drafting documents and reviewing photo renames.
 Windows supports native overlays, reviewed navigation and display preferences through UI Automation (UIA).
 Linux supports AT-SPI previews, click-through hints and opt-in tab moves on local X11.
-See the [interruption tests on 0.75.2](docs/benchmarks.md) and
+See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 [ten everyday tasks on 0.68.0](docs/everyday.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.75.2-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.76.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.75.2_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.76.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.75.2.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.76.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -91,6 +91,16 @@ submenu. Open the highlighted menu while the hint is visible. If Windows
 exposes the next row, the cursor points to it and shows the remaining path.
 The last hint includes the shortcut when available. You decide whether
 to select the command. Close the menu to dismiss the hint.
+
+If two menus have an item with the same name, include the menu in your
+question. In **Ask**, connect to a window and try these examples.
+
+- In Geany, ask `Where is Open in the Project menu?` or
+  `Where is Open in the File menu?`
+- In Mousepad, ask `Where is Solarized Dark in the Color Scheme submenu of View?`
+
+On supported Windows and Linux apps the assistant checks the named branch
+and shows the path. You select the item yourself. No model is required.
 
 In Geany, try `Where is Programming Languages?` or `Where is Project Properties in Geany?`.
 In Mousepad, try `Where is Find Next?` or `In Mousepad, where is Solarized Dark?` These

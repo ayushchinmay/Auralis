@@ -17,7 +17,7 @@ from skyfall.session import Session
 from skyfall.windows import compiled_helper, helper_process
 
 
-def observe(name, home, remap):
+def observe(name, home, remap, branches=False):
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir()), "lab home")
@@ -45,12 +45,12 @@ def observe(name, home, remap):
                 time.sleep(.002)
             return round(1000*(time.monotonic()-start), 3)
 
-        def find(text, key):
+        def find(text, key, path="View → Mixer"):
             lab.isolated(desk, name)
             start = time.monotonic()
             review = work.preview(text, True)
             check(review.title == "Menu path" and review.outcome == "scheduled"
-                  and "View → Mixer" in review.detail and key in review.detail,
+                  and path in review.detail and key in review.detail,
                   "unexpected menu result "+review.outcome)
             while not session.backend.showing():
                 check(time.monotonic()-start < 4, "drawing timeout")
@@ -66,6 +66,21 @@ def observe(name, home, remap):
                 work.discard()
                 cleared()
             report = dict(draw_ms=samples)
+            if branches:
+                report["branches"] = []
+                for query, key, path in (
+                        ("Where is Mixer in the View menu?", "F9", "View → Mixer"),
+                        ("Where is Mixer in the Tools menu?", "F2", "Tools → Mixer"),
+                        ("Where is Zoom In in the Zoom submenu of View?", "Ctrl+I", "View → Zoom → Zoom In")):
+                    report["branches"].append(find(query, key, path))
+                    work.discard()
+                    cleared()
+                for query in ("Where is Mixer in the File menu?",
+                              "Where is Zoom In in the Zoom submenu of Tools?"):
+                    review = work.preview(query, True)
+                    check(review.outcome == "abstain" and not work.pending and not session.router
+                          and not lab.layers(desk, session.backend.process.pid), "wrong branch")
+                report["declined"] = 2
             if remap:
                 report["named_ms"] = find("In FL Studio, where can I find the mixer?", "F9")
                 check(send("remap-mixer") == "ok", "remap")
@@ -86,7 +101,7 @@ def main():
         _, name, folder, version = sys.argv
         home = Path(folder)
         try:
-            result = observe(name, home, version != "0.57.0")
+            result = observe(name, home, version != "0.57.0", version == "0.76.0")
             with (home/"result").open("x") as file:
                 json.dump(result, file)
         except Exception as error:
@@ -97,6 +112,8 @@ def main():
         return
     from benchmarks.edge_page_lab import wheel
     versions = ("source",) if sys.argv[1:] == ["--source"] else ("0.57.0", "0.58.0")
+    if sys.argv[1:] == ["--branches"]:
+        versions = ("0.76.0",)
     for version in versions:
         name = "OCU-"+uuid4().hex
         desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
