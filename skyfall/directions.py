@@ -155,4 +155,5 @@ class DirectionSession:
             self.completed = index + 1
             if progress:
                 progress(self.completed, len(pattern.keys))
+            guard.check()
         return self.completed

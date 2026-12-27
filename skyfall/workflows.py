@@ -192,9 +192,17 @@ class Workflow:
                 self._validate(plan, len(plan.stages), guard.stop)
                 guard.check()
                 if plan.hint:
-                    result = self.clients["find"].preview(plan.hint, False, cancelled=guard.stop)
+                    # The X11 monitor only sees queued events when explicitly sampled.
+                    def checkpoint():
+                        guard.check()
+                        if time.monotonic() >= plan.expires:
+                            raise ProbeError("tabs_stale")
+
+                    result = self.clients["find"].preview(plan.hint, False, cancelled=guard.stop,
+                                                          _hint_checkpoint=checkpoint)
                     guard.check()
-                    self.check(guard.stop)
+                    self._validate(plan, len(plan.stages), guard.stop)
+                    checkpoint()
                     self.outcome = result["result"]
                 if plan.mode != "undo" and self.outcome in ("", "scheduled"):
                     self.saved = tuple(s.kind for s in plan.stages)

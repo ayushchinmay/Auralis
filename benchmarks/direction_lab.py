@@ -391,6 +391,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--preflight", action="store_true")
     mode.add_argument("--takeover", action="store_true", help="interrupt each gap between keys")
+    mode.add_argument("--final-stop", action="store_true", help="interrupt on the final acknowledgement")
     mode.add_argument("--measure", action="store_true", help="three consecutive direct trials")
     mode.add_argument("--ai", action="store_true", help="three trials using the isolated host advisor pipe")
     args = parser.parse_args()
@@ -398,8 +399,8 @@ def main():
     config = load_config(Path("config.yaml"))
     with private_x11() as (server, display, stack), chromium(stack) as driver:
         print("Chromium", driver.version, flush=True)
-        if args.takeover:
-            for after in range(1, len(EXPECTED)):
+        if args.takeover or args.final_stop:
+            for after in ((len(EXPECTED),) if args.final_stop else range(1, len(EXPECTED))):
                 browser = Browser(server, display, driver)
                 row = takeover(browser, DirectionSession(browser, config["safety"]), after)
                 print(json.dumps(row, allow_nan=False), flush=True)

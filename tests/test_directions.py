@@ -189,7 +189,7 @@ class DirectionTests(unittest.TestCase):
         self.assertIsNone(self.session.pending)
 
     def test_interruption_after_each_direction_clears_remaining_path(self):
-        for n in (1, 2, 3):
+        for n in (1, 2, 3, 4):
             self.keys.clear()
             event = Event()
             review = self.session.preview("press up, down twice")

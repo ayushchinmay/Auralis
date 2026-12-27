@@ -272,7 +272,7 @@ class Session:
         finally:
             self.run.emit(dict(event="tour", status=status))
 
-    def preview(self, text, ai, labels=(), *, cancelled=None, progress=None):
+    def preview(self, text, ai, labels=(), *, cancelled=None, progress=None, _hint_checkpoint=None):
         if self.pending is not None or self.guiding or self.fallback_request or self.active_review:
             self.discard()
         if self.backend is None:
@@ -305,7 +305,8 @@ class Session:
             known = self.hints.get(request)
             start = time.perf_counter_ns()
             result = locate(self.backend, request, tool or "point",
-                            suggest=suggest if ai else None, cancelled=cancelled, remembered=known)
+                            suggest=suggest if ai else None, cancelled=cancelled, remembered=known,
+                            checkpoint=_hint_checkpoint)
             self.guiding = result["result"] == "scheduled"
             if (result["result"] == "missing" and not result.get("positioned") and not result.get("menu_lookup")
                     and not result.get("literal") and not result.get("question") and not result.get("scoped")

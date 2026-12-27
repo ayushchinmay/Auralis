@@ -282,6 +282,29 @@ def exercise(run, server, display, app, xid, trials):
                 work.preview("undo")
                 apply(work)
                 observed(app, 1, 1)
+            for kind in ("motion", "escape", "focus"):
+                work.preview("next tab then circle the Print button")
+                finder = work.flow.clients["find"].backend
+                lookup = finder.find
+
+                def interrupted_lookup(*args, **kwargs):
+                    hit = lookup(*args, **kwargs)
+                    check(hit.state == "found", "missing takeover target")
+                    interrupt(kind, work.flow.clients["tabs"])
+                    return hit
+
+                with (patch.object(finder, "find", side_effect=interrupted_lookup) as search,
+                      patch.object(finder, "show", wraps=finder.show) as draw):
+                    refused(lambda: apply(work), "tabs_cancelled")
+                    search.assert_called_once()
+                    draw.assert_not_called()
+                check(work.completed == 1 and not work.hint_result and not work.can_replay
+                      and work.can_undo, "interrupted lookup retained replay or lost undo")
+                observed(app, 2, 2)
+                work.preview("undo")
+                apply(work)
+                observed(app, 1, 1)
+                print("Verified takeover before drawing", kind, flush=True)
             work.preview("next tab then circle the Absent button")
             apply(work)
             check(work.hint_result == "missing" and not work.can_replay and work.can_undo, "missing hint")

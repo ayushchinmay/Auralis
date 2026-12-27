@@ -219,6 +219,55 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(self.boxes, {"gridlines": 0, "ruler": 1})
             self.control.find.assert_not_called()
 
+    def test_takeover_during_hint_lookup_prevents_drawing_and_replay(self):
+        # Only a synchronous sample can see this change, as on a polling X11 guard.
+        original = self.boundary
+        def find(*args):
+            self.boundary = (13, 13)
+            return Match("found", "button")
+
+        self.control.find.side_effect = find
+        with patch("skyfall.interruption.DispatchGuard._watch", return_value=None):
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                self.work.confirm(self.work.preview(TASK), original)
+        self.control.show.assert_not_called()
+        self.assertFalse(self.work.can_replay)
+        self.assertTrue(self.work.can_undo)
+        self.work.confirm(self.work.preview("undo"), self.boundary)
+        self.assertEqual(self.number, 1)
+        self.assertEqual(self.boxes, {"gridlines": 0, "ruler": 1})
+
+    def test_expiry_during_lookup_cannot_schedule_hint(self):
+        import time
+        review = self.work.preview(TASK)
+        now = time.monotonic()
+
+        def expired(*args):
+            clock.return_value = self.work.expires + 1
+            return Match("found", "button")
+
+        self.control.find.side_effect = expired
+        with patch("skyfall.workflows.time.monotonic", return_value=now) as clock:
+            with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+                self.work.confirm(review, self.boundary)
+        self.control.show.assert_not_called()
+        self.assertFalse(self.work.can_replay)
+        self.assertTrue(self.work.can_undo)
+
+    def test_window_replaced_while_scheduling_hint_clears_overlay_and_replay(self):
+        def show(tool):
+            self.tabs.validate.return_value = "window 456"
+            return "scheduled"
+
+        self.control.show.side_effect = show
+        review = self.work.preview(TASK)
+        self.control.clear.reset_mock()
+        with self.assertRaisesRegex(ProbeError, "tabs_window"):
+            self.work.confirm(review, self.boundary)
+        self.control.clear.assert_called()
+        self.assertEqual(self.work.completed, 3)
+        self.assertFalse(self.work.can_replay)
+
     def test_review_supersession_and_read_only_reuse(self):
         review = self.work.preview(TASK)
         newer = self.work.preview(TASK)

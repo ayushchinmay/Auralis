@@ -514,10 +514,12 @@ def scoped_note(result):
             "ambiguous": "More than one group or control matched. Try a more specific location."}.get(result["result"])
 
 
-def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=None):
+def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=None, checkpoint=None):
     if tool not in GUIDES:
         raise ProbeError("control_query")
     def check():
+        if checkpoint is not None:
+            checkpoint()
         if cancelled is not None and cancelled.is_set():
             raise ProbeError("control_cancelled")
 

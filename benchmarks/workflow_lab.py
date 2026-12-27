@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 from threading import Event, Timer
 import time
+from unittest.mock import patch
 
 from benchmarks.view_lab import check, fixture, refuse, verify
 from skyfall.ask import Workspace
@@ -149,6 +150,35 @@ def final_stop(work, send):
             print("Verified final stop and reviewed undo", kind, attempt, flush=True)
 
 
+def hint_stop(work, send):
+    """Inject cancellation just as the real offscreen UIA lookup returns."""
+    for attempt in range(1, 4):
+        stop = Event()
+        review = work.preview("Next tab then circle the Ruler checkbox")
+        finder = work.flow.clients["find"].backend
+        lookup = finder.find
+
+        def interrupted_lookup(*args, **kwargs):
+            hit = lookup(*args, **kwargs)
+            check(hit.state in ("hidden", "found"), "unexpected control result")
+            stop.set()
+            return hit
+
+        with (patch.object(finder, "find", side_effect=interrupted_lookup) as search,
+              patch.object(finder, "show", wraps=finder.show) as draw):
+            refuse(lambda: work.confirm(review, input_boundary(), stop=stop), "tabs_cancelled")
+            search.assert_called_once()
+            draw.assert_not_called()
+        check(work.completed == 1 and work.can_undo and not work.can_replay
+              and not work.hint_result and work.pending is None, "retained interrupted hint")
+        verify(send, 0)
+        check(send("mixed") == f"mixed 2 {2*attempt-1}", "selection")
+        work.confirm(work.preview("undo"), input_boundary())
+        verify(send, 0)
+        check(send("mixed") == f"mixed 1 {2*attempt}", "restore")
+        print("Verified stop during UIA lookup and reviewed undo", attempt, flush=True)
+
+
 def stale(work, send):
     for change, expected in (("move", "view_stale"), ("switch", "tabs_stale")):
         work.preview(TASK)
@@ -169,6 +199,7 @@ def main():
     modes.add_argument("--actions", action="store_true")
     modes.add_argument("--interrupt", action="store_true")
     modes.add_argument("--final-stop", action="store_true")
+    modes.add_argument("--hint-stop", action="store_true")
     modes.add_argument("--stale", action="store_true", help="invalidate reviews without approving them")
     parser.add_argument("--evidence", action="store_true")
     args = parser.parse_args()
@@ -178,8 +209,10 @@ def main():
     try:
         with (compiled_helper(run, "ViewFixture") as exe, fixture(exe) as (pid, send),
               closing(Session(config, run)) as session, closing(Workspace(session)) as work):
-            work.connect(pid, writable=args.actions or args.stale or args.interrupt or args.final_stop)
-            if args.final_stop:
+            work.connect(pid, writable=args.actions or args.stale or args.interrupt or args.final_stop or args.hint_stop)
+            if args.hint_stop:
+                hint_stop(work, send)
+            elif args.final_stop:
                 final_stop(work, send)
             elif args.actions:
                 actions(work, send)

@@ -3,6 +3,30 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Stopping before a workflow draws its final hint in 0.75.1
+
+After a reviewed tab change, the finder now samples the same input monitor
+during control lookup. If the approval expires or the user takes control,
+the workflow stops. After scheduling a hint, the workflow checks the window
+and completed actions again before offering Replay.
+
+* On Windows, `python -m benchmarks.workflow_lab --hint-stop --evidence`
+  used an offscreen WPF fixture. Three runs set the stop event when the UIA
+  lookup returned. Each stopped before drawing and restored the first tab
+  after a separate Undo review. The stop event was injected in software.
+* On Linux, `python -m benchmarks.linux_tabs_lab --trials 1 --evidence`
+  ran on an owned Xvfb display with GTK and AT-SPI. Pointer motion, Escape
+  and a focus change followed by immediate return each stopped the hint.
+  The fixture observed one tab change, zero clicks and a successful reviewed
+  Undo in each case. No interrupted workflow offered Replay.
+* The offline Chromium lab adds `--final-stop` to the earlier gap sweep.
+  Pointer movement at the twentieth acknowledgement left the twenty verified
+  keys in place, reported interruption and rejected the consumed approval.
+
+The [recorded events](hint-stop-evidence.json) cover controlled interruption
+points. A provider call already
+in progress can still finish before cancellation is observed.
+
 ## Shared keyboard task and interruption in 0.75.0
 
 The [release observations](browser-release-evidence.json) cover one fixed
