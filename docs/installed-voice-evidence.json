@@ -1,0 +1,86 @@
+{
+  "sessions": [
+    {
+      "version": "0.61.0",
+      "installer_sha256": "a68f148df01bc43e520a8ed9cf30e1c3887ecf390efc3cf506dd247f1f97d6b2",
+      "ready_ms": [
+        619.459,
+        612.391,
+        579.913,
+        588.005
+      ]
+    },
+    {
+      "version": "0.62.0",
+      "installer_sha256": "9402ac192d3483d2461f6c2c75eaa7a59eb540703fa29dab6e32121e9b64a754",
+      "ready_ms": [
+        316.258,
+        220.978,
+        208.569,
+        202.496
+      ],
+      "drafts": [
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "declined",
+        "declined",
+        "declined",
+        "declined",
+        "declined",
+        "declined",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "declined",
+        "declined",
+        "declined",
+        "declined",
+        "declined",
+        "declined"
+      ]
+    }
+  ],
+  "pcb": {
+    "draw_ms": [
+      887.75,
+      26.177,
+      17.8,
+      16.489,
+      20.189,
+      18.432,
+      17.614,
+      15.73
+    ],
+    "checked_bindings": true,
+    "wrong_app_declined": true,
+    "clarifications": 0,
+    "installer_sha256": "9402ac192d3483d2461f6c2c75eaa7a59eb540703fa29dab6e32121e9b64a754"
+  }
+}

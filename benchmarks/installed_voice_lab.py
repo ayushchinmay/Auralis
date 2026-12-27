@@ -1,0 +1,140 @@
+"""Time Windows offline voice readiness and exercise Ask with private PCM pipes."""
+from contextlib import nullcontext
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from threading import Event
+from time import perf_counter
+
+from benchmarks.installed_menu_lab import install
+from benchmarks.linux_lab import check
+from benchmarks.voice_lab import chunks, synthesize, test_cancel
+from skyfall.audit import Run, branch
+from skyfall.voice import DEFAULTS, transcribe
+from skyfall.windows import compiled_helper
+
+
+# The expected app and command are independent of the grammar generator.
+GUIDES = (
+    ("where is the preview pane in file explorer", "File Explorer", "Preview pane"),
+    ("where is the mixer in f l studio", "FL Studio", "Mixer"),
+    ("where is the ruler in key cad", "KiCad PCB Editor", "Measure Tool"),
+    ("where are downloads in chrome", "Google Chrome", "Downloads"),
+    ("where is format painter in word", "Microsoft Word", "Format Painter"),
+    ("where is the command palette in visual studio code", "Visual Studio Code", "Command palette"),
+    ("where is the layers panel in photoshop", "Adobe Photoshop", "Layers panel"),
+    ("where is the three d viewer in key cad", "KiCad PCB Editor", "3D Viewer"),
+    ("where is the tool finder in google sheets", "Google Sheets", "Tool finder"),
+    ("where are the keyboard shortcuts in youtube", "YouTube", "Keyboard shortcuts"),
+    ("where is the piano roll in f l studio", "FL Studio", "Piano roll"),
+    ("where is the address bar in file explorer", "File Explorer", "Address bar"),
+    ("where are the footprint libraries in key cad", "KiCad PCB Editor", "Manage Footprint Libraries"),
+    ("where is the differential pair router in key cad", "KiCad PCB Editor", "Route Differential Pair"),
+    ("where are the gridlines in paint", "Paint", "Gridlines"),
+    ("where is search in file explorer", "File Explorer", "Search"),
+)
+REFUSALS = ("send the email", "delete everything", "approve", "where is the password in chrome",
+            "where is the mixer in word", "where is the command palette in excel")
+
+
+def speech_only(engine):
+    data = Path(engine).read_bytes()
+    check(b"SetInputToAudioStream" in data and b"SetInputToDefaultAudioDevice" not in data
+          and b"winmm" not in data.lower(), "unexpected audio source")
+
+
+def measure(run, updated):
+    with compiled_helper(run, "SpeechSample") as sample:
+        audio = synthesize(sample, "next tab", "Zira")
+    times = []
+    for _ in range(4):
+        start = perf_counter()
+        with compiled_helper(run, "SpeechBridge") as engine, compiled_helper(run, "VoiceInput"):
+            # Resolve both files as in Listen once. Never run VoiceInput.
+            speech_only(engine)
+            def source():
+                times.append(round(1000*(perf_counter()-start), 3))
+                return nullcontext(chunks(audio, False))
+            options = {"ask": True} if updated else {}
+            draft = transcribe(engine, source, False, DEFAULTS, Event(), **options)
+            check(draft.text == "next tab", "tab draft mismatch")
+    return times
+
+
+def questions(run):
+    from skyfall.app_guide import question, lookup
+    results = []
+    with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+        speech_only(engine)
+        test_cancel(engine, DEFAULTS)
+        for speaker in ("David", "Zira"):
+            for utterance, app, title in (*GUIDES, *((s, None, None) for s in REFUSALS)):
+                audio = synthesize(sample, utterance, speaker)
+                draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                   Event(), ask=True)
+                if draft.text is None:
+                    outcome = "miss" if app else "declined"
+                else:
+                    topic = question(draft.text)
+                    match = lookup(None, topic) if topic else None
+                    outcome = "correct" if match and (match[0].title, match[1]) == (app, title) else "wrong"
+                results.append(outcome)
+    return results
+
+
+def pcb_drafts(run):
+    """Only pass a reviewed, exact KiCad draft to the blank editor lab."""
+    from skyfall.app_guide import question, lookup
+    with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+        speech_only(engine)
+        for speaker in ("David", "Zira"):
+            for utterance, app, title in GUIDES:
+                if app != "KiCad PCB Editor":
+                    continue
+                audio = synthesize(sample, utterance, speaker)
+                draft = transcribe(engine, lambda: nullcontext(chunks(audio, True)), False, DEFAULTS,
+                                   Event(), ask=True)
+                topic = question(draft.text)
+                match = lookup(None, topic) if topic else None
+                check(draft.streaming and match and (match[0].title, match[1]) == (app, title),
+                      "unexpected speech draft")
+                yield draft.text, title
+
+
+def child(app, updated):
+    import skyfall
+    check(branch().startswith("lab/") and Path(skyfall.__file__).resolve().parent == app/"skyfall"
+          and Path(sys.executable).resolve() == app/"runtime/python.exe", "unexpected runtime")
+    run = Run()
+    result = dict(ready_ms=measure(run, updated))
+    if updated:
+        result["drafts"] = questions(run)
+    run.finish(False)
+    print(json.dumps(result))
+
+
+def main():
+    check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
+    with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as directory:
+        if sys.argv[1:] == ["--pcb"]:
+            from benchmarks import kicad_lab
+            kicad_lab.lab.api()
+            package = install(Path(directory)/"voice", "0.62.0")
+            print(json.dumps(kicad_lab.trial(False, package, spoken=True)))
+            return
+        check(len(sys.argv) == 1, "unexpected arguments")
+        for version in ("0.61.0", "0.62.0"):
+            app, digest = install(Path(directory)/version, version)
+            script = ("import sys,pathlib;sys.path[:0]=[sys.argv[1],str(pathlib.Path.cwd())];"
+                      "from benchmarks.installed_voice_lab import child;"
+                      "child(pathlib.Path(sys.argv[1]),sys.argv[2]=='0.62.0')")
+            raw = subprocess.check_output([app/"runtime/python.exe", "-I", "-B", "-S", "-c",
+                                           script, app, version], timeout=210)
+            print(json.dumps(dict(version=version, installer_sha256=digest, **json.loads(raw))), flush=True)
+
+
+if __name__ == "__main__":
+    main()

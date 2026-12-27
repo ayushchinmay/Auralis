@@ -63,7 +63,7 @@ def compile_host(folder, target, resources, installer=False):
 
 
 def include_bridges(release, files, folder):
-    """Pin the five production builds in both the package and launcher."""
+    """Pin production builds in both the package and launcher."""
     sys.path.insert(0, str(Path.cwd()))
     try:
         from skyfall import windows
@@ -75,7 +75,7 @@ def include_bridges(release, files, folder):
             or Path(windows.__file__).resolve() != Path("skyfall/windows.py").resolve()):
         raise ValueError("Unexpected Windows helper source")
     pins = {}
-    for name in windows.PreparedHelpers.names:
+    for name in windows.BUNDLE_NAMES:
         with windows.compiled_helper(SimpleNamespace(directory=folder), name, fresh=True) as path:
             image = Path(path).read_bytes()
         if not image.startswith(b"MZ") or len(image) > 2**20:

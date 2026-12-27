@@ -1,5 +1,49 @@
 # Open Computer Use measurements
 
+## Windows Ask voice in 0.62.0
+
+The Windows EXE adds the speech recognizer, capture and wake helpers
+to the verified installation. Ask now accepts 418 spoken guide phrases
+alongside the 88 existing tab phrases. All 193 commands across 100
+profiles have at least one spoken form that resolves in the local guide.
+That check tests the text mapping. Speech accuracy was sampled separately.
+
+The [offline speech lab](../benchmarks/installed_voice_lab.py) uses the
+installed Python runtime from each checksummed EXE in a disposable profile.
+It times resolving both Listen once helpers, launching the recognizer and
+loading its grammar until the audio source is requested. It substitutes
+memory-backed audio for the device. Each observation starts a fresh
+recognizer process. The older release loads the tab grammar and the new
+release loads the larger Ask grammar. Both must draft “next tab”.
+
+| Ready for input | Samples per build | 0.61.0 | 0.62.0 |
+| --- | ---: | ---: | ---: |
+| First request | 1 | 619 ms | 316 ms |
+| Later requests, median | 3 | 588 ms | 209 ms |
+
+In the [recorded trials](installed-voice-evidence.json), David and Zira
+each synthesized 16 guide questions and six unsupported requests. All 32
+questions resolved to the expected app and command. All 12 unsupported
+requests were declined. This small regression set includes phrases used
+during development. It was streamed as fast as possible, without playback.
+Microphone startup, user pronunciation, noise and live wake latency remain
+unmeasured. No test grants a real device permission.
+
+On a Windows lab branch with both installers and the offline US English
+voices, run `python -m benchmarks.installed_voice_lab` for the comparison.
+Use `python -m benchmarks.wake_lab` for the separate memory-only wake grammar
+and `python -m benchmarks.voice_lab --paced` for the existing tab and
+control vocabulary with simulated microphone and cancellation checks.
+
+Adding `--pcb` to the installed voice lab runs a distinct paced test.
+Each voice asks about the ruler, 3D viewer, footprint libraries and
+differential pair router. A test reviewer checks the app and command
+before explicitly requesting Preview in a blank private KiCad desktop.
+All eight drafts showed a click-through overlay with the verified
+menu path and binding. Preview to checked drawing took 888 ms on the
+first question and a median 17.8 ms on the other seven. These times
+exclude speech recognition and review. No menu item was activated.
+
 ## Windows installer overlay startup in 0.61.0
 
 The Windows x64 EXE now ships five production helpers. During a lookup

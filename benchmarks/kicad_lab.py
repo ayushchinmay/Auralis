@@ -17,7 +17,7 @@ from skyfall.audit import branch
 EXE = Path(r"C:\Program Files\KiCad\10.0\bin\pcbnew.exe")
 
 
-def inspect(desk, hwnd, pid, name, phrases):
+def inspect(desk, hwnd, pid, name, phrases, spoken=False):
     from contextlib import closing
     from skyfall import windows
     from skyfall.app_guide import PCB_MENUS
@@ -62,7 +62,10 @@ def inspect(desk, hwnd, pid, name, phrases):
             text = (f"Where is {title} in KiCad?" if index%2 == 0 else
                     "In KiCad, where can I find "+aliases.split("|")[0]+"?")
             cases.append((text, title))
-        if phrases:
+        if spoken:
+            from benchmarks.installed_voice_lab import pcb_drafts
+            cases = pcb_drafts(run)
+        elif phrases:
             from benchmarks.menu_phrases import QUESTIONS, AMBIGUOUS
             cases = QUESTIONS
             for text in AMBIGUOUS:
@@ -104,7 +107,7 @@ def inspect(desk, hwnd, pid, name, phrases):
                 clarifications=len(AMBIGUOUS) if phrases else 0)
 
 
-def observe(name, home, phrases):
+def observe(name, home, phrases, spoken=False):
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir()), "lab home")
@@ -162,7 +165,7 @@ def observe(name, home, phrases):
                 if len(titles) == 1 and "PCB Editor" in titles[0][1]:
                     time.sleep(.5)
                     if titles == lab.windows(desk, child.pid):
-                        return inspect(desk, titles[0][0], child.pid, name, phrases)
+                        return inspect(desk, titles[0][0], child.pid, name, phrases, spoken)
                 time.sleep(.1)
             raise RuntimeError("blank editor unavailable")
         finally:
@@ -179,6 +182,10 @@ def observe(name, home, phrases):
 def main():
     check(sys.platform == "win32" and branch().startswith("lab/"), "Windows lab only")
     lab.api()
+    spoken = sys.argv[1:2] == ["--spoken"]
+    if spoken:
+        sys.argv.pop(1)
+        check(len(sys.argv) == 3, "use installed voice lab")
     phrases = sys.argv[1:2] == ["--phrases"]
     if phrases:
         sys.argv.pop(1)
@@ -187,7 +194,7 @@ def main():
         _, name, folder = sys.argv
         home = Path(folder)
         try:
-            result = observe(name, home, phrases)
+            result = observe(name, home, phrases, spoken)
             with (home/"result").open("x") as file:
                 json.dump(result, file)
         except Exception as error:
@@ -199,8 +206,9 @@ def main():
     print(json.dumps(trial(phrases)))
 
 
-def trial(phrases, installed=None):
+def trial(phrases, installed=None, *, spoken=False):
     check(sys.platform == "win32" and branch().startswith("lab/"), "Windows lab only")
+    check(not spoken or (installed and not phrases), "installed voice only")
     name = "OCU-"+uuid4().hex
     desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
     check(desk, "desktop unavailable")
@@ -223,6 +231,8 @@ def trial(phrases, installed=None):
             args = [python, "-I", "-B", "-S", "-c", command, package, name, home]
             if phrases:
                 args.insert(-2, "--phrases")
+            if spoken:
+                args.insert(-2, "--spoken")
             with lab.launch(desk, name, args, Path.cwd()) as child:
                 check(lab.kernel.WaitForSingleObject(child.process, 60000) == 0, "timeout")
                 if (home/"error").exists():

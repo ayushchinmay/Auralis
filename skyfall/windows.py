@@ -18,6 +18,7 @@ from .ollama import ProbeError
 # Replaced only in the Windows EXE build. Never discover binaries from a
 # writable preference, PATH, run directory or adjacent manifest.
 _BUNDLED = {}
+VOICE_HELPERS = ("SpeechBridge", "VoiceInput", "WakeBridge")
 
 
 def bundled_helpers():
@@ -30,7 +31,7 @@ def _installed_helper(name):
     import _winapi
     from .maintenance import safe
 
-    if name not in PreparedHelpers.names or set(_BUNDLED) != set(PreparedHelpers.names):
+    if name not in BUNDLE_NAMES or set(_BUNDLED) != set(BUNDLE_NAMES):
         raise ProbeError("native_blocked")
     app = Path(__file__).absolute().parent.parent
     folder = app / "runtime" / "bridges"
@@ -108,6 +109,10 @@ class PreparedHelpers:
                 continue
 
 
+# Compilation for a source install's Prepare AI stays independent of voice.
+BUNDLE_NAMES = PreparedHelpers.names + VOICE_HELPERS
+
+
 def parse_step(line, index, number):
     fields = line.split()
     if len(fields) != 4 or fields[:2] != ["step", str(index)]:
@@ -152,7 +157,7 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
         raise ProbeError("native_blocked")
     if os.name != "nt":
         raise ProbeError("windows_required")
-    if bundled_helpers() and name in PreparedHelpers.names and not offscreen_controls and not fresh:
+    if bundled_helpers() and name in BUNDLE_NAMES and not offscreen_controls and not fresh:
         with _installed_helper(name) as program:
             yield program
         return

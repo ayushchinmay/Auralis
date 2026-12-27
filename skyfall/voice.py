@@ -17,9 +17,54 @@ from .windows import compiled_helper
 
 NUMBERS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 PREFIXES = ("circle", "point to", "underline", "draw an arrow to")
+SPOKEN_ALIASES = {
+    "Measure Tool": "ruler", "Route Differential Pair": "differential pair router",
+    "Manage Footprint Libraries": "footprint libraries", "Design Rules Checker": "d r c",
+    "Manage Design Block Libraries": "design block libraries", "Hotkey list": "keyboard shortcuts",
+    "Interactive Router Settings": "router settings", "Board statistics": "board stats",
+    "Layers panel": "layers", "Resize and skew": "resize", "Ribbon search": "search",
+    "Channel rack": "channels", "Audio clip mixer": "audio mixer",
+}
 
 
-def vocabulary(finder):
+def spoken_guide(app, command):
+    """English pronunciation for the local catalog, independent of the desktop."""
+    names = {"KiCad PCB Editor": "key cad", "FL Studio": "f l studio",
+             "LTspice": "l t spice", "Notepad++": "notepad plus plus",
+             "Microsoft 365": "microsoft three sixty five", "ChatGPT": "chat g p t",
+             "VLC media player": "v l c media player", "OBS Studio": "o b s studio",
+             "PowerToys": "power toys", "Google Chrome": "chrome"}
+    name = names.get(app, app.lower())
+    if name.startswith(("microsoft ", "adobe ")) and app not in ("Microsoft 365", "Microsoft Store"):
+        name = name.split(" ", 1)[1]
+    topic = command.lower().replace("3d", "three d").replace("-", " ").replace("drc", "d r c")
+    plural = topic.endswith("s") and not topic.startswith(
+        ("configure ", "cycle ", "find ", "manage ", "open ", "search ", "sync "))
+    verb = "are" if plural else "is"
+    return f"where {verb} the {topic} in {name}"
+
+
+def guide_vocabulary():
+    from .app_guide import PROFILES
+    phrases = {}
+    for app in PROFILES:
+        for command, _, _ in app.commands:
+            spoken = spoken_guide(app.title, command)
+            variants = [(spoken, command)]
+            if command in SPOKEN_ALIASES:
+                alias = SPOKEN_ALIASES[command]
+                variants.append((spoken_guide(app.title, alias), "DRC" if alias == "d r c" else alias))
+            for variant, title in variants:
+                verb = variant.split()[1]
+                for words in (variant, variant.replace(" the ", " ", 1)):
+                    if words in phrases or not re.fullmatch("[a-z ]{2,80}", words):
+                        raise ProbeError("voice_engine")
+                    article = "the " if words == variant else ""
+                    phrases[words] = f"Where {verb} {article}{title} in {app.title}?"
+    return phrases
+
+
+def vocabulary(finder, *, ask=False):
     """Keys are spoken forms. Values are ordinary panel requests, never action JSON."""
     if finder:
         targets = {word: word for word in OPERATIONS if word != "abstain"}
@@ -39,6 +84,8 @@ def vocabulary(finder):
             phrases[f"show me the {word} button"] = f"point to the {word} button"
     else:
         phrases.update({"which tab": "status", "how many tabs": "status"})
+        if ask:
+            phrases.update(guide_vocabulary())
     return phrases
 
 
@@ -116,9 +163,9 @@ def microphone(program, focus, stop, update):
             update("processing")
 
 
-def transcribe(program, source, finder, settings, stop):
+def transcribe(program, source, finder, settings, stop, *, ask=False):
     """Feed the same frames to the endpoint and local recognizer while capture is active."""
-    phrases = vocabulary(finder)
+    phrases = vocabulary(finder, ask=ask)
     detector = Endpoint(silence_ms=settings["silence_ms"])
     detected = Event()
     with child(program, ("|".join(phrases),), stop, 16) as proc:
@@ -192,7 +239,7 @@ def await_wake(program, phrase, focus, stop, update):
         return True
 
 
-def listen(run, config, *, approved=False, focus, finder, stop, update, wake=False):
+def listen(run, config, *, approved=False, focus, finder, stop, update, wake=False, ask=False):
     settings = config.get("voice", DEFAULTS)
     if (approved is not True or settings["activation"] != "once" or settings["device"] != "cpu"
             or type(focus) is not int or not 0 < focus < 2**63):
@@ -205,7 +252,8 @@ def listen(run, config, *, approved=False, focus, finder, stop, update, wake=Fal
                     if not await_wake(program, settings.get("wake_phrase", DEFAULTS["wake_phrase"]), focus, stop, update):
                         return Draft(None, "timeout", 0, 0, False)
                 check(stop)
-            result = transcribe(engine, lambda: microphone(device, focus, stop, update), finder, settings, stop)
+            result = transcribe(engine, lambda: microphone(device, focus, stop, update), finder, settings, stop,
+                                ask=ask)
         check(stop)
     except (OSError, subprocess.SubprocessError, ProbeError) as error:
         if stop.is_set() or str(error) == "voice_cancelled":

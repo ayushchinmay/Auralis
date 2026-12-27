@@ -1,27 +1,32 @@
-# Install Open Computer Use 0.61.0
+# Install Open Computer Use 0.62.0
 
 ## Windows x64
 
-1. Get **Open-Computer-Use-0.61.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.61.0.txt)
+1. Get **Open-Computer-Use-0.62.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.62.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
    under your account without changing any existing Python installation.
 3. Select **Launch**. Keep the file to launch again or uninstall later.
 
-The EXE includes five Windows helpers for controls, tabs, display
-settings, lists and annotations. Open Computer Use checks their hashes
+The EXE includes eight Windows helpers for controls, tabs, display
+settings, lists, annotations and voice. Open Computer Use checks their hashes
 before use. If a helper is missing or changed, the app refuses to use it.
 Keep the installed files together. First use can take longer while
-Windows starts a new executable. Voice still uses the local .NET compiler.
+Windows starts a new executable. Setup does not open the microphone.
+For offline voice, use the Windows US English desktop recognizer and
+allow microphone access for desktop apps. Choose **Ask → Voice → Listen once**
+and ask “Where is the preview pane in File Explorer?” Review the draft
+and select **Preview**. A connection to File Explorer is optional for
+the built-in guide.
 
 The optional paused video viewer uses Windows Media Foundation with H.264
 support. It may be unavailable on Windows N editions.
 
 ## Debian and Ubuntu desktops
 
-Open **open-computer-use_0.61.0_all.deb** with your graphical package installer.
+Open **open-computer-use_0.62.0_all.deb** with your graphical package installer.
 Choose **Install**, review dependencies and authorize the system installation.
 You need a distribution with Python 3.11+ and a graphical installer that handles
 local packages. Missing dependencies including poppler-utils for PDF tables and FFmpeg for video

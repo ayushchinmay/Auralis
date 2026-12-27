@@ -8,16 +8,16 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.61.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.62.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.61.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.62.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.61.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.62.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -548,8 +548,16 @@ Each activation is good for one draft.
 
 | Mode | Examples |
 | --- | --- |
+| Ask | “Where is the preview pane in File Explorer?”, “Where is the mixer in FL Studio?”, “Where are downloads in Chrome?” |
 | Tabs or Practice | “Next tab”, “tab four”, “which tab”, “circle tab three”, “underline the last tab” |
 | Find controls | “Point to print”, “circle settings”, “show me the save button” |
+
+In **Ask**, voice supports the 193 command names in the 100 built-in
+app and website guides. Use **App guide** to see a spoken example for the
+current filter on Windows. Name the app in each question. Without a
+connection, Preview shows the local default. A matching connected desktop
+app can also supply a verified path. Recognition depends on pronunciation
+and the microphone. Only a sample has been tested with synthesized speech.
 
 Check the editable draft. **Preview** is a separate step. A selection still
 needs **Apply move**. A wrong or unsupported phrase may be misheard. No

@@ -82,6 +82,69 @@ class EndpointTests(unittest.TestCase):
 
 
 class VoiceTests(unittest.TestCase):
+    def test_speech_results_against_installer_manifests(self):
+        from benchmarks.installed_voice_lab import GUIDES, REFUSALS
+        from benchmarks.compare_short import elapsed
+        docs = CONFIG.parent/"docs"
+        record = json.loads((docs/"installed-voice-evidence.json").read_bytes())
+        for row, version in zip(record["sessions"], ("0.61.0", "0.62.0"), strict=True):
+            self.assertEqual(row["version"], version)
+            filename = f"Open-Computer-Use-{version}-Windows-x64-Setup.exe"
+            hashes = (docs/f"SHA256SUMS-{version}.txt").read_text().splitlines()
+            self.assertIn(row["installer_sha256"]+"  "+filename, hashes)
+            self.assertEqual(len(row["ready_ms"]), 4)
+            for value in row["ready_ms"]:
+                elapsed(value)
+        current = record["sessions"][1]
+        self.assertEqual(current["drafts"], (["correct"]*len(GUIDES) + ["declined"]*len(REFUSALS))*2)
+        pcb = record["pcb"]
+        self.assertEqual(pcb["installer_sha256"], current["installer_sha256"])
+        self.assertIs(pcb["checked_bindings"], True)
+        self.assertIs(pcb["wrong_app_declined"], True)
+        self.assertEqual(len(pcb["draw_ms"]), 2*sum(app == "KiCad PCB Editor" for _, app, _ in GUIDES))
+        for value in pcb["draw_ms"]:
+            elapsed(value)
+
+    def test_all_spoken_guide_entries_resolve_locally(self):
+        from skyfall.app_guide import PROFILES, lookup, question
+        from skyfall.voice import guide_vocabulary, spoken_guide
+        guide = guide_vocabulary()
+        ask = vocabulary(False, ask=True)
+        self.assertEqual(ask, {**vocabulary(False), **guide})
+        self.assertLessEqual(len(ask), 600)
+        self.assertLess(len("|".join(ask)), 30000)
+        self.assertTrue(set(guide).isdisjoint(vocabulary(True, ask=True)))
+        self.assertTrue(set(guide).isdisjoint(vocabulary(False)))
+        for speech, draft in guide.items():
+            self.assertRegex(speech, r"^[a-z ]{2,80}$")
+            self.assertIsNotNone(lookup(None, question(draft)))
+        for profile in PROFILES:
+            for command, keys, _ in profile.commands:
+                speech = spoken_guide(profile.title, command)
+                self.assertEqual(lookup(None, question(guide[speech])), (profile, command, keys))
+        for speech, expected in (("where is the ruler in key cad", "Measure Tool"),
+                                 ("where are the footprint libraries in key cad", "Manage Footprint Libraries"),
+                                 ("where is the mixer in f l studio", "Mixer"),
+                                 ("where is the preview pane in file explorer", "Preview pane")):
+            self.assertEqual(lookup(None, question(guide[speech]))[1], expected)
+
+    def test_ask_voice_still_requires_manual_review(self):
+        from skyfall.panel import Panel
+        panel = Mock(voice_open=True, voice_focus=None, closing=False, stop=Event())
+        panel.ask_mode.get.return_value = True
+        panel.find_mode.get.return_value = False
+        panel.dispatch.side_effect = lambda fn, done, **kw: Panel.voice_draft(panel, fn())
+        draft = Draft("Where is the Mixer in FL Studio?", "draft", 1900, 70, True)
+        with (patch("skyfall.panel.input_boundary", return_value=(1, 2)),
+              patch("skyfall.panel.listen", return_value=draft) as listen_once):
+            Panel.start_voice(panel, wake=True)
+        self.assertIs(listen_once.call_args.kwargs["ask"], True)
+        self.assertIs(listen_once.call_args.kwargs["wake"], True)
+        panel.text.set.assert_called_once_with(draft.text)
+        panel.preview_request.assert_not_called()
+        panel.work.preview.assert_not_called()
+        panel.session.preview.assert_not_called()
+
     def test_cpu_only_one_shot_policy(self):
         config = load_config(CONFIG)
         self.assertEqual(config["voice"], DEFAULTS)

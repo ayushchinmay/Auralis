@@ -521,7 +521,7 @@ class Panel:
             self.cancel()
             self.message("Voice unavailable", ERRORS["voice_cancelled"])
             return
-        find = self.find_mode.get()
+        find, ask = self.find_mode.get(), self.ask_mode.get()
         self.voice_back.focus_set()
         self.voice_start.configure(state="disabled")
         self.voice_wake.configure(state="disabled")
@@ -531,7 +531,7 @@ class Panel:
         self.voice_updates = SimpleQueue()
         self.busy = False
         self.dispatch(lambda: listen(self.session.run, self.session.config, approved=True, focus=focus,
-                                     finder=find, stop=self.stop, update=self.voice_updates.put, wake=wake),
+                                     finder=find, stop=self.stop, update=self.voice_updates.put, wake=wake, ask=ask),
                       self.voice_draft, cancellable=True)
 
     def voice_progress(self):
@@ -557,7 +557,8 @@ class Panel:
                 self.voice_title.configure(text="Wake phrase heard", fg=MINT)
                 self.voice_detail.configure(text="Wait for Listening before speaking your command.")
             elif stage == "listening":
-                example = ("“circle print” or “point to settings”" if self.find_mode.get() else
+                example = ("“Where is the preview pane in File Explorer?”" if self.ask_mode.get() else
+                           "“circle print” or “point to settings”" if self.find_mode.get() else
                            "“next tab” or “circle tab three”")
                 self.voice_title.configure(text="●  Listening", fg="#ffb5a5")
                 self.voice_detail.configure(text=f"Try {example}. Pause to finish. Esc cancels.")

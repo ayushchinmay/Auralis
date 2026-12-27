@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 
 from skyfall.ollama import ProbeError
 from skyfall.session import Session
-from skyfall.windows import PreparedHelpers, compiled_helper, materialize
+from skyfall.windows import BUNDLE_NAMES, PreparedHelpers, compiled_helper, materialize
 
 
 class PreparedTests(unittest.TestCase):
@@ -111,7 +111,7 @@ class PreparedTests(unittest.TestCase):
         folder = app/"runtime"/"bridges"
         folder.mkdir(parents=True)
         pins = {}
-        for name in PreparedHelpers.names:
+        for name in BUNDLE_NAMES:
             image = b"MZ"+name.encode()
             (folder/(name+".exe")).write_bytes(image)
             pins[name] = sha256(image).hexdigest()

@@ -764,7 +764,14 @@ class GuideDialog:
                 label(row, title, 10, INK, True, wraplength=int(161*scale)).pack(side="left")
                 if profile.title == "KiCad PCB Editor" and binding != PCB_PATHS[title]:
                     label(detail, PCB_PATHS[title], 9, MUTED, wraplength=int(360*scale)).pack(anchor="w")
-            label(detail, f'In Ask, try “Guide for {commands[0][0].lower()} in {profile.title}”.',
+            import sys
+            if sys.platform == "win32":
+                from .voice import spoken_guide
+                words = spoken_guide(profile.title, commands[0][0])
+                example = f'In Ask → Voice, try “{words.capitalize()}?”'
+            else:
+                example = f'In Ask, try “Guide for {commands[0][0].lower()} in {profile.title}”.'
+            label(detail, example,
                   9, MUTED, wraplength=int(375*scale)).pack(anchor="w", pady=(20, 0))
 
         def refresh(*_):

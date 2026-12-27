@@ -28,7 +28,7 @@ def install(home, version):
     subprocess.run([installer, "install"], cwd=home, env=env, timeout=90, check=True, capture_output=True)
     app = home/"Open Computer Use"/"app"
     check(inspect_app(app) == version, "installed version")
-    check((app/"runtime/bridges/ControlBridge.exe").exists() == (version == "0.61.0"), "installed helper")
+    check((app/"runtime/bridges/ControlBridge.exe").exists() == (version != "0.60.0"), "installed helper")
     return app, digest
 
 

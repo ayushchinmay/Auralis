@@ -14,6 +14,21 @@ read page URLs or browser history. For an unknown topic, **Review web search**
 offers a Google query. Google and the browser may keep approved searches.
 No result is treated as a command. Do not include personal or confidential data.
 
+### Spoken questions on Windows
+
+Select **Ask → Voice → Listen once** and wait for **Listening**. For
+wake activation, choose **Arm wake phrase**, say “Hey cursor” or your
+configured phrase, then wait for **Listening**. Keep the panel focused.
+Try “Where is the mixer in FL Studio?” or “Where are downloads in Chrome?”
+The recognizer accepts the app name and command together. The guide
+shows a spoken example at the bottom of the filtered list. For KiCad,
+say “key cad”. Say the letters F and L separately for FL Studio.
+
+Check the draft for both the command and the app. Select **Preview**
+to look up the answer. **Esc** cancels. A wake phrase alone never runs
+a command. For unsupported wording, type the question instead.
+
+### Looking up shortcuts
 
 Open **App guide** in the panel to search these defaults offline. With a
 trusted app connected in **Ask**, enter `Shortcut for mixer` or
