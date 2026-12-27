@@ -1,5 +1,28 @@
 # Open Computer Use measurements
 
+## Windows browser menu guidance in 0.82.1
+
+The [installer traces](browser-guide-evidence.json) compare two builds on the
+same local HTML fixture. An HTML toolbar contains Downloads, History,
+lookalike menu buttons and a password field. In 0.82.0 all six Downloads
+overlays covered the page button. In 0.82.1 the eight normal Chrome and
+Edge overlays covered the native menu button and excluded the page Downloads
+button. All four Chrome app-window questions returned shortcut text without
+an overlay when the native toolbar was absent. No input was sent.
+
+On a Windows lab branch with both installers present, run
+`python -m benchmarks.browser_guide_lab --prior` and repeat with
+`--installed`. Each fresh desktop tests Downloads and History with the app
+named and then without it. Rows contain review kind, result, preview time
+in milliseconds, overlay rectangles and flags for Ctrl+J and Ctrl+H.
+A separate UI Automation query measures the button centers. Rectangle
+coverage checks placement, not the exact rendered pixels or menu contents.
+
+For normal windows the first previews took 255 and 295 ms. Subsequent
+previews took 72–101 ms. Timing excludes connection and the wait for a
+visible overlay. These are single-session observations with no model calls
+and do not establish a comparison against other products.
+
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 

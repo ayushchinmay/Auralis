@@ -1,0 +1,198 @@
+"""Browser defaults must never point at same-name controls inside a page."""
+from contextlib import closing
+import ctypes as c
+import json
+import os
+import subprocess
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import time
+from uuid import uuid4
+
+from benchmarks import chrome_lab as lab
+from benchmarks.linux_lab import check
+from skyfall.ask import Workspace
+from skyfall.audit import Run, branch
+from skyfall.config import load_config
+from skyfall.session import Session
+
+
+PAGE = """<!doctype html><meta charset=utf-8>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>OCU test ready</title>
+<div style="margin:250px 30px" role="toolbar" aria-label="Chrome">
+<button>Downloads</button><button>History</button>
+<button>Customize and control Google Chrome</button><button>Settings and more</button>
+<input type=password aria-label="Downloads"></div>
+<script>for(const e of ['click','keydown','input']) addEventListener(e,()=>document.title='Unexpected action',true)</script>
+"""
+APPS = {"Chrome": Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
+        "Edge": Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")}
+
+
+def inspect_toolbar(pid, hwnd):
+    script = r"""
+$ErrorActionPreference='Stop'
+Add-Type -AssemblyName UIAutomationClient
+$root=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]WINDOW)
+$q=New-Object System.Collections.Queue
+$q.Enqueue($root)
+$n=0
+while($q.Count -and $n -lt 300){
+    $p=$q.Dequeue()
+    $nodes=$p.FindAll([System.Windows.Automation.TreeScope]::Children,
+                      [System.Windows.Automation.Automation]::ControlViewCondition)
+    foreach($node in $nodes) {
+        $n++
+        $m=$node.Current
+        if($m.ProcessId -ne PROCESS_ID -or $m.IsPassword -or $m.IsOffscreen){continue}
+        $type=$m.ControlType.ProgrammaticName.Split('.')[-1]
+        if($type -in 'Pane','Group','ToolBar','Custom','Window','Document'){$q.Enqueue($node)}
+        if($type -eq 'Button' -and $m.ClassName -eq 'BrowserAppMenuButton' -and
+            $p.Current.ClassName -in 'ToolbarView','EdgeToolbarView') {
+            $r=$m.BoundingRectangle
+            "1 $([int]($r.Left+$r.Width/2)) $([int]($r.Top+$r.Height/2))"
+        } elseif($type -eq 'Button' -and $m.Name -eq 'Downloads') {
+            $r=$m.BoundingRectangle
+            "0 $([int]($r.Left+$r.Width/2)) $([int]($r.Top+$r.Height/2))"
+        }
+    }
+}
+"""
+    exe = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
+    result = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command",
+                             script.replace("WINDOW", str(hwnd)).replace("PROCESS_ID", str(pid))],
+                            capture_output=True, timeout=12, creationflags=subprocess.CREATE_NO_WINDOW)
+    check(not result.returncode, "toolbar inspection failed")
+    return [list(map(int, line.split())) for line in result.stdout.decode("ascii").splitlines()]
+
+
+def bounds(desk, pid):
+    result = []
+    for hwnd, _ in lab.windows(desk, pid):
+        required = 0x80000 | 0x08000000 | 0x20
+        if lab.user.GetWindowLongW(hwnd, -20) & required == required:
+            rect = lab.w.RECT()
+            check(lab.user.GetWindowRect(hwnd, c.byref(rect)), "missing layer")
+            result.append([rect.left, rect.top, rect.right, rect.bottom])
+    return result
+
+
+def observe(name, home, app, compact):
+    from benchmarks.edge_page_lab import contain, owned
+    desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
+    lab.isolated(desk, name)
+    check(home.name == name and home.resolve() == home and not any(home.iterdir()), "lab home")
+    page = home/"guide.html"
+    with page.open("x", encoding="utf8") as f:
+        f.write(PAGE)
+    args = [APPS[app], "--user-data-dir="+str(home/"profile"), "--no-first-run", "--no-default-browser-check",
+            "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-background-mode",
+            "--disable-component-update", "--disable-gpu", "--disable-default-apps", "--no-pings",
+            "--host-resolver-rules=MAP * ~NOTFOUND", "--proxy-server=127.0.0.1:1",
+            "--force-renderer-accessibility", "--window-position=10,10", "--window-size=940,720", page.as_uri()]
+    job = contain()
+    if app == "Edge":
+        args[1:1] = ["--inprivate", "--new-window"]
+    if compact:
+        args[-1] = "--app=" + args[-1]
+    with lab.launch(desk, name, args, home):
+        try:
+            def window():
+                lab.isolated(desk, name)
+                return [(h, pid) for h, pid, t in owned(desk, job, APPS[app]) if t.startswith("OCU test ready")]
+
+            until = time.monotonic()+18
+            while len(window()) != 1:
+                check(time.monotonic() < until, "isolated browser not ready")
+                time.sleep(.08)
+            (hwnd, pid), = window()
+            time.sleep(.7)
+            locations = inspect_toolbar(pid, hwnd)
+            toolbar = [row[1:] for row in locations if row[0]]
+            decoy, = [row[1:] for row in locations if not row[0] and row[2] > 250]
+            check(len(toolbar) == int(not compact), "unexpected browser toolbar")
+            run, rows = Run(), []
+            run.motion = "instant"
+            with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
+                work.connect(pid, hwnd)
+                for task in ("Where are downloads in " + app, "Where is history in " + app,
+                             "Where are my downloads", "Where is history"):
+                    check(window() == [(hwnd, pid)], "window changed")
+                    start = time.perf_counter_ns()
+                    review = work.preview(task, False)
+                    ms = round((time.perf_counter_ns()-start)/1e6, 3)
+                    positions = []
+                    if review.outcome == "scheduled":
+                        limit = time.monotonic()+2
+                        while not session.backend.showing():
+                            check(time.monotonic() < limit, "no visible hint")
+                            time.sleep(.01)
+                        positions = bounds(desk, session.backend.process.pid)
+                    check(not work.ticket and not session.router and window() == [(hwnd, pid)], "unexpected action")
+                    rows.append([review.kind, review.outcome, ms, positions, "Ctrl+J" in review.detail,
+                                 "Ctrl+H" in review.detail])
+                    work.discard()
+            run.finish(False)
+            with (home/"results.json").open("x") as out:
+                json.dump(dict(app=app, compact=compact, rows=rows, toolbar=toolbar, decoy=decoy), out)
+        finally:
+            lab.isolated(desk, name)
+            for h, _, _ in owned(desk, job, APPS[app]):
+                lab.user.PostMessageW(h, 0x10, 0, 0)
+            until = time.monotonic()+5
+            while owned(desk, job, APPS[app]) and time.monotonic() < until:
+                time.sleep(.05)
+            time.sleep(.4)
+
+
+def trial(app, installed=None, compact=False):
+    name = "OCU-"+uuid4().hex
+    desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
+    check(desk, "desktop unavailable")
+    try:
+        with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as directory:
+            home = Path(directory)/name
+            home.mkdir()
+            package = installed[0] if installed else Path.cwd()
+            python = package/"runtime/python.exe" if installed else sys.executable
+            command = ("import sys,runpy,pathlib;sys.path.insert(0,str(pathlib.Path.cwd()));"
+                       "sys.path.insert(0,sys.argv.pop(1));import skyfall;"
+                       "assert pathlib.Path(skyfall.__file__).resolve().parent==pathlib.Path(sys.path[0])/'skyfall';"
+                       "runpy.run_module('benchmarks.browser_guide_lab',run_name='__main__')")
+            args = [python, "-I", "-B", "-S", "-c", command, package, name, home, app, str(int(compact))]
+            with lab.launch(desk, name, args, Path.cwd()) as reader:
+                check(lab.kernel.WaitForSingleObject(reader.process, 70000) == 0, "observer timeout")
+                if (home/"error").exists():
+                    raise RuntimeError((home/"error").read_text())
+                return json.loads((home/"results.json").read_bytes())
+    finally:
+        lab.user.CloseDesktop(desk)
+
+
+def main():
+    check(sys.platform == "win32" and branch().startswith("lab/"), "Windows lab only")
+    lab.api()
+    if len(sys.argv) == 5:
+        home = Path(sys.argv[2])
+        try:
+            observe(sys.argv[1], home, sys.argv[3], sys.argv[4] == "1")
+        except Exception as exc:
+            if home.name == sys.argv[1] and lab.uuid_valid(home.name[4:]) and (home/"guide.html").exists():
+                with (home/"error").open("x") as out:
+                    out.write(type(exc).__name__+" "+str(exc)[:100])
+            raise
+        return
+    check(sys.argv[1:] in ([], ["--installed"], ["--prior"]), "unexpected arguments")
+    with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
+        from benchmarks.installed_menu_lab import install
+        version = "0.82.0" if "--prior" in sys.argv else "0.82.1"
+        installed = install(Path(tmp)/"private", version) if len(sys.argv) == 2 else None
+        for app in APPS:
+            print(json.dumps(trial(app, installed)), flush=True)
+        print(json.dumps(trial("Chrome", installed, True)), flush=True)
+
+
+if __name__ == "__main__":
+    main()

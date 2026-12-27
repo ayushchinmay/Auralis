@@ -10,6 +10,91 @@ from skyfall.ollama import ProbeError
 
 
 class GuideTests(TestCase):
+    def test_installed_browser_guide_overlay_positions(self):
+        import json
+        from pathlib import Path
+        docs = Path(__file__).parents[1]/"docs"
+        data = json.loads((docs/"browser-guide-evidence.json").read_bytes())
+
+        def covers(rect, point):
+            x, y = point
+            left, top, right, bottom = rect
+            return left <= x < right and top <= y < bottom
+
+        for version in ("0.82.0", "0.82.1"):
+            record = data[version]
+            name = f"Open-Computer-Use-{version}-Windows-x64-Setup.exe"
+            self.assertIn(record["installer_sha256"]+"  "+name,
+                          (docs/f"SHA256SUMS-{version}.txt").read_text().splitlines())
+            self.assertEqual([(t["app"], t["compact"]) for t in record["trials"]],
+                             [("Chrome", False), ("Edge", False), ("Chrome", True)])
+            for trial in record["trials"]:
+                self.assertEqual(len(trial["toolbar"]), int(not trial["compact"]))
+                self.assertEqual(len(trial["rows"]), 4)
+                for i, (kind, status, ms, layers, downloads, history) in enumerate(trial["rows"]):
+                    self.assertGreater(ms, 0)
+                    if version == "0.82.0":
+                        if i in (0, 2):
+                            self.assertEqual(len(layers), 1)
+                            self.assertTrue(covers(layers[0], trial["decoy"]))
+                        continue
+                    self.assertEqual((downloads, history), (i % 2 == 0, i % 2 == 1))
+                    if trial["compact"]:
+                        self.assertEqual((kind, status, layers), ("reference", "preview", []))
+                    else:
+                        self.assertEqual((kind, status, len(layers)), ("find", "scheduled", 1))
+                        self.assertTrue(covers(layers[0], trial["toolbar"][0]))
+                        self.assertFalse(covers(layers[0], trial["decoy"]))
+
+    def test_browser_guidance_never_targets_page_labels(self):
+        from skyfall.finder import WindowsFinder
+        session = Mock(config={"safety": {"max_batch": 8}})
+        process, reply = Mock(), Mock()
+        session.backend = WindowsFinder(process, reply)
+        with closing(Workspace(session)) as work:
+            with patch("skyfall.ask.target.bind", return_value=nullcontext(Mock())):
+                work.connect(123, writable=True)
+            for browser, question_text, token, keys in (
+                    ("chrome", "Where are downloads in Chrome?", "downloads", "Ctrl+J"),
+                    ("chrome", "Where is the bookmark manager?", "bookmarks", "Ctrl+Shift+O"),
+                    ("chrome", "Where is the bookmarks bar?", "bar", "Ctrl+Shift+B"),
+                    ("msedge", "Where is History?", "history", "Ctrl+H"),
+                    ("msedge", "Where is browsing history in Edge?", "history", "Ctrl+H")):
+                work.check.image_name.return_value = browser + ".exe"
+                for status in ("scheduled", "missing", "ambiguous", "hidden", "stale"):
+                    reply.return_value = status
+                    process.stdin.write.reset_mock()
+                    review = work.preview(question_text, True)
+                    process.stdin.write.assert_called_once_with(f"browser {browser} {token}\n".encode())
+                    self.assertEqual(review.outcome, "scheduled" if status == "scheduled" else "preview")
+                    self.assertIn(keys, review.detail)
+                    self.assertFalse(work.ticket or work.pending)
+            process.stdin.write.reset_mock()
+            work.preview("Where are downloads in Chrome?", True)
+            process.stdin.write.assert_not_called()
+            session.preview.assert_not_called()
+            session.model_call.assert_not_called()
+
+    def test_browser_protocol_rejects_unknown_and_cancelled_requests(self):
+        from threading import Event
+        from skyfall.finder import WindowsFinder
+        process = Mock()
+        backend = WindowsFinder(process, lambda: "unsupported")
+        previous = backend.stop = Event()
+        stop = Event()
+        for app, command in (("chrome\n", "Downloads"), ("msedge", "Bookmarks bar"),
+                             ("chrome", "Downloads\nvalidate")):
+            with self.assertRaises(ProbeError):
+                backend.browser_menu(app, command, stop)
+        stop.set()
+        with self.assertRaises(ProbeError):
+            backend.browser_menu("chrome", "Downloads", stop)
+        process.stdin.write.assert_not_called()
+        stop.clear()
+        with self.assertRaises(ProbeError):
+            backend.browser_menu("chrome", "Downloads", stop)
+        self.assertIs(backend.stop, previous)
+
     def test_code_menu_defaults_match_blank_windows_profile(self):
         import json
         from pathlib import Path

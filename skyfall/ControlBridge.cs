@@ -62,6 +62,7 @@ sealed partial class ControlBridge
 
     sealed class Container
     {
+        public string browser;
         public ControlType type;
         public string name;
         public int[] id;
@@ -278,6 +279,68 @@ sealed partial class ControlBridge
         }
     }
 
+    // Browser commands are outside the web document. Never consult UIA names,
+    // values, URLs or accelerator strings for this lookup.
+    string BrowserMenu(Container scope, AutomationElement root, out Hit match)
+    {
+        match = null;
+        if (!String.Equals(app.ProcessName, scope.browser, StringComparison.OrdinalIgnoreCase))
+            return "missing";
+        string toolbar = scope.browser == "chrome" ? "ToolbarView" : "EdgeToolbarView";
+        var queue = new Queue<AutomationElement>();
+        queue.Enqueue(root);
+        var clock = Stopwatch.StartNew();
+        int remaining = 400;
+        int[] owner = null;
+        using (cache.Activate())
+        {
+            while (queue.Count > 0)
+            {
+                var parent = queue.Dequeue();
+                var children = parent.FindAll(TreeScope.Children, Automation.ControlViewCondition);
+                remaining -= children.Count;
+                if (remaining < 0 || clock.ElapsedMilliseconds > 1500) return "budget";
+                foreach (AutomationElement node in children)
+                {
+                    var m = node.Cached;
+                    if (m.ProcessId != app.Id || m.IsOffscreen || m.IsPassword || !m.IsEnabled) continue;
+                    var type = m.ControlType;
+                    if (type == ControlType.Pane || type == ControlType.Group ||
+                        type == ControlType.Custom || type == ControlType.Window)
+                    {
+                        queue.Enqueue(node);
+                        continue;
+                    }
+                    if (type != ControlType.ToolBar || node.Current.ClassName != toolbar ||
+                        parent.Current.ClassName != "TopContainerView" || !Safe(node, true)) continue;
+                    if (owner != null) return "ambiguous";
+                    owner = node.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) as int[];
+                    if (owner == null || owner.Length == 0 ||
+                        (scope.id != null && !scope.id.SequenceEqual(owner))) return "stale";
+                    var buttons = node.FindAll(TreeScope.Children, Automation.ControlViewCondition);
+                    remaining -= buttons.Count;
+                    if (remaining < 0) return "budget";
+                    foreach (AutomationElement button in buttons)
+                    {
+                        var b = button.Cached;
+                        if (b.ControlType != ControlType.Button || b.ProcessId != app.Id ||
+                            b.IsOffscreen || b.IsPassword || !b.IsEnabled || !Safe(button, true) ||
+                            button.Current.ClassName != "BrowserAppMenuButton") continue;
+                        if (match != null) return "ambiguous";
+                        var id = button.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) as int[];
+                        if (id == null || id.Length == 0) return "stale";
+                        match = new Hit { element = button, kind = "button", key = "-", id = id,
+                                          rect = Bounds(b.BoundingRectangle), scope = scope };
+                    }
+                }
+            }
+        }
+        Owner();
+        if (match == null) return "missing";
+        if (scope.id == null) scope.id = owner;
+        return "found";
+    }
+
     // Cache only non-content metadata. Do not walk editable, password or foreign subtrees.
     string Search(out Hit match, List<Hit> collect = null, PositionGroup group = null,
                   PositionGroup fallback = null, Container scope = null, bool bar = false)
@@ -287,6 +350,7 @@ sealed partial class ControlBridge
         var clock = Stopwatch.StartNew();
         var root = AutomationElement.FromHandle(window);
         if (root.Current.ProcessId != app.Id || root.Current.IsPassword) return "stale";
+        if (scope != null && scope.browser != null) return BrowserMenu(scope, root, out match);
         var queue = new Queue<AutomationElement>();
         var inside = scope == null ? null : new Queue<bool>();
         if (inside != null) inside.Enqueue(false);
@@ -639,6 +703,11 @@ sealed partial class ControlBridge
     bool Same(Hit hit, string label, bool viaShortcut)
     {
         var node = hit.element;
+        if (hit.scope != null && hit.scope.browser != null)
+            return !viaShortcut && node.Current.ProcessId == app.Id && node.Current.IsEnabled &&
+                !node.Current.IsOffscreen && node.Current.ControlType == ControlType.Button &&
+                Safe(node, false) && node.Current.ClassName == "BrowserAppMenuButton" &&
+                hit.id.SequenceEqual(node.GetRuntimeId()) && hit.rect == Bounds(node.Current.BoundingRectangle);
         if (hit.kind == "searchbox")
             return !viaShortcut && node.Current.ProcessId == app.Id && node.Current.IsEnabled &&
                 !node.Current.IsOffscreen && SearchBox(node) && hit.id.SequenceEqual(node.GetRuntimeId()) &&
@@ -1364,6 +1433,22 @@ sealed partial class ControlBridge
         pending = null;
         query = null;
         if (command == "clear") { route.Clear(); return "cleared"; }
+        if (args.Length == 3 && args[0] == "browser" && (args[1] == "chrome" || args[1] == "msedge"))
+        {
+            string hint = args[2] == "downloads" ? "Downloads   ·   Ctrl+J" :
+                          args[2] == "history" ? "History   ·   Ctrl+H" :
+                          args[1] == "chrome" && args[2] == "bookmarks" ? "Bookmark manager   ·   Ctrl+Shift+O" :
+                          args[1] == "chrome" && args[2] == "bar" ? "Bookmarks bar   ·   Ctrl+Shift+B" : null;
+            if (hint == null) return "invalid";
+            role = "button";
+            query = "BROWSER MENU";
+            byKey = false;
+            Hit anchor;
+            string anchorState = Search(out anchor, scope: new Container { browser = args[1] });
+            if (anchorState != "found") return anchorState;
+            pending = anchor;
+            return Show("ring", token, "Browser menu   ·   Default\n" + hint);
+        }
         if ((args.Length == 5 || (args.Length == 7 && args[3] == "group" && args[5] == "tab" &&
              args[6].Length <= 256 && args[1] != "any")) &&
             args[0] == "within" && args[2].Length <= 256 && args[4].Length <= 256 &&

@@ -284,6 +284,23 @@ class WindowsFinder:
     def validate(self):
         return self._ask("validate")
 
+    def browser_menu(self, browser, command, stop):
+        token = {"Downloads": "downloads", "History": "history",
+                 "Bookmark manager": "bookmarks", "Bookmarks bar": "bar"}.get(command)
+        if (browser not in ("chrome", "msedge") or not token
+                or (browser == "msedge" and token in ("bookmarks", "bar"))):
+            raise ProbeError("control_query")
+        if stop is not None and stop.is_set():
+            raise ProbeError("tabs_cancelled")
+        previous, self.stop = self.stop, stop
+        try:
+            result = self._ask(f"browser {browser} {token}")
+            if result not in ("missing", "ambiguous", "hidden", "stale", "scheduled"):
+                raise ProbeError("control_provider")
+            return result
+        finally:
+            self.stop = previous
+
     def menu_path(self, name, prefix=()):
         """Return only the requested path. A native menu is independent of UIA visibility."""
         if not eligible_label(name) or len(prefix) > 5 or not all(menu_parent(s) for s in prefix):

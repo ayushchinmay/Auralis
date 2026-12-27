@@ -241,7 +241,7 @@ PROFILES = (
         ("Overlay settings", "Steam → Settings → In Game", "in game settings"),
     ), "The overlay shortcut requires a supported game."),
     Profile("Microsoft Edge", ("msedge.exe",), "edge browser", (
-        ("History", "Ctrl+H", ""),
+        ("History", "Ctrl+H", "browsing history"),
         ("Downloads", "Ctrl+J", ""),
     )),
     Profile("Mozilla Firefox", ("firefox.exe",), "firefox browser", (
@@ -631,6 +631,33 @@ def pcb_choices(text, topic, image_name):
         "design rules": "Design Rules Checker or DRC Rule Editor",
         "libraries": "Manage Footprint Libraries or Manage Design Block Libraries",
     })
+
+
+BROWSER_GUIDES = {"Google Chrome", "Microsoft Edge", "Mozilla Firefox", "Opera", "Brave"}
+_BROWSER_TERMS = {term.casefold() for profile in PROFILES if profile.title in BROWSER_GUIDES
+                  for title, _, aliases in profile.commands for term in (title, *aliases.split("|")) if term}
+
+
+def browser_location(text, topic, image_name):
+    """A browser guide entry must never fall through to a page label search."""
+    if not callable(image_name):
+        return None
+    if topic is not None:
+        if _named_topic(text) != topic:
+            return None
+        match = lookup(None, topic)
+        if not match or match[0].title not in BROWSER_GUIDES:
+            return None
+        binary = image_name()
+    else:
+        term = _location_term(text)
+        if not term or term.casefold() not in _BROWSER_TERMS:
+            return None
+        binary = image_name()
+        match = lookup(binary, term)
+    if (match and match[0].title in BROWSER_GUIDES and type(binary) is str
+            and binary.casefold() in match[0].binaries):
+        return Destination(match[1], (), match)
 
 
 def location(text, image_name):

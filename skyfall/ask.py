@@ -229,7 +229,19 @@ class Workspace:
         self.kind = kind
 
     def _location(self, destination, stop):
-        from .app_guide import default_note
+        from .app_guide import BROWSER_GUIDES, default_note
+        if destination.default and destination.default[0].title in BROWSER_GUIDES:
+            profile, command, keys = destination.default
+            note = default_note(profile, command, keys)
+            backend = self.session.backend
+            browser = {"Google Chrome": "chrome", "Microsoft Edge": "msedge"}.get(profile.title)
+            if browser and isinstance(backend, WindowsFinder):
+                status = backend.browser_menu(browser, command, stop)
+                self._verify(stop)
+                if status == "scheduled":
+                    self.session.guiding = True
+                    return Review("find", profile.title + " menu", "Open the highlighted menu. " + note, status)
+            return Review("reference", profile.title + " · Default", note, "preview")
         # Only fixed guide labels enter these requests. No inferred operations,
         # keyboard injection or retries against a different app.
         if destination.ribbon:
@@ -330,7 +342,7 @@ class Workspace:
         start = time.perf_counter_ns()
         self.discard()
         self._verify(stop)
-        from .app_guide import (default_note, editor_hint, location, lookup, named_location,
+        from .app_guide import (browser_location, default_note, editor_hint, location, lookup, named_location,
                                 pcb_choices, question, schematic_choices)
         if isinstance(text, str) and text.strip().casefold().startswith("follow menu"):
             return self._follow_menu(text, start, stop)
@@ -342,7 +354,9 @@ class Workspace:
         if choices := pcb_choices(text, topic, image):
             self._verify(stop)
             return Review("find", "Which PCB tool?", f"Did you mean {choices}?\nAsk again with the tool name.", "abstain")
-        destination = named_location(text, topic, image) if topic is not None else location(text, image)
+        destination = browser_location(text, topic, image)
+        if destination is None:
+            destination = named_location(text, topic, image) if topic is not None else location(text, image)
         if topic is not None and destination is None:
             if hint := editor_hint(topic):
                 return Review("reference", "Connect to the editor", hint, "abstain")
