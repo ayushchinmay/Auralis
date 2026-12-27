@@ -26,10 +26,11 @@ def elapsed(start):
     return round((time.perf_counter_ns()-start)/1e6, 3)
 
 
-def measure(desk, run, work, app, compact, locations, unchanged):
+def measure(desk, run, work, app, compact, locations, unchanged, *, address_voice=False):
     check(unchanged(), "browser changed")
     targets = []
-    for code in (2, 3, 4):
+    tasks = (("address bar", "Address bar", "Alt+D"),) if address_voice else TASKS
+    for code in ((5,) if address_voice else (2, 3, 4)):
         points = [row[1:] for row in locations if row[0] == code]
         check(len(points) == int(not compact), "unexpected navigation buttons")
         if points:
@@ -39,8 +40,9 @@ def measure(desk, run, work, app, compact, locations, unchanged):
     with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
         speech_only(engine)
         for speaker in (("David",) if compact else ("David", "Zira")):
-            for index, (word, command, keys) in enumerate(TASKS):
-                audio = synthesize(sample, f"where is the {word} button in {app.lower()}", speaker)
+            for index, (word, command, keys) in enumerate(tasks):
+                label = word if address_voice else word + " button"
+                audio = synthesize(sample, f"where is the {label} in {app.lower()}", speaker)
                 for silence in ((520, 320) if (index + (speaker == "Zira")) % 2 == 0 else (320, 520)):
                     loud = []
                     def stream():
@@ -91,7 +93,7 @@ def measure(desk, run, work, app, compact, locations, unchanged):
                     check(unchanged(), "unexpected input")
     if not compact:
         for delay in (30, 80, 140):
-            review = work.preview("Where is refresh?", False)
+            review = work.preview("Where is the address bar?" if address_voice else "Where is refresh?", False)
             backend = work.session.backend
             check(review.outcome == "scheduled" and not work.ticket, "unexpected action")
             until = time.monotonic()+1

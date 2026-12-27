@@ -250,9 +250,9 @@ sealed partial class ControlBridge
         return true;
     }
 
-    static Rectangle Bounds(System.Windows.Rect rect)
+    static Rectangle Bounds(System.Windows.Rect rect, int maxWidth = 1600)
     {
-        if (rect.IsEmpty || !(rect.Width >= 8 && rect.Width <= 1600 &&
+        if (rect.IsEmpty || !(rect.Width >= 8 && rect.Width <= maxWidth &&
             rect.Height >= 8 && rect.Height <= 480 && Math.Abs(rect.Left) < 100000 &&
             Math.Abs(rect.Top) < 100000)) return Rectangle.Empty;
         return new Rectangle((int)rect.Left, (int)rect.Top, (int)rect.Width, (int)rect.Height);
@@ -281,9 +281,11 @@ sealed partial class ControlBridge
 
     // Only inspect fixed toolbar button names after verifying the native class.
     // The reload control changes to Stop and the history buttons share a class.
-    static bool BrowserButton(Container scope, AutomationElement button)
+    static bool BrowserControl(Container scope, AutomationElement button)
     {
         string kind = button.Current.ClassName;
+        // Match the toolbar's non-editable container without querying the URL field.
+        if (scope.name == "Address bar") return kind == "LocationBarView";
         if (scope.name == null) return kind == "BrowserAppMenuButton";
         return kind == (scope.name == "Reload" || scope.name == "Refresh" ? "ReloadButton" : "BackForwardButton")
             && button.Current.Name == scope.name;
@@ -325,20 +327,21 @@ sealed partial class ControlBridge
                     owner = node.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) as int[];
                     if (owner == null || owner.Length == 0 ||
                         (scope.id != null && !scope.id.SequenceEqual(owner))) return "stale";
+                    bool address = scope.name == "Address bar";
                     var buttons = node.FindAll(TreeScope.Children, Automation.ControlViewCondition);
                     remaining -= buttons.Count;
                     if (remaining < 0) return "budget";
                     foreach (AutomationElement button in buttons)
                     {
                         var b = button.Cached;
-                        if (b.ControlType != ControlType.Button || b.ProcessId != app.Id ||
+                        if (b.ControlType != (address ? ControlType.Group : ControlType.Button) || b.ProcessId != app.Id ||
                             b.IsOffscreen || b.IsPassword || !b.IsEnabled || !Safe(button, true) ||
-                            !BrowserButton(scope, button)) continue;
+                            !BrowserControl(scope, button)) continue;
                         if (match != null) return "ambiguous";
                         var id = button.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) as int[];
                         if (id == null || id.Length == 0) return "stale";
-                        match = new Hit { element = button, kind = "button", key = "-", id = id,
-                                          rect = Bounds(b.BoundingRectangle), scope = scope };
+                        match = new Hit { element = button, kind = address ? "address" : "button", key = "-", id = id,
+                                          rect = Bounds(b.BoundingRectangle, address ? 4096 : 1600), scope = scope };
                     }
                 }
             }
@@ -712,10 +715,13 @@ sealed partial class ControlBridge
     {
         var node = hit.element;
         if (hit.scope != null && hit.scope.browser != null)
+        {
+            bool address = hit.scope.name == "Address bar";
             return !viaShortcut && node.Current.ProcessId == app.Id && node.Current.IsEnabled &&
-                !node.Current.IsOffscreen && node.Current.ControlType == ControlType.Button &&
-                Safe(node, false) && BrowserButton(hit.scope, node) &&
-                hit.id.SequenceEqual(node.GetRuntimeId()) && hit.rect == Bounds(node.Current.BoundingRectangle);
+                !node.Current.IsOffscreen && node.Current.ControlType == (address ? ControlType.Group : ControlType.Button) &&
+                Safe(node, false) && BrowserControl(hit.scope, node) &&
+                hit.id.SequenceEqual(node.GetRuntimeId()) && hit.rect == Bounds(node.Current.BoundingRectangle, address ? 4096 : 1600);
+        }
         if (hit.kind == "searchbox")
             return !viaShortcut && node.Current.ProcessId == app.Id && node.Current.IsEnabled &&
                 !node.Current.IsOffscreen && SearchBox(node) && hit.id.SequenceEqual(node.GetRuntimeId()) &&
@@ -1443,9 +1449,11 @@ sealed partial class ControlBridge
         if (command == "clear") { route.Clear(); return "cleared"; }
         if (args.Length == 3 && args[0] == "browser" && (args[1] == "chrome" || args[1] == "msedge"))
         {
-            string button = args[2] == "reload" ? (args[1] == "chrome" ? "Reload" : "Refresh") :
+            string button = args[2] == "address" ? "Address bar" :
+                            args[2] == "reload" ? (args[1] == "chrome" ? "Reload" : "Refresh") :
                             args[2] == "back" ? "Back" : args[2] == "forward" ? "Forward" : null;
-            string hint = args[2] == "reload" ? button + "   ·   Ctrl+R" :
+            string hint = args[2] == "address" ? "Address bar   ·   Alt+D" :
+                          args[2] == "reload" ? button + "   ·   Ctrl+R" :
                           args[2] == "back" ? "Back   ·   Alt+Left" :
                           args[2] == "forward" ? "Forward   ·   Alt+Right" :
                           args[2] == "downloads" ? "Downloads   ·   Ctrl+J" :

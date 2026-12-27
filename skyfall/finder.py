@@ -285,7 +285,7 @@ class WindowsFinder:
         return self._ask("validate")
 
     def browser_menu(self, browser, command, stop):
-        token = {"Downloads": "downloads", "History": "history",
+        token = {"Downloads": "downloads", "History": "history", "Address bar": "address",
                  "Reload": "reload", "Back": "back", "Forward": "forward",
                  "Bookmark manager": "bookmarks", "Bookmarks bar": "bar"}.get(command)
         if (browser not in ("chrome", "msedge") or not token

@@ -1,0 +1,774 @@
+[
+  {
+    "installer_sha256": "2d1906d28e78fe0c6c2dc74d5939a84ef77c42d8d31066db9fbec22185697cfa",
+    "app": "Chrome",
+    "compact": false,
+    "rows": [
+      [
+        "find",
+        "scheduled",
+        240.224,
+        [
+          [
+            500,
+            0,
+            1805,
+            256
+          ]
+        ],
+        "Ctrl+J"
+      ],
+      [
+        "find",
+        "scheduled",
+        105.833,
+        [
+          [
+            500,
+            0,
+            1805,
+            256
+          ]
+        ],
+        "Ctrl+H"
+      ],
+      [
+        "find",
+        "scheduled",
+        80.518,
+        [
+          [
+            500,
+            0,
+            1805,
+            256
+          ]
+        ],
+        "Ctrl+J"
+      ],
+      [
+        "find",
+        "scheduled",
+        121.948,
+        [
+          [
+            500,
+            0,
+            1805,
+            256
+          ]
+        ],
+        "Ctrl+H"
+      ],
+      [
+        "find",
+        "scheduled",
+        69.806,
+        [
+          [
+            0,
+            0,
+            704,
+            256
+          ]
+        ],
+        "Alt+Left"
+      ],
+      [
+        "find",
+        "scheduled",
+        54.016,
+        [
+          [
+            0,
+            0,
+            749,
+            256
+          ]
+        ],
+        "Alt+Right"
+      ],
+      [
+        "find",
+        "scheduled",
+        176.244,
+        [
+          [
+            0,
+            0,
+            794,
+            256
+          ]
+        ],
+        "Ctrl+R"
+      ],
+      [
+        "find",
+        "scheduled",
+        105.733,
+        [
+          [
+            0,
+            0,
+            1707,
+            256
+          ]
+        ],
+        "Alt+D"
+      ],
+      [
+        "find",
+        "scheduled",
+        67.606,
+        [
+          [
+            0,
+            0,
+            1707,
+            256
+          ]
+        ],
+        "Alt+D"
+      ]
+    ],
+    "toolbar": [
+      [
+        1152,
+        92
+      ]
+    ],
+    "decoy": [
+      121,
+      516
+    ],
+    "timings": [
+      [
+        575.153,
+        2.757
+      ],
+      [
+        398.161,
+        2.298
+      ],
+      [
+        374.935,
+        2.321
+      ],
+      [
+        414.666,
+        2.291
+      ],
+      [
+        361.313,
+        2.252
+      ],
+      [
+        367.604,
+        2.655
+      ],
+      [
+        490.768,
+        2.841
+      ],
+      [
+        420.076,
+        2.845
+      ],
+      [
+        370.935,
+        2.231
+      ]
+    ],
+    "navigation": [
+      [
+        [
+          52,
+          92
+        ]
+      ],
+      [
+        [
+          96,
+          92
+        ]
+      ],
+      [
+        [
+          142,
+          92
+        ]
+      ]
+    ],
+    "address": [
+      [
+        638,
+        92,
+        1076,
+        113
+      ]
+    ]
+  },
+  {
+    "installer_sha256": "2d1906d28e78fe0c6c2dc74d5939a84ef77c42d8d31066db9fbec22185697cfa",
+    "app": "Chrome",
+    "compact": false,
+    "targets": [
+      [
+        638,
+        92,
+        1076,
+        113
+      ]
+    ],
+    "rows": [
+      {
+        "speaker": "David",
+        "command": "Address bar",
+        "silence_ms": 520,
+        "audio_ms": 2580,
+        "draft_ms": 535.504,
+        "finish_ms": 54.624,
+        "status": "hint",
+        "layer": [
+          0,
+          0,
+          1707,
+          256
+        ],
+        "response_ms": 1005.014,
+        "total_ms": 3402.572,
+        "clear_ms": 2.85
+      },
+      {
+        "speaker": "David",
+        "command": "Address bar",
+        "silence_ms": 320,
+        "audio_ms": 2380,
+        "draft_ms": 315.13,
+        "finish_ms": 34.937,
+        "status": "hint",
+        "layer": [
+          0,
+          0,
+          1707,
+          256
+        ],
+        "response_ms": 687.234,
+        "total_ms": 3003.167,
+        "clear_ms": 2.362
+      },
+      {
+        "speaker": "Zira",
+        "command": "Address bar",
+        "silence_ms": 320,
+        "audio_ms": 2400,
+        "draft_ms": 335.575,
+        "finish_ms": 35.232,
+        "status": "hint",
+        "layer": [
+          0,
+          0,
+          1707,
+          256
+        ],
+        "response_ms": 718.534,
+        "total_ms": 3032.296,
+        "clear_ms": 2.417
+      },
+      {
+        "speaker": "Zira",
+        "command": "Address bar",
+        "silence_ms": 520,
+        "audio_ms": 2600,
+        "draft_ms": 618.119,
+        "finish_ms": 117.227,
+        "status": "hint",
+        "layer": [
+          0,
+          0,
+          1707,
+          256
+        ],
+        "response_ms": 979.389,
+        "total_ms": 3296.499,
+        "clear_ms": 2.755
+      }
+    ],
+    "interrupted": [
+      [
+        30,
+        2.463
+      ],
+      [
+        80,
+        2.677
+      ],
+      [
+        140,
+        2.908
+      ]
+    ]
+  },
+  {
+    "installer_sha256": "2d1906d28e78fe0c6c2dc74d5939a84ef77c42d8d31066db9fbec22185697cfa",
+    "app": "Edge",
+    "compact": false,
+    "rows": [
+      [
+        "find",
+        "scheduled",
+        250.559,
+        [
+          [
+            504,
+            0,
+            1806,
+            251
+          ]
+        ],
+        "Ctrl+J"
+      ],
+      [
+        "find",
+        "scheduled",
+        61.434,
+        [
+          [
+            504,
+            0,
+            1806,
+            251
+          ]
+        ],
+        "Ctrl+H"
+      ],
+      [
+        "find",
+        "scheduled",
+        77.252,
+        [
+          [
+            504,
+            0,
+            1806,
+            251
+          ]
+        ],
+        "Ctrl+J"
+      ],
+      [
+        "find",
+        "scheduled",
+        90.789,
+        [
+          [
+            504,
+            0,
+            1806,
+            251
+          ]
+        ],
+        "Ctrl+H"
+      ],
+      [
+        "find",
+        "scheduled",
+        95.53,
+        [
+          [
+            0,
+            0,
+            699,
+            251
+          ]
+        ],
+        "Alt+Left"
+      ],
+      [
+        "find",
+        "scheduled",
+        71.82,
+        [
+          [
+            0,
+            0,
+            744,
+            251
+          ]
+        ],
+        "Alt+Right"
+      ],
+      [
+        "find",
+        "scheduled",
+        46.986,
+        [
+          [
+            0,
+            0,
+            789,
+            251
+          ]
+        ],
+        "Ctrl+R"
+      ],
+      [
+        "find",
+        "scheduled",
+        76.884,
+        [
+          [
+            0,
+            0,
+            1603,
+            251
+          ]
+        ],
+        "Alt+D"
+      ],
+      [
+        "find",
+        "scheduled",
+        72.105,
+        [
+          [
+            0,
+            0,
+            1603,
+            251
+          ]
+        ],
+        "Alt+D"
+      ]
+    ],
+    "toolbar": [
+      [
+        1155,
+        88
+      ]
+    ],
+    "decoy": [
+      126,
+      496
+    ],
+    "timings": [
+      [
+        565.712,
+        3.283
+      ],
+      [
+        356.864,
+        2.45
+      ],
+      [
+        363.633,
+        2.52
+      ],
+      [
+        398.913,
+        2.355
+      ],
+      [
+        401.443,
+        2.416
+      ],
+      [
+        366.421,
+        2.688
+      ],
+      [
+        353.817,
+        2.888
+      ],
+      [
+        370.331,
+        2.283
+      ],
+      [
+        369.581,
+        2.379
+      ]
+    ],
+    "navigation": [
+      [
+        [
+          48,
+          88
+        ]
+      ],
+      [
+        [
+          93,
+          88
+        ]
+      ],
+      [
+        [
+          138,
+          88
+        ]
+      ]
+    ],
+    "address": [
+      [
+        581,
+        88,
+        972,
+        108
+      ]
+    ]
+  },
+  {
+    "installer_sha256": "2d1906d28e78fe0c6c2dc74d5939a84ef77c42d8d31066db9fbec22185697cfa",
+    "app": "Edge",
+    "compact": false,
+    "targets": [
+      [
+        581,
+        88,
+        972,
+        108
+      ]
+    ],
+    "rows": [
+      {
+        "speaker": "David",
+        "command": "Address bar",
+        "silence_ms": 520,
+        "audio_ms": 2500,
+        "draft_ms": 550.336,
+        "finish_ms": 29.703,
+        "status": "hint",
+        "layer": [
+          0,
+          0,
+          1603,
+          251
+        ],
+        "response_ms": 1022.896,
+        "total_ms": 3227.47,
+        "clear_ms": 3.283
+      },
+      {
+        "speaker": "David",
+        "command": "Address bar",
+        "silence_ms": 320,
+        "audio_ms": 2300,
+        "draft_ms": 353.792,
+        "finish_ms": 32.939,
+        "status": "hint",
+        "layer": [
+          0,
+          0,
+          1603,
+          251
+        ],
+        "response_ms": 721.427,
+        "total_ms": 2908.716,
+        "clear_ms": 2.455
+      },
+      {
+        "speaker": "Zira",
+        "command": "Address bar",
+        "silence_ms": 320,
+        "audio_ms": 2320,
+        "draft_ms": 332.773,
+        "finish_ms": 32.668,
+        "status": "hint",
+        "layer": [
+          0,
+          0,
+          1603,
+          251
+        ],
+        "response_ms": 696.173,
+        "total_ms": 2955.604,
+        "clear_ms": 2.864
+      },
+      {
+        "speaker": "Zira",
+        "command": "Address bar",
+        "silence_ms": 520,
+        "audio_ms": 2520,
+        "draft_ms": 539.186,
+        "finish_ms": 39,
+        "status": "hint",
+        "layer": [
+          0,
+          0,
+          1603,
+          251
+        ],
+        "response_ms": 989.666,
+        "total_ms": 3223.888,
+        "clear_ms": 2.382
+      }
+    ],
+    "interrupted": [
+      [
+        30,
+        2.637
+      ],
+      [
+        80,
+        2.303
+      ],
+      [
+        140,
+        2.312
+      ]
+    ]
+  },
+  {
+    "installer_sha256": "2d1906d28e78fe0c6c2dc74d5939a84ef77c42d8d31066db9fbec22185697cfa",
+    "app": "Chrome",
+    "compact": true,
+    "rows": [
+      [
+        "reference",
+        "preview",
+        202.416,
+        [],
+        "Ctrl+J"
+      ],
+      [
+        "reference",
+        "preview",
+        36.347,
+        [],
+        "Ctrl+H"
+      ],
+      [
+        "reference",
+        "preview",
+        28.801,
+        [],
+        "Ctrl+J"
+      ],
+      [
+        "reference",
+        "preview",
+        32.887,
+        [],
+        "Ctrl+H"
+      ],
+      [
+        "reference",
+        "preview",
+        35.812,
+        [],
+        "Alt+Left"
+      ],
+      [
+        "reference",
+        "preview",
+        26.672,
+        [],
+        "Alt+Right"
+      ],
+      [
+        "reference",
+        "preview",
+        40.291,
+        [],
+        "Ctrl+R"
+      ],
+      [
+        "reference",
+        "preview",
+        36.789,
+        [],
+        "Alt+D"
+      ],
+      [
+        "reference",
+        "preview",
+        38.029,
+        [],
+        "Alt+D"
+      ]
+    ],
+    "toolbar": [],
+    "decoy": [
+      121,
+      446
+    ],
+    "timings": [
+      [
+        null,
+        0.118
+      ],
+      [
+        null,
+        0.105
+      ],
+      [
+        null,
+        0.16
+      ],
+      [
+        null,
+        0.087
+      ],
+      [
+        null,
+        0.091
+      ],
+      [
+        null,
+        0.103
+      ],
+      [
+        null,
+        0.107
+      ],
+      [
+        null,
+        0.182
+      ],
+      [
+        null,
+        0.082
+      ]
+    ],
+    "navigation": [
+      [],
+      [],
+      []
+    ],
+    "address": []
+  },
+  {
+    "installer_sha256": "2d1906d28e78fe0c6c2dc74d5939a84ef77c42d8d31066db9fbec22185697cfa",
+    "app": "Chrome",
+    "compact": true,
+    "targets": [],
+    "rows": [
+      {
+        "speaker": "David",
+        "command": "Address bar",
+        "silence_ms": 520,
+        "audio_ms": 2580,
+        "draft_ms": 512.882,
+        "finish_ms": 32.189,
+        "status": "text",
+        "response_ms": 616.283,
+        "total_ms": 2926.301,
+        "clear_ms": 0.104
+      },
+      {
+        "speaker": "David",
+        "command": "Address bar",
+        "silence_ms": 320,
+        "audio_ms": 2380,
+        "draft_ms": 312.063,
+        "finish_ms": 31.383,
+        "status": "text",
+        "response_ms": 336.482,
+        "total_ms": 2650.074,
+        "clear_ms": 0.125
+      }
+    ],
+    "interrupted": []
+  }
+]

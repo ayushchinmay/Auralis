@@ -1,6 +1,6 @@
 # App guide for Windows and the web
 
-The guide covers 51 desktop profiles and 50 websites with 256 commands or paths.
+The guide covers 51 desktop profiles and 50 websites with 264 commands or paths.
 It includes the requested creative and engineering tools alongside common
 apps and sites. It is a curated selection without a measured usage ranking.
 See the [Microsoft Store popular apps](https://www.microsoft.com/en-us/store/most-popular/apps/pc)
@@ -181,7 +181,7 @@ can change the result. The Paint entry uses a Microsoft community reference.
 
 | Application | Commands | Scope | References |
 | --- | --- | --- | --- |
-| Google Chrome | Downloads `Ctrl+J`<br>History `Ctrl+H`<br>Bookmark manager `Ctrl+Shift+O`<br>Bookmarks bar `Ctrl+Shift+B` | Windows defaults | [Guide](https://support.google.com/chrome/answer/157179) |
+| Google Chrome | Downloads `Ctrl+J`<br>History `Ctrl+H`<br>Bookmark manager `Ctrl+Shift+O`<br>Bookmarks bar `Ctrl+Shift+B`<br>Address bar `Alt+D`<br>Reload `Ctrl+R`<br>Back `Alt+Left`<br>Forward `Alt+Right` | Windows defaults | [Guide](https://support.google.com/chrome/answer/157179) |
 | Microsoft Word | Ribbon search `Alt+Q`<br>Home tab `Alt+H` | Windows defaults | [Guide](https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word) |
 | Microsoft Excel | Ribbon search `Alt+Q`<br>Home tab `Alt+H` | Windows defaults | [Guide](https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel) |
 | Microsoft PowerPoint | Ribbon search `Alt+Q`<br>Home tab `Alt+H` | Windows defaults | [Guide](https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-create-powerpoint-presentations) |
@@ -204,7 +204,7 @@ can change the result. The Paint entry uses a Microsoft community reference.
 | Visual Studio Code | [20 menu paths](#visual-studio-code) including Settings, Appearance and Terminal<br>Recent editors `Ctrl+Tab` | Windows defaults | [Guide](https://code.visualstudio.com/docs/editing/getting-started/userinterface) |
 | PowerToys | PowerToys Run `Alt+Space`<br>Command palette `Win+Alt+Space` | The utility must be enabled and running. | [Guide](https://learn.microsoft.com/en-us/windows/powertoys/run) [Guide 2](https://learn.microsoft.com/en-ie/windows/powertoys/command-palette/overview) |
 | Steam | In-game overlay `Shift+Tab`<br>Overlay settings `Steam → Settings → In Game` | The overlay shortcut requires a supported game. | [Guide](https://help.steampowered.com/en/faqs/view/3978-072C-18DF-FBF9) |
-| Microsoft Edge | History `Ctrl+H`<br>Downloads `Ctrl+J` | Windows defaults | [Guide](https://support.microsoft.com/en-us/edge/keyboard-shortcuts-in-microsoft-edge) |
+| Microsoft Edge | History `Ctrl+H`<br>Downloads `Ctrl+J`<br>Address bar `Alt+D`<br>Reload `Ctrl+R`<br>Back `Alt+Left`<br>Forward `Alt+Right` | Windows defaults | [Guide](https://support.microsoft.com/en-us/edge/keyboard-shortcuts-in-microsoft-edge) |
 | Mozilla Firefox | Address bar `Alt+D`<br>Bookmark page `Ctrl+D` | Windows defaults | [Guide](https://support.mozilla.org/en-US/kb/keyboard-shortcuts-perform-firefox-tasks-quickly) |
 | Brave | Keyboard shortcuts `Settings → System → Shortcuts`<br>Previous tab `Ctrl+Shift+Tab` | Windows defaults | [Guide](https://support.brave.app/hc/en-us/articles/360032272171-What-keyboard-shortcuts-can-I-use-in-Brave) |
 | Opera | Downloads `Ctrl+J` | Windows defaults | [Guide](https://help.opera.com/en/latest/shortcuts/) |

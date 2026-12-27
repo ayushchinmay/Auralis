@@ -245,7 +245,7 @@ class Workspace:
                         return Review("find", profile.title + " toolbar", note, status)
                     return Review("find", profile.title + " menu", "Open the highlighted menu. " + note, status)
             if navigation:
-                note += " The button may be unavailable."
+                note += " The address bar may be unavailable." if command == "Address bar" else " The button may be unavailable."
             return Review("reference", profile.title + " · Default", note, "preview")
         # Only fixed guide labels enter these requests. No inferred operations,
         # keyboard injection or retries against a different app.

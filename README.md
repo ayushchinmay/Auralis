@@ -9,16 +9,16 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.82.6-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.82.7-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.82.6_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.82.7_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.82.6.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.82.7.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -62,6 +62,11 @@ current menu under View and can point to a matching control. If it cannot
 find one, it labels the Windows shortcut as a default. To request only the
 reference, use `Shortcut for mixer`. Naming a different app or a website
 keeps the answer in the guide. No keys are sent.
+
+With Chrome or Edge connected on Windows, try **Where is the address bar?**
+or **Where is the URL bar?** The cursor circles the browser toolbar group
+without reading the address. If the toolbar is missing, the guide shows
+the default shortcut **Alt+D** and leaves the page alone.
 
 In the Windows installer build, **Ask → Pick window** starts a read-only
 helper after verifying the selected process and window. It can start while

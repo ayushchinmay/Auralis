@@ -10,22 +10,23 @@ DOCS = Path(__file__).resolve().parents[1]/"docs"
 REPORT = DOCS/"spoken-browser-evidence.json"
 
 
-def score(trials, version):
+def score(trials, version, *, address=False):
     name = f"Open-Computer-Use-{version}-Windows-x64-Setup.exe"
     sums = (DOCS/f"SHA256SUMS-{version}.txt").read_text().splitlines()
     check([(r["app"], r["compact"]) for r in trials] == [
         ("Chrome", False), ("Edge", False), ("Chrome", True)], "missing browser configuration")
-    commands = ("Back", "Forward", "Reload")
+    commands = ("Address bar",) if address else ("Back", "Forward", "Reload")
     clears = []
     groups = {key: [] for key in (520, 320)}
     text = []
     for trial in trials:
         check(trial["installer_sha256"]+"  "+name in sums, "unexpected installer")
         compact, targets = trial["compact"], trial["targets"]
-        check(len(targets) == (0 if compact else 3), "target count")
+        check(len(targets) == (0 if compact else len(commands)), "target count")
         for x, y, right, bottom in targets:
             check(all(type(n) is int for n in (x, y, right, bottom)) and
-                  0 < right-x < 60 and 0 < bottom-y < 60, "invalid target")
+                  (200 < right-x < 700 if address else 0 < right-x < 60)
+                  and 0 < bottom-y < 60, "invalid target")
         check(all(a[2] < b[0] for a, b in zip(targets, targets[1:])), "overlapping targets")
         expected = {(speaker, cmd, pause) for cmd in commands for pause in groups
                     for speaker in (("David",) if compact else ("David", "Zira"))}

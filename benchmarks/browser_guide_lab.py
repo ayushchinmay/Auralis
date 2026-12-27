@@ -25,7 +25,8 @@ PAGE = """<!doctype html><meta charset=utf-8>
 <button>Downloads</button><button>History</button>
 <button>Back</button><button>Forward</button><button>Reload</button><button>Refresh</button>
 <button>Customize and control Google Chrome</button><button>Settings and more</button>
-<input type=password aria-label="Downloads"></div>
+<input type=password aria-label="Downloads"><input aria-label="Address bar">
+<input type=password aria-label="Address and search bar"></div>
 <script>for(const e of ['click','keydown','input']) addEventListener(e,()=>document.title='Unexpected action',true)
 history.pushState({}, '', '#second'); history.pushState({}, '', '#third'); history.back()</script>
 """
@@ -50,6 +51,12 @@ while($q.Count -and $n -lt 300){
         $m=$node.Current
         if($m.ProcessId -ne PROCESS_ID -or $m.IsPassword -or $m.IsOffscreen){continue}
         $type=$m.ControlType.ProgrammaticName.Split('.')[-1]
+        if($type -eq 'Edit' -and $p.Current.ClassName -eq 'LocationBarView' -and
+           $m.ClassName -eq 'OmniboxViewViews' -and $m.IsEnabled){
+            $r=$m.BoundingRectangle
+            $outer=$p.Current.BoundingRectangle
+            "5 $([int]($r.Left+$r.Width/2)) $([int]($r.Top+$r.Height/2)) $([int]$outer.Right) $([int]$outer.Bottom)"
+        }
         if($type -eq 'Button' -and $m.IsEnabled -and $p.Current.ClassName -in 'ToolbarView','EdgeToolbarView' -and
            $m.ClassName -in 'BackForwardButton','ReloadButton') {
             $code=@{Back=2;Forward=3;Reload=4;Refresh=4}[$m.Name]
@@ -89,7 +96,7 @@ def bounds(desk, pid):
     return result
 
 
-def observe(name, home, app, compact, spoken=False):
+def observe(name, home, app, compact, spoken=False, address_voice=False):
     from benchmarks.edge_page_lab import contain, owned
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
@@ -124,6 +131,7 @@ def observe(name, home, app, compact, spoken=False):
             (hwnd, pid), = window()
             time.sleep(.7)
             locations = inspect_toolbar(pid, hwnd)
+            address = [row[1:] for row in locations if row[0] == 5]
             toolbar = [row[1:] for row in locations if row[0] == 1]
             navigation = [[row[1:3] for row in locations if row[0] == code] for code in (2, 3, 4)]
             decoy, = [row[1:] for row in locations if not row[0] and row[2] > 250]
@@ -135,14 +143,15 @@ def observe(name, home, app, compact, spoken=False):
                 if spoken:
                     from benchmarks.spoken_browser import measure
                     result = measure(desk, run, work, app, compact, locations,
-                                     lambda: window() == [(hwnd, pid)])
+                                     lambda: window() == [(hwnd, pid)], address_voice=address_voice)
                     run.finish(False)
                     with (home/"results.json").open("x") as out:
                         json.dump(result, out)
                     return
                 for task in ("Where are downloads in " + app, "Where is history in " + app,
                              "Where are my downloads", "Where is history", "Where is the back button?",
-                             "Where is forward in " + app, "Where is refresh?"):
+                             "Where is forward in " + app, "Where is refresh?",
+                             "Where is the address bar in " + app, "Where is the URL bar?"):
                     check(window() == [(hwnd, pid)], "window changed")
                     start = time.perf_counter_ns()
                     review = work.preview(task, False)
@@ -157,7 +166,7 @@ def observe(name, home, app, compact, spoken=False):
                         positions = bounds(desk, session.backend.process.pid)
                         visible_ms = round((time.perf_counter_ns()-start)/1e6, 3)
                     check(not work.ticket and not session.router and window() == [(hwnd, pid)], "unexpected action")
-                    shortcut = next((key for key in ("Ctrl+J", "Ctrl+H", "Alt+Left", "Alt+Right", "Ctrl+R")
+                    shortcut = next((key for key in ("Ctrl+J", "Ctrl+H", "Alt+Left", "Alt+Right", "Ctrl+R", "Alt+D")
                                      if key in review.detail), None)
                     rows.append([review.kind, review.outcome, ms, positions, shortcut])
                     clear = time.perf_counter_ns()
@@ -169,7 +178,7 @@ def observe(name, home, app, compact, spoken=False):
             run.finish(False)
             with (home/"results.json").open("x") as out:
                 json.dump(dict(app=app, compact=compact, rows=rows, toolbar=toolbar, decoy=decoy,
-                               timings=timings, navigation=navigation), out)
+                               timings=timings, navigation=navigation, address=address), out)
         finally:
             lab.isolated(desk, name)
             for h, _, _ in owned(desk, job, APPS[app]):
@@ -180,7 +189,7 @@ def observe(name, home, app, compact, spoken=False):
             time.sleep(.4)
 
 
-def trial(app, installed=None, compact=False, spoken=False):
+def trial(app, installed=None, compact=False, spoken=False, address_voice=False):
     name = "OCU-"+uuid4().hex
     desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
     check(desk, "desktop unavailable")
@@ -195,9 +204,9 @@ def trial(app, installed=None, compact=False, spoken=False):
                        "assert pathlib.Path(skyfall.__file__).resolve().parent==pathlib.Path(sys.path[0])/'skyfall';"
                        "runpy.run_module('benchmarks.browser_guide_lab',run_name='__main__')")
             args = [python, "-I", "-B", "-S", "-c", command, package, name, home, app,
-                    str(int(compact) + 2*int(spoken))]
+                    str(int(compact) + (4 if address_voice else 2*int(spoken)))]
             with lab.launch(desk, name, args, Path.cwd()) as reader:
-                check(lab.kernel.WaitForSingleObject(reader.process, 150000 if spoken else 70000) == 0,
+                check(lab.kernel.WaitForSingleObject(reader.process, 150000 if spoken or address_voice else 70000) == 0,
                       "observer timeout")
                 if (home/"error").exists():
                     raise RuntimeError((home/"error").read_text())
@@ -212,8 +221,9 @@ def main():
     if len(sys.argv) == 5:
         home = Path(sys.argv[2])
         try:
-            check(sys.argv[4] in ("0", "1", "2", "3"), "unknown lab mode")
-            observe(sys.argv[1], home, sys.argv[3], sys.argv[4] in ("1", "3"), sys.argv[4] in ("2", "3"))
+            check(sys.argv[4] in ("0", "1", "2", "3", "4", "5"), "unknown lab mode")
+            mode = int(sys.argv[4])
+            observe(sys.argv[1], home, sys.argv[3], bool(mode % 2), mode >= 2, mode >= 4)
         except Exception as exc:
             if home.name == sys.argv[1] and lab.uuid_valid(home.name[4:]) and (home/"guide.html").exists():
                 with (home/"error").open("x") as out:

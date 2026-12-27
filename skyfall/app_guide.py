@@ -142,6 +142,7 @@ MENU_PATHS = {**EDITOR_PATHS, "FL Studio": {title: path for title, path, _, _ in
 
 # See docs/app-guide.md for the sources and scope of each default.
 BROWSER_NAVIGATION = (
+    ("Address bar", "Alt+D", "location bar|url bar|omnibox"),
     ("Reload", "Ctrl+R", "refresh|refresh button|reload button|refresh page|reload page"),
     ("Back", "Alt+Left", "back button|go back"),
     ("Forward", "Alt+Right", "forward button|go forward"),

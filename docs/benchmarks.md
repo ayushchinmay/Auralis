@@ -1,5 +1,34 @@
 # Open Computer Use measurements
 
+## Browser address bar in Windows 0.82.7
+
+The [installer trials](address-evidence.json) ran Chrome and Edge on
+inactive Windows desktops with temporary profiles. A local page contained
+its own address field and a password field with a similar label. The
+helper searched for the browser's non-editable LocationBarView group
+directly under the native toolbar. The lab separately measured the
+OmniboxViewViews edit's center and the enclosing group's edges. At this
+fixture's scale the overlay's right and bottom edges should extend 631
+and 143 pixels beyond the group, allowing two pixels of rounding.
+
+| Request | Full toolbar | No toolbar (Chrome app) | Median to completed hint |
+|---|---:|---:|---:|
+| Typed, warm | 4/4 hints | 2/2 text | 371 ms |
+| Speech, default 520 ms pause | 4/4 hints | 1/1 text | 997 ms |
+| Speech, optional 320 ms pause | 4/4 hints | 1/1 text | 707 ms |
+
+Speech timing starts at the last loud frame of paced synthetic audio.
+The lab supplied review only for a recognized app and command match.
+Typed timing starts at preview after seven other toolbar requests.
+The medians exclude text-only cases. Discard at 30, 80 and 140 ms
+removed all six animations within 2.908 ms of the discard call.
+The page registered no keyboard input, edits or clicks.
+
+Run `python -m benchmarks.address_lab` with the verified installer on
+a Windows lab branch to repeat. The regression in `tests/test_app_guide.py`
+checks both recorded input modes. These trials omit device latency,
+human review and other browser layouts.
+
 ## Windows Stop during an animated walkthrough in 0.82.6
 
 The [installed Chrome trials](windows-button-evidence.json) timed the

@@ -10,6 +10,34 @@ from skyfall.ollama import ProbeError
 
 
 class GuideTests(TestCase):
+    def test_browser_address_bar_in_installed_build(self):
+        import json
+        from benchmarks.compare_spoken_browser import DOCS, score
+        data = json.loads((DOCS/"address-evidence.json").read_bytes())
+        spoken = data[1::2]
+        result = score(spoken, "0.82.7", address=True)
+        self.assertEqual((result["hints"], result["text"], result["interrupted"]), (8, 2, 6))
+        for typed, voice in zip(data[::2], spoken, strict=True):
+            for field in ("app", "compact", "installer_sha256"):
+                self.assertEqual(typed[field], voice[field])
+            self.assertEqual(typed["address"], voice["targets"])
+            self.assertEqual(len(typed["rows"]), 9)
+            for row, timing in zip(typed["rows"][-2:], typed["timings"][-2:], strict=True):
+                kind, status, scheduled, layers, key = row
+                drawn, cleared = timing
+                self.assertEqual(key, "Alt+D")
+                self.assertTrue(0 < cleared < 500)
+                if typed["compact"]:
+                    self.assertEqual((kind, status, layers, drawn), ("reference", "preview", [], None))
+                    continue
+                self.assertEqual((kind, status), ("find", "scheduled"))
+                self.assertTrue(0 < scheduled <= drawn)
+                (left, top, end, base), = layers
+                (x, y, right, bottom), = typed["address"]
+                self.assertTrue(left <= x < end and top <= y < base < typed["decoy"][1])
+                self.assertAlmostEqual(end-right, 631, delta=2)
+                self.assertAlmostEqual(base-bottom, 143, delta=2)
+
     def test_navigation_installer_traces(self):
         import json
         from pathlib import Path
@@ -128,6 +156,10 @@ class GuideTests(TestCase):
                     ("msedge", "Where is reload in Edge?", "reload", "Ctrl+R"),
                     ("msedge", "Where is the back button?", "back", "Alt+Left"),
                     ("chrome", "Where is forward in Chrome?", "forward", "Alt+Right"),
+                    ("chrome", "Where is the address bar in Chrome?", "address", "Alt+D"),
+                    ("msedge", "Where is the URL bar?", "address", "Alt+D"),
+                    ("chrome", "Where is the omnibox?", "address", "Alt+D"),
+                    ("msedge", "Where is the location bar in Edge?", "address", "Alt+D"),
                     ("msedge", "Where is History?", "history", "Ctrl+H"),
                     ("msedge", "Where is browsing history in Edge?", "history", "Ctrl+H")):
                 work.check.image_name.return_value = browser + ".exe"
@@ -138,7 +170,7 @@ class GuideTests(TestCase):
                     process.stdin.write.assert_called_once_with(f"browser {browser} {token}\n".encode())
                     self.assertEqual(review.outcome, "scheduled" if status == "scheduled" else "preview")
                     self.assertIn(keys, review.detail)
-                    if token in ("reload", "back", "forward"):
+                    if token in ("reload", "back", "forward", "address"):
                         self.assertNotIn("highlighted menu", review.detail)
                         self.assertEqual("unavailable" in review.detail, status != "scheduled")
                         self.assertIn("No keys sent", review.detail)
