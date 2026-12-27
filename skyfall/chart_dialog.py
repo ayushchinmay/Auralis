@@ -1,5 +1,6 @@
-"""Review and approve one new PowerPoint copy. No model, network or app launch."""
+"""Review a chart or table conversion. No model, network or app launch."""
 import os
+from pathlib import Path
 from threading import Event
 import time
 import tkinter as tk
@@ -12,22 +13,27 @@ from .panel import BG, FONT, GRAY, GREEN, INK, MINT
 
 
 class ChartDialog:
-    def __init__(self, panel):
-        self.panel, self.store = panel, Charts()
+    def __init__(self, panel, table=False, filename=None):
+        from .tables import Tables
+        self.table, self.filename = table, filename
+        self.panel, self.store = panel, Tables() if table else Charts()
+        self.prompt = ("Select " + (filename or "a trusted PDF")) if table else "Select a trusted presentation"
         self.busy = self.closing = False
         self.stop = Event()
         self.timer = self.review = None
         self.win = w = tk.Toplevel(panel.root, bg=BG, padx=22, pady=18)
-        w.title("Open Computer Use  /  PowerPoint")
+        w.title("Open Computer Use  /  " + ("Spreadsheet" if table else "PowerPoint"))
         w.transient(panel.root)
         w.protocol("WM_DELETE_WINDOW", self.close)
         w.bind("<Escape>", self.cancel)
         self.accept = tk.BooleanVar(w)
-        panel.label(w, "Pie to horizontal bars", 17, INK, True).pack(fill="x")
-        panel.label(w, "One 2D pie chart with a legend  ·  Local PPTX up to 8 MiB", 10, GRAY).pack(fill="x")
+        panel.label(w, "PDF table to Excel" if table else "Pie to horizontal bars", 17, INK, True).pack(fill="x")
+        hint = "One page of aligned text  ·  Local PDF up to 8 MiB" if table else (
+            "One 2D pie chart with a legend  ·  Local PPTX up to 8 MiB")
+        panel.label(w, hint, 10, GRAY).pack(fill="x")
         card = tk.Frame(w, bg="white", padx=14, pady=12)
         card.pack(fill="both", expand=True, pady=14)
-        self.title = panel.label(card, "Select a trusted presentation", 11, INK, True)
+        self.title = panel.label(card, self.prompt, 11, INK, True, wraplength=510)
         self.title.pack(fill="x")
         body = tk.Frame(card, bg="white")
         body.pack(fill="x", pady=8)
@@ -36,6 +42,10 @@ class ChartDialog:
         self.preview.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self.preview.pack(side="left", fill="x", expand=True)
+        if table:
+            across = tk.Scrollbar(card, orient="horizontal", command=self.preview.xview)
+            self.preview.configure(xscrollcommand=across.set)
+            across.pack(fill="x")
         self.note = panel.label(card, "The original stays in place. Close it before choosing a file.", 10, GRAY,
                                 wraplength=510, justify="left")
         self.note.pack(fill="x")
@@ -43,7 +53,7 @@ class ChartDialog:
                                       text="I reviewed the data and approve creating this new copy.",
                                       bg=BG, fg=INK, font=(FONT, 10))
         self.consent.pack(fill="x")
-        self.status = panel.label(w, "Choose a file in a private folder. No file is opened in PowerPoint.",
+        self.status = panel.label(w, "Choose a trusted file in a private folder. Processing stays on this device.",
                                   10, GREEN, wraplength=520, justify="left")
         self.status.pack(fill="x", pady=10)
         row = tk.Frame(w, bg=BG)
@@ -52,10 +62,10 @@ class ChartDialog:
         def button(label, fn, bg, fg):
             return tk.Button(row, text=label, command=fn, font=(FONT, 10, "bold"), cursor="hand2",
                              bg=bg, fg=fg, padx=14, pady=9, relief="flat", bd=0)
-        self.pick = button("Choose PPTX", self.choose, MINT, GREEN)
+        self.pick = button("Choose PDF" if table else "Choose PPTX", self.choose, MINT, GREEN)
         self.pick.pack(side="left")
         button("Close", self.close, BG, GRAY).pack(side="left", padx=6)
-        self.save = button("Create copy", self.confirm, INK, "white")
+        self.save = button("Create XLSX" if table else "Create copy", self.confirm, INK, "white")
         self.save.pack(side="right")
         self.controls()
         w.grab_set()
@@ -72,7 +82,7 @@ class ChartDialog:
         self.timer = self.review = self.store.pending = None
         self.accept.set(False)
         self.preview.delete("all")
-        self.title.configure(text="Select a trusted presentation")
+        self.title.configure(text=self.prompt)
         self.note.configure(text="Choose a trusted local file with a short, simple name.")
         self.controls()
 
@@ -80,12 +90,46 @@ class ChartDialog:
         if self.busy:
             return
         self.clear()
-        path = filedialog.askopenfilename(parent=self.win, filetypes=[("PowerPoint", "*.pptx")])
+        kind = ("PDF", "*.pdf") if self.table else ("PowerPoint", "*.pptx")
+        path = filedialog.askopenfilename(parent=self.win, filetypes=[kind])
+        if path and self.filename and os.path.normcase(Path(path).name) != os.path.normcase(self.filename):
+            self.status.configure(text="Choose the file named in the request.")
+            return
         if path:
             self.submit(lambda: self.store.preview(path), False)
 
     def render(self, review):
         self.review = review
+        if self.table:
+            self.render_table(review)
+        else:
+            self.render_chart(review)
+        self.preview.yview_moveto(0)
+        self.timer = self.win.after(max(1, int((review.expires-time.monotonic())*1000)), self.cancel)
+        self.status.configure(text="Review expires in 60 seconds. Keep the pointer still after approval.")
+        self.controls()
+
+    def render_table(self, review):
+        from tkinter.font import Font
+        rows = review.rows
+        self.title.configure(text=f"{len(rows)} rows including headings   ·   {len(rows[0])} columns")
+        self.note.configure(text=f"New workbook   {review.path.with_name(review.target)}\n"
+                            "Compare every cell with the PDF. Hidden text may appear and images may be missing.")
+        font = Font(self.win, family=FONT, size=10, weight="bold")
+        widths = [max(120, max(map(font.measure, col))+32) for col in zip(*rows)]
+        height = font.metrics("linespace")+14
+        for i, row in enumerate(rows):
+            x, y = 0, height*i
+            self.preview.create_rectangle(0, y, sum(widths), y+height, outline="",
+                                          fill=INK if not i else MINT if i%2 else "white")
+            for width, value in zip(widths, row):
+                self.preview.create_text(x+9, y+7, text=value, anchor="nw", fill=INK if i else "white",
+                                         font=(FONT, 10, "normal" if i else "bold"))
+                x += width
+        self.preview.configure(scrollregion=(0, 0, sum(widths), height*len(rows)))
+        self.preview.xview_moveto(0)
+
+    def render_chart(self, review):
         self.title.configure(text=f"Slide {review.slide}   ·   Bar chart   ·   Legend hidden")
         self.note.configure(text=f"New copy   {review.path.with_name(review.target)}\n"
                             "Preview uses cached values. Pie labels and slice offsets will be removed.")
@@ -98,10 +142,6 @@ class ChartDialog:
             self.preview.create_rectangle(190, y+3, 190+values[i]/maximum*200, y+16, fill=GREEN, outline="")
             y = max(self.preview.bbox(title)[3], self.preview.bbox(amount)[3], y+19) + 12
         self.preview.configure(scrollregion=(0, 0, 510, y))
-        self.preview.yview_moveto(0)
-        self.timer = self.win.after(max(1, int((review.expires-time.monotonic())*1000)), self.cancel)
-        self.status.configure(text="Review expires in 60 seconds. Keep the pointer still after approval.")
-        self.controls()
 
     def confirm(self):
         r = self.review
@@ -132,7 +172,7 @@ class ChartDialog:
         self.busy = True
         self.stop.clear()
         self.controls()
-        self.status.configure(text="Creating a verified copy…" if saving else "Reading chart data…")
+        self.status.configure(text="Creating a verified copy…" if saving else "Reading data…")
         future = self.panel.executor.submit(job)
 
         def poll():
@@ -154,13 +194,15 @@ class ChartDialog:
                     message = "Stopped or changed. Choose the file again for a fresh review."
                 elif reason == "document_exists":
                     message = "The copy already exists. No file was replaced."
+                elif reason == "table_format":
+                    message = "Could not read one aligned text table with headings. Scans are unsupported."
                 elif reason == "chart_format":
                     message = "Unsupported deck. Use one 2D pie with a legend and no linked or active content."
                 self.status.configure(text=message)
             elif saving:
                 self.title.configure(text="Copy verified")
                 self.note.configure(text=str(future.result()))
-                self.status.configure(text="The original presentation is unchanged.")
+                self.status.configure(text="The original file is unchanged.")
             else:
                 self.render(future.result())
         self.win.after(15, poll)

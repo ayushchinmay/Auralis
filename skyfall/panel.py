@@ -361,7 +361,12 @@ class Panel:
         self.photo_button.pack(side="right")
         self.document_button = self.button(header, "Write", self.open_documents, BG, GREEN, x=6)
         self.document_button.pack(side="right")
-        self.button(header, "Chart", self.open_chart, BG, GREEN, x=6).pack(side="right")
+        convert = tk.Menubutton(header, text="Convert ▾", bg=BG, fg=GREEN, font=(FONT, 10, "bold"))
+        menu = tk.Menu(convert, tearoff=False)
+        menu.add_command(label="Pie chart to bars", command=self.open_chart)
+        menu.add_command(label="PDF table to Excel", command=lambda: self.open_chart(True))
+        convert.configure(menu=menu)
+        convert.pack(side="right")
         self.navigator = outer = tk.Frame(body, bg=BG)
         outer.pack(fill="x")
         card = tk.Frame(outer, bg="white", padx=14, pady=12, highlightbackground=LINE, highlightthickness=1)
@@ -628,12 +633,12 @@ class Panel:
         self.busy = True
         self.controls()
 
-    def open_chart(self):
+    def open_chart(self, table=False, filename=None):
         if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
             return
         from .chart_dialog import ChartDialog
         self.reset()
-        self.charts = ChartDialog(self)
+        self.charts = ChartDialog(self, table, filename)
         self.busy = True
         self.controls()
         return self.charts
@@ -1010,6 +1015,10 @@ class Panel:
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
         from .charts import TASK as chart_task
+        from .tables import TASK as table_task
+        match = table_task.fullmatch(" ".join(text.split()))
+        if match:
+            return self.open_chart(True, match["name"])
         if chart_task.fullmatch(" ".join(text.split())):
             return self.open_chart()
         from .reminders import TASK

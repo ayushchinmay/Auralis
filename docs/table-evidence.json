@@ -1,0 +1,50 @@
+{
+  "reference": {
+    "skydive": [
+      true,
+      9931,
+      "voice"
+    ],
+    "freefall": [
+      false,
+      180250,
+      "typed"
+    ]
+  },
+  "runs": [
+    {
+      "preview_ms": 74.166,
+      "save_ms": 99.124,
+      "readback_ms": 102.203,
+      "calc_ms": 1072.609
+    },
+    {
+      "preview_ms": 50.59,
+      "save_ms": 76.899,
+      "readback_ms": 79.964,
+      "calc_ms": 749.336
+    },
+    {
+      "preview_ms": 80.076,
+      "save_ms": 107.079,
+      "readback_ms": 109.72,
+      "calc_ms": 879.512
+    },
+    {
+      "preview_ms": 49.864,
+      "save_ms": 75.221,
+      "readback_ms": 77.953,
+      "calc_ms": 747.325
+    },
+    {
+      "preview_ms": 71.221,
+      "save_ms": 109.981,
+      "readback_ms": 112.521,
+      "calc_ms": 831.819
+    }
+  ],
+  "cells_per_run": 12,
+  "version": "0.51.0",
+  "platform": "Alpine Linux X11, packaged wheel, synthetic selection and immediate approval",
+  "wheel_sha256": "ea768e887ea0797725b0d7b912840335a5455d14684cfa883c3ae611f6db519c"
+}

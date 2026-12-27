@@ -32,6 +32,15 @@ def runtime():
             if not re.fullmatch(r"[a-zA-Z0-9_+./-]+", name) or ".." in name or name.startswith("/"):
                 raise ValueError("Unsafe archive name")
             files[name] = z.read(name)
+    # https://files.pythonhosted.org/packages/22/9e/d1dfa9f3fe72390050fff365c34137aab93f9d46771046fdd33ba0281ada/pypdf-7.4.2-py3-none-any.whl
+    wheel = Path("artifacts/runs/pypdf-7.4.2-py3-none-any.whl").read_bytes()
+    if sha256(wheel).hexdigest() != "50c057d2928b337757944aff50d9da4f72666381f9f94f3684f490f1380bd3f7":
+        raise ValueError("pypdf archive mismatch")
+    with ZipFile(io.BytesIO(wheel)) as z:
+        for name in z.namelist():
+            if re.fullmatch(r"pypdf/(?:[a-zA-Z0-9_]+/)*[a-zA-Z0-9_]+[.]py", name):
+                files["Lib/" + name] = z.read(name)
+        files["LICENSE-pypdf.txt"] = z.read("pypdf-7.4.2.dist-info/licenses/LICENSE")
     return files
 
 

@@ -35,7 +35,7 @@ Section: utils
 Priority: optional
 Architecture: all
 Maintainer: Open Computer Use contributors <noreply@users.noreply.github.com>
-Depends: python3 (>= 3.11), python3-tk, python3-gi, python3-gi-cairo, python3-cairo, gir1.2-gtk-3.0, gir1.2-atspi-2.0, python3-xlib, libxi6, libx11-6
+Depends: python3 (>= 3.11), python3-tk, python3-gi, python3-gi-cairo, python3-cairo, gir1.2-gtk-3.0, gir1.2-atspi-2.0, python3-xlib, libxi6, libx11-6, poppler-utils
 Description: Local desktop assistant with accessibility guidance
 """
     base = "usr/lib/open-computer-use/"

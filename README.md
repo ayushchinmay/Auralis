@@ -8,16 +8,16 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.50.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.51.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.50.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.51.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.50.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.51.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -274,9 +274,26 @@ submit your request or grant access to the screen or app labels.
   Set it to `false` or omit it for Ollama's normal discovery. This does
   not change an existing server, driver or system settings.
 
+### Copy a PDF table into Excel
+
+Choose **Convert → PDF table to Excel** or enter `Convert a PDF table to Excel`.
+Pick a trusted local PDF in a private folder. Compare the scrollable preview
+with the source, tick the approval box and choose **Create XLSX** within 60
+seconds. The app creates `sales-table.xlsx` next to `sales.pdf`. It leaves
+the PDF in place and refuses to replace an existing file. Escape discards
+the preview. The app never opens Excel, sends the file to AI or runs formulas.
+
+Use one text-only page up to 8 MiB with 2–12 clearly separated columns,
+unique text headings, and at most 100 rows including headings. Avoid scans,
+merged or empty cells, hidden layers and wrapped text. Layout extraction
+can omit or misplace values. Only approve a complete match. Plain numbers
+become numeric cells. Leading zeros, formatted amounts such as 4.50 and
+formula-like text stay literal. This produces an editable XLSX, including
+when the request names Numbers. It does not control Apple Numbers.
+
 ### Change a PowerPoint chart
 
-Choose **Chart**, or enter `Turn this pie chart into a bar chart and hide its legend.`
+Choose **Convert → Pie chart to bars**, or enter `Turn this pie chart into a bar chart and hide its legend.`
 in **Ask**. Close the presentation and choose a trusted local PPTX in a private
 folder. Review the slide number, cached categories and values, and destination.
 Tick the approval box and choose **Create copy** within 60 seconds. Keep the

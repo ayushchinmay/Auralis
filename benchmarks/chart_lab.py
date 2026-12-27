@@ -88,15 +88,15 @@ def presentation(labels=("East", "West", "North"), values=(13, 45, 27)):
     return stream.getvalue()
 
 
-def reference(raw):
+def reference(raw, scenario="keynote-chart", pattern=TASK):
     import json
     from hashlib import sha1
     from benchmarks.compare_directions import RESULTS_BLOB
     check(sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() == RESULTS_BLOB, "reference")
-    rows = [r for r in json.loads(raw)["results"] if r["scenario_id"] == "keynote-chart"
+    rows = [r for r in json.loads(raw)["results"] if r["scenario_id"] == scenario
             and r["tool"] in ("skydive", "freefall")]
     check(len(rows) == 2 and rows[0]["instruction"] == rows[1]["instruction"]
-          and TASK.fullmatch(rows[0]["instruction"]), "instruction")
+          and pattern.fullmatch(rows[0]["instruction"]), "instruction")
     return rows[0]["instruction"], {r["tool"]: [r["pass"], r["ms"], r["input_mode"]] for r in rows}
 
 

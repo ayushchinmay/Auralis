@@ -33,6 +33,13 @@ source = root.parent/"Chart"/"Synthetic.pptx"
 review = deck.preview(source)
 assert review.slide == 1 and review.rows[0] == ("East", "13")
 assert deck.confirm(review, DispatchGuard(None)).read_bytes() == review.payload
+from skyfall.tables import Tables
+table = Tables()
+pdf = source.with_suffix(".pdf")
+review = table.preview(pdf)
+assert review.rows == (("Product", "Units", "Sales"), ("Blue pen", "12", "42.75"),
+                       ("Paper", "6", "33"), ("Folder", "19", "57"))
+assert table.confirm(review, DispatchGuard(None)).read_bytes() == review.payload
 run = Run(root/'data/artifacts')
 with closing(Session(load_config(root/'data/config.local.yaml'), run)) as session:
     session.attach(int(sys.argv[2]), find=True)
@@ -67,7 +74,7 @@ def main():
         raise SystemExit("Use the Windows lab with the verified installer digest.")
     folder = Path("artifacts/distributions")
     previous = (folder / "SkyFall-0.29.0-Setup.pyw").resolve(strict=True)
-    current = (folder / "Open-Computer-Use-0.50.0-Windows-x64-Setup.exe").read_bytes()
+    current = (folder / "Open-Computer-Use-0.51.0-Windows-x64-Setup.exe").read_bytes()
     check(sha256(previous.read_bytes()).hexdigest() == OLD and sha256(current).hexdigest() == sys.argv[1],
           "installer digest")
     with TemporaryDirectory(prefix="SkyFall lab ") as tmp:
@@ -107,7 +114,7 @@ def main():
         with locked(root):
             invoke(installer, "update", expected=2)
         invoke(installer, "update")
-        check(inspect_app(app) == "0.50.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
+        check(inspect_app(app) == "0.51.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "upgrade retention")
         check(inspect_app(next(root.glob("recovery-0.29.0-*"))) == "0.29.0", "recovery")
         invoke(ui, "panel")
@@ -122,6 +129,8 @@ def main():
         from benchmarks.chart_lab import fixture as chart_fixture
         (home/"Chart").mkdir()
         (home/"Chart"/"Synthetic.pptx").write_bytes(chart_fixture())
+        from benchmarks.table_lab import fixture as pdf_fixture
+        (home/"Chart"/"Synthetic.pdf").write_bytes(pdf_fixture())
         with compiled_helper(SimpleNamespace(directory=home), "ControlFixture") as program, helper_process(
                 program, "menus") as (fixture, reply):
             check(reply() == "ready", "fixture startup")
@@ -145,7 +154,7 @@ def main():
         invoke(installer, "uninstall")
         check(not app.exists(), "uninstall")
         invoke(installer, "install")
-        check(inspect_app(app) == "0.50.0", "install")
+        check(inspect_app(app) == "0.51.0", "install")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "retention")
         invoke(app/"runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app/"Open Computer Use.pyw", "restart", root)
         invoke(ui, "panel")

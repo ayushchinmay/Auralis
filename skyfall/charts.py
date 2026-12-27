@@ -243,7 +243,7 @@ class Review:
     expires: float
 
 
-class Charts:
+class ReviewedCopy:
     pending = None
     created = False
 
@@ -251,14 +251,14 @@ class Charts:
         self.pending = None
         self.created = False
         path = Path(path)
-        if (path.suffix.lower() != ".pptx" or not NAME.fullmatch(path.stem) or path.stem.endswith(" ")
+        if (path.suffix.lower() != self.extension or not NAME.fullmatch(path.stem) or path.stem.endswith(" ")
                 or re.fullmatch(r"CON|PRN|AUX|NUL|(?:COM|LPT)[0-9]", path.stem, re.I)):
             raise ProbeError("chart_source")
-        target = path.stem + "-bars.pptx"
+        target = path.stem + self.output
         with Folder(path.parent) as store:
             _absent(store, target)
             original = source(store, path.name)
-            data, number, rows = convert(original[1])
+            data, number, rows = self.convert(original[1])
             self.pending = Review(path, target, (store.parent_key, store.key), original, data,
                                   number, rows, time.monotonic() + 60)
         return self.pending
@@ -289,3 +289,9 @@ class Charts:
                 stamp = regular(os.fstat(out.fileno()), LIMIT)
             _verified(store, review.target, stamp, review.payload)
         return review.path.with_name(review.target)
+
+
+class Charts(ReviewedCopy):
+    extension = ".pptx"
+    output = "-bars.pptx"
+    convert = staticmethod(convert)

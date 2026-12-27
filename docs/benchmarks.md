@@ -1,5 +1,36 @@
 # Open Computer Use measurements
 
+## PDF table to editable spreadsheet in 0.51.0
+
+The [published task](https://openskydive.bot/benchmarks-everyday-pdf-to-sheet.html)
+checks all 12 values in an open Numbers sheet. The
+[pinned results](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+record Skydive passing in 9.931 s by voice and Freefall failing after
+180.250 s with typed input. We used the same instruction and table size
+with five synthetic PDFs on Linux. Our panel writes XLSX directly.
+Different fixtures, input modes, applications and timing boundaries
+prevent a head-to-head ranking.
+
+| Cumulative from request entry | Median ms | Slowest ms |
+| --- | ---: | ---: |
+| Review visible | 71.221 | 80.076 |
+| Verified file saved | 99.124 | 109.981 |
+| openpyxl readback | 102.203 | 112.521 |
+| Calc CSV export and comparison | 831.819 | 1072.609 |
+
+All five packaged runs preserved the source. Every value matched in the
+preview, workbook and Calc export, including literal =1+1, 007 and 4.50.
+The panel was already running. The file chooser and immediate approval
+were scripted. These times exclude human review. Windows separately
+checked one synthetic PDF with the installer’s private Python runtime.
+Microsoft Excel and Apple Numbers were not exercised.
+
+See the [raw measurements](table-evidence.json) and
+[lab code](../benchmarks/table_lab.py). To reproduce in a disposable
+network-isolated Linux lab branch, put the pinned results in
+`everyday.json` at the project root. Use Xvfb, XInput, Tk, Poppler,
+ReportLab, openpyxl and LibreOffice Calc with `python3 -m benchmarks.table_lab`.
+
 ## GPU memory and router selection in 0.45.0
 
 On a Windows RTX 3060 Laptop GPU with 6,144 MiB, two local diagnostic

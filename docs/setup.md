@@ -1,25 +1,37 @@
-# Install Open Computer Use 0.50.0
+# Install Open Computer Use 0.51.0
 
 ## Windows x64
 
-1. Get **Open-Computer-Use-0.50.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.50.0.txt)
+1. Get **Open-Computer-Use-0.51.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.51.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
-   3.14.11 and Tk. It requires .NET Framework 4.8, works offline and runs
+   3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
    under your account without changing any existing Python installation.
 3. Select **Launch**. Keep the file to launch again or uninstall later.
 
 ## Debian and Ubuntu desktops
 
-Open **open-computer-use_0.50.0_all.deb** with your graphical package installer.
+Open **open-computer-use_0.51.0_all.deb** with your graphical package installer.
 Choose **Install**, review dependencies and authorize the system installation.
 You need a distribution with Python 3.11+ and a graphical installer that handles
-local packages. Missing dependencies may require internet access.
+local packages. Missing dependencies including poppler-utils for PDF tables
+may require internet access.
 Start **Open Computer Use** from Applications as your normal account.
 Use a local X11 session and enable application accessibility for click-through
 guidance. Wayland supports limited previews. Use your software manager for
 updates from newer packages and removal. Your home profile stays in place.
+
+### PDF support for builders
+
+The Windows EXE builder requires the
+[pinned wheel](https://files.pythonhosted.org/packages/22/9e/d1dfa9f3fe72390050fff365c34137aab93f9d46771046fdd33ba0281ada/pypdf-7.4.2-py3-none-any.whl)
+in `artifacts/runs/`. It verifies the SHA-256 digest in `tools/build_windows.py`
+before packaging the reader and its license. Use the EXE on Windows for PDF
+support. The isolated worker skips site packages, so the standalone Python
+launcher with ordinary system Python may lack the reader. On Linux it calls
+`/usr/bin/pdftotext`. Both workers have time and memory limits and run
+with your account permissions. Only select PDFs from trusted sources.
 
 Neither edition downloads Ollama or models during setup.
 
