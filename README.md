@@ -97,8 +97,12 @@ such as `Where is the Minimap menu item under View > Appearance?`.
 The panel separates visible steps from those still to verify. Open
 each menu yourself. For up to 8.5 seconds, the pointer can advance
 along the same visible UI Automation hierarchy. It stops when a tracked
-row disappears, becomes ambiguous or is covered. Menus exposed as
-document content or as detached popup windows are unsupported here.
+row disappears, becomes ambiguous or is covered. Detached popup windows
+and menus inside documents are unsupported. On Windows, the VS Code
+adapter checks the outer workbench for a visible menu bar without
+reading the editor. For example, ask `Where is the minimap in VS Code?`
+to locate **View**. A menu hidden in an overflow list may have only
+the offline instructions available.
 An offline guide entry does not guarantee live tracking in that app.
 
 If two menus have an item with the same name, include the menu in your

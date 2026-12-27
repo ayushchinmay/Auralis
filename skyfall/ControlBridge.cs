@@ -1089,8 +1089,47 @@ sealed partial class ControlBridge
         return previous.lineage.Count != next.lineage.Count || previous.rect == next.rect;
     }
 
+    // Electron exposes VS Code's outer workbench as a Document. Cross only
+    // its fixed shell chain, without asking for document names, values or text.
+    AutomationElement CodeMenu(AutomationElement shell, System.Windows.Rect frame, ref int remaining)
+    {
+        var area = shell.Cached.BoundingRectangle;
+        if (area.IsEmpty || frame.IsEmpty || area.Width < frame.Width * .85 ||
+            area.Height < frame.Height * .8 || Math.Abs(area.Top - frame.Top) > 80) return null;
+        var parent = shell;
+        foreach (var type in new[] { ControlType.Group, ControlType.Pane, ControlType.MenuBar })
+        {
+            var filter = new AndCondition(Automation.ControlViewCondition,
+                new PropertyCondition(AutomationElement.ControlTypeProperty, type));
+            var nodes = parent.FindAll(TreeScope.Children, filter);
+            remaining -= nodes.Count;
+            if (remaining < 0) return null;
+            AutomationElement found = null;
+            foreach (AutomationElement node in nodes)
+            {
+                var meta = node.Cached;
+                if (meta.ProcessId != app.Id || meta.IsPassword || !meta.IsEnabled ||
+                    meta.IsOffscreen || !Safe(node, true)) continue;
+                if (type != ControlType.Group)
+                {
+                    var classes = (node.Current.ClassName ?? "").Split(' ');
+                    if (type == ControlType.Pane && (!classes.Contains("monaco-workbench") ||
+                                                     !classes.Contains("windows"))) continue;
+                    if (type == ControlType.MenuBar && (!classes.Contains("menubar") ||
+                        Math.Abs(meta.BoundingRectangle.Top - area.Top) > 10 ||
+                        meta.BoundingRectangle.Height > 96)) continue;
+                }
+                if (found != null) return null;
+                found = node;
+            }
+            if (found == null) return null;
+            parent = found;
+        }
+        return parent;
+    }
+
     // No native menu handle. Follow only a visible, connected menu hierarchy.
-    // Never search popup windows, document content or unrelated sibling menus.
+    // Never search popup windows, editor content or unrelated sibling menus.
     string VisibleBranch(string[] labels, out Hit hit)
     {
         hit = null;
@@ -1100,6 +1139,10 @@ sealed partial class ControlBridge
         if (root.Current.ProcessId != app.Id || root.Current.IsPassword) return "stale";
         var clock = Stopwatch.StartNew();
         int remaining = 400;
+        bool code = (String.Equals(app.ProcessName, "Code", StringComparison.OrdinalIgnoreCase) ||
+                     String.Equals(app.ProcessName, "Code - Insiders", StringComparison.OrdinalIgnoreCase))
+                    && root.Current.ClassName == "Chrome_WidgetWin_1";
+        var frame = code ? root.Current.BoundingRectangle : System.Windows.Rect.Empty;
         var parents = new Queue<AutomationElement>();
         parents.Enqueue(root);
         var ids = new List<int[]>();
@@ -1119,13 +1162,28 @@ sealed partial class ControlBridge
                         var meta = node.Cached;
                         if (meta.ProcessId != app.Id || meta.IsPassword || !meta.IsEnabled || meta.IsOffscreen) continue;
                         var type = meta.ControlType;
+                        if (code && i < 0 && type == ControlType.Document)
+                        {
+                            var bar = CodeMenu(node, frame, ref remaining);
+                            if (remaining < 0 || clock.ElapsedMilliseconds > 1000) return "budget";
+                            if (bar == null) continue;
+                            if (match != null) return "ambiguous";
+                            match = bar;
+                            continue;
+                        }
                         if (i < 0 ? type == ControlType.Pane || type == ControlType.TitleBar :
                                     type == ControlType.Menu)
                         {
                             if (Safe(node, true)) parents.Enqueue(node);
                             continue;
                         }
-                        if (type != (i < 0 ? ControlType.MenuBar : ControlType.MenuItem) ||
+                        // With the native title bar VS Code exposes top-level
+                        // entries as direct Button children of the MenuBar.
+                        bool codeButton = code && i == 0 && type == ControlType.Button &&
+                            parent.Cached.ControlType == ControlType.MenuBar && parent.Current.ClassName == "MenuBar" &&
+                            parent.Cached.BoundingRectangle.Height <= 96 &&
+                            parent.Cached.BoundingRectangle.Contains(meta.BoundingRectangle);
+                        if ((!codeButton && type != (i < 0 ? ControlType.MenuBar : ControlType.MenuItem)) ||
                             !Safe(node, true) || (i >= 0 && Normalize(node.Current.Name) != labels[i])) continue;
                         if (match != null) return "ambiguous";
                         match = node;
@@ -1139,7 +1197,7 @@ sealed partial class ControlBridge
                 {
                     var rect = Bounds(match.Cached.BoundingRectangle);
                     if (rect.IsEmpty) return "stale";
-                    hit = new Hit { element = match, kind = "menu", name = labels[i], id = id,
+                    hit = new Hit { element = match, kind = Roles[match.Cached.ControlType], name = labels[i], id = id,
                                     rect = rect, key = Shortcut(match), branch = labels, lineage = ids };
                 }
                 parents.Enqueue(match);

@@ -1,0 +1,243 @@
+{
+  "version": "1.143.1",
+  "baseline_commit": "42d4d14",
+  "baseline": [
+    {
+      "style": "custom",
+      "native": false,
+      "rows": [
+        [
+          "missing",
+          0,
+          93.395
+        ],
+        [
+          "missing",
+          0,
+          12.204
+        ],
+        [
+          "missing",
+          0,
+          12.5
+        ],
+        [
+          "missing",
+          0,
+          11.308
+        ]
+      ]
+    },
+    {
+      "style": "native",
+      "native": false,
+      "rows": [
+        [
+          "missing",
+          0,
+          89.815
+        ],
+        [
+          "missing",
+          0,
+          15.269
+        ],
+        [
+          "missing",
+          0,
+          14.091
+        ],
+        [
+          "missing",
+          0,
+          14.069
+        ]
+      ]
+    }
+  ],
+  "sessions": [
+    {
+      "style": "custom",
+      "hmenu": false,
+      "rows": [
+        [
+          "View",
+          "scheduled",
+          190.423
+        ],
+        [
+          "File",
+          "scheduled",
+          58.196
+        ],
+        [
+          "Terminal",
+          "missing",
+          22.024
+        ],
+        [
+          "Nonexistent",
+          "missing",
+          23.703
+        ]
+      ],
+      "visible": [
+        "File",
+        "View"
+      ]
+    },
+    {
+      "style": "native",
+      "hmenu": false,
+      "rows": [
+        [
+          "View",
+          "scheduled",
+          192.373
+        ],
+        [
+          "File",
+          "scheduled",
+          74.505
+        ],
+        [
+          "Terminal",
+          "scheduled",
+          56.691
+        ],
+        [
+          "Nonexistent",
+          "missing",
+          21.1
+        ]
+      ],
+      "visible": [
+        "File",
+        "Terminal",
+        "View"
+      ]
+    },
+    {
+      "style": "custom",
+      "hmenu": false,
+      "rows": [
+        [
+          "View",
+          "scheduled",
+          190.673
+        ],
+        [
+          "File",
+          "scheduled",
+          50.405
+        ],
+        [
+          "Terminal",
+          "missing",
+          25.734
+        ],
+        [
+          "Nonexistent",
+          "missing",
+          24.625
+        ]
+      ],
+      "visible": [
+        "File",
+        "View"
+      ]
+    },
+    {
+      "style": "native",
+      "hmenu": false,
+      "rows": [
+        [
+          "View",
+          "scheduled",
+          192.83
+        ],
+        [
+          "File",
+          "scheduled",
+          56.391
+        ],
+        [
+          "Terminal",
+          "scheduled",
+          59.36
+        ],
+        [
+          "Nonexistent",
+          "missing",
+          25.135
+        ]
+      ],
+      "visible": [
+        "File",
+        "Terminal",
+        "View"
+      ]
+    },
+    {
+      "style": "custom",
+      "hmenu": false,
+      "rows": [
+        [
+          "View",
+          "scheduled",
+          227.032
+        ],
+        [
+          "File",
+          "scheduled",
+          73.39
+        ],
+        [
+          "Terminal",
+          "missing",
+          35.917
+        ],
+        [
+          "Nonexistent",
+          "missing",
+          32.706
+        ]
+      ],
+      "visible": [
+        "File",
+        "View"
+      ]
+    },
+    {
+      "style": "native",
+      "hmenu": false,
+      "rows": [
+        [
+          "View",
+          "scheduled",
+          207.05
+        ],
+        [
+          "File",
+          "scheduled",
+          59.565
+        ],
+        [
+          "Terminal",
+          "scheduled",
+          68.219
+        ],
+        [
+          "Nonexistent",
+          "missing",
+          28.356
+        ]
+      ],
+      "visible": [
+        "File",
+        "Terminal",
+        "View"
+      ]
+    }
+  ]
+}

@@ -31,6 +31,14 @@ extensions. The connected lookup requires the matching VS Code executable
 and the named menu branch. If the provider cannot verify it, Ask reports
 a default. It never opens a terminal, changes settings or sends the shortcut.
 
+On Windows, a custom title bar can expose the menu under VS Code's
+outer workbench. A native title bar can expose the same entries as
+buttons. Both lookups require a visible menu bar in the connected window.
+In the blank 1.143.1 test profile, **View** and **File** were available
+in both modes. **Terminal** was available only with the native title bar.
+These checks cover the initial pointer. Opening nested menus remains
+under the user's control.
+
 ### Spoken questions on Windows
 
 Select **Ask → Voice → Listen once** and wait for **Listening**. For

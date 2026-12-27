@@ -3,6 +3,36 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## VS Code title-bar hints on Windows
+
+The [observations](code-menu-evidence.json) cover VS Code 1.143.1, English
+labels, blank profiles, a visible menu bar and a separate inactive desktop.
+At 42d4d14 neither title-bar mode produced a hint for any of the four
+queries. The revised helper recognizes VS Code's outer workbench menu
+and its native menu buttons. Three trials per mode used fresh processes.
+
+| Requested root | Custom title bar | Native title bar |
+| --- | --- | --- |
+| View | 3 hints | 3 hints |
+| File | 3 hints | 3 hints |
+| Terminal | 3 unavailable | 3 hints |
+| Nonexistent | 3 unavailable | 3 unavailable |
+
+An independent UI Automation client checked which of the three real roots
+were visible. All 15 expected hints were drawn. The lab checked the overlay's
+right edge against the expected horizontal position and checked that the
+vertical span included the menu center. None of the nine unavailable roots
+produced a layer. Median preview-to-layer time was 73 ms across visible
+roots. The first check in each session took 190–227 ms. Application launch,
+attachment, helper compilation and the independent scan precede this timer.
+Some runs overlapped other isolated lab checks. Neither submenu expansion
+nor activation was attempted. A hidden Terminal entry is a limitation.
+
+To reproduce, close VS Code and use a Windows lab checkout with the signed
+per-user build installed. Run `python -m benchmarks.code_menu_lab custom`
+and repeat with `native`. The fixture disables GPU rendering and extensions,
+requests renderer accessibility and supplies its own blank profile and title.
+
 ## Windows menu hints without a native menu handle
 
 Three [source runs](accessible-menu-evidence.json) on separate inactive
