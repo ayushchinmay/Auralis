@@ -72,7 +72,7 @@ class ViewTests(unittest.TestCase):
         for choice in ("hide gridlines", "show sidebar", "abstain"):
             router.choose.return_value = choice, .1
             self.assertIsNone(views.infer(task, router))
-            self.assertEqual(router.choose.call_args.args[1], ["show gridlines", "hide gridlines", "abstain"])
+            self.assertEqual(router.choose.call_args.args[1], ["show gridlines", "abstain"])
         router.choose.return_value = "show gridlines", .1
         self.assertEqual(views.infer(task, router), ("gridlines", True))
         self.assertIsNone(views.infer(task + " removed", router))

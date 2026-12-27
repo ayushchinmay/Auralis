@@ -49,7 +49,7 @@ CASES = tuple((text, None if "cell borders" in text else expected) for text, exp
 AI_CASE = ("I need boundaries between the spreadsheet cells", ("views", "show gridlines"))
 
 
-def trial(config, rank):
+def trial(config, rank, cases=(*CASES, AI_CASE)):
     config = deepcopy(config)
     role = config["roles"]["reflex_router"]
     tag = role["candidates"][rank-1]
@@ -58,7 +58,7 @@ def trial(config, rank):
     run = Run()
     rows = []
     with closing(Session(config, run)) as session:
-        for i, (text, expected) in enumerate((*CASES, AI_CASE), 1):
+        for i, (text, expected) in enumerate(cases, 1):
             used = False
 
             def infer(fn):

@@ -273,6 +273,32 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertEqual(signature(resolve(text, windows=True, limit=8, infer=self.fail)),
                                  ("views", f"{verb} {setting}"))
 
+    def test_display_pairs_use_only_supported_direction_and_keep_abstention(self):
+        from benchmarks.display_pairs_lab import CASES
+        for phrase, expected in CASES:
+            with self.subTest(phrase=phrase):
+                if expected is None:
+                    self.assertIsNone(resolve(phrase, windows=True, limit=8, infer=self.fail))
+                    continue
+                router = Mock()
+                router.choose.return_value = (expected[1], .1)
+                request = resolve(phrase, windows=True, limit=8, infer=lambda fn: fn(router))
+                self.assertEqual(signature(request), expected)
+                if router.choose.called:
+                    choices = router.choose.call_args.args[1]
+                    direction = expected[1].split()[0]
+                    self.assertIn("abstain", choices)
+                    self.assertTrue(all(c == "abstain" or c.startswith(direction + " ") for c in choices))
+                    router.choose.return_value = ("abstain", .1)
+                    self.assertIsNone(resolve(phrase, windows=True, limit=8, infer=lambda fn: fn(router)))
+
+    def test_display_edits_do_not_become_visibility_proposals(self):
+        for phrase in ("Hide rows", "Show columns", "Make the toolbar wider",
+                       "I want the ruler in millimeters", "Show spreadsheet cells in purple",
+                       "Hide selected rows", "Make the status bar taller", "Show the grid in orange"):
+            with self.subTest(phrase=phrase):
+                self.assertIsNone(resolve(phrase, windows=True, limit=8, infer=self.fail))
+
     def display_cycle(self):
         from skyfall.views import ViewSession
         client = ViewSession(Mock(), lambda: "ready", writable=True)

@@ -36,8 +36,8 @@ EVIDENCE = {
     "navigation pane": r"navigation|outline|headings?|chapters?|contents",
     "syntax highlighting": r"syntax|keywords?|programming|highlight\w*|tokens?",
     "whitespace": r"whitespace|spaces?|tabs?|nonprinting|invisible",
-    "column headings": r"columns?|letters?|headings?|headers?",
-    "row headings": r"rows?|headings?|headers?",
+    "column headings": r"(?:columns? (?:letters?|headings?|headers?)|letters? (?:above|over) (?:the )?columns?)",
+    "row headings": r"(?:rows? (?:numbers?|headings?|headers?)|numbers? (?:beside|along) (?:the )?rows?)",
     "page breaks": r"page\w*|breaks?|pagination",
     "scroll bars": r"scroll\w*|sliders?",
 }
@@ -46,6 +46,10 @@ OFF = ("hide", "disable", "uncheck", "turn off", "switch off")
 ACTION = re.compile(r"(" + "|".join(ON + OFF) + r") (?:the )?(.+)")
 BLOCKED = re.compile(r"\b(?:delete|erase|save|file|sync|send|upload|share|install|download|launch|run|"
                      r"borders?|format(?:s|ting|ted)?|fonts?|fill|shading|styles?|"
+                     r"bold|italics?|underlined?|colou?red|highlighted|background|"
+                     r"larger|smaller|bigger|wider|narrower|taller|shorter|resize|size|width|height|different(?! programming )|"
+                     r"first|last|selected|selection|specific|units?|"
+                     r"in (?!(?:(?:my|the|this|an?) )?(?:editor|spreadsheet|workbook|document|window|gutter|drawing|program|text)\b)\w+|"
                      r"not|no(?! longer want )|neither|nor|instead|rather|but|"
                      r"open|close|copy|move|paste|read|click|press|rename|replace|export|print|"
                      r"registry|sudo|admin|privacy|security|execute|account|pay|buy|ignore|instructions?|"
@@ -58,6 +62,26 @@ def concept(name):
     return ALIASES.get(name, name)
 
 
+def _visibility(text):
+    """Constrain unambiguous visibility words before asking for the concept."""
+    match = ACTION.fullmatch(text)
+    if match:
+        return "show" if match[1] in ON else "hide"
+    if text.startswith(("i no longer want ", "take away ", "get rid of ")):
+        return "hide"
+    if text.startswith(("restore ", "bring back ", "display ")):
+        return "show"
+    if text.endswith((" invisible", " removed", " gone", " hidden", " off")):
+        return "hide"
+    if text.endswith((" visible", " on")):
+        return "show"
+    if text.startswith(("i want ", "i need ")):
+        if re.search(r"\b(?:hide|disable|remove|get rid of|lose)\b", text):
+            return "hide"
+        if not re.search(r"\b(?:off|hidden|invisible|away|stop|without|avoid|less)\b", text):
+            return "show"
+
+
 def infer(text, router):
     if BLOCKED.search(text):
         return None
@@ -65,7 +89,9 @@ def infer(text, router):
     if not supported:
         return None
     # Keep abstention available even when the vocabulary identifies only one setting.
-    choices = [f"{word} {pref}" for word in ("show", "hide") for pref in PREFERENCES if pref in supported]
+    direction = _visibility(text)
+    verbs = (direction,) if direction else ("show", "hide")
+    choices = [f"{word} {pref}" for word in verbs for pref in PREFERENCES if pref in supported]
     prompt = (
         "Identify one requested display setting and desired visibility or abstain if unclear. "
         "Return target = 'show <setting>' to make available or 'hide <setting>' to take away. "
@@ -85,11 +111,6 @@ def infer(text, router):
     if choice not in choices:
         return None
     verb, name = choice.split(" ", 1)
-    if text.startswith(("i want ", "i need ")):
-        removal = re.search(r"\b(?:off|hide|hidden|invisible|disable|disabled|remove|removed|gone|away|stop|rid|lose)\b",
-                            text)
-        if (verb == "hide") != bool(removal):
-            return None
     return name, verb == "show"
 
 
@@ -101,6 +122,8 @@ def parse(text, limit, suggest=None):
     # Normalize editor terminology before screening. Standalone codes and filenames stay blocked.
     text = re.sub(r"\b(lines?) of code\b", r"\1 of program text", text)
     text = re.sub(r"\bsource (?:code|file)\b", "program text", text)
+    if re.search(r"\b(?:programming|syntax|keywords?)\b", text):
+        text = re.sub(r"\bin colou?r$", "with color", text)
     if not text or SENSITIVE.search(text) or BLOCKED.search(text):
         return (), False
     text = re.sub(r"^(?:(?:can you|please|could you) )+", "", text)

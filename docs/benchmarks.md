@@ -3,7 +3,45 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
-## Display intent and safe replay on Windows
+## Direction and display settings on Windows
+
+The [paired request lab](../benchmarks/display_pairs_lab.py) tests show and
+hide requests for ten features plus ten unsupported edits or unsafe commands.
+Each model saw the same 30 requests once per version. The baseline was
+`f62034c`. The revised interpreter resolves more aliases locally, filters
+formatting and selection requests, and constrains the direction when
+specified. The model can still abstain. [Recorded trials](display-pairs-evidence.json)
+include failures and per-request times.
+
+| Qwen 3.5 | Correct before | Correct after | False proposals before → after | Model calls before → after | Total time before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2B | 19/30 | 30/30 | 4 → 0 | 23 → 7 | 13.53 → 8.71 s |
+| 4B | 22/30 | 30/30 | 4 → 0 | 23 → 7 | 14.46 → 8.21 s |
+
+These development timings sum interpretation, including initial model
+startup. Both candidates now resolve the earlier spreadsheet boundaries
+request. The 2B run still took 6.89 seconds for that cold request.
+
+The [separate preview lab](../benchmarks/display_generalization_lab.py)
+used new wording with an offscreen WPF window containing a password field
+and duplicate labels. Each candidate correctly proposed all 11 checkbox
+changes and declined all six unsupported requests. The lab checked every
+proposal against the expected control and direction. No writable review
+was issued, and the fixture independently reported zero changes.
+
+| Qwen 3.5 | First AI preview including attachment | Five warm AI previews | Five deterministic previews |
+| --- | ---: | ---: | ---: |
+| 2B | 7.20 s | 383–413 ms | 92–99 ms |
+| 4B | 7.10 s | 464–546 ms | 92–109 ms |
+
+Run `python -m benchmarks.display_pairs_lab` and
+`python -m benchmarks.display_generalization_lab` on a Windows lab branch
+with Ollama idle. Both use the first two configured candidates sequentially.
+These runs used 2,048 tokens and reported no spill. They do not measure
+human approval, application, or competing agents. One pass per model
+does not establish reliability across apps or arbitrary wording.
+
+## Earlier display intent and safe replay on Windows
 
 Ask now asks whether “Make the spreadsheet cell borders visible” means
 gridlines or formatting. Neither action is queued. Case 7 in the

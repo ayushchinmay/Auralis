@@ -58,6 +58,10 @@ _STEP = re.compile(
     r"(?:go|move|shift|navigate|jump) (?:(back|backward|backwards|ahead|forward) (?:by )?(?:one|a single) tab"
     r"|(?:one|a single) tab towards? (?:the )?(start|beginning|end|left|right))")
 _DISPLAY_NAMES = {
+    "drawing lattice": "grid", "a drawing lattice": "grid", "panel on the side": "sidebar",
+    "panel at the side": "sidebar", "numbers in the gutter": "line numbers",
+    "line numbers in the gutter": "line numbers", "strip of tool icons": "toolbar",
+    "status strip": "status bar", "miniature map in the editor": "minimap",
     "pagination marks": "page breaks", "page break indicators": "page breaks",
     "alignment aids": "guides", "alignment guides": "guides", "measuring scale": "ruler",
     "document outline": "navigation pane", "document outline panel": "navigation pane",
@@ -115,8 +119,8 @@ def _plain_request(text, windows):
     if re.fullmatch(r"get rid of (?:the )?(?:miniature map of the document|editor minimap)", text):
         return Request("views", "hide minimap")
     if verb := re.fullmatch(r"(show|display|hide|enable|disable|restore|turn on|turn off|bring back|"
-                             r"i (?:want|need)(?: to see)?) (?:the )?([a-z ]+)", text):
-        name, enabled = verb[2], verb[1] not in ("hide", "disable", "turn off")
+                             r"i no longer want|take away|i (?:want|need)(?: to see)?) (?:the |my )?([a-z ]+)", text):
+        name, enabled = verb[2], verb[1] not in ("hide", "disable", "turn off", "i no longer want", "take away")
     elif visible := re.fullmatch(r"make (?:the )?([a-z ]+?) (visible|invisible)(?: again)?"
                                   r"(?: in (?:my|the) spreadsheet)?", text):
         name, enabled = visible[1], visible[2] == "visible"
