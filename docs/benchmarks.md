@@ -3,6 +3,25 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## 0.80.0 installer verification
+
+The [Windows x64 preview](SHA256SUMS-0.80.0.txt) was tested with a
+temporary profile and only System32 on PATH. The panel became visible
+in 1,002 and 894 ms after upgrading from 0.29.0 and 988 ms after
+reinstalling. These three samples measure window visibility, excluding
+model preparation. They include neither a user request nor inference.
+
+The installed helper rejected a changed executable. The launcher refused
+a modified runtime, and uninstall preserved the test user's data. A
+synthetic menu with a View entry and no Appearance submenu, identified
+to the guide as Code.exe, returned the default Minimap path marked
+“No live match”. The fixture reported zero popups and zero actions.
+
+Windows ran 617 tests with one skip. The packaged wheel ran 617 tests
+with two skips in an isolated Alpine guest. The Linux archive, graphical
+setup and extracted Debian package passed their fixture checks. A full
+system package installation on Debian or Ubuntu remains unverified.
+
 ## VS Code title-bar hints on Windows
 
 The [observations](code-menu-evidence.json) cover VS Code 1.143.1, English
