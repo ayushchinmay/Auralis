@@ -9,7 +9,7 @@ from .directions import check_meaning, interpret, tab_sequence
 from .finder import eligible_label, menu_request, parse_target, shortcut, within_request
 from .ollama import ProbeError
 from .session import guidance
-from .tabs import direction, intent
+from .tabs import direction, intent, position_only
 
 
 @dataclass(frozen=True, repr=False)
@@ -61,12 +61,35 @@ _DISPLAY_NAMES = {"pagination marks": "page breaks", "page break indicators": "p
                   "alignment aids": "guides", "alignment guides": "guides", "measuring scale": "ruler"}
 
 
+_DESTINATION = re.compile(
+    r"(?:(?:go|jump|switch|navigate|take me|bring me) to|i want|i need|select) (?:the )?"
+    r"(?:tab (?:(?:directly|immediately|just) )?(before|after) (?:the )?(?:active|current|selected) (?:one|tab)"
+    r"|tab one (?:place|position) to (?:my|the) (left|right)"
+    r"|tab (?:at|on) (?:the )?far (left|right) (?:edge|end)"
+    r"|(leftmost|rightmost) of (?:my|the) tabs"
+    r"|(?:very )?(next|previous|preceding|following|first|last) tab in (?:the|this) (?:strip|window|row))")
+
+
 def _plain_request(text, windows):
+    if dest := _DESTINATION.fullmatch(text):
+        if dest[1] or dest[2]:
+            operation = "previous" if (dest[1] or dest[2]) in ("before", "left") else "next"
+        elif dest[3] or dest[4]:
+            operation = "first" if (dest[3] or dest[4]).startswith("left") else "last"
+        else:
+            operation = {"preceding": "previous", "following": "next"}.get(dest[5], dest[5])
+        return Request("tabs", operation + " tab")
     if step := _STEP.fullmatch(text):
         forward = (step[1] or step[2]) in ("ahead", "forward", "end", "right")
         return Request("tabs", "next tab" if forward else "previous tab")
     if not windows:
         return
+    if re.fullmatch(r"(?:bring back|show|restore) (?:the )?numbers (?:down|along) (?:the )?side of (?:the )?rows", text):
+        return Request("views", "show row headings")
+    if re.fullmatch(r"(?:i want|i need|make) (?:each|every) line numbered in (?:the )?gutter", text):
+        return Request("views", "show line numbers")
+    if re.fullmatch(r"(?:stop|start) wrapping (?:my |the )?(?:long )?lines in (?:the )?editor", text):
+        return Request("views", ("hide" if text.startswith("stop") else "show") + " word wrap")
     if verb := re.fullmatch(r"(show|display|hide|enable|disable|restore|i want|i need) (?:the )?([a-z ]+)", text):
         name, enabled = verb[2], verb[1] not in ("hide", "disable")
     elif suffix := re.fullmatch(r"(?:turn|switch|put) (?:the )?([a-z ]+?) (on|off|back|back on)", text):
@@ -159,7 +182,7 @@ def resolve(text, *, windows, limit, infer=None):
     if not infer or not re.fullmatch(r"[a-z' -]{4,120}", text, re.I):
         return None
     if _TAB.search(text):
-        if not _CHANGE.search(text) or not _POSITION.search(text):
+        if not _CHANGE.search(text) or not _POSITION.search(text) or not position_only(text):
             return None
         choice = infer(lambda router: direction(router, text))
         if choice in ("next", "previous", "first", "last"):

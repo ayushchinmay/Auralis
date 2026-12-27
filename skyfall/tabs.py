@@ -195,12 +195,24 @@ def windows_tabs(run, pid, *, apply=False, fixture=False, handle=0):
         yield WinTabs(*bridge)
 
 
+def position_only(text):
+    """A relative position cannot stand in for content, reordering or a distance."""
+    words = " ".join(text.casefold().split())
+    return not re.search(
+        r"\b(?:with|having|containing|showing|named|called|titled|whose|where|that|which|"
+        r"matching|about|except|unless|if|until|before opening|after opening|"
+        r"drag|reorder|rearrange|swap|sort|pin|unpin|tabs? (?:has|have)|"
+        r"(?:move|shift|place|put) (?:the |my )?(?:this |current |active |selected )?tab\b|"
+        r"(?:two|three|four|five|six|seven|eight|nine|ten|multiple|several|a few) (?:tabs?|places?|steps?)|"
+        r"\d+)\b", words)
+
+
 def execute(backend, text, *, apply=False, suggest=None):
     if not isinstance(text, str) or not 0 < len(text) <= 240 or not text.isprintable():
         raise ProbeError("tabs_invalid_request")
     operation = intent(text)
     inferred = operation is None
-    if inferred and suggest is not None:
+    if inferred and suggest is not None and position_only(text):
         operation = suggest(text)
     if operation in (None, "abstain") or (inferred and operation not in ("next", "previous", "first", "last")):
         return {"result": "abstain"}

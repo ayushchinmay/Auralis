@@ -44,6 +44,8 @@ class TabTests(unittest.TestCase):
         self.tabs.select.assert_not_called()
 
     def test_local_inference_never_authorizes_an_action(self):
+        for task in ("Move this tab to the end", "Go left two tabs", "Select the next tab with a photo"):
+            self.assertEqual(execute(self.tabs, task, apply=True, suggest=self.fail), {"result": "abstain"})
         response = execute(self.tabs, "go rightward", apply=True, suggest=lambda _: "next")
         self.assertEqual(response["result"], "suggestion")
         self.assertEqual(response["target"], 4)

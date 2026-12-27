@@ -3,6 +3,35 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Tab and display request interpretation after 0.78.0
+
+The [24 synthetic requests](../benchmarks/router_cold_lab.py) cover six
+tab destinations, ten display preferences and eight requests that should
+be declined. The [paired observations](router-cold-evidence.json) used
+the same Windows machine, first at a0135ff and then after parser changes.
+Each pass began with a private local Ollama process on first inference.
+The lab selected one configured candidate at a time in 4B, 2B, 2B, 4B
+order and closed the session after each pass. No probe reported spill.
+Times sum interpretation, including first model use. They exclude desktop
+lookup, approval, action and session cleanup.
+
+| Qwen 3.5 | Correct per pass before | Correct per pass after | Seconds before | Seconds after |
+| --- | ---: | ---: | ---: | ---: |
+| 4B | 17, 17 | 23, 23 | 13.99, 13.48 | 8.62, 7.80 |
+| 2B | 16, 16 | 23, 23 | 11.34, 11.47 | 6.96, 6.96 |
+
+The change reduced requests using inference from 20 to six. The first
+six tab requests now require no model. The first remaining model call
+was case 7 and still took 5.45–6.69 s. All unsupported requests were
+declined locally. Case 8 still abstained because the word “code” in a
+minimap request trips the sensitive-text screen. The 24 requests informed
+the parser changes. These development results alone do not establish that
+the smaller model is as accurate on new tasks. The default order is unchanged.
+
+To repeat, use an idle Windows lab checkout with both configured candidates
+installed and run `python -m benchmarks.router_cold_lab`. The lab does
+not pull weights or interact with desktop apps.
+
 ## Shared Chromium task and interruption in 0.78.0
 
 The [six trials and 40 interruptions](browser-078-evidence.json) used

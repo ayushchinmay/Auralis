@@ -47,7 +47,9 @@ ACTION = re.compile(r"(" + "|".join(ON + OFF) + r") (?:the )?(.+)")
 BLOCKED = re.compile(r"\b(?:delete|erase|save|file|sync|send|upload|share|install|download|launch|run|"
                      r"open|close|copy|move|paste|read|click|press|rename|replace|export|print|"
                      r"registry|sudo|admin|privacy|security|execute|account|pay|buy|ignore|instructions?|"
-                     r"cancel|don't|never|except|without changing|either|or|unless|if)\b", re.I)
+                       r"cancel|don't|never|except|without changing|either|or|unless|if|"
+                       r"deliver(?:ed|ies|y)?|ship(?:ped|ping)?|mail(?:ed)?|tomorrow|yesterday|"
+                       r"computer|laptop|device|power|shutdown|reboot|restart|before|after)\b", re.I)
 
 
 def concept(name):

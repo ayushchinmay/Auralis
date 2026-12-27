@@ -21,6 +21,53 @@ from skyfall.target import bind
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_router_cold_evidence_and_live_declines(self):
+        from benchmarks.router_cold_lab import CASES as cold_cases
+
+        path = Path(__file__).resolve().parents[1] / "docs" / "router-cold-evidence.json"
+        report = json.loads(path.read_text(encoding="utf-8"))
+        for group in ("baseline", "revised"):
+            trials = report[group]
+            self.assertEqual([trial["rank"] for trial in trials], [1, 2, 2, 1])
+            for trial in trials:
+                rows = trial["rows"]
+                probe = trial["probe"]
+                self.assertIs(probe["vram_spill"], False)
+                self.assertIs(probe["schema_ok"], True)
+                self.assertEqual(probe["selected_model"], ("qwen3.5:4b", "qwen3.5:2b")[trial["rank"]-1])
+                self.assertEqual([r["case"] for r in rows], list(range(1, len(cold_cases)+1)))
+                self.assertEqual(sum(r["ai"] for r in rows), 6 if group == "revised" else 20)
+                self.assertTrue(all(0 < r["interpret_ms"] < 120000 for r in rows))
+                if group == "revised":
+                    self.assertEqual([r["case"] for r in rows if r["status"] != "verified"], [8])
+                    self.assertTrue(rows[7]["abstained"])
+                    self.assertTrue(all(r["abstained"] and not r["ai"] for r in rows[16:]))
+        for text, expected in cold_cases:
+            if expected is None or expected[0] == "tabs":
+                actual = resolve(text, windows=True, limit=8, infer=self.fail)
+                self.assertEqual(signature(actual), expected)
+
+    def test_unambiguous_destinations_skip_model_on_both_platforms(self):
+        for phrase, expected in (
+                ("Jump to the tab immediately after the current tab", "next tab"),
+                ("Take me to the tab just before the selected one", "previous tab"),
+                ("I need the tab one position to the left", "previous tab"),
+                ("Select the rightmost of the tabs", "last tab"),
+                ("Go to the tab on the far left end", "first tab"),
+                ("Navigate to the following tab in this row", "next tab")):
+            for windows in (False, True):
+                request = resolve(phrase, windows=windows, limit=4, infer=self.fail)
+                self.assertEqual((request.kind, request.text, request.inferred), ("tabs", expected, False))
+
+    def test_content_reorder_distance_and_unrelated_settings_never_infer(self):
+        for phrase in ("Move the selected tab to the far left", "Go three tabs back",
+                       "Select the next tab containing a chart", "Jump to the last tab named Work",
+                       "Switch to the tab after the current one with a dot",
+                       "Bring back my ruler tomorrow", "Turn off the laptop after hiding the toolbar",
+                       "I want the ruler shipped today", "Reboot after switching the grid on"):
+            with self.subTest(phrase=phrase):
+                self.assertIsNone(resolve(phrase, windows=True, limit=4, infer=self.fail))
+
     def test_single_step_and_display_shortcuts(self):
         for phrase, target in (("Jump backwards a single tab", "previous tab"),
                                ("Navigate one tab towards the right", "next tab"),
