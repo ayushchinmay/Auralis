@@ -50,21 +50,27 @@ def spoken_guide(app, command):
 def guide_vocabulary():
     from .app_guide import PROFILES
     phrases = {}
+    owners = {}
     for app in PROFILES:
-        for command, _, _ in app.commands:
+        for command, _, aliases in app.commands:
             spoken = spoken_guide(app.title, command)
             variants = [(spoken, command)]
             if command in SPOKEN_ALIASES:
                 alias = SPOKEN_ALIASES[command]
                 title = alias.replace(" ", "").upper() if alias in ("d r c", "e r c", "b o m") else alias
                 variants.append((spoken_guide(app.title, alias), title))
+            # Only reviewed catalog aliases. Resolve to the canonical question
+            # even when the spoken alias is a verb or has a different plural.
+            variants.extend((spoken_guide(app.title, alias), command)
+                            for alias in aliases.split("|") if alias)
             for variant, title in variants:
-                verb = variant.split()[1]
+                verb = (spoken if title == command else variant).split()[1]
                 for words in (variant, variant.replace(" the ", " ", 1)):
-                    if words in phrases or not re.fullmatch("[a-z ]{2,80}", words):
+                    if words in owners and owners[words] != (app.title, command):
                         raise ProbeError("voice_engine")
+                    owners[words] = (app.title, command)
                     article = "the " if words == variant else ""
-                    phrases[words] = f"Where {verb} {article}{title} in {app.title}?"
+                    phrases.setdefault(words, f"Where {verb} {article}{title} in {app.title}?")
     return phrases
 
 
@@ -102,10 +108,21 @@ class Draft:
     streaming: bool
 
 
+def grammar_frame(phrases):
+    """Length-prefixed ASCII before PCM. Preserve the reply index order."""
+    if not 2 <= len(phrases) <= 2048 or any(
+            not re.fullmatch("[a-z ]{2,80}", word) or not word.strip() for word in phrases):
+        raise ProbeError("voice_engine")
+    payload = "|".join(phrases).encode("ascii")
+    if len(payload) > 65536:
+        raise ProbeError("voice_engine")
+    return len(payload).to_bytes(4, "little") + payload
+
+
 def decode(reply, phrases, minimum):
     if reply == b"abstain":
         return None
-    match = re.fullmatch(rb"match ([0-9]{1,3}) ([0-9]{1,3})", reply)
+    match = re.fullmatch(rb"match (0|[1-9][0-9]{0,3}) ([0-9]{1,3})", reply)
     if not match or int(match[1]) >= len(phrases) or int(match[2]) > 100:
         raise ProbeError("voice_engine")
     return tuple(phrases.values())[int(match[1])] if int(match[2]) >= minimum else None
@@ -172,8 +189,15 @@ def transcribe(program, source, finder, settings, stop, *, ask=False):
     phrases = vocabulary(finder, ask=ask)
     detector = Endpoint(silence_ms=settings["silence_ms"])
     detected = Event()
-    with child(program, ("|".join(phrases),), stop, 16) as proc:
+    header = grammar_frame(phrases)
+    with child(program, (), stop, 16) as proc:
         check(stop)
+        try:
+            proc.stdin.write(header)
+            proc.stdin.flush()
+        except OSError:
+            check(stop)
+            raise ProbeError("voice_engine") from None
         if proc.stdout.readline(64).strip() != b"ready":
             check(stop)
             raise ProbeError("voice_engine")

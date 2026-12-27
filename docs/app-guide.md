@@ -29,6 +29,13 @@ Check the draft for both the command and the app. Select **Preview**
 to look up the answer. **Esc** cancels. A wake phrase alone never runs
 a command. For unsupported wording, type the question instead.
 
+Ask also accepts spoken aliases from the offline guide. For example,
+“Where is the sheet tree in key cad schematic?” can produce a draft
+for Hierarchy Navigator. “Where are bookmarks in Chrome?” can produce
+a draft for Bookmark manager. The recognizer uses a fixed vocabulary
+and may mishear similar phrases. Review the app and the command even
+when you recognize the name in the draft.
+
 ### Looking up shortcuts
 
 Open **App guide** in the panel to search these defaults offline. With a

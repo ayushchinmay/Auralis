@@ -12,7 +12,7 @@ from skyfall.audit import Run, packet, public_row, timings
 from skyfall.config import load_config
 from skyfall.endpoint import Endpoint, level
 from skyfall.ollama import ProbeError
-from skyfall.voice import DEFAULTS, Draft, decode, listen, microphone, transcribe, vocabulary
+from skyfall.voice import DEFAULTS, Draft, decode, grammar_frame, listen, microphone, transcribe, vocabulary
 from skyfall.windows import compiled_helper
 
 
@@ -111,17 +111,23 @@ class VoiceTests(unittest.TestCase):
         guide = guide_vocabulary()
         ask = vocabulary(False, ask=True)
         self.assertEqual(ask, {**vocabulary(False), **guide})
-        self.assertLessEqual(len(ask), 600)
-        self.assertLess(len("|".join(ask)), 30000)
+        self.assertGreater(len(ask), 1000)
+        header = grammar_frame(ask)
+        self.assertGreater(len(header), 32767)
+        self.assertEqual(int.from_bytes(header[:4], "little"), len(header)-4)
+        self.assertEqual(header[4:].decode("ascii").split("|"), list(ask))
+        self.assertEqual(decode(f"match {len(ask)-1} 90".encode(), ask, 65), list(ask.values())[-1])
         self.assertTrue(set(guide).isdisjoint(vocabulary(True, ask=True)))
         self.assertTrue(set(guide).isdisjoint(vocabulary(False)))
         for speech, draft in guide.items():
             self.assertRegex(speech, r"^[a-z ]{2,80}$")
             self.assertIsNotNone(lookup(None, question(draft)))
         for profile in PROFILES:
-            for command, keys, _ in profile.commands:
-                speech = spoken_guide(profile.title, command)
-                self.assertEqual(lookup(None, question(guide[speech])), (profile, command, keys))
+            for command, keys, aliases in profile.commands:
+                for name in (command, *filter(None, aliases.split("|"))):
+                    speech = spoken_guide(profile.title, name)
+                    for variant in (speech, speech.replace(" the ", " ", 1)):
+                        self.assertEqual(lookup(None, question(guide[variant])), (profile, command, keys))
         for speech, expected in (("where is the ruler in key cad", "Measure Tool"),
                                  ("where are the footprint libraries in key cad", "Manage Footprint Libraries"),
                                  ("where is the mixer in f l studio", "Mixer"),
@@ -176,6 +182,36 @@ class VoiceTests(unittest.TestCase):
             transcribe("engine", source, False, DEFAULTS, Event())
         source.assert_not_called()
 
+    def test_bounded_grammar_and_failed_handshake(self):
+        self.assertTrue(grammar_frame({"a"*80: 1, "b"*80: 2}))
+        suffixes = [chr(97+i//26) + chr(97+i%26) + suffix
+                    for suffix in ("a", "b", "c", "d") for i in range(600)]
+        for words in ({"first": 1}, {"first": 1, "  ": 2}, {"first": 1, "x|y": 2},
+                      {"first": 1, "a"*81: 2}, dict.fromkeys(suffixes[:2049]),
+                      dict.fromkeys("a"*75+s for s in suffixes[:1000])):
+            with self.assertRaisesRegex(ProbeError, "voice_engine"):
+                grammar_frame(words)
+        engine, source = Mock(), Mock()
+        engine.stdin.write.side_effect = BrokenPipeError
+        stop = Event()
+        with (patch("skyfall.voice.child", return_value=nullcontext(engine)) as launch,
+              self.assertRaisesRegex(ProbeError, "voice_engine")):
+            transcribe("engine", source, False, DEFAULTS, stop, ask=True)
+        launch.assert_called_once_with("engine", (), stop, 16)
+        source.assert_not_called()
+
+    def test_installed_voice_alias_comparison(self):
+        from benchmarks.compare_voice_aliases import EVIDENCE, score
+        runs = json.loads(EVIDENCE.read_bytes())
+        report = score(runs)
+        self.assertEqual(report["0.73.0"]["missed"], 24)
+        self.assertEqual(report["0.74.1"]["correct"], 24)
+        self.assertEqual(report["0.74.1"]["declined"], 12)
+        for field, invalid in (("invalid_refused", 9), ("installer_sha256", "0"*64),
+                               ("ready_ms", [float("nan")]*4), ("drafts", ["correct"]*36)):
+            with self.assertRaises(RuntimeError):
+                score([*runs[:2], {**runs[-1], field: invalid}])
+
     def test_grammar_never_contains_grants(self):
         tabs, controls = vocabulary(False), vocabulary(True)
         self.assertEqual(tabs["underline the previous tab"], "underline previous tab")
@@ -211,7 +247,8 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(device.stdout.read(), extra)
         self.assertEqual(result.text, "first tab")
         self.assertEqual(result.audio_ms, 720)
-        self.assertEqual(engine.stdin.write.call_count, 36)
+        self.assertEqual(engine.stdin.write.call_args_list[0].args, (grammar_frame(vocabulary(False)),))
+        self.assertEqual(engine.stdin.write.call_count, 37)
 
     def test_reject_multiple_finals_and_drop_cancelled_late_reply(self):
         for replies, cancelled in ((b"match 0 99\nmatch 1 95\n", False), (b"match 0 99\n", True)):

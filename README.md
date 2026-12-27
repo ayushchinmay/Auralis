@@ -9,16 +9,16 @@ See the [interruption tests on 0.69.0](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.73.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.74.1-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.73.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.74.1_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.73.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.74.1.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -599,8 +599,10 @@ Each activation is good for one draft.
 | Tabs or Practice | “Next tab”, “tab four”, “which tab”, “circle tab three”, “underline the last tab” |
 | Find controls | “Point to print”, “circle settings”, “show me the save button” |
 
-In **Ask**, voice supports the 225 command names in the 101 built-in
-app and website guides. Use **App guide** to see a spoken example for the
+In **Ask**, Windows voice supports the 238 command names in the 101 built-in
+app and website guides and their catalog aliases. Try “Where is the sample
+browser in F L Studio?” or “Where is the location bar in File Explorer?”
+The draft can show the command's full name. Use **App guide** to see a spoken example for the
 current filter on Windows. Name the app in each question. Without a
 connection, Preview shows the local default. A matching connected desktop
 app can also supply a verified path. Recognition depends on pronunciation
@@ -612,7 +614,7 @@ voice command can approve a desktop action. A successful draft replaces the
 current request. Cancellation keeps the old text and drops any pending move.
 
 The optional recognizer uses the installed Windows US English desktop speech
-engine on the CPU. It supports a small command vocabulary, including tab
+engine on the CPU. It supports a fixed command vocabulary, including tab
 numbers one through ten. The default input device must support 16 kHz mono
 PCM, and Windows must allow microphone access for desktop apps. There is
 no continuous listener. The command window ends after three seconds without speech or

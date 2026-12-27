@@ -3,6 +3,39 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Spoken guide aliases in 0.74.1
+
+Windows Ask recognizes both the command names and the offline guide's
+aliases. The private pipe carries a bounded ASCII phrase list before any
+PCM. The bridge validates the list before signaling readiness. It groups
+questions that share a verb and app, making “the” optional only for pairs
+present in the list. It still requires a full phrase match and returns
+only a draft index and confidence. The limits are 2,048 phrases and
+65,536 payload bytes, whichever comes first.
+
+| Windows package | Ask phrases | Median ready | New aliases correct | Unsupported declined |
+| --- | ---: | ---: | ---: | ---: |
+| 0.73.0 | 600 | 242.8 ms | 0/24 | 12/12 |
+| 0.74.0, intermediate flat list | 1,238 | 559.2 ms | 24/24 | 12/12 |
+| 0.74.1, grouped | 1,238 | 217.0 ms | 24/24 | 12/12 |
+
+Each verified installer ran in a separate temporary profile in version
+order. Four starts per version timed helper resolution through readiness
+to accept audio, excluding speech and endpointing. Other tests ran on
+the host during the measurements. The small sample gives an indication
+of startup cost and cannot establish a general speed advantage.
+
+David and Zira synthesized each of 12 new questions and six unsupported
+requests per build. The older build abstained on every new question.
+Both expanded builds rejected ten invalid grammar frames before readiness.
+These trials used no microphone, GPU speech model or live application.
+They do not predict accuracy across accents or noisy rooms.
+
+On a Windows lab branch, run `python -m benchmarks.voice_aliases --latest`
+with the 0.74.1 installer or omit the flag when all three builds are
+available. Use `python -m benchmarks.compare_voice_aliases` to check the
+[retained observations](voice-aliases-evidence.json) offline.
+
 ## FL Studio menu questions in 0.73.0
 
 On a synthetic offscreen Windows menu, the packaged app answered all 26

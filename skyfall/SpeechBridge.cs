@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Speech.AudioFormat;
 using System.Speech.Recognition;
+using System.Speech.Recognition.SrgsGrammar;
 using System.Text.RegularExpressions;
 using System.Threading;
 
@@ -14,7 +15,8 @@ static class SpeechBridge
     // Short writes from the producer are frames, not the end of the utterance.
     sealed class AudioPipe : Stream
     {
-        readonly Stream pipe = Console.OpenStandardInput();
+        readonly Stream pipe;
+        public AudioPipe(Stream source) { pipe = source; }
         long consumed;
         public override bool CanRead { get { return true; } }
         public override bool CanSeek { get { return false; } }
@@ -56,54 +58,98 @@ static class SpeechBridge
 
     static int Main(string[] args)
     {
-        if (args.Length != 1) return 2;
+        if (args.Length != 0) return 2;
         try
         {
-            var words = args[0].Split('|');
-            if (words.Length < 2 || words.Length > 600 ||
-                words.Any(s => !Regex.IsMatch(s, @"\A[a-z ]{2,80}\z"))) return 2;
-            var info = SpeechRecognitionEngine.InstalledRecognizers().FirstOrDefault(
-                r => r.Culture.Name == "en-US" && r.Id == "MS-1033-80-DESK");
-            if (info == null) { Console.WriteLine("unavailable"); return 0; }
-            using (var engine = new SpeechRecognitionEngine(info))
-            using (var input = new AudioPipe())
-            using (var done = new ManualResetEvent(false))
+            // Read exactly the grammar frame before SAPI sees any audio.
+            using (var pipe = Console.OpenStandardInput())
+            using (var reader = new BinaryReader(pipe))
             {
-                var grammar = new GrammarBuilder { Culture = info.Culture };
-                grammar.Append(new Choices(words));
-                engine.LoadGrammar(new Grammar(grammar));
-                engine.InitialSilenceTimeout = TimeSpan.Zero;
-                engine.BabbleTimeout = TimeSpan.Zero;
-                engine.EndSilenceTimeout = TimeSpan.FromMilliseconds(550);
-                engine.EndSilenceTimeoutAmbiguous = TimeSpan.FromMilliseconds(750);
-                var format = new SpeechAudioFormatInfo(16000, AudioBitsPerSample.Sixteen, AudioChannel.Mono);
-                engine.SetInputToAudioStream(input, format);
-                int count = 0, match = -1, confidence = 0;
-                bool error = false, rejected = false;
-                engine.SpeechDetected += delegate { Console.WriteLine("speech"); };
-                engine.SpeechRecognitionRejected += delegate { rejected = true; };
-                engine.SpeechRecognized += (sender, ev) => {
-                    count++;
-                    match = Array.FindIndex(words, s => String.Equals(s, ev.Result.Text,
-                        StringComparison.OrdinalIgnoreCase));
-                    confidence = (int)Math.Floor(ev.Result.Confidence * 100);
-                };
-                engine.RecognizeCompleted += (sender, ev) => {
-                    error = ev.Error != null || ev.Cancelled;
-                    done.Set();
-                };
-                engine.RecognizeAsync(RecognizeMode.Multiple);
-                Console.WriteLine("ready");
-                if (!done.WaitOne(12000) || error) Console.WriteLine("failed");
-                else if (rejected || count != 1 || match < 0) Console.WriteLine("abstain");
-                else Console.WriteLine("match {0} {1}", match, confidence);
+                int size = reader.ReadInt32();
+                if (size < 5 || size > 65536) return 2;
+                byte[] bytes = reader.ReadBytes(size);
+                if (bytes.Length != size) return 2;
+                var words = System.Text.Encoding.ASCII.GetString(bytes).Split('|');
+                if (words.Length < 2 || words.Length > 2048 ||
+                    words.Any(s => String.IsNullOrWhiteSpace(s) || !Regex.IsMatch(s, @"\A[a-z ]{2,80}\z")) ||
+                    words.Distinct().Count() != words.Length) return 2;
+                return Recognize(words, pipe);
             }
-            return 0;
         }
+        catch (EndOfStreamException) { return 2; }
         catch (Exception)
         {
             Console.WriteLine("failed");
             return 0;
         }
+    }
+
+    static SrgsRule Commands(string[] words)
+    {
+        var choices = new SrgsOneOf();
+        var phrases = new System.Collections.Generic.HashSet<string>(words);
+        // Factor only pairs already present in the whitelist. Grouping on
+        // both the verb and the app prevents cross-app command combinations.
+        var question = new Regex(@"^(where (?:is|are)) the (.+) (in .+)$");
+        var paired = words.Select(word => question.Match(word)).Where(m => m.Success)
+            .Select(m => new { Full = m.Value, Head = m.Groups[1].Value, Name = m.Groups[2].Value,
+                               Tail = m.Groups[3].Value })
+            .Where(q => phrases.Contains(q.Head + " " + q.Name + " " + q.Tail));
+        foreach (var group in paired.GroupBy(q => new { q.Head, q.Tail }))
+        {
+            var names = new SrgsOneOf();
+            foreach (var q in group)
+            {
+                names.Add(new SrgsItem(q.Name));
+                phrases.Remove(q.Full);
+                phrases.Remove(q.Head + " " + q.Name + " " + q.Tail);
+            }
+            choices.Add(new SrgsItem(new SrgsText(group.Key.Head), new SrgsItem(0, 1, "the"),
+                                     names, new SrgsText(group.Key.Tail)));
+        }
+        foreach (string word in words)
+            if (phrases.Contains(word)) choices.Add(new SrgsItem(word));
+        return new SrgsRule("commands", choices);
+    }
+
+    static int Recognize(string[] words, Stream pipe)
+    {
+        var info = SpeechRecognitionEngine.InstalledRecognizers().FirstOrDefault(
+            r => r.Culture.Name == "en-US" && r.Id == "MS-1033-80-DESK");
+        if (info == null) { Console.WriteLine("unavailable"); return 0; }
+        using (var engine = new SpeechRecognitionEngine(info))
+        using (var input = new AudioPipe(pipe))
+        using (var done = new ManualResetEvent(false))
+        {
+            var rule = Commands(words);
+            var grammar = new SrgsDocument(rule) { Culture = info.Culture };
+            engine.LoadGrammar(new Grammar(grammar));
+            engine.InitialSilenceTimeout = TimeSpan.Zero;
+            engine.BabbleTimeout = TimeSpan.Zero;
+            engine.EndSilenceTimeout = TimeSpan.FromMilliseconds(550);
+            engine.EndSilenceTimeoutAmbiguous = TimeSpan.FromMilliseconds(750);
+            var format = new SpeechAudioFormatInfo(16000, AudioBitsPerSample.Sixteen, AudioChannel.Mono);
+            engine.SetInputToAudioStream(input, format);
+            int count = 0, match = -1, confidence = 0;
+            bool error = false, rejected = false;
+            engine.SpeechDetected += delegate { Console.WriteLine("speech"); };
+            engine.SpeechRecognitionRejected += delegate { rejected = true; };
+            engine.SpeechRecognized += (sender, ev) => {
+                count++;
+                match = Array.FindIndex(words, s => String.Equals(s, ev.Result.Text,
+                    StringComparison.OrdinalIgnoreCase));
+                confidence = (int)Math.Floor(ev.Result.Confidence * 100);
+            };
+            engine.RecognizeCompleted += (sender, ev) => {
+                error = ev.Error != null || ev.Cancelled;
+                done.Set();
+            };
+            engine.RecognizeAsync(RecognizeMode.Multiple);
+            Console.WriteLine("ready");
+            if (!done.WaitOne(12000) || error) Console.WriteLine("failed");
+            else if (rejected || count != 1 || match < 0) Console.WriteLine("abstain");
+            else Console.WriteLine("match {0} {1}", match, confidence);
+        }
+        return 0;
     }
 }
