@@ -4,7 +4,8 @@ Open Computer Use is a local desktop assistant for finding controls, drawing on 
 navigating tabs and lists, drafting documents and reviewing photo renames.
 Windows supports native overlays, reviewed navigation and display preferences through UI Automation (UIA).
 Linux supports AT-SPI previews, click-through hints and opt-in tab moves on local X11.
-See the [measurements and scope](docs/benchmarks.md).
+See the [ten everyday tasks on 0.68.0](docs/everyday.md) and
+[measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 

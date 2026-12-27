@@ -35,9 +35,13 @@ def score(data):
     check(ui["launched"] is False and ui["ai"] is ui["collision"] is ui["exact"] is True
           and ui["revocations"] == ui["items"] == 3, "Windows review")
     model = probe(ui)
+    return browser_sessions(data["sessions"], model)
+
+
+def browser_sessions(sessions, model):
     groups = dict(cold=[], warm=[], additional=[])
-    check(len(data["sessions"]) == 3, "incomplete runs")
-    for run in data["sessions"]:
+    check(len(sessions) == 3, "incomplete runs")
+    for run in sessions:
         check(probe(run) == model, "different model")
         for i, (row, case, host) in enumerate(zip(run["rows"], CASES, run["brief_ms"], strict=True)):
             check(row.get("declined") is None and row["items"] == case[3]

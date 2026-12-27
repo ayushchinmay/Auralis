@@ -1,5 +1,8 @@
 # Open Computer Use measurements
 
+The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
+separates the shared browser fixture from substitute apps and workflows.
+
 ## Reusing the local Ollama connection in 0.68.0
 
 The [Windows router lab](../benchmarks/identity_lab.py) ran verified
