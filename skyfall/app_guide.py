@@ -21,6 +21,37 @@ OFFICE_HOME = (
 )
 
 
+# English menus read from a blank standalone PCB Editor 10.0.3 window.
+# Keep the familiar command name separate from the provider's exact label.
+PCB_MENUS = (
+    ("Hotkey list", "Help → List Hotkeys", "Ctrl+F1", "keyboard shortcuts|hotkeys|list hotkeys"),
+    ("Search panel", "View → Panels → Search", "Ctrl+G", "search"),
+    ("Properties panel", "View → Panels → Properties", "", "properties"),
+    ("Appearance panel", "View → Panels → Appearance", "", "appearance"),
+    ("Net Inspector", "View → Panels → Net Inspector", "", "net inspector panel"),
+    ("Design Blocks", "View → Panels → Design Blocks", "", "design blocks panel"),
+    ("3D Viewer", "View → 3D Viewer", "Alt+3", "3d view|board viewer"),
+    ("Footprint Library Browser", "View → Footprint Library Browser", "", "footprint browser"),
+    ("Zoom to Fit", "View → Zoom to Fit", "Home", "fit board"),
+    ("Flip Board View", "View → Flip Board View", "", "flip view"),
+    ("Design Rules Checker", "Inspect → Design Rules Checker", "", "drc|design rule check|design rules check"),
+    ("Board statistics", "Inspect → Show Board Statistics", "", "show board statistics|board stats"),
+    ("Measure Tool", "Inspect → Measure Tool", "Ctrl+Shift+M", "measure|ruler"),
+    ("Clearance Resolution", "Inspect → Clearance Resolution", "", "clearance"),
+    ("Route Single Track", "Route → Route Single Track", "X", "route track|single track"),
+    ("Route Differential Pair", "Route → Route Differential Pair", "6", "differential pair|diff pair"),
+    ("Interactive Router Settings", "Route → Interactive Router Settings", "Ctrl+<", "router settings"),
+    ("Calculator Tools", "Tools → Calculator Tools", "", "calculator"),
+    ("DRC Rule Editor", "Tools → DRC Rule Editor", "", "rule editor"),
+    ("Footprint Editor", "Tools → Footprint Editor", "", "edit footprints"),
+    ("Zone Manager", "Tools → Zone Manager", "", "zones"),
+    ("Configure Paths", "Preferences → Configure Paths", "", "paths"),
+    ("Manage Footprint Libraries", "Preferences → Manage Footprint Libraries", "", "footprint libraries"),
+    ("Manage Design Block Libraries", "Preferences → Manage Design Block Libraries", "", "design block libraries"),
+)
+PCB_PATHS = {title: path for title, path, _, _ in PCB_MENUS}
+
+
 # See docs/app-guide.md for the sources and scope of each default.
 PROFILES = (
     Profile("Google Chrome", ("chrome.exe",), "chrome browser", (
@@ -102,10 +133,9 @@ PROFILES = (
         ("Browser", "Ctrl+Alt+B", "model browser"),
         ("Cycle documents", "Ctrl+Tab", "next document"),
     ), "Model workspace"),
-    Profile("KiCad PCB Editor", ("pcbnew.exe",), "kicad pcb editor", (
-        ("Hotkey list", "Ctrl+F1", "keyboard shortcuts|hotkeys"),
-        ("Search panel", "Ctrl+G", "search"),
-    ), "PCB Editor. Other editors can differ."),
+    Profile("KiCad PCB Editor", ("pcbnew.exe",), "kicad pcb editor",
+            tuple((title, key or path, aliases) for title, path, key, aliases in PCB_MENUS),
+            "PCB Editor 10.0.3. Other editors can differ."),
     Profile("LTspice", ("ltspice.exe", "ltspicexvii.exe", "xviix64.exe"), "lt spice", (
         ("SPICE log", "Ctrl+L", "error log|log"),
         ("Zoom area", "Z", "zoom"),
@@ -463,6 +493,7 @@ class Destination:
     default: tuple | None = None
     alternatives: tuple[str, ...] = ()
     ribbon: tuple[str, str] | None = None
+    menu_only: bool = False
 
 
 def location(text, image_name):
@@ -495,6 +526,9 @@ def location(text, image_name):
     profile, command, keys = default
     if binary.casefold() not in profile.binaries or not container_label(command):
         return None
+    if profile.title == "KiCad PCB Editor":
+        *parents, label = PCB_PATHS[command].split(" → ")
+        return Destination(label, tuple(parents), default, menu_only=True)
     path = keys.split(" → ")
     if (binary.casefold() in ("winword.exe", "excel.exe", "powerpnt.exe")
             and path == ["Home", "Clipboard", command]):
@@ -510,6 +544,10 @@ FL_VIEW = ("Mixer", "Piano roll", "Playlist", "Channel rack")
 
 
 def default_note(profile, command, keys):
+    if profile.title == "KiCad PCB Editor":
+        path = PCB_PATHS[command]
+        note = path if keys == path else f"{path}  ·  {keys}"
+        return f"{note}\n{profile.context} No keys sent."
     if profile.title == "FL Studio" and command in FL_VIEW:
         command = "View → " + command
     return f"{command}  ·  {keys}\n{profile.context or 'Windows default. Check custom bindings.'} No keys sent."
@@ -652,11 +690,29 @@ class GuideDialog:
         scroll.pack(side="right", fill="y")
         apps.configure(yscrollcommand=scroll.set)
         apps.pack(side="left", fill="both", expand=True)
-        detail = tk.Frame(body, bg=WHITE, padx=18, pady=14)
-        detail.pack(fill="both", expand=True)
+        viewport = self.viewport = tk.Canvas(body, bg=WHITE, highlightthickness=0, width=1, height=1)
+        detail_scroll = ttk.Scrollbar(body, command=viewport.yview)
+        detail_scroll.pack(side="right", fill="y")
+        viewport.configure(yscrollcommand=detail_scroll.set, yscrollincrement=12)
+        viewport.pack(fill="both", expand=True)
+        detail = tk.Frame(viewport, bg=WHITE, padx=18, pady=14)
+        card = viewport.create_window(0, 0, anchor="nw", window=detail)
+        viewport.bind("<Configure>", lambda e: viewport.itemconfigure(card, width=e.width))
+        detail.bind("<Configure>", lambda e: viewport.configure(scrollregion=viewport.bbox("all")))
+
+        def wheel(event):
+            if event.widget is viewport or str(event.widget).startswith(str(viewport)+"."):
+                up = event.num == 4 or event.delta > 0
+                viewport.yview_scroll(-4 if up else 4, "units")
+                return "break"
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            win.bind(sequence, wheel)
+        for sequence, direction in (("<Prior>", -1), ("<Next>", 1)):
+            win.bind(sequence, lambda e, d=direction: viewport.yview_scroll(d, "pages"))
         matches = []
 
         def show(_=None):
+            viewport.yview_moveto(0)
             for child in detail.winfo_children():
                 child.destroy()
             if not apps.curselection():
@@ -677,6 +733,8 @@ class GuideDialog:
                 badge.pack(side="right")
                 label(badge, binding, 10, ACCENT, True, wraplength=int(215*scale)).pack()
                 label(row, title, 10, INK, True, wraplength=int(161*scale)).pack(side="left")
+                if profile.title == "KiCad PCB Editor" and binding != PCB_PATHS[title]:
+                    label(detail, PCB_PATHS[title], 9, MUTED, wraplength=int(360*scale)).pack(anchor="w")
             label(detail, f'In Ask, try “Guide for {commands[0][0].lower()} in {profile.title}”.',
                   9, MUTED, wraplength=int(375*scale)).pack(anchor="w", pady=(20, 0))
 

@@ -1,6 +1,6 @@
 # App guide for Windows and the web
 
-The guide covers 50 desktop profiles and 50 websites with 171 commands or paths.
+The guide covers 50 desktop profiles and 50 websites with 193 commands or paths.
 It includes the requested creative and engineering tools alongside common
 apps and sites. It is a curated selection without a measured usage ranking.
 See the [Microsoft Store popular apps](https://www.microsoft.com/en-us/store/most-popular/apps/pc)
@@ -90,7 +90,7 @@ can change the result. The Paint entry uses a Microsoft community reference.
 | FL Studio | Mixer `F9`<br>Piano roll `F7`<br>Playlist `F5`<br>Channel rack `F6` | Windows defaults | [Guide](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/main_windows.htm) |
 | Windows Settings | Open Settings `Win+I`<br>Search settings `Ctrl+E` | Focus Settings before using search. | [Guide](https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows) [Guide 2](https://support.microsoft.com/en-us/accessibility/windows/understand-and-explore-windows-settings) |
 | Autodesk Fusion | Model toolbox `S`<br>Browser `Ctrl+Alt+B`<br>Cycle documents `Ctrl+Tab` | Model workspace | [Guide](https://help.autodesk.com/view/fusion360/ENU/?contextId=GS-KEYBOARD-SHORTCUTS) |
-| KiCad PCB Editor | Hotkey list `Ctrl+F1`<br>Search panel `Ctrl+G` | PCB Editor. Other editors can differ. | [Guide](https://docs.kicad.org/master/en/pcbnew/pcbnew.pdf#page=9) |
+| KiCad PCB Editor | [24 verified menu paths](#kicad-pcb-editor) including List Hotkeys `Ctrl+F1` and Search `Ctrl+G` | Standalone Windows PCB Editor 10.0.3 | [Manual](https://docs.kicad.org/10.0/en/pcbnew/pcbnew.html) |
 | LTspice | SPICE log `Ctrl+L`<br>Zoom area `Z` | LTspice 26 schematic editor | [Guide](https://www.analog.com/media/en/news-marketing-collateral/solutions-bulletins-brochures/ltspice-keyboard-shortcuts.pdf#page=1) |
 | Visual Studio Code | Command palette `Ctrl+Shift+P`<br>Quick open `Ctrl+P`<br>Recent editors `Ctrl+Tab` | Windows defaults | [Guide](https://code.visualstudio.com/docs/editing/getting-started/userinterface) |
 | PowerToys | PowerToys Run `Alt+Space`<br>Command palette `Win+Alt+Space` | The utility must be enabled and running. | [Guide](https://learn.microsoft.com/en-us/windows/powertoys/run) [Guide 2](https://learn.microsoft.com/en-ie/windows/powertoys/command-palette/overview) |
@@ -177,3 +177,39 @@ can change the result. The Paint entry uses a Microsoft community reference.
 To extend the catalog, add a profile to `skyfall/app_guide.py`, document the
 source here and run `python -m unittest discover -s tests`. Use distinct
 executable basenames and unique aliases per app. Keep the entries read-only.
+
+### KiCad PCB Editor
+
+The paths below came from the English menus of a blank Windows PCB Editor
+10.0.3 window. Use **Ask** with the standalone editor connected to check
+your own bindings. For example, ask “Where is the ruler in KiCad?”
+A missing branch can return a labeled default. A changed or ambiguous
+result stops the lookup. The app never opens a PCB tool on your behalf.
+Schematic Editor, project-manager windows and translated interfaces may differ.
+
+| Command | Menu path | Default key |
+| --- | --- | --- |
+| Hotkey list | Help → List Hotkeys | `Ctrl+F1` |
+| Search panel | View → Panels → Search | `Ctrl+G` |
+| Properties panel | View → Panels → Properties | — |
+| Appearance panel | View → Panels → Appearance | — |
+| Net Inspector | View → Panels → Net Inspector | — |
+| Design Blocks | View → Panels → Design Blocks | — |
+| 3D Viewer | View → 3D Viewer | `Alt+3` |
+| Footprint Library Browser | View → Footprint Library Browser | — |
+| Zoom to Fit | View → Zoom to Fit | `Home` |
+| Flip Board View | View → Flip Board View | — |
+| Design Rules Checker | Inspect → Design Rules Checker | — |
+| Board statistics | Inspect → Show Board Statistics | — |
+| Measure Tool | Inspect → Measure Tool | `Ctrl+Shift+M` |
+| Clearance Resolution | Inspect → Clearance Resolution | — |
+| Route Single Track | Route → Route Single Track | `X` |
+| Route Differential Pair | Route → Route Differential Pair | `6` |
+| Interactive Router Settings | Route → Interactive Router Settings | `Ctrl+<` |
+| Calculator Tools | Tools → Calculator Tools | — |
+| DRC Rule Editor | Tools → DRC Rule Editor | — |
+| Footprint Editor | Tools → Footprint Editor | — |
+| Zone Manager | Tools → Zone Manager | — |
+| Configure Paths | Preferences → Configure Paths | — |
+| Manage Footprint Libraries | Preferences → Manage Footprint Libraries | — |
+| Manage Design Block Libraries | Preferences → Manage Design Block Libraries | — |

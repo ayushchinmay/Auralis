@@ -222,6 +222,9 @@ class Workspace:
                               "Ask for " + " or ".join(destination.alternatives) + ".", "abstain")
             if result["result"] != "missing" or not destination.default:
                 return _summary("find", result, self.session, False)
+            if destination.menu_only:
+                return Review("reference", destination.default[0].title + " · Default",
+                              "No live match. " + default_note(*destination.default), "preview")
         result = self.session.preview('"' + destination.label + '"', False, cancelled=stop)
         self._verify(stop)
         if result["result"] != "missing":

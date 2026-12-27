@@ -1,5 +1,39 @@
 # Open Computer Use measurements
 
+## Windows KiCad PCB Editor in 0.59.0
+
+The [packaged application](kicad-evidence.json) verified all 24 menu
+locations in each of three blank KiCad PCB Editor 10.0.3.49839 windows.
+The previous guide had defaults for two of these questions. On the same
+installation its Hotkey list and Search panel questions both returned
+defaults. The editor exposes Help → List Hotkeys and View → Panels → Search.
+The guide now uses those paths and checks the shortcut reported by KiCad.
+
+| Ask preview through checked drawing | Observations | Median | Slowest |
+| --- | ---: | ---: | ---: |
+| First request, including helper startup | 3 | 1,184 ms | 1,594 ms |
+| Subsequent requests | 69 | 20.4 ms | 26.1 ms |
+
+The [Windows lab](../benchmarks/kicad_lab.py) uses the real executable
+identity and a new private non-input desktop per session. It creates
+temporary configuration, cache and document directories, seeds empty
+library tables and advances the first-run setup only with both update
+checks and anonymous reporting unchecked. See KiCad's
+[directory overrides](https://docs.kicad.org/10.0/en/kicad/kicad.html#advanced-environment-variables).
+No board is loaded. The timer excludes editor startup, setup and connection.
+The tests use instant motion, alternate canonical names and aliases and
+check the menu path and shortcut independently with Win32 before and after
+each lookup. The observer requires the helper to finish drawing and a
+single click-through layer to be present. It checks layer removal before
+the next request. No model, crop fallback or pending action was required.
+
+These are read-only menu hints in the standalone English PCB editor.
+The test checks the path and layer presence, not pixel alignment or command
+execution. It does not cover schematic editing, translated labels or the
+project manager. System load varied, including concurrent installer tests.
+To repeat on a Windows lab branch with the recorded wheel and editor,
+run `python -m benchmarks.kicad_lab`.
+
 ## Named app questions and native menu hints in 0.58.0
 
 The [Windows menu test](../benchmarks/menu_overlay.py) compared verified

@@ -868,7 +868,7 @@ sealed partial class ControlBridge
                 if (scoped || name != wanted) continue;
                 if (found != null) return "ambiguous";
                 string key = parts.Length == 2 && (Hotkey.IsMatch(parts[1]) ||
-                    Regex.IsMatch(parts[1], @"\AF(?:[1-9]|1[0-2])\z")) ? parts[1] : "-";
+                    Regex.IsMatch(parts[1], @"\A(?:F(?:[1-9]|1[0-2])|[A-Z0-9]|Home|Ctrl\+<)\z")) ? parts[1] : "-";
                 found = "path " + key + " " + String.Join(" ", next);
             }
         }
