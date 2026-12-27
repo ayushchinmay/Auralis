@@ -3,6 +3,35 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Preparing the router while typing in 0.79.0
+
+The [four Windows practice trials](typing-evidence.json) used an
+offscreen panel, a private local Ollama process per trial and a fixed
+three-second interval from checking **Use local AI** to submitting the
+request. The lab also previewed a direct tab command during this interval.
+Neither preview moved a tab. Each run verified two synthetic generations,
+one inference, an unload and an empty model list after switching AI off.
+The 4B router reported no spill on the 6 GiB GPU.
+
+| Order | Prepare on enable | Direct preview | Submit to AI preview | Enable to AI preview |
+| --- | --- | ---: | ---: | ---: |
+| 1 | Off | 359 ms | 6.811 s | 9.821 s |
+| 2 | On | 357 ms | 3.705 s | 6.708 s |
+| 3 | On | 369 ms | 3.818 s | 6.823 s |
+| 4 | Off | 355 ms | 6.575 s | 9.576 s |
+
+Average wait after submission fell from 6.693 s to 3.761 s. Starting
+early overlaps the same load with typing. For a user who submits
+immediately, little of the load can overlap. Enabling the feature uses
+GPU memory even when the user ultimately submits a direct command.
+The first trial overlapped some Linux guest setup. Four observations
+cannot establish a general latency distribution.
+
+On a Windows lab branch, use `python -m benchmarks.prepare_lab --ai --typing baseline`
+and repeat with `--typing overlap` on an idle installation. The lab
+shortens the router keep-alive to five seconds. Without `--ai`, the same
+panel checks use a simulated model service.
+
 ## Tab and display request interpretation after 0.78.0
 
 The [24 synthetic requests](../benchmarks/router_cold_lab.py) cover six

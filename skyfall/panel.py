@@ -917,7 +917,18 @@ class Panel:
 
     def change_ai(self):
         self.reset()
-        if not self.ai.get() and not self.cancel_preparation() and not self.session.models.busy:
+        if self.ai.get():
+            if (self.session.config["ollama"].get("prepare_on_enable", False)
+                    and not self.closing and not self.busy and self.release_job is None
+                    and self.session.release_at is None and not self.session.models.busy
+                    and not self.session.models.failed.is_set()):
+                self.preparation_error = ""
+                try:
+                    self.preparing = self.session.prepare_model(allow_wait=True)
+                except (ProbeError, RuntimeError) as error:
+                    self.preparation_error = ERRORS.get(str(error), ERRORS["unavailable"])
+                self.model_controls()
+        elif not self.cancel_preparation() and not self.session.models.busy and self.release_job is None:
             self.dispatch(self.session.release_model, lambda _: self.reset())
 
     def quick(self, text):

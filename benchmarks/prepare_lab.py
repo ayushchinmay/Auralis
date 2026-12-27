@@ -123,10 +123,44 @@ def exercise(panel, ai, hold, entered, calls):
                 idle_ms=round(idle_ms, 3), calls=flow, preview_only=True, verified=True)
 
 
-def main(ai=False):
+def early_preview(panel, overlap, calls):
+    """Submit during preparation. Only the in-memory practice tabs are connected."""
+    session, root = panel.session, panel.root
+    check(not panel.ai.get() and not session.pid and not session.router, "unexpected initial target")
+    begin = time.perf_counter_ns()
+    panel.checkbox.invoke()
+    check(panel.ai.get() and bool(panel.preparing) == overlap, "opt-in state")
+    start = time.perf_counter_ns()
+    panel.quick("next tab")
+    wait(root, lambda: not panel.busy)
+    direct_ms = elapsed(start)
+    check(panel.plan and panel.plan["target"] == 2 and session.backend.read().active == 1, "direct preview")
+    panel.reset()
+    # Give both modes the same amount of simulated typing time.
+    panel.text.set("Switch to the tab immediately after this one")
+    wait(root, lambda: elapsed(begin) >= 3000)
+    check(all(item == "probe" for item in calls), "unexpected work before submission")
+    start = time.perf_counter_ns()
+    panel.preview()
+    wait(root, lambda: not panel.busy, 60)
+    preview_ms = elapsed(start)
+    total_ms = elapsed(begin)
+    check(panel.plan and panel.plan["target"] == 2 and session.backend.read().active == 1,
+          "missing suggestion or unexpected selection")
+    check(calls == ["probe", "probe", "route"], "expected exactly one load and one task")
+    panel.checkbox.invoke()
+    wait(root, lambda: not panel.busy and not session.models.busy and not session.router)
+    check(calls[-2:] == ["release", "empty"] and not session.models.failed.is_set(), "release failed")
+    return dict(overlap=overlap, direct_ms=direct_ms, preview_ms=preview_ms, total_ms=total_ms,
+                calls=calls, preview_only=True)
+
+
+def main(ai=False, mode=None):
     if not branch().startswith("lab/") or (ai and os.name != "nt"):
         raise SystemExit("Requires a lab branch. Live local AI here is Windows only.")
     run, config = Run(), load_config(Path("config.yaml"))
+    if mode:
+        config["ollama"]["prepare_on_enable"] = mode == "overlap"
     config["roles"]["reflex_router"]["keep_alive"] = "5s"
     hold, entered, calls = Event(), Event(), []
     if not ai:
@@ -140,6 +174,8 @@ def main(ai=False):
         if endpoint == "generate":
             if body["keep_alive"] == 0:
                 calls.append("release")
+            elif "target" in body["format"]["properties"]:
+                calls.append("route")
             elif "text" in body["format"]["properties"]:
                 calls.append("draft")
                 if not ai:
@@ -162,7 +198,11 @@ def main(ai=False):
         panel = Panel(root, session)
         try:
             root.update()
-            result = exercise(panel, ai, hold, entered, calls)
+            if mode:
+                hold.set()
+                result = early_preview(panel, mode == "overlap", calls)
+            else:
+                result = exercise(panel, ai, hold, entered, calls)
             check(not any(v in str(run.events) for v in ("Alex", "Friday")), "private log")
         finally:
             hold.set()
@@ -179,4 +219,6 @@ def main(ai=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ai", action="store_true")
-    main(parser.parse_args().ai)
+    parser.add_argument("--typing", choices=("baseline", "overlap"))
+    args = parser.parse_args()
+    main(args.ai, args.typing)

@@ -9,16 +9,16 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.78.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.79.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.78.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.79.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.78.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.79.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -248,6 +248,17 @@ editions **Prepare AI** also builds temporary helper copies in memory
 and **Release** drops those copies.
 Use **Write** to prepare just the model.
 
+To start preparation automatically when you enable local AI, open
+**Settings → Connection → Prepare AI while I type**, save and restart.
+This option defaults to off. In the panel, check **Use local AI for
+unfamiliar phrases** to begin loading one installed router. Preparation
+uses synthetic prompts only. It never monitors typing or downloads weights.
+You can submit an unfamiliar phrase while the model loads. The panel
+waits for the checks to pass before sending the request to local AI.
+Press Esc to cancel a waiting preview. Direct requests can still run
+during preparation. Turning local AI off stops preparation or releases
+the ready model. The idle timer still applies.
+
 To interrupt preparation, choose **Loading · Stop**. While the private Windows
 server is starting, [the model slot became available](docs/benchmarks.md#stopping-private-ollama-startup)
 in a median 13 ms after cancellation in the lab. Once model loading begins,
@@ -365,8 +376,8 @@ unfamiliar phrases** off unless you already enabled it. It does not
 submit your request or grant access to the screen or app labels.
 
 - Press **Loading · Stop** or Esc in the idle panel to cancel. Cleanup
-  can take longer than cancellation. Requests made too early are refused.
-  Try again when the button shows the **Release** countdown.
+  can take longer than cancellation. If you started loading manually with
+  **Prepare AI**, wait for the **Release** countdown before asking for AI.
 - Click **Release** to free the model or let the timer run out. The
   default router stays ready for about 29 seconds after the last AI
   request. The model and private server take additional time to exit.

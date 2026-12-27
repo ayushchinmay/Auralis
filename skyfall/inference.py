@@ -8,7 +8,8 @@ from .ollama import ModelStop, ProbeError
 class Preparation:
     """A single opt-in load. Stop and successful handoff are mutually exclusive."""
 
-    def __init__(self):
+    def __init__(self, *, allow_wait=False):
+        self.allow_wait = allow_wait
         self.signal = ModelStop()
         self.lock = Lock()
         self.done = Event()
@@ -61,11 +62,11 @@ class ModelWait:
                 raise ProbeError("model_preparing")
             raise ProbeError("model_draining")
 
-    def prepare(self, compute, release):
+    def prepare(self, compute, release, *, allow_wait=False):
         self.available()
         if self.busy:
             raise ProbeError("model_preparing")
-        self.preparation = handle = Preparation()
+        self.preparation = handle = Preparation(allow_wait=allow_wait)
         self.thread = Thread(target=handle.run, args=(compute, release, self.failed),
                              daemon=False, name="skyfall-prepare")
         try:
@@ -84,6 +85,21 @@ class ModelWait:
 
     def call(self, compute, check, release):
         """Wait for a pure model decision. On takeover the worker owns cleanup until exit."""
+        prep = self.preparation
+        if check is not None and prep is not None and prep.allow_wait and self.busy:
+            # The dispatcher keeps ownership of this request. Never post its
+            # contents to the loading worker or retry a failed preparation.
+            try:
+                while not prep.done.is_set():
+                    check()
+                    prep.signal.check()
+                    prep.done.wait(.005)
+            except BaseException:
+                prep.cancel()
+                raise
+            self.join()
+            if prep.error:
+                raise ProbeError(prep.error)
         if check is not None:
             check()
         self.available()

@@ -4,6 +4,7 @@
     "windows_auto_cuda": true,
     "windows_private_diagnostics": true,
     "panel_inventory": true,
+    "prepare_on_enable": false,
     "timeout_s": 120,
     "eviction_timeout_s": 10,
     "auto_pull": false,

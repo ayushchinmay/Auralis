@@ -120,7 +120,7 @@ class SettingsDialog:
         logo.create_polygon(11, 21, 31, 4, 15, 17, fill=NAV)
         label(brand, "Open\nComputer Use", 11, WHITE, True).pack(side="left")
         label(sidebar, "SETTINGS", 8, "#9bb3c6", True).pack(anchor="w", padx=12, pady=(0, 10))
-        label(sidebar, "Version 0.78.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
+        label(sidebar, "Version 0.79.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
         label(sidebar, "Desktop agent", 10, WHITE, True).pack(side="bottom", anchor="w", padx=12, pady=4)
         main = tk.Frame(win, bg=PAPER)
         main.pack(fill="both", expand=True)
@@ -253,6 +253,9 @@ class SettingsDialog:
         box = card(page)
         self.toggle(box, "panel_inventory", "Check models at startup",
                     "Check installed models in the background without loading them.")
+        tk.Frame(box, bg=BORDER, height=1).pack(fill="x", pady=14)
+        self.toggle(box, "prepare_on_enable", "Prepare AI while I type",
+                    "Load a model when I enable local AI in the panel. Uses memory until release.")
         if os.name == "nt":
             tk.Frame(box, bg=BORDER, height=1).pack(fill="x", pady=14)
             self.toggle(box, "windows_private_diagnostics", "Start Ollama for diagnostics",

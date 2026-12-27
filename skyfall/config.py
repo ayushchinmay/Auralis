@@ -47,7 +47,7 @@ def validate_config(config):
     require(match and 0 < int(match[1]) <= 65535, "ollama.url")
     require(type(server["auto_pull"]) is bool, "auto_pull")
     require(type(server.get("windows_auto_cuda", False)) is bool, "windows_auto_cuda")
-    for key in ("windows_private_diagnostics", "panel_inventory"):
+    for key in ("windows_private_diagnostics", "panel_inventory", "prepare_on_enable"):
         require(type(server.get(key, False)) is bool, key)
     require(server["pull_policy"] == "first_if_role_missing", "pull_policy")
     integer(server, "timeout_s", 1, 600)

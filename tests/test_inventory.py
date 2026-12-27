@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, Mock, patch
 
 from skyfall.audit import public_row
 from skyfall.cli import main
-from skyfall.config import load_config
+from skyfall.config import load_config, validate_config
 from skyfall.ollama import ModelStop, Ollama, ProbeError, probe_lock
 from skyfall.panel import Panel, scan_inventory
 from skyfall.probe import inventory, sweep
@@ -18,6 +18,34 @@ from tests.test_probes import CONFIG, FakeOllama
 
 
 class InventoryTests(unittest.TestCase):
+    def test_prepare_on_enable_is_strictly_opt_in(self):
+        panel = Mock(closing=False, busy=False, release_job=None)
+        panel.session.config = self.config
+        panel.session.release_at = None
+        panel.session.models.busy = False
+        panel.session.models.failed.is_set.return_value = False
+        panel.ai.get.return_value = True
+        Panel.change_ai(panel)
+        panel.session.prepare_model.assert_not_called()
+        server = self.config["ollama"]
+        self.assertFalse(server.pop("prepare_on_enable", False))
+        validate_config(self.config)
+        Panel.change_ai(panel)
+        panel.session.prepare_model.assert_not_called()
+        server["prepare_on_enable"] = 1
+        with self.assertRaisesRegex(ValueError, "prepare_on_enable"):
+            validate_config(self.config)
+        server["prepare_on_enable"] = True
+        panel.session.release_at = 1
+        Panel.change_ai(panel)
+        panel.session.prepare_model.assert_not_called()
+        panel.session.release_at = None
+        Panel.change_ai(panel)
+        panel.session.prepare_model.assert_called_once_with(allow_wait=True)
+        panel.ai.get.return_value = False
+        Panel.change_ai(panel)
+        panel.cancel_preparation.assert_called_once_with()
+
     def setUp(self):
         self.config = load_config(CONFIG)
         self.client = FakeOllama(self.config)

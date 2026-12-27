@@ -300,7 +300,7 @@ class PreparationTests(unittest.TestCase):
         from contextlib import nullcontext
         return nullcontext(self.client)
 
-    def delayed(self):
+    def delayed(self, *, allow_wait=False):
         call = self.client.call
         def hold(endpoint, body=None):
             result = call(endpoint, body)
@@ -309,9 +309,45 @@ class PreparationTests(unittest.TestCase):
                 self.resume.wait(4)
             return result
         self.client.call = hold
-        handle = self.session.prepare_model()
+        handle = self.session.prepare_model(allow_wait=allow_wait)
         self.assertTrue(self.start.wait(2))
         return handle
+
+    def test_opt_in_wait_hands_off_one_checked_request(self):
+        handle = self.delayed(allow_wait=True)
+        self.assertEqual(self.session.preview("next tab", True)["target"], 2)
+        self.assertFalse(handle.done.is_set())
+        def check():
+            self.resume.set()
+        result = self.session.model_call(lambda: self.session._infer(lambda router: router.row["status"]),
+                                         check=check)
+        self.assertEqual(result, "ok")
+        self.assertTrue(handle.done.is_set())
+        self.assertEqual(len([e for e, _ in self.client.calls if e == "generate"]), 2)
+        self.assertFalse(self.session.models.busy)
+
+    def test_wait_cancel_does_not_send_prompt_or_wait_for_cold_unload(self):
+        handle = self.delayed(allow_wait=True)
+        with self.assertRaisesRegex(ProbeError, "control_cancelled"):
+            self.session.model_call(self.fail, check=Mock(side_effect=ProbeError("control_cancelled")))
+        self.assertTrue(handle.signal.cancelled.is_set())
+        self.assertFalse(handle.done.is_set())
+        self.resume.set()
+        self.assertTrue(handle.done.wait(2))
+        self.assertFalse(self.client.running)
+        self.assertEqual([b["keep_alive"] for e, b in self.client.calls if e == "generate"], ["30s", 0])
+
+    def test_failed_preparation_does_not_retry_waiting_request(self):
+        handle = self.delayed(allow_wait=True)
+        self.addCleanup(self.session.models.failed.clear)  # reset the simulated failure before fixture teardown
+        self.client.stuck = True
+        self.client.settings["eviction_timeout_s"] = .05
+        self.client.bad_json.update(self.client.tags)
+        with self.assertRaisesRegex(ProbeError, "eviction_failed"):
+            self.session.model_call(self.fail, check=self.resume.set)
+        self.assertTrue(handle.done.is_set())
+        self.assertTrue(self.session.models.failed.is_set())
+        self.assertEqual([b["keep_alive"] for e, b in self.client.calls if e == "generate"], ["30s", "30s", 0])
 
     def test_direct_preview_during_load_and_no_waiting_inference(self):
         handle = self.delayed()

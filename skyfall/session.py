@@ -103,7 +103,7 @@ class Session:
             # Report the provider's actual refusal, even if the bridge also exited nonzero.
             self.app.__exit__(type(error), error, error.__traceback__)
 
-    def prepare_model(self, *, helpers=False):
+    def prepare_model(self, *, helpers=False, allow_wait=False):
         """Use the normal router's synthetic admission checks, with no user request."""
         self.models.available()
         if self.router is not None:
@@ -117,7 +117,7 @@ class Session:
                 except RuntimeError:
                     self.run.prepared_helpers = self.helpers = None
             self._infer(lambda router: None)
-        return self.models.prepare(prepare, self._unload)
+        return self.models.prepare(prepare, self._unload, allow_wait=allow_wait)
 
     def release_model(self):
         if self.models.preparation:
