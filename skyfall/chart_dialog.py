@@ -1,13 +1,12 @@
 """Review a chart or table conversion. No model, network or app launch."""
 import os
 from pathlib import Path
-from threading import Event
 import time
 import tkinter as tk
 from tkinter import filedialog
 
 from .charts import Charts
-from .interruption import DispatchGuard, input_boundary
+from .interruption import ApprovalStop, DispatchGuard, input_boundary
 from .ollama import ProbeError
 from .panel import BG, FONT, GRAY, GREEN, INK, MINT
 
@@ -19,7 +18,7 @@ class ChartDialog:
         self.panel, self.store = panel, Tables() if table else Charts()
         self.prompt = ("Select " + (filename or "a trusted PDF")) if table else "Select a trusted presentation"
         self.busy = self.closing = False
-        self.stop = Event()
+        self.stop = ApprovalStop()
         self.timer = self.review = None
         self.win = w = tk.Toplevel(panel.root, bg=BG, padx=22, pady=18)
         w.title("Open Computer Use  /  " + ("Spreadsheet" if table else "PowerPoint"))

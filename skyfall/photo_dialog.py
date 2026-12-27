@@ -3,12 +3,11 @@
 import os
 from pathlib import Path
 from queue import Empty, SimpleQueue
-from threading import Event
 import time
 import tkinter as tk
 from tkinter import filedialog
 
-from .interruption import DispatchGuard, input_boundary
+from .interruption import ApprovalStop, DispatchGuard, input_boundary
 from .ollama import ProbeError
 from .panel import BG, ERRORS, FONT, GRAY, GREEN, INK, MINT
 from .photos import PhotoSession, check_count
@@ -30,7 +29,7 @@ class PhotoDialog:
     def __init__(self, panel):
         self.panel = panel
         self.session = PhotoSession(panel.session.config["safety"])
-        self.stop = Event()
+        self.stop = ApprovalStop()
         self.progress = SimpleQueue()
         self.busy = self.closing = False
         self.review = self.folder = self.timer = None

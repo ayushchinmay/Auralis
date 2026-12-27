@@ -3,14 +3,13 @@
 import os
 from pathlib import Path
 import sys
-from threading import Event
 import time
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
 from . import pages
 from .documents import Documents, WRITER, draft, draft_page, quick_draft
-from .interruption import DispatchGuard, input_boundary
+from .interruption import ApprovalStop, DispatchGuard, input_boundary
 from .ollama import ProbeError
 from .panel import BG, ERRORS, FONT, GRAY, GREEN, INK, MINT
 
@@ -35,7 +34,7 @@ class DocumentDialog:
         self.panel = panel
         self.store = Documents()
         self.saved = ""
-        self.stop = Event()
+        self.stop = ApprovalStop()
         self.win = w = tk.Toplevel(panel.root, bg=BG, padx=20, pady=16)
         w.title("Open Computer Use  /  Write")
         w.transient(panel.root)

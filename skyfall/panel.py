@@ -4,13 +4,13 @@ from concurrent.futures import ThreadPoolExecutor
 import os
 from queue import Empty, SimpleQueue
 import time
-from threading import Event, Thread
+from threading import Thread
 import tkinter as tk
 
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
 from .finder import LabelReview, eligible_label
-from .interruption import input_boundary
+from .interruption import ApprovalStop, input_boundary
 from .ollama import ModelStop, Ollama, ProbeError
 from .probe import inventory
 from .session import Session
@@ -143,7 +143,7 @@ class Panel:
         self.find_mode = tk.BooleanVar(value=False)
         self.view_mode = tk.BooleanVar(value=False)
         self.move_mode = tk.BooleanVar(value=False)
-        self.stop = Event()
+        self.stop = ApprovalStop()
         self.progress = SimpleQueue()
         self.tour_updates = SimpleQueue()
         self.applying = False

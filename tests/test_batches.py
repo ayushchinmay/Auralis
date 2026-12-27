@@ -1,13 +1,65 @@
-from threading import Event
+import ctypes
+import sys
+from threading import Event, current_thread
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 from skyfall.audit import packet, public_row, timings
-from skyfall.interruption import DispatchGuard
+from skyfall.interruption import ApprovalStop, DispatchGuard
 from skyfall.ollama import ProbeError
 from skyfall.session import Session
 from skyfall.tabs import Strip, WinTabs, sequence
+
+
+class ApprovalStopTests(unittest.TestCase):
+    def test_stop_stays_latched_until_native_guard_closes(self):
+        stop = ApprovalStop()
+        with patch("skyfall.interruption.Thread"), patch("skyfall.interruption.StopSignal") as factory, \
+                patch("skyfall.interruption.input_reader", return_value=lambda: (1, 2)):
+            signal = factory.return_value
+            with DispatchGuard((1, 2), stop) as guard:
+                stop.set()
+                signal.set.assert_called_once()
+                stop.clear()
+                with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                    guard.check()
+            signal.close.assert_called_once()
+            signal.set.reset_mock()
+            stop.clear()
+            self.assertFalse(stop.is_set())
+            stop.set()
+            signal.set.assert_not_called()
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                with DispatchGuard((1, 2), stop):
+                    self.fail("pre-cancelled guard entered")
+            self.assertEqual(signal.close.call_count, 2)
+            stop.clear()
+            self.assertFalse(stop.is_set())
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows kernel event")
+    def test_native_stop_while_watcher_is_blocked(self):
+        stop, blocked, release = ApprovalStop(), Event(), Event()
+        owner = current_thread()
+
+        def sample():
+            if current_thread() is not owner:
+                blocked.set()
+                release.wait(3)
+            return (1, 2)
+
+        with patch("skyfall.interruption.input_reader", return_value=sample):
+            with DispatchGuard((1, 2), stop) as guard:
+                try:
+                    self.assertTrue(blocked.wait(1))
+                    wait = guard.signal.api.WaitForSingleObject
+                    handle = ctypes.c_void_p(guard.signal.handle)
+                    self.assertEqual(wait(handle, 0), 258)
+                    stop.set()
+                    self.assertEqual(wait(handle, 0), 0)
+                    self.assertFalse(guard.cancelled)
+                finally:
+                    release.set()
 
 
 class BatchTests(unittest.TestCase):

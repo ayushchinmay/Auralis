@@ -53,6 +53,41 @@ class StopSignal:
             self.handle = None
 
 
+class ApprovalStop(Event):
+    """Forward a UI stop to native helpers even while the watcher is busy."""
+    def __init__(self):
+        super().__init__()
+        self._gate = Lock()
+        self._signals = set()
+
+    def attach(self, signal):
+        with self._gate:
+            if self.is_set():
+                raise ProbeError("tabs_cancelled")
+            self._signals.add(signal)
+
+    def detach(self, signal):
+        # Serialize with set() before the owner closes the native handle.
+        with self._gate:
+            self._signals.discard(signal)
+
+    def set(self):
+        with self._gate:
+            super().set()
+            for signal in self._signals:
+                try:
+                    signal.set()
+                except ProbeError:
+                    # Keep Stop latched. The guard also signals independently
+                    # on its next check and revokes the handle at teardown.
+                    continue
+
+    def clear(self):
+        with self._gate:
+            if not self._signals:
+                super().clear()
+
+
 class DispatchGuard:
     """Latch input or focus changes even while Python waits on a native provider."""
     def __init__(self, boundary, stop=None):
@@ -74,12 +109,16 @@ class DispatchGuard:
             try:
                 self.sample = input_reader()
                 self.signal = StopSignal()
+                if isinstance(self.stop, ApprovalStop):
+                    self.stop.attach(self.signal)
                 self.check()
                 self.thread = Thread(target=self._watch, daemon=True, name="approval-watch")
                 self.thread.start()
             except BaseException:
                 self.finished.set()
                 if self.signal:
+                    if isinstance(self.stop, ApprovalStop):
+                        self.stop.detach(self.signal)
                     self.signal.close()
                 raise
         return self
@@ -118,6 +157,8 @@ class DispatchGuard:
         if self.thread:
             self.thread.join()
         if self.signal:
+            if isinstance(self.stop, ApprovalStop):
+                self.stop.detach(self.signal)
             try:
                 self.signal.set()
             finally:
