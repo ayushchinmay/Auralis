@@ -1,0 +1,191 @@
+"""Review and approve one new PowerPoint copy. No model, network or app launch."""
+import os
+from threading import Event
+import time
+import tkinter as tk
+from tkinter import filedialog
+
+from .charts import Charts
+from .interruption import DispatchGuard, input_boundary
+from .ollama import ProbeError
+from .panel import BG, FONT, GRAY, GREEN, INK, MINT
+
+
+class ChartDialog:
+    def __init__(self, panel):
+        self.panel, self.store = panel, Charts()
+        self.busy = self.closing = False
+        self.stop = Event()
+        self.timer = self.review = None
+        self.win = w = tk.Toplevel(panel.root, bg=BG, padx=22, pady=18)
+        w.title("Open Computer Use  /  PowerPoint")
+        w.transient(panel.root)
+        w.protocol("WM_DELETE_WINDOW", self.close)
+        w.bind("<Escape>", self.cancel)
+        self.accept = tk.BooleanVar(w)
+        panel.label(w, "Pie to horizontal bars", 17, INK, True).pack(fill="x")
+        panel.label(w, "One 2D pie chart with a legend  ·  Local PPTX up to 8 MiB", 10, GRAY).pack(fill="x")
+        card = tk.Frame(w, bg="white", padx=14, pady=12)
+        card.pack(fill="both", expand=True, pady=14)
+        self.title = panel.label(card, "Select a trusted presentation", 11, INK, True)
+        self.title.pack(fill="x")
+        body = tk.Frame(card, bg="white")
+        body.pack(fill="x", pady=8)
+        self.preview = tk.Canvas(body, width=510, height=192, bg="white", highlightthickness=0)
+        scroll = tk.Scrollbar(body, command=self.preview.yview)
+        self.preview.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.preview.pack(side="left", fill="x", expand=True)
+        self.note = panel.label(card, "The original stays in place. Close it before choosing a file.", 10, GRAY,
+                                wraplength=510, justify="left")
+        self.note.pack(fill="x")
+        self.consent = tk.Checkbutton(w, variable=self.accept, command=self.controls, anchor="w",
+                                      text="I reviewed the data and approve creating this new copy.",
+                                      bg=BG, fg=INK, font=(FONT, 10))
+        self.consent.pack(fill="x")
+        self.status = panel.label(w, "Choose a file in a private folder. No file is opened in PowerPoint.",
+                                  10, GREEN, wraplength=520, justify="left")
+        self.status.pack(fill="x", pady=10)
+        row = tk.Frame(w, bg=BG)
+        row.pack(fill="x")
+
+        def button(label, fn, bg, fg):
+            return tk.Button(row, text=label, command=fn, font=(FONT, 10, "bold"), cursor="hand2",
+                             bg=bg, fg=fg, padx=14, pady=9, relief="flat", bd=0)
+        self.pick = button("Choose PPTX", self.choose, MINT, GREEN)
+        self.pick.pack(side="left")
+        button("Close", self.close, BG, GRAY).pack(side="left", padx=6)
+        self.save = button("Create copy", self.confirm, INK, "white")
+        self.save.pack(side="right")
+        self.controls()
+        w.grab_set()
+
+    def controls(self):
+        ready = not self.busy and self.review is not None
+        self.consent.configure(state="normal" if ready else "disabled")
+        self.pick.configure(state="disabled" if self.busy else "normal")
+        self.save.configure(state="normal" if ready and self.accept.get() else "disabled")
+
+    def clear(self):
+        if self.timer:
+            self.win.after_cancel(self.timer)
+        self.timer = self.review = self.store.pending = None
+        self.accept.set(False)
+        self.preview.delete("all")
+        self.title.configure(text="Select a trusted presentation")
+        self.note.configure(text="Choose a trusted local file with a short, simple name.")
+        self.controls()
+
+    def choose(self):
+        if self.busy:
+            return
+        self.clear()
+        path = filedialog.askopenfilename(parent=self.win, filetypes=[("PowerPoint", "*.pptx")])
+        if path:
+            self.submit(lambda: self.store.preview(path), False)
+
+    def render(self, review):
+        self.review = review
+        self.title.configure(text=f"Slide {review.slide}   ·   Bar chart   ·   Legend hidden")
+        self.note.configure(text=f"New copy   {review.path.with_name(review.target)}\n"
+                            "Preview uses cached values. Pie labels and slice offsets will be removed.")
+        values = [float(v) for _, v in review.rows]
+        maximum = max(map(abs, values)) or 1
+        y = 4
+        for i, (label, value) in enumerate(review.rows):
+            title = self.preview.create_text(2, y, text=label, anchor="nw", width=180, fill=INK, font=(FONT, 10))
+            amount = self.preview.create_text(502, y, text=value, anchor="ne", width=100, fill=INK, font=(FONT, 10, "bold"))
+            self.preview.create_rectangle(190, y+3, 190+values[i]/maximum*200, y+16, fill=GREEN, outline="")
+            y = max(self.preview.bbox(title)[3], self.preview.bbox(amount)[3], y+19) + 12
+        self.preview.configure(scrollregion=(0, 0, 510, y))
+        self.preview.yview_moveto(0)
+        self.timer = self.win.after(max(1, int((review.expires-time.monotonic())*1000)), self.cancel)
+        self.status.configure(text="Review expires in 60 seconds. Keep the pointer still after approval.")
+        self.controls()
+
+    def confirm(self):
+        r = self.review
+        if self.busy or not r or not self.accept.get():
+            return
+        self.win.after_cancel(self.timer)
+        self.timer = self.review = None
+        try:
+            if os.name == "nt":
+                boundary = input_boundary()
+                if boundary[1] != int(self.win.wm_frame(), 0):
+                    raise ProbeError("tabs_input_unavailable")
+                guard = DispatchGuard(boundary, self.stop)
+            else:
+                from .linux_input import X11Boundary, X11Guard
+                guard = X11Guard(X11Boundary(panel=self.win.winfo_id()), self.stop)
+        except (ProbeError, tk.TclError, ValueError):
+            self.clear()
+            self.status.configure(text="Cannot verify focus and input. Review again on a supported desktop.")
+            return
+
+        def create():
+            with guard:
+                return self.store.confirm(r, guard)
+        self.submit(create, True)
+
+    def submit(self, job, saving):
+        self.busy = True
+        self.stop.clear()
+        self.controls()
+        self.status.configure(text="Creating a verified copy…" if saving else "Reading chart data…")
+        future = self.panel.executor.submit(job)
+
+        def poll():
+            if not future.done():
+                self.win.after(15, poll)
+                return
+            self.busy = False
+            error = future.exception()
+            if saving or error or self.stop.is_set():
+                self.clear()
+            if self.closing:
+                self.close()
+            elif error or self.stop.is_set() and not saving:
+                reason = str(error) if isinstance(error, ProbeError) else ""
+                message = "Use a private folder and a simple filename. Check permissions."
+                if saving and self.store.created:
+                    message = "The copy could not be verified. Inspect the folder. The original is unchanged."
+                elif self.stop.is_set() or reason in ("document_stale", "tabs_cancelled"):
+                    message = "Stopped or changed. Choose the file again for a fresh review."
+                elif reason == "document_exists":
+                    message = "The copy already exists. No file was replaced."
+                elif reason == "chart_format":
+                    message = "Unsupported deck. Use one 2D pie with a legend and no linked or active content."
+                self.status.configure(text=message)
+            elif saving:
+                self.title.configure(text="Copy verified")
+                self.note.configure(text=str(future.result()))
+                self.status.configure(text="The original presentation is unchanged.")
+            else:
+                self.render(future.result())
+        self.win.after(15, poll)
+
+    def cancel(self, event=None):
+        if self.busy:
+            self.stop.set()
+        else:
+            self.clear()
+            self.status.configure(text="Review discarded. Choose a file to start again.")
+
+    def close(self):
+        if self.busy:
+            self.closing = True
+            self.cancel()
+            return
+        self.clear()
+        self.win.destroy()
+        # Drop the Tcl variable on the UI thread, even if a worker later
+        # collects a completed poll callback that still references this dialog.
+        self.accept = None
+        self.panel.charts = None
+        self.panel.busy = False
+        if self.panel.closing:
+            self.panel.root.after_idle(self.panel.close)
+        else:
+            self.panel.reset()
+            self.panel.controls()

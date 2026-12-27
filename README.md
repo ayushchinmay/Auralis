@@ -8,16 +8,16 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.49.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.50.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.49.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.50.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.49.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.50.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -273,6 +273,29 @@ submit your request or grant access to the screen or app labels.
   select a compatible installed CUDA runtime for its own private process.
   Set it to `false` or omit it for Ollama's normal discovery. This does
   not change an existing server, driver or system settings.
+
+### Change a PowerPoint chart
+
+Choose **Chart**, or enter `Turn this pie chart into a bar chart and hide its legend.`
+in **Ask**. Close the presentation and choose a trusted local PPTX in a private
+folder. Review the slide number, cached categories and values, and destination.
+Tick the approval box and choose **Create copy** within 60 seconds. Keep the
+pointer still while saving. Esc discards a preview. Saving requires a supported
+Windows or X11 input guard.
+
+The result is a new editable horizontal bar chart without a legend. A deck
+named `Sales.pptx` produces `Sales-bars.pptx` in the same folder. The app
+never overwrites or removes either file and does not launch a presentation
+app. Reopen the original to return to the previous chart. Pie-specific data
+labels and slice offsets are removed. Check formatting and values before use.
+
+Use a simple filename of up to 48 letters, digits, spaces, hyphens or
+underscores before the extension. Supported decks are at most 8 MiB, with up
+to 100 slides and one editable 2D pie with a legend, one series, and up to
+64 nonnegative cached values. Pictures of charts, macros, external links,
+complex workbooks, marked Windows downloads and some custom formatting are
+unsupported. The validation checks are not a file sanitizer. Only use trusted
+files. The conversion stays local and needs no model or Office installation.
 
 ### Create a document
 

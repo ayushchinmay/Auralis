@@ -25,7 +25,14 @@ sys.path.insert(0, sys.argv[1])
 from skyfall.session import Session
 from skyfall.audit import Run
 from skyfall.config import load_config
+from skyfall.charts import Charts
+from skyfall.interruption import DispatchGuard
 root = Path(sys.argv[1]).parent
+deck = Charts()
+source = root.parent/"Chart"/"Synthetic.pptx"
+review = deck.preview(source)
+assert review.slide == 1 and review.rows[0] == ("East", "13")
+assert deck.confirm(review, DispatchGuard(None)).read_bytes() == review.payload
 run = Run(root/'data/artifacts')
 with closing(Session(load_config(root/'data/config.local.yaml'), run)) as session:
     session.attach(int(sys.argv[2]), find=True)
@@ -60,7 +67,7 @@ def main():
         raise SystemExit("Use the Windows lab with the verified installer digest.")
     folder = Path("artifacts/distributions")
     previous = (folder / "SkyFall-0.29.0-Setup.pyw").resolve(strict=True)
-    current = (folder / "Open-Computer-Use-0.49.0-Windows-x64-Setup.exe").read_bytes()
+    current = (folder / "Open-Computer-Use-0.50.0-Windows-x64-Setup.exe").read_bytes()
     check(sha256(previous.read_bytes()).hexdigest() == OLD and sha256(current).hexdigest() == sys.argv[1],
           "installer digest")
     with TemporaryDirectory(prefix="SkyFall lab ") as tmp:
@@ -100,7 +107,7 @@ def main():
         with locked(root):
             invoke(installer, "update", expected=2)
         invoke(installer, "update")
-        check(inspect_app(app) == "0.49.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
+        check(inspect_app(app) == "0.50.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "upgrade retention")
         check(inspect_app(next(root.glob("recovery-0.29.0-*"))) == "0.29.0", "recovery")
         invoke(ui, "panel")
@@ -112,6 +119,9 @@ def main():
         # The legacy build predates reminders. Save the synthetic item in the upgraded runtime.
         invoke(app/"runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app/"Open Computer Use.pyw", "seed-reminder", root)
         invoke(app/"runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app/"Open Computer Use.pyw", "restart", root)
+        from benchmarks.chart_lab import fixture as chart_fixture
+        (home/"Chart").mkdir()
+        (home/"Chart"/"Synthetic.pptx").write_bytes(chart_fixture())
         with compiled_helper(SimpleNamespace(directory=home), "ControlFixture") as program, helper_process(
                 program, "menus") as (fixture, reply):
             check(reply() == "ready", "fixture startup")
@@ -135,7 +145,7 @@ def main():
         invoke(installer, "uninstall")
         check(not app.exists(), "uninstall")
         invoke(installer, "install")
-        check(inspect_app(app) == "0.49.0", "install")
+        check(inspect_app(app) == "0.50.0", "install")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "retention")
         invoke(app/"runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app/"Open Computer Use.pyw", "restart", root)
         invoke(ui, "panel")

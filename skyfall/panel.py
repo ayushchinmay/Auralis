@@ -130,7 +130,7 @@ class Panel:
         self.preparation_error = ""
         self.reported_release_failure = False
         self.busy = self.closing = False
-        self.photos = self.documents = None
+        self.photos = self.documents = self.charts = None
         self.drawing = self.discard_result = False
         self.plan = self.countdown = None
         self.review_hint = None
@@ -361,6 +361,7 @@ class Panel:
         self.photo_button.pack(side="right")
         self.document_button = self.button(header, "Write", self.open_documents, BG, GREEN, x=6)
         self.document_button.pack(side="right")
+        self.button(header, "Chart", self.open_chart, BG, GREEN, x=6).pack(side="right")
         self.navigator = outer = tk.Frame(body, bg=BG)
         outer.pack(fill="x")
         card = tk.Frame(outer, bg="white", padx=14, pady=12, highlightbackground=LINE, highlightthickness=1)
@@ -627,6 +628,16 @@ class Panel:
         self.busy = True
         self.controls()
 
+    def open_chart(self):
+        if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
+            return
+        from .chart_dialog import ChartDialog
+        self.reset()
+        self.charts = ChartDialog(self)
+        self.busy = True
+        self.controls()
+        return self.charts
+
     def open_photos(self):
         if self.busy or self.closing:
             return
@@ -855,6 +866,9 @@ class Panel:
         if self.documents:
             self.documents.cancel()
             return
+        if self.charts:
+            self.charts.cancel()
+            return
         if self.photos:
             self.photos.cancel()
             return
@@ -995,6 +1009,9 @@ class Panel:
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        from .charts import TASK as chart_task
+        if chart_task.fullmatch(" ".join(text.split())):
+            return self.open_chart()
         from .reminders import TASK
         if TASK.match(" ".join(text.split())):
             return self.open_reminders(text)
@@ -1383,6 +1400,9 @@ class Panel:
         self.root.after_cancel(self.idle_check)
         if self.documents:
             self.documents.close()
+            return
+        if self.charts:
+            self.charts.close()
             return
         if self.photos:
             self.photos.close()

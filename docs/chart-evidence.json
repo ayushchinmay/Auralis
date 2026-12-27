@@ -1,0 +1,47 @@
+{
+  "reference": {
+    "skydive": [
+      true,
+      9880,
+      "voice"
+    ],
+    "freefall": [
+      false,
+      180771,
+      "typed"
+    ]
+  },
+  "runs": [
+    {
+      "preview_ms": 48.906,
+      "save_ms": 73.758,
+      "readback_ms": 79.847,
+      "export_ms": 950.781
+    },
+    {
+      "preview_ms": 44.201,
+      "save_ms": 68.646,
+      "readback_ms": 74.893,
+      "export_ms": 995.916
+    },
+    {
+      "preview_ms": 44.328,
+      "save_ms": 68.774,
+      "readback_ms": 74.521,
+      "export_ms": 994.858
+    },
+    {
+      "preview_ms": 53.92,
+      "save_ms": 80,
+      "readback_ms": 85.802,
+      "export_ms": 1056.489
+    },
+    {
+      "preview_ms": 48.084,
+      "save_ms": 73.033,
+      "readback_ms": 78.708,
+      "export_ms": 1099.776
+    }
+  ],
+  "round_trip": true
+}

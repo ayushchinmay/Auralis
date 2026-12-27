@@ -2367,3 +2367,45 @@ FL Studio basename with an offscreen native menu, including a second Mixer
 entry under Tools. It verifies the View path and displayed F9 key, plus the
 default-only fallback for a missing Playlist entry. It does not exercise
 FL Studio's own rendering or accessibility support.
+
+## Editable chart conversion in 0.50.0
+
+The [published Keynote task](https://openskydive.bot/benchmarks-everyday-keynote-chart.html)
+checks for a bar chart with no legend after export. The
+[pinned results](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+record a single 9.880 s Skydive voice pass and a Freefall typed failure
+after 180.771 s. The failure is not a completion time.
+
+The Linux lab used the same instruction in Ask on a private virtual desktop.
+It generated a one-slide PowerPoint deck using python-pptx with an embedded
+worksheet, verified the original pie and legend in an Impress export, then
+ran five trials with separate copies of that input. The timer begins before
+entering the instruction. The file picker and approval were automated.
+
+| Milestone | Median elapsed ms | Slowest ms |
+|---|---:|---:|
+| Preview available | 48.084 | 53.920 |
+| Copy saved and verified | 73.033 | 80.000 |
+| python-pptx readback | 78.708 | 85.802 |
+| Impress ODP export checked | 995.916 | 1099.776 |
+
+All five packaged runs preserved the original and produced a native bar
+series with the legend removed. The exported chart retained East, West and
+North with values 13, 45 and 27. Re-exporting the last ODP to PPTX also
+confirmed horizontal orientation. A development run had a 3.064 s preview
+delay during Tcl variable cleanup. Releasing that variable on the UI thread
+removed the delay in subsequent trials.
+
+This is a purpose-built file conversion. The public runs operated Keynote
+on macOS with an open deck. The local lab uses a separate PPTX, synthetic
+file choice, immediate consent and headless Impress for verification. These
+differences prevent a direct speed ranking. Windows separately passed a
+hidden dialog check with a synthetic input boundary and an installed runtime
+copy test. It was not tested in Microsoft PowerPoint.
+
+See the [five trial measurements](chart-evidence.json) and
+[lab code](../benchmarks/chart_lab.py). To reproduce, use a disposable
+network-isolated Linux guest with Xvfb, XInput, Tk, python-pptx 1.0.2,
+LibreOffice Impress and Calc. Put the pinned data in `everyday.json` at
+the lab checkout root, then run `python3 -m benchmarks.chart_lab` on a
+lab branch. The Windows version runs only the generated offscreen test.
