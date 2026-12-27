@@ -82,6 +82,19 @@ class EndpointTests(unittest.TestCase):
 
 
 class VoiceTests(unittest.TestCase):
+    def test_menu_speech_evidence_keeps_misses_and_wrong_branches(self):
+        from benchmarks.compare_branch_speech import REPORT, score
+        data = json.loads(REPORT.read_bytes())
+        summary = score(data)
+        self.assertEqual(summary["0.76.0"]["missed"], 14)
+        self.assertEqual(summary["0.77.0"]["wrong"], 5)
+        self.assertEqual(summary["0.77.1"]["verified"], 14)
+        self.assertEqual(summary["0.77.1"]["declined"], 16)
+        for field, value in (("activations", 1), ("popups", 1), ("wheel_sha256", ""),
+                             ("speech", data["windows"][-1]["speech"][:-1])):
+            with self.subTest(field=field), self.assertRaises(RuntimeError):
+                score({**data, "windows": [*data["windows"][:-1], {**data["windows"][-1], field: value}]})
+
     def test_speech_results_against_installer_manifests(self):
         from benchmarks.installed_voice_lab import GUIDES, REFUSALS
         from benchmarks.compare_short import elapsed
@@ -107,10 +120,10 @@ class VoiceTests(unittest.TestCase):
 
     def test_all_spoken_guide_entries_resolve_locally(self):
         from skyfall.app_guide import PROFILES, lookup, question
-        from skyfall.voice import guide_vocabulary, spoken_guide
+        from skyfall.voice import guide_vocabulary, menu_vocabulary, spoken_guide
         guide = guide_vocabulary()
         ask = vocabulary(False, ask=True)
-        self.assertEqual(ask, {**vocabulary(False), **guide})
+        self.assertEqual(ask, {**vocabulary(False), **guide, **menu_vocabulary()})
         self.assertGreater(len(ask), 1000)
         header = grammar_frame(ask)
         self.assertGreater(len(header), 32767)
@@ -133,6 +146,25 @@ class VoiceTests(unittest.TestCase):
                                  ("where is the mixer in f l studio", "Mixer"),
                                  ("where is the preview pane in file explorer", "Preview pane")):
             self.assertEqual(lookup(None, question(guide[speech]))[1], expected)
+
+    def test_menu_drafts_keep_the_exact_scope_and_never_grant_input(self):
+        from skyfall.finder import menu_request
+        from skyfall.requests import plan
+        from skyfall.voice import menu_vocabulary
+        menus = menu_vocabulary()
+        self.assertGreater(len(menus), 250)
+        self.assertTrue(set(menus).isdisjoint(vocabulary(False)))
+        self.assertTrue(set(menus).isdisjoint(vocabulary(True, ask=True)))
+        for draft in menus.values():
+            self.assertTrue(menu_request(draft))
+            self.assertEqual(plan(draft, windows=True, limit=4, infer=self.fail).kind, "find")
+        for spoken, path in (
+                ("where is the zoom in in the zoom submenu of view", ("Zoom In", ("View", "Zoom"))),
+                ("where are audio settings in the options menu", ("Audio settings", ("Options",))),
+                ("where is the wave file in the export submenu of file", ("Wave file", ("File", "Export"))),
+                ("where is reset in the tools menu", ("Reset", ("Tools",)))):
+            self.assertEqual(menu_request(menus[spoken]), path)
+        self.assertNotIn("where is the password in the tools menu", menus)
 
     def test_ask_voice_still_requires_manual_review(self):
         from skyfall.panel import Panel

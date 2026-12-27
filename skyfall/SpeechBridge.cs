@@ -88,10 +88,42 @@ static class SpeechBridge
     {
         var choices = new SrgsOneOf();
         var phrases = new System.Collections.Generic.HashSet<string>(words);
-        // Factor only pairs already present in the whitelist. Grouping on
-        // both the verb and the app prevents cross-app command combinations.
+        // Let SAPI hear a mismatched menu branch instead of forcing the
+        // nearest approved phrase. Only exact entries in words can yield
+        // an index in Recognize. Invalid combinations always abstain.
+        var menu = new Regex(@"^(where (?:is|are)) the (.+) in the (.+) (menu|submenu of (.+))$");
+        var scoped = words.Select(word => menu.Match(word)).Where(m => m.Success &&
+            phrases.Contains(m.Groups[1].Value + " " + m.Value.Substring(m.Groups[1].Length + 5))).ToArray();
+        if (scoped.Length > 0)
+        {
+            var roots = scoped.Select(m => m.Groups[5].Success ? m.Groups[5].Value : m.Groups[3].Value)
+                              .Distinct().ToArray();
+            var parents = scoped.Where(m => m.Groups[5].Success).Select(m => m.Groups[3].Value)
+                                .Distinct().ToArray();
+            if (roots.Length > 32 || parents.Length > 32 || scoped.Length > 256)
+                throw new InvalidDataException();
+            foreach (var group in scoped.GroupBy(m => m.Groups[1].Value))
+            {
+                var names = new SrgsOneOf();
+                foreach (var name in group.Select(m => m.Groups[2].Value).Distinct())
+                    names.Add(new SrgsItem(name));
+                var tails = new SrgsOneOf();
+                foreach (string root in roots) tails.Add(new SrgsItem(root + " menu"));
+                if (parents.Length > 0)
+                    tails.Add(new SrgsItem(new SrgsOneOf(parents), new SrgsText("submenu of"),
+                                           new SrgsOneOf(roots)));
+                choices.Add(new SrgsItem(new SrgsText(group.Key), new SrgsItem(0, 1, "the"),
+                                         names, new SrgsText("in the"), tails));
+            }
+            foreach (var m in scoped)
+            {
+                phrases.Remove(m.Value);
+                phrases.Remove(m.Groups[1].Value + " " + m.Value.Substring(m.Groups[1].Length + 5));
+            }
+        }
+        // Keep the app-specific question grammar grouped by verb and app.
         var question = new Regex(@"^(where (?:is|are)) the (.+) (in .+)$");
-        var paired = words.Select(word => question.Match(word)).Where(m => m.Success)
+        var paired = words.Where(phrases.Contains).Select(word => question.Match(word)).Where(m => m.Success)
             .Select(m => new { Full = m.Value, Head = m.Groups[1].Value, Name = m.Groups[2].Value,
                                Tail = m.Groups[3].Value })
             .Where(q => phrases.Contains(q.Head + " " + q.Name + " " + q.Tail));

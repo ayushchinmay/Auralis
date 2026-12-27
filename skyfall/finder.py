@@ -46,7 +46,7 @@ def menu_request(text):
         # Require an explicit menu noun so app names and spatial queries keep
         # their existing meaning. Keep "In" in commands such as "Zoom In".
         spoken = re.fullmatch(
-            r"(?:where is|where can I find|locate|find) (?:the )?(.+) (?:in|under) (?:the )?"
+            r"(?:where is|where are|where can I find|locate|find) (?:the )?(.+) (?:in|under) (?:the )?"
             r"(.+?) (menu|submenu of (?:the )?(.+))", text, re.I)
         if not spoken:
             return None

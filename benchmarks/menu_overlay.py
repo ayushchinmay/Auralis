@@ -17,7 +17,7 @@ from skyfall.session import Session
 from skyfall.windows import compiled_helper, helper_process
 
 
-def observe(name, home, remap, branches=False):
+def observe(name, home, remap, branches=False, speech=False):
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir()), "lab home")
@@ -66,6 +66,9 @@ def observe(name, home, remap, branches=False):
                 work.discard()
                 cleared()
             report = dict(draw_ms=samples)
+            if speech:
+                from benchmarks.branch_speech import measure
+                report.update(measure(run, work, find, cleared))
             if branches:
                 report["branches"] = []
                 for query, key, path in (
@@ -97,11 +100,11 @@ def observe(name, home, remap, branches=False):
 def main():
     check(sys.platform == "win32" and branch().startswith("lab/"), "Windows lab only")
     lab.api()
-    if len(sys.argv) == 4:
-        _, name, folder, version = sys.argv
+    if len(sys.argv) == 5:
+        _, name, folder, version, mode = sys.argv
         home = Path(folder)
         try:
-            result = observe(name, home, version != "0.57.0", version == "0.76.0")
+            result = observe(name, home, version != "0.57.0", mode == "branches", mode == "speech")
             with (home/"result").open("x") as file:
                 json.dump(result, file)
         except Exception as error:
@@ -114,6 +117,12 @@ def main():
     versions = ("source",) if sys.argv[1:] == ["--source"] else ("0.57.0", "0.58.0")
     if sys.argv[1:] == ["--branches"]:
         versions = ("0.76.0",)
+    if sys.argv[1:] == ["--speech"]:
+        versions = ("0.76.0", "0.77.0", "0.77.1")
+    if sys.argv[1:] == ["--speech-source"]:
+        versions = ("source",)
+    mode = {"--branches": "branches", "--speech": "speech", "--speech-source": "speech"}.get(
+        next(iter(sys.argv[1:]), ""), "default")
     for version in versions:
         name = "OCU-"+uuid4().hex
         desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
@@ -127,9 +136,9 @@ def main():
                 command = ("import sys,runpy,pathlib;sys.path.insert(0,sys.argv.pop(1));import skyfall;"
                            "assert pathlib.Path(skyfall.__file__).resolve().parent==pathlib.Path(sys.path[0])/'skyfall';"
                            "runpy.run_module('benchmarks.menu_overlay',run_name='__main__')")
-                args = [sys.executable, "-B", "-c", command, root, name, home, version]
+                args = [sys.executable, "-B", "-c", command, root, name, home, version, mode]
                 with lab.launch(desk, name, args, Path.cwd()) as child:
-                    check(lab.kernel.WaitForSingleObject(child.process, 60000) == 0, "timeout")
+                    check(lab.kernel.WaitForSingleObject(child.process, 120000) == 0, "timeout")
                     if (home/"error").exists():
                         raise RuntimeError((home/"error").read_text())
                     result = json.loads((home/"result").read_bytes())

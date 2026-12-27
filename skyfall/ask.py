@@ -254,12 +254,27 @@ class Workspace:
                       "No live match. " + default_note(profile, command, keys), "preview")
 
     def _follow_menu(self, text, start, stop):
-        from .app_guide import location
+        from .app_guide import Destination, EDITOR_MENUS, location
         from .atspi import LinuxFinder
+        from .finder import menu_request
         from .linux_menus import hint
         image = getattr(self.check, "image_name", None)
         head, sep, topic = text.strip().lower().partition(" for ")
-        destination = location("Where is " + topic, image) if sep and head == "follow menu" else None
+        destination = None
+        if sep and head == "follow menu":
+            query = "Where is " + topic
+            scope = menu_request(query)
+            if scope is None:
+                destination = location(query, image)
+            elif scope and callable(image):
+                leaf, prefix = scope
+                editor = image()
+                entries = EDITOR_MENUS.get(editor, {}) if type(editor) is str else {}
+                matches = [Destination(label, parents) for parents, labels in entries.items()
+                           if tuple(p.casefold() for p in parents) == tuple(p.casefold() for p in prefix)
+                           for label in labels if label.casefold() == leaf.casefold()]
+                if len(matches) == 1:
+                    destination, = matches
         if not destination or not destination.prefix or destination.default is not None:
             return Review("find", "No unique editor path",
                           "Connect to Geany or Mousepad and name one command, such as Follow menu for Join Lines.",

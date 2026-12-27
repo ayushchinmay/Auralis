@@ -74,6 +74,41 @@ def guide_vocabulary():
     return phrases
 
 
+def menu_vocabulary():
+    """Only bundled labels enter SAPI. The connected app must verify the path."""
+    from .app_guide import EDITOR_MENUS, MENU_PATHS
+    paths = {tuple(path.split(" → ")) for app in MENU_PATHS.values() for path in app.values()}
+    paths.update((*prefix, label) for app in EDITOR_MENUS.values()
+                 for prefix, labels in app.items() for label in labels)
+    for root, labels in (
+        ("File", ("New", "New Window", "Open", "Close", "Save", "Print Preview")),
+        ("Project", ("New", "Open", "Close")),
+        ("Edit", ("Undo", "Redo", "Cut", "Copy", "Paste", "Find", "Replace")),
+        ("View", ("Reset", "Status Bar", "Word Wrap")),
+        ("Tools", ("Reset", "Options", "Settings")),
+        ("Help", ("About", "Contents")),
+    ):
+        paths.update((root, label) for label in labels)
+    paths.update(("View", "Zoom", label) for label in ("Zoom In", "Zoom Out"))
+    phrases = {}
+    for path in sorted(paths):
+        root, *middle, label = path
+        if len(middle) > 1:
+            raise ProbeError("voice_engine")
+        parent = f"{middle[0]} submenu of {root}" if middle else f"{root} menu"
+        spoken = label.lower().replace("3d", "three d").replace("mp3", "m p three")
+        spoken = spoken.replace("drc", "d r c").replace("pcb", "p c b")
+        plural = spoken.endswith(" settings") or spoken in (
+            "settings", "properties", "options", "preferences", "line numbers", "programming languages")
+        for verb in (("is", "are") if plural else ("is",)):
+            for article in ("", "the "):
+                words = f"where {verb} {article}{spoken} in the {parent.lower()}"
+                draft = f"Where {verb} {article}{label} in the {parent}?"
+                if phrases.setdefault(words, draft) != draft:
+                    raise ProbeError("voice_engine")
+    return phrases
+
+
 def vocabulary(finder, *, ask=False):
     """Keys are spoken forms. Values are ordinary panel requests, never action JSON."""
     if finder:
@@ -96,6 +131,10 @@ def vocabulary(finder, *, ask=False):
         phrases.update({"which tab": "status", "how many tabs": "status"})
         if ask:
             phrases.update(guide_vocabulary())
+            menus = menu_vocabulary()
+            if phrases.keys() & menus.keys():
+                raise ProbeError("voice_engine")
+            phrases.update(menus)
     return phrases
 
 

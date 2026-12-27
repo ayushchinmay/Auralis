@@ -3,6 +3,51 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Spoken Windows menu questions and Linux tracking in 0.77.1
+
+The [Windows fixture](../benchmarks/branch_speech.py) used the local David and
+Zira voices on an inactive desktop. Each spoke seven supported questions and
+eight unsupported requests. The harness forwarded a draft to Preview only
+after checking the exact command and ancestors. It verified the menu path,
+expected shortcut where specified, a completed click-through overlay, no
+pending actions, zero menu openings and zero activations.
+
+| Wheel | Verified hints | Unsupported requests declined | Incorrect drafts |
+| --- | ---: | ---: | ---: |
+| 0.76.0 | 0/14 | 16/16 | 0 |
+| 0.77.0 development build | 14/14 | 11/16 | 5 |
+| 0.77.1 | 14/14 | 16/16 | 0 |
+
+The first grammar could mishear a wrong menu as a known one. The revised
+grammar lets the recognizer hear command and branch names independently.
+Only a complete phrase in the fixed vocabulary can produce a draft. The
+samples include two Reset commands in different menus, a nested Wave file
+command and unsupported branch combinations. They informed development.
+They cannot predict recognition accuracy with other voices or background noise.
+
+In 0.77.1, median time from reviewed Preview to the visible instant-mode
+hint was 108.53 ms with a warm helper. Audio was supplied through a private
+pipe without real-time pacing. This timing excludes recognition, speech,
+wake detection and user review. No microphone was opened. A separate
+installed run measured median recognizer readiness of 256.32 ms over four
+starts, verified all 24 previous alias samples, declined 12 unsupported
+requests and rejected ten malformed grammar frames.
+
+On a separate isolated X11 display, [Geany and Mousepad](../benchmarks/linux_follow_lab.py)
+each completed five three-level walkthroughs. Three per editor named the
+exact submenu and two used the command alone. The median time to show
+the first hint for the three explicit branches was 82.55 ms in Geany
+and 74.40 ms in Mousepad. These were warm requests. The harness opened
+expandable menus on the private display and checked the pointer position
+and empty input shape at each step. It never selected the leaf. Both
+editors also passed cancellation before opening the menu.
+
+Run `python -m benchmarks.compare_branch_speech` to validate the
+[recorded trials](branch-speech-evidence.json). Reproduction uses
+`benchmarks.menu_overlay --speech`, `benchmarks.voice_aliases --menu`
+and `benchmarks.linux_menu_lab --editor --follow` with and without
+`--mousepad` in their respective labs.
+
 ## Choosing the right menu branch in 0.76.0
 
 The [test questions](../benchmarks/branch_lab.py) name a menu or a submenu

@@ -9,6 +9,32 @@ from skyfall.ollama import ProbeError
 
 
 class LinuxMenuFollowTests(unittest.TestCase):
+    def test_explicit_branch_is_pinned_to_editor_and_live_lookup(self):
+        from skyfall.ask import Workspace
+        from skyfall.atspi import LinuxFinder
+        from time import perf_counter_ns
+        session = Mock(backend=Mock(spec=LinuxFinder))
+        work = Workspace(session)
+        work.check = Mock()
+        work.check.image_name.return_value = "geany"
+        question = "Follow menu for Join Lines in the Format submenu of Edit"
+        with patch("skyfall.linux_menus.hint") as hint, patch.object(work, "_open") as attach:
+            for text in (question.replace("Edit", "File"), question.replace("Format", "Tools"),
+                         question + " then Save", question.replace("Format", "Password"),
+                         "Follow menu for Join Lines in the Edit menu"):
+                self.assertEqual(work._follow_menu(text, perf_counter_ns(), None).outcome, "abstain")
+            work.check.image_name.return_value = "mousepad"
+            self.assertEqual(work._follow_menu(question, perf_counter_ns(), None).outcome, "abstain")
+            attach.assert_not_called()
+            hint.assert_not_called()
+            work.check.image_name.return_value = "geany"
+            hint.return_value = {"result": "stale"}
+            self.assertEqual(work._follow_menu(question, perf_counter_ns(), None).outcome, "abstain")
+            self.assertEqual(hint.call_args.args[1:3], ("Join Lines", "point"))
+            self.assertEqual(hint.call_args.args[-1], ("Edit", "Format"))
+            self.assertEqual(hint.call_args.kwargs, {"follow": True})
+            hint.assert_called_once()
+
     def setUp(self):
         flags = "EDITABLE DEFUNCT ENABLED VISIBLE SHOWING".split()
         self.api = SimpleNamespace(StateType=SimpleNamespace(**{k: k for k in flags}),

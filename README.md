@@ -9,16 +9,16 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.76.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.77.1-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.76.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.77.1_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.76.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.77.1.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -195,7 +195,10 @@ does not infer keyboard shortcuts from the menu.
 
 For a numbered pointer that moves as you open each submenu, type
 `Follow menu for Join Lines` in Ask with Geany connected, or
-`Follow menu for Solarized Dark` with Mousepad connected. The pointer
+`Follow menu for Solarized Dark` with Mousepad connected. You can also
+name the exact branch, for example `Follow menu for Join Lines in the
+Format submenu of Edit`. The named path must match the built-in editor
+guide and the live menu. An incorrect branch stops the lookup. The pointer
 stays for up to eight seconds on a single unscaled local X11 display.
 You control the mouse and choose whether to activate the command.
 Press Escape to dismiss the hint.
@@ -624,6 +627,12 @@ current filter on Windows. Name the app in each question. Without a
 connection, Preview shows the local default. A matching connected desktop
 app can also supply a verified path. Recognition depends on pronunciation
 and the microphone. Only a sample has been tested with synthesized speech.
+
+For a menu in the connected window, you can name the branch instead of
+the app. Try “Where is the mixer in the View menu?” or “Where is the
+wave file in the Export submenu of File?” Windows Ask includes 286
+spoken menu phrases from a fixed list. The recognizer uses local labels
+bundled with the app. It never builds its vocabulary from your documents.
 
 Check the editable draft. **Preview** is a separate step. A selection still
 needs **Apply move**. A wrong or unsupported phrase may be misheard. No

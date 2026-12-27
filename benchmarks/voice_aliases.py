@@ -63,7 +63,9 @@ def main():
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as directory:
         versions = ("0.73.0", "0.74.0", "0.74.1")
-        check(not sys.argv[1:] or sys.argv[1:] == ["--latest"], "unknown argument")
+        if sys.argv[1:] == ["--menu"]:
+            versions = ("0.77.1",)
+        check(sys.argv[1:] in ([], ["--latest"], ["--menu"]), "unknown argument")
         for version in (versions[-1:] if sys.argv[1:] else versions):
             app, digest = install(Path(directory)/version, version)
             script = ("import sys,pathlib;sys.path[:0]=[sys.argv[1],str(pathlib.Path.cwd())];"

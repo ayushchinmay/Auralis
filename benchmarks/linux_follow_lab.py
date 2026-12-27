@@ -64,11 +64,14 @@ def measure(backend, server, display, window, mousepad):
     run = Run()
     with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
         work.connect(backend.pid)
-        for label in ("Password", "Unknown", "Join Lines then Save"):
+        scoped = f"{path[-1]} in the {path[1]} submenu of {path[0]}"
+        for label in ("Password", "Unknown", "Join Lines then Save",
+                      scoped + " then Save", f"{path[-1]} in the {path[1]} submenu of File",
+                      f"{path[-1]} in the Other submenu of {path[0]}"):
             check(work.preview("Follow menu for " + label, ai=True).outcome == "abstain", "unknown")
-        for _ in range(5):
+        for label in (path[-1], scoped, scoped, path[-1], scoped):
             start = time.monotonic()
-            review = work.preview("Follow menu for " + path[-1], ai=True)
+            review = work.preview("Follow menu for " + label, ai=True)
             check(review.outcome == "scheduled" and review.detail.startswith(" → ".join(path)), str(review.outcome))
             child = session.backend.guide.child
             check(wait_for(0, child) == window.id, "menu bar")
