@@ -113,6 +113,26 @@ def menu_vocabulary():
     return phrases
 
 
+def named_commands():
+    """The spoken app is mandatory. Keep connected-only phrases out of this grammar."""
+    from .editors import DESTINATIONS, NAMES, SHARED
+    from .navigation import intent
+    words = {}
+    for app, entries in DESTINATIONS.items():
+        for key, entry in entries.items():
+            speech = {"code": "vs code", "pcbnew": "key cad", "eeschema": "key cad schematic"}[app]
+            if app == "pcbnew" and key in SHARED:
+                speech = "key cad p c b editor"
+            topic = entry.title.lower().replace("3d", "three d")
+            words[f"open {topic} in {speech}"] = f"Open {entry.title} in {NAMES[app]}"
+    for app, label in (("chrome", "Chrome"), ("msedge", "Edge")):
+        for topic in ("task manager", "settings", "downloads", "extensions",
+                      "privacy settings", "appearance settings", "download settings"):
+            if intent("Open " + topic, app + ".exe"):
+                words[f"open {topic} in {label.lower()}"] = f"Open {topic} in {label}"
+    return words
+
+
 def vocabulary(finder, *, ask=False, browser=None):
     """Keys are spoken forms. Values are ordinary panel requests, never action JSON."""
     if finder:
@@ -140,6 +160,8 @@ def vocabulary(finder, *, ask=False, browser=None):
                 raise ProbeError("voice_engine")
             phrases.update(menus)
             from .editors import IMAGES, DESTINATIONS
+            if browser == "named":
+                phrases.update(named_commands())
             if browser in IMAGES:
                 for item in DESTINATIONS[IMAGES[browser]].values():
                     phrases["open " + item.title.lower().replace("3d", "three d")] = "Open " + item.title

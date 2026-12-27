@@ -127,7 +127,9 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
         args.remove("--force-renderer-accessibility")
         ready = "Sudoku | Open Computer Use"
         args[-1] = address(compact)
-    if app == "Edge" and paths not in (2, 3):
+    if paths == 5:
+        args.remove("--force-renderer-accessibility")
+    if app == "Edge" and paths not in (2, 3, 5):
         args[1:1] = ["--inprivate", "--new-window"]
     if paths == 3 and not compact:
         args[-2] = "--window-size=1440,900"
@@ -145,6 +147,18 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
                 time.sleep(.08)
             (hwnd, pid), = window()
             time.sleep(.7)
+            if paths == 5:
+                from benchmarks.named_window_lab import ambiguous
+                second = [args[0], "--user-data-dir="+str(home/"second"), *args[2:]]
+                with lab.launch(desk, name, second, home):
+                    until = time.monotonic()+18
+                    while len(window()) != 2:
+                        check(time.monotonic() < until, "missing second window")
+                        time.sleep(.08)
+                    report = ambiguous(desk, name, app, window)
+                    with (home/"results.json").open("x") as out:
+                        json.dump(report, out)
+                return
             if paths == 4:
                 from benchmarks.sudoku_lab import exercise
                 report = exercise(desk, name, pid, hwnd, app, compact)
@@ -299,7 +313,7 @@ def main():
     if len(sys.argv) == 5:
         home = Path(sys.argv[2])
         try:
-            check(sys.argv[4] in tuple(map(str, range(18))), "unknown lab mode")
+            check(sys.argv[4] in tuple(map(str, range(19))), "unknown lab mode")
             mode = int(sys.argv[4])
             observe(sys.argv[1], home, sys.argv[3], bool(mode % 2), 2 <= mode < 6, 4 <= mode < 6,
                     6 <= mode < 8, 8 <= mode < 10, max(0, (mode-8)//2))

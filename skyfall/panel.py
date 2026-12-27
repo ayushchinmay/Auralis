@@ -39,6 +39,12 @@ ERRORS = {
     "filter_protected": "An input is protected or editable. No filter allowed.",
     "filter_control": "This app needs one supported local Filter box and a standard WPF list.",
     "tabs_window": "Choose a running app's main window.",
+    "named_missing": "No matching window. Open the app first, then try again.",
+    "named_ambiguous": "More than one window matches. Use Pick window to choose one.",
+    "named_unavailable": "Could not verify a standard installation. Use Pick window to choose a trusted app.",
+    "named_hidden": "Restore the window on this desktop and close any open dialog before trying again.",
+    "named_changed": "The matching window changed. Check the app before trying again.",
+    "named_focus": "Windows could not bring the app forward. Use Pick window instead.",
     "tabs_ambiguous_strip": "Choose a window with exactly one accessible tab strip.",
     "tabs_cancelled": "Input changed. Review the destination again.",
     "tabs_sequence": "Use distinct destinations, such as “tab 2 then last tab”. Check the tab count and batch limit.",
@@ -121,7 +127,7 @@ def scan_inventory(config, stop, results):
 
 
 class Panel:
-    def __init__(self, root, session):
+    def __init__(self, root, session, *, start_in_ask=False):
         self.root, self.session = root, session
         self.work = Workspace(session)
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="desktop")
@@ -141,7 +147,7 @@ class Panel:
         self.review_ticket = self.review_frame = self.review_timer = None
         self.buttons = []
         self.ai = tk.BooleanVar(value=False)
-        self.ask_mode = tk.BooleanVar(value=False)
+        self.ask_mode = tk.BooleanVar(value=start_in_ask)
         self.auto_open = tk.BooleanVar(value=False)
         self.auto_sudoku = tk.BooleanVar(value=False)
         self.target_image = None
@@ -168,10 +174,13 @@ class Panel:
         self.draw()
         self.shortcut_store = self.reminder_store = self.next_due = None
         self.init_reminders(getattr(session.run, "preferences", None))
-        self.show_view(Strip(5, 1))
-        self.reset()
+        if start_in_ask:
+            self.mode_changed(initial=True)
+        else:
+            self.show_view(Strip(5, 1))
+            self.reset()
         self.text.trace_add("write", lambda *_: self.reset() if not self.busy else None)
-        self.pid_text.trace_add("write", lambda *_: self.reset() if not self.busy else None)
+        self.pid_text.trace_add("write", self.pid_changed)
         self.entry.focus_set()
         self.idle_check = root.after(500, self.check_idle)
 
@@ -543,6 +552,9 @@ class Panel:
         if self.auto_open.get():
             self.voice_detail.configure(text=f'Say “{phrase}” when armed, then wait for Listening. '
                                              'Supported tools will open automatically. Audio stays local.')
+            if self.work.pid is None:
+                self.voice_detail.configure(text='Name the app in your request. A matching window will come forward '
+                                                 'and open the tool. Stay in this panel while speaking.')
         if self.auto_sudoku.get():
             tools = " Browser tools can also open." if self.auto_open.get() else ""
             self.voice_detail.configure(text=f'After “{phrase}”, wait for Listening. “Solve Sudoku” will fill the board.'
@@ -559,6 +571,8 @@ class Panel:
             return
         find, ask = self.find_mode.get(), self.ask_mode.get()
         browser = self.target_image if ask else None
+        if ask and self.work.pid is None and not self.pid_text.get().strip():
+            browser = "named"
         self.voice_back.focus_set()
         self.voice_start.configure(state="disabled")
         self.voice_wake.configure(state="disabled")
@@ -595,7 +609,8 @@ class Panel:
                 self.voice_title.configure(text="Wake phrase heard", fg=theme.ACCENT)
                 self.voice_detail.configure(text="Wait for Listening before speaking your command.")
             elif stage == "listening":
-                example = ("“Where is the preview pane in File Explorer?”" if self.ask_mode.get() else
+                example = ("“Where is the task manager in Chrome?”" if self.ask_mode.get() and not self.work.pid else
+                           "“Where is the preview pane in File Explorer?”" if self.ask_mode.get() else
                            "“circle print” or “point to settings”" if self.find_mode.get() else
                            "“next tab” or “circle tab three”")
                 self.voice_title.configure(text="●  Listening", fg="#ffb5a5")
@@ -621,6 +636,9 @@ class Panel:
         self.entry.icursor("end")
         if self.automatic_action() is True:
             self.open_destination()
+            return
+        if self.navigation_action() in ("Open", "Open with AI"):
+            self.message("Review what I heard", "Choose Open to navigate or Preview to check the request.")
             return
         self.message("Review what I heard", "Edit the request if needed, then choose Preview. No action has run.")
 
@@ -675,11 +693,19 @@ class Panel:
         return ((self.auto_open.get() and action in ("Open", "Open with AI"))
                 or (self.auto_sudoku.get() and action in ("Solve", "Fill one")))
 
+    def named_app(self):
+        if (os.name == "nt" and self.ask_mode.get() and self.work.pid is None and
+                not self.target_image and not self.pid_text.get().strip()):
+            from .navigation import named_app
+            return named_app(self.text.get().strip(), ai=self.ai.get())
+
     def navigation_action(self):
         from .navigation import plan, navigation_question
         from .sudoku import practice_request, request
         if os.name == "nt" and self.ask_mode.get() and practice_request(self.text.get()):
             return "Open board"
+        if app := self.named_app():
+            return "Open" if plan(self.text.get().strip(), app+".exe") else "Open with AI"
         if (self.target_image and self.ask_mode.get() and self.work.pid and
                 self.pid_text.get().strip() == str(self.work.pid)):
             text = self.text.get().strip()
@@ -706,7 +732,7 @@ class Panel:
         try:
             boundary = input_boundary()
         except ProbeError:
-            self.message("Stopped", "Could not monitor input. Try picking the browser again.")
+            self.message("Stopped", "Could not monitor input. Try picking the window again.")
             return
         self.stop.clear()
         if action in ("Solve", "Fill one", "Undo cells"):
@@ -724,7 +750,8 @@ class Panel:
             return
         self.message("Finding a view with local AI…" if action == "Open with AI"
                      else "Opening tool…", "Move the mouse or press Esc to stop.")
-        self.dispatch(lambda: self.work.navigate(text, boundary=boundary, stop=self.stop, ai=ai),
+        navigate = self.work.navigate_named if self.named_app() else self.work.navigate
+        self.dispatch(lambda: navigate(text, boundary=boundary, stop=self.stop, ai=ai),
                       lambda result: self.message(result.title, result.detail), cancellable=True)
 
     def open_documents(self):
@@ -830,7 +857,12 @@ class Panel:
         self.auto_toggle.configure(state=state)
         self.sudoku_toggle.configure(state=state)
         if action := self.navigation_action():
-            self.open_button.configure(text=action)
+            if app := self.named_app():
+                from .navigation import APP_NAMES
+                label = "Open in " + APP_NAMES[app] if action == "Open" else action
+            else:
+                label = action
+            self.open_button.configure(text=label)
             self.open_button.pack(side="right")
         else:
             self.open_button.pack_forget()
@@ -870,6 +902,12 @@ class Panel:
             self.forget.configure(state="disabled")
         self.model_controls()
 
+    def pid_changed(self, *_):
+        self.auto_open.set(False)
+        self.auto_sudoku.set(False)
+        if not self.busy:
+            self.reset()
+
     def reset(self):
         if (self.plan is not None or self.review_hint is not None or self.session.guiding or self.review_ticket
                 or self.work.hint_result):
@@ -884,7 +922,15 @@ class Panel:
         if self.ask_mode.get():
             self.apply.configure(text="Apply")
             self.detail.configure(height=3)
-            if self.work.pid is None:
+            if self.work.pid is None and os.name == "nt" and not self.pid_text.get().strip():
+                if not self.auto_toggle.winfo_manager() and self.note.winfo_manager():
+                    self.auto_toggle.configure(text="Open tools in named apps on Enter or voice")
+                    self.auto_toggle.pack(anchor="w", before=self.note)
+                how = ("Enter or voice brings a single matching window forward and opens the tool."
+                       if self.auto_open.get() else "Choose Open to bring one matching window forward. Enter previews.")
+                self.message("Name an open app", "Try “Open the task manager in Chrome” or “Open Search in VS Code”. " + how)
+            elif self.work.pid is None:
+                self.auto_toggle.pack_forget()
                 self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
             elif self.target_image in EDITOR_IMAGES:
                 app = EDITOR_IMAGES[self.target_image]
@@ -1109,7 +1155,7 @@ class Panel:
         self.move_mode.set(False)
         self.mode_changed()
 
-    def mode_changed(self):
+    def mode_changed(self, *, initial=False):
         find = self.find_mode.get()
         for button in (self.undo, self.replay, self.apply, self.forget, self.remember, self.crop_button, self.names_button):
             button.pack_forget()
@@ -1129,6 +1175,13 @@ class Panel:
             self.question.configure(text="Which view settings should change?")
         if self.ask_mode.get():
             self.question.configure(text="What should I help with?")
+        if initial:
+            # At launch there is no live window to disconnect or wait on.
+            self.session.disconnect()
+            self.target.configure(text="Open apps")
+            self.position.configure(text="Ask")
+            self.reset()
+            return
         # The user chooses a window again for the different accessibility permission.
         self.attach(None)
 
@@ -1176,6 +1229,12 @@ class Panel:
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        if app := self.named_app():
+            from .navigation import APP_NAMES, plan, preview_path
+            routes = plan(text, app + ".exe")
+            steps = " → ".join(preview_path(*step) for step in routes) if routes else "Local AI can select one view"
+            self.message(APP_NAMES[app] + " · Preview", steps + ". Choose Open to use one matching window.")
+            return
         if self.navigation_action() in ("Open board", "Solve", "Fill one", "Undo cells"):
             return self.open_destination(preview=True)
         if os.name == "nt":
@@ -1529,6 +1588,10 @@ class Panel:
         self.attach(int(value))
 
     def attach(self, pid, handle=0):
+        # When several windows matched, keep the request for a manual Open.
+        # Selecting a window by itself never executes the saved text.
+        requested = self.named_app() if pid and handle else None
+        draft = self.text.get() if requested else ""
         self.auto_open.set(False)
         self.auto_sudoku.set(False)
         self.auto_toggle.pack_forget()
@@ -1549,13 +1612,15 @@ class Panel:
             if ask:
                 if view in ("chrome.exe", "msedge.exe") or view in EDITOR_IMAGES:
                     self.target_image = view
+                    if requested and view == requested + ".exe":
+                        self.text.set(draft)
                     category = "editor" if view in EDITOR_IMAGES else "browser"
                     self.auto_toggle.configure(text=f"Open {category} tools on Enter or voice")
                     self.auto_toggle.pack(anchor="w", before=self.note)
                     if category == "browser":
                         self.sudoku_toggle.pack(anchor="w", before=self.note)
                 self.strip.pack_forget()
-                self.target.configure(text=f"Process {pid}" if pid else "No target")
+                self.target.configure(text=f"Process {pid}" if pid else "Open apps" if os.name == "nt" else "No target")
                 self.position.configure(text="Ask")
             elif (settings or moves) and pid is None:
                 self.strip.pack_forget()
@@ -1581,6 +1646,8 @@ class Panel:
         self.dispatch(connect, complete)
 
     def pick_window(self, remaining=3):
+        self.auto_open.set(False)
+        self.auto_sudoku.set(False)
         self.plan = None
         self.busy = True
         self.controls()
@@ -1629,7 +1696,7 @@ def launch(config, run):
     session = Session(config, run)
     try:
         root = tk.Tk()
-        panel = Panel(root, session)
+        panel = Panel(root, session, start_in_ask=os.name == "nt")
         root.after_idle(panel.start_inventory)
         root.mainloop()
     finally:

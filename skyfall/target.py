@@ -59,8 +59,7 @@ def _windows(pid, window):
                 result = w.DWORD()
                 _require(owner(window, c.byref(result)) and result.value == pid)
 
-        def image_name():
-            # Used only for advisory shortcuts. Never authorize an action by image name.
+        def image_path():
             check()
             query = api(kernel.QueryFullProcessImageNameW, w.BOOL, w.HANDLE, w.DWORD, w.LPWSTR, c.POINTER(w.DWORD))
             size = w.DWORD(32768)
@@ -68,8 +67,14 @@ def _windows(pid, window):
             if not query(process, 0, buf, c.byref(size)):
                 return None
             check()
-            return os.path.basename(buf.value)
+            return buf.value
 
+        def image_name():
+            # Never authorize an action by image name alone.
+            path = image_path()
+            return os.path.basename(path) if path else None
+
+        check.image_path = image_path
         check.image_name = image_name
         check()
         yield check

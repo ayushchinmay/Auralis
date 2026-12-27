@@ -376,15 +376,27 @@ class Workspace:
                                          "Check the board. Try Undo Sudoku before continuing."))
         return Review("sudoku", title, note, status)
 
+    def navigate_named(self, text, *, boundary, stop, ai=False):
+        """Grant only this request. Never connect the discovered app to other tools."""
+        from .named_window import select
+        from .navigation import named_app
+        if (os.name != "nt" or self.pid is not None or self.check is not None or
+                boundary is None or stop is None or not (app := named_app(text, ai=ai))):
+            raise ProbeError("tabs_window")
+        with select(app, stop) as (pid, handle, verify, focus):
+            return self._navigate(text, app+".exe", pid, handle, verify, boundary, stop, ai, focus)
+
     def navigate(self, text, *, boundary, stop, ai=False):
         """Run only a recognized navigation request under a fresh interactive grant."""
-        from .interruption import DispatchGuard
-        from .navigation import LABELS, cost, navigate_many, plan as nav_plan, select_section, navigation_question
         self.discard()
         self._verify(stop)
         if os.name != "nt" or not self.writable or not self.handle or boundary is None:
             raise ProbeError("tabs_window")
-        image = self.check.image_name()
+        return self._navigate(text, self.check.image_name(), self.pid, self.handle, self._verify, boundary, stop, ai)
+
+    def _navigate(self, text, image, pid, handle, verify, boundary, stop, ai, focus=None):
+        from .interruption import DispatchGuard
+        from .navigation import LABELS, cost, navigate_many, plan as nav_plan, select_section, navigation_question
         routes = nav_plan(text, image)
         question = navigation_question(text, image) if not routes and ai is True else None
         if not routes and not question:
@@ -397,15 +409,23 @@ class Workspace:
                 route = self.session.model_call(
                     lambda: self.session._infer(lambda router: select_section(router, question)), check=guard.check)
                 guard.check()
-                self._verify(stop)
+                verify(stop)
             if route is None:
                 return Review("navigation", "No clear destination", "Name a specific view or settings section.", "abstain")
             routes = (route,)
             if cost(routes) > limit:
                 return Review("navigation", "Batch limit", "This destination needs more steps than allowed.", "abstain")
-        states = navigate_many(self.session.run, self.pid, self.handle, routes, boundary, stop, self._verify)
+        states = navigate_many(self.session.run, pid, handle, routes, boundary, stop, verify, focus=focus)
         label, state = LABELS[routes[len(states)-1][1]], states[-1]
         if state in ("opened", "present"):
+            # The named app may cover the panel. Show a passive, self-expiring
+            # result only over the verified foreground window. A drawing failure
+            # must never cause a successful command to be repeated.
+            if focus is not None and bundled_helpers() and not stop.is_set():
+                try:
+                    self.session.ink.confirm(pid, handle, boundary[0], routes[-1][1], state)
+                except (ProbeError, OSError):
+                    pass
             if len(routes) > 1:
                 return Review("navigation", f"Verified {len(states)} destinations",
                               " → ".join(LABELS[key] for _, key in routes), state)

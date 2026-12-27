@@ -9,9 +9,36 @@ so old and new installations cannot claim the GPU independently. Do
 not rename personal folders, discard user preferences or publish the
 repository. The private GitHub repository uses Open-Computer-Use.
 
+## Windows requests that name an app
+
+With no selected window or PID, a named request can open existing
+browser and editor tools. Preview resolves only the bundled menu paths.
+Only Open or the session's explicit Enter and voice permission starts
+discovery. The full command must identify one supported application.
+The model cannot select the application. Reject multiple matches, hidden
+or minimized targets, unverified processes and nonstandard paths.
+
+The selector enumerates top-level windows on the calling desktop,
+checks class and ownership and queries the executable paths of matching
+classes. It does not read titles or documents to choose a target. It holds
+a same-user, non-elevated process handle during the request. Recheck the
+window, process, thread and unique match around the focus transfer and
+before each destination. The normal browser and editor helpers still
+verify their own targets and results. Windows can deny foreground access.
+Never simulate input to force a transfer or launch another process as
+a replacement target.
+
+Keep this permission separate from puzzle entry, file changes, editable
+fields, keyboard input and arbitrary clicks. Do not keep a selected window
+after a named request. When the user picks a window manually, clear
+automatic permission and restore a matching draft for review only.
+An optional foreground confirmation uses a fixed destination label.
+Suppress it on changed input or a mismatched window. A drawing failure
+must not trigger another action.
+
 ## Windows editor tools
 
-Only the picked, non-elevated editor window can receive a request. Preview
+Only the verified, non-elevated editor window can receive a request. Preview
 has no authority to navigate. A one-time Open or the current window's
 Enter and voice switch authorizes opening fixed views and dialogs. Picking a
 different window clears that switch. A local model may select one listed

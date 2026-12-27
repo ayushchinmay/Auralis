@@ -13,6 +13,13 @@ identify guide entries and are never loaded automatically. The guide does not
 read page URLs or browser history. For an unknown topic, **Review web search**
 offers a Google query. Google and the browser may keep approved searches.
 
+### Opening a tool by name on Windows
+
+With no connected window, **Ask** can [open supported tools](setup.md#name-a-running-app)
+in a single running Chrome, Edge, VS Code or standalone KiCad editor
+window. **Open** authorizes that request. The Enter and voice option is
+off by default. The rest of the catalog provides guidance only.
+
 ### Windows browser menus
 
 In **Ask → Pick window**, choose Chrome or Edge. “Where is the task manager?”

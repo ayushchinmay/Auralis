@@ -13,6 +13,7 @@ from unittest.mock import patch
 from benchmarks.browser_guide_lab import lab, trial
 from benchmarks.installed_voice_lab import speech_only
 from benchmarks.linux_lab import check
+from benchmarks.named_window_lab import foreground
 from benchmarks.voice_lab import chunks, synthesize
 from skyfall.audit import Run, branch
 from skyfall.config import load_config
@@ -27,7 +28,7 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
     rows = []
     with closing(Session(load_config(Path("config.yaml")), run)) as session:
         root = tk.Tk()
-        panel = Panel(root, session)
+        panel = Panel(root, session, start_in_ask=True)
 
         def wait():
             deadline = time.monotonic()+15
@@ -39,9 +40,7 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
             root.update()
 
         try:
-            panel.ask_button.invoke()
-            wait()
-            panel.attach(pid, hwnd)
+            check(panel.ask_mode.get() and not panel.work.pid, "start in Ask")
             wait()
             phrase = "where is the task manager in " + app.lower()
             prompt = guide_vocabulary()[phrase]
@@ -49,14 +48,16 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                 speech_only(engine)
                 audio = synthesize(sample, phrase, "Zira")
                 draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
-                                   ask=True, browser=panel.target_image)
+                                   ask=True, browser="named")
                 check(draft.text == prompt, "task manager recognition")
                 audio = synthesize(sample, "open privacy settings", "Zira")
                 privacy = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
-                                     ask=True, browser=panel.target_image)
+                                     ask=True, browser="chrome.exe" if app == "Chrome" else "msedge.exe")
                 check(privacy.text == "Open privacy settings", "settings recognition")
             panel.voice_draft(draft)
             check(not panel.busy and not panel.auto_open.get() and panel.open_button.winfo_manager(), "dry run")
+            panel.preview()
+            check(not panel.busy and not panel.work.pid and panel.auto_toggle.winfo_manager(), "auto discovery during preview")
             check(window() == [(hwnd, pid)] and len(lab.windows(desk, pid)) == 1, "unexpected action")
             panel.auto_toggle.invoke()
             boundary = (100, hwnd)
@@ -72,7 +73,15 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                     lab.isolated(desk, name)
                     before = len(run.events)
                     if not rows:
-                        panel.voice_draft(draft)
+                        with foreground(desk, name, hwnd, root.winfo_id()):
+                            panel.voice_draft(draft)
+                            wait()
+                            check("Verified open" in panel.detail.cget("text"), "named " + panel.detail.cget("text"))
+                        check(not panel.work.pid and not panel.work.writable and not panel.target_image, "leaked target")
+                        panel.attach(pid, hwnd)
+                        wait()
+                        check(not panel.auto_open.get() and panel.text.get() == prompt, "draft or approval")
+                        panel.auto_toggle.invoke()
                     elif task == privacy.text:
                         panel.voice_draft(privacy)
                     else:
@@ -105,6 +114,6 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.88.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.89.0") if "--installed" in sys.argv else None
         for app in ("Chrome", "Edge"):
             print(json.dumps(trial(app, package, paths=2)), flush=True)

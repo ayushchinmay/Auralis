@@ -1,5 +1,40 @@
 # Open Computer Use measurements
 
+## Windows named requests in 0.89.0
+
+The installed copy resolved a running application without a PID or a
+window pick on isolated Windows desktops. Each trial used a fresh profile.
+
+| Application | Request | Observed result |
+| --- | --- | --- |
+| Chrome and Edge | Where is the task manager in Chrome or Edge, naming one browser per trial | The browser's Task Manager opened. A second request with a manual pick detected it was already open. |
+| Chrome and Edge | Two independent profiles of the same browser | Both browsers rejected ambiguous selection and retained both windows. |
+| VS Code | Open Search in VS Code then Problems | Verified Search before opening Problems. An independent reader checked the selected Problems tab. |
+| VS Code | Open command palette in VS Code | The command input appeared. |
+| VS Code | Where can I change the keys for commands in VS Code? | The local `qwen3.5:4b` router chose Keyboard Shortcuts and the observer confirmed the view. |
+| KiCad PCB Editor | Open board statistics in KiCad | Board Statistics opened. |
+| KiCad Schematic Editor | Open electrical rules checker in KiCad Schematic | The checker opened without starting a check. |
+
+The task manager, command palette and KiCad trials used synthesized
+speech. Discovery, executable checks, menu operations and result checks
+ran against actual applications. The tests substitute the foreground
+transition and last-input clock because the desktops are inactive.
+The confirmation layer's click-through behavior and dismissal were tested
+offscreen. These runs do not establish foreground transfer on a live
+desktop, microphone accuracy or a comparison with a competing product.
+
+To reproduce on a Windows lab branch with the checksum-pinned installer,
+run the following. The last line needs an admitted local Ollama model.
+
+```powershell
+python -m benchmarks.browser_navigation_lab --installed
+python -m benchmarks.named_window_lab
+python -m benchmarks.editor_navigation_lab --installed code/named-views code/named-palette pcb/named-stats schematic/named-erc
+python -m benchmarks.ink_lab
+python -m benchmarks.windows_upgrade_lab
+python -m benchmarks.editor_navigation_lab --installed code/named-ai
+```
+
 ## Windows editor navigation in 0.88.0
 
 The installed app reached all [24 listed editor destinations](setup.md#open-editor-tools)

@@ -137,6 +137,11 @@ internal sealed class Annotations : ApplicationContext
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, int which);
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput info);
+    [StructLayout(LayoutKind.Sequential)]
+    struct LastInput { public uint size, tick; }
     [DllImport("user32.dll")] static extern IntPtr GetFocus();
     [DllImport("user32.dll")] static extern IntPtr GetActiveWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
@@ -156,6 +161,48 @@ internal sealed class Annotations : ApplicationContext
     {
         if (practice != null && !practice.IsDisposed) practice.Close();
         practice = null;
+    }
+
+    static InkLayer Confirmation(string label, bool opened, Rectangle area, float scale, Func<bool> valid)
+    {
+        var at = new Point(area.Left + (int)(34 * scale), area.Bottom - (int)(135 * scale));
+        var ink = new Ink("point", Color.FromArgb(59, 220, 166),
+                          label + (opened ? "\nOpened" : "\nAlready open"), at);
+        return InkLayer.Present(ink, area, scale, 1750, valid, true);
+    }
+
+    bool Confirm(string command)
+    {
+        string[] args = command.Split(new[] {' '}, 6);
+        uint pid, tick, ownerId;
+        long id;
+        if (args.Length != 6 || !UInt32.TryParse(args[1], out pid) || pid == 0 ||
+            !Int64.TryParse(args[2], out id) || id < 1 || !UInt32.TryParse(args[3], out tick) ||
+            (args[4] != "opened" && args[4] != "present") ||
+            !System.Text.RegularExpressions.Regex.IsMatch(args[5], @"\A[A-Za-z0-9 ]{2,40}\z"))
+            throw new InvalidOperationException();
+        IntPtr root = new IntPtr(id), target = GetForegroundWindow();
+        uint thread = GetWindowThreadProcessId(root, out ownerId);
+        Edges box;
+        if (active != null || thread == 0 || ownerId != pid || target == IntPtr.Zero ||
+            (target != root && GetWindow(target, 4) != root) || !GetWindowRect(target, out box)) return false;
+        Func<bool> valid = delegate {
+            Edges fresh;
+            uint process;
+            var input = new LastInput { size = 8 };
+            return GetLastInputInfo(ref input) && input.tick == tick && GetForegroundWindow() == target &&
+                IsWindowVisible(target) && GetWindowThreadProcessId(target, out process) == thread && process == pid &&
+                GetWindowThreadProcessId(root, out process) == thread && process == pid &&
+                GetWindowRect(target, out fresh) && fresh.Equals(box);
+        };
+        if (!valid()) return false;
+        var rect = Rectangle.FromLTRB(box.left, box.top, box.right, box.bottom);
+        var area = Rectangle.Intersect(rect, Screen.FromRectangle(rect).WorkingArea);
+        float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(target) / 96f));
+        if (area.Width < 340 * scale || area.Height < 185 * scale) return false;
+        HidePractice();
+        practice = Confirmation(args[5], args[4] == "opened", area, scale, valid);
+        return !practice.IsDisposed;
     }
 
     bool Guide(string command)
@@ -213,6 +260,11 @@ internal sealed class Annotations : ApplicationContext
         {
             if (line == "clear") Clear();
             else if (line == "dismiss") HidePractice();
+            else if (line.StartsWith("confirm "))
+            {
+                Console.WriteLine(Confirm(line) ? "ok" : "skipped");
+                return;
+            }
             else if (line.StartsWith("guide "))
             {
                 Console.WriteLine(Guide(line) ? "ok" : "skipped");
@@ -461,6 +513,18 @@ internal sealed class Annotations : ApplicationContext
             }
             using (var test = new Annotations(0))
             {
+                bool keep = true;
+                using (var confirmation = Confirmation("Electrical Rules Checker", true, area, 1, () => keep)) {
+                    if (!IsWindowVisible(confirmation.Handle) ||
+                        SendMessage(confirmation.Handle, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() != -1) return 34;
+                    keep = false;
+                    var timeout = System.Diagnostics.Stopwatch.StartNew();
+                    while (!confirmation.IsDisposed && timeout.ElapsedMilliseconds < 500) {
+                        Application.DoEvents();
+                        Thread.Sleep(5);
+                    }
+                    if (!confirmation.IsDisposed) return 35;
+                }
                 var box = new Rectangle(area.Left + 100, area.Top + 50, 90, 25);
                 var tools = new string[] { "point", "ring", "arrow", "pen" };
                 for (int i = 0; i < 13; i++) test.Add(Ink.ForTab(tools[i % 4], box, area, 3), area);

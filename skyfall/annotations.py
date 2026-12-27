@@ -52,7 +52,7 @@ class Annotations:
             child.stdin.write((command + "\n").encode("ascii"))
             child.stdin.flush()
             result = receive()
-            if command.startswith("guide ") and result == "skipped":
+            if command.startswith(("guide ", "confirm ")) and result == "skipped":
                 return False
             if result != "ok":
                 raise ProbeError("ink_unavailable")
@@ -77,6 +77,15 @@ class Annotations:
             raise ProbeError("ink_invalid")
         self.open()
         return self._send(f"guide {handle} {target} {tool}")
+
+    def confirm(self, pid, handle, tick, action, state):
+        from .navigation import LABELS
+        if (type(pid) is not int or not 0 < pid < 2**31 or type(handle) is not int or not 0 < handle < 2**63
+                or type(tick) is not int or not 0 <= tick < 2**32 or action not in LABELS
+                or state not in ("opened", "present")):
+            raise ProbeError("ink_invalid")
+        self.open()
+        return self._send(f"confirm {pid} {handle} {tick} {state} {LABELS[action]}")
 
     def dismiss(self):
         self._send("dismiss")

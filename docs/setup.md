@@ -1,4 +1,38 @@
-# Install Open Computer Use 0.88.0
+# Install Open Computer Use 0.89.0
+
+## Name a running app
+
+Windows starts in **Ask**. Leave the PID blank and name a running Chrome,
+Edge, VS Code, KiCad PCB Editor or KiCad Schematic Editor window. These
+commands open tools inside an app. They do not start programs.
+
+1. Type “Open privacy settings in Edge” or “Open Search then Problems in
+   VS Code”. **Preview** shows the route without looking for any window.
+2. Choose **Open in Edge** or **Open in VS Code** for this request.
+   To run matching commands as soon as you press Enter or finish speaking,
+   enable **Open tools in named apps on Enter or voice**. This starts off.
+3. For speech, choose **Voice → Arm wake phrase**, say “Hey cursor”, wait
+   for Listening, then say “Where is the task manager in Chrome?” or
+   “Open command palette in VS Code”. Each microphone session takes one
+   request. Try recognition with the automatic option off first.
+
+Use one app per request. The next request can name a different app.
+The optional local AI setting allows typed questions such as “Where can
+I change the keys for commands in VS Code?”. The app name has to be
+explicit even with AI enabled. For KiCad tools shared by both editors,
+name the editor, for example “Open preferences in KiCad PCB Editor”.
+
+The Windows installer build can show a brief click-through confirmation
+on the verified foreground window. It disappears when input or focus
+changes. The panel retains the result. An action already delivered can
+finish after you interrupt. Check the current window before retrying.
+
+Restore minimized windows and use normal, non-elevated installations.
+If more than one window matches or Windows denies focus, use **Pick
+window**. A matching draft stays in the field for manual review.
+Picking a window, editing the PID, changing mode or restarting clears
+automatic permission. To return to named requests, choose **Practice**
+then **Ask**. Puzzle edits and other tasks keep their own approvals.
 
 ## Open editor tools
 
@@ -143,15 +177,15 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.88.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.88.0.txt)
+1. Get **Open-Computer-Use-0.89.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.89.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
    under your account without changing any existing Python installation.
 3. Select **Launch**. Keep the file to launch again or uninstall later.
 
-The EXE includes nine Windows helpers for controls, browser navigation, tabs,
+The EXE includes ten Windows helpers for controls, browser and editor navigation, tabs,
 display settings, lists, annotations and voice. Open Computer Use checks their hashes
 before use. If a helper is missing or changed, the app refuses to use it.
 Keep the installed files together. First use can take longer while

@@ -1,0 +1,171 @@
+"""Short-lived identity for one explicitly named, already running Windows app.
+
+Discovery uses window class, ownership and executable identity. No window
+titles, tab lists, command lines or accessibility trees enter the selector.
+"""
+from contextlib import contextmanager
+import ctypes as c
+from ctypes import wintypes as w
+import ntpath
+import os
+import time
+
+from .ollama import ProbeError
+from .target import bind
+
+
+# Same standard locations as the native navigation helpers. Resolve the
+# known folders through Windows, not PATH, an app alias or a user command.
+PROGRAMS, X86, LOCAL = 0x26, 0x2a, 0x1c
+CHROMIUM = "Chrome_WidgetWin_1"
+WX = "wxWindowNR"
+APPS = {
+    "chrome": (CHROMIUM, r"Google\Chrome\Application\chrome.exe"),
+    "msedge": (CHROMIUM, r"Microsoft\Edge\Application\msedge.exe"),
+    "code": (CHROMIUM, r"Microsoft VS Code\Code.exe"),
+    "pcbnew": (WX, r"KiCad\10.0\bin\pcbnew.exe"),
+    "eeschema": (WX, r"KiCad\10.0\bin\eeschema.exe"),
+}
+
+
+def _paths(app, folder):
+    relative = APPS[app][1]
+    for source in (PROGRAMS, X86, LOCAL):
+        if source == LOCAL and app in ("pcbnew", "eeschema"):
+            continue
+        base = folder(source)
+        if base and ntpath.isabs(base):
+            if source == LOCAL and app == "code":
+                base = ntpath.join(base, "Programs")
+            yield ntpath.normcase(ntpath.join(base, relative))
+
+
+class Desktop:
+    def __init__(self):
+        def api(fn, result, *args):
+            fn.restype, fn.argtypes = result, args
+            return fn
+
+        user, shell, kernel, dwm = (c.WinDLL(name, use_last_error=True) for name in
+                                     ("user32", "shell32", "kernel32", "dwmapi"))
+        self.visit = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+        tid = api(kernel.GetCurrentThreadId, w.DWORD)()
+        self.desktop = api(user.GetThreadDesktop, w.HANDLE, w.DWORD)(tid)
+        if not self.desktop:
+            raise ProbeError("named_unavailable")
+        self.enum = api(user.EnumDesktopWindows, w.BOOL, w.HANDLE, self.visit, w.LPARAM)
+        self.visible = api(user.IsWindowVisible, w.BOOL, w.HWND)
+        self.enabled = api(user.IsWindowEnabled, w.BOOL, w.HWND)
+        self.iconic = api(user.IsIconic, w.BOOL, w.HWND)
+        self.owner = api(user.GetWindow, w.HWND, w.HWND, w.UINT)
+        self.window_class = api(user.GetClassNameW, c.c_int, w.HWND, w.LPWSTR, c.c_int)
+        self.identity = api(user.GetWindowThreadProcessId, w.DWORD, w.HWND, c.POINTER(w.DWORD))
+        self.attribute = api(dwm.DwmGetWindowAttribute, c.c_long, w.HWND, w.DWORD, c.c_void_p, w.DWORD)
+        self.known_folder = api(shell.SHGetFolderPathW, c.c_long, w.HWND, c.c_int, w.HANDLE, w.DWORD, w.LPWSTR)
+        self.activate = api(user.SetForegroundWindow, w.BOOL, w.HWND)
+
+    def folder(self, source):
+        path = c.create_unicode_buffer(260)
+        if self.known_folder(None, source, None, 0, path) == 0:
+            return path.value
+
+    def roots(self, category):
+        candidates = []
+        failures = []
+        count = 0
+
+        @self.visit
+        def collect(hwnd, _):
+            nonlocal count
+            try:
+                count += 1
+                if count > 4096:
+                    return False
+                if self.visible(hwnd) and not self.owner(hwnd, 4):  # GW_OWNER
+                    name = c.create_unicode_buffer(128)
+                    if self.window_class(hwnd, name, len(name)) and name.value == category:
+                        pid = w.DWORD()
+                        thread = self.identity(hwnd, c.byref(pid))
+                        if not thread or not pid.value or len(candidates) >= 128:
+                            return False
+                        candidates.append((pid.value, hwnd, thread))
+                return True
+            except Exception:
+                failures.append(True)
+                return False
+
+        if not self.enum(self.desktop, collect, 0) or failures:
+            raise ProbeError("named_unavailable")
+        return candidates
+
+    def ready(self, hwnd):
+        cloaked = w.DWORD()
+        return (self.visible(hwnd) and self.enabled(hwnd) and not self.iconic(hwnd) and
+                not self.owner(hwnd, 4) and self.attribute(hwnd, 14, c.byref(cloaked), c.sizeof(cloaked)) == 0
+                and not cloaked.value)
+
+
+def _single(desktop, app, paths, stop):
+    found = None
+    for candidate in desktop.roots(APPS[app][0]):
+        if stop.is_set():
+            raise ProbeError("tabs_cancelled")
+        pid, hwnd, _ = candidate
+        with bind(pid, hwnd) as check:
+            path = check.image_path()
+            if not path:
+                raise ProbeError("named_unavailable")
+            if ntpath.basename(path).lower() != app + ".exe":
+                continue
+            if ntpath.normcase(path) not in paths:
+                raise ProbeError("named_unavailable")
+            if found is not None:
+                raise ProbeError("named_ambiguous")
+            found = candidate
+    if not found:
+        raise ProbeError("named_missing")
+    if not desktop.ready(found[1]):
+        raise ProbeError("named_hidden")
+    return found
+
+
+@contextmanager
+def select(app, stop):
+    """Hold the process through interpretation, focus transfer and verification."""
+    if os.name != "nt" or app not in APPS or stop is None or stop.is_set():
+        raise ProbeError("tabs_cancelled")
+    desktop = Desktop()
+    paths = set(_paths(app, desktop.folder))
+    identity = _single(desktop, app, paths, stop)
+    pid, hwnd, _ = identity
+    with bind(pid, hwnd) as check:
+        def verify(signal):
+            check()
+            # A successful dispatch may disable the editor or open a second
+            # top-level window. Require uniqueness only BEFORE acting.
+            if signal is not None:
+                if signal.is_set():
+                    raise ProbeError("tabs_cancelled")
+                if (_single(desktop, app, paths, signal) != identity or
+                        ntpath.normcase(check.image_path() or "") not in paths):
+                    raise ProbeError("named_changed")
+
+        def focus(guard):
+            guard.check()
+            if guard.boundary[1] == hwnd:
+                return
+            caller = w.DWORD()
+            if (not desktop.identity(guard.boundary[1], c.byref(caller)) or caller.value != os.getpid()):
+                raise ProbeError("named_focus")
+            guard.check()
+            if not desktop.activate(hwnd):
+                raise ProbeError("named_focus")
+            until = time.monotonic() + .45
+            while time.monotonic() < until:
+                guard.check()
+                if guard.boundary[1] == hwnd:
+                    return
+                stop.wait(.01)
+            raise ProbeError("named_focus")
+
+        yield pid, hwnd, verify, focus

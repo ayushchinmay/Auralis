@@ -1,4 +1,4 @@
-"""Verified navigation for a picked window. User text never reaches the native helper."""
+"""Verified navigation for one named or picked window. The native helper receives fixed action IDs."""
 import re
 import subprocess
 
@@ -8,6 +8,7 @@ from . import editors
 
 
 APPLICATIONS = {"chrome": "chrome", "google chrome": "chrome", "edge": "msedge", "microsoft edge": "msedge"}
+APP_NAMES = {"chrome": "Chrome", "msedge": "Edge", **editors.NAMES}
 SECTIONS = {
     "appearance": ("Appearance", "appearance", "theme", "themes", "font size", "page zoom"),
     "languages": ("Languages", "language", "languages", "spell check", "spellcheck"),
@@ -115,6 +116,40 @@ def navigation_question(text, image):
     return settings_question(text, image)
 
 
+def named_app(text, *, ai=False):
+    """An explicit app name and exactly one complete plan. Never infer the app."""
+    if type(text) is not str or not text.isprintable() or len(text) > 240:
+        return None
+    parts = re.split(r",? (?:and )?then ", " ".join(text.lower().replace("’", "'").split()))
+    if len(parts) > 4:
+        return None
+    matches = []
+    for app in APP_NAMES:
+        image = app + ".exe"
+        pattern = editors.COMMAND if app in editors.NAMES else COMMAND
+        def explicit(step):
+            match = pattern.fullmatch(step) or pattern.fullmatch("open " + step)
+            return match and (match["prefix"] or match["suffix"])
+        if any(map(explicit, parts)) and plan(text, image):
+            matches.append(app)
+        elif ai is True and navigation_question(text, image):
+            matches.append(app)
+    return matches[0] if len(matches) == 1 else None
+
+
+def preview_path(app, key):
+    if app in editors.DESTINATIONS:
+        return editors.DESTINATIONS[app][key].path
+    if key in SECTIONS:
+        return "Settings → " + LABELS[key]
+    if key in ("tasks", "extensions"):
+        from .app_guide import WINDOWS_BROWSER_PATHS
+        title = "Google Chrome" if app == "chrome" else "Microsoft Edge"
+        command = "Browser task manager" if key == "tasks" else "Manage extensions"
+        return next(path for name, path, *_ in WINDOWS_BROWSER_PATHS[title] if name == command)
+    return LABELS[key]
+
+
 def select_section(router, question):
     """Map an unfamiliar phrase to one destination. No window data enters the prompt."""
     browser, goal = question
@@ -149,7 +184,7 @@ def cost(routes):
                for app, key in routes)
 
 
-def navigate_many(run, pid, handle, routes, boundary, stop, verify):
+def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=None):
     """One input boundary across the batch, one new observation per destination."""
     results = []
     editor = routes[0][0] in editors.DESTINATIONS
@@ -158,6 +193,11 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify):
         for index, (app, action) in enumerate(routes):
             verify(stop)
             guard.check()
+            if focus is not None and not index:
+                focus(guard)
+                guard.check()
+                verify(stop)
+                guard.check()
             args = [program, str(pid), str(handle), app, action, guard.signal.key]
             if index:
                 args.append(routes[index-1][1])

@@ -12,13 +12,16 @@ from uuid import uuid4
 
 from benchmarks import chrome_lab as lab, code_menu_lab, kicad_lab
 from benchmarks.linux_lab import check
+from benchmarks.named_window_lab import foreground
 from skyfall.audit import Run, branch
 from skyfall.config import load_config
 from skyfall.ollama import ProbeError
 from skyfall.session import Session
 
 SPEECH = {"stats": "open board statistics", "palette": "open command palette",
-          "erc": "open electrical rules checker"}
+          "erc": "open electrical rules checker", "named-palette": "open command palette in vs code",
+          "named-stats": "open board statistics in key cad",
+          "named-erc": "open electrical rules checker in key cad schematic"}
 
 
 def trial(app, task, package):
@@ -78,7 +81,7 @@ def main():
         return
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.88.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.89.0") if "--installed" in sys.argv else None
         for arg in sys.argv[1:]:
             if arg != "--installed":
                 app, _, task = arg.partition("/")
@@ -169,7 +172,7 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio):
         def result(expected):
             wait()
             actions = [row for row in run.events if row["event"] == "editor_navigation"]
-            check(len(actions) == len(rows)+len(expected), "dispatch count "+task+" "+str([a["status"] for a in actions]))
+            check(len(actions) == len(rows)+len(expected), "dispatch count "+task+" "+panel.detail.cget("text"))
             for row, key in zip(actions[len(rows):], expected, strict=True):
                 check(row["editor"] == program and row["action"] == key and row["status"] in ("opened","present"),
                       "wrong destination "+key+" "+row["status"])
@@ -185,15 +188,48 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio):
         try:
             panel.ask_button.invoke()
             wait()
-            panel.attach(pid, hwnd)
-            wait()
-            check(panel.target_image == program+".exe" and not panel.auto_open.get() and
-                  not panel.sudoku_toggle.winfo_manager(), "unverified window")
+            named = task.startswith("named-")
+            if not named:
+                panel.attach(pid, hwnd)
+                wait()
+                check(panel.target_image == program+".exe", "unverified window")
+            check(not panel.auto_open.get() and not panel.sudoku_toggle.winfo_manager(), "unexpected grant")
             panel.text.set("Open settings then run a terminal")
             check(not panel.navigation_action(), "accepted unsafe sequence")
             # A hidden desktop cannot be foreground. Substitute only its input clock.
             with patch("skyfall.interruption.input_reader", return_value=lambda: boundary):
-                if task == "views":
+                if named:
+                    from skyfall.voice import named_commands
+                    panel.text.set("Open settings")
+                    check(not panel.navigation_action(), "missing app")
+                    with foreground(desk, name, hwnd, root.winfo_id()):
+                        if task in SPEECH:
+                            with compiled_helper(run, "SpeechBridge") as engine:
+                                speech_only(engine)
+                                draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                                   Event(), ask=True, browser="named")
+                            check(draft.text == named_commands()[SPEECH[task]], "speech "+task)
+                            panel.auto_toggle.invoke()
+                            panel.voice_draft(draft)
+                            result([task.removeprefix("named-")])
+                        elif task == "named-views":
+                            panel.text.set("Open Search in VS Code then Problems")
+                            panel.preview()
+                            check(not panel.busy and not panel.work.pid, "preview attached")
+                            panel.open_button.invoke()
+                            result(["find","problems"])
+                        elif task == "named-ai":
+                            panel.checkbox.invoke()
+                            wait()
+                            panel.text.set("Where can I change the keys for commands in VS Code?")
+                            check(panel.navigation_action() == "Open with AI", "no AI route")
+                            panel.open_button.invoke()
+                            result(["bindings"])
+                            model = session.router.row["selected_model"]
+                        else:
+                            raise RuntimeError("unknown named trial")
+                    check(not panel.work.pid and not panel.work.writable and not panel.work.check, "leaked target")
+                elif task == "views":
                     stop = ApprovalStop()
                     original = run.emit
 
@@ -244,7 +280,7 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio):
                     check(panel.navigation_action() == "Open", "request unavailable")
                     panel.open_button.invoke()
                     result([task])
-            check(task == "ai" or not session.router, "unexpected inference")
+            check(task in ("ai", "named-ai") or not session.router, "unexpected inference")
             panel.attach(None)
             wait()
             check(not panel.auto_open.get() and not panel.open_button.winfo_manager(), "stale permission")
