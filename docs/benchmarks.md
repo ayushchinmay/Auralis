@@ -3,6 +3,29 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Windows viewer with local inference in 0.78.0
+
+Three runs of `python -m skyfall bench --native` used fresh private
+Ollama processes and the same [20 requests](../skyfall/router.py) on
+a 6 GiB GPU. Each selected the first eligible local model, qwen3.5:4b
+with a 2,048-token context. All 45 navigation requests matched the
+answer key and passed UI Automation verification in the offscreen viewer.
+The router abstained on all 15 unsupported requests. The harness only
+executes proposals that agree with the answer key.
+
+| Pooled observations | Count | Median | 95th percentile |
+| --- | ---: | ---: | ---: |
+| Warm routing decision including residency checks | 60 | 300 ms | 343 ms |
+| Navigation from request through UI verification | 45 | 303 ms | 533 ms |
+
+The [per-run measurements](router-078-evidence.json) separate the
+initial load and JSON check (3.91–4.15 s combined) from the warm JSON
+check (142–146 ms). Both happen before the table's timings. The probes
+reported no spill and at least 2,293 MiB of sampled free VRAM while
+resident. Sampling cannot establish the peak memory usage between reads.
+These are repeated fixture measurements, with no voice or competitor
+timings. The last two runs overlapped background installer tests.
+
 ## Interrupted warm router probes
 
 The [router tests](../tests/test_router.py) simulate a local daemon that
@@ -12,7 +35,7 @@ a socket pair. Inventory, model residency and unloading are simulated.
 The fixture uses a 100 ms warm limit for fallback and a 1,000 ms limit for
 cancellation, with a 3 s transport timeout in both cases.
 
-| Windows fixture, one observation per case | 0.77.1 wheel | Working tree with warm deadline |
+| Windows fixture, one observation per case | 0.77.1 wheel | 0.78.0 router |
 | --- | ---: | ---: |
 | Stalled reply, session entry through exit | 3,002.46 ms | 105.94 ms |
 | Stop signalled on receipt of warm request, session entry through exit | 3,011.79 ms | 10.21 ms |

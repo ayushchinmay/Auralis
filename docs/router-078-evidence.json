@@ -1,0 +1,892 @@
+{
+  "version": "0.78.0",
+  "platform": "Windows",
+  "trials": [
+    {
+      "log_sha256": "4f51ca84140c8c30f102765f5eafc0c78bdd922cca7dcbe1b836f325a29ce204",
+      "probe": {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3972.799,
+        "probe_ms": 141.902,
+        "load_ms": 3682.9,
+        "vram_spill": false,
+        "schema_ok": true,
+        "free_before_bytes": 6285164544,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588,
+        "min_free_resident_bytes": 2404724736
+      },
+      "observations": [
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 1,
+          "tree_ms": 181.424,
+          "action_ms": 216.719,
+          "end_to_end_ms": 548.034
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 1,
+          "generate_ms": 291.228,
+          "decision_ms": 325.291
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 2,
+          "tree_ms": 0.158,
+          "action_ms": 11.078,
+          "end_to_end_ms": 307.078
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 2,
+          "generate_ms": 259.803,
+          "decision_ms": 295.785
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 3,
+          "tree_ms": 0.091,
+          "action_ms": 13.728,
+          "end_to_end_ms": 316.026
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 3,
+          "generate_ms": 257.734,
+          "decision_ms": 302.016
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 4,
+          "generate_ms": 279.62,
+          "decision_ms": 325.235
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 4,
+          "tree_ms": 0.095,
+          "action_ms": 5.137,
+          "end_to_end_ms": 299.093
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 5,
+          "generate_ms": 252.27,
+          "decision_ms": 293.65
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 5,
+          "tree_ms": 0.092,
+          "action_ms": 8.866,
+          "end_to_end_ms": 288.967
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 6,
+          "generate_ms": 247.221,
+          "decision_ms": 279.94
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 6,
+          "tree_ms": 0.097,
+          "action_ms": 11.083,
+          "end_to_end_ms": 291.609
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 7,
+          "generate_ms": 249.37,
+          "decision_ms": 280.363
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 8,
+          "generate_ms": 283.651,
+          "decision_ms": 317.787
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 7,
+          "tree_ms": 0.101,
+          "action_ms": 4.227,
+          "end_to_end_ms": 289.022
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 9,
+          "generate_ms": 253.273,
+          "decision_ms": 284.639
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 8,
+          "tree_ms": 0.095,
+          "action_ms": 8.471,
+          "end_to_end_ms": 303.126
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 10,
+          "generate_ms": 258.643,
+          "decision_ms": 294.496
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 9,
+          "tree_ms": 0.096,
+          "action_ms": 9.663,
+          "end_to_end_ms": 297.298
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 11,
+          "generate_ms": 253.223,
+          "decision_ms": 287.425
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 12,
+          "generate_ms": 283.898,
+          "decision_ms": 318.812
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 10,
+          "tree_ms": 0.093,
+          "action_ms": 4.465,
+          "end_to_end_ms": 294.191
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 13,
+          "generate_ms": 260.563,
+          "decision_ms": 289.574
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 11,
+          "tree_ms": 0.091,
+          "action_ms": 9.999,
+          "end_to_end_ms": 293.341
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 14,
+          "generate_ms": 251.809,
+          "decision_ms": 283.165
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 12,
+          "tree_ms": 0.098,
+          "action_ms": 9.5,
+          "end_to_end_ms": 295.948
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 15,
+          "generate_ms": 253.483,
+          "decision_ms": 286.284
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 16,
+          "generate_ms": 282.093,
+          "decision_ms": 313.382
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 13,
+          "tree_ms": 0.1,
+          "action_ms": 7.504,
+          "end_to_end_ms": 285.617
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 17,
+          "generate_ms": 247.427,
+          "decision_ms": 277.934
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 14,
+          "tree_ms": 0.089,
+          "action_ms": 10.975,
+          "end_to_end_ms": 294.914
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 18,
+          "generate_ms": 249.673,
+          "decision_ms": 283.781
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 15,
+          "tree_ms": 0.099,
+          "action_ms": 12.707,
+          "end_to_end_ms": 312.874
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 19,
+          "generate_ms": 258.076,
+          "decision_ms": 299.943
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 20,
+          "generate_ms": 283.742,
+          "decision_ms": 317.312
+        }
+      ]
+    },
+    {
+      "log_sha256": "9bc2023d7b501ae4c43076bad4da8afc5463a373fc170e8cdf806927d90d6786",
+      "probe": {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 3906.659,
+        "probe_ms": 145.671,
+        "load_ms": 3619.358,
+        "vram_spill": false,
+        "schema_ok": true,
+        "free_before_bytes": 6285164544,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588,
+        "min_free_resident_bytes": 2404724736
+      },
+      "observations": [
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 1,
+          "tree_ms": 171.997,
+          "action_ms": 205.475,
+          "end_to_end_ms": 533.147
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 1,
+          "generate_ms": 291.543,
+          "decision_ms": 322.784
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 2,
+          "tree_ms": 0.117,
+          "action_ms": 12.334,
+          "end_to_end_ms": 321.713
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 2,
+          "generate_ms": 269.345,
+          "decision_ms": 309.185
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 3,
+          "tree_ms": 0.102,
+          "action_ms": 12.88,
+          "end_to_end_ms": 306.159
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 3,
+          "generate_ms": 257.511,
+          "decision_ms": 293.115
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 4,
+          "generate_ms": 289.031,
+          "decision_ms": 321.574
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 4,
+          "tree_ms": 0.098,
+          "action_ms": 5.178,
+          "end_to_end_ms": 301.338
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 5,
+          "generate_ms": 257.957,
+          "decision_ms": 295.96
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 5,
+          "tree_ms": 0.094,
+          "action_ms": 8.086,
+          "end_to_end_ms": 313.129
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 6,
+          "generate_ms": 260.488,
+          "decision_ms": 304.818
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 6,
+          "tree_ms": 0.098,
+          "action_ms": 8.087,
+          "end_to_end_ms": 294.659
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 7,
+          "generate_ms": 250.312,
+          "decision_ms": 286.354
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 8,
+          "generate_ms": 290.644,
+          "decision_ms": 321.635
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 7,
+          "tree_ms": 0.1,
+          "action_ms": 5.258,
+          "end_to_end_ms": 302.974
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 9,
+          "generate_ms": 257.55,
+          "decision_ms": 297.525
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 8,
+          "tree_ms": 0.099,
+          "action_ms": 12.888,
+          "end_to_end_ms": 307.032
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 10,
+          "generate_ms": 254.609,
+          "decision_ms": 293.874
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 9,
+          "tree_ms": 0.097,
+          "action_ms": 10.517,
+          "end_to_end_ms": 311.496
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 11,
+          "generate_ms": 260.874,
+          "decision_ms": 300.817
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 12,
+          "generate_ms": 284.743,
+          "decision_ms": 319.889
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 10,
+          "tree_ms": 0.185,
+          "action_ms": 5.237,
+          "end_to_end_ms": 301.95
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 13,
+          "generate_ms": 258.131,
+          "decision_ms": 296.378
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 11,
+          "tree_ms": 0.089,
+          "action_ms": 10.643,
+          "end_to_end_ms": 302.73
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 14,
+          "generate_ms": 254.79,
+          "decision_ms": 291.923
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 12,
+          "tree_ms": 0.095,
+          "action_ms": 11.148,
+          "end_to_end_ms": 301.521
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 15,
+          "generate_ms": 253.812,
+          "decision_ms": 290.139
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 16,
+          "generate_ms": 289.875,
+          "decision_ms": 330.902
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 13,
+          "tree_ms": 0.097,
+          "action_ms": 9.237,
+          "end_to_end_ms": 295.525
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 17,
+          "generate_ms": 250.939,
+          "decision_ms": 286.113
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 14,
+          "tree_ms": 0.095,
+          "action_ms": 11.318,
+          "end_to_end_ms": 295.483
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 18,
+          "generate_ms": 251.684,
+          "decision_ms": 284.004
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 15,
+          "tree_ms": 0.092,
+          "action_ms": 10.064,
+          "end_to_end_ms": 294.183
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 19,
+          "generate_ms": 248.309,
+          "decision_ms": 283.961
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 20,
+          "generate_ms": 284.63,
+          "decision_ms": 318.573
+        }
+      ]
+    },
+    {
+      "log_sha256": "b72e29b1a6f06071ea8a8b6e10dc8b98e15d37ab64b1141328727a677f84190f",
+      "probe": {
+        "event": "probe",
+        "role": "reflex_router",
+        "rank": 1,
+        "candidate": "qwen3.5:4b",
+        "num_ctx": 2048,
+        "selected_model": "qwen3.5:4b",
+        "status": "ok",
+        "cold_ms": 4153.364,
+        "probe_ms": 143.796,
+        "load_ms": 3862.807,
+        "vram_spill": false,
+        "schema_ok": true,
+        "free_before_bytes": 6285164544,
+        "resident_bytes": 3071289588,
+        "vram_bytes": 3071289588,
+        "min_free_resident_bytes": 2404724736
+      },
+      "observations": [
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 1,
+          "tree_ms": 144.505,
+          "action_ms": 178.947,
+          "end_to_end_ms": 518.431
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 1,
+          "generate_ms": 295.043,
+          "decision_ms": 334.106
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 2,
+          "tree_ms": 0.109,
+          "action_ms": 12.987,
+          "end_to_end_ms": 319.838
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 2,
+          "generate_ms": 261.841,
+          "decision_ms": 306.678
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 3,
+          "tree_ms": 0.124,
+          "action_ms": 12.226,
+          "end_to_end_ms": 304.714
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 3,
+          "generate_ms": 254.055,
+          "decision_ms": 292.287
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 4,
+          "generate_ms": 285.416,
+          "decision_ms": 362.036
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 4,
+          "tree_ms": 0.106,
+          "action_ms": 76.152,
+          "end_to_end_ms": 534.59
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 5,
+          "generate_ms": 274.318,
+          "decision_ms": 458.224
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 5,
+          "tree_ms": 0.097,
+          "action_ms": 10.899,
+          "end_to_end_ms": 338.152
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 6,
+          "generate_ms": 280.331,
+          "decision_ms": 327.098
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 6,
+          "tree_ms": 0.106,
+          "action_ms": 12.595,
+          "end_to_end_ms": 310.542
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 7,
+          "generate_ms": 255.515,
+          "decision_ms": 297.776
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 8,
+          "generate_ms": 295.561,
+          "decision_ms": 343.419
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 7,
+          "tree_ms": 0.105,
+          "action_ms": 5.776,
+          "end_to_end_ms": 307.596
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 9,
+          "generate_ms": 258.283,
+          "decision_ms": 301.642
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 8,
+          "tree_ms": 0.101,
+          "action_ms": 8.419,
+          "end_to_end_ms": 388.91
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 10,
+          "generate_ms": 295.578,
+          "decision_ms": 380.292
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 9,
+          "tree_ms": 0.099,
+          "action_ms": 13.678,
+          "end_to_end_ms": 321.694
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 11,
+          "generate_ms": 272.88,
+          "decision_ms": 307.83
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 12,
+          "generate_ms": 285.733,
+          "decision_ms": 323.876
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 10,
+          "tree_ms": 0.097,
+          "action_ms": 5.216,
+          "end_to_end_ms": 313.747
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 13,
+          "generate_ms": 268.702,
+          "decision_ms": 308.35
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 11,
+          "tree_ms": 0.098,
+          "action_ms": 11.85,
+          "end_to_end_ms": 301.362
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 14,
+          "generate_ms": 253.849,
+          "decision_ms": 289.265
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 12,
+          "tree_ms": 0.102,
+          "action_ms": 10.925,
+          "end_to_end_ms": 319.251
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 15,
+          "generate_ms": 263.928,
+          "decision_ms": 308.102
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 16,
+          "generate_ms": 283.627,
+          "decision_ms": 320.311
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 13,
+          "tree_ms": 0.095,
+          "action_ms": 9.008,
+          "end_to_end_ms": 292.992
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 17,
+          "generate_ms": 253.538,
+          "decision_ms": 283.805
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 14,
+          "tree_ms": 0.098,
+          "action_ms": 10.39,
+          "end_to_end_ms": 297.258
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 18,
+          "generate_ms": 252.212,
+          "decision_ms": 286.648
+        },
+        {
+          "event": "uia",
+          "status": "ok",
+          "step": 15,
+          "tree_ms": 0.092,
+          "action_ms": 9.977,
+          "end_to_end_ms": 301.087
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 19,
+          "generate_ms": 255.027,
+          "decision_ms": 290.94
+        },
+        {
+          "event": "routing",
+          "status": "ok",
+          "case": 20,
+          "generate_ms": 288.858,
+          "decision_ms": 327.407
+        }
+      ]
+    }
+  ],
+  "pooled": {
+    "generate_ms": {
+      "n": 60,
+      "correct": 60,
+      "first": 291.228,
+      "p50": 258.643,
+      "p95": 291.543
+    },
+    "decision_ms": {
+      "n": 60,
+      "correct": 60,
+      "first": 325.291,
+      "p50": 299.943,
+      "p95": 343.419
+    },
+    "tree_ms": {
+      "n": 45,
+      "correct": 45,
+      "first": 181.424,
+      "p50": 0.098,
+      "p95": 144.505
+    },
+    "action_ms": {
+      "n": 45,
+      "correct": 45,
+      "first": 216.719,
+      "p50": 10.517,
+      "p95": 178.947
+    },
+    "end_to_end_ms": {
+      "n": 45,
+      "correct": 45,
+      "first": 548.034,
+      "p50": 302.974,
+      "p95": 533.147
+    }
+  }
+}
