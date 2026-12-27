@@ -124,6 +124,7 @@ class Panel:
         self.work = Workspace(session)
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="desktop")
         self.release_job = None
+        self.resume_on_insert = False
         self.preparing = None
         self.inventory_stop = ModelStop()
         self.inventory_results = SimpleQueue()
@@ -199,6 +200,7 @@ class Panel:
             self.message("Check Ollama", ERRORS["eviction_failed"])
         if self.release_job is not None and self.release_job.done():
             if self.release_job.exception() is not None:
+                self.resume_on_insert = False
                 self.ai.set(False)
                 self.reset()
                 self.message("Check Ollama", ERRORS["eviction_failed"])
@@ -208,6 +210,7 @@ class Panel:
         if (idle and not self.session.models.busy and self.release_job is None
                 and deadline is not None and time.monotonic() >= deadline):
             # A cancelled model worker owns cleanup. Keep the reviewed proposal intact.
+            self.resume_on_insert = (self.ai.get() and self.session.config["ollama"].get("prepare_after_idle") is True)
             self.release_job = self.executor.submit(self.session.release_model)
         self.model_controls()
         self.idle_check = self.root.after(500, self.check_idle)
@@ -248,6 +251,7 @@ class Panel:
         if (self.closing or self.release_job is not None
                 or (self.documents.busy if self.documents else self.busy)):
             return
+        self.resume_on_insert = False
         self.preparation_error = ""
         if not self.cancel_preparation() and not self.session.models.busy:
             if self.session.release_at is not None:
@@ -440,6 +444,9 @@ class Panel:
         field.pack(fill="x")
         self.entry = tk.Entry(field, textvariable=self.text, width=26, font=(FONT, 12),
                               bd=0, fg=INK, bg="white", insertbackground=INK)
+        if self.session.config["ollama"].get("prepare_after_idle") is True:
+            # Tk passes only the edit type. A StringVar update from a shortcut or voice is -1.
+            self.entry.configure(validate="key", validatecommand=(self.entry.register(self.on_edit), "%d"))
         self.entry.pack(side="left", fill="x", expand=True, padx=12, ipady=12)
         self.button(field, "Preview", self.preview, INK, "white", x=16, y=12).pack(side="right")
         quick = tk.Frame(outer, bg=BG)
@@ -877,6 +884,7 @@ class Panel:
         self.root.after(25, poll)
 
     def cancel(self, _=None):
+        self.resume_on_insert = False
         if not self.busy and self.cancel_preparation():
             self.model_controls()
             self.reset()
@@ -915,19 +923,34 @@ class Panel:
         else:
             self.reset()
 
+    def on_edit(self, action):
+        """Never reject an edit. Start at most once per successful idle release."""
+        if (action == "1" and self.resume_on_insert and not self.closing and not self.busy
+                and not self.drawing and not self.voice_open and self.release_job is None):
+            self.resume_on_insert = False
+            if (self.ai.get() and self.session.config["ollama"].get("prepare_after_idle") is True
+                    and self.session.release_at is None and not self.session.models.busy
+                    and not self.session.models.failed.is_set() and self.preparing is None):
+                self.start_preparation()
+        return True
+
+    def start_preparation(self):
+        self.preparation_error = ""
+        try:
+            self.preparing = self.session.prepare_model(allow_wait=True)
+        except (ProbeError, RuntimeError) as error:
+            self.preparation_error = ERRORS.get(str(error), ERRORS["unavailable"])
+        self.model_controls()
+
     def change_ai(self):
+        self.resume_on_insert = False
         self.reset()
         if self.ai.get():
             if (self.session.config["ollama"].get("prepare_on_enable", False)
                     and not self.closing and not self.busy and self.release_job is None
                     and self.session.release_at is None and not self.session.models.busy
                     and not self.session.models.failed.is_set()):
-                self.preparation_error = ""
-                try:
-                    self.preparing = self.session.prepare_model(allow_wait=True)
-                except (ProbeError, RuntimeError) as error:
-                    self.preparation_error = ERRORS.get(str(error), ERRORS["unavailable"])
-                self.model_controls()
+                self.start_preparation()
         elif not self.cancel_preparation() and not self.session.models.busy and self.release_job is None:
             self.dispatch(self.session.release_model, lambda _: self.reset())
 

@@ -155,12 +155,49 @@ def early_preview(panel, overlap, calls):
                 calls=calls, preview_only=True)
 
 
+def after_idle(panel, overlap, calls):
+    """Use a real idle eviction and a three-second edit interval on practice tabs."""
+    root, session = panel.root, panel.session
+    panel.checkbox.invoke()
+    wait(root, lambda: not panel.preparing and not session.models.busy, 60)
+    check(session.router and panel.ai.get() and not session.pid, "no prepared practice session")
+    wait(root, lambda: session.release_at is None and panel.release_job is None)
+    check(not session.router and calls == ["probe", "probe", "release", "empty"], "idle eviction")
+    with probe_lock(session.run.directory.parent):
+        pass
+    calls.clear()
+    panel.text.set("next tab")
+    panel.entry.delete(0, "end")
+    root.update()
+    check(not panel.preparing, "programmatic update or deletion restarted AI")
+    check(panel.resume_on_insert == overlap, "idle state not armed")
+    check(not overlap or panel.entry.cget("validate") == "key", "validation disabled")
+    begin = time.perf_counter_ns()
+    panel.entry.insert(0, "Switch to the tab ")
+    check(bool(panel.preparing or session.router) == overlap, "wrong opt-in state")
+    wait(root, lambda: elapsed(begin) >= 1500)
+    panel.entry.insert("end", "immediately after this one")
+    wait(root, lambda: elapsed(begin) >= 3000)
+    check(all(item == "probe" for item in calls), "premature inference")
+    start = time.perf_counter_ns()
+    panel.preview()
+    wait(root, lambda: not panel.busy, 60)
+    preview_ms, total_ms = elapsed(start), elapsed(begin)
+    check(panel.plan and panel.plan["target"] == 2 and session.backend.read().active == 1, "practice preview")
+    check(calls == ["probe", "probe", "route"], "extra model activity")
+    panel.checkbox.invoke()
+    wait(root, lambda: not panel.busy and not session.models.busy and not session.router)
+    check(calls[-2:] == ["release", "empty"] and not session.models.failed.is_set(), "final release")
+    return dict(overlap=overlap, preview_ms=preview_ms, total_ms=total_ms, calls=calls, preview_only=True)
+
+
 def main(ai=False, mode=None):
     if not branch().startswith("lab/") or (ai and os.name != "nt"):
         raise SystemExit("Requires a lab branch. Live local AI here is Windows only.")
     run, config = Run(), load_config(Path("config.yaml"))
     if mode:
-        config["ollama"]["prepare_on_enable"] = mode == "overlap"
+        config["ollama"]["prepare_on_enable"] = mode != "baseline"
+        config["ollama"]["prepare_after_idle"] = mode == "idle-overlap"
     config["roles"]["reflex_router"]["keep_alive"] = "5s"
     hold, entered, calls = Event(), Event(), []
     if not ai:
@@ -200,7 +237,10 @@ def main(ai=False, mode=None):
             root.update()
             if mode:
                 hold.set()
-                result = early_preview(panel, mode == "overlap", calls)
+                if mode.startswith("idle-"):
+                    result = after_idle(panel, mode == "idle-overlap", calls)
+                else:
+                    result = early_preview(panel, mode == "overlap", calls)
             else:
                 result = exercise(panel, ai, hold, entered, calls)
             check(not any(v in str(run.events) for v in ("Alex", "Friday")), "private log")
@@ -219,6 +259,6 @@ def main(ai=False, mode=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ai", action="store_true")
-    parser.add_argument("--typing", choices=("baseline", "overlap"))
+    parser.add_argument("--typing", choices=("baseline", "overlap", "idle-baseline", "idle-overlap"))
     args = parser.parse_args()
     main(args.ai, args.typing)

@@ -272,6 +272,16 @@ Press Esc to cancel a waiting preview. Direct requests can still run
 during preparation. Turning local AI off stops preparation or releases
 the ready model. The idle timer still applies.
 
+**Settings → Connection → Prepare AI again after idle** is a separate
+option, also off by default. With local AI on, after an automatic idle
+release the first insertion or paste in the panel request box starts a
+fresh model check. The callback receives only the edit type. It sends
+no request text to Ollama until you choose Preview. Deleting text,
+voice input and shortcuts do not start preparation. Esc cancels the
+pending restart or stops preparation. A manual release leaves AI
+unloaded until you ask for it. Early loading can use GPU memory even
+if you end up using a direct command.
+
 To interrupt preparation, choose **Loading · Stop**. While the private Windows
 server is starting, [the model slot became available](docs/benchmarks.md#stopping-private-ollama-startup)
 in a median 13 ms after cancellation in the lab. Once model loading begins,

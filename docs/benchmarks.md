@@ -3,6 +3,33 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Preparing again after an idle release
+
+After three seconds of simulated typing, mean wait from Preview to the
+suggestion fell from 6.944 s to 4.127 s with **Prepare AI again after idle**
+enabled. The 2.817 s saving comes from starting the same work earlier.
+Immediate submission offers little overlap. This option defaults to off.
+
+| Windows practice run | Reload on insertion | Preview to result | First insertion to result |
+| --- | --- | ---: | ---: |
+| 1 | Off | 6.893 s | 9.894 s |
+| 2 | On | 4.232 s | 7.241 s |
+| 3 | On | 4.022 s | 7.030 s |
+| 4 | Off | 6.994 s | 9.998 s |
+
+The [four source runs](idle-prepare-evidence.json) used one synthetic tab
+request, an offscreen panel, qwen3.5:4b and 2,048 tokens of context.
+The [lab](../benchmarks/prepare_lab.py) sets a five-second keep-alive
+for testing. It verifies empty residency and reacquires the model lock
+after idle release, before starting each timer. It then checks for two
+synthetic probes, one route after submission, a second unload and an
+empty model list. The proposed tab was correct in all four runs and the
+active tab stayed unchanged. None of the eight loads reported spill.
+
+On an idle Windows lab machine use `python -m benchmarks.prepare_lab --ai
+--typing idle-baseline` or replace `idle-baseline` with `idle-overlap`.
+Two trials per mode give limited evidence about timing variation.
+
 ## Direction and display settings on Windows
 
 The [paired request lab](../benchmarks/display_pairs_lab.py) tests show and

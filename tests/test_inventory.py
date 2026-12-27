@@ -18,8 +18,83 @@ from tests.test_probes import CONFIG, FakeOllama
 
 
 class InventoryTests(unittest.TestCase):
+    def test_idle_reload_config_legacy_default_and_strict_validation(self):
+        server = self.config["ollama"]
+        self.assertIs(server.pop("prepare_after_idle"), False)
+        validate_config(self.config)
+        for value in ("true", 1, None):
+            server["prepare_after_idle"] = value
+            with self.assertRaisesRegex(ValueError, "prepare_after_idle"):
+                validate_config(self.config)
+
+    def idle_panel(self):
+        panel = Mock(closing=False, busy=False, drawing=False, voice_open=False, release_job=None,
+                     resume_on_insert=True, preparing=None)
+        panel.session.config = self.config
+        self.config["ollama"]["prepare_after_idle"] = True
+        panel.session.release_at = None
+        panel.session.models.busy = False
+        panel.session.models.failed.is_set.return_value = False
+        panel.ai.get.return_value = True
+        panel.start_preparation.side_effect = lambda: Panel.start_preparation(panel)
+        return panel
+
+    def test_idle_preparation_is_one_insert_only_without_passing_input(self):
+        panel = self.idle_panel()
+        for action in ("-1", "0"):
+            self.assertTrue(Panel.on_edit(panel, action))
+        panel.session.prepare_model.assert_not_called()
+        self.assertTrue(Panel.on_edit(panel, "1"))
+        panel.preparing = None
+        self.assertTrue(Panel.on_edit(panel, "1"))
+        panel.session.prepare_model.assert_called_once_with(allow_wait=True)
+
+    def test_idle_preparation_respects_cancellation_and_failed_cleanup(self):
+        for reason in ("escape", "disabled", "off", "failed", "busy", "closing", "voice_open",
+                       "drawing", "release_job", "preparing", "resident", "worker"):
+            with self.subTest(reason=reason):
+                panel = self.idle_panel()
+                if reason == "escape":
+                    panel.cancel_preparation.return_value = True
+                    Panel.cancel(panel)
+                elif reason == "disabled":
+                    self.config["ollama"]["prepare_after_idle"] = False
+                elif reason == "off":
+                    panel.ai.get.return_value = False
+                elif reason == "failed":
+                    panel.session.models.failed.is_set.return_value = True
+                elif reason == "resident":
+                    panel.session.release_at = 1
+                elif reason == "worker":
+                    panel.session.models.busy = True
+                else:
+                    setattr(panel, reason, True)
+                self.assertTrue(Panel.on_edit(panel, "1"))
+                panel.session.prepare_model.assert_not_called()
+
+    def test_idle_preparation_failure_does_not_retry_on_each_character(self):
+        panel = self.idle_panel()
+        panel.session.prepare_model.side_effect = ProbeError("probe_busy")
+        for _ in range(3):
+            self.assertTrue(Panel.on_edit(panel, "1"))
+        panel.session.prepare_model.assert_called_once()
+        self.assertTrue(panel.preparation_error)
+
+    def test_manual_release_never_arms_idle_restart(self):
+        panel = self.idle_panel()
+        panel.documents = None
+        panel.session.release_at = 20
+        panel.cancel_preparation.return_value = False
+        Panel.toggle_preparation(panel)
+        panel.executor.submit.assert_called_once_with(panel.session.release_model)
+        panel.release_job = None
+        panel.session.release_at = None
+        self.assertTrue(Panel.on_edit(panel, "1"))
+        panel.session.prepare_model.assert_not_called()
+
     def test_prepare_on_enable_is_strictly_opt_in(self):
         panel = Mock(closing=False, busy=False, release_job=None)
+        panel.start_preparation.side_effect = lambda: Panel.start_preparation(panel)
         panel.session.config = self.config
         panel.session.release_at = None
         panel.session.models.busy = False
