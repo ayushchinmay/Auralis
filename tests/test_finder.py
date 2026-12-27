@@ -428,6 +428,16 @@ class AtSpiControlTests(unittest.TestCase):
         self.assertIsNone(backend.chromium_target("Reload"))
         button.get_name.return_value = "Reload"
         self.assertIs(backend.chromium_target("Reload")[0], button)
+        group.get_child_count.reset_mock()
+        commands = ["Address bar", "Reload", "History", "Reload"]
+        results = backend._chromium_targets(commands, None)
+        group.get_child_count.assert_called_once_with()
+        self.assertEqual(results, [(address, lineage), (button, [*lineage[:-1], button.path]),
+                                   None, (button, [*lineage[:-1], button.path])])
+        with patch.object(group, "get_child_count", return_value=3), \
+                patch.object(group, "get_child_at_index", side_effect=[button, address, button]):
+            results = backend._chromium_targets(commands, None)
+            self.assertEqual(results, [(address, lineage), None, None, None])
         self.assertIsNone(self.reader(frame, frame).chromium_target("Address bar"))
         top.path = "/replacement"
         self.assertIsNone(resolve(backend.api, dict(pid=55, chromium="Address bar", lineage=lineage)))

@@ -77,7 +77,7 @@ def main():
     check(sys.argv[1:] in ([], ["--installed"]), "arguments")
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
-        package = install(Path(tmp)/"private", "0.83.0") if len(sys.argv) == 2 else None
+        package = install(Path(tmp)/"private", "0.83.1") if len(sys.argv) == 2 else None
         for app, compact in (("Chrome", False), ("Edge", False), ("Chrome", True)):
             report = trial(app, package, compact, tour=True)
             print(json.dumps(dict(installer=package[1] if package else None, **report)), flush=True)

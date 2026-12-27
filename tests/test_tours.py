@@ -61,6 +61,18 @@ class WalkthroughTests(unittest.TestCase):
                 score(data)
             data = json.loads(REPORT.read_bytes())
 
+    def test_windows_shared_lookup_requires_current_installer_and_stop(self):
+        from benchmarks.compare_browser_tours import REPORT, SHARED, score
+        data = json.loads(SHARED.read_bytes())
+        prior = json.loads(REPORT.read_bytes())
+        results = score(data, "0.83.1")
+        self.assertEqual(results["windows"]["verified"], 2)
+        with self.assertRaisesRegex(RuntimeError, "installer"):
+            score(prior, "0.83.1")
+        data["windows"][1]["trials"][1]["outcome"] = "verified"
+        with self.assertRaisesRegex(RuntimeError, "wrong stopping point"):
+            score(data, "0.83.1")
+
     def test_browser_tour_preflight_and_stale_target(self):
         steps = (Step("ring", "browser", "Back", True, browser="chrome"),
                  Step("point", "browser", "Forward", True, browser="chrome"),
@@ -132,6 +144,8 @@ class WalkthroughTests(unittest.TestCase):
         from skyfall.atspi import LinuxFinder
         with patch.object(LinuxFinder, "_application"):
             backend = LinuxFinder(1, api=Mock())
+        backend.guide = Mock()
+        backend._chromium_targets = Mock(return_value=[Mock(), Mock(), Mock()])
         guard = Mock()
         steps = tuple(Step("ring", "browser", name, True, browser="chromium")
                       for name in ("Back", "History", "Downloads"))

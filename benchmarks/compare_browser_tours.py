@@ -8,22 +8,27 @@ from benchmarks.linux_lab import check
 
 
 REPORT = DOCS/"browser-tour-evidence.json"
+SHARED = DOCS/"browser-tour-831-evidence.json"
 
 
-def score(data):
-    sums = (DOCS/"SHA256SUMS-0.83.0.txt").read_text().splitlines()
-    check(data["wheel"]+"  open_computer_use-0.83.0-py3-none-any.whl" in sums, "wrong wheel")
+def score(data, version="0.83.0"):
+    check(version in ("0.83.0", "0.83.1"), "unknown version")
+    sums = (DOCS/f"SHA256SUMS-{version}.txt").read_text().splitlines()
     check([(r["app"], r["compact"]) for r in data["windows"]] ==
           [("Chrome", False), ("Edge", False), ("Chrome", True)], "browser coverage")
-    check([(r["wide"], r["compact"]) for r in data["linux"]] ==
-          [(False, False), (True, False), (False, True)], "layout coverage")
+    platforms = ["windows"]
+    if version == "0.83.0":
+        check(data["wheel"]+f"  open_computer_use-{version}-py3-none-any.whl" in sums, "wrong wheel")
+        check([(r["wide"], r["compact"]) for r in data["linux"]] ==
+              [(False, False), (True, False), (False, True)], "layout coverage")
+        platforms.append("linux")
     results = {}
-    for platform in ("windows", "linux"):
+    for platform in platforms:
         first, stop, takeover = [], [], []
         for trial in data[platform]:
             windows = platform == "windows"
             if windows:
-                check(trial["installer"]+"  Open-Computer-Use-0.83.0-Windows-x64-Setup.exe" in sums, "installer")
+                check(trial["installer"]+f"  Open-Computer-Use-{version}-Windows-x64-Setup.exe" in sums, "installer")
             runs = trial["trials"]
             if trial["compact"]:
                 check(len(runs) == 1 and runs[0]["outcome"] == "missing" and runs[0]["steps"] == [],
@@ -61,4 +66,5 @@ def score(data):
 
 
 if __name__ == "__main__":
-    print(json.dumps(score(json.loads(REPORT.read_bytes())), indent=2))
+    print(json.dumps({version: score(json.loads(path.read_bytes()), version)
+                      for version, path in (("0.83.0", REPORT), ("0.83.1", SHARED))}, indent=2))

@@ -1,0 +1,132 @@
+{
+  "installer": "aaf167e9dc6051b58097711d17a677afa9c44a72acb10cee39b14a53227a6307",
+  "probes": [
+    {
+      "event": "probe",
+      "role": "reflex_router",
+      "status": "ok",
+      "rank": 1,
+      "num_ctx": 2048,
+      "cold_ms": 3609.417,
+      "probe_ms": 132.841,
+      "load_ms": 3335.563,
+      "schema_ok": true,
+      "vram_spill": false,
+      "selected_model": 1
+    }
+  ],
+  "previews": [
+    {
+      "event": "ask_ground",
+      "case": 1,
+      "ground_ms": 485.454,
+      "status": "verified",
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "case": 2,
+      "ground_ms": 457.681,
+      "status": "verified",
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "case": 3,
+      "ground_ms": 37.628,
+      "status": "verified",
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "case": 4,
+      "ground_ms": 0.916,
+      "status": "verified",
+      "abstained": true
+    },
+    {
+      "event": "ask_ground",
+      "case": 5,
+      "ground_ms": 1127.765,
+      "status": "verified",
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "case": 6,
+      "ground_ms": 103.553,
+      "status": "verified",
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "case": 7,
+      "ground_ms": 117.952,
+      "status": "verified",
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "case": 8,
+      "ground_ms": 81.4,
+      "status": "verified",
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "case": 9,
+      "ground_ms": 0.347,
+      "status": "verified",
+      "abstained": true
+    },
+    {
+      "event": "ask_ground",
+      "case": 10,
+      "ground_ms": 369.848,
+      "status": "verified",
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "case": 11,
+      "ground_ms": 140.29,
+      "status": "verified",
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "case": 12,
+      "ground_ms": 99.409,
+      "status": "verified",
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "case": 13,
+      "ground_ms": 0.365,
+      "status": "verified",
+      "abstained": true
+    },
+    {
+      "event": "ask_ground",
+      "case": 14,
+      "ground_ms": 392.788,
+      "status": "verified",
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "case": 15,
+      "ground_ms": 64.181,
+      "status": "verified",
+      "abstained": false
+    },
+    {
+      "event": "ask_ground",
+      "case": 16,
+      "ground_ms": 697.701,
+      "status": "verified",
+      "abstained": false
+    }
+  ]
+}

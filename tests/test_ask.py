@@ -20,6 +20,20 @@ from skyfall.tabs import Strip
 from skyfall.target import bind
 
 
+class InstalledWindowsTests(unittest.TestCase):
+    def test_packaged_previews_and_model_admission(self):
+        from benchmarks.windows_installed_ai import REPORT, score
+        data = json.loads(REPORT.read_bytes())
+        self.assertEqual(score(data)["count"], 16)
+        for key, value in (("installer", "unknown"), ("previews", data["previews"][:-1]),
+                           ("probes", [{**data["probes"][0], "vram_spill": True}])):
+            with self.assertRaises(RuntimeError):
+                score({**data, key: value})
+        data["previews"][8]["abstained"] = False
+        with self.assertRaisesRegex(RuntimeError, "preview miss"):
+            score(data)
+
+
 class EvidenceTests(unittest.TestCase):
     def test_display_route_measurements_and_declines(self):
         from benchmarks.display_routes_lab import PREVIEWS, REJECT

@@ -1,5 +1,35 @@
 # Open Computer Use measurements
 
+## Windows x64 installer 0.83.1
+
+The [installed Windows trials](browser-tour-831-evidence.json) completed
+six visible hints in both Chrome and Edge. Median time to the first warm
+hint was 363 ms, down from 547 ms in the earlier 0.83.0 runs. Each build
+has only two warm samples. Stop cleared the overlay within 5.305 ms and
+simulated input within 1.212 ms in this run. Toolbar-free Chrome showed
+no marks. The private desktops used a simulated foreground and input
+timestamp. Physical keyboard and mouse latency remain unmeasured.
+
+The [installed Ask trials](windows-ai-831-evidence.json) ran in the
+bundled Python runtime with the shipped native helpers. All 16 read-only
+previews matched the expected Windows fixture result, including refusal
+of a password request, tab closure and a request to run a script.
+The harness checked tabs, controls, display options and list filters
+without approving any action. It also checked that each fixture stayed
+unchanged. The first local router candidate passed its 2,048-token
+schema probe in 133 ms with no reported VRAM spill. Cold preparation
+took 3.609 s, including 3.336 s load. With the router prepared, preview
+latency was 111 ms median and 1.128 s maximum. These times include direct
+routes and refusals, so they do not measure inference alone.
+
+Rescore with `python -m benchmarks.compare_browser_tours` and
+`python -m benchmarks.windows_installed_ai --score`. To repeat from a
+Windows lab checkout, run `python -m benchmarks.browser_tour_lab --installed`
+and `python -m benchmarks.windows_installed_ai`. The latter uses synthetic
+prompts, offscreen fixture apps and an existing local Ollama model.
+The Windows 0.83.0 upgrade test also checked recovery, saved preferences,
+restart and retention of a synthetic note after uninstall.
+
 ## Shared Windows toolbar lookup after 0.83.0
 
 The [paired source trials](toolbar-pair-evidence.json) compare commit

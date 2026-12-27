@@ -187,50 +187,79 @@ class LinuxFinder(_AtSpi):
             raise ProbeError("control_provider") from None
 
     def chromium_target(self, command, stop=None):
+        return self._chromium_targets([command], stop)[0]
+
+    def _chromium_targets(self, commands, stop):
         """Follow only Chromium's native toolbar hierarchy. Never enter web content."""
         role, state = self.api.Role, self.api.StateType
         targets = {"Back": "BackForwardButton", "Forward": "BackForwardButton",
                    "Reload": "ReloadButton", "Address bar": "LocationBarView",
                    "History": "BrowserAppMenuButton", "Downloads": "BrowserAppMenuButton"}
-        if command not in targets:
+        if not 1 <= len(commands) <= 6 or any(command not in targets for command in commands):
             raise ProbeError("control_query")
         steps = ((role.FRAME, "BrowserRootView"), (role.PANEL, "NonClientView"),
                  (role.PANEL, "BrowserFrameViewLinux"), (role.PANEL, "BrowserView"),
                  (role.PANEL, "TopContainerView"), (role.TOOL_BAR, "ToolbarView"),
-                 (role.PANEL, "ToolbarView::ContainerView"),
-                 (role.PANEL if command == "Address bar" else role.PUSH_BUTTON, targets[command]))
+                 (role.PANEL, "ToolbarView::ContainerView"))
         deadline = time.monotonic() + 1.5
-        node = self.app
-        lineage = []
-        for category, expected in steps:
+        missing = [None] * len(commands)
+
+        def children(node, classes):
             node.clear_cache()
             count = node.get_child_count()
             if not 0 <= count <= 64:
                 return None
-            found = None
+            matches = []
             for i in range(count):
                 if stop is not None and stop.is_set():
                     raise ProbeError("tabs_cancelled")
                 if time.monotonic() > deadline:
                     return None
                 candidate = node.get_child_at_index(i)
-                if candidate.get_process_id() != self.pid or candidate.get_role() != category:
+                if candidate.get_process_id() != self.pid:
+                    continue
+                category = candidate.get_role()
+                if category not in classes:
                     continue
                 flags = candidate.get_state_set()
                 if (flags.contains(state.DEFUNCT) or flags.contains(state.EDITABLE)
                         or not flags.contains(state.SHOWING) or not flags.contains(state.ENABLED)
-                        or not flags.contains(state.VISIBLE) or candidate.get_attributes().get("class") != expected):
+                        or not flags.contains(state.VISIBLE)):
                     continue
-                if expected in ("BackForwardButton", "ReloadButton") and candidate.get_name() != command:
+                native = candidate.get_attributes().get("class")
+                if native not in classes[category]:
                     continue
-                if found is not None or not candidate.path:
-                    return None
-                found = candidate
-            if found is None:
-                return None
-            node = found
+                matches.append((native, candidate))
+            return matches
+
+        node = self.app
+        lineage = []
+        for category, expected in steps:
+            items = children(node, {category: {expected}})
+            if not items or len(items) != 1 or not items[0][1].path:
+                return missing
+            node = items[0][1]
             lineage.append(node.path)
-        return node, lineage
+
+        classes = {}
+        for command in commands:
+            category = role.PANEL if command == "Address bar" else role.PUSH_BUTTON
+            classes.setdefault(category, set()).add(targets[command])
+        items = children(node, classes)
+        if not items:
+            return missing
+        found = {}
+        for native, candidate in items:
+            # Back and Forward share a class. Reload can temporarily become Stop.
+            label = candidate.get_name() if native in ("BackForwardButton", "ReloadButton") else None
+            key = (native, label)
+            found[key] = candidate if key not in found and candidate.path else None
+        results = []
+        for command in commands:
+            key = targets[command], command if command in ("Back", "Forward", "Reload") else None
+            target = found.get(key)
+            results.append((target, [*lineage, target.path]) if target is not None else None)
+        return results
 
     def chromium_hint(self, command, stop, tool="ring"):
         self.clear()
@@ -246,23 +275,29 @@ class LinuxFinder(_AtSpi):
             return "missing"
 
     def browser_route(self, browser, commands, guard, check):
+        if browser != "chromium" or not 2 <= len(commands) <= 6:
+            raise ProbeError("control_query")
+        if not self.guide or not self.guide.available():
+            return "preview", 1, ()
+        check()
+        try:
+            targets = self._chromium_targets(commands, guard.stop)
+        except ProbeError:
+            raise
+        except Exception:
+            return "stale", 1, ()
         pins = []
-        for index, command in enumerate(commands, 1):
+        for index, (command, target) in enumerate(zip(commands, targets, strict=True), 1):
             check()
-            state, pin = self.pin_browser(index, browser, command, guard)
+            state, pin = self.pin_browser(index, command, target, guard)
             if state != "ready":
                 return state, index, ()
             pins.append(pin)
         return "ready", 0, pins
 
-    def pin_browser(self, index, browser, command, guard):
-        if browser != "chromium":
-            raise ProbeError("control_query")
-        if not self.guide or not self.guide.available():
-            return "preview", None
+    def pin_browser(self, index, command, result, guard):
         try:
             guard.check()
-            result = self.chromium_target(command, guard.stop)
             if not result:
                 return "missing", None
             node, lineage = result
