@@ -363,12 +363,13 @@ packaged trials. The median time to a passing observation was **3.35 s**
 on Windows, **3.85 s** with a warm local AI count check, and **3.26 s**
 on Linux. These times exclude human review, model loading and undo.
 
-On a [public browser keyboard task](docs/benchmarks.md#browser-keyboard-comparison),
-Open Computer Use 0.14 completed three runs in **4.25 seconds median** with direct
-parsing and **5.00 seconds** with an additional warm local model check.
+On a [public browser keyboard task](docs/benchmarks.md#browser-keyboard-comparison-in-0830),
+Open Computer Use 0.83.0 completed three runs per mode in **4.25 seconds median**
+with direct parsing and **4.75 seconds** with an additional warm local model check.
 The published Skydive and Freefall runs took 9.77 and 31.43 seconds.
 These results cover one explicit instruction on different platforms.
-The comparison page includes failures, timing boundaries and the tie rule.
+The warm AI result cleared the benchmark's win threshold against Skydive
+by only 16 ms, less than one polling interval.
 
 On a public 31-case **text-only first-step** test, a local router matched 28/31
 expected proposals on two passes. The [paired comparison with published Freefall

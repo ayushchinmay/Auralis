@@ -284,27 +284,44 @@ class WindowsFinder:
     def validate(self):
         return self._ask("validate")
 
-    def pin_browser(self, index, browser, command, guard):
-        guard.check()
-        state = self.browser_menu(browser, command, guard.stop, probe=True)
-        guard.check()
-        if state != "found":
-            return state, None
-        return self.pin(index)
-
-    def browser_menu(self, browser, command, stop, tool="ring", *, probe=False):
+    @staticmethod
+    def _browser_token(browser, command):
         token = {"Downloads": "downloads", "History": "history", "Address bar": "address",
                  "Reload": "reload", "Back": "back", "Forward": "forward",
                  "Bookmark manager": "bookmarks", "Bookmarks bar": "bar"}.get(command)
-        if (browser not in ("chrome", "msedge") or not token or tool not in GUIDES
+        if (browser not in ("chrome", "msedge") or not token
                 or (browser == "msedge" and token in ("bookmarks", "bar"))):
+            raise ProbeError("control_query")
+        return token
+
+    def browser_route(self, browser, commands, guard, check):
+        if not 2 <= len(commands) <= 6:
+            raise ProbeError("control_query")
+        tokens = [self._browser_token(browser, command) for command in commands]
+        check()
+        previous, self.stop = self.stop, guard.stop
+        try:
+            reply = self._ask(" ".join(["anchors", browser, *tokens]))
+        finally:
+            self.stop = previous
+        check()
+        if reply == "ready":
+            return "ready", 0, range(1, len(commands)+1)
+        match = re.fullmatch(r"(missing|ambiguous|hidden|stale|budget) ([1-6])", reply)
+        if not match or int(match[2]) > len(commands):
+            raise ProbeError("control_provider")
+        return ("missing" if match[1] == "budget" else match[1]), int(match[2]), ()
+
+    def browser_menu(self, browser, command, stop, tool="ring"):
+        token = self._browser_token(browser, command)
+        if tool not in GUIDES:
             raise ProbeError("control_query")
         if stop is not None and stop.is_set():
             raise ProbeError("tabs_cancelled")
         previous, self.stop = self.stop, stop
         try:
             try:
-                suffix = " probe" if probe else "" if tool == "ring" else " " + tool
+                suffix = "" if tool == "ring" else " " + tool
                 result = self._ask(f"browser {browser} {token}{suffix}")
             except ProbeError as error:
                 # The helper explicitly exhausted its read-only walk. Never
@@ -312,7 +329,7 @@ class WindowsFinder:
                 if str(error) != "control_budget":
                     raise
                 return "missing"
-            if result not in ("missing", "ambiguous", "hidden", "stale", "found" if probe else "scheduled"):
+            if result not in ("missing", "ambiguous", "hidden", "stale", "scheduled"):
                 raise ProbeError("control_provider")
             return result
         finally:

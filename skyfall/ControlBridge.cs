@@ -285,6 +285,11 @@ sealed partial class ControlBridge
     static bool BrowserControl(Container scope, AutomationElement button)
     {
         string kind = button.Current.ClassName;
+        return BrowserClass(scope, kind, button);
+    }
+
+    static bool BrowserClass(Container scope, string kind, AutomationElement button)
+    {
         // Match the toolbar's non-editable container without querying the URL field.
         if (scope.name == "Address bar") return kind == "LocationBarView";
         if (scope.name == null) return kind == "BrowserAppMenuButton";
@@ -292,12 +297,14 @@ sealed partial class ControlBridge
             && button.Current.Name == scope.name;
     }
 
-    string BrowserMenu(Container scope, AutomationElement root, out Hit match)
+    string BrowserAnchors(Container[] scopes, AutomationElement root, Hit[] hits)
     {
-        match = null;
+        var scope = scopes[0];
         if (!String.Equals(app.ProcessName, scope.browser, StringComparison.OrdinalIgnoreCase))
             return "missing";
         string toolbar = scope.browser == "chrome" ? "ToolbarView" : "EdgeToolbarView";
+        bool groups = scopes.Any(s => s.name == "Address bar");
+        bool controls = scopes.Any(s => s.name != "Address bar");
         var queue = new Queue<AutomationElement>();
         queue.Enqueue(root);
         var clock = Stopwatch.StartNew();
@@ -328,28 +335,37 @@ sealed partial class ControlBridge
                     owner = node.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) as int[];
                     if (owner == null || owner.Length == 0 ||
                         (scope.id != null && !scope.id.SequenceEqual(owner))) return "stale";
-                    bool address = scope.name == "Address bar";
                     var buttons = node.FindAll(TreeScope.Children, Automation.ControlViewCondition);
                     remaining -= buttons.Count;
                     if (remaining < 0) return "budget";
                     foreach (AutomationElement button in buttons)
                     {
                         var b = button.Cached;
-                        if (b.ControlType != (address ? ControlType.Group : ControlType.Button) || b.ProcessId != app.Id ||
-                            b.IsOffscreen || b.IsPassword || !b.IsEnabled || !Safe(button, true) ||
-                            !BrowserControl(scope, button)) continue;
-                        if (match != null) return "ambiguous";
-                        var id = button.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) as int[];
-                        if (id == null || id.Length == 0) return "stale";
-                        match = new Hit { element = button, kind = address ? "address" : "button", key = "-", id = id,
-                                          rect = Bounds(b.BoundingRectangle, address ? 4096 : 1600), scope = scope };
+                        if ((!groups || b.ControlType != ControlType.Group) && (!controls || b.ControlType != ControlType.Button))
+                            continue;
+                        if (b.ProcessId != app.Id || b.IsOffscreen || b.IsPassword || !b.IsEnabled || !Safe(button, true))
+                            continue;
+                        // Only the requested native toolbar classes are eligible. Never read the URL.
+                        string kind = b.ControlType == ControlType.Group ? "address" : "button";
+                        string native = button.Current.ClassName;
+                        for (int i = 0; i < scopes.Length; i++)
+                        {
+                            bool address = scopes[i].name == "Address bar";
+                            if (address != (kind == "address") || !BrowserClass(scopes[i], native, button)) continue;
+                            if (hits[i] != null) return "ambiguous";
+                            var id = button.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) as int[];
+                            if (id == null || id.Length == 0) return "stale";
+                            hits[i] = new Hit { element = button, kind = kind, key = "-", id = id,
+                                rect = Bounds(b.BoundingRectangle, address ? 4096 : 1600), scope = scopes[i] };
+                        }
                     }
                 }
             }
         }
         Owner();
-        if (match == null) return "missing";
-        if (scope.id == null) scope.id = owner;
+        foreach (var target in scopes)
+            if (target.id == null) target.id = owner;
+        if (hits.Any(h => h == null)) return "missing";
         return "found";
     }
 
@@ -362,7 +378,13 @@ sealed partial class ControlBridge
         var clock = Stopwatch.StartNew();
         var root = AutomationElement.FromHandle(window);
         if (root.Current.ProcessId != app.Id || root.Current.IsPassword) return "stale";
-        if (scope != null && scope.browser != null) return BrowserMenu(scope, root, out match);
+        if (scope != null && scope.browser != null)
+        {
+            var hits = new Hit[1];
+            string found = BrowserAnchors(new[] { scope }, root, hits);
+            match = hits[0];
+            return found;
+        }
         var queue = new Queue<AutomationElement>();
         var inside = scope == null ? null : new Queue<bool>();
         if (inside != null) inside.Enqueue(false);
@@ -1324,6 +1346,57 @@ sealed partial class ControlBridge
         return GetMenu(window) == root ? first : "stale";
     }
 
+    static Container BrowserTarget(string browser, string command)
+    {
+        string button = command == "address" ? "Address bar" :
+                        command == "reload" ? (browser == "chrome" ? "Reload" : "Refresh") :
+                        command == "back" ? "Back" : command == "forward" ? "Forward" : null;
+        string hint = command == "address" ? "Address bar   ·   Alt+D" :
+                      command == "reload" ? button + "   ·   Ctrl+R" :
+                      command == "back" ? "Back   ·   Alt+Left" :
+                      command == "forward" ? "Forward   ·   Alt+Right" :
+                      command == "downloads" ? "Downloads   ·   Ctrl+J" :
+                      command == "history" ? "History   ·   Ctrl+H" :
+                      browser == "chrome" && command == "bookmarks" ? "Bookmark manager   ·   Ctrl+Shift+O" :
+                      browser == "chrome" && command == "bar" ? "Bookmarks bar   ·   Ctrl+Shift+B" : null;
+        return hint == null ? null : new Container { browser = browser, name = button, browserHint = hint };
+    }
+
+    string PinState(Hit saved, string query)
+    {
+        if (!aware || saved.rect.IsEmpty || saved.hidden || !Visible(saved.rect) ||
+            !Screen.FromRectangle(saved.rect).Bounds.Contains(saved.rect) || !Exposed(saved)) return "hidden";
+        if (!Same(saved, query, false)) return "stale";
+        return "ready";
+    }
+
+    string BrowserRoute(string[] args)
+    {
+        route.Clear();
+        if (args.Length < 4 || args.Length > 8 || (args[1] != "chrome" && args[1] != "msedge")) return "invalid";
+        var targets = args.Skip(2).Select(key => BrowserTarget(args[1], key)).ToArray();
+        if (targets.Any(t => t == null)) return "invalid";
+        Owner();
+        var root = AutomationElement.FromHandle(window);
+        if (root.Current.ProcessId != app.Id || root.Current.IsPassword) return "stale 1";
+        var hits = new Hit[targets.Length];
+        string result = BrowserAnchors(targets, root, hits);
+        if (result == "missing") return "missing " + (Array.IndexOf(hits, null) + 1);
+        if (result != "found") return result + " 1";
+        for (int i = 0; i < hits.Length; i++)
+        {
+            var hit = hits[i];
+            hit.name = "BROWSER MENU";
+            hit.queryRole = "button";
+            if (hit.scope.name == null) hit.scope.browserHint = "Menu   ·   " + hit.scope.browserHint;
+            string state = PinState(hit, hit.name);
+            if (state != "ready") return state + " " + (i + 1);
+        }
+        Owner();
+        route.AddRange(hits);
+        return "ready";
+    }
+
     string Respond(string command)
     {
         if (command == "validate") { Owner(); return "window " + window.ToInt64(); }
@@ -1361,9 +1434,8 @@ sealed partial class ControlBridge
             pending = null;
             if (slot == 1) route.Clear();
             if (byKey || saved == null || slot != route.Count + 1 || slot > 6) return "stale";
-            if (!aware || saved.rect.IsEmpty || saved.hidden || !Visible(saved.rect) ||
-                !Screen.FromRectangle(saved.rect).Bounds.Contains(saved.rect) || !Exposed(saved)) return "hidden";
-            if (!Same(saved, query, false)) return "stale";
+            string pinState = PinState(saved, query);
+            if (pinState != "ready") return pinState;
             saved.name = query;
             saved.queryRole = role;
             saved.inferred = args.Length == 3;
@@ -1451,33 +1523,20 @@ sealed partial class ControlBridge
         pending = null;
         query = null;
         if (command == "clear") { route.Clear(); return "cleared"; }
-        if ((args.Length == 3 || (args.Length == 4 && new[] { "point", "pen", "arrow", "probe" }.Contains(args[3]))) &&
+        if (args[0] == "anchors") return BrowserRoute(args);
+        if ((args.Length == 3 || (args.Length == 4 && new[] { "point", "pen", "arrow" }.Contains(args[3]))) &&
             args[0] == "browser" && (args[1] == "chrome" || args[1] == "msedge"))
         {
-            string button = args[2] == "address" ? "Address bar" :
-                            args[2] == "reload" ? (args[1] == "chrome" ? "Reload" : "Refresh") :
-                            args[2] == "back" ? "Back" : args[2] == "forward" ? "Forward" : null;
-            string hint = args[2] == "address" ? "Address bar   ·   Alt+D" :
-                          args[2] == "reload" ? button + "   ·   Ctrl+R" :
-                          args[2] == "back" ? "Back   ·   Alt+Left" :
-                          args[2] == "forward" ? "Forward   ·   Alt+Right" :
-                          args[2] == "downloads" ? "Downloads   ·   Ctrl+J" :
-                          args[2] == "history" ? "History   ·   Ctrl+H" :
-                          args[1] == "chrome" && args[2] == "bookmarks" ? "Bookmark manager   ·   Ctrl+Shift+O" :
-                          args[1] == "chrome" && args[2] == "bar" ? "Bookmarks bar   ·   Ctrl+Shift+B" : null;
-            if (hint == null) return "invalid";
+            var target = BrowserTarget(args[1], args[2]);
+            if (target == null) return "invalid";
             role = "button";
             query = "BROWSER MENU";
             byKey = false;
             Hit anchor;
-            string anchorState = Search(out anchor, scope: new Container { browser = args[1], name = button });
+            string anchorState = Search(out anchor, scope: target);
             if (anchorState != "found") return anchorState;
             pending = anchor;
-            if (args.Length == 4 && args[3] == "probe")
-            {
-                anchor.scope.browserHint = button == null ? "Menu   ·   " + hint : hint;
-                return "found";
-            }
+            string button = target.name, hint = target.browserHint;
             string heading = button == null ? "Browser menu" : "Browser toolbar";
             return Show(args.Length == 4 ? args[3] : "ring", token, heading + "   ·   Default\n" + hint);
         }

@@ -33,6 +33,18 @@ def fixture():
 
 
 class WalkthroughTests(unittest.TestCase):
+    def test_shared_lookup_matches_baseline_geometry_and_stops(self):
+        from benchmarks.toolbar_pair import REPORT, score
+        data = json.loads(REPORT.read_bytes())
+        times = score(data)
+        self.assertLess(times["shared"]["warm_ms"], times["prior"]["warm_ms"])
+        for row in data["runs"]:
+            if row["compact"]:
+                row["trials"][0]["steps"].append([1, 10, []])
+                with self.assertRaisesRegex(RuntimeError, "decoy"):
+                    score(data)
+                break
+
     def test_packaged_browser_walkthroughs(self):
         from benchmarks.compare_browser_tours import REPORT, score
         data = json.loads(REPORT.read_bytes())
@@ -54,8 +66,8 @@ class WalkthroughTests(unittest.TestCase):
                  Step("point", "browser", "Forward", True, browser="chrome"),
                  Step("pen", "browser", "History", True, browser="chrome"))
         for replies, status, drawn in (
-            (("found", "ready", "found", "ready", "missing", "cleared"), "missing", 0),
-            (("found", "ready")*3 + ("scheduled", "visible", "stale", "cleared"), "stale", 1),
+            (("missing 3", "cleared"), "missing", 0),
+            (("ready", "scheduled", "visible", "stale", "cleared"), "stale", 1),
         ):
             process = Mock()
             backend = WindowsFinder(process, Mock(side_effect=replies))
@@ -64,8 +76,7 @@ class WalkthroughTests(unittest.TestCase):
             report = play(backend, steps, guard, suggest=self.fail)
             self.assertEqual((report["result"], report["shown"]), (status, drawn))
             sent = [args[0].decode().strip() for args, _ in process.stdin.write.call_args_list]
-            self.assertEqual(sent[:5], ["browser chrome back probe", "pin 1", "browser chrome forward probe",
-                                       "pin 2", "browser chrome history probe"])
+            self.assertEqual(sent[0], "anchors chrome back forward history")
             self.assertEqual(sent[-1], "clear")
             self.assertEqual([s.split()[1] for s in sent if s.startswith("step ")],
                              ["1", "2"] if drawn else [])
@@ -86,6 +97,50 @@ class WalkthroughTests(unittest.TestCase):
             steps = session.walkthrough.call_args.args[0]
             self.assertEqual([(s.browser, s.name) for s in steps], [("chrome", "Back"), ("chrome", "Forward")])
         session.model_call.assert_not_called()
+
+    def test_windows_route_rejects_malformed_commands_and_replies(self):
+        guard = Mock(stop=Event())
+        for browser, commands in (("chrome", ["Back"]), ("chrome", ["Reload"]*7),
+                                  ("msedge", ["History", "Bookmarks bar"]),
+                                  ("chrome", ["Back", "Forward\nvalidate"]),
+                                  ("other", ["History", "Back"])):
+            process = Mock()
+            with self.assertRaisesRegex(ProbeError, "control_query"):
+                WindowsFinder(process, Mock()).browser_route(browser, commands, guard, guard.check)
+            process.stdin.write.assert_not_called()
+        for reply in ("missing 0", "hidden 3", "ready 2", "found", "ready\nready"):
+            backend = WindowsFinder(Mock(), Mock(return_value=reply))
+            with self.assertRaisesRegex(ProbeError, "control_provider"):
+                backend.browser_route("chrome", ["Back", "History"], guard, guard.check)
+            self.assertIsNone(backend.stop)
+
+    def test_interrupted_route_cannot_draw(self):
+        guard = Mock(stop=Event())
+        def receive():
+            guard.check.side_effect = ProbeError("tabs_cancelled")
+            return "ready"
+        process = Mock()
+        backend = WindowsFinder(process, lambda: receive() if not guard.check.side_effect else "cleared")
+        steps = tuple(Step("ring", "browser", name, True, browser="chrome") for name in ("Back", "History"))
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            play(backend, steps, guard)
+        self.assertEqual(process.stdin.write.call_args_list,
+                         [call(b"anchors chrome back history\n"), call(b"clear\n")])
+        self.assertIsNone(backend.stop)
+
+    def test_linux_route_discards_partial_preflight(self):
+        from skyfall.atspi import LinuxFinder
+        with patch.object(LinuxFinder, "_application"):
+            backend = LinuxFinder(1, api=Mock())
+        guard = Mock()
+        steps = tuple(Step("ring", "browser", name, True, browser="chromium")
+                      for name in ("Back", "History", "Downloads"))
+        with patch.object(backend, "pin_browser", side_effect=[("ready", 1), ("hidden", None)]) as pin, \
+                patch.object(backend, "show_step") as show:
+            result = play(backend, steps, guard)
+        self.assertEqual((result["result"], result["step"], result["shown"]), ("hidden", 2, 0))
+        self.assertEqual(pin.call_count, 2)
+        show.assert_not_called()
 
     def test_installed_stop_while_watcher_is_held(self):
         runs = json.loads((DOCS/"windows-button-evidence.json").read_bytes())

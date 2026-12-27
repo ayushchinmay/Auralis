@@ -215,7 +215,8 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
             time.sleep(.4)
 
 
-def trial(app, installed=None, compact=False, spoken=False, address_voice=False, marks=False, tour=False):
+def trial(app, installed=None, compact=False, spoken=False, address_voice=False, marks=False, tour=False,
+          *, source=None):
     name = "OCU-"+uuid4().hex
     desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
     check(desk, "desktop unavailable")
@@ -223,7 +224,7 @@ def trial(app, installed=None, compact=False, spoken=False, address_voice=False,
         with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as directory:
             home = Path(directory)/name
             home.mkdir()
-            package = installed[0] if installed else Path.cwd()
+            package = installed[0] if installed else source or Path.cwd()
             python = package/"runtime/python.exe" if installed else sys.executable
             command = ("import sys,runpy,pathlib;sys.path.insert(0,str(pathlib.Path.cwd()));"
                        "sys.path.insert(0,sys.argv.pop(1));import skyfall;"

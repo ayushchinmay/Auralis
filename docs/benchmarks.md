@@ -1,5 +1,54 @@
 # Open Computer Use measurements
 
+## Shared Windows toolbar lookup after 0.83.0
+
+The [paired source trials](toolbar-pair-evidence.json) compare commit
+`96055ef` with a single UI Automation walk for all requested browser
+controls. Each hint still rechecks the target, bounds and visibility.
+Chrome ran the prior source first, Edge the changed source first.
+Each browser used a fresh profile on a private desktop for each build.
+
+| Time in ms | Prior | Shared lookup |
+| --- | ---: | ---: |
+| First visible hint, cold median (2 per build) | 1645 | 1499 |
+| First visible hint, warm median (4 per build) | 449 | 327 |
+| Slowest cancellation (4 per build) | 1.697 | 3.245 |
+
+Cold includes helper compilation. Warm combines the second and third
+requests in each session. All full tours drew six marks. Stop and simulated
+input ended the other requests at hints two and three. Both builds
+abstained in toolbar-free Chrome. These small samples suggest a 27% reduction
+in warm startup, with a higher observed worst cancellation time.
+The source change is separate from the 0.83.0 installer.
+Use `python -m benchmarks.toolbar_pair` to rescore or add `--measure`
+on a Windows lab branch with the baseline commit available to repeat.
+
+## Browser keyboard comparison in 0.83.0
+
+The [wheel trials](browser-083-evidence.json) repeated the
+[original task and scoring protocol](#browser-keyboard-comparison) in
+isolated Linux Chromium 142.0.7444.59. All six runs sent the specified
+20 arrow keys in order and observed score 88. The medians of three runs
+each were **4.253 s** for direct parsing and **4.754 s** with warm local
+model review. The model checked the proposed sequence before execution.
+The median vote took 508 ms. Cold preparation (3.555 s, including
+3.288 s load) was outside the timer. The schema probe took 131 ms with
+2,048 context tokens and no reported VRAM spill.
+
+The [published macOS trials](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+took 9.770 s for Skydive and 31.434 s for Freefall. The AI result clears
+the five-second win margin against Skydive by just 16 ms, much less than
+the 250 ms polling interval. The platforms, input modes, hardware and
+review paths differ. This comparison covers one specified sequence in
+a lab-only adapter, with no general product ranking.
+
+An independent pointer movement during each of the 19 pauses stopped the
+run at exactly the expected key prefix. No cancelled review could be reused.
+Time from synthetic injection to cancellation was 0.150 ms median and
+0.532 ms maximum. This excludes the delayed check for additional keys.
+Rescore with `python -m benchmarks.compare_directions --v083`. Add
+`--reference path/to/everyday.json` to verify the pinned public results.
+
 ## Browser walkthroughs in 0.83.0
 
 The [recorded trials](browser-tour-evidence.json) asked for six successive

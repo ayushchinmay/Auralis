@@ -1,0 +1,870 @@
+{
+  "wheel_sha256": "5c4f6e4923710ee9827f636e0093edf5c8ec4ce6fafd81bcc6c002fe5af7d3e9",
+  "fixture_commit": "352feb01e997fd24257c2d063b8236ec1bac2302",
+  "fixture_sha256": "71a4bcc8b9a0391c87344eecca7e26b0c4b121830d9d93edc1df45338fb555d9",
+  "results_blob": "78413ce4ae424d4af409e4ed3596ddfee420d4b1",
+  "reference_ms": {
+    "skydive": 9770,
+    "freefall": 31434
+  },
+  "chromium": "142.0.7444.59",
+  "probes": [
+    {
+      "event": "probe",
+      "role": "reflex_router",
+      "status": "ok",
+      "rank": 1,
+      "num_ctx": 2048,
+      "cold_ms": 3555.031,
+      "probe_ms": 131.182,
+      "load_ms": 3287.913,
+      "schema_ok": true,
+      "vram_spill": false,
+      "selected_model": 1
+    }
+  ],
+  "direct": [
+    {
+      "status": "verified",
+      "ai": false,
+      "vote_ms": null,
+      "elapsed_ms": 4253.226,
+      "public_pass": true,
+      "exact_order": true,
+      "keys": 20,
+      "score": 88,
+      "verified_keys": 20,
+      "polls": [
+        [
+          0.095,
+          0,
+          0
+        ],
+        [
+          250.202,
+          4,
+          12
+        ],
+        [
+          500.375,
+          4,
+          12
+        ],
+        [
+          750.523,
+          4,
+          12
+        ],
+        [
+          1000.734,
+          4,
+          12
+        ],
+        [
+          1250.821,
+          8,
+          20
+        ],
+        [
+          1500.967,
+          8,
+          20
+        ],
+        [
+          1751.088,
+          8,
+          20
+        ],
+        [
+          2001.279,
+          8,
+          20
+        ],
+        [
+          2251.675,
+          12,
+          36
+        ],
+        [
+          2501.8,
+          12,
+          36
+        ],
+        [
+          2751.96,
+          12,
+          36
+        ],
+        [
+          3002.117,
+          12,
+          36
+        ],
+        [
+          3252.3,
+          16,
+          64
+        ],
+        [
+          3502.643,
+          16,
+          64
+        ],
+        [
+          3752.821,
+          16,
+          64
+        ],
+        [
+          4003.013,
+          16,
+          64
+        ],
+        [
+          4253.226,
+          20,
+          88
+        ]
+      ]
+    },
+    {
+      "status": "verified",
+      "ai": false,
+      "vote_ms": null,
+      "elapsed_ms": 4253.213,
+      "public_pass": true,
+      "exact_order": true,
+      "keys": 20,
+      "score": 88,
+      "verified_keys": 20,
+      "polls": [
+        [
+          0.079,
+          0,
+          0
+        ],
+        [
+          250.195,
+          1,
+          0
+        ],
+        [
+          500.465,
+          4,
+          12
+        ],
+        [
+          750.592,
+          4,
+          12
+        ],
+        [
+          1000.686,
+          4,
+          12
+        ],
+        [
+          1250.965,
+          8,
+          20
+        ],
+        [
+          1501.086,
+          8,
+          20
+        ],
+        [
+          1751.267,
+          8,
+          20
+        ],
+        [
+          2001.367,
+          8,
+          20
+        ],
+        [
+          2251.512,
+          12,
+          36
+        ],
+        [
+          2501.647,
+          12,
+          36
+        ],
+        [
+          2751.852,
+          12,
+          36
+        ],
+        [
+          3001.979,
+          12,
+          36
+        ],
+        [
+          3252.236,
+          16,
+          64
+        ],
+        [
+          3502.585,
+          16,
+          64
+        ],
+        [
+          3752.823,
+          16,
+          64
+        ],
+        [
+          4002.934,
+          16,
+          64
+        ],
+        [
+          4253.213,
+          20,
+          88
+        ]
+      ]
+    },
+    {
+      "status": "verified",
+      "ai": false,
+      "vote_ms": null,
+      "elapsed_ms": 4252.673,
+      "public_pass": true,
+      "exact_order": true,
+      "keys": 20,
+      "score": 88,
+      "verified_keys": 20,
+      "polls": [
+        [
+          0.08,
+          0,
+          0
+        ],
+        [
+          250.174,
+          1,
+          0
+        ],
+        [
+          500.337,
+          4,
+          12
+        ],
+        [
+          750.557,
+          4,
+          12
+        ],
+        [
+          1000.685,
+          4,
+          12
+        ],
+        [
+          1250.816,
+          8,
+          20
+        ],
+        [
+          1500.992,
+          8,
+          20
+        ],
+        [
+          1751.131,
+          8,
+          20
+        ],
+        [
+          2001.223,
+          8,
+          20
+        ],
+        [
+          2251.375,
+          12,
+          36
+        ],
+        [
+          2501.494,
+          12,
+          36
+        ],
+        [
+          2751.619,
+          12,
+          36
+        ],
+        [
+          3001.745,
+          12,
+          36
+        ],
+        [
+          3251.958,
+          16,
+          64
+        ],
+        [
+          3502.112,
+          16,
+          64
+        ],
+        [
+          3752.325,
+          16,
+          64
+        ],
+        [
+          4002.415,
+          16,
+          64
+        ],
+        [
+          4252.673,
+          20,
+          88
+        ]
+      ]
+    }
+  ],
+  "ai": [
+    {
+      "status": "verified",
+      "ai": true,
+      "vote_ms": 420.279,
+      "elapsed_ms": 4754.109,
+      "public_pass": true,
+      "exact_order": true,
+      "keys": 20,
+      "score": 88,
+      "verified_keys": 20,
+      "polls": [
+        [
+          0.098,
+          0,
+          0
+        ],
+        [
+          250.208,
+          0,
+          0
+        ],
+        [
+          500.325,
+          0,
+          0
+        ],
+        [
+          750.5,
+          4,
+          12
+        ],
+        [
+          1000.86,
+          4,
+          12
+        ],
+        [
+          1251,
+          4,
+          12
+        ],
+        [
+          1501.208,
+          4,
+          12
+        ],
+        [
+          1751.413,
+          8,
+          20
+        ],
+        [
+          2001.64,
+          8,
+          20
+        ],
+        [
+          2251.764,
+          8,
+          20
+        ],
+        [
+          2501.948,
+          8,
+          20
+        ],
+        [
+          2752.057,
+          12,
+          36
+        ],
+        [
+          3002.324,
+          12,
+          36
+        ],
+        [
+          3252.586,
+          12,
+          36
+        ],
+        [
+          3502.746,
+          12,
+          36
+        ],
+        [
+          3753.011,
+          16,
+          64
+        ],
+        [
+          4003.257,
+          16,
+          64
+        ],
+        [
+          4253.534,
+          16,
+          64
+        ],
+        [
+          4503.821,
+          16,
+          64
+        ],
+        [
+          4754.109,
+          20,
+          88
+        ]
+      ]
+    },
+    {
+      "status": "verified",
+      "ai": true,
+      "vote_ms": 602.025,
+      "elapsed_ms": 4753.534,
+      "public_pass": true,
+      "exact_order": true,
+      "keys": 20,
+      "score": 88,
+      "verified_keys": 20,
+      "polls": [
+        [
+          0.082,
+          0,
+          0
+        ],
+        [
+          250.233,
+          0,
+          0
+        ],
+        [
+          500.363,
+          0,
+          0
+        ],
+        [
+          750.477,
+          0,
+          0
+        ],
+        [
+          1000.662,
+          4,
+          12
+        ],
+        [
+          1250.807,
+          4,
+          12
+        ],
+        [
+          1500.993,
+          4,
+          12
+        ],
+        [
+          1751.111,
+          4,
+          12
+        ],
+        [
+          2001.443,
+          8,
+          20
+        ],
+        [
+          2251.783,
+          8,
+          20
+        ],
+        [
+          2502.01,
+          8,
+          20
+        ],
+        [
+          2752.223,
+          8,
+          20
+        ],
+        [
+          3002.354,
+          12,
+          36
+        ],
+        [
+          3252.619,
+          12,
+          36
+        ],
+        [
+          3502.734,
+          12,
+          36
+        ],
+        [
+          3752.816,
+          12,
+          36
+        ],
+        [
+          4003.022,
+          16,
+          64
+        ],
+        [
+          4253.169,
+          16,
+          64
+        ],
+        [
+          4503.352,
+          16,
+          64
+        ],
+        [
+          4753.534,
+          20,
+          88
+        ]
+      ]
+    },
+    {
+      "status": "verified",
+      "ai": true,
+      "vote_ms": 508.271,
+      "elapsed_ms": 4753.828,
+      "public_pass": true,
+      "exact_order": true,
+      "keys": 20,
+      "score": 88,
+      "verified_keys": 20,
+      "polls": [
+        [
+          0.077,
+          0,
+          0
+        ],
+        [
+          250.189,
+          0,
+          0
+        ],
+        [
+          500.303,
+          0,
+          0
+        ],
+        [
+          750.705,
+          4,
+          12
+        ],
+        [
+          1001.045,
+          4,
+          12
+        ],
+        [
+          1251.481,
+          4,
+          12
+        ],
+        [
+          1501.572,
+          4,
+          12
+        ],
+        [
+          1751.803,
+          8,
+          20
+        ],
+        [
+          2001.932,
+          8,
+          20
+        ],
+        [
+          2252.306,
+          8,
+          20
+        ],
+        [
+          2502.389,
+          8,
+          20
+        ],
+        [
+          2752.583,
+          12,
+          36
+        ],
+        [
+          3002.794,
+          12,
+          36
+        ],
+        [
+          3252.95,
+          12,
+          36
+        ],
+        [
+          3503.052,
+          12,
+          36
+        ],
+        [
+          3753.151,
+          16,
+          64
+        ],
+        [
+          4003.332,
+          16,
+          64
+        ],
+        [
+          4253.535,
+          16,
+          64
+        ],
+        [
+          4503.693,
+          16,
+          64
+        ],
+        [
+          4753.828,
+          20,
+          88
+        ]
+      ]
+    }
+  ],
+  "takeover": [
+    {
+      "after": 1,
+      "verified_keys": 1,
+      "observed_keys": 1,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.3524,
+      "offset_ms": 15.5564,
+      "pause_ms": 40
+    },
+    {
+      "after": 2,
+      "verified_keys": 2,
+      "observed_keys": 2,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.2199,
+      "offset_ms": 22.4009,
+      "pause_ms": 40
+    },
+    {
+      "after": 3,
+      "verified_keys": 3,
+      "observed_keys": 3,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.1151,
+      "offset_ms": 12.3799,
+      "pause_ms": 40
+    },
+    {
+      "after": 4,
+      "verified_keys": 4,
+      "observed_keys": 4,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.3035,
+      "offset_ms": 19.6234,
+      "pause_ms": 800
+    },
+    {
+      "after": 5,
+      "verified_keys": 5,
+      "observed_keys": 5,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.1252,
+      "offset_ms": 9.4494,
+      "pause_ms": 40
+    },
+    {
+      "after": 6,
+      "verified_keys": 6,
+      "observed_keys": 6,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.1115,
+      "offset_ms": 16.4052,
+      "pause_ms": 40
+    },
+    {
+      "after": 7,
+      "verified_keys": 7,
+      "observed_keys": 7,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.191,
+      "offset_ms": 23.5673,
+      "pause_ms": 40
+    },
+    {
+      "after": 8,
+      "verified_keys": 8,
+      "observed_keys": 8,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.1323,
+      "offset_ms": 13.355,
+      "pause_ms": 800
+    },
+    {
+      "after": 9,
+      "verified_keys": 9,
+      "observed_keys": 9,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.3132,
+      "offset_ms": 20.6415,
+      "pause_ms": 40
+    },
+    {
+      "after": 10,
+      "verified_keys": 10,
+      "observed_keys": 10,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.1293,
+      "offset_ms": 10.3865,
+      "pause_ms": 40
+    },
+    {
+      "after": 11,
+      "verified_keys": 11,
+      "observed_keys": 11,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.1157,
+      "offset_ms": 17.355,
+      "pause_ms": 40
+    },
+    {
+      "after": 12,
+      "verified_keys": 12,
+      "observed_keys": 12,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.1463,
+      "offset_ms": 24.4295,
+      "pause_ms": 800
+    },
+    {
+      "after": 13,
+      "verified_keys": 13,
+      "observed_keys": 13,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.5317,
+      "offset_ms": 14.4785,
+      "pause_ms": 40
+    },
+    {
+      "after": 14,
+      "verified_keys": 14,
+      "observed_keys": 14,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.1716,
+      "offset_ms": 21.5395,
+      "pause_ms": 40
+    },
+    {
+      "after": 15,
+      "verified_keys": 15,
+      "observed_keys": 15,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.1964,
+      "offset_ms": 11.4842,
+      "pause_ms": 40
+    },
+    {
+      "after": 16,
+      "verified_keys": 16,
+      "observed_keys": 16,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.1341,
+      "offset_ms": 18.4101,
+      "pause_ms": 800
+    },
+    {
+      "after": 17,
+      "verified_keys": 17,
+      "observed_keys": 17,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.147,
+      "offset_ms": 8.4462,
+      "pause_ms": 40
+    },
+    {
+      "after": 18,
+      "verified_keys": 18,
+      "observed_keys": 18,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.1588,
+      "offset_ms": 15.4207,
+      "pause_ms": 40
+    },
+    {
+      "after": 19,
+      "verified_keys": 19,
+      "observed_keys": 19,
+      "exact_prefix": true,
+      "replay_rejected": true,
+      "cancel_ms": 0.15,
+      "offset_ms": 22.5172,
+      "pause_ms": 40
+    }
+  ]
+}

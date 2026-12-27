@@ -16,6 +16,7 @@ REPORT = Path(__file__).resolve().parents[1] / "docs" / "direction-evidence.json
 RELEASE = REPORT.with_name("browser-release-evidence.json")
 CURRENT = REPORT.with_name("browser-078-evidence.json")
 PAUSES = REPORT.with_name("browser-pause-evidence.json")
+V083 = REPORT.with_name("browser-083-evidence.json")
 
 
 def reference(raw):
@@ -70,6 +71,16 @@ def stops(rows, positions, *, before=False):
     return dict(n=len(rows), median_ms=median(delays), max_ms=max(delays))
 
 
+def pause_stops(rows):
+    result = stops(rows, range(1, 20))
+    for row in rows:
+        delay = row["offset_ms"]
+        check(type(delay) in (int, float) and isfinite(delay)
+              and row["pause_ms"] == (800 if row["after"] % 4 == 0 else 40)
+              and 8 + row["after"] * 7 % 17 <= delay < row["pause_ms"], "invalid injection time")
+    return result
+
+
 def pause_comparison(data):
     versions = ("0.82.4", "0.82.5")
     check(set(data["pauses"]) == set(versions) and data["chromium"] == "142.0.7444.59"
@@ -80,21 +91,21 @@ def pause_comparison(data):
         manifest = PAUSES.with_name(f"SHA256SUMS-{version}.txt").read_text().splitlines()
         check(f'{run["wheel_sha256"]}  open_computer_use-{version}-py3-none-any.whl' in manifest,
               "wheel mismatch")
-        rows = run["rows"]
-        result[version] = stops(rows, range(1, 20))
-        for row in rows:
-            delay = row["offset_ms"]
-            check(type(delay) in (int, float) and isfinite(delay)
-                  and row["pause_ms"] == (800 if row["after"] % 4 == 0 else 40)
-                  and 8 + row["after"] * 7 % 17 <= delay < row["pause_ms"], "invalid injection time")
+        result[version] = pause_stops(run["rows"])
     check(data["wheel_sha256"] == data["pauses"][versions[-1]]["wheel_sha256"], "mixed releases")
     return result
 
 
-def compare(data, *, release=False, current=False, pauses=False):
+def compare(data, *, release=False, current=False, pauses=False, v083=False):
     check(data["fixture_commit"] == REVISION and data["fixture_sha256"] == DIGEST
           and data["results_blob"] == RESULTS_BLOB, "source mismatch")
     summary = {}
+    if v083:
+        manifest = REPORT.with_name("SHA256SUMS-0.83.0.txt").read_text().splitlines()
+        check(f'{data["wheel_sha256"]}  open_computer_use-0.83.0-py3-none-any.whl' in manifest
+              and data["reference_ms"] == {"skydive": 9770, "freefall": 31434}
+              and data["chromium"] == "142.0.7444.59", "release mismatch")
+        summary["during_pause"] = pause_stops(data["takeover"])
     if pauses:
         summary["during_pause"] = pause_comparison(data)
     if release or current:
@@ -106,13 +117,13 @@ def compare(data, *, release=False, current=False, pauses=False):
     if current:
         summary["before_dispatch"] = stops(data["before_dispatch"], range(20), before=True)
         summary["final_stop"] = stops(data["final_stop"], [20])
-    if current or pauses:
+    if current or pauses or v083:
         probes = data["probes"]
         check(len(probes) == 1 and probes[0]["schema_ok"] is True
               and probes[0]["vram_spill"] is False and probes[0]["status"] == "ok"
               and probes[0]["role"] == "reflex_router" and 0 < probes[0]["probe_ms"] < 1000,
               "router probe failed")
-    groups = ("direct", "ai") if release or current or pauses else ("first_direct", "first_ai", "direct", "ai")
+    groups = ("direct", "ai") if release or current or pauses or v083 else ("first_direct", "first_ai", "direct", "ai")
     for name in groups:
         batch = data[name]
         check(len(batch) == 3, "keep all three trials")
@@ -133,13 +144,14 @@ def main():
     mode.add_argument("--release", action="store_true", help="score the 0.75.0 wheel and takeover tests")
     mode.add_argument("--v078", action="store_true", help="score 0.78.0 including pre-dispatch interruptions")
     mode.add_argument("--pauses", action="store_true", help="score paired input during the 19 inter-key pauses")
+    mode.add_argument("--v083", action="store_true", help="score the 0.83.0 wheel and interruptions")
     parser.add_argument("--reference", type=Path, help="upstream bench/results/everyday.json")
     args = parser.parse_args()
-    source = PAUSES if args.pauses else CURRENT if args.v078 else RELEASE if args.release else REPORT
+    source = V083 if args.v083 else PAUSES if args.pauses else CURRENT if args.v078 else RELEASE if args.release else REPORT
     data = json.loads(source.read_text(encoding="utf-8"))
     if args.reference:
         check(reference(args.reference.read_bytes()) == data["reference_ms"], "incorrect reference times")
-    print(json.dumps(compare(data, release=args.release, current=args.v078, pauses=args.pauses),
+    print(json.dumps(compare(data, release=args.release, current=args.v078, pauses=args.pauses, v083=args.v083),
                      indent=2, allow_nan=False))
 
 

@@ -245,6 +245,16 @@ class LinuxFinder(_AtSpi):
         except Exception:
             return "missing"
 
+    def browser_route(self, browser, commands, guard, check):
+        pins = []
+        for index, command in enumerate(commands, 1):
+            check()
+            state, pin = self.pin_browser(index, browser, command, guard)
+            if state != "ready":
+                return state, index, ()
+            pins.append(pin)
+        return "ready", 0, pins
+
     def pin_browser(self, index, browser, command, guard):
         if browser != "chromium":
             raise ProbeError("control_query")

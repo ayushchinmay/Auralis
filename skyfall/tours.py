@@ -121,15 +121,16 @@ def play(backend, steps, guard, *, progress=None, suggest=None, wait=None):
             if item.within is not None and not supports_scope(backend):
                 return report("missing", index)
         missing = {}
-        for index, item in enumerate(steps, 1):
+        if browser:
             check()
-            if browser:
-                state, pin = backend.pin_browser(index, browser, item.name, guard)
-                check()
-                if state != "ready":
-                    return report(state, index)
-                pins.append(pin)
-                continue
+            state, index, pins = backend.browser_route(browser, [item.name for item in steps], guard, check)
+            check()
+            if state != "ready":
+                return report(state, index)
+            if len(pins) != count:
+                raise ProbeError("control_provider")
+        for index, item in enumerate(() if browser else steps, 1):
+            check()
             hit = search(item)
             if (hit.state == "missing" and suggest is not None and not item.literal and item.within is None
                     and can_interpret(item.name, item.role)):

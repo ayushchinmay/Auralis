@@ -15,6 +15,17 @@ from skyfall.tabs import Strip, sequence
 
 
 class DirectionEvidenceTests(unittest.TestCase):
+    def test_083_rejects_incomplete_takeover_and_mismatched_model(self):
+        from benchmarks.compare_directions import V083
+        data = json.loads(V083.read_bytes())
+        summary = compare(data, v083=True)
+        self.assertEqual([summary[k]["passed"] for k in ("direct", "ai")], [3, 3])
+        self.assertEqual(summary["during_pause"]["n"], 19)
+        for edit in ({"takeover": data["takeover"][:-1]}, {"probes": []},
+                     {"reference_ms": {"skydive": 100000}}, {"wheel_sha256": "unknown"}):
+            with self.assertRaises(RuntimeError):
+                compare({**data, **edit}, v083=True)
+
     def test_interruption_during_every_inter_key_pause(self):
         data = json.loads(PAUSES.read_bytes())
         summary = compare(data, pauses=True)
