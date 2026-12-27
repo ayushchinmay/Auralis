@@ -23,7 +23,7 @@ def installer(version):
 
 def main():
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
-    prior, current = installer("0.82.7"), installer("0.82.8")
+    prior, current = installer("0.82.8"), installer("0.82.9")
     with TemporaryDirectory(prefix="upgrade-", dir="artifacts/runs") as tmp:
         home = Path(tmp).resolve()
         root = home / "Open Computer Use"
@@ -36,7 +36,7 @@ def main():
             subprocess.run(args, env=env, cwd=home, check=True, timeout=100)
 
         invoke(prior, "install")
-        check(inspect_app(app) == "0.82.7", "prior build")
+        check(inspect_app(app) == "0.82.8", "prior build")
         note = root / "data" / "Synthetic user note.txt"
         note.write_bytes(b"keep this note")
         settings = root / "data" / "config.local.yaml"
@@ -46,9 +46,9 @@ def main():
         settings.write_text(json.dumps(config), encoding="utf8")
         before = settings.read_bytes()
         invoke(current, "update")
-        check(inspect_app(app) == "0.82.8", "updated build")
-        recovery, = root.glob("recovery-0.82.7-*")
-        check(inspect_app(recovery) == "0.82.7", "prior version not recoverable")
+        check(inspect_app(app) == "0.82.9", "updated build")
+        recovery, = root.glob("recovery-0.82.8-*")
+        check(inspect_app(recovery) == "0.82.8", "prior version not recoverable")
         check(settings.read_bytes() == before, "profile changed during upgrade")
         for mode in ("settings", "restart"):
             invoke(app / "runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app / "Open Computer Use.pyw", mode, root)
@@ -58,8 +58,8 @@ def main():
               "new preparation preferences")
         invoke(current, "uninstall")
         check(not app.exists() and note.read_bytes() == b"keep this note"
-              and json.loads(settings.read_bytes()) == saved and inspect_app(recovery) == "0.82.7", "retention")
-        print("Verified 0.82.7 to 0.82.8, recovery, saved preferences, restart, uninstall and note retention.")
+              and json.loads(settings.read_bytes()) == saved and inspect_app(recovery) == "0.82.8", "retention")
+        print("Verified 0.82.8 to 0.82.9, recovery, saved preferences, restart, uninstall and note retention.")
 
 
 if __name__ == "__main__":

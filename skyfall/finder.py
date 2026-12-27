@@ -284,11 +284,11 @@ class WindowsFinder:
     def validate(self):
         return self._ask("validate")
 
-    def browser_menu(self, browser, command, stop):
+    def browser_menu(self, browser, command, stop, tool="ring"):
         token = {"Downloads": "downloads", "History": "history", "Address bar": "address",
                  "Reload": "reload", "Back": "back", "Forward": "forward",
                  "Bookmark manager": "bookmarks", "Bookmarks bar": "bar"}.get(command)
-        if (browser not in ("chrome", "msedge") or not token
+        if (browser not in ("chrome", "msedge") or not token or tool not in GUIDES
                 or (browser == "msedge" and token in ("bookmarks", "bar"))):
             raise ProbeError("control_query")
         if stop is not None and stop.is_set():
@@ -296,7 +296,8 @@ class WindowsFinder:
         previous, self.stop = self.stop, stop
         try:
             try:
-                result = self._ask(f"browser {browser} {token}")
+                suffix = "" if tool == "ring" else " " + tool
+                result = self._ask(f"browser {browser} {token}{suffix}")
             except ProbeError as error:
                 # The helper explicitly exhausted its read-only walk. Never
                 # retry against document labels or suppress a transport error.

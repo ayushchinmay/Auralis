@@ -96,7 +96,7 @@ def bounds(desk, pid):
     return result
 
 
-def observe(name, home, app, compact, spoken=False, address_voice=False):
+def observe(name, home, app, compact, spoken=False, address_voice=False, marks=False):
     from benchmarks.edge_page_lab import contain, owned
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
@@ -148,10 +148,14 @@ def observe(name, home, app, compact, spoken=False, address_voice=False):
                     with (home/"results.json").open("x") as out:
                         json.dump(result, out)
                     return
-                for task in ("Where are downloads in " + app, "Where is history in " + app,
-                             "Where are my downloads", "Where is history", "Where is the back button?",
-                             "Where is forward in " + app, "Where is refresh?",
-                             "Where is the address bar in " + app, "Where is the URL bar?"):
+                tasks = ("Where are downloads in " + app, "Where is history in " + app,
+                         "Where are my downloads", "Where is history", "Where is the back button?",
+                         "Where is forward in " + app, "Where is refresh?",
+                         "Where is the address bar in " + app, "Where is the URL bar?")
+                if marks:
+                    from benchmarks.linux_browser_lab import MARKS
+                    tasks = (*MARKS[:-1], "Underline History in " + app)
+                for task in tasks:
                     check(window() == [(hwnd, pid)], "window changed")
                     start = time.perf_counter_ns()
                     review = work.preview(task, False)
@@ -189,7 +193,7 @@ def observe(name, home, app, compact, spoken=False, address_voice=False):
             time.sleep(.4)
 
 
-def trial(app, installed=None, compact=False, spoken=False, address_voice=False):
+def trial(app, installed=None, compact=False, spoken=False, address_voice=False, marks=False):
     name = "OCU-"+uuid4().hex
     desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
     check(desk, "desktop unavailable")
@@ -204,7 +208,7 @@ def trial(app, installed=None, compact=False, spoken=False, address_voice=False)
                        "assert pathlib.Path(skyfall.__file__).resolve().parent==pathlib.Path(sys.path[0])/'skyfall';"
                        "runpy.run_module('benchmarks.browser_guide_lab',run_name='__main__')")
             args = [python, "-I", "-B", "-S", "-c", command, package, name, home, app,
-                    str(int(compact) + (4 if address_voice else 2*int(spoken)))]
+                    str(int(compact) + (6 if marks else 4 if address_voice else 2*int(spoken)))]
             with lab.launch(desk, name, args, Path.cwd()) as reader:
                 check(lab.kernel.WaitForSingleObject(reader.process, 150000 if spoken or address_voice else 70000) == 0,
                       "observer timeout")
@@ -221,9 +225,9 @@ def main():
     if len(sys.argv) == 5:
         home = Path(sys.argv[2])
         try:
-            check(sys.argv[4] in ("0", "1", "2", "3", "4", "5"), "unknown lab mode")
+            check(sys.argv[4] in tuple(map(str, range(8))), "unknown lab mode")
             mode = int(sys.argv[4])
-            observe(sys.argv[1], home, sys.argv[3], bool(mode % 2), mode >= 2, mode >= 4)
+            observe(sys.argv[1], home, sys.argv[3], bool(mode % 2), 2 <= mode < 6, 4 <= mode < 6, mode >= 6)
         except Exception as exc:
             if home.name == sys.argv[1] and lab.uuid_valid(home.name[4:]) and (home/"guide.html").exists():
                 with (home/"error").open("x") as out:

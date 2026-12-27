@@ -30,7 +30,11 @@ CASES = (("Where is the address bar?", "Alt+D", 120, 796),
          ("Where is history in Chromium?", "Ctrl+H", 961, 34))
 
 
-def measure(display, helper, x, width):
+MARKS = ("Underline the URL bar", "Circle Back", "Point to Forward", "Draw an arrow to Reload",
+         "Highlight Downloads", "Underline History in Chromium")
+
+
+def measure(display, helper, x, width, tool):
     from Xlib.ext import shape
     layer = overlay(display, helper)
     check(layer and not layer.shape_get_rectangles(shape.SK.Input).rectangles, "input interception")
@@ -40,9 +44,12 @@ def measure(display, helper, x, width):
     check(rect == [max(0, x-126), 0, min(display.screen().width_in_pixels, x+width+150), 186],
           "wrong target "+str(rect))
     ink = layer.shape_get_rectangles(shape.SK.Bounding).rectangles
-    for px, py in ((x+width//2, 39), (x+width//2, 87)):
+    mid = x + width//2
+    probes = {"ring": ((mid, 39), (mid, 87)), "pen": ((mid, 77),),
+              "point": ((mid+13, 66),), "arrow": ((mid-6, 66),)}
+    for px, py in probes[tool]:
         check(any(r.x <= px-origin.x < r.x+r.width and r.y <= py-origin.y < r.y+r.height
-                  for r in ink), "ring missing")
+                  for r in ink), tool + " missing")
     return rect
 
 
@@ -50,6 +57,9 @@ def main():
     check(branch().startswith("lab/") and os.getuid() != 0, "unprivileged lab only")
     baseline = sys.argv[-1] == "--baseline"
     if baseline:
+        sys.argv.pop()
+    marks = sys.argv[-1] == "--marks"
+    if marks:
         sys.argv.pop()
     check(sys.argv[1:] in ([], ["--compact"], ["--wide"]), "arguments")
     compact, wide = "--compact" in sys.argv, "--wide" in sys.argv
@@ -84,8 +94,12 @@ def main():
         unchanged()
         with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
             work.connect(browser.pid)
-            check(work.check.image_name() == (None if baseline else "chromium"), "wrong browser")
-            for task, key, x, width in CASES:
+            check(work.check.image_name() == (None if baseline and not marks else "chromium"), "wrong browser")
+            for index, (task, key, x, width) in enumerate(CASES):
+                tool = "ring"
+                if marks:
+                    task = MARKS[index]
+                    tool = ("pen", "ring", "point", "arrow", "ring", "pen")[index]
                 start = time.monotonic()
                 result = work.preview(task, False)
                 queued = time.monotonic()
@@ -117,7 +131,7 @@ def main():
                         check(time.monotonic()-queued < 2, "no finished hint")
                         time.sleep(.005)
                     rect = measure(display, helper, x + (800 if wide and x == 961 else 0),
-                                   width + (800 if wide and width == 796 else 0))
+                                   width + (800 if wide and width == 796 else 0), tool)
                 shown = time.monotonic()
                 work.discard()
                 if helper:

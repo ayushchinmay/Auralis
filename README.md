@@ -9,16 +9,16 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.82.8-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.82.9-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.82.8_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.82.9_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.82.8.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.82.9.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -74,6 +74,15 @@ The guide checks the native toolbar without searching web content. It can
 also point to Back, Forward and the menu for History. A visible browser
 toolbar and a matching AT-SPI layout are required for a visual hint.
 With multiple matching browser windows, use the shortcut shown in the panel.
+
+In **Ask**, try **Circle Back**, **Point to Forward**, **Draw an arrow to
+Reload** or **Underline the URL bar**. On Windows Chrome and Edge and
+Linux X11 Chromium, these requests check the native browser toolbar.
+**Highlight Downloads** and **Underline History** mark the browser menu
+and show the shortcut. If the toolbar is unavailable you get text only.
+Ask for one browser hint at a time. A sequence containing a recognized
+browser hint stops before the first step. To identify a page control,
+use **Find controls** or specify its containing group or toolbar.
 
 In the Windows installer build, **Ask → Pick window** starts a read-only
 helper after verifying the selected process and window. It can start while

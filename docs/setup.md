@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.82.8
+# Install Open Computer Use 0.82.9
 
 On Windows, connect to Chrome or Edge and ask “Where are downloads?”
 The guide points to the browser menu and shows the default shortcut.
@@ -19,8 +19,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.82.8-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.82.8.txt)
+1. Get **Open-Computer-Use-0.82.9-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.82.9.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -43,7 +43,7 @@ support. It may be unavailable on Windows N editions.
 
 ## Debian and Ubuntu desktops
 
-Open **open-computer-use_0.82.8_all.deb** with your graphical package installer.
+Open **open-computer-use_0.82.9_all.deb** with your graphical package installer.
 Choose **Install**, review dependencies and authorize the system installation.
 You need a distribution with Python 3.11+ and a graphical installer that handles
 local packages. Missing dependencies including poppler-utils for PDF tables and FFmpeg for video

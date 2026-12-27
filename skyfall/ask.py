@@ -239,7 +239,10 @@ class Workspace:
             navigation = any(command == entry[0] for entry in BROWSER_NAVIGATION)
             chromium = profile.title == "Chromium" and isinstance(backend, LinuxFinder)
             if chromium or (browser and isinstance(backend, WindowsFinder)):
-                status = backend.chromium_hint(command, stop) if chromium else backend.browser_menu(browser, command, stop)
+                if chromium:
+                    status = backend.chromium_hint(command, stop, destination.tool)
+                else:
+                    status = backend.browser_menu(browser, command, stop, destination.tool)
                 self._verify(stop)
                 if status == "scheduled":
                     self.session.guiding = True
@@ -361,7 +364,16 @@ class Workspace:
         if choices := pcb_choices(text, topic, image):
             self._verify(stop)
             return Review("find", "Which PCB tool?", f"Did you mean {choices}?\nAsk again with the tool name.", "abstain")
+        if type(text) is str and text.isprintable() and len(text) <= 240 and re.search(r"\bthen\b", text, re.I):
+            parts = re.split(r",?\s+(?:and\s+)?then\s+", text.strip(), flags=re.I)
+            if any(browser_location(part, question(part), image) for part in parts):
+                self._verify(stop)
+                return Review("find", "Browser toolbar", "Ask for one browser hint at a time.", "abstain")
         destination = browser_location(text, topic, image)
+        if destination and destination.tool is None:
+            self._verify(stop)
+            profile, command, keys = destination.default
+            return Review("reference", profile.title + " · Default", default_note(profile, command, keys), "preview")
         if destination is None:
             destination = named_location(text, topic, image) if topic is not None else location(text, image)
         if topic is not None and destination is None:

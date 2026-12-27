@@ -1,5 +1,38 @@
 # Open Computer Use measurements
 
+## Drawing on browser toolbars in 0.82.9
+
+The [paired annotation trials](browser-marks-evidence.json) used six
+single requests in Ask. The tasks underline the URL bar, circle Back,
+point to Forward, draw an arrow to Reload, highlight Downloads and
+underline History in the named browser. The last two target the menu.
+Each version ran on Windows Chrome and Edge and Linux Chromium at
+two window widths. Chrome and Chromium also ran without toolbars.
+The local pages contained similarly named controls.
+
+| Platform | 0.82.8 page hints | 0.82.9 page hints | Correct native hints | Text only without toolbar | Warm median |
+|---|---:|---:|---:|---:|---:|
+| Windows | 7 | 0 | 12/12 | 6/6 | 395 ms |
+| Linux X11 | 3 | 0 | 12/12 | 6/6 | 358 ms |
+
+Other 0.82.8 cases returned missing or ambiguous. These tests recorded
+visual guidance only. Neither build activated a page control. The
+timing starts at preview and ends when drawing is observed complete.
+Each median uses ten hints after excluding the first query per full
+browser. Concurrent installer tests may affect timing.
+
+Windows checks each layer against independently measured toolbar
+coordinates, tool geometry and padding at 1.12×. Linux checks window
+bounds, input transparency and ink at fixed points on a private Xvfb
+display. This covers the listed English requests and layouts in Ask.
+Explicit page searches, other browsers and competitor apps are outside
+this comparison.
+
+Run `python -m benchmarks.compare_browser_marks` to rescore. For fresh
+Windows lab runs use `python -m benchmarks.browser_marks_lab` and repeat
+with `--previous`. In an isolated Linux guest run the Chromium lab below
+with `--marks` after the layout option. Append `--baseline` for 0.82.8.
+
 ## Chromium on Linux X11 in 0.82.8
 
 The [paired wheel runs](linux-browser-evidence.json) used Chromium

@@ -1447,7 +1447,8 @@ sealed partial class ControlBridge
         pending = null;
         query = null;
         if (command == "clear") { route.Clear(); return "cleared"; }
-        if (args.Length == 3 && args[0] == "browser" && (args[1] == "chrome" || args[1] == "msedge"))
+        if ((args.Length == 3 || (args.Length == 4 && new[] { "point", "pen", "arrow" }.Contains(args[3]))) &&
+            args[0] == "browser" && (args[1] == "chrome" || args[1] == "msedge"))
         {
             string button = args[2] == "address" ? "Address bar" :
                             args[2] == "reload" ? (args[1] == "chrome" ? "Reload" : "Refresh") :
@@ -1469,7 +1470,7 @@ sealed partial class ControlBridge
             if (anchorState != "found") return anchorState;
             pending = anchor;
             string heading = button == null ? "Browser menu" : "Browser toolbar";
-            return Show("ring", token, heading + "   ·   Default\n" + hint);
+            return Show(args.Length == 4 ? args[3] : "ring", token, heading + "   ·   Default\n" + hint);
         }
         if ((args.Length == 5 || (args.Length == 7 && args[3] == "group" && args[5] == "tab" &&
              args[6].Length <= 256 && args[1] != "any")) &&

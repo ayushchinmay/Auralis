@@ -220,14 +220,14 @@ class LinuxFinder(_AtSpi):
             lineage.append(node.path)
         return node, lineage
 
-    def chromium_hint(self, command, stop):
+    def chromium_hint(self, command, stop, tool="ring"):
         self.clear()
         try:
             result = self.chromium_target(command, stop)
             if not result:
                 return "missing"
             node, lineage = result
-            return self._hint(node, "ring", chromium=command, lineage=lineage)
+            return self._hint(node, tool, chromium=command, lineage=lineage)
         except ProbeError:
             raise
         except Exception:

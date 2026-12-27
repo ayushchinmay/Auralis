@@ -10,6 +10,66 @@ from skyfall.ollama import ProbeError
 
 
 class GuideTests(TestCase):
+    def test_packaged_browser_mark_targets(self):
+        import json
+        from benchmarks.compare_browser_marks import REPORT, score
+        data = json.loads(REPORT.read_bytes())
+        result = score(data)
+        for platform, count in (("windows", 7), ("linux", 3)):
+            self.assertEqual(result["0.82.8"][platform]["decoys"], count)
+            current = result["0.82.9"][platform]
+            self.assertEqual((current["hints"], current["references"], current["decoys"]), (12, 6, 0))
+            rows = data["0.82.9"][platform][0]["rows"]
+            slot = 3 if platform == "windows" else 2
+            saved = rows[1][slot]
+            rows[1][slot] = rows[2][slot]
+            with self.assertRaises(RuntimeError):
+                score(data)
+            rows[1][slot] = saved
+
+    def test_browser_drawings_use_only_native_toolbar_anchors(self):
+        from skyfall.finder import WindowsFinder
+        process, reply = Mock(), Mock()
+        session = Mock(config={"safety": {"max_batch": 8}})
+        session.backend = WindowsFinder(process, reply)
+        with closing(Workspace(session)) as work:
+            with patch("skyfall.ask.target.bind", return_value=nullcontext(Mock())):
+                work.connect(123, writable=True)
+            work.check.image_name.return_value = "chrome.exe"
+            for phrase, wire in (("Circle Back", "back"), ("Highlight downloads", "downloads"),
+                                 ("Point to the forward button", "forward point"),
+                                 ("Please underline the URL bar!", "address pen"),
+                                 ("Draw an arrow to reload", "reload arrow"),
+                                 ("Show me history in Chrome", "history point"),
+                                 ("Find Back", "back"), ("Locate the address bar", "address")):
+                for status in ("scheduled", "missing", "ambiguous", "stale", "hidden", "budget"):
+                    reply.return_value = status
+                    process.stdin.write.reset_mock()
+                    result = work.preview(phrase, True)
+                    process.stdin.write.assert_called_once_with(f"browser chrome {wire}\n".encode())
+                    self.assertEqual(result.kind, "find" if status == "scheduled" else "reference")
+                    self.assertFalse(work.pending or work.ticket)
+            process.stdin.write.reset_mock()
+            other = work.preview("Circle Back in Edge", True)
+            self.assertEqual((other.kind, other.outcome), ("reference", "preview"))
+            self.assertIn("Microsoft Edge", other.title)
+            for phrase in ("Circle Back then point to Next", "Next tab then underline Forward",
+                           "Highlight Print and then circle Back in Chrome"):
+                self.assertEqual(work.preview(phrase, True).outcome, "abstain")
+                self.assertFalse(work.pending or work.ticket)
+            with self.assertRaisesRegex(ProbeError, "control_query"):
+                session.backend.browser_menu("chrome", "Back", None, "arrow\nvalidate")
+            process.stdin.write.assert_not_called()
+            session.preview.assert_not_called()
+            session.model_call.assert_not_called()
+
+    def test_browser_annotations_preserve_explicit_scope(self):
+        from skyfall.app_guide import browser_location
+        for text in ("Circle Back in the Navigation toolbar", "Circle Back then click",
+                     "Do not circle Back", "Circle the second Back button", "Circle Back\nnow", "Click Back"):
+            self.assertIsNone(browser_location(text, question(text), lambda: "chrome.exe"))
+        self.assertIsNone(browser_location("Circle Back", None, lambda: "other.exe"))
+
     def test_browser_address_bar_in_installed_build(self):
         import json
         from benchmarks.compare_spoken_browser import DOCS, score

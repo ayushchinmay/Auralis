@@ -602,6 +602,7 @@ class Destination:
     alternatives: tuple[str, ...] = ()
     ribbon: tuple[str, str] | None = None
     menu_only: bool = False
+    tool: str | None = "ring"
 
 
 def _location_term(text):
@@ -648,14 +649,16 @@ def pcb_choices(text, topic, image_name):
 
 
 BROWSER_GUIDES = {"Google Chrome", "Chromium", "Microsoft Edge", "Mozilla Firefox", "Opera", "Brave"}
+_BROWSER_NAMES = {name.casefold() for name in BROWSER_GUIDES}
 _BROWSER_TERMS = {term.casefold() for profile in PROFILES if profile.title in BROWSER_GUIDES
                   for title, _, aliases in profile.commands for term in (title, *aliases.split("|")) if term}
 
 
 def browser_location(text, topic, image_name):
     """A browser guide entry must never fall through to a page label search."""
-    if not callable(image_name):
+    if not callable(image_name) or type(text) is not str or not text.isprintable() or len(text) > 240:
         return None
+    tool = None
     if topic is not None:
         if _named_topic(text) != topic:
             return None
@@ -664,14 +667,29 @@ def browser_location(text, topic, image_name):
             return None
         binary = image_name()
     else:
-        term = _location_term(text)
-        if not term or term.casefold() not in _BROWSER_TERMS:
+        from .session import guidance
+        tool, target = guidance(text)
+        target = re.sub(r"^(?:(?:please|could you|can you) )+", "", " ".join(target.split()),
+                        flags=re.I).rstrip("?.! ")
+        term = _location_term(target)
+        if not term:
+            direct = re.fullmatch(r"(?:locate|find|show) (.+)", target, re.I)
+            term = direct[1] if direct else target if tool else None
+        if not term:
+            return None
+        term = re.sub(r"^(?:the|my) ", "", term, flags=re.I)
+        command, sep, app = term.casefold().partition(" in ")
+        if command not in _BROWSER_TERMS:
+            return None
+        if sep and ALIASES.get(app, app).casefold() not in _BROWSER_NAMES:
             return None
         binary = image_name()
         match = lookup(binary, term)
+        if sep and match and (type(binary) is not str or binary.casefold() not in match[0].binaries):
+            return Destination(match[1], (), match, tool=None)
     if (match and match[0].title in BROWSER_GUIDES and type(binary) is str
             and binary.casefold() in match[0].binaries):
-        return Destination(match[1], (), match)
+        return Destination(match[1], (), match, tool=tool or "ring")
 
 
 def location(text, image_name):
