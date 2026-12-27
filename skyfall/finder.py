@@ -34,6 +34,26 @@ def within_request(text):
     return None
 
 
+def menu_request(text):
+    """None means ordinary lookup. An empty tuple means a malformed scope."""
+    if not isinstance(text, str) or not text.isprintable() or len(text) > 240:
+        return None
+    text = " ".join(text.split()).rstrip("?.! ")
+    match = re.search(r" menu item (?:under|in)\b", text, re.I)
+    if not match:
+        return None
+    try:
+        kind, leaf = parse_target(text[:match.start()] + " menu item")
+    except ProbeError:
+        return ()
+    suffix = re.sub(r"^the | menu$", "", text[match.end():].strip(), flags=re.I)
+    prefix = tuple(s.strip() for s in suffix.split(">"))
+    if (kind != "menu" or not 1 <= len(prefix) <= 5
+            or not all(container_label(s) for s in (leaf, *prefix))):
+        return ()
+    return leaf, prefix
+
+
 def container_label(value):
     return (eligible_label(value) and "_" not in value and re.fullmatch(r"[^\W_][\w '+-]{0,39}", value)
             and not re.search(
@@ -208,11 +228,14 @@ class WindowsFinder:
     def validate(self):
         return self._ask("validate")
 
-    def menu_path(self, name):
+    def menu_path(self, name, prefix=()):
         """Return only the requested path. A native menu is independent of UIA visibility."""
-        if not eligible_label(name):
+        if not eligible_label(name) or len(prefix) > 5 or not all(container_label(s) for s in prefix):
             return {"result": "missing", "menu_lookup": True}
-        reply = self._ask("menupath " + b64encode(name.encode()).decode("ascii"))
+        payload = "\n".join((name, *prefix)).encode()
+        if len(payload) > 576:
+            return {"result": "missing", "menu_lookup": True}
+        reply = self._ask("menupath " + b64encode(payload).decode("ascii"))
         if reply == "unsupported":
             return None
         if reply in ("missing", "ambiguous", "stale"):
@@ -227,6 +250,8 @@ class WindowsFinder:
         if (not all(eligible_label(s) and len(s) <= 40 for s in path)
                 or any(re.search(r"\b(?:recent|history|ignore|instructions?)\b", s, re.I) for s in path)
                 or grounding.normalize(path[-1]) != grounding.normalize(name)
+                or len(path) <= len(prefix)
+                or any(grounding.normalize(path[i]) != grounding.normalize(s) for i, s in enumerate(prefix))
                 or parts[1] != "-" and shortcut(parts[1]) != parts[1]):
             raise ProbeError("control_provider")
         return dict(result="preview", kind="menu", menu_path=path, shortcut="" if parts[1] == "-" else parts[1])
@@ -434,6 +459,12 @@ def can_interpret(name):
 
 
 def menu_note(result):
+    if result.get("menu_lookup"):
+        if result["result"] == "ambiguous":
+            return "Name the menu branch, for example “Where is the Reset menu item under View?”"
+        if result["result"] == "stale":
+            return "The menu changed. Preview again."
+        return "Check the exact command and menu names. Start with the top menu, such as View > Zoom."
     text = " → ".join(result["menu_path"])
     if result["shortcut"]:
         text += "  ·  " + result["shortcut"]
@@ -449,15 +480,23 @@ def scoped_note(result):
 def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=None):
     if tool not in GUIDES:
         raise ProbeError("control_query")
-    position = grounding.parse(request)
-    kind, name = (position.kind, position) if position else parse_target(request)
-
     def check():
         if cancelled is not None and cancelled.is_set():
             raise ProbeError("control_cancelled")
 
     check()
-    scoped = within_request(request)
+    branch = menu_request(request)
+    if branch == ():
+        return dict(result="missing", menu_lookup=True)
+    prefix = ()
+    position = None
+    if branch:
+        name, prefix = branch
+        kind = "menu"
+    else:
+        position = grounding.parse(request)
+        kind, name = (position.kind, position) if position else parse_target(request)
+    scoped = None if prefix else within_request(request)
     if scoped:
         binding = scoped_target(scoped)
         if not supports_scope(backend) or not binding:
@@ -472,7 +511,7 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
             backend.clear()
             check()
         return dict(result=outcome, kind=hit.kind, shortcut=hit.shortcut, scoped=True)
-    if control_questions.starts(request):
+    if not prefix and control_questions.starts(request):
         question = control_questions.parse(request)
         if question is None:
             return dict(result="missing", question=True)
@@ -499,11 +538,11 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
         from .atspi import LinuxFinder
         if isinstance(backend, LinuxFinder):
             from .linux_menus import hint
-            result = hint(backend, name, tool, check)
+            result = hint(backend, name, tool, check, prefix)
             if result is not None:
                 return result
     if kind == "menu" and not position and isinstance(backend, WindowsFinder):
-        route = backend.menu_path(name)
+        route = backend.menu_path(name, prefix)
         check()
         if route is not None:
             if "menu_path" not in route:
@@ -512,7 +551,7 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
             # open it or invoke the leaf. Keep the breadcrumb if UIA is absent.
             top = backend.find("menu", route["menu_path"][0])
             check()
-            if backend.menu_path(name) != route:
+            if backend.menu_path(name, prefix) != route:
                 return {"result": "stale"}
             check()
             if top.state == "found":
@@ -524,6 +563,8 @@ def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=N
                     return {"result": "stale"}
                 route["result"] = state
             return route
+    if prefix:
+        return dict(result="missing", menu_lookup=True)
     hit = lookup(backend, kind, name, check, allow_short=not literal and remembered is None)
     if position or literal or hit.partial or kind == "searchbox":
         outcome = backend.show(tool) if hit.state == "found" else hit.state

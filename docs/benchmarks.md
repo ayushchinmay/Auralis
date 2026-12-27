@@ -2296,3 +2296,37 @@ The light toolbar also passed 8/8 with automatic 2B selection at 5269.793 ms
 p50 and 6858.652 ms p95. The [per-turn timings](compact-vision-evidence.json)
 follow the [fixture order](../benchmarks/vision_lab.py). Failed cases use
 one-based indices.
+
+## Branch-specific menu hints in 0.48.0
+
+In a blank Geany editor on a private X11 display, the lab requested
+Preferences, Zoom Out, Save As and Programming Languages four times each.
+It alternated the order of unqualified and branch-specific requests. Both
+methods returned the expected path and scheduled the overlay on all 16 turns
+per method, with keyboard focus remaining in the editor.
+
+| Geany request | Median ms | p95 ms |
+|---|---:|---:|
+| Label and menu item role | 333.285 | 346.858 |
+| Same label and role with the menu branch | 84.609 | 98.603 |
+
+The timer covers a warm lookup through overlay scheduling. It excludes typing,
+model loading and waiting for visible pixels. The first separate Zoom In
+request took 868.513 ms, including overlay startup. Simulated pointer motion
+dismissed that hint in 22.640 ms. The editor ran with a disposable profile
+in a network-isolated Alpine guest. These are two modes of Open Computer Use.
+Repeating the same 16 pairs with the built wheel gave medians of 354.394 ms
+without a branch and 92.185 ms with one. Both passes preserved focus.
+The [recorded times](menu-branch-evidence.json) follow the four commands
+above in order, repeated four times per mode.
+
+In the offscreen Windows fixture, 20 alternating requests for Reset under
+View and Tools found the requested branch at 187.874 ms median and 262.446 ms
+p95, including the check that the target was offscreen. Both native fixtures
+reported zero menu activations and zero popup events. They also exercised
+disabled and renamed submenus, protected labels and duplicate commands.
+
+Reproduce on a lab branch with `python -m benchmarks.menu_lab` on Windows and
+`python -m benchmarks.linux_menu_lab` inside the disposable Linux lab. Add
+`--editor` to the Linux command for the paired Geany run. Use an empty
+profile and the lab's private display.

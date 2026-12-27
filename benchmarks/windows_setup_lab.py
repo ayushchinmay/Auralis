@@ -33,6 +33,12 @@ with closing(Session(load_config(root/'data/config.local.yaml'), run)) as sessio
     assert hint['result'] == 'hidden' and hint['suggestion'] == 'print'
     menu = session.preview("Where is the Zoom In menu item?", False)
     assert menu["menu_path"] == ("View", "Zoom", "Zoom In") and menu["shortcut"] == "Ctrl+I"
+    assert session.preview("Reset menu item", False)["result"] == "ambiguous"
+    for parent in ("Tools", "View"):
+        result = session.preview("Where is the Reset menu item under " + parent + "?", True)
+        assert result["menu_path"] == (parent, "Reset")
+    assert session.preview("Zoom In menu item under Tools", True)["result"] == "missing"
+    assert session.fallback_request is None and session.router is None
     miss = session.preview("Where is the Print button in the Other group?", True)
     assert miss == {"result": "missing", "scoped": True} and session.fallback_request is None
     assert not session.pending and session.router is None
@@ -47,7 +53,7 @@ def main():
         raise SystemExit("Use the Windows lab with the verified installer digest.")
     folder = Path("artifacts/distributions")
     previous = (folder / "SkyFall-0.29.0-Setup.pyw").resolve(strict=True)
-    current = (folder / "Open-Computer-Use-0.47.0-Windows-x64-Setup.exe").read_bytes()
+    current = (folder / "Open-Computer-Use-0.48.0-Windows-x64-Setup.exe").read_bytes()
     check(sha256(previous.read_bytes()).hexdigest() == OLD and sha256(current).hexdigest() == sys.argv[1],
           "installer digest")
     with TemporaryDirectory(prefix="SkyFall lab ") as tmp:
@@ -87,7 +93,7 @@ def main():
         with locked(root):
             invoke(installer, "update", expected=2)
         invoke(installer, "update")
-        check(inspect_app(app) == "0.47.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
+        check(inspect_app(app) == "0.48.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "upgrade retention")
         check(inspect_app(next(root.glob("recovery-0.29.0-*"))) == "0.29.0", "recovery")
         invoke(ui, "panel")
@@ -122,7 +128,7 @@ def main():
         invoke(installer, "uninstall")
         check(not app.exists(), "uninstall")
         invoke(installer, "install")
-        check(inspect_app(app) == "0.47.0", "install")
+        check(inspect_app(app) == "0.48.0", "install")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "retention")
         invoke(app/"runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app/"Open Computer Use.pyw", "restart", root)
         invoke(ui, "panel")

@@ -6,7 +6,7 @@ import re
 from . import control_questions, filtering, grounding, views
 from .advice import SENSITIVE
 from .directions import check_meaning, interpret, tab_sequence
-from .finder import eligible_label, parse_target, shortcut, within_request
+from .finder import eligible_label, menu_request, parse_target, shortcut, within_request
 from .ollama import ProbeError
 from .session import guidance
 from .tabs import direction, intent
@@ -113,6 +113,9 @@ def resolve(text, *, windows, limit, infer=None):
     if match := _FILTER.fullmatch(text):
         return _filter(match, infer) if windows and limit >= 2 else None
     tool, target = guidance(text)
+    branch = menu_request(target)
+    if branch is not None:
+        return Request("find", text) if branch and not _COMPOUND.search(text) else None
     if within_request(target):
         return Request("find", text) if not _COMPOUND.search(text) else None
     if re.search(r'\bfilter\b|"', text, re.I):

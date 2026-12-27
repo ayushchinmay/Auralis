@@ -8,16 +8,16 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.47.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.48.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.47.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.48.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.47.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.48.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -85,6 +85,13 @@ a trusted app. The **menu item** suffix requests a menu lookup. Open Computer Us
 can read the path inside a standard Windows menu, even with the menu closed.
 For example, it can show **View → Zoom → Zoom In** and the shortcut listed by
 the app. If possible it points to the first menu. It leaves the command to you.
+
+If a command appears more than once, name its branch. Try
+`Where is the Reset menu item under Tools?` or
+`Circle the Zoom In menu item under View > Zoom`. Start with the top menu
+and separate consecutive levels with `>`. Open Computer Use searches only
+below the specified branch. An unavailable, disabled or ambiguous branch
+stops the lookup without an AI request, a screenshot or a click.
 
 The Linux build also reads menu entries that GTK exposes through
 AT-SPI while closed. For example, in Geany, ask “Where is the Programming

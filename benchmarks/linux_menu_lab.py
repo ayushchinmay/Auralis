@@ -109,6 +109,9 @@ def test(editor):
         def find(label):
             return locate(backend, "Where is the " + label + " menu item?", "ring")
 
+        def scoped(label, prefix):
+            return locate(backend, label + " menu item under " + prefix, "ring")
+
         expected = ("View", "Zoom In") if editor else ("View", "Zoom", "Zoom In")
         times = []
         for _ in range(11):
@@ -131,17 +134,32 @@ def test(editor):
         print("motion dismissal ms", round((time.monotonic()-start)*1000, 3))
         check(find("Zoom In")["result"] == "scheduled", "restart after motion")
         if editor:
-            for label, path in (("Preferences", ("Edit", "Preferences")), ("Zoom Out", ("View", "Zoom Out")),
-                                ("Save As", ("File", "Save As")),
-                                ("Programming Languages", ("Document", "Set Filetype", "Programming Languages"))):
-                route = find(label)
-                check(route.get("menu_path") == path and route["result"] == "scheduled", str(route))
+            paths = (("Edit", "Preferences"), ("View", "Zoom Out"), ("File", "Save As"),
+                     ("Document", "Set Filetype", "Programming Languages"))
+            samples = [[], []]
+            for i in range(4):
+                for j, path in enumerate(paths):
+                    for mode in ((0, 1) if (i+j) % 2 else (1, 0)):
+                        start = time.monotonic()
+                        route = scoped(path[-1], " > ".join(path[:-1])) if mode else find(path[-1])
+                        samples[mode].append(round((time.monotonic()-start)*1000, 3))
+                        check(route.get("menu_path") == path and route["result"] == "scheduled", "editor path")
+            for mode, values in zip(("unscoped", "scoped"), samples):
+                print(mode, "median ms", median(values), "p95", max(values), values)
+            check(scoped("Zoom In", "Edit")["result"] == "missing", "editor branch escape")
+            check(display.get_input_focus().focus == window, "focus changed during scoped hints")
             print("Verified editor paths and overlays")
             return
+        for prefix in ("Tools", "View"):
+            route = scoped("Reset", prefix)
+            check(route.get("menu_path") == (prefix, "Reset") and route["result"] == "scheduled", "branch")
+        check(scoped("Zoom In", "Tools")["result"] == "missing", "wrong menu")
+        check(scoped("Zoom In", "View > Zoom")["result"] == "scheduled", "nested menu")
         start = time.monotonic()
         check(reply(app, "rename") == "ok", "rename")
         vanished(display, child)
         print("rename dismissal ms", round((time.monotonic()-start)*1000, 3))
+        check(scoped("Zoom In", "View > Zoom")["result"] == "missing", "old prefix")
         check(find("Zoom In").get("menu_path") == ("View", "Magnification", "Zoom In"), "rename")
         check(reply(app, "disable") == "ok", "disable")
         vanished(display, child)
@@ -153,6 +171,9 @@ def test(editor):
         check(reply(app, "duplicate") == "ok", "duplicate")
         time.sleep(.1)
         check(find("Zoom In")["result"] == "ambiguous", "ambiguous")
+        check(scoped("Zoom In", "Tools").get("menu_path") == ("Tools", "Zoom In"), "duplicate under Tools")
+        check(scoped("Zoom In", "View > Magnification").get("menu_path") ==
+              ("View", "Magnification", "Zoom In"), "duplicate under View")
         check(reply(app, "events") == "0", "menu opened or command sent")
         print("Verified hierarchy, duplicates, exclusions and zero menu events")
 

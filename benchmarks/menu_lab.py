@@ -50,13 +50,34 @@ def main():
             preview = workspace.preview(query, False)
             check(preview.title == "Menu path" and "View → Zoom → Zoom In" in preview.detail
                   and "Ctrl+I" in preview.detail and workspace.pending is None, "Ask")
+            preview = workspace.preview("Where is the Reset menu item?", False)
+            check(preview.outcome == "abstain" and "under View" in preview.detail, "clarification")
+            preview = workspace.preview("Where is the Reset menu item under Tools?", False)
+            check(preview.title == "Menu path" and "Tools → Reset" in preview.detail, "Ask branch")
         session.attach(fixture.pid, find=True)
         for label, expected in (("Password", "missing"), ("Unavailable", "missing"), ("Reset", "ambiguous")):
             check(session.preview("circle the "+label+" menu item", False)["result"] == expected, label)
+        samples = []
+        for prefix in ("Tools", "View") * 10:
+            before = time.perf_counter()
+            result = session.preview("circle the Reset menu item under " + prefix, True)
+            samples.append(round((time.perf_counter()-before)*1000, 3))
+            check(result.get("menu_path") == (prefix, "Reset") and result["result"] == "hidden", "branch")
+        print("20 scoped lookups median ms", median(samples), "p95", sorted(samples)[18])
+        scoped = "Where is the Zoom In menu item under View > Zoom?"
+        check(session.preview(scoped, True).get("shortcut") == "Ctrl+I", "two levels")
+        for scope in ("Tools", "View > Other", "View > Recent", "View > Password", "View >> Zoom"):
+            check(session.preview("Zoom In menu item under " + scope, True)["result"] == "missing"
+                  and not session.fallback_request, "branch boundary")
         check(send("disable-menu") == "ok" and session.preview(query, False)["result"] == "missing", "disabled")
+        check(session.preview(scoped, True)["result"] == "missing", "disabled branch")
         check(send("enable-menu") == "ok" and send("rename-menu") == "ok", "rename")
+        check(session.preview(scoped, True)["result"] == "missing", "renamed branch")
         check(session.preview(query, False).get("menu_path") == ("View", "Magnification", "Zoom In"), "layout")
         check(send("duplicate-menu") == "ok" and session.preview(query, False)["result"] == "ambiguous", "collision")
+        check(session.preview("Zoom In menu item under View", True)["result"] == "ambiguous", "within branch")
+        check(session.preview("Zoom In menu item under View > Magnification", True).get("shortcut") == "Ctrl+I",
+              "nested disambiguation")
         check(send("count") == "0" and send("opened") == "0" and session.router is None
               and session.pending is None and session.fallback_request is None, "side effect")
         check(not any("Magnification" in str(row) or "Zoom In" in str(row) for row in run.events), "private label")

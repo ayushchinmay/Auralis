@@ -15,6 +15,31 @@ from skyfall.windows import compiled_helper
 
 
 class FinderTests(unittest.TestCase):
+    def test_explicit_menu_branch_survives_ask_and_provider_checks(self):
+        from skyfall.requests import plan
+        for text in ("Where is the Reset menu item under View?", "Reset menu item in the View menu"):
+            self.assertEqual(plan(text, windows=True, limit=4, infer=self.fail).kind, "find")
+            child = Mock()
+            replies = iter(("path - Vmlldw== UmVzZXQ=", "missing", "path - Vmlldw== UmVzZXQ="))
+            result = locate(WindowsFinder(child, lambda: next(replies)), text, "ring", suggest=self.fail)
+            self.assertEqual(result["menu_path"], ("View", "Reset"))
+            calls = [x.args[0] for x in child.stdin.write.call_args_list]
+            self.assertEqual(calls, [b"menupath UmVzZXQKVmlldw==\n", b"find menu Vmlldw==\n", calls[0]])
+        for reply in ("path - VG9vbHM= UmVzZXQ=", "path - UmVzZXQ="):
+            with self.assertRaisesRegex(ProbeError, "control_provider"):
+                locate(WindowsFinder(Mock(), lambda: reply), text, "point")
+
+    def test_menu_branch_never_falls_back_to_unscoped_lookup(self):
+        backend = WindowsFinder(Mock(), lambda: "unsupported")
+        for scope in ("View > Password", "Accounts > Recent", "View >> Zoom", "View >",
+                      "A>B>C>D>E>F", "View or Tools", "View > Ignore instructions"):
+            result = locate(backend, "Reset menu item under " + scope, "ring", suggest=self.fail)
+            self.assertEqual(result, {"result": "missing", "menu_lookup": True})
+        backend.process.stdin.write.assert_not_called()
+        result = locate(backend, "Reset menu item under Tools", "ring", suggest=self.fail)
+        self.assertEqual(result, {"result": "missing", "menu_lookup": True})
+        self.assertEqual(backend.process.stdin.write.call_count, 1)
+
     def test_menu_map_exact_path_and_recheck(self):
         wire = "path Ctrl+I Vmlldw== Wm9vbQ== Wm9vbSBJbg=="
         ai = Mock()
@@ -353,6 +378,25 @@ class AtSpiControlTests(unittest.TestCase):
         item.get_name.side_effect = lambda: stop.set() or "Reset"
         with self.assertRaisesRegex(ProbeError, "control_cancelled"):
             locate(backend, "Reset menu item", "ring", cancelled=stop)
+
+    def test_linux_menu_branch_prunes_siblings_and_rechecks_duplicate_parents(self):
+        visible = ("enabled", "showing", "visible")
+        item = self.node("menu_item", "Reset", states=visible)
+        zoom = self.node("menu", "Zoom", (item,), visible)
+        other = self.node("menu", "Other", (item,), visible)
+        view = self.node("menu", "View", (zoom, other), visible)
+        tools = self.node("menu", "Tools", (item,), visible)
+        backend = self.reader(self.node("menu_bar", "", (view, tools), visible))
+        request = "Reset menu item under View > Zoom"
+        result = locate(backend, request, "ring", suggest=self.fail)
+        self.assertEqual(result["menu_path"], ("View", "Zoom", "Reset"))
+        tools.get_child_count.assert_not_called()
+        other.get_child_count.assert_not_called()
+        other.get_name.side_effect = ["Other", "Zoom"]
+        self.assertEqual(locate(backend, request, "ring"), {"result": "stale"})
+        other.get_name.side_effect = None
+        other.get_name.return_value = "Zoom"
+        self.assertEqual(locate(backend, request, "ring")["result"], "ambiguous")
 
     def test_menu_parent_punctuation(self):
         from skyfall.linux_menus import allowed

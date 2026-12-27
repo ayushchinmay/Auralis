@@ -25,21 +25,23 @@ def allowed(label, *, parent=False):
             and re.fullmatch(r"[\w][\w '+-]*", label))
 
 
-def discover(backend, name, check=lambda: None):
+def discover(backend, name, check=lambda: None, *, prefix=()):
     """Return (status, breadcrumb, visible root). Unsupported apps retain visible-item lookup."""
     try:
-        return _discover(backend, name, check)
+        return _discover(backend, name, check, prefix)
     except ProbeError:
         raise
     except Exception:
         raise ProbeError("control_provider") from None
 
 
-def _discover(backend, name, check):
+def _discover(backend, name, check, prefix):
     role, state = backend.api.Role, backend.api.StateType
     target = normalize(name)
-    if not allowed(target):
+    if len(prefix) > 5 or not allowed(target) or not all(allowed(s) for s in prefix):
         return "missing", (), None
+    prefix = tuple(normalize(s) for s in prefix)
+    matched = set()
     if backend._application() != backend.app:
         return "stale", (), None
     deadline = time.monotonic() + 1.5
@@ -83,12 +85,19 @@ def _discover(backend, name, check):
             title = title.removesuffix("...").removesuffix("…").strip()
             if not allowed(title, parent=kind == role.MENU and bool(path)):
                 continue
+            scoped = len(path) < len(prefix)
+            if scoped:
+                if kind != role.MENU or normalize(title) != prefix[len(path)]:
+                    continue
+                if len(path) in matched:
+                    return "ambiguous", (), None
+                matched.add(len(path))
             if len(path) >= 6:
                 raise ProbeError("control_budget")
             if not path:
                 top = node
             path = (*path, title)
-            if normalize(title) == target:
+            if not scoped and normalize(title) == target:
                 if node.get_process_id() != backend.pid or top.get_process_id() != backend.pid:
                     return "stale", (), None
                 if hit is not None:
@@ -114,16 +123,17 @@ def _discover(backend, name, check):
     return hit or ("missing" if bar is not None else "unsupported", (), None)
 
 
-def hint(backend, name, tool, check):
+def hint(backend, name, tool, check, prefix=()):
     backend.clear()
-    result = discover(backend, name, check)
+    result = discover(backend, name, check, prefix=prefix)
     status, path, top = result
     if status == "unsupported":
         return None
     if status != "found":
         return dict(result=status, menu_lookup=True)
     check()
-    outcome = backend._hint(top, tool, kind="menu", role="menu", name=path[0], menu_path=path)
+    outcome = backend._hint(top, tool, kind="menu", role="menu", name=path[0], menu_path=path,
+                            menu_prefix=prefix)
     try:
         check()
     except ProbeError:
@@ -133,6 +143,6 @@ def hint(backend, name, tool, check):
         return dict(result=outcome)
     # The guide resolves the complete path on its own bus before scheduling.
     # Preview-only and hidden results need an independent repeat here instead.
-    if outcome != "scheduled" and discover(backend, name, check) != result:
+    if outcome != "scheduled" and discover(backend, name, check, prefix=prefix) != result:
         return dict(result="stale")
     return dict(result=outcome, kind="menu", menu_path=path, shortcut="")

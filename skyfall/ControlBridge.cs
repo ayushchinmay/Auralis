@@ -690,7 +690,7 @@ sealed partial class ControlBridge
     static readonly Regex MenuLabel = new Regex(@"^[\p{L}\p{M}0-9][\p{L}\p{M}0-9 '+-]{0,39}$");
     static readonly Regex PrivateMenu = new Regex(@"\d{4}|\b(?:RECENT|HISTORY|CLIPBOARD|ACCOUNT|PRIVATE|IGNORE|INSTRUCTIONS?)\b");
 
-    string ReadMenuPath(IntPtr root, string wanted)
+    string ReadMenuPath(IntPtr root, string wanted, string[] prefix)
     {
         const uint ByPosition = 0x400;
         var clock = Stopwatch.StartNew();
@@ -705,6 +705,7 @@ sealed partial class ControlBridge
             var entry = todo.Dequeue();
             var parent = entry.Item1;
             var path = entry.Item2;
+            bool matchedBranch = false;
             int count = GetMenuItemCount(parent);
             if (!visited.Add(parent) || count < 0 || (remaining -= count) < 0 || path.Length >= 6)
                 return "stale";
@@ -726,10 +727,18 @@ sealed partial class ControlBridge
                 else label = label.TrimEnd('…').TrimEnd();
                 string name = Normalize(label);
                 if (!MenuLabel.IsMatch(label) || Sensitive.IsMatch(name) || PrivateMenu.IsMatch(name)) continue;
+                bool scoped = path.Length < prefix.Length;
+                if (scoped && prefix[path.Length] != name) continue;
                 var next = path.Concat(new[] { Convert.ToBase64String(Encoding.UTF8.GetBytes(label)) }).ToArray();
                 var child = GetSubMenu(parent, index);
+                if (scoped)
+                {
+                    if (child == IntPtr.Zero) continue;
+                    if (matchedBranch) return "ambiguous";
+                    matchedBranch = true;
+                }
                 if (child != IntPtr.Zero) todo.Enqueue(Tuple.Create(child, next));
-                if (name != wanted) continue;
+                if (scoped || name != wanted) continue;
                 if (found != null) return "ambiguous";
                 string key = parts.Length == 2 && Hotkey.IsMatch(parts[1]) ? parts[1] : "-";
                 found = "path " + key + " " + String.Join(" ", next);
@@ -743,11 +752,13 @@ sealed partial class ControlBridge
         Owner();
         var root = GetMenu(window);
         if (root == IntPtr.Zero) return "unsupported";
-        string wanted = Normalize(new UTF8Encoding(false, true).GetString(Convert.FromBase64String(encoded)));
-        if (!MenuLabel.IsMatch(wanted) || Sensitive.IsMatch(wanted) || PrivateMenu.IsMatch(wanted))
+        var labels = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(encoded))
+            .Split('\n').Select(Normalize).ToArray();
+        if (labels.Length > 6 || labels.Any(s => !MenuLabel.IsMatch(s) || Sensitive.IsMatch(s) || PrivateMenu.IsMatch(s)))
             return "missing";
-        var first = ReadMenuPath(root, wanted);
-        if (first.StartsWith("path ") && ReadMenuPath(root, wanted) != first) return "stale";
+        var prefix = labels.Skip(1).ToArray();
+        var first = ReadMenuPath(root, labels[0], prefix);
+        if (first.StartsWith("path ") && ReadMenuPath(root, labels[0], prefix) != first) return "stale";
         Owner();
         return GetMenu(window) == root ? first : "stale";
     }

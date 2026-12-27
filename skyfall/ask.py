@@ -34,8 +34,10 @@ def _summary(kind, result, session, inferred):
         if result.get("question"):
             from .control_questions import summary
             return Review(kind, *summary(result), state if "answer" in result else "abstain")
-        if result.get("menu_path"):
+        if result.get("menu_path") or result.get("menu_lookup"):
             from .finder import menu_note
+            if result.get("menu_lookup"):
+                return Review(kind, "No clear menu path", menu_note(result), "abstain")
             return Review(kind, "Menu path", menu_note(result), state)
         if result.get("tour"):
             from .tours import summary

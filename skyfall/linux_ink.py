@@ -148,7 +148,8 @@ def resolve(api, request):
         title = f"Tab {index}"
     elif "menu_path" in request:
         from .linux_menus import discover
-        status, path, node = discover(LinuxFinder(pid, api=api), request["menu_path"][-1])
+        status, path, node = discover(LinuxFinder(pid, api=api), request["menu_path"][-1],
+                                      prefix=request.get("menu_prefix", ()))
         if status != "found" or path != tuple(request["menu_path"]) or path[0] != request["name"]:
             return None
         title = "Menu"

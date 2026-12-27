@@ -1063,9 +1063,9 @@ class Panel:
                 from .control_questions import summary
                 self.message(*summary(result))
                 return
-            if result.get("menu_path"):
+            if result.get("menu_path") or result.get("menu_lookup"):
                 from .finder import menu_note
-                self.message("Menu path", menu_note(result))
+                self.message("Menu path" if result.get("menu_path") else "No clear menu path", menu_note(result))
                 return
             if result.get("tour"):
                 from .tours import summary
