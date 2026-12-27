@@ -8,16 +8,16 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.54.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.55.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.54.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.55.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.54.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.55.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -96,6 +96,10 @@ link destination through its accessibility API. The helper checks the
 read-only flag and accessible name. It never requests the destination
 value or follows the link. This can highlight a link, but cannot verify
 where it leads or whether it is safe to open.
+
+While the hint is visible, a quick check can dismiss it if the tab loses
+selection or points to another panel. Only a full accessibility check
+can extend the hint's validity. Closing the hint stops the monitor.
 
 In **Ask** or **Find controls**, specify both the control and its location.
 Try “Where is the Copy button in the Clipboard group?” or “Circle the

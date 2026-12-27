@@ -40,9 +40,21 @@ public static class TabRelation
         Element GetElement(int index);
     }
 
-    public static int[] Panel(int pid, int[] expected, int x, int y)
+    const int ProcessId = 30002, ControllerFor = 30104, Selected = 30079;
+
+    static int[] Target(Element tab, int pid)
     {
-        const int ProcessId = 30002, ControllerFor = 30104;
+        var targets = tab.GetCurrentPropertyValue(ControllerFor) as Elements;
+        if (targets == null || targets.Length() != 1) return null;
+        var target = targets.GetElement(0);
+        if (!Object.Equals(target.GetCurrentPropertyValue(ProcessId), pid)) return null;
+        var id = target.GetRuntimeId();
+        return id != null && id.Length != 0 ? id : null;
+    }
+
+    public static int[] Panel(int pid, int[] expected, int x, int y, out Func<bool> unchanged)
+    {
+        unchanged = null;
         try
         {
             var type = Type.GetTypeFromCLSID(new Guid("ff48dba4-60ef-4201-aa87-54103eef594e"));
@@ -50,12 +62,16 @@ public static class TabRelation
             var tab = client.ElementFromPoint(new System.Drawing.Point(x, y));
             if (!Object.Equals(tab.GetCurrentPropertyValue(ProcessId), pid) ||
                 !expected.SequenceEqual(tab.GetRuntimeId())) return null;
-            var targets = tab.GetCurrentPropertyValue(ControllerFor) as Elements;
-            if (targets == null || targets.Length() != 1) return null;
-            var target = targets.GetElement(0);
-            if (!Object.Equals(target.GetCurrentPropertyValue(ProcessId), pid)) return null;
-            var id = target.GetRuntimeId();
-            return id != null && id.Length != 0 ? id : null;
+            var id = Target(tab, pid);
+            if (id == null) return null;
+            // Keep just this tab reference for the lifetime of the hint. This
+            // check can revoke the hint but can never extend its lifetime.
+            unchanged = delegate {
+                if (!Object.Equals(tab.GetCurrentPropertyValue(Selected), true)) return false;
+                var live = Target(tab, pid);
+                return live != null && id.SequenceEqual(live);
+            };
+            return id;
         }
         catch (Exception) { return null; }
     }

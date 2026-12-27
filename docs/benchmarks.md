@@ -1,5 +1,44 @@
 # Open Computer Use measurements
 
+## Stale link hints in Chrome on Windows in 0.55.0
+
+In the [paired test](../benchmarks/chrome_compare.py), both verified wheels
+ran the same local page in fresh profiles of Chrome 159.0.8154.113 on
+private non-input desktops. The fixture alternately removed a selected
+tab's panel relationship and reassigned it to another panel containing
+a same-name link. The page left the original link visible in both cases.
+The test checked that each hint stayed in place until the change and
+disappeared without relocating. It recorded no click or navigation.
+
+| Twelve panel changes per version | 0.54.0 | 0.55.0 |
+| --- | ---: | ---: |
+| Median time from mutation to hint removal, ms | 109.797 | 76.691 |
+| Slowest removal, ms | 186.576 | 162.057 |
+| Median request to checked drawing, ms | 66.214 | 65.032 |
+| Helper CPU ms per second of observation | 112.903 | 101.151 |
+| Helper CPU ms in the one-second idle sample | 0 | 0 |
+
+The new version cleared hints faster in 8 of 12 matched cases. It checks
+the selected tab and panel between full scans. A local cache avoids
+requesting children twice during the same scan. The cache expires at the
+end of each scan. Only a full scan can renew the visibility deadline.
+Closing a layer invalidates the deadline even if a scan is still running.
+
+The [measurements](chrome-watch-evidence.json) include the first request,
+six changes of each type and identical request offsets. Dismissal uses the
+page's mutation timestamp and the observer's first sample without the
+native layer. CPU uses Windows process accounting from request through
+observation of both the changed title and the absent layer, including any
+title delivery lag. It excludes Chrome and Python. A zero idle sample
+means no CPU time registered at that resolution. Each wheel ran once in
+version order. Background load was uncontrolled, and preliminary trials
+showed variable CPU cost. These samples cannot establish a general CPU
+reduction or a worst-case time bound.
+
+To repeat, use a Windows lab branch with both wheels in
+`artifacts/distributions` and run `python -m benchmarks.chrome_compare`.
+The runner checks the recorded release digests before loading the wheels.
+
 ## Windows Chrome links and tab panels in 0.54.0
 
 The [link lab](../benchmarks/chrome_links.py) passed 63/63 checks in three

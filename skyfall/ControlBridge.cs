@@ -50,6 +50,16 @@ sealed partial class ControlBridge
     string query, role;
     bool byKey;
 
+    // Object identity avoids extra provider calls for AutomationElement equality.
+    sealed class NodeIdentity : IEqualityComparer<AutomationElement>
+    {
+        public bool Equals(AutomationElement a, AutomationElement b) { return Object.ReferenceEquals(a, b); }
+        public int GetHashCode(AutomationElement node)
+        {
+            return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(node);
+        }
+    }
+
     sealed class Container
     {
         public ControlType type;
@@ -71,6 +81,7 @@ sealed partial class ControlBridge
         public int grade;
         public PositionGroup group;
         public Container scope;
+        public Func<bool> panelUnchanged;
     }
 
     sealed class PositionGroup
@@ -245,8 +256,13 @@ sealed partial class ControlBridge
         if (tabs != null) tabs.Enqueue(false);
         int[] tabId = null;
         var panes = tabs == null ? null : new List<AutomationElement>();
+        // A linked pane is revisited with a narrower scope in the same search.
+        // Reuse its children only for this pass. Each watchdog scan starts fresh.
+        var childrenByNode = tabs == null ? null :
+            new Dictionary<AutomationElement, AutomationElementCollection>(new NodeIdentity());
         AutomationElement selectedTab = null;
         int[] panelId = null;
+        Func<bool> panelUnchanged = null;
         int[] containerId = null;
         bool unverifiedSibling = false;
         queue.Enqueue(root);
@@ -264,7 +280,8 @@ sealed partial class ControlBridge
                     if (containerId != null || panes.Count == 0) break;
                     var r = Bounds(selectedTab.Cached.BoundingRectangle);
                     if (!aware || r.IsEmpty || !Visible(r)) break;
-                    panelId = TabRelation.Panel(app.Id, tabId, r.Left + r.Width/2, r.Top + r.Height/2);
+                    panelId = TabRelation.Panel(app.Id, tabId, r.Left + r.Width/2, r.Top + r.Height/2,
+                                                out panelUnchanged);
                     if (panelId == null) break;
                     if (scope.panelId != null && !scope.panelId.SequenceEqual(panelId)) return "stale";
                     var linked = panes.Where(p => {
@@ -279,9 +296,15 @@ sealed partial class ControlBridge
                 }
                 bool inScope = inside == null || inside.Dequeue();
                 bool inTab = tabs == null || tabs.Dequeue();
-                var children = queue.Dequeue().FindAll(TreeScope.Children, Automation.ControlViewCondition);
-                remaining -= children.Count;
-                if (remaining < 0) return "budget";
+                var parent = queue.Dequeue();
+                AutomationElementCollection children;
+                if (childrenByNode == null || !childrenByNode.TryGetValue(parent, out children))
+                {
+                    children = parent.FindAll(TreeScope.Children, Automation.ControlViewCondition);
+                    remaining -= children.Count;
+                    if (remaining < 0) return "budget";
+                    if (childrenByNode != null) childrenByNode.Add(parent, children);
+                }
                 foreach (AutomationElement node in children)
                 {
                     if (clock.ElapsedMilliseconds > 3500) return "budget";
@@ -448,6 +471,7 @@ sealed partial class ControlBridge
             if (scope.tabId == null) scope.tabId = tabId;
             if (scope.id == null) scope.id = containerId;
             match.scope = scope;
+            match.panelUnchanged = panelUnchanged;
         }
         if (group != null) return collect.Count > 0 ? "ready" : "missing";
         return match == null ? "missing" : "found";
@@ -700,7 +724,21 @@ sealed partial class ControlBridge
                     inspector = new ControlBridge(app.Id, window, aware) { role = requestedRole, query = label };
                 while (current() && clock.ElapsedMilliseconds < 3600)
                 {
-                    Thread.Sleep(125);
+                    if (hit.panelUnchanged == null) Thread.Sleep(125);
+                    else
+                    {
+                        // Check the selected tab between full scans. Only the full
+                        // window and element checks below may renew the deadline.
+                        long nextScan = clock.ElapsedMilliseconds + 125;
+                        while (current())
+                        {
+                            long remaining = nextScan - clock.ElapsedMilliseconds;
+                            if (remaining <= 0) break;
+                            Thread.Sleep((int)Math.Min(42, remaining));
+                            if (!current()) return;
+                            if (clock.ElapsedMilliseconds < nextScan && !hit.panelUnchanged()) return;
+                        }
+                    }
                     Hit live;
                     if (!current() || !Same(hit, label, viaShortcut) ||
                         (state != null && ReadIndicator(hit) != state) ||
@@ -709,7 +747,11 @@ sealed partial class ControlBridge
                         (recheckSearch && (inspector.Search(out live, scope: prior.scope) != "found" ||
                                            !hit.id.SequenceEqual(live.id))) ||
                         ((stopKey != null || recheckSearch) && !Exposed(hit))) break;
-                    Interlocked.Exchange(ref validUntil, clock.ElapsedMilliseconds + 450);
+                    if (!current() || (hit.panelUnchanged != null && !hit.panelUnchanged())) break;
+                    long expiry = Interlocked.Read(ref validUntil);
+                    long checkedAt = clock.ElapsedMilliseconds;
+                    if (checkedAt >= expiry ||
+                        Interlocked.CompareExchange(ref validUntil, checkedAt + 450, expiry) != expiry) break;
                 }
             }
             catch (Exception) { }
@@ -744,7 +786,12 @@ sealed partial class ControlBridge
                 }
             }
             catch (Exception) { }
-            finally { Interlocked.CompareExchange(ref visibleToken, 0, token); }
+            finally
+            {
+                // The native stop event can close a layer before the caller sends clear.
+                Interlocked.Exchange(ref validUntil, 0);
+                Interlocked.CompareExchange(ref visibleToken, 0, token);
+            }
         })) { IsBackground = true };
         draw.SetApartmentState(ApartmentState.STA);
         watchdog.SetApartmentState(ApartmentState.MTA);

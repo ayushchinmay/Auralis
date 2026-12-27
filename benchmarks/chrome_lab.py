@@ -131,16 +131,18 @@ def layers(desk, pid):
     return positions
 
 
-def observe(name, home, links=False):
+def observe(name, home, mode=None):
     desk = user.GetThreadDesktop(kernel.GetCurrentThreadId())
     isolated(desk, name)
     check(home.is_absolute() and home.name == name and home.resolve() == home and not any(home.iterdir()), "lab home")
     exe = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
     page = home / "project.html"
-    if links:
-        from benchmarks import chrome_links
+    if mode == "--watch":
+        from benchmarks import chrome_watch as scenario
+    elif mode == "--links":
+        from benchmarks import chrome_links as scenario
     with page.open("x", encoding="utf8") as f:
-        f.write(chrome_links.PAGE if links else PAGE)
+        f.write(scenario.PAGE if mode else PAGE)
     args = [exe, "--user-data-dir="+str(home/"profile"), "--no-first-run", "--no-default-browser-check",
             "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-background-mode",
             "--disable-component-update", "--disable-gpu", "--disable-default-apps", "--no-pings",
@@ -197,8 +199,8 @@ def observe(name, home, links=False):
                     rows.append([expected, lookup, round(1000*(time.monotonic()-start), 3)])
                     return positions[0] if positions else None
 
-                if links:
-                    report = chrome_links.exercise(session, phase, lambda: layers(desk, helper))
+                if mode:
+                    report = scenario.exercise(session, phase, lambda: layers(desk, helper))
                     phase()
                     with (home/"results.json").open("x") as output:
                         json.dump(report, output)
@@ -276,13 +278,11 @@ def main():
     if sys.platform != "win32" or not branch().startswith("lab/"):
         raise SystemExit("Windows lab only")
     api()
-    links = sys.argv[-1:] == ["--links"]
-    if links:
-        sys.argv.pop()
+    mode = sys.argv.pop() if sys.argv[-1] in ("--links", "--watch") else None
     if len(sys.argv) == 3:
         home = Path(sys.argv[2])
         try:
-            observe(sys.argv[1], home, links)
+            observe(sys.argv[1], home, mode)
         except Exception as exc:
             if home.name == sys.argv[1] and uuid_valid(home.name[4:]) and (home/"project.html").exists():
                 with (home/"error").open("x") as out:
@@ -298,8 +298,8 @@ def main():
             home = Path(directory)/name
             home.mkdir()
             args = [sys.executable, "-B", "-m", "benchmarks.chrome_lab", name, home]
-            if links:
-                args.append("--links")
+            if mode:
+                args.append(mode)
             with launch(desk, name, args, Path.cwd()) as reader:
                 check(kernel.WaitForSingleObject(reader.process, 70000) == 0, "observer timeout")
                 status = w.DWORD()
@@ -308,7 +308,7 @@ def main():
                     raise RuntimeError((home/"error").read_text() if (home/"error").exists() else "observer failed")
                 data = json.loads((home/"results.json").read_bytes())
                 print(json.dumps(data))
-                if links:
+                if mode:
                     return
                 times = data["rows"][-12:-2]
                 print("Median lookup and hint ms", median(r[1] for r in times), median(r[2] for r in times))
