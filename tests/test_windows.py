@@ -21,13 +21,18 @@ guards ok
 
 class NativeTests(unittest.TestCase):
     def test_installed_stop_measurements_match_distribution_checksums(self):
+        for version, filename in (("0.81.0", "installed-stop-evidence.json"),
+                                  ("0.82.0", "installed-082-evidence.json")):
+            with self.subTest(version=version):
+                self.check_stop_measurements(version, filename)
+
+    def check_stop_measurements(self, version, filename):
         import json
         from pathlib import Path
         from math import isfinite
         from benchmarks.compare_linux_stop import compare
         docs = Path(__file__).parents[1]/"docs"
-        record = json.loads((docs/"installed-stop-evidence.json").read_bytes())
-        version = "0.81.0"
+        record = json.loads((docs/filename).read_bytes())
         self.assertEqual(record["version"], version)
         linux = compare({version: record["linux"]}, (version,))[version]
         self.assertEqual(sum(mode["n"] for mode in linux.values()), 48)

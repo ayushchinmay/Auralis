@@ -151,6 +151,39 @@ They exclude app startup, connection, panel rendering and any approval.
 Run `python -m benchmarks.display_routes_lab` on a Windows lab checkout.
 The fixture does not establish how a specific editor exposes its settings.
 
+## 0.82.0 installer and interruption checks
+
+The [release manifest](SHA256SUMS-0.82.0.txt) identifies the Windows EXE
+and Linux wheel in the [recorded trials](installed-082-evidence.json).
+The Windows setup window appeared after 1.50 s. The panel appeared in
+983 and 843 ms after a 0.29.0 upgrade and 988 ms after reinstall, without
+model preparation. The installer ran with only System32 on PATH.
+
+The [direct upgrade test](../benchmarks/windows_upgrade_lab.py) installed
+0.81.0 in a fresh temporary profile and upgraded it to 0.82.0. It checked
+the recovery copy, byte-for-byte retention of prior settings, both AI
+preparation toggles, restart, and preservation of a synthetic note and
+preferences after uninstall. The [legacy upgrade test](../benchmarks/windows_setup_lab.py)
+also checked refusal of a tampered runtime and a locked profile.
+
+In the installed Windows stalled-menu fixture, cancellation took 16.94,
+20.19 and 24.27 ms with polling enabled. The blocking controls took
+914, 884 and 866 ms. Clearing an existing hint took 5.96–7.20 ms.
+On Linux the wheel ran inside an isolated Alpine guest with a private
+X11 display. All 48 simulated interruptions stopped the walkthrough
+and removed the overlay. Both motion settings recovered afterward.
+
+| X11 motion | Samples | Median dismissal | p95 | Maximum |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 24 | 1.48 ms | 2.19 ms | 3.44 ms |
+| Instant | 24 | 2.23 ms | 3.45 ms | 4.52 ms |
+
+Windows measures cancellation through provider cleanup. Linux measures
+simulated input to overlay disappearance. These trials exclude physical
+input hardware and competing products. The Debian package test extracted
+the payload with dpkg-deb and launched its desktop entry point in Alpine.
+System-wide installation on Debian or Ubuntu remains unverified.
+
 ## 0.81.0 packaged interruption checks
 
 The [observations](installed-stop-evidence.json) include the Windows EXE

@@ -1,0 +1,65 @@
+"""Upgrade two checksum-pinned EXEs inside an empty, temporary user profile."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+from benchmarks.linux_lab import check
+from benchmarks.setup_lab import DRIVER
+from skyfall.audit import branch
+from skyfall.maintenance import inspect_app
+
+
+def installer(version):
+    name = f"Open-Computer-Use-{version}-Windows-x64-Setup.exe"
+    rows = Path(f"docs/SHA256SUMS-{version}.txt").read_text().splitlines()
+    expected, = [line.split("  ")[0] for line in rows if line.endswith("  " + name)]
+    path = Path("artifacts/distributions", name).resolve(strict=True)
+    check(sha256(path.read_bytes()).hexdigest() == expected, "installer checksum")
+    return path
+
+
+def main():
+    check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
+    prior, current = installer("0.81.0"), installer("0.82.0")
+    with TemporaryDirectory(prefix="upgrade-", dir="artifacts/runs") as tmp:
+        home = Path(tmp).resolve()
+        root = home / "Open Computer Use"
+        app = root / "app"
+        env = {k: v for k, v in os.environ.items() if k.upper() in ("SYSTEMROOT", "WINDIR", "COMSPEC", "SYSTEMDRIVE")}
+        env.update(PATH=str(Path(os.environ["WINDIR"])/"System32"), TEMP=str(home), TMP=str(home),
+                   HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(home), APPDATA=str(home))
+
+        def invoke(*args):
+            subprocess.run(args, env=env, cwd=home, check=True, timeout=100)
+
+        invoke(prior, "install")
+        check(inspect_app(app) == "0.81.0", "prior build")
+        note = root / "data" / "Synthetic user note.txt"
+        note.write_bytes(b"keep this note")
+        settings = root / "data" / "config.local.yaml"
+        config = json.loads((root / "data" / "config.yaml").read_bytes())
+        check("prepare_after_idle" not in config["ollama"], "unexpected prior defaults")
+        config["ollama"]["panel_inventory"] = False
+        settings.write_text(json.dumps(config), encoding="utf8")
+        before = settings.read_bytes()
+        invoke(current, "update")
+        check(inspect_app(app) == "0.82.0", "updated build")
+        recovery, = root.glob("recovery-0.81.0-*")
+        check(inspect_app(recovery) == "0.81.0", "prior version not recoverable")
+        check(settings.read_bytes() == before, "profile changed during upgrade")
+        for mode in ("settings", "restart"):
+            invoke(app / "runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app / "Open Computer Use.pyw", mode, root)
+        saved = json.loads(settings.read_bytes())
+        check(saved["ollama"]["prepare_after_idle"] is True and saved["ollama"]["prepare_on_enable"] is True,
+              "new preparation preferences")
+        invoke(current, "uninstall")
+        check(not app.exists() and note.read_bytes() == b"keep this note"
+              and json.loads(settings.read_bytes()) == saved and inspect_app(recovery) == "0.81.0", "retention")
+        print("Verified 0.81.0 to 0.82.0, recovery, saved preferences, restart, uninstall and note retention.")
+
+
+if __name__ == "__main__":
+    main()
