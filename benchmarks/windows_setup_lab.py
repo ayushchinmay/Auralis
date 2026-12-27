@@ -47,6 +47,29 @@ if clip.exists():
     frame = decode(snapshot(clip), "red", Event())
     assert (frame.number, frame.ms) == (360, 12000)
 run = Run(root/'data/artifacts')
+from skyfall.windows import bundled_helpers, compiled_helper, PreparedHelpers
+from skyfall.ollama import ProbeError
+assert bundled_helpers()
+folder = root/"app/runtime/bridges"
+for name in PreparedHelpers.names:
+    with compiled_helper(run, name) as path:
+        assert Path(path) == folder/(name+".exe")
+        try:
+            with open(path, "ab"):
+                raise AssertionError("file not locked")
+        except PermissionError:
+            pass
+bridge = folder/"ControlBridge.exe"
+original = bridge.read_bytes()
+try:
+    bridge.write_bytes(original+b"x")
+    try:
+        with compiled_helper(run, "ControlBridge"):
+            raise AssertionError("bad helper accepted")
+    except ProbeError as error:
+        assert str(error) == "native_blocked"
+finally:
+    bridge.write_bytes(original)
 with closing(Session(load_config(root/'data/config.local.yaml'), run)) as session:
     session.attach(int(sys.argv[2]), find=True)
     hint = session.preview("Circle the command for sending this to my printer", False)
@@ -80,7 +103,7 @@ def main():
         raise SystemExit("Use the Windows lab with the verified installer digest.")
     folder = Path("artifacts/distributions")
     previous = (folder / "SkyFall-0.29.0-Setup.pyw").resolve(strict=True)
-    current = (folder / "Open-Computer-Use-0.60.0-Windows-x64-Setup.exe").read_bytes()
+    current = (folder / "Open-Computer-Use-0.61.0-Windows-x64-Setup.exe").read_bytes()
     check(sha256(previous.read_bytes()).hexdigest() == OLD and sha256(current).hexdigest() == sys.argv[1],
           "installer digest")
     with TemporaryDirectory(prefix="SkyFall lab ") as tmp:
@@ -120,7 +143,7 @@ def main():
         with locked(root):
             invoke(installer, "update", expected=2)
         invoke(installer, "update")
-        check(inspect_app(app) == "0.60.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
+        check(inspect_app(app) == "0.61.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "upgrade retention")
         check(inspect_app(next(root.glob("recovery-0.29.0-*"))) == "0.29.0", "recovery")
         invoke(ui, "panel")
@@ -150,7 +173,7 @@ def main():
             fixture.stdin.write(b"opened\n")
             fixture.stdin.flush()
             check(reply() == "0", "unexpected popup")
-            print("Verified installed menu path, UIA lookup and ink startup with zero actions.", flush=True)
+            print("Verified helper locks, tamper refusal, menu path, UIA and ink with zero actions.", flush=True)
         invoke(installer, "update", expected=2)
         library = app/"runtime/Lib/colorsys.py"
         original = library.read_bytes()
@@ -163,7 +186,7 @@ def main():
         invoke(installer, "uninstall")
         check(not app.exists(), "uninstall")
         invoke(installer, "install")
-        check(inspect_app(app) == "0.60.0", "install")
+        check(inspect_app(app) == "0.61.0", "install")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "retention")
         invoke(app/"runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app/"Open Computer Use.pyw", "restart", root)
         invoke(ui, "panel")

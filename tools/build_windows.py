@@ -6,7 +6,9 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 from build_setup import entrypoint, load_release
@@ -60,6 +62,31 @@ def compile_host(folder, target, resources, installer=False):
     return program.read_bytes()
 
 
+def include_bridges(release, files, folder):
+    """Pin the five production builds in both the package and launcher."""
+    sys.path.insert(0, str(Path.cwd()))
+    try:
+        from skyfall import windows
+    finally:
+        sys.path.pop(0)
+    source = release["files"]["windows.py"]
+    marker = "_BUNDLED = {}"
+    if (source.count(marker) != 1 or windows.bundled_helpers()
+            or Path(windows.__file__).resolve() != Path("skyfall/windows.py").resolve()):
+        raise ValueError("Unexpected Windows helper source")
+    pins = {}
+    for name in windows.PreparedHelpers.names:
+        with windows.compiled_helper(SimpleNamespace(directory=folder), name, fresh=True) as path:
+            image = Path(path).read_bytes()
+        if not image.startswith(b"MZ") or len(image) > 2**20:
+            raise ValueError("Invalid Windows helper")
+        if name == "ControlBridge" and b"OcrEngine" not in image:
+            raise ValueError("Build the Windows release with local OCR support")
+        files[f"bridges/{name}.exe"] = image
+        pins[name] = sha256(image).hexdigest()
+    release["files"]["windows.py"] = source.replace(marker, f"_BUNDLED = {pins!r}")
+
+
 def build():
     release = load_release()
     version = release["version"]
@@ -70,6 +97,7 @@ def build():
     files = runtime()
     with TemporaryDirectory(dir=directory) as tmp:
         folder = Path(tmp).resolve()
+        include_bridges(release, files, folder)
         (folder/"app.manifest").write_text(MANIFEST, encoding="ascii")
         start, = [ast.literal_eval(node.value) for node in ast.parse(release["files"]["maintenance.py"]).body
                   if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)

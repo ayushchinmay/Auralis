@@ -17,7 +17,7 @@ from .router import elapsed, router_session
 from .safety import BargeIn
 from .tabs import Strip, direction, execute, sequence, windows_tabs
 from .vision import Request, Review, check_cancelled, ground
-from .windows import PreparedHelpers
+from .windows import PreparedHelpers, bundled_helpers
 from . import views
 
 
@@ -106,7 +106,7 @@ class Session:
         if self.router is not None:
             raise ProbeError("daemon_busy")
         def prepare():
-            if helpers and os.name == "nt" and self.helpers is None:
+            if helpers and os.name == "nt" and self.helpers is None and not bundled_helpers():
                 self.helpers = PreparedHelpers(self.run, self.models.preparation.signal.cancelled)
                 self.run.prepared_helpers = self.helpers
                 try:

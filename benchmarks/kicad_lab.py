@@ -19,6 +19,7 @@ EXE = Path(r"C:\Program Files\KiCad\10.0\bin\pcbnew.exe")
 
 def inspect(desk, hwnd, pid, name, phrases):
     from contextlib import closing
+    from skyfall import windows
     from skyfall.app_guide import PCB_MENUS
     from skyfall.audit import Run
     from skyfall.config import load_config
@@ -83,6 +84,9 @@ def inspect(desk, hwnd, pid, name, phrases):
                 check(time.monotonic()-start < 4, "drawing timeout")
                 time.sleep(.005)
             helper = session.backend.process.pid
+            if getattr(windows, "_BUNDLED", None):
+                check(Path(session.backend.process.args[0]) == Path(windows.__file__).parents[1] /
+                      "runtime/bridges/ControlBridge.exe", "wrong installed helper")
             check(len(lab.layers(desk, helper)) == 1, "native layer")
             rows.append(round((time.monotonic()-start)*1000, 3))
             verify(path, key)
@@ -192,6 +196,11 @@ def main():
                     file.write(type(error).__name__ + (" "+str(error)[:100] if type(error) is RuntimeError else ""))
             raise
         return
+    print(json.dumps(trial(phrases)))
+
+
+def trial(phrases, installed=None):
+    check(sys.platform == "win32" and branch().startswith("lab/"), "Windows lab only")
     name = "OCU-"+uuid4().hex
     desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
     check(desk, "desktop unavailable")
@@ -200,19 +209,27 @@ def main():
             home = Path(directory)/name
             home.mkdir()
             from benchmarks.edge_page_lab import wheel
-            package = home.parent/"package"
-            digest = wheel(package, "0.60.0" if phrases else "0.59.0")
-            command = ("import sys,runpy,pathlib;sys.path.insert(0,sys.argv.pop(1));import skyfall;"
+            if installed:
+                package, digest = installed
+                python = package/"runtime/python.exe"
+            else:
+                package = home.parent/"package"
+                digest = wheel(package, "0.60.0" if phrases else "0.59.0")
+                python = sys.executable
+            command = ("import sys,runpy,pathlib;sys.path.insert(0,str(pathlib.Path.cwd()));"
+                       "sys.path.insert(0,sys.argv.pop(1));import skyfall;"
                        "assert pathlib.Path(skyfall.__file__).resolve().parent==pathlib.Path(sys.path[0])/'skyfall';"
                        "runpy.run_module('benchmarks.kicad_lab',run_name='__main__')")
-            args = [sys.executable, "-B", "-c", command, package, name, home]
+            args = [python, "-I", "-B", "-S", "-c", command, package, name, home]
             if phrases:
                 args.insert(-2, "--phrases")
             with lab.launch(desk, name, args, Path.cwd()) as child:
                 check(lab.kernel.WaitForSingleObject(child.process, 60000) == 0, "timeout")
                 if (home/"error").exists():
                     raise RuntimeError((home/"error").read_text())
-                print(json.dumps(dict(wheel_sha256=digest, **json.loads((home/"result").read_bytes()))))
+                result = json.loads((home/"result").read_bytes())
+                result["installer_sha256" if installed else "wheel_sha256"] = digest
+                return result
     finally:
         lab.user.CloseDesktop(desk)
 

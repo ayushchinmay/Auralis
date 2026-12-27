@@ -1,5 +1,42 @@
 # Open Computer Use measurements
 
+## Windows installer overlay startup in 0.61.0
+
+The Windows x64 EXE now ships five production helpers. During a lookup
+the app locks the selected helper against writing and replacement,
+checks its SHA-256 against the value packaged in the Python module,
+then keeps the lock through process exit. The launcher also checks the
+installed files. The two checks guard against accidental changes to the
+installation. They do not authenticate an unsigned installer.
+
+The [paired lab](../benchmarks/installed_menu_lab.py) installed each
+version once under a disposable profile. It alternated versions in the
+order ABBA BAAB. Each session started a new copy of the installed Python
+runtime, a private non-input desktop and a blank KiCad PCB Editor. The
+[measurements](installed-menu-evidence.json) start at Ask preview and
+end after detecting the visible click-through overlay. They include
+helper startup on the first drawing. Installation, panel startup,
+connection and four clarification checks precede the timer.
+
+| Time to checked overlay | Samples per version | 0.60.0 | 0.61.0 |
+| --- | ---: | ---: | ---: |
+| First use after installation | 1 | 1,116 ms | 899 ms |
+| First use in later sessions, median | 3 | 1,136 ms | 271 ms |
+| Subsequent questions in each session, median | 116 | 18.8 ms | 19.1 ms |
+
+Both versions verified 120 of 120 live paths and bindings and asked
+for clarification 16 times each. Neither activated a command or loaded
+a model. The later-session median dropped 76%. There is only one first
+use sample per installation, and warm lookup times were similar.
+These timings describe this laptop and the Windows EXE edition only.
+They do not measure competitor performance, voice latency or general
+computer-use accuracy.
+
+To repeat on a Windows lab branch with both checksummed installers and
+KiCad 10.0.3, run `python -m benchmarks.installed_menu_lab`. The separate
+installer lifecycle lab checks all five locks and deliberately changes
+a disposable copy of the control helper to verify refusal.
+
 ## KiCad menu questions in 0.60.0
 
 The [30 questions](../benchmarks/menu_phrases.py) include six examples

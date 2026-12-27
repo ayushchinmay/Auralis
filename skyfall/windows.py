@@ -1,6 +1,7 @@
 """Build and run the self-contained Windows fixture with the local .NET Framework."""
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
+from hashlib import sha256
 import math
 import os
 from pathlib import Path
@@ -12,6 +13,47 @@ from threading import Event, Lock, Thread
 
 from .audit import branch
 from .ollama import ProbeError
+
+
+# Replaced only in the Windows EXE build. Never discover binaries from a
+# writable preference, PATH, run directory or adjacent manifest.
+_BUNDLED = {}
+
+
+def bundled_helpers():
+    return bool(_BUNDLED)
+
+
+@contextmanager
+def _installed_helper(name):
+    """Keep the checked file open without write/delete sharing through child exit."""
+    import _winapi
+    from .maintenance import safe
+
+    if name not in PreparedHelpers.names or set(_BUNDLED) != set(PreparedHelpers.names):
+        raise ProbeError("native_blocked")
+    app = Path(__file__).absolute().parent.parent
+    folder = app / "runtime" / "bridges"
+    program = folder / (name + ".exe")
+    with ExitStack() as locks:
+        try:
+            # OPEN_REPARSE_POINT, plus BACKUP_SEMANTICS for directory handles.
+            for directory in (app, folder.parent, folder):
+                handle = _winapi.CreateFile(str(directory), 0, 3, 0, _winapi.OPEN_EXISTING, 0x02200000, 0)
+                locks.callback(_winapi.CloseHandle, handle)
+                safe(directory, True)
+            if {p.name for p in folder.iterdir()} != {n + ".exe" for n in _BUNDLED}:
+                raise ProbeError("native_blocked")
+            handle = _winapi.CreateFile(str(program), _winapi.GENERIC_READ, 1, 0,
+                                        _winapi.OPEN_EXISTING, 0x00200000, 0)
+            locks.callback(_winapi.CloseHandle, handle)
+            if not 0 < safe(program).lstat().st_size <= 2**20:
+                raise ProbeError("native_blocked")
+            if sha256(program.read_bytes()).hexdigest() != _BUNDLED[name]:
+                raise ProbeError("native_blocked")
+        except (ValueError, OSError):
+            raise ProbeError("native_blocked") from None
+        yield str(program)
 
 
 class PreparedHelpers:
@@ -110,6 +152,10 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
         raise ProbeError("native_blocked")
     if os.name != "nt":
         raise ProbeError("windows_required")
+    if bundled_helpers() and name in PreparedHelpers.names and not offscreen_controls and not fresh:
+        with _installed_helper(name) as program:
+            yield program
+        return
     prepared = getattr(run, "prepared_helpers", None)
     if (not fresh and not offscreen_controls and name in PreparedHelpers.names
             and isinstance(prepared, PreparedHelpers)):

@@ -1,4 +1,6 @@
 from contextlib import contextmanager
+from hashlib import sha256
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -45,6 +47,27 @@ class PreparedTests(unittest.TestCase):
         with self.assertRaises(ProbeError), materialize(self.run_dir, "ControlFixture", image):
             self.fail()
 
+    def test_installed_menu_evidence(self):
+        import json
+        from benchmarks.compare_short import elapsed
+        from benchmarks.menu_phrases import QUESTIONS, AMBIGUOUS
+        docs = Path(__file__).parents[1]/"docs"
+        sessions = json.loads((docs/"installed-menu-evidence.json").read_bytes())
+        versions = ("0.60.0", "0.61.0")
+        order = (0, 1, 1, 0, 1, 0, 0, 1)
+        for row, index in zip(sessions, order, strict=True):
+            version = versions[index]
+            self.assertEqual(row["version"], version)
+            hashes = (docs/f"SHA256SUMS-{version}.txt").read_text().splitlines()
+            name = f"Open-Computer-Use-{version}-Windows-x64-Setup.exe"
+            self.assertIn(row["installer_sha256"]+"  "+name, hashes)
+            self.assertIs(row["checked_bindings"], True)
+            self.assertIs(row["wrong_app_declined"], True)
+            self.assertEqual(row["clarifications"], len(AMBIGUOUS))
+            self.assertEqual(len(row["draw_ms"]), len(QUESTIONS))
+            for sample in row["draw_ms"]:
+                elapsed(sample)
+
     def test_no_late_publish_or_blocking_on_cache_miss(self):
         entered, release = Event(), Event()
 
@@ -81,6 +104,44 @@ class PreparedTests(unittest.TestCase):
                     lookup.assert_not_called()
             self.assertEqual(build.call_count, 3)
             self.assertIn("/define:OFFSCREEN_FIXTURE", build.call_args_list[1].args[0])
+
+    @unittest.skipUnless(os.name == "nt", "Windows file sharing")
+    def test_installed_binaries_fail_closed(self):
+        app = self.run_dir.directory.resolve()
+        folder = app/"runtime"/"bridges"
+        folder.mkdir(parents=True)
+        pins = {}
+        for name in PreparedHelpers.names:
+            image = b"MZ"+name.encode()
+            (folder/(name+".exe")).write_bytes(image)
+            pins[name] = sha256(image).hexdigest()
+        path = folder/"ControlBridge.exe"
+        original = path.read_bytes()
+        with (patch("skyfall.windows.__file__", str(app/"skyfall/windows.py")),
+              patch("skyfall.windows._BUNDLED", pins),
+              patch("skyfall.windows.subprocess.run") as compiler):
+            def refused():
+                with self.assertRaisesRegex(ProbeError, "native_blocked"):
+                    with compiled_helper(self.run_dir, "ControlBridge"):
+                        self.fail("untrusted program returned")
+
+            with compiled_helper(self.run_dir, "ControlBridge") as result:
+                self.assertEqual(Path(result), path)
+                with self.assertRaises(PermissionError), path.open("ab"):
+                    self.fail("executable writable during use")
+            path.write_bytes(original[::-1])
+            refused()
+            path.write_bytes(original)
+            other = app/"alias"
+            other.hardlink_to(path)
+            refused()
+            other.unlink()
+            (folder/"ControlBridge.exe.config").touch()
+            refused()
+            (folder/"ControlBridge.exe.config").unlink()
+            path.rename(app/"moved")
+            refused()
+            compiler.assert_not_called()
 
     def test_skip_failed_malformed_oversize_and_linked_inputs(self):
         @contextmanager

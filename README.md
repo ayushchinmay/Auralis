@@ -8,16 +8,16 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.60.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.61.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.60.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.61.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.60.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.61.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -181,10 +181,12 @@ and AI suggestions omit the state. No control is activated by a hint.
 
 Choose **Prepare AI** in the panel or in **Write**
 to load a local model while you type. Direct commands still work.
-On Windows the main panel also builds helpers for finding controls,
-tabs, display settings, filtered lists and drawing. Preparation uses
-the local .NET compiler without opening a target window. Each request
-still checks the live app. **Release** drops the prepared copies.
+The Windows x64 installer includes helpers for finding controls,
+tabs, display settings, filtered lists and drawing. They work without
+preparing a model. Each request still checks the live app. Windows
+source and Python-only installs use the local .NET compiler. In these
+editions **Prepare AI** also builds temporary helper copies in memory
+and **Release** drops those copies.
 Use **Write** to prepare just the model.
 
 To interrupt preparation, choose **Loading · Stop**. While the private Windows
