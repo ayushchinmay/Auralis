@@ -13,6 +13,14 @@ class Profile:
     website: str = ""
 
 
+OFFICE_HOME = (
+    ("Copy", "Home → Clipboard → Copy", "copy button"),
+    ("Cut", "Home → Clipboard → Cut", "cut button"),
+    ("Paste", "Home → Clipboard → Paste", "paste button"),
+    ("Format Painter", "Home → Clipboard → Format Painter", "copy formatting|format painter button"),
+)
+
+
 # See docs/app-guide.md for the sources and scope of each default.
 PROFILES = (
     Profile("Google Chrome", ("chrome.exe",), "chrome browser", (
@@ -24,14 +32,17 @@ PROFILES = (
     Profile("Microsoft Word", ("winword.exe",), "office word", (
         ("Ribbon search", "Alt+Q", "search|tell me|find command"),
         ("Home tab", "Alt+H", "home"),
+        *OFFICE_HOME,
     )),
     Profile("Microsoft Excel", ("excel.exe",), "office excel", (
         ("Ribbon search", "Alt+Q", "search|tell me|find command"),
         ("Home tab", "Alt+H", "home"),
+        *OFFICE_HOME,
     )),
     Profile("Microsoft PowerPoint", ("powerpnt.exe",), "office powerpoint", (
         ("Ribbon search", "Alt+Q", "search|tell me|find command"),
         ("Home tab", "Alt+H", "home"),
+        *OFFICE_HOME,
     )),
     Profile("Microsoft Outlook", ("outlook.exe",), "office outlook classic", (
         ("Search mail", "Ctrl+E", "search|find mail"),
@@ -447,6 +458,7 @@ class Destination:
     prefix: tuple[str, ...]
     default: tuple | None = None
     alternatives: tuple[str, ...] = ()
+    ribbon: tuple[str, str] | None = None
 
 
 def location(text, image_name):
@@ -480,6 +492,9 @@ def location(text, image_name):
     if binary.casefold() not in profile.binaries or not container_label(command):
         return None
     path = keys.split(" → ")
+    if (binary.casefold() in ("winword.exe", "excel.exe", "powerpnt.exe")
+            and path == ["Home", "Clipboard", command]):
+        return Destination(command, (), default, ribbon=("Home", "Clipboard"))
     if profile.title == "FL Studio" and command in FL_VIEW:
         return Destination(command, ("View",), default)
     if len(path) > 1 and all(container_label(part) for part in path):

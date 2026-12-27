@@ -195,6 +195,22 @@ class Workspace:
         from .app_guide import default_note
         # Only fixed guide labels enter these requests. No inferred operations,
         # keyboard injection or retries against a different app.
+        if destination.ribbon:
+            tab, group = destination.ribbon
+            query = f"Where is the {destination.label} button in the {group} group on the {tab} tab"
+            result = self.session.preview(query, False, cancelled=stop)
+            self._verify(stop)
+            if not result.get("scoped"):
+                return Review("find", "Ribbon unavailable", "Check the selected window.", "abstain")
+            if result["result"] == "missing":
+                profile, command, keys = destination.default
+                return Review("reference", profile.title + " · Default",
+                              "No live match. " + default_note(profile, command, keys), "preview")
+            review = _summary("find", result, self.session, False)
+            if result["result"] in ("scheduled", "hidden", "preview"):
+                return Review("find", "Ribbon path", f"{tab} → {group} → {destination.label}\n" + review.detail,
+                              review.outcome)
+            return review
         if destination.prefix or destination.default is None:
             query = "Where is the " + destination.label + " menu item"
             if destination.prefix:

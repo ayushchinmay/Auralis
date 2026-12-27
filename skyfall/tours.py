@@ -18,7 +18,7 @@ class Step:
     role: str
     name: str | grounding.Position
     literal: bool = False
-    within: tuple[str, str] | None = None
+    within: tuple[str, str] | tuple[str, str, str] | None = None
 
 
 def parse(text, limit):
@@ -96,10 +96,9 @@ def play(backend, steps, guard, *, progress=None, suggest=None, wait=None):
 
     pins = []
     try:
-        if not supports_scope(backend):
-            for index, item in enumerate(steps, 1):
-                if item.within is not None:
-                    return report("missing", index)
+        for index, item in enumerate(steps, 1):
+            if item.within is not None and not supports_scope(backend, item.within):
+                return report("missing", index)
         missing = {}
         for index, item in enumerate(steps, 1):
             check()

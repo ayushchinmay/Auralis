@@ -1,6 +1,6 @@
 # App guide for Windows and the web
 
-The guide covers 50 desktop profiles and 50 websites with 159 commands or paths.
+The guide covers 50 desktop profiles and 50 websites with 171 commands or paths.
 It includes the requested creative and engineering tools alongside common
 apps and sites. It is a curated selection without a measured usage ranking.
 See the [Microsoft Store popular apps](https://www.microsoft.com/en-us/store/most-popular/apps/pc)
@@ -24,6 +24,16 @@ are sent. Use **Find controls** with a **menu item** request to check a
 standard native menu against the running app instead.
 
 ### Connected location questions
+
+Word, Excel and PowerPoint include English Home ribbon paths for
+[Cut, Copy and Paste](https://support.microsoft.com/en-us/excel/move-or-copy-cells-rows-and-columns)
+and [Format Painter](https://support.microsoft.com/en-gb/word/use-the-format-painter).
+Connect the app, select Home, then ask “Where is Copy?” or
+“Where is copy formatting?” The Windows helper checks for a button inside
+the Clipboard group on the selected Home tab. It never reads the clipboard.
+Only a unique live result can draw a hint. A miss may show the default
+path, while duplicates or changes require a fresh lookup. Customized or
+simplified ribbons and split buttons can expose different UI Automation roles.
 
 In **Ask**, “Where is the mixer?” checks the profile of the selected app.
 An exact command or alias can supply a branch to check in a live native menu.

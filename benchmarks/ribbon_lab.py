@@ -16,10 +16,12 @@ def main():
         if result.returncode:
             raise RuntimeError(f"Ribbon check failed at {result.returncode}")
         samples = [int(t)/1000 for t in result.stdout.splitlines()]
-        if len(samples) != 12 or not all(0 < t < 3500 for t in samples):
+        if len(samples) != 13 or not all(0 < t < 3500 for t in samples):
             raise RuntimeError("Incomplete ribbon timings")
-        print("Lookup ms", samples[:-1], "warm median", median(samples[1:-1]), "dismiss ms", samples[-1])
-        print("Verified distinct groups, live overlay, rename, duplicate and disabled guards. No activation.")
+        print("Lookup ms", samples[:-2], "warm median", median(samples[1:-2]),
+              "dismiss ms (rename, tab switch)", samples[-2:])
+        print("Verified selected tab and group, overlay dismissal on rename and tab switch, "
+              "duplicates and disabled groups. No activation.")
     run.finish(False)
 
 

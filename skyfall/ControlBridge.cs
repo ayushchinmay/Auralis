@@ -55,6 +55,8 @@ sealed partial class ControlBridge
         public ControlType type;
         public string name;
         public int[] id;
+        public string tab;
+        public int[] tabId;
     }
 
     sealed class Hit
@@ -232,6 +234,9 @@ sealed partial class ControlBridge
         var queue = new Queue<AutomationElement>();
         var inside = scope == null ? null : new Queue<bool>();
         if (inside != null) inside.Enqueue(false);
+        var tabs = scope != null && scope.tab != null ? new Queue<bool>() : null;
+        if (tabs != null) tabs.Enqueue(false);
+        int[] tabId = null;
         int[] containerId = null;
         bool unverifiedSibling = false;
         queue.Enqueue(root);
@@ -242,6 +247,7 @@ sealed partial class ControlBridge
             {
                 if (clock.ElapsedMilliseconds > 3500) return "budget";
                 bool inScope = inside == null || inside.Dequeue();
+                bool inTab = tabs == null || tabs.Dequeue();
                 var children = queue.Dequeue().FindAll(TreeScope.Children, Automation.ControlViewCondition);
                 remaining -= children.Count;
                 if (remaining < 0) return "budget";
@@ -262,8 +268,25 @@ sealed partial class ControlBridge
                     }
                     if (Leaves.Contains(meta.ControlType)) continue;
                     bool descend = inScope;
-                    if (scope != null && meta.ControlType == scope.type)
+                    bool tabDescend = inTab;
+                    if (tabs != null && meta.ControlType == ControlType.TabItem)
                     {
+                        // A nested or different tab cannot inherit an outer group's authority.
+                        if (meta.IsOffscreen || !Safe(node, true) || Normalize(node.Current.Name) != scope.tab)
+                            continue;
+                        object selected;
+                        if (!node.TryGetCurrentPattern(SelectionItemPattern.Pattern, out selected) ||
+                            !((SelectionItemPattern)selected).Current.IsSelected) continue;
+                        if (tabId != null) return "ambiguous";
+                        tabId = (int[])node.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty);
+                        if (tabId == null || tabId.Length == 0 ||
+                            (scope.tabId != null && !scope.tabId.SequenceEqual(tabId))) return "stale";
+                        tabDescend = true;
+                        descend = false;
+                    }
+                    if (scope != null && inTab && meta.ControlType == scope.type)
+                    {
+                        if (tabs != null) descend = false;
                         if (meta.IsOffscreen || !Safe(node, true)) continue;
                         if (Normalize(node.Current.Name) == scope.name)
                         {
@@ -285,6 +308,7 @@ sealed partial class ControlBridge
                     {
                         queue.Enqueue(node);
                         if (inside != null) inside.Enqueue(descend);
+                        if (tabs != null) tabs.Enqueue(tabDescend);
                         continue;
                     }
                     if (!Safe(node, true))
@@ -298,6 +322,7 @@ sealed partial class ControlBridge
                     {
                         queue.Enqueue(node);
                         if (inside != null) inside.Enqueue(descend);
+                        if (tabs != null) tabs.Enqueue(tabDescend);
                         if (scope != null) continue;
                     }
                     if (!inScope) continue;
@@ -379,6 +404,8 @@ sealed partial class ControlBridge
         {
             if (unverifiedSibling) return "ambiguous";
             if (containerId == null) return "stale";
+            if (tabs != null && tabId == null) return "stale";
+            if (scope.tabId == null) scope.tabId = tabId;
             if (scope.id == null) scope.id = containerId;
             match.scope = scope;
         }
@@ -888,13 +915,18 @@ sealed partial class ControlBridge
         pending = null;
         query = null;
         if (command == "clear") { route.Clear(); return "cleared"; }
-        if (args.Length == 5 && args[0] == "within" && args[2].Length <= 256 && args[4].Length <= 256 &&
+        if ((args.Length == 5 || (args.Length == 7 && args[3] == "group" && args[5] == "tab" &&
+             args[6].Length <= 256 && args[1] == "button")) &&
+            args[0] == "within" && args[2].Length <= 256 && args[4].Length <= 256 &&
             new[] { "any", "button", "checkbox", "radio", "link" }.Contains(args[1]))
         {
             var type = args[3] == "group" ? ControlType.Group : args[3] == "toolbar" ? ControlType.ToolBar :
                        args[3] == "tab" ? ControlType.TabItem : null;
             var utf = new UTF8Encoding(false, true);
             var parent = Normalize(utf.GetString(Convert.FromBase64String(args[4])));
+            var tab = args.Length == 7 ? Normalize(utf.GetString(Convert.FromBase64String(args[6]))) : null;
+            if (tab != null && (!MenuLabel.IsMatch(tab) || Sensitive.IsMatch(tab) || PrivateMenu.IsMatch(tab)))
+                return "invalid";
             query = Normalize(utf.GetString(Convert.FromBase64String(args[2])));
             if (type == null || !MenuLabel.IsMatch(query) || Sensitive.IsMatch(query) || PrivateMenu.IsMatch(query) ||
                 !MenuLabel.IsMatch(parent) || Sensitive.IsMatch(parent) ||
@@ -902,7 +934,7 @@ sealed partial class ControlBridge
             role = args[1];
             byKey = false;
             Hit scoped;
-            string result = Search(out scoped, scope: new Container { type = type, name = parent });
+            string result = Search(out scoped, scope: new Container { type = type, name = parent, tab = tab });
             if (result != "found") return result;
             pending = scoped;
             return "found " + scoped.kind + " " + scoped.key;

@@ -20,7 +20,7 @@ static partial class ViewVisibility
             if (!worker.WaitForExit(31000)) return 11;
             if (worker.ExitCode != 0) return worker.ExitCode;
             using (var data = times.CreateViewAccessor())
-                for (int i = 0; i < 12; i++) Console.WriteLine(data.ReadInt32(i*4));
+                for (int i = 0; i < 13; i++) Console.WriteLine(data.ReadInt32(i*4));
             return 0;
         }
     }
@@ -42,6 +42,7 @@ static partial class ViewVisibility
                 var clipboard = new RibbonGroup { Header = "Clipboard" };
                 var editing = new RibbonGroup { Header = "Editing" };
                 var copy = new RibbonButton { Label = "Copy" };
+                AutomationProperties.SetAutomationId(copy, "ExpectedHomeCopy");
                 var other = new RibbonButton { Label = "Copy" };
                 var paste = new RibbonButton { Label = "Paste" };
                 bool clicked = false;
@@ -69,6 +70,13 @@ static partial class ViewVisibility
                 bar.Items.Add(align);
                 bar.Items.Add(decoy);
                 panel.Children.Add(bar);
+                // Same group and button labels outside the ribbon. Group-only
+                // lookup must abstain. A selected-tab constraint can distinguish them.
+                var external = new Button { Content = "Copy", Width = 80, Height = 25 };
+                external.Click += delegate { clicked = true; };
+                var box = new GroupBox { Header = "Clipboard", Content = external };
+                AutomationProperties.SetName(box, "Clipboard");
+                panel.Children.Add(box);
                 host.RootVisual = panel;
                 if (!Isolated(name)) return 12;
                 ShowWindow(host.Handle, 4);
@@ -88,13 +96,16 @@ static partial class ViewVisibility
                     if (step == 2) editing.Header = "Archive";
                     if (step == 3) editing.Header = "Editing";
                     if (step == 4) clipboard.IsEnabled = false;
+                    if (step == 5) { clipboard.IsEnabled = true; home.Header = "Main"; }
+                    if (step == 6) ribbon.SelectedIndex = 1;
+                    if (step == 7) ribbon.SelectedIndex = 0;
                     ribbon.UpdateLayout();
                     ready.Set();
                 };
                 timer.Start();
                 host.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, (Action)delegate { ready.Set(); });
                 Dispatcher.Run();
-                return !clicked && step == 4 && ribbon.SelectedIndex == 0 ? 0 : 13;
+                return !clicked && step == 7 && ribbon.SelectedIndex == 0 ? 0 : 13;
             }
         }
     }
@@ -130,8 +141,11 @@ sealed partial class ControlBridge
         Func<string,string> encode = text => Convert.ToBase64String(Encoding.UTF8.GetBytes(text));
         Func<string,string,string> lookup = (label, group) => bridge.Respond(
             "within button " + encode(label) + " group " + encode(group));
+        Func<string,string,string> nested = (group, tab) => bridge.Respond(
+            "within button " + encode("Copy") + " group " + encode(group) + " tab " + encode(tab));
         Func<bool> advance = delegate { change.Set(); return ready.WaitOne(2000); };
         if (bridge.Respond(Lookup("Copy")) != "ambiguous") return 103;
+        if (lookup("Copy", "Clipboard") != "ambiguous") return 133;
         if (!bridge.Respond("within button " + encode("Align") + " toolbar " + encode("Formatting"))
                 .StartsWith("found button ")) return 121;
         if (bridge.Respond("within button " + encode("Paste") + " toolbar " + encode("Formatting")) != "missing")
@@ -140,17 +154,20 @@ sealed partial class ControlBridge
                 .StartsWith("found button ")) return 118;
         if (bridge.Respond("within button " + encode("Paste") + " tab " + encode("Insert")) != "missing")
             return 119;
+        if (nested("Clipboard", "Insert") != "missing" || nested("Wrong", "Home") != "missing") return 123;
+        if (nested("Clipboard", "Password") != "invalid") return 124;
         var timer = Stopwatch.StartNew();
         for (int i = 0; i < 11; i++)
         {
             timer.Restart();
-            if (!lookup("Copy", "Clipboard").StartsWith("found button ")) return 104;
+            if (!nested("Clipboard", "Home").StartsWith("found button ")) return 104;
             data.Write(i*4, (int)(timer.Elapsed.TotalMilliseconds*1000));
+            if (bridge.pending.element.Current.AutomationId != "ExpectedHomeCopy") return 134;
         }
         int x = bridge.pending.rect.X;
         if (!lookup("Copy", "Editing").StartsWith("found button ") || bridge.pending.rect.X <= x) return 105;
         if (lookup("Paste", "Editing") != "missing") return 106;
-        if (!lookup("Copy", "Clipboard").StartsWith("found button ")) return 107;
+        if (!nested("Clipboard", "Home").StartsWith("found button ")) return 107;
         if (bridge.Respond("show ring") != "scheduled") return 108;
         timer.Restart();
         while (!visible() && timer.ElapsedMilliseconds < 1500) Thread.Sleep(10);
@@ -161,12 +178,27 @@ sealed partial class ControlBridge
         while (visible() && timer.ElapsedMilliseconds < 650) Thread.Sleep(10);
         if (visible()) return 111;
         data.Write(44, (int)(timer.Elapsed.TotalMilliseconds*1000));
-        if (lookup("Copy", "Clipboard") != "missing") return 112;
+        if (nested("Clipboard", "Home") != "missing" || !lookup("Copy", "Clipboard").StartsWith("found button "))
+            return 112;
         if (!lookup("Copy", "Archive").StartsWith("found button ")) return 113;
         if (!advance() || bridge.Respond("show point") != "stale") return 114;
         if (lookup("Paste", "Archive") != "ambiguous") return 115;
+        if (nested("Archive", "Home") != "ambiguous") return 125;
         if (!advance() || !lookup("Paste", "Archive").StartsWith("found button ")) return 116;
         if (!advance() || lookup("Paste", "Archive") != "missing" || visible()) return 117;
+        if (nested("Archive", "Home") != "missing") return 126;
+        if (!advance() || nested("Archive", "Home") != "missing" ||
+            !nested("Archive", "Main").StartsWith("found button ")) return 127;
+        if (bridge.Respond("show ring") != "scheduled") return 128;
+        timer.Restart();
+        while (!visible() && timer.ElapsedMilliseconds < 1500) Thread.Sleep(10);
+        if (!CompletedHint(bridge, visible)) return 132;
+        if (!advance()) return 129;
+        timer.Restart();
+        while (visible() && timer.ElapsedMilliseconds < 650) Thread.Sleep(10);
+        data.Write(48, (int)(timer.Elapsed.TotalMilliseconds*1000));
+        if (visible() || nested("Archive", "Main") != "missing") return 130;
+        if (!advance() || !nested("Archive", "Main").StartsWith("found button ")) return 131;
         return 0;
     }
 }

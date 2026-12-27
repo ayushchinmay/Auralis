@@ -1,5 +1,37 @@
 # Open Computer Use measurements
 
+## Selected ribbon tab and group in 0.52.0
+
+Six [Windows lab](../benchmarks/ribbon_lab.py) runs used the packaged
+UI Automation bridge on private non-input desktops. The WPF fixture had
+three Copy buttons. Two belonged to different groups in Home. A third
+belonged to a second Clipboard group outside the ribbon.
+Both label-only and group-only queries correctly declined on all six
+runs of the same layout. Requiring Home and Clipboard identified the
+intended Copy button on all 66 timed lookups. The lab verified its
+automation ID independently after each lookup. No button fired.
+
+| Run conditions | Warm lookups | Median ms | p95 ms | Max ms |
+| --- | ---: | ---: | ---: | ---: |
+| Concurrent installer lab | 30 | 65.484 | 188.818 | 232.528 |
+| After installer lab | 30 | 47.933 | 71.369 | 74.553 |
+
+The first lookup of each 11-sample series is excluded from warm results.
+Times cover the native bridge request through its reply, excluding helper
+startup, Ask routing and drawing. The p95 uses nearest rank. The two sets
+were sequential and system load was uncontrolled. See the
+[individual timings](ribbon-evidence.json).
+
+Each trial checked the overlay through its final frame. A group rename
+dismissed it within 164 ms and selecting another tab dismissed it within
+106 ms of the fixture acknowledging the switch. The old path remained
+ineligible even when the unrelated Clipboard group was the only match.
+The separate [Ask tests](../tests/test_office_ribbon.py) exercised app
+profiles, aliases, session and protocol encoding using simulated replies.
+This verifies the WPF hierarchy and routing. It does not establish how
+installed Office versions expose controls or compare with other agents.
+Reproduce with `python -m benchmarks.ribbon_lab` on a Windows lab branch.
+
 ## PDF table to editable spreadsheet in 0.51.0
 
 The [published task](https://openskydive.bot/benchmarks-everyday-pdf-to-sheet.html)
