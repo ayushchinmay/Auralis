@@ -304,9 +304,16 @@ class Session:
                     return self.walkthrough(steps, guard, progress, ai=ai)
             known = self.hints.get(request)
             start = time.perf_counter_ns()
-            result = locate(self.backend, request, tool or "point",
-                            suggest=suggest if ai else None, cancelled=cancelled, remembered=known,
-                            checkpoint=_hint_checkpoint)
+            try:
+                result = locate(self.backend, request, tool or "point",
+                                suggest=suggest if ai else None, cancelled=cancelled, remembered=known,
+                                checkpoint=_hint_checkpoint)
+            except ProbeError as error:
+                if isinstance(self.backend, WindowsFinder) and self.backend.closed:
+                    # Reap a retired reader before reporting cancellation. No
+                    # preview or cached hint can outlive this connection.
+                    self.disconnect(error)
+                raise
             self.guiding = result["result"] == "scheduled"
             if (result["result"] == "missing" and not result.get("positioned") and not result.get("menu_lookup")
                     and not result.get("literal") and not result.get("question") and not result.get("scoped")

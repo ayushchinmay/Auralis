@@ -179,7 +179,17 @@ class Workspace:
             raise ProbeError("tabs_window")
         self.check()
 
-    def _open(self, request):
+    def _ready_finder(self, bridge, stop):
+        # Preview rechecks cancellation and the lease after this wait.
+        if isinstance(bridge, WindowsFinder) and bridge.starting:
+            try:
+                bridge.ready(stop)
+            except ProbeError as error:
+                self.kind = None
+                self.session.disconnect(error)
+                raise
+
+    def _open(self, request, stop=None):
         kind = request.kind
         if kind == "workflow" and self.flow and self.flow.reusable(request.steps):
             return
@@ -187,15 +197,8 @@ class Workspace:
             if kind == "filter" and self.can_undo:
                 raise ProbeError("filter_occupied")
             bridge = self.listing if kind == "filter" else self.session.backend
-            if getattr(bridge, "closed", False) is not True:
-                if isinstance(bridge, WindowsFinder) and bridge.starting:
-                    # Preview rechecks cancellation and the lease after this wait.
-                    try:
-                        bridge.ready()
-                    except ProbeError as error:
-                        self.kind = None
-                        self.session.disconnect(error)
-                        raise
+            if bridge is not None and getattr(bridge, "closed", False) is not True:
+                self._ready_finder(bridge, stop)
                 if kind == "filter":
                     self.listing.clear()
                 return
@@ -206,6 +209,9 @@ class Workspace:
         elif kind == "filter":
             self.listing = self.adapters.enter_context(filtering.connect(
                 self.session.run, self.pid, self.writable, handle=self.handle))
+        elif kind == "find" and stop is not None and os.name == "nt":
+            self.session.attach(self.pid, self.handle, find=True, defer_ready=True)
+            self._ready_finder(self.session.backend, stop)
         else:
             self.session.attach(self.pid, self.handle, find=kind == "find",
                                 settings=kind == "views", writable=self.writable)
@@ -370,7 +376,7 @@ class Workspace:
                     self._verify(stop)
                 return _summary("find", result, self.session, False)
             if not history:
-                self._open(request)
+                self._open(request, stop)
             self._verify(stop)
             if destination:
                 review = self._location(destination, stop)

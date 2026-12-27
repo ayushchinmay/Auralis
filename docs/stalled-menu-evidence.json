@@ -1,0 +1,81 @@
+{
+  "fixture_stall_ms": 1000,
+  "trials": [
+    [
+      {
+        "polling": false,
+        "delay_ms": 51,
+        "hide_ms": 7.519,
+        "cancel_ms": 912.578
+      },
+      {
+        "polling": true,
+        "delay_ms": 51,
+        "hide_ms": 7.523,
+        "cancel_ms": 29.248
+      },
+      {
+        "polling": true,
+        "delay_ms": 87,
+        "hide_ms": 7.007,
+        "cancel_ms": 8.322
+      },
+      {
+        "polling": false,
+        "delay_ms": 87,
+        "hide_ms": 7.474,
+        "cancel_ms": 878.611
+      },
+      {
+        "polling": false,
+        "delay_ms": 124,
+        "hide_ms": 7.696,
+        "cancel_ms": 857.858
+      },
+      {
+        "polling": true,
+        "delay_ms": 124,
+        "hide_ms": 7.807,
+        "cancel_ms": 20.472
+      }
+    ],
+    [
+      {
+        "polling": false,
+        "delay_ms": 51,
+        "hide_ms": 7.835,
+        "cancel_ms": 924.274
+      },
+      {
+        "polling": true,
+        "delay_ms": 51,
+        "hide_ms": 7.972,
+        "cancel_ms": 8.945
+      },
+      {
+        "polling": true,
+        "delay_ms": 87,
+        "hide_ms": 7.462,
+        "cancel_ms": 26.502
+      },
+      {
+        "polling": false,
+        "delay_ms": 87,
+        "hide_ms": 6.632,
+        "cancel_ms": 866.613
+      },
+      {
+        "polling": false,
+        "delay_ms": 124,
+        "hide_ms": 6.215,
+        "cancel_ms": 853.797
+      },
+      {
+        "polling": true,
+        "delay_ms": 124,
+        "hide_ms": 6.894,
+        "cancel_ms": 17.039
+      }
+    ]
+  ]
+}

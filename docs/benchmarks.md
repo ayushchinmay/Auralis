@@ -3,6 +3,31 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Interrupting a stalled Windows accessibility lookup
+
+The [two lab runs](stalled-menu-evidence.json) compare the same Windows
+source build with cancellation polling disabled and enabled. Run
+`python -m benchmarks.menu_follow_lab --stall` on a Windows lab branch.
+The synthetic menu window on a new inactive desktop stops processing
+messages for one second. The test clears an existing hint, then starts
+another lookup while the window is still stalled.
+
+| Measurement | Samples | Median | Range |
+| --- | ---: | ---: | ---: |
+| Clear request to layer disappearance | 12 | 7.5 ms | 6.2–8.0 ms |
+| Stop to lookup refusal, blocking wait | 6 | 872.6 ms | 853.8–924.3 ms |
+| Stop to lookup refusal, interruptible wait | 6 | 18.8 ms | 8.3–29.2 ms |
+
+The timer sets the same cancellation event as the panel after 51, 87
+or 124 ms. The interruptible result includes reader process exit and
+session cleanup. The fixture stayed alive and reported zero activations
+and menu openings. No hint was present after it resumed. A fresh helper
+could schedule another preview. The lab samples layer visibility every
+5 ms. The measurements exclude physical key detection, panel refresh,
+helper compilation, and subsequent reconnection. They cover read-only
+control lookup on Windows. They do not time cancellation of a write,
+Linux action or model call.
+
 ## 0.80.0 installer verification
 
 The [Windows x64 preview](SHA256SUMS-0.80.0.txt) was tested with a

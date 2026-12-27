@@ -230,38 +230,49 @@ def fallback_allowed(name):
 
 
 class WindowsFinder:
-    def __init__(self, process, receive, *, starting=False):
+    def __init__(self, process, receive, *, starting=False, interruptible=False):
         self.process, self.receive = process, receive
         self.closed = False
         self.starting = starting
         self.unused = starting
+        self.interruptible = interruptible
+        self.stop = None
 
-    def ready(self):
+    def _receive(self, stop):
+        if self.interruptible and stop is not None:
+            return self.receive(cancelled=stop)
+        return self.receive()
+
+    def _retire(self):
+        self.closed = True
+        if self.process.poll() is None:
+            self.process.kill()
+            # TerminateProcess is asynchronous. Wait for the owned helper
+            # before closing its pipes and releasing its temporary executable.
+            self.process.wait(timeout=5)
+
+    def ready(self, stop=None):
         if self.closed:
             raise ProbeError("control_provider")
         if self.starting:
             try:
-                if self.receive() != "ready":
+                if self._receive(stop) != "ready":
                     raise ProbeError("tabs_window")
             except ProbeError:
-                self.closed = True
-                if self.process.poll() is None:
-                    self.process.kill()
+                self._retire()
                 raise
             self.starting = False
 
     def _ask(self, request):
-        self.ready()
+        self.ready(self.stop)
         try:
             self.unused = False
             self.process.stdin.write((request + "\n").encode("ascii"))
             self.process.stdin.flush()
-            reply = self.receive()
+            reply = self._receive(self.stop)
         except ProbeError:
             # Never accept a delayed image as a reply to the next command.
-            self.closed = True
-            if self.process.poll() is None:
-                self.process.kill()
+            self._retire()
             raise
         except (ValueError, OSError):
             self.closed = True
@@ -492,7 +503,7 @@ def open_finder(run, pid, handle=0, *, defer_ready=False):
     if os.name == "nt":
         with (compiled_helper(run, "ControlBridge") as program,
               helper_process(program, str(pid), str(handle), run=run) as (child, receive)):
-            finder = WindowsFinder(child, receive, starting=True)
+            finder = WindowsFinder(child, receive, starting=True, interruptible=True)
             if not defer_ready:
                 finder.ready()
             yield finder
@@ -547,6 +558,19 @@ def scoped_note(result):
 
 
 def locate(backend, request, tool, *, suggest=None, cancelled=None, remembered=None, checkpoint=None):
+    # Only one request owns the finder pipe. Do not retain the panel's
+    # cancellation event for cleanup or for the next preview.
+    watch = isinstance(backend, WindowsFinder) and cancelled is not None
+    if watch:
+        previous, backend.stop = backend.stop, cancelled
+    try:
+        return _locate(backend, request, tool, suggest, cancelled, remembered, checkpoint)
+    finally:
+        if watch:
+            backend.stop = previous
+
+
+def _locate(backend, request, tool, suggest, cancelled, remembered, checkpoint):
     if tool not in GUIDES:
         raise ProbeError("control_query")
     def check():

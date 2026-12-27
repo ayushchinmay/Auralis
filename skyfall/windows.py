@@ -8,6 +8,7 @@ from pathlib import Path
 from queue import Empty, Queue
 import subprocess
 import stat
+from time import monotonic
 from tempfile import TemporaryDirectory
 from threading import Event, Lock, Thread
 
@@ -285,11 +286,25 @@ def helper_process(program, *args, run=None):
                 del data  # Do not retain a previous crop while waiting for the next response.
             lines.put(None)
 
-        def receive():
-            try:
-                line = lines.get(timeout=10)
-            except Empty:
-                raise ProbeError("native_timeout") from None
+        interrupted = False
+
+        def receive(*, cancelled=None):
+            nonlocal interrupted
+            deadline = monotonic() + 10
+            while True:
+                if cancelled is not None and cancelled.is_set():
+                    # The finder abandons this pipe and terminates its own reader
+                    # process. A late response must never serve another request.
+                    interrupted = True
+                    raise ProbeError("control_cancelled")
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise ProbeError("native_timeout")
+                try:
+                    line = lines.get(timeout=remaining if cancelled is None else min(.01, remaining))
+                    break
+                except Empty:
+                    continue
             if line is None:
                 raise ProbeError("native_incomplete")
             return line
@@ -300,7 +315,7 @@ def helper_process(program, *args, run=None):
             yield process, receive
             if not process.stdin.closed:
                 process.stdin.close()
-            if process.wait(timeout=5) != 0:
+            if process.wait(timeout=5) != 0 and not interrupted:
                 raise ProbeError("native_failed")
         finally:
             if process.poll() is None:

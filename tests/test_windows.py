@@ -1,12 +1,14 @@
 from contextlib import redirect_stderr
 from io import StringIO
+from queue import Empty
+from threading import Event
 import unittest
 from unittest.mock import patch
 
 from skyfall.audit import packet, timings
 from skyfall.cli import main
 from skyfall.ollama import ProbeError
-from skyfall.windows import parse_steps, run_native
+from skyfall.windows import helper_process, parse_steps, run_native
 
 
 NATIVE = """step 0 50 100
@@ -18,6 +20,30 @@ guards ok
 
 
 class NativeTests(unittest.TestCase):
+    def test_cancel_polling_respects_one_deadline_and_does_not_drain_late_data(self):
+        self.enterContext(patch("skyfall.windows.subprocess.CREATE_NO_WINDOW", 0, create=True))
+        process = self.enterContext(patch("skyfall.windows.subprocess.Popen")).return_value.__enter__.return_value
+        process.wait.return_value = 0
+        self.enterContext(patch("skyfall.windows.Thread"))
+        get = self.enterContext(patch("skyfall.windows.Queue")).return_value.get
+        with helper_process("fixture") as (_, receive):
+            stop = Event()
+            get.side_effect = Empty
+            with patch("skyfall.windows.monotonic", side_effect=[0, 0, 9.999, 10]):
+                with self.assertRaisesRegex(ProbeError, "native_timeout"):
+                    receive(cancelled=stop)
+            self.assertEqual(get.call_count, 2)
+            self.assertEqual(get.call_args_list[0].kwargs["timeout"], .01)
+            self.assertAlmostEqual(get.call_args.kwargs["timeout"], .001)
+            get.reset_mock()
+            def interrupt(*, timeout):
+                stop.set()
+                raise Empty
+            get.side_effect = interrupt
+            with self.assertRaisesRegex(ProbeError, "control_cancelled"):
+                receive(cancelled=stop)
+            get.assert_called_once()
+
     def test_no_native_runner_outside_lab(self):
         with patch("skyfall.windows.branch", return_value="main"), patch("skyfall.windows.subprocess.run") as proc:
             with self.assertRaisesRegex(ProbeError, "native_blocked"):

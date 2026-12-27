@@ -256,6 +256,36 @@ class WorkspaceTests(unittest.TestCase):
         self.assertIsNone(self.work.kind)
         self.assertIsNone(self.session.backend)
 
+    def test_cancelled_finder_retires_pipe_and_next_preview_rechecks_lease(self):
+        for phase in ("ready", "lookup", "display"):
+            stop = Event()
+            child = Mock()
+            child.poll.return_value = None
+            replies = {"ready": [], "lookup": ["ready"], "display": ["ready", "found button Alt+P"]}[phase]
+            def receive(*, cancelled):
+                self.assertIs(cancelled, stop)
+                if replies:
+                    return replies.pop(0)
+                stop.set()
+                raise ProbeError("control_cancelled")
+            first = WindowsFinder(child, receive, starting=True, interruptible=True)
+            second = WindowsFinder(Mock(), Mock(side_effect=["ready", "found button Alt+P", "scheduled"]),
+                                   starting=True, interruptible=True)
+            with patch("skyfall.session.open_finder", side_effect=[nullcontext(first), nullcontext(second)]):
+                with self.assertRaisesRegex(ProbeError, "control_cancelled"):
+                    self.work.preview("Circle the Print button", stop=stop)
+                self.assertTrue(first.closed)
+                self.assertIsNone(first.stop)
+                child.kill.assert_called_once()
+                self.assertIsNone(self.session.backend)
+                self.assertIsNone(self.work.ticket)
+                self.check.reset_mock()
+                review = self.work.preview("Circle the Print button", stop=Event())
+                self.check.assert_called()
+                self.assertEqual(review.outcome, "scheduled")
+                self.assertIs(self.session.backend, second)
+                self.work.connect(1234, 789, writable=True)
+
     def test_switching_or_pid_only_releases_unused_helper(self):
         receive = Mock()
         child, context = self.prepare(receive)

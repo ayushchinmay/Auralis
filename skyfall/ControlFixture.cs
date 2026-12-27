@@ -178,6 +178,13 @@ sealed class ControlFixture : Form
         else if (line == "fixture-view") OpenFixtureMenu(0);
         else if (line == "fixture-tools") OpenFixtureMenu(1);
         else if (line == "show-appearance") appearance.Visible = true;
+        else if (line == "stall-menu" && viewItem != null)
+        {
+            Console.WriteLine("blocked");
+            Thread.Sleep(1000);
+            Console.WriteLine("resumed");
+            return;
+        }
         else if (line == "item-handles")
         {
             Console.WriteLine("{0} {1} {2}", viewItem.Handle, appearance.Handle, minimap.Handle);

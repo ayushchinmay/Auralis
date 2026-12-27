@@ -244,17 +244,98 @@ def accessible(name):
                 covered_hidden=True, duplicate_declined=True, wrong_branch_declined=True)
 
 
+def stalled(name):
+    from contextlib import closing
+    from threading import Event, Timer
+    from skyfall.config import load_config
+    from skyfall.ollama import ProbeError
+    from skyfall.session import Session
+    desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
+    lab.isolated(desk, name)
+    run = Run()
+    run.motion = "instant"
+    rows = []
+    query = "Where is the Minimap menu item under View > Appearance?"
+    with compiled_helper(run, "ControlFixture") as app, helper_process(app, "accessible") as (child, receive):
+        check(receive() == "ready", "fixture")
+        hwnd, = [h for h, title in lab.windows(desk, child.pid) if title == "Synthetic control lab"]
+        lab.user.MoveWindow.argtypes = [w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.BOOL]
+        check(lab.user.MoveWindow(hwnd, 120, 110, 890, 475, True), "fixture bounds")
+
+        def send(command, expected):
+            child.stdin.write(command.encode()+b"\n")
+            child.stdin.flush()
+            check(receive() == expected, "fixture reply")
+
+        with closing(Session(load_config(Path("config.yaml")), run)) as session:
+            for polling, delay in ((False, 51), (True, 51), (True, 87), (False, 87),
+                                   (False, 124), (True, 124)):
+                lab.isolated(desk, name)
+                session.attach(child.pid, handle=hwnd, find=True)
+                finder = session.backend
+                helper = finder.process.pid
+                check(finder.interruptible, "missing cancellation support")
+                finder.interruptible = polling
+                check(session.preview(query, False)["result"] == "scheduled", "initial hint")
+                deadline = monotonic()+2
+                while not lab.layers(desk, helper) or not finder.showing():
+                    check(monotonic() < deadline, "layer missing")
+                    sleep(.005)
+                send("stall-menu", "blocked")
+                sleep(.12)  # allow the watchdog to enter UIA
+                before = monotonic()
+                check(lab.layers(desk, helper), "layer expired")
+                session.discard()
+                wait_hidden(desk, helper)
+                hide = (monotonic()-before)*1000
+                check(hide < 250, "slow dismissal")
+                stop, stamps = Event(), []
+                def cancel():
+                    stamps.append(monotonic())
+                    stop.set()
+                timer = Timer(delay / 1000, cancel)
+                timer.start()
+                try:
+                    session.preview(query, False, cancelled=stop)
+                    raise RuntimeError("late lookup accepted")
+                except ProbeError as error:
+                    stopped = monotonic()
+                    check(str(error) == "control_cancelled" and stamps,
+                          f"unexpected refusal {error} polling={polling} delay={delay}")
+                finally:
+                    timer.cancel()
+                    timer.join()
+                elapsed = (stopped-stamps[0])*1000
+                check(finder.closed == polling and not session.pending and not session.guiding, "helper state")
+                if polling:
+                    check(session.backend is None and finder.process.poll() is not None, "reader still running")
+                check(receive() == "resumed" and not lab.layers(desk, helper), "stale hint")
+                send("count", "0")
+                send("opened", "0")
+                check(elapsed < 250 if polling else elapsed > 400, "unexpected stop latency")
+                rows.append(dict(polling=polling, delay_ms=delay, hide_ms=round(hide, 3),
+                                 cancel_ms=round(elapsed, 3)))
+            session.attach(child.pid, handle=hwnd, find=True)
+            check(session.preview(query, False)["result"] == "scheduled", "reconnect")
+            session.discard()
+    run.finish(False)
+    return rows
+
+
 def main():
     check(sys.platform == "win32" and branch().startswith("lab/"), "Windows lab only")
     lab.api()
-    if len(sys.argv) == 3 or len(sys.argv) == 4 and sys.argv[3] == "--accessible":
+    if len(sys.argv) == 3 or len(sys.argv) == 4 and sys.argv[3] in ("--accessible", "--stall"):
         _, name, folder = sys.argv[:3]
         lab.isolated(lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId()), name)
         out = Path(folder)
         check(out.resolve() == out and out.parent == Path("artifacts/runs").resolve() and out.name.startswith("menu-"),
               "lab folder")
         try:
-            result = accessible(name) if len(sys.argv) == 4 else [inspect(name, aware) for aware in (False, True)]
+            if len(sys.argv) == 4:
+                result = stalled(name) if sys.argv[3] == "--stall" else accessible(name)
+            else:
+                result = [inspect(name, aware) for aware in (False, True)]
         except Exception as exc:
             result = dict(error=type(exc).__name__, reason=str(exc)[:90] if type(exc) is RuntimeError else "")
         with (out/"report.json").open("x") as stream:
@@ -275,7 +356,7 @@ def main():
                           "runpy.run_module('benchmarks.menu_follow_lab',run_name='__main__')")
                 args = [sys.executable, "-B", "-c", script, package, name, tmp]
             else:
-                check(len(sys.argv) == 1 or sys.argv[1:] == ["--accessible"], "arguments")
+                check(len(sys.argv) == 1 or sys.argv[1:] in (["--accessible"], ["--stall"]), "arguments")
                 args.extend(sys.argv[1:])
                 digest = None
             with lab.launch(desk, name, args, Path.cwd()) as child:
