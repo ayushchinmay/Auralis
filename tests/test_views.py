@@ -57,6 +57,34 @@ class ViewTests(unittest.TestCase):
         router.choose.return_value = ("show passwords", .01)
         self.assertIsNone(views.infer("separate the cells", router))
 
+    def test_model_cannot_reverse_an_explicit_view_instruction(self):
+        for phrase, wanted in (("Hide the spreadsheet lines", False), ("Show the spreadsheet lines", True),
+                               ("Make spreadsheet lines invisible", False), ("Make spreadsheet lines visible", True),
+                               ("I no longer want the spreadsheet lines", False), ("Spreadsheet lines off", False)):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(views.parse(phrase, 1, lambda _: ("gridlines", not wanted)), ((), False))
+                self.assertEqual(views.parse(phrase, 1, lambda _: ("gridlines", wanted)),
+                                 ((("gridlines", wanted),), True))
+
+    def test_gridline_choice_requires_supported_feature_and_direction(self):
+        router = Mock()
+        task = "i need boundaries between the spreadsheet cells"
+        for choice in ("hide gridlines", "show sidebar", "abstain"):
+            router.choose.return_value = choice, .1
+            self.assertIsNone(views.infer(task, router))
+            self.assertEqual(router.choose.call_args.args[1], ["show gridlines", "hide gridlines", "abstain"])
+        router.choose.return_value = "show gridlines", .1
+        self.assertEqual(views.infer(task, router), ("gridlines", True))
+        self.assertIsNone(views.infer(task + " removed", router))
+        router.choose.return_value = "hide gridlines", .1
+        self.assertEqual(views.infer(task + " removed", router), ("gridlines", False))
+
+    def test_formatting_is_not_a_display_suggestion(self):
+        for phrase in ("Show cell borders", "Make the spreadsheet cell borders visible",
+                       "Add a border around cells", "Show gridlines then remove cell borders",
+                       "Change cell formatting", "Do not hide the spreadsheet lines", "Show cell shading"):
+            self.assertEqual(views.parse(phrase, 4, self.fail), ((), False))
+
     def test_unknown_duplicate_and_ambiguous_preference(self):
         for data in ("view 1 show_passwords:1", "view 0 ruler:0", "view 2 grid:2", "view 1 grid:1 grid:0"):
             with self.assertRaisesRegex(ProbeError, "view_provider"):

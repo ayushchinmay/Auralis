@@ -126,7 +126,8 @@ def _plain_request(text, windows):
         name, enabled = suffix[1], suffix[2] != "off"
     else:
         return
-    concept = _DISPLAY_NAMES.get(name)
+    canonical = views.concept(name)
+    concept = canonical if canonical in views.PREFERENCES else _DISPLAY_NAMES.get(name)
     if re.fullmatch(r"numbers (?:alongside|next to|beside) (?:every|each) line", name):
         concept = "line numbers"
     if concept:

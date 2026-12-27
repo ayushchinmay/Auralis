@@ -23,7 +23,7 @@ from skyfall.target import bind
 class EvidenceTests(unittest.TestCase):
     def test_display_route_measurements_and_declines(self):
         from benchmarks.display_routes_lab import PREVIEWS, REJECT
-        from benchmarks.router_cold_lab import CASES as cold
+        from benchmarks.router_cold_lab import HISTORICAL_CASES as cold
         path = Path(__file__).resolve().parents[1]/"docs/display-routes-evidence.json"
         data = json.loads(path.read_bytes())
         self.assertEqual([r["rank"] for r in data["language"]], [1, 2, 2, 1])
@@ -69,10 +69,9 @@ class EvidenceTests(unittest.TestCase):
                     self.assertEqual([r["case"] for r in rows if r["status"] != "verified"], [8])
                     self.assertTrue(rows[7]["abstained"])
                     self.assertTrue(all(r["abstained"] and not r["ai"] for r in rows[16:]))
-        for number, (text, expected) in enumerate(cold_cases, 1):
-            if number != 7:  # cell borders can also mean cell formatting
-                actual = resolve(text, windows=True, limit=8, infer=self.fail)
-                self.assertEqual(signature(actual), expected)
+        for text, expected in cold_cases:
+            actual = resolve(text, windows=True, limit=8, infer=self.fail)
+            self.assertEqual(signature(actual), expected)
 
     def test_editor_minimap_exception_consumes_only_an_exact_display_command(self):
         from skyfall.advice import SENSITIVE
@@ -252,6 +251,28 @@ class WorkspaceTests(unittest.TestCase):
         self.work.connect(1234, 789, writable=True)
         self.addCleanup(self.work.close)
 
+    def test_border_clarification_discards_existing_consent_without_inference(self):
+        self.session.model_call = Mock(side_effect=AssertionError)
+        old = self.work.preview("Next tab")
+        self.assertIsNotNone(self.work.ticket)
+        for phrase in ("Make the spreadsheet cell borders visible", "Please hide cell borders."):
+            review = self.work.preview(phrase, True)
+            self.assertEqual(review.outcome, "abstain")
+            self.assertIn("Gridlines or cell formatting", review.title)
+            self.assertIsNone(self.work.ticket)
+            self.assertIsNone(self.session.pending)
+        with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+            self.work.confirm(old, (1, 2))
+        self.session.model_call.assert_not_called()
+
+    def test_canonical_display_phrases_skip_inference(self):
+        from skyfall.views import PREFERENCES
+        for setting in PREFERENCES:
+            for suffix, verb in (("visible", "show"), ("invisible", "hide")):
+                text = f"Make the {setting} {suffix}"
+                self.assertEqual(signature(resolve(text, windows=True, limit=8, infer=self.fail)),
+                                 ("views", f"{verb} {setting}"))
+
     def display_cycle(self):
         from skyfall.views import ViewSession
         client = ViewSession(Mock(), lambda: "ready", writable=True)
@@ -276,7 +297,7 @@ class WorkspaceTests(unittest.TestCase):
         router = Mock()
         router.choose.return_value = ("show gridlines", .1)
         self.session._infer = Mock(side_effect=lambda fn: fn(router))
-        task = "Make the spreadsheet cell borders visible"
+        task = "I need boundaries between the spreadsheet cells"
         proposal = self.work.preview(task, True)
         self.assertTrue(proposal.inferred)
         self.assertIsNone(self.work._view_binding)

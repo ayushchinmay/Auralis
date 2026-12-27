@@ -19,7 +19,7 @@ from skyfall.session import Session
 from skyfall.windows import compiled_helper
 
 
-TASK = "Make the spreadsheet cell borders visible"
+TASK = "I need boundaries between the spreadsheet cells"
 
 
 def cycle(work, send, count, source):

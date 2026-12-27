@@ -383,6 +383,12 @@ class Workspace:
         self._verify(stop)
         if request is None:
             self.session.run.emit(dict(event="ask", status="abstain"))
+            if (os.name == "nt" and type(text) is str and re.fullmatch(
+                    r"(?:(?:please|could you|can you) )?(?:show|hide|make|add|remove|display) "
+                    r"(?:the )?(?:spreadsheet )?cell borders?(?: (?:in)?visible)?[.!?]?", text.strip(), re.I)):
+                return Review("", "Gridlines or cell formatting?",
+                              "For a display change, say “show gridlines” or “hide gridlines”. "
+                              "Editing cell borders isn’t supported.", "abstain")
             return Review("", "No supported action", "Try a tab, a visual hint or a supported local setting.", "abstain")
         history = request.kind == "history"
         if history and not (self.can_undo if request.text == "undo" else self.can_replay):

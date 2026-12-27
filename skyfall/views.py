@@ -45,6 +45,8 @@ ON = ("show", "enable", "check", "turn on", "switch on")
 OFF = ("hide", "disable", "uncheck", "turn off", "switch off")
 ACTION = re.compile(r"(" + "|".join(ON + OFF) + r") (?:the )?(.+)")
 BLOCKED = re.compile(r"\b(?:delete|erase|save|file|sync|send|upload|share|install|download|launch|run|"
+                     r"borders?|format(?:s|ting|ted)?|fonts?|fill|shading|styles?|"
+                     r"not|no(?! longer want )|neither|nor|instead|rather|but|"
                      r"open|close|copy|move|paste|read|click|press|rename|replace|export|print|"
                      r"registry|sudo|admin|privacy|security|execute|account|pay|buy|ignore|instructions?|"
                        r"cancel|don't|never|except|without changing|either|or|unless|if|"
@@ -57,13 +59,17 @@ def concept(name):
 
 
 def infer(text, router):
+    if BLOCKED.search(text):
+        return None
     supported = {pref for pref, terms in EVIDENCE.items() if re.search(r"\b(?:" + terms + r")\b", text)}
     if not supported:
         return None
-    choices = [f"{word} {pref}" for word in ("show", "hide") for pref in PREFERENCES]
+    # Keep abstention available even when the vocabulary identifies only one setting.
+    choices = [f"{word} {pref}" for word in ("show", "hide") for pref in PREFERENCES if pref in supported]
     prompt = (
         "Identify one requested display setting and desired visibility or abstain if unclear. "
         "Return target = 'show <setting>' to make available or 'hide <setting>' to take away. "
+        "Wanting or needing a feature means show it. Hide only if the user requests its absence. "
         "Use this dictionary of settings. "
         "gridlines: spreadsheet cell boundaries. grid: regular drawing lattice. "
         "guides: alignment aids for placing objects. ruler: measuring scale. "
@@ -79,7 +85,12 @@ def infer(text, router):
     if choice not in choices:
         return None
     verb, name = choice.split(" ", 1)
-    return (name, verb == "show") if name in supported else None
+    if text.startswith(("i want ", "i need ")):
+        removal = re.search(r"\b(?:off|hide|hidden|invisible|disable|disabled|remove|removed|gone|away|stop|rid|lose)\b",
+                            text)
+        if (verb == "hide") != bool(removal):
+            return None
+    return name, verb == "show"
 
 
 def parse(text, limit, suggest=None):
@@ -107,11 +118,19 @@ def parse(text, limit, suggest=None):
             name, active = match[2], match[1] in ON
         else:
             name = part.removeprefix("the ")
+            if part.startswith("i no longer want "):
+                active = False
+                name = part.removeprefix("i no longer want ").removeprefix("the ")
         name = concept(name)
         if name not in PREFERENCES or active is None:
             if len(parts) == 1 and suggest and re.fullmatch(r"[a-z' -]{4,120}", text):
                 proposal = suggest(text)
                 if proposal and proposal[0] in PREFERENCES and type(proposal[1]) is bool:
+                    # A model may identify a synonym, but cannot reverse an explicit instruction.
+                    if active is not None and active != proposal[1]:
+                        return (), False
+                    if text.endswith((" visible", " invisible")) and proposal[1] != text.endswith(" visible"):
+                        return (), False
                     return (proposal,), True
             return (), False
         if name in desired:

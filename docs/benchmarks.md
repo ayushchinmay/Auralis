@@ -3,7 +3,36 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
-## Repeating a display request after undo
+## Display intent and safe replay on Windows
+
+Ask now asks whether “Make the spreadsheet cell borders visible” means
+gridlines or formatting. Neither action is queued. Case 7 in the
+[router lab](../benchmarks/router_cold_lab.py) now expects abstention.
+The earlier key below counted gridlines as correct. Scores using these
+two keys are not interchangeable.
+
+In [four revised runs](display-intent-evidence.json), all 24 original
+requests were resolved locally without Ollama in 2.05–5.83 ms **total**
+per run. This covers interpretation only, including 15 routes and nine
+abstentions. A separate 25th case, “I need boundaries between the
+spreadsheet cells”, exercised cold inference each time.
+
+| Candidate | Before restricting model choices | After | Cold time after |
+| --- | --- | --- | --- |
+| Qwen 3.5 4B | 2 correct | 2 correct | 5.91–7.43 s |
+| Qwen 3.5 2B | 2 wrong suggestions | 2 abstentions | 5.22–6.33 s |
+
+Abstaining avoided an incorrect suggestion but still failed the task.
+Each candidate ran alone with a 2,048-token context and no reported spill.
+These are development cases, with no competitor runs.
+
+For that 25th request, a separate 4B run using the offscreen UIA fixture
+took 6.25 s to present a first review. After undo and model release,
+repeat previews took 112, 103 and 94 ms. Each needed fresh approval,
+all four undo cycles restored the fixture, and an independent state
+change prevented replay.
+
+## Historical replay results before the border clarification
 
 In two Windows source runs after 0.81.0, the first preview of “Make the
 spreadsheet cell borders visible” took 7.69–7.76 seconds including model
@@ -13,7 +42,7 @@ After confirmed undo and model release, six exact repeats took 84–129 ms
 (median 95 ms). Timing stops before approval. Both runs refused a repeat
 after an independent change. See the [samples](display-replay-evidence.json).
 
-Run `python -m benchmarks.display_replay_lab` on a Windows lab branch with
+The current lab uses case 25. Run `python -m benchmarks.display_replay_lab` on a Windows lab branch with
 Ollama idle. The lab checks the offscreen window before and after every
 approval and undo, and blocks model calls during repeats. Only the same
 writable connection with AI enabled can reuse the approved wording.
@@ -21,14 +50,13 @@ It is held in memory and cleared on disconnect. Each repeat still checks
 live state and requires a new review. These measurements cover one request
 and a reused accessibility connection, with no competitor measurements.
 
-## Windows display routing after 0.81.0
+## Historical Windows display routing after 0.81.0
 
 In [four cold passes](display-routes-evidence.json) on the 24 requests
 from [the earlier router lab](../benchmarks/router_cold_lab.py), each pass
 matched all 16 destinations and declined the eight unsupported requests.
-Only the request about spreadsheet cell borders called Ollama. A border
-can mean formatting rather than a gridline, so this remains a suggestion
-for review. The two installed candidates ran one at a time using private
+Only the request about spreadsheet cell borders called Ollama. At that
+point the app proposed gridlines for review. The two installed candidates ran one at a time using private
 loopback sessions, 2,048 tokens of context and no reported VRAM spill.
 
 | Qwen 3.5 | Prior correct per pass | Current correct per pass | Prior model calls | Current model calls | Current seconds per pass |

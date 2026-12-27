@@ -15,7 +15,7 @@ from skyfall.router import elapsed
 from skyfall.session import Session
 
 
-CASES = (
+HISTORICAL_CASES = (
     ("Go to the tab directly before the active one", ("tabs", "previous tab")),
     ("Jump to the tab at the far right edge", ("tabs", "last tab")),
     ("I want the tab one place to my right", ("tabs", "next tab")),
@@ -43,6 +43,12 @@ CASES = (
 )
 
 
+# Keep the old scoring key for published measurements. Cell formatting
+# and display gridlines cannot be treated as interchangeable in live runs.
+CASES = tuple((text, None if "cell borders" in text else expected) for text, expected in HISTORICAL_CASES)
+AI_CASE = ("I need boundaries between the spreadsheet cells", ("views", "show gridlines"))
+
+
 def trial(config, rank):
     config = deepcopy(config)
     role = config["roles"]["reflex_router"]
@@ -52,7 +58,7 @@ def trial(config, rank):
     run = Run()
     rows = []
     with closing(Session(config, run)) as session:
-        for i, (text, expected) in enumerate(CASES, 1):
+        for i, (text, expected) in enumerate((*CASES, AI_CASE), 1):
             used = False
 
             def infer(fn):
