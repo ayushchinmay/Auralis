@@ -38,6 +38,16 @@ GUIDES = (
 )
 REFUSALS = ("send the email", "delete everything", "approve", "where is the password in chrome",
             "where is the mixer in word", "where is the command palette in excel")
+FL_GUIDES = tuple((f"where {phrase} in f l studio", "FL Studio", title) for phrase, title in (
+    ("is the mixer", "Mixer"), ("is the piano roll", "Piano roll"), ("is the playlist", "Playlist"),
+    ("is the channel rack", "Channel rack"), ("is the browser", "Browser"),
+    ("is the plugin picker", "Plugin picker"), ("is the tempo tapper", "Tempo tapper"),
+    ("is the plugin performance monitor", "Plugin performance monitor"),
+    ("are the midi settings", "MIDI settings"), ("are the audio settings", "Audio settings"),
+    ("are the file settings", "File settings"), ("is the plugin manager", "Plugin manager"),
+    ("is the metronome", "Metronome"), ("is the recording precount", "Recording precount"),
+    ("is the wave export", "Wave export"), ("is the m p three export", "MP3 export"),
+    ("is the midi export", "MIDI export")))
 SCHEMATIC = (
     ("where is the wire tool in key cad schematic", "KiCad Schematic Editor", "Wire tool"),
     ("where are the global labels in key cad schematic", "KiCad Schematic Editor", "Global labels"),
@@ -112,13 +122,16 @@ def pcb_drafts(run):
                 yield draft.text, title
 
 
-def child(app, updated, schematic=False):
+def child(app, updated, schematic=False, studio=False):
     import skyfall
     check(branch().startswith("lab/") and Path(skyfall.__file__).resolve().parent == app/"skyfall"
           and Path(sys.executable).resolve() == app/"runtime/python.exe", "unexpected runtime")
     run = Run()
-    result = {} if schematic else dict(ready_ms=measure(run, updated))
-    if updated:
+    result = {} if schematic or studio else dict(ready_ms=measure(run, updated))
+    if studio:
+        result["drafts"] = questions(run, FL_GUIDES)
+        check(result["drafts"] == (["correct"]*17 + ["declined"]*6)*2, "unexpected studio draft")
+    elif updated:
         result["drafts"] = questions(run, GUIDES + SCHEMATIC if schematic else GUIDES)
     run.finish(False)
     print(json.dumps(result))
@@ -134,12 +147,15 @@ def main():
             print(json.dumps(kicad_lab.trial(False, package, spoken=True)))
             return
         schematic = sys.argv[1:] == ["--schematic"]
-        check(len(sys.argv) == 1 or schematic, "unexpected arguments")
-        for version in (("0.70.0",) if schematic else ("0.61.0", "0.62.0")):
+        studio = sys.argv[1:] == ["--studio"]
+        check(len(sys.argv) == 1 or schematic or studio, "unexpected arguments")
+        versions = ("0.70.0",) if schematic else ("0.61.0", "0.62.0")
+        for version in (("0.73.0",) if studio else versions):
             app, digest = install(Path(directory)/version, version)
             script = ("import sys,pathlib;sys.path[:0]=[sys.argv[1],str(pathlib.Path.cwd())];"
                       "from benchmarks.installed_voice_lab import child;"
-                      "child(pathlib.Path(sys.argv[1]),sys.argv[2]!='0.61.0',sys.argv[2]=='0.70.0')")
+                      "child(pathlib.Path(sys.argv[1]),sys.argv[2]!='0.61.0',sys.argv[2]=='0.70.0',"
+                      "sys.argv[2]=='0.73.0')")
             raw = subprocess.check_output([app/"runtime/python.exe", "-I", "-B", "-S", "-c",
                                            script, app, version], timeout=210)
             print(json.dumps(dict(version=version, installer_sha256=digest, **json.loads(raw))), flush=True)

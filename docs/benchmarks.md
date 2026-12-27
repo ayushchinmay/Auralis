@@ -3,6 +3,31 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## FL Studio menu questions in 0.73.0
+
+On a synthetic offscreen Windows menu, the packaged app answered all 26
+questions about the 13 added paths. The median was 95.893 ms and p95 was
+109.976 ms from a warm Ask request to its answer. Each path was requested
+by title and first alias in [catalog order](../skyfall/app_guide.py).
+The [menu lab](../benchmarks/menu_lab.py) substituted the advisory process
+name and used real native menus and UI Automation. Wave export had a
+remapped shortcut and a duplicate in another branch. The answer used
+the binding under File → Export. No menu opened, no command ran and
+no model loaded. The timing excludes connection and visible drawing.
+This fixture cannot establish whether a particular FL Studio version
+exposes those menus.
+
+In a disposable profile, the Windows installer's bundled recognizer
+matched all 17 questions from each of two synthetic voices and declined
+six unsupported utterances per voice. Synthetic speech omits microphone
+noise and natural variations in pronunciation. The Ask vocabulary now
+uses all 600 entries allowed by the Windows speech bridge.
+
+See [measurements](fl-studio-evidence.json). Run
+`python -m benchmarks.menu_lab` and
+`python -m benchmarks.installed_voice_lab --studio` on a Windows lab
+branch with the verified installer and English speech components.
+
 ## Pointer visibility and caption overlap in 0.72.0
 
 In a disposable Linux guest, we rendered a two-line Print button hint

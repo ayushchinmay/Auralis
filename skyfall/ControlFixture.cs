@@ -43,8 +43,20 @@ sealed class ControlFixture : Form
             new MenuItem("Piano roll", delegate { presses++; }, Shortcut.F7) });
         var tools = new MenuItem("&Tools", new[] { new MenuItem("Reset"), new MenuItem("Password"),
             new MenuItem("Mixer", delegate { presses++; }, Shortcut.F2) });
-        foreach (var menu in new[] { view, zoom, tools }) menu.Popup += delegate { expansions++; };
-        Menu = new MainMenu(new[] { view, tools });
+        EventHandler count = delegate { presses++; };
+        foreach (var title in new[] { "Browser", "Plugin picker", "Tempo tapper", "Plugin performance monitor" })
+            view.MenuItems.Add(new MenuItem(title, count));
+        var options = new MenuItem("Options");
+        foreach (var title in new[] { "MIDI settings", "Audio settings", "File settings",
+                                     "Manage plugins", "Metronome", "Recording precount" })
+            options.MenuItems.Add(new MenuItem(title, count));
+        var export = new MenuItem("Export", new[] { new MenuItem("Wave file...", count, Shortcut.CtrlF4),
+            new MenuItem("mp3 file...", count), new MenuItem("MIDI file...", count) });
+        var file = new MenuItem("File", new[] { export });
+        tools.MenuItems.Add(new MenuItem("Wave file...", count, Shortcut.F3));
+        foreach (var menu in new[] { view, zoom, tools, file, options, export })
+            menu.Popup += delegate { expansions++; };
+        Menu = new MainMenu(new[] { view, tools, options, file });
     }
     protected override bool ShowWithoutActivation { get { return true; } }
     protected override CreateParams CreateParams

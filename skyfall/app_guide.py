@@ -91,6 +91,29 @@ EDITOR_PATHS = {
     "KiCad Schematic Editor": {title: path for title, path, _, _ in SCHEMATIC_MENUS},
 }
 
+# Image-Line's Windows defaults. FL Studio can use custom-drawn menus,
+# so an offline path alone never establishes a live match.
+FL_MENUS = (
+    ("Mixer", "View → Mixer", "F9", "audio mixer"),
+    ("Piano roll", "View → Piano roll", "F7", ""),
+    ("Playlist", "View → Playlist", "F5", ""),
+    ("Channel rack", "View → Channel rack", "F6", "channels"),
+    ("Browser", "View → Browser", "Alt+F8", "sample browser|file browser"),
+    ("Plugin picker", "View → Plugin picker", "F8", "plugin chooser"),
+    ("Tempo tapper", "View → Tempo tapper", "", "tap tempo|tempo tap"),
+    ("Plugin performance monitor", "View → Plugin performance monitor", "", "performance monitor|plugin cpu usage"),
+    ("MIDI settings", "Options → MIDI settings", "F10", "midi setup"),
+    ("Audio settings", "Options → Audio settings", "", "audio setup|audio device settings|buffer settings"),
+    ("File settings", "Options → File settings", "", "sample folders|browser search folders"),
+    ("Plugin manager", "Options → Manage plugins", "", "manage plugins|plugin scan"),
+    ("Metronome", "Options → Metronome", "Ctrl+M", "metronome switch"),
+    ("Recording precount", "Options → Recording precount", "Ctrl+P", "count in|precount"),
+    ("Wave export", "File → Export → Wave file", "Ctrl+R", "wav export|export wav|export wave|wave file"),
+    ("MP3 export", "File → Export → mp3 file", "Ctrl+Shift+R", "export mp3|mp3 file"),
+    ("MIDI export", "File → Export → MIDI file", "Ctrl+Shift+M", "export midi|midi file"),
+)
+MENU_PATHS = {**EDITOR_PATHS, "FL Studio": {title: path for title, path, _, _ in FL_MENUS}}
+
 
 # See docs/app-guide.md for the sources and scope of each default.
 PROFILES = (
@@ -158,12 +181,9 @@ PROFILES = (
     Profile("Adobe Acrobat", ("acrobat.exe", "acrord32.exe"), "reader acrobat pdf", (
         ("Find in PDF", "Ctrl+F", "find|search"),
     )),
-    Profile("FL Studio", ("fl64.exe", "fl.exe"), "fruity loops fl studio", (
-        ("Mixer", "F9", "audio mixer"),
-        ("Piano roll", "F7", ""),
-        ("Playlist", "F5", ""),
-        ("Channel rack", "F6", "channels"),
-    )),
+    Profile("FL Studio", ("fl64.exe", "fl.exe"), "fruity loops fl studio",
+            tuple((title, key or path, aliases) for title, path, key, aliases in FL_MENUS),
+            "Windows defaults. Check your version and bindings."),
     Profile("Windows Settings", ("systemsettings.exe",), "windows settings", (
         ("Open Settings", "Win+I", "settings"),
         ("Search settings", "Ctrl+E", "search|find a setting"),
@@ -468,7 +488,7 @@ def search(query):
     for app in sorted(PROFILES, key=lambda p: p.title.casefold() != preferred):
         matches = []
         for title, keys, aliases in app.commands:
-            path = EDITOR_PATHS.get(app.title, {}).get(title, "")
+            path = MENU_PATHS.get(app.title, {}).get(title, "")
             haystack = f"{app.title} {app.keywords} {app.website} {title} {keys} {aliases} {path}".casefold()
             if all(term in haystack for term in terms):
                 matches.append((title, keys))
@@ -615,30 +635,27 @@ def location(text, image_name):
     profile, command, keys = default
     if binary.casefold() not in profile.binaries or not container_label(command):
         return None
-    if profile.title in EDITOR_PATHS:
-        *parents, label = EDITOR_PATHS[profile.title][command].split(" → ")
-        return Destination(label, tuple(parents), default, menu_only=True)
+    if profile.title in MENU_PATHS:
+        *parents, label = MENU_PATHS[profile.title][command].split(" → ")
+        window = profile.title == "FL Studio" and command in FL_WINDOWS
+        return Destination(label, tuple(parents), default, menu_only=not window)
     path = keys.split(" → ")
     if (binary.casefold() in ("winword.exe", "excel.exe", "powerpnt.exe")
             and path == ["Home", "Clipboard", command]):
         return Destination(command, (), default, ribbon=("Home", "Clipboard"))
-    if profile.title == "FL Studio" and command in FL_VIEW:
-        return Destination(command, ("View",), default)
     if len(path) > 1 and all(container_label(part) for part in path):
         return Destination(path[-1], tuple(path[:-1]), default)
     return Destination(command, (), default)
 
 
-FL_VIEW = ("Mixer", "Piano roll", "Playlist", "Channel rack")
+FL_WINDOWS = ("Mixer", "Piano roll", "Playlist", "Channel rack")
 
 
 def default_note(profile, command, keys):
-    if profile.title in EDITOR_PATHS:
-        path = EDITOR_PATHS[profile.title][command]
+    if profile.title in MENU_PATHS:
+        path = MENU_PATHS[profile.title][command]
         note = path if keys == path else f"{path}  ·  {keys}"
         return f"{note}\n{profile.context} No keys sent."
-    if profile.title == "FL Studio" and command in FL_VIEW:
-        command = "View → " + command
     return f"{command}  ·  {keys}\n{profile.context or 'Windows default. Check custom bindings.'} No keys sent."
 
 
@@ -822,7 +839,7 @@ class GuideDialog:
                 badge.pack(side="right")
                 label(badge, binding, 10, ACCENT, True, wraplength=int(215*scale)).pack()
                 label(row, title, 10, INK, True, wraplength=int(161*scale)).pack(side="left")
-                path = EDITOR_PATHS.get(profile.title, {}).get(title)
+                path = MENU_PATHS.get(profile.title, {}).get(title)
                 if path and binding != path:
                     label(detail, path, 9, MUTED, wraplength=int(360*scale)).pack(anchor="w")
             import sys

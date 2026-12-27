@@ -58,6 +58,20 @@ def main():
             # Substitute only the advisory basename. Keep the original fixture
             # process handle, owner checks, real menu reads and UIA path.
             with patch.object(workspace.check, "image_name", return_value="FL64.exe"):
+                from skyfall.app_guide import FL_MENUS
+                samples = []
+                for title, path, _, aliases in FL_MENUS[4:]:
+                    for term in (title, aliases.split("|")[0]):
+                        before = time.perf_counter()
+                        preview = workspace.preview(f"Where is the {term} in FL Studio?", True)
+                        samples.append(round((time.perf_counter()-before)*1000, 3))
+                        check(preview.title == "Menu path" and path in preview.detail
+                              and preview.outcome == "hidden" and not preview.inferred
+                              and not workspace.pending and not workspace.ticket, "FL path " + term)
+                        if title == "Wave export":
+                            check("Ctrl+F4" in preview.detail and "F3" not in preview.detail
+                                  and "Ctrl+R" not in preview.detail, "export remap")
+                print("FL menu ms", samples)
                 for topic, label, key in (("mixer", "Mixer", "F9"), ("audio mixer", "Mixer", "F9"),
                                           ("channels", "Channel rack", "F6"), ("piano roll", "Piano roll", "F7")):
                     preview = workspace.preview("Where is the " + topic + "?", True)

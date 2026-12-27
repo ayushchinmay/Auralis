@@ -40,6 +40,7 @@ def spoken_guide(app, command):
     if name.startswith(("microsoft ", "adobe ")) and app not in ("Microsoft 365", "Microsoft Store"):
         name = name.split(" ", 1)[1]
     topic = command.lower().replace("3d", "three d").replace("-", " ").replace("drc", "d r c").replace("pcb", "p c b")
+    topic = topic.replace("mp3", "m p three")
     plural = topic.endswith("s") and not topic.startswith(
         ("configure ", "cycle ", "find ", "manage ", "open ", "search ", "sync "))
     verb = "are" if plural else "is"

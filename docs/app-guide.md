@@ -1,6 +1,6 @@
 # App guide for Windows and the web
 
-The guide covers 51 desktop profiles and 50 websites with 225 commands or paths.
+The guide covers 51 desktop profiles and 50 websites with 238 commands or paths.
 It includes the requested creative and engineering tools alongside common
 apps and sites. It is a curated selection without a measured usage ranking.
 See the [Microsoft Store popular apps](https://www.microsoft.com/en-us/store/most-popular/apps/pc)
@@ -81,12 +81,32 @@ simplified ribbons and split buttons can expose different UI Automation roles.
 
 In **Ask**, “Where is the mixer?” checks the profile of the selected app.
 An exact command or alias can supply a branch to check in a live native menu.
-The [FL Studio View menu](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/menu_view.htm)
-provides the defaults for Mixer, Piano roll, Playlist and Channel rack.
-If a Windows menu is absent, Open Computer Use checks for the exact control
-label. A remaining miss can show a clearly marked profile default. An
+For Mixer, Piano roll, Playlist and Channel rack, Open Computer Use can
+also check the exact control label if the Windows menu is absent.
+A remaining miss can show a clearly marked profile default. An
 ambiguous or stale live result stops the search. A custom interface may
 expose neither a standard menu nor a usable accessibility label.
+
+### FL Studio
+
+Try `Where are the audio settings in FL Studio?` or `In FL Studio, where
+can I find export WAV?`. For voice, try “Where is the plugin manager in
+F L Studio?” The app can show the route without pressing any shortcut,
+changing settings, scanning plugins or writing a file.
+
+| Menu | Commands in the guide |
+| --- | --- |
+| [View](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/menu_view.htm) | Mixer, Piano roll, Playlist, Channel rack, Browser, Plugin picker, Tempo tapper, Plugin performance monitor |
+| [Options](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/menu_options.htm) | MIDI settings, Audio settings, File settings, Manage plugins, Metronome, Recording precount |
+| [File → Export](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/menu_file.htm) | Wave, MP3 and MIDI files |
+
+For the 13 additional paths the live lookup requires the specified menu
+branch. A similarly named control elsewhere cannot substitute for it.
+If the interface does not expose a usable menu, check the displayed
+default against your installed version. To see only the offline reference,
+ask `Guide for MP3 export in FL Studio`.
+
+### Linux editor menus
 
 On Linux, the connected guide also recognizes 15 Geany paths and 17 Mousepad
 paths observed in blank test profiles. They are separate from the Windows
@@ -106,6 +126,8 @@ Any key press dismisses it. A closed branch, lost editor focus or an
 unverifiable target also ends tracking. Ordinary menu hints still dismiss
 on mouse movement. This exception for pointer movement is limited to an
 explicit, read-only guide and cannot authorize a queued action.
+
+### Desktop reference
 
 These are reference entries. They do not establish live application
 compatibility. Focus, platform, app version, language and custom shortcuts
@@ -127,7 +149,7 @@ can change the result. The Paint entry uses a Microsoft community reference.
 | Adobe Premiere Pro | Effect controls `Shift+5`<br>Audio clip mixer `Shift+6`<br>Keyboard shortcuts `Ctrl+Alt+K` | Windows defaults | [Guide](https://helpx.adobe.com/premiere/desktop/get-started/set-up-accessibility-features/navigate-premiere-using-the-keyboard.html) |
 | Adobe After Effects | Project panel `Ctrl+0`<br>Effects and presets `Ctrl+5`<br>Effect controls `F3` | Effect controls requires a selected layer. | [Guide](https://helpx.adobe.com/ca/after-effects/desktop/get-started/keyboard-shortcuts/keyboard-shortcuts-reference.html) |
 | Adobe Acrobat | Find in PDF `Ctrl+F` | Windows defaults | [Guide](https://helpx.adobe.com/acrobat/desktop/view-and-navigate-pdfs/search-pdfs/searching-pdfs.html) |
-| FL Studio | Mixer `F9`<br>Piano roll `F7`<br>Playlist `F5`<br>Channel rack `F6` | Windows defaults | [Guide](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/main_windows.htm) |
+| FL Studio | Mixer `F9`<br>Piano roll `F7`<br>Playlist `F5`<br>Channel rack `F6`<br>[All 17 menu paths](#fl-studio) | Windows defaults | [Guide](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/main_windows.htm) |
 | Windows Settings | Open Settings `Win+I`<br>Search settings `Ctrl+E` | Focus Settings before using search. | [Guide](https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows) [Guide 2](https://support.microsoft.com/en-us/accessibility/windows/understand-and-explore-windows-settings) |
 | Autodesk Fusion | Model toolbox `S`<br>Browser `Ctrl+Alt+B`<br>Cycle documents `Ctrl+Tab` | Model workspace | [Guide](https://help.autodesk.com/view/fusion360/ENU/?contextId=GS-KEYBOARD-SHORTCUTS) |
 | KiCad PCB Editor | [24 verified menu paths](#kicad-pcb-editor) including List Hotkeys `Ctrl+F1` and Search `Ctrl+G` | Standalone Windows PCB Editor 10.0.3 | [Manual](https://docs.kicad.org/10.0/en/pcbnew/pcbnew.html) |

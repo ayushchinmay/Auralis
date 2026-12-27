@@ -1,5 +1,5 @@
 """No test opens a real browser, loads a model or sends input."""
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from unittest import TestCase
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
@@ -10,6 +10,37 @@ from skyfall.ollama import ProbeError
 
 
 class GuideTests(TestCase):
+    def test_fl_paths_include_export_submenus_and_stay_out_of_kicad(self):
+        from skyfall.app_guide import FL_MENUS, default_note
+        self.assertEqual(len(FL_MENUS), 17)
+        for title, path, key, aliases in FL_MENUS:
+            match = lookup(None, title+" in FL Studio")
+            self.assertIn(path, default_note(*match))
+            self.assertEqual(match[2], key or path)
+            self.assertIsNone(lookup(None, title+" in KiCad"))
+            for term in (title, *filter(None, aliases.split("|"))):
+                item = location("Where is the "+term+"?", lambda: "fl64.exe")
+                self.assertEqual(" → ".join((*item.prefix, item.label)), path)
+                self.assertEqual(item.default, match)
+        self.assertIsNone(location("Where is export?", lambda: "fl.exe"))
+
+    def test_no_export_dispatch_or_unscoped_fallback(self):
+        session = Mock(config={"safety": {"max_batch": 8}})
+        with closing(Workspace(session)) as work:
+            with patch("skyfall.ask.target.bind", return_value=nullcontext(Mock())):
+                work.connect(123, writable=True)
+            work.check.image_name.return_value = "fl64.exe"
+            session.preview.return_value = {"result": "missing", "menu_lookup": True}
+            result = work.preview("Where is export wav in FL Studio?", True)
+            session.preview.assert_called_once_with("Where is the Wave file menu item under File > Export",
+                                                    False, cancelled=None)
+            self.assertIn("No live match", result.detail)
+            self.assertIn("File → Export → Wave file", result.detail)
+            self.assertIn("Ctrl+R", result.detail)
+            self.assertIsNone(work.ticket)
+            self.assertIsNone(work.pending)
+            session.model_call.assert_not_called()
+
     def test_packaged_named_menu_observations(self):
         import json
         from pathlib import Path
