@@ -1,5 +1,39 @@
 # Open Computer Use measurements
 
+## Local model identity checks in 0.67.0
+
+The [Windows lab](../benchmarks/identity_lab.py) compared two verified wheels
+in order 0.66, 0.67, 0.67, 0.66. Each run started a new private Ollama
+process, requested the first eligible router and presented the same 20
+synthetic page navigation and abstention requests. No desktop actions ran.
+The timer covers a warm proposal, including preflight and response checks.
+It excludes startup and cleanup. Each column combines two runs per build.
+
+| Measure | 0.66.0 | 0.67.0 |
+| --- | ---: | ---: |
+| Correct decisions | 40/40 | 40/40 |
+| Median proposal | 285.2 ms | 342.6 ms |
+| p95 proposal | 323.6 ms | 384.9 ms |
+| Median outside the generation call | 20.0 ms | 77.3 ms |
+
+Checking the local manifest and resident model before and after inference
+cost 57.4 ms more per median proposal on this laptop. The difference includes
+run-to-run variation. Both versions selected qwen3.5:4b with a 2,048-token
+context and reported 3,071,289,588 GPU bytes without spill. The lowest
+sampled free VRAM was 2,392,141,824 bytes. All four private servers
+confirmed empty residency before exit. An earlier development start
+reported CPU placement for both compact candidates. The router refused
+both, verified eviction and returned no decision. That diagnostic was
+outside the four packaged runs. Warm timings do not predict startup success.
+
+See the [raw trials](identity-evidence.json) and
+[offline scorer](../benchmarks/compare_identity.py). To repeat a trial on
+the Windows lab branch with the matching wheel and installed models, run
+`python -m benchmarks.identity_lab 0.67.0` or substitute `0.66.0`.
+The lab requires a closed default port and more than 4,600 MiB free on the
+single monitored GPU. Replacement and timeout tests use fake services and
+socket pairs. No installed model was retagged.
+
 ## Offline letter templates in 0.66.0
 
 The [published invitation](https://openskydive.bot/benchmarks-everyday-pages-letter.html)

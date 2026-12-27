@@ -75,7 +75,7 @@ class NameTests(unittest.TestCase):
 
     def test_strict_schema_and_budget_do_not_change_shared_request(self):
         request = {"options": {"num_predict": 8, "num_ctx": 2048}, "keep_alive": "30s"}
-        model = ViewerRouter(None, {}, {}, request, None)
+        model = ViewerRouter(None, {}, {}, request, None, digest="a" * 64)
         model._generate = Mock()
         def respond(raw, done=True):
             model._generate.return_value = ({"response": raw, "done": done}, 1)

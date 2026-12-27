@@ -170,7 +170,7 @@ def ground(client, config, run, review, cancelled, grid=None, *, source=None):
                             "Otherwise set x and y to 0. Return only JSON.")
                         prompt, schema = grid.prompt() if grid else (prompt, SCHEMA)
                         for stage in ("before", "after"):
-                            status = check_residency(client, row, config)
+                            status = check_residency(client, row, config, installed[tag]["digest"])
                             if status != "ok":
                                 raise ProbeError(status)
                             check_cancelled(cancelled)

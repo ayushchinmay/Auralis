@@ -32,14 +32,15 @@ def decode_target(response, allowed):
 class ViewerRouter:
     """Never give model output authority to choose the operation, window or grants."""
 
-    def __init__(self, client, config, row, request, stop):
+    def __init__(self, client, config, row, request, stop, *, digest):
         self.client, self.config = client, config
+        self.digest = digest
         self.row, self.request, self.stop = row.copy(), request, stop
         self.closed = False
 
     def _verify(self):
         self.stop.check()
-        status = check_residency(self.client, self.row, self.config)
+        status = check_residency(self.client, self.row, self.config, self.digest)
         if status != "ok":
             raise ProbeError(status)
         self.stop.check()
@@ -154,7 +155,7 @@ def router_session(client, config, lock_dir, emit, stop, *, source=None):
                     if request is not None:
                         stop.check()
                         row["selected_model"] = tag
-                        router = ViewerRouter(client, config, row, request, stop)
+                        router = ViewerRouter(client, config, row, request, stop, digest=installed[tag]["digest"])
                         emit(row.copy())
                         try:
                             yield router

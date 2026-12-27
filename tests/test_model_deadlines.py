@@ -11,6 +11,9 @@ from skyfall.ollama import ModelStop, Ollama, ProbeError, exclusive_turn
 
 
 class ModelDeadlines(unittest.TestCase):
+    digest = "a" * 64
+    active = b'{"models":[{"name":"fixture","digest":"' + digest.encode() + b'"}]}'
+
     def setUp(self):
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
@@ -70,31 +73,39 @@ class ModelDeadlines(unittest.TestCase):
         self.assertEqual(self.timeouts, [.05, 3])
 
     def test_cancelled_job_still_unloads_and_checks_residency(self):
+        self.peer(self.active)
         self.peer(b'{"models":[]}')
+        self.peer(self.active)
+        self.peer(self.active)
         unload = self.peer(b'{"done":true}')
         verify = self.peer(b'{"models":[]}')
         with ModelStop() as job:
-            with exclusive_turn(self.client, "fixture", {"num_ctx": 2048}, "30s"):
+            with exclusive_turn(self.client, "fixture", {"num_ctx": 2048}, "30s", digest=self.digest):
                 job.stop()
             with self.assertRaisesRegex(ProbeError, "control_cancelled"):
                 self.client.models("ps")
         with unload.makefile("rb") as request:
             self.assertIn(b'"keep_alive": 0', request.read())
         self.assertIn(b"GET /api/ps ", verify.recv(4096))
-        self.assertEqual(len(self.timeouts), 3)
-        self.assertLessEqual(self.timeouts[2], self.timeouts[1])
-        self.assertLessEqual(self.timeouts[1], .2)
+        self.assertEqual(len(self.timeouts), 6)
+        self.assertEqual(self.timeouts[2:], sorted(self.timeouts[2:], reverse=True))
+        self.assertLessEqual(self.timeouts[2], .2)
 
     def test_silent_unload_or_stalled_verification_fails_closed(self):
-        for phase in ("unload", "verify"):
+        for phase in ("resident", "inventory", "unload", "verify"):
             with self.subTest(phase=phase):
+                self.peer(self.active)
                 self.peer(b'{"models":[]}')
+                if phase != "resident":
+                    self.peer(self.active)
+                if phase in ("unload", "verify"):
+                    self.peer(self.active)
                 if phase == "verify":
                     self.peer(b'{"done":true}')
                 self.peer()
                 start = time.monotonic()
                 with self.assertRaisesRegex(ProbeError, "eviction_failed"):
-                    with exclusive_turn(self.client, "fixture", {"num_ctx": 2048}, "30s"):
+                    with exclusive_turn(self.client, "fixture", {"num_ctx": 2048}, "30s", digest=self.digest):
                         pass
                 self.assertLess(time.monotonic() - start, 1)
                 self.peer(b'{"models":[]}')

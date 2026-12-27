@@ -125,6 +125,21 @@ class VisionTests(unittest.TestCase):
         for item in ("private-pixels", "workshop", "No desktop pixels captured"):
             self.assertNotIn(item, text)
 
+    def test_retag_before_crop_blocks_image_and_preserves_replacement(self):
+        original = self.model.call
+        def change(endpoint, body=None):
+            result = original(endpoint, body)
+            if endpoint == "ps" and sum(op == "generate" for op, _ in self.model.calls) == 2:
+                self.model.digest = "b"*64
+            return result
+        with patch.object(self.model, "call", side_effect=change):
+            with self.assertRaisesRegex(ProbeError, "eviction_failed"):
+                ground(self.model, self.config, self.run, self.review(), None)
+        self.assertFalse(self.model.crop_calls())
+        self.assertTrue(self.model.running)
+        self.assertFalse(any(op == "generate" and not b["keep_alive"] for op, b in self.model.calls))
+        self.finder.mark.assert_not_called()
+
     def test_busy_spill_and_expired_review_send_no_data(self):
         review = self.review()
         self.model.running["other"] = {"name": "other"}

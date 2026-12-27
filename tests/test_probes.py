@@ -19,6 +19,7 @@ class FakeOllama(Ollama):
         super().__init__(config["ollama"])
         self.tags = {t for role in config["roles"].values() for t in role["candidates"]}
         self.running = {}
+        self.digest = "a" * 64
         self.calls = []
         self.spill = set()
         self.bad_json = set()
@@ -28,7 +29,7 @@ class FakeOllama(Ollama):
     def call(self, endpoint, body=None):
         self.calls.append((endpoint, body))
         if endpoint == "tags":
-            return {"models": [{"name": t, "size": 3000 * MIB} for t in self.tags]}
+            return {"models": [{"name": t, "size": 3000 * MIB, "digest": self.digest} for t in self.tags]}
         if endpoint == "ps":
             return {"models": list(self.running.values())}
         tag = body["model"]
@@ -47,7 +48,7 @@ class FakeOllama(Ollama):
             raise AssertionError("simultaneous residency")
         gpu = body["options"].get("num_gpu") != 0
         size = 3000 * MIB
-        self.running[tag] = {"name": tag, "size": size,
+        self.running[tag] = {"name": tag, "size": size, "digest": self.digest,
                              "size_vram": size if gpu and tag not in self.spill else 0,
                              "context_length": body["options"]["num_ctx"]}
         return {"response": "no" if tag in self.bad_json else '{"ok":true}',

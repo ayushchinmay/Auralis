@@ -8,16 +8,16 @@ See the [measurements and scope](docs/benchmarks.md).
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.66.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.67.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.66.0_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.67.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.66.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.67.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -1010,9 +1010,18 @@ when routing and cropped vision pass.
    A failed cold check skips the warm request and leaves `probe_ms` null.
    The vision test adds a synthetic 64 × 64 PNG. It never captures a screen.
 4. Verify requested context and residency after each response. The first passing
-   rank wins, even if a lower rank is faster. Unload with an empty prompt and
-   `keep_alive=0` in a cleanup handler, including on failures. Wait for empty
-   residency before proceeding. Abort on a busy daemon or uncertain eviction.
+   rank wins, even if a lower rank is faster. Check the local manifest digest
+   before loading. Both the inventory and the running model must match that
+   digest after each probe and before and after user inference. A missing
+   digest, replacement or cloud alias blocks the turn. The digest is kept
+   in memory and excluded from the run log and critic packet.
+   Cleanup requests `keep_alive=0` only for a matching resident, including
+   on failures. An empty server needs no unload. An unverifiable replacement
+   is left alone and cleanup reports failure. Require empty residency before
+   proceeding. The reservation coordinates Open Computer Use instances.
+   Other clients can change Ollama between calls. Avoid sharing the daemon
+   or editing tags during a turn. A digest match cannot authenticate the
+   server or distinguish another client using the identical model.
 5. Write `artifacts/runs/<UTC>-<id>/run.jsonl` and a per-run packet. Only `--packet`
    also updates [the review copy](artifacts/critic_packet.md). Review it before
    committing or sharing. There is no automatic ChatGPT submission.

@@ -68,6 +68,7 @@ ERRORS = {
     "probe_busy": "The model slot is busy or unavailable. Release AI in other Open Computer Use windows. Direct commands still work.",
     "unavailable": "Ollama is unavailable. Try a direct command.",
     "unexpected_residency": "The local model expired. Preview again to reconnect.",
+    "model_changed": "Ollama could not confirm the same local model. Check the installed tag before retrying.",
     "eviction_failed": "Could not confirm model release. Check Ollama.",
     "atspi_unavailable": "Install the system AT-SPI and PyGObject bindings.",
     "ink_caption": "Use up to 60 characters on one line.",

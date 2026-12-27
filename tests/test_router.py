@@ -91,7 +91,8 @@ class RouterTests(unittest.TestCase):
             with self.session() as router:
                 self.client.running.clear()
                 router.propose("Page ahead", VIEWER)
-        self.assertEqual(sum(op == "generate" for op, _ in self.client.calls), 3)
+        # Already expired. Do not issue a second generate to an empty server.
+        self.assertEqual(sum(op == "generate" for op, _ in self.client.calls), 2)
 
     def test_memory_pressure_blocks_live_inference_before_prompt(self):
         readings = iter([5800, 2200, 2180, 380])
@@ -99,6 +100,57 @@ class RouterTests(unittest.TestCase):
         with self.assertRaisesRegex(ProbeError, "vram_budget"), self.session() as router:
             router.propose("Page ahead", VIEWER)
         self.assertEqual(sum(op == "generate" for op, _ in self.client.calls), 3)
+        self.assertFalse(self.client.running)
+
+    def test_missing_or_malformed_id_never_enters_generate(self):
+        for bad in (None, 1, "", "f"*63, "x"*64, "a"*64+"\n"):
+            self.client.digest = bad
+            with self.assertRaisesRegex(ProbeError, "model_changed"), self.session():
+                self.fail("invalid manifest admitted")
+        self.assertFalse(any(op == "generate" for op, _ in self.client.calls))
+
+    def test_retag_between_inspection_and_load_cannot_enter_generate(self):
+        original = self.client.call
+        def change(endpoint, body=None):
+            result = original(endpoint, body)
+            if endpoint == "show":
+                self.client.digest = "b"*64
+            return result
+        with patch.object(self.client, "call", side_effect=change):
+            with self.assertRaisesRegex(ProbeError, "model_changed"), self.session():
+                self.fail("replacement admitted")
+        self.assertFalse(any(op == "generate" for op, _ in self.client.calls))
+
+    def test_same_name_replacement_neither_prompted_nor_evicted(self):
+        for target in ("disk", "resident", "remote"):
+            self.client = ViewerClient(self.config)
+            with self.subTest(target=target), self.assertRaisesRegex(ProbeError, "eviction_failed"):
+                with self.session() as router:
+                    record = self.client.running[router.row["candidate"]]
+                    if target == "disk":
+                        self.client.digest = "b"*64
+                    elif target == "resident":
+                        record["digest"] = "b"*64
+                    else:
+                        record["remote_model"] = "not-local"
+                    with self.assertRaisesRegex(ProbeError, "model_changed"):
+                        router.propose("Page ahead", VIEWER)
+            requests = [b for op, b in self.client.calls if op == "generate"]
+            self.assertEqual([b["keep_alive"] for b in requests], ["30s", "30s"])
+            self.assertTrue(self.client.running)
+            self.assertNotIn("a"*64, str(self.events))
+
+    def test_changed_manifest_during_inference_discards_the_reply(self):
+        original = self.client.call
+        def change(endpoint, body=None):
+            result = original(endpoint, body)
+            if endpoint == "generate" and "target" in body.get("format", {}).get("properties", {}):
+                self.client.digest = "b"*64
+            return result
+        with patch.object(self.client, "call", side_effect=change), self.session() as router:
+            with self.assertRaisesRegex(ProbeError, "model_changed"):
+                router.propose("Page ahead", VIEWER)
+            self.client.digest = "a"*64
         self.assertFalse(self.client.running)
 
     def test_cancellation_discards_response_and_evicts(self):

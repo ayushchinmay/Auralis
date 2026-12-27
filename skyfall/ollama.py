@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import select
 import socket
 import sys
@@ -247,9 +248,18 @@ def admitted(client, directory, source=None):
             yield active
 
 
+def require_identity(model, digest):
+    """Compare Ollama's local manifest IDs. A mutable tag alone cannot identify a turn."""
+    if (not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest)
+            or not model or model.get("digest") != digest
+            or model.get("remote_host") or model.get("remote_model")):
+        raise ProbeError("model_changed")
+
+
 @contextmanager
-def exclusive_turn(client, tag, options, keep_alive, *, evidence=None, before_load=None):
+def exclusive_turn(client, tag, options, keep_alive, *, digest, evidence=None, before_load=None):
     """Start only from empty /ps. A failed cleanup aborts the whole sweep."""
+    require_identity(client.models("tags").get(tag), digest)
     if client.models("ps"):
         raise ProbeError("daemon_busy")
     if before_load is not None:
@@ -266,10 +276,15 @@ def exclusive_turn(client, tag, options, keep_alive, *, evidence=None, before_lo
             evidence["evicted"] = False
         _active.evict_by = deadline
         try:
-            # The empty prompt plus keep_alive=0 is Ollama's explicit unload hook.
-            client.call("generate", {**request, "prompt": "", "keep_alive": 0})
-            while True:
+            # Unloading by name after a replacement could target someone else's
+            # model. An already empty server needs no generate request at all.
+            running = client.models("ps")
+            if running:
+                require_identity(running.get(tag), digest)
+                require_identity(client.models("tags").get(tag), digest)
+                client.call("generate", {**request, "prompt": "", "keep_alive": 0})
                 running = client.models("ps")
+            while True:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise ProbeError("eviction_timeout")
@@ -278,7 +293,9 @@ def exclusive_turn(client, tag, options, keep_alive, *, evidence=None, before_lo
                         evidence["evicted"] = True
                         evidence["eviction_ms"] = round((time.monotonic() - started)*1000, 3)
                     break
+                require_identity(running.get(tag), digest)
                 time.sleep(min(0.1, remaining))
+                running = client.models("ps")
         except ProbeError:
             raise ProbeError("eviction_failed") from None
         finally:

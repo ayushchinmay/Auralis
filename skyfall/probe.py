@@ -8,7 +8,7 @@ import time
 import zlib
 
 from .config import ROLES, unique_keys
-from .ollama import ProbeError, check_model_stop, exclusive_turn
+from .ollama import ProbeError, check_model_stop, exclusive_turn, require_identity
 
 
 SMOKE_SCHEMA = {
@@ -19,7 +19,7 @@ SMOKE_SCHEMA = {
 }
 MIB = 1024**2
 ABORT = {"daemon_busy", "eviction_failed", "unavailable", "control_cancelled",
-         "unexpected_residency", "bad_inventory", "vram_unavailable"}
+         "unexpected_residency", "bad_inventory", "vram_unavailable", "model_changed"}
 
 
 def probe_row(role, tag, rank, policy):
@@ -89,12 +89,14 @@ def sample_vram(client, row, config, *, resident):
         row["free_before_bytes"] = free
 
 
-def check_residency(client, row, config):
-    running = client.models("ps")
+def check_residency(client, row, config, digest):
     tag = row["candidate"]
+    require_identity(client.models("tags").get(tag), digest)
+    running = client.models("ps")
     if set(running) != {tag}:
         raise ProbeError("unexpected_residency")
     model = running[tag]
+    require_identity(model, digest)
     size, gpu = model.get("size"), model.get("size_vram")
     if type(size) is not int or type(gpu) is not int or not 0 <= gpu <= size or size == 0:
         return "unknown_residency"
@@ -181,7 +183,9 @@ def _checked_candidate(client, config, row, manifest):
             if manifest["size"] > gpu_budget(client, config, row.get("free_before_bytes")):
                 raise ProbeError("vram_budget")
 
-    with exclusive_turn(client, tag, options, policy["keep_alive"], evidence=row, before_load=before_load) as request:
+    digest = manifest.get("digest")
+    with exclusive_turn(client, tag, options, policy["keep_alive"], digest=digest,
+                        evidence=row, before_load=before_load) as request:
         request = {**request, "format": SMOKE_SCHEMA, "think": False,
                    "prompt": 'Return exactly {"ok":true} as JSON.'}
         if role == "roi_grounder":
@@ -198,7 +202,7 @@ def _checked_candidate(client, config, row, manifest):
                 if type(load) is int and load >= 0:
                     row["load_ms"] = round(load / 1e6, 3)
             row["schema_ok"] = smoke_ok(response)
-            status = check_residency(client, row, config)
+            status = check_residency(client, row, config, digest)
             if status != "ok" or not row["schema_ok"]:
                 break
         check_model_stop()
