@@ -1072,7 +1072,32 @@ and verifies the revision did not advance. These are synthetic events scoped to
 one process. They cannot certify system-wide physical input detection, visual
 alignment or actual cross-application click-through.
 
-## Cross-process tab selection
+## Windows browser tab titles
+
+Only an explicit title request with a named Chrome or Edge window or
+an existing picked window can use this path. Switch tab or the current
+Enter and voice opt-in grants one selection. Preview reads no tabs.
+Require a single signed installation, the matching process path and a
+same-user unelevated window. Never start a browser or open a URL.
+
+The native helper receives the phrase over a private pipe, follows the
+known browser frame to one horizontal strip and reads its tab labels.
+Do not traverse documents, address fields or ARIA tabs. Compare whole
+words locally across at most 100 visible tabs. Match exactly one tab
+before requesting a focus transfer. Recheck the order, identities,
+selection, titles and interruption signal before selection. Verify again
+afterwards. Stop never retries a selection. A switch can expose a page
+or resume activity such as network requests or media playback. A title
+can be spoofed and grants no authority to act inside a page.
+
+The one-turn undo record contains the window identity, two indices and
+a fingerprint covering tab identities, order and the two titles. It
+stays in memory. Ignore Edge's changing memory-usage suffix. Always
+require manual approval for undo. Reloading a page without changing its
+title or tab identity may go undetected. Never send a title list to
+speech recognition, a model, an overlay, a command line or a run log.
+
+## Cross-process tab selection by position
 
 Windows resolves the PID to a same-session main window and checks its process
 start time and handle. It requires exactly one UIA tab strip, one selected

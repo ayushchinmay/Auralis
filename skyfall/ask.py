@@ -109,6 +109,7 @@ class Workspace:
         self.app_replay = None
         self.sudoku_receipt = None
         self.chrome_receipt = None
+        self.title_receipt = None
 
     @property
     def can_undo(self):
@@ -154,6 +155,7 @@ class Workspace:
         self.app_replay = None
         self.sudoku_receipt = None
         self.chrome_receipt = None
+        self.title_receipt = None
         self.pid = self.check = None
         self.writable = False
         try:
@@ -353,6 +355,23 @@ class Workspace:
         self.session.run.emit(dict(event="control", status="scheduled", lookup_ms=elapsed(start)))
         return Review("find", "Follow the menu", " → ".join(result["menu_path"]) +
                       "\nOpen the menus yourself. The pointer follows for up to 8 seconds.", "scheduled")
+
+    def switch_tab(self, text, *, boundary, stop):
+        from .tab_titles import switch
+        self.discard()
+        state = switch(self, text, boundary, stop)
+        title, detail = {
+            "opened": ("Tab selected", "Verified the switch. Choose Review undo to go back."),
+            "present": ("Already selected", "The requested title matches the selected tab."),
+            "ambiguous": ("Several tabs match", "Include more words from the title to identify one tab."),
+            "missing": ("No matching tab", "Try another word from the title. No page was opened."),
+            "closed": ("Browser unavailable", "Switching by title requires an existing browser window."),
+            "stale": ("Tabs changed", "Check the original browser window, tab order and titles before retrying."),
+            "unavailable": ("Tabs unavailable", "Use a normal window with a visible horizontal tab strip."),
+            "uncertain": ("Check the browser", "Could not verify the switch. Check the selected tab before retrying."),
+            "undone": ("Tab restored", "Verified the original selection."),
+        }[state]
+        return Review("navigation", title, detail, state)
 
     def chrome_appearance(self, text, *, boundary, stop):
         from .chrome_appearance import OPTIONS, request, run_option

@@ -186,6 +186,7 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
         extras.append("/define:EDITOR_NAV")
         extras.extend(str(source.with_name(n)) for n in ("CodeNav.cs", "KiCadNav.cs", "OfficeNav.cs", "PassiveValue.cs"))
     if name == "BrowserNav":
+        extras.append(str(source.with_name("BrowserTabs.cs")))
         extras.append(str(source.with_name("BrowserPages.cs")))
         extras.append(str(source.with_name("ChromeAppearance.cs")))
         extras.append(str(source.with_name("Sudoku.cs")))

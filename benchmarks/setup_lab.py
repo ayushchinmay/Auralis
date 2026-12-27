@@ -43,7 +43,7 @@ def drive(root):
     if sys.platform == 'win32' and mode in ('settings', 'restart', 'seed-reminder'):
         ask, = [b for b in children(root) if b.winfo_class() == 'Checkbutton' and b.cget('text') == 'Ask']
         automatic, = [b for b in children(root) if b.winfo_class() == 'Checkbutton'
-                      and b.cget('text') == 'Open tools in named apps on Enter or voice']
+                      and b.cget('text') == 'Open tools or switch tabs by title in named apps on Enter or voice']
         startup, = [b for b in children(root) if b.winfo_class() == 'Checkbutton'
                     and b.cget('text') == 'Start apps if needed']
         assert ask.winfo_ismapped() and root.getboolean(root.getvar(ask.cget('variable')))
@@ -230,7 +230,7 @@ with patch.object(tk.Tk,'mainloop',drive), patch('tkinter.messagebox.showerror',
 def main():
     if not branch().startswith("lab/"):
         raise SystemExit("Use a lab branch.")
-    setup = Path("artifacts/distributions/Open-Computer-Use-0.93.0-Setup.pyw").resolve(strict=True)
+    setup = Path("artifacts/distributions/Open-Computer-Use-0.94.0-Setup.pyw").resolve(strict=True)
     with (nullcontext() if os.name == "nt" else private_x11()), TemporaryDirectory() as temp:
         home = Path(temp).resolve()
         env = dict(os.environ, LOCALAPPDATA=str(home), HOME=str(home), USERPROFILE=str(home))
@@ -246,7 +246,7 @@ def main():
 
         check(invoke(setup, "status") == "Not installed" and not root.exists(), "profile")
         invoke("-c", DRIVER, setup, "install", root)
-        check(invoke(setup, "status") == "Installed 0.93.0", "version")
+        check(invoke(setup, "status") == "Installed 0.94.0", "version")
         config = root/"data/config.yaml"
         data = json.loads(config.read_bytes())
         data["ollama"]["panel_inventory"] = False
@@ -269,7 +269,7 @@ def main():
         prior["version"] = "0.28.0"
         record.write_text(json.dumps(prior), encoding="utf8")
         invoke("-c", DRIVER, setup, "update", root)
-        check(invoke(setup, "status") == "Installed 0.93.0", "update")
+        check(invoke(setup, "status") == "Installed 0.94.0", "update")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke("-c", DRIVER, setup, "uninstall", root)
         check(invoke(setup, "status") == "Not installed", "uninstall")

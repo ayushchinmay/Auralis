@@ -115,6 +115,9 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
                 decoys += '<div role="menu"><button role="menuitem">Appearance</button></div>'
             if paths == 6:
                 decoys += '<button role="switch" aria-checked="false">Show home button</button>'
+            if paths == 7:
+                from benchmarks.tab_title_lab import DECOY
+                decoys += DECOY
             f.write(PAGE.replace("</div>", decoys + "</div>").replace("OCU test ready", ready))
         else:
             f.write(PAGE)
@@ -129,14 +132,17 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
         args.remove("--force-renderer-accessibility")
         ready = "Sudoku | Open Computer Use"
         args[-1] = address(compact)
-    if paths in (5, 6):
+    if paths in (5, 6, 7):
         args.remove("--force-renderer-accessibility")
-    if app == "Edge" and paths not in (2, 3, 5):
+    if app == "Edge" and paths not in (2, 3, 5, 7):
         args[1:1] = ["--inprivate", "--new-window"]
     if paths in (3, 6) and not compact:
         args[-2] = "--window-size=1440,900"
     if compact and paths not in (3, 4, 6):
         args[-1] = "--app=" + args[-1]
+    if paths == 7:
+        from benchmarks.tab_title_lab import pages
+        args.extend(pages(home))
     with lab.launch(desk, name, args, home):
         try:
             def window():
@@ -161,9 +167,11 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
                     with (home/"results.json").open("x") as out:
                         json.dump(report, out)
                 return
-            if paths in (4, 6):
+            if paths in (4, 6, 7):
                 if paths == 4:
                     from benchmarks.sudoku_lab import exercise
+                elif paths == 7:
+                    from benchmarks.tab_title_lab import exercise
                 else:
                     from benchmarks.chrome_appearance_lab import exercise
                 report = exercise(desk, name, pid, hwnd, app, compact)
@@ -318,7 +326,7 @@ def main():
     if len(sys.argv) == 5:
         home = Path(sys.argv[2])
         try:
-            check(sys.argv[4] in tuple(map(str, (*range(19), 20, 21))), "unknown lab mode")
+            check(sys.argv[4] in tuple(map(str, (*range(19), 20, 21, 22))), "unknown lab mode")
             mode = int(sys.argv[4])
             observe(sys.argv[1], home, sys.argv[3], bool(mode % 2), 2 <= mode < 6, 4 <= mode < 6,
                     6 <= mode < 8, 8 <= mode < 10, max(0, (mode-8)//2))

@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.93.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.94.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.93.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.94.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -32,8 +32,8 @@ model call. See [multi-app requests and permissions](docs/setup.md#use-several-a
 
 With one normal Chrome window running, type
 “Where is the task manager in Chrome?” and choose **Open in Chrome**.
-To act on Enter or speech, enable **Open tools in named apps on Enter or
-voice**. Choose **Voice → Arm wake phrase**, say “Hey cursor”, wait for
+To act on Enter or speech, enable **Open tools or switch tabs by title
+in named apps on Enter or voice**. Choose **Voice → Arm wake phrase**, say “Hey cursor”, wait for
 Listening, then ask the question. Try “Open Search then Problems in VS Code”
 by typing, or “Open board statistics in KiCad” by voice.
 
@@ -45,6 +45,13 @@ The app finds one matching window for that request, brings it forward,
 opens the tool and checks the result. A temporary caption can confirm the
 result over the app. If multiple windows match, use **Pick window**.
 See [how named requests work](docs/setup.md#name-a-running-app).
+
+**Return to an open tab by name.** Try “Switch to GitHub tab in Chrome”
+or “Find the tab titled Project Atlas in Edge”. Choose **Switch tab**.
+The browser helper matches title words locally and stops on multiple
+matches. **Review undo** can take you back. Titles are page-controlled.
+Always check the address before trusting a page. See
+[switching by title](docs/setup.md#switch-to-an-open-browser-tab).
 
 **Office ribbon preview.** Try “Where are the margins in Word?”,
 “Open conditional formatting in Excel” or “Open slide size in PowerPoint”.
@@ -68,8 +75,8 @@ For hands-free filling, enable **Fill Sudoku on Enter or voice** on that
 connection. See [puzzles and permissions](docs/setup.md#solve-a-sudoku).
 
 To stay with one window, use **Ask → Pick window** and select Chrome or Edge.
-Turn on **Open browser tools
-on Enter or voice** for this window. Type “Where is the task manager in
+Turn on **Open browser tools or switch tabs by title on Enter or voice**
+for this window. Type “Where is the task manager in
 Chrome?” and press Enter, or use **Voice → Arm wake phrase**. Say “Hey cursor”,
 wait for Listening and ask the question. A click-through cursor follows the
 menu actions. The app checks for the browser's Task Manager before reporting

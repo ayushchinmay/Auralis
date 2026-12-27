@@ -48,7 +48,7 @@ ERRORS = {
     "sequence_limit": "Too many steps including startup. Try fewer apps or views.",
     "launch_missing": "No supported installation found. Open the app yourself if you trust it.",
     "launch_ambiguous": "Multiple installations found. Open the one you want, then pick its window.",
-    "launch_untrusted": "Could not verify the installed file and its publisher. Startup blocked.",
+    "launch_untrusted": "Could not verify the installed file and its publisher. Action blocked.",
     "launch_failed": "Windows could not start this application.",
     "launch_handoff": "A different process opened the window. Check the app and pick the window to continue.",
     "launch_timeout": "No ready window appeared in time. The app may still be starting. Check before retrying.",
@@ -477,7 +477,7 @@ class Panel:
         self.entry.pack(side="left", fill="x", expand=True, padx=12, ipady=12)
         self.button(field, "Preview", self.preview, theme.PRIMARY, theme.ON_PRIMARY, x=16, y=12).pack(side="right")
         self.open_button = self.button(field, "Open", self.open_destination, theme.SELECTED, theme.ACCENT, y=12)
-        self.auto_toggle = tk.Checkbutton(outer, text="Open browser tools on Enter or voice",
+        self.auto_toggle = tk.Checkbutton(outer, text="Open browser tools or switch tabs by title on Enter or voice",
                                           selectcolor=theme.BASE, highlightbackground=theme.BASE, **self.indicators,
                                           variable=self.auto_open, font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.BASE,
                                           activebackground=theme.BASE, activeforeground=theme.ACCENT, command=self.reset, cursor="hand2", padx=0)
@@ -573,12 +573,12 @@ class Panel:
                                          'Local microphone only. No audio saved. Stay in this window.')
         if self.auto_open.get():
             self.voice_detail.configure(text=f'Say “{phrase}” when armed, then wait for Listening. '
-                                             'Supported tools will open automatically. Audio stays local.')
+                                             'Tools and tab switches run automatically. Audio stays local.')
             if self.work.pid is None:
                 self.voice_detail.configure(text='Name the app in your request. A matching window will come forward '
-                                                 'and open the tool. Stay in this panel while speaking.')
+                                                 'and open the tool or matching tab. Stay here while speaking.')
                 if self.allow_start.get():
-                    self.voice_detail.configure(text='Named commands can start supported apps and open tools. '
+                    self.voice_detail.configure(text='Named commands can start apps, open tools or switch tabs. '
                                                      'Apps may restore sessions or connect to the network.')
         if self.auto_sudoku.get():
             tools = " Browser tools can also open." if self.auto_open.get() else ""
@@ -668,6 +668,9 @@ class Panel:
         if self.navigation_action() == "Change Chrome":
             self.preview_chrome()
             return
+        if self.navigation_action() in ("Switch tab", "Restore tab"):
+            self.preview_tab_switch()
+            return
         if self.navigation_action() in ("Open", "Open with AI", "Open app"):
             self.message("Review what I heard", "Choose Open to navigate or Preview to check the request.")
             return
@@ -721,7 +724,7 @@ class Panel:
 
     def automatic_action(self):
         action = self.navigation_action()
-        return ((self.auto_open.get() and action in ("Open", "Open with AI", "Run tools"))
+        return ((self.auto_open.get() and action in ("Open", "Open with AI", "Run tools", "Switch tab"))
                 or (self.auto_open.get() and self.allow_start.get() and action in ("Open app", "Open apps"))
                 or (self.auto_sudoku.get() and action in ("Solve", "Fill one")))
 
@@ -753,6 +756,12 @@ class Panel:
     def navigation_action(self):
         from .navigation import plan, navigation_question
         from .sudoku import practice_request, request
+        from .tab_titles import request as by_title
+        if os.name == "nt" and self.ask_mode.get():
+            named = self.work.pid is None and not self.pid_text.get().strip() and not self.target_image
+            picked = self.work.pid and self.pid_text.get().strip() == str(self.work.pid) and self.target_image
+            if (named or picked) and (tab := by_title(self.text.get(), self.target_image)):
+                return "Switch tab" if tab[1] else "Restore tab"
         if os.name == "nt" and self.ask_mode.get() and practice_request(self.text.get()):
             return "Open board"
         if app := self.named_app():
@@ -775,6 +784,13 @@ class Panel:
             if self.ai.get() and navigation_question(text, self.target_image):
                 return "Open with AI"
 
+    def preview_tab_switch(self):
+        if self.navigation_action() == "Restore tab":
+            self.message("Review tab return", "Restore the previous tab only if the window, tabs and selection still match.")
+        else:
+            self.message("Switch by title", "Match one open tab locally. Titles can be misleading. "
+                         "Switching can reveal the page or resume its activity.")
+
     def preview_chrome(self):
         from .chrome_appearance import OPTIONS, request
         key, value = request(self.text.get().strip(), self.target_image)
@@ -793,6 +809,8 @@ class Panel:
             return
         if preview and action == "Change Chrome":
             return self.preview_chrome()
+        if preview and action in ("Switch tab", "Restore tab"):
+            return self.preview_tab_switch()
         if preview and action in ("Open apps", "Run tools"):
             return self.preview_sequence()
         text, ai = self.text.get().strip(), self.ai.get()
@@ -811,6 +829,11 @@ class Panel:
             self.message("Stopped", "Could not monitor input. Try picking the window again.")
             return
         self.stop.clear()
+        if action in ("Switch tab", "Restore tab"):
+            self.message("Checking tabs…", "Move the mouse or press Esc to stop.")
+            self.dispatch(lambda: self.work.switch_tab(text, boundary=boundary, stop=self.stop),
+                          lambda result: self.message(result.title, result.detail), cancellable=True)
+            return
         if action in ("Open apps", "Run tools"):
             startup = self.allow_start.get()
             self.message("Checking all apps…", "Move the mouse or press Esc to stop.")
@@ -996,7 +1019,10 @@ class Panel:
             self.move_button.configure(state=state)
         if not self.plan:
             self.apply.configure(state="disabled")
-        if action == "Change Chrome":
+        if action in ("Switch tab", "Restore tab"):
+            if not self.work.title_receipt:
+                self.undo.configure(state="disabled")
+        elif action == "Change Chrome":
             if not self.work.chrome_receipt:
                 self.undo.configure(state="disabled")
         elif not (self.work.can_undo if self.ask_mode.get() else self.session.can_undo):
@@ -1012,6 +1038,7 @@ class Panel:
         self.model_controls()
 
     def pid_changed(self, *_):
+        self.work.title_receipt = None
         self.work.app_replay = None
         self.auto_open.set(False)
         self.allow_start.set(False)
@@ -1038,12 +1065,14 @@ class Panel:
             self.detail.configure(height=3)
             if self.work.pid is None and os.name == "nt" and not self.pid_text.get().strip():
                 if not self.auto_toggle.winfo_manager() and self.note.winfo_manager():
-                    self.auto_toggle.configure(text="Open tools in named apps on Enter or voice")
+                    self.auto_toggle.configure(text="Open tools or switch tabs by title in named apps on Enter or voice")
                     self.auto_toggle.pack(anchor="w", before=self.note)
                     self.launch_toggle.pack(anchor="w", before=self.note)
                 how = ("Enter or voice brings a single matching window forward and opens the tool."
                        if self.auto_open.get() else "Choose Open to bring one matching window forward. Enter previews.")
-                if self.navigation_action() in ("Open apps", "Run tools"):
+                if self.navigation_action() in ("Switch tab", "Restore tab"):
+                    self.preview_tab_switch()
+                elif self.navigation_action() in ("Open apps", "Run tools"):
                     self.preview_sequence()
                 elif self.allow_start.get() or self.navigation_action() == "Open app":
                     how = ("Enter or voice can start apps." if self.auto_open.get() and self.allow_start.get()
@@ -1055,6 +1084,8 @@ class Panel:
                 self.auto_toggle.pack_forget()
                 self.launch_toggle.pack_forget()
                 self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
+            elif self.navigation_action() in ("Switch tab", "Restore tab"):
+                self.preview_tab_switch()
             elif self.navigation_action() == "Change Chrome":
                 self.preview_chrome()
             elif self.target_image in EDITOR_IMAGES:
@@ -1261,6 +1292,8 @@ class Panel:
             text = self.work.app_replay
         if text == "undo" and self.navigation_action() == "Change Chrome":
             text = "Undo Chrome change"
+        if text == "undo" and self.navigation_action() in ("Switch tab", "Restore tab") and self.work.title_receipt:
+            text = "Undo tab switch in " + ("Chrome" if self.work.title_receipt.app == "chrome" else "Edge")
         self.text.set(text)
         self.preview()
 
@@ -1396,6 +1429,8 @@ class Panel:
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        if self.navigation_action() in ("Switch tab", "Restore tab"):
+            return self.preview_tab_switch()
         if self.navigation_action() in ("Open apps", "Run tools"):
             return self.preview_sequence()
         if app := self.named_app():
@@ -1775,6 +1810,9 @@ class Panel:
         requested = self.named_app() if pid and handle else None
         if pid and handle and self.ask_mode.get():
             from .chrome_appearance import request
+            from .tab_titles import request as by_title
+            if (tab := by_title(self.text.get())) and tab[1]:
+                requested = tab[0]
             if request(self.text.get().strip(), "chrome.exe"):
                 requested = "chrome"
         draft = self.text.get() if requested else ""
@@ -1803,7 +1841,8 @@ class Panel:
                     if requested and view == requested + ".exe":
                         self.text.set(draft)
                     category = "editor" if view in EDITOR_IMAGES else "browser"
-                    self.auto_toggle.configure(text=f"Open {category} tools on Enter or voice")
+                    self.auto_toggle.configure(text="Open editor tools on Enter or voice" if category == "editor"
+                                               else "Open browser tools or switch tabs by title on Enter or voice")
                     self.auto_toggle.pack(anchor="w", before=self.note)
                     if category == "browser":
                         self.sudoku_toggle.pack(anchor="w", before=self.note)

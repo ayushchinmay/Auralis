@@ -29,6 +29,13 @@ For example, “Open Search in VS Code then open Task Manager in Chrome”
 finishes in the task list. Only the supported tools in each program
 are available in a sequence.
 
+### Existing browser tabs
+
+In **Ask**, try “Switch to GitHub tab in Chrome”. This separate
+[title switch](setup.md#switch-to-an-open-browser-tab) checks the browser's
+native tab strip for a unique match. The guide's website addresses
+remain offline. A matching title cannot authenticate a website.
+
 ### Windows browser menus
 
 In **Ask → Pick window**, choose Chrome or Edge. “Where is the task manager?”

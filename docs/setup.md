@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.93.0
+# Install Open Computer Use 0.94.0
 
 ## Open an application
 
@@ -13,8 +13,8 @@ button for an explicit app request allows one startup. A tool question
 like “Where is the task manager in Chrome?” normally requires a running
 app. Enable **Start apps if needed** to allow startup for tool requests.
 
-For hands-free startup, enable both **Open tools in named apps on Enter
-or voice** and **Start apps if needed**. Choose **Voice → Arm wake phrase**,
+For hands-free startup, enable both **Open tools or switch tabs by title
+in named apps on Enter or voice** and **Start apps if needed**. Choose **Voice → Arm wake phrase**,
 say “Hey cursor”, wait for Listening and say “Open Chrome”. Try speech
 with the switches off first. Both permissions reset when you pick a
 window, edit the PID, change modes or restart.
@@ -87,7 +87,8 @@ commands open tools inside an app. Startup is optional as described above.
    VS Code”. **Preview** shows the route without looking for any window.
 2. Choose **Open in Edge** or **Open in VS Code** for this request.
    To run matching commands as soon as you press Enter or finish speaking,
-   enable **Open tools in named apps on Enter or voice**. This starts off.
+   enable **Open tools or switch tabs by title in named apps on Enter or voice**.
+   This starts off.
 3. For speech, choose **Voice → Arm wake phrase**, say “Hey cursor”, wait
    for Listening, then say “Where is the task manager in Chrome?” or
    “Open command palette in VS Code”. Each microphone session takes one
@@ -121,7 +122,7 @@ screen, collapsed group or custom ribbon can prevent verification.
 
 In **Ask**, try “Where are the margins in Word?”, “Open conditional
 formatting in Excel” or “Open slide size in PowerPoint”. Choose **Open**
-once or enable **Open tools in named apps on Enter or voice** for this
+once or enable **Open tools or switch tabs by title in named apps on Enter or voice** for this
 session. With **Pick window**, say “Open margins” or “Open Insert tab”.
 Typing “Open Review then Layout then Margins” in a picked Word window
 selects two tabs and leaves the dropdown open.
@@ -211,12 +212,42 @@ The adapter expects a visible 9×9 grid with ordinary digits. Frames, pencil
 marks and layout changes can prevent recognition. The website can see
 edits on its own page. Live site editing has not been tested.
 
+## Switch to an open browser tab
+
+In **Ask**, name a running browser and some words from a title. Try
+“Switch to my GitHub tab in Chrome” or “Find the tab titled Project
+Atlas in Edge”. With several windows open, use **Pick window** and
+try “Switch to the Workshop Notes tab”.
+
+**Preview** explains the action without reading tabs. Choose **Switch
+tab** to run it once. For hands-free use, enable the option to open
+tools or switch tabs on Enter or voice. Say “Hey cursor” when armed,
+wait for Listening, then say “Switch to YouTube tab in Edge”. The
+voice list covers 40 common names, including Gmail, GitHub, Google
+Drive, ChatGPT and Spotify. Type other title words.
+
+The helper looks for one match using consecutive whole words. Give
+more words if several tabs match. It never opens a new page or starts
+a browser for this request. Selecting a tab may reveal private content
+or resume page activity. Any website can choose a title. Check the
+address before entering personal information.
+
+Choose **Review undo** and then **Restore tab**, or type “Undo tab
+switch in Chrome” and choose **Restore tab**. Undo checks the original
+window, tab order, current selection and the two titles. It expires on
+reconnection or a failed identity check. Undo always needs a click.
+
+Use a standard window with visible horizontal tabs. Hidden or grouped
+tabs, other frame layouts, changing titles and private windows may
+prevent verification. Only the Windows helper compares live titles.
+They stay out of speech recognition, model prompts and run logs.
+
 ## Open a browser tool
 
 1. Select **Ask → Pick window** and switch to a trusted, visible Chrome or Edge
    window during the countdown. Use a standard Windows installation and English menus.
    A PID alone does not grant menu access.
-2. Back in the panel, enable **Open browser tools on Enter or voice** for that
+2. Back in the panel, enable **Open browser tools or switch tabs by title on Enter or voice** for that
    connection. Ask “Where is the task manager in Chrome?” and press Enter. In Edge,
    ask “Where is the task manager in Edge?” The app follows **More tools**, opens the
    requested window and verifies its native Task Manager view. No process is ended.
@@ -309,8 +340,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.93.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.93.0.txt)
+1. Get **Open-Computer-Use-0.94.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.94.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

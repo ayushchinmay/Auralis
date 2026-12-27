@@ -166,8 +166,9 @@ internal sealed class Annotations : ApplicationContext
     static InkLayer Confirmation(string label, bool opened, Rectangle area, float scale, Func<bool> valid)
     {
         var at = new Point(area.Left + (int)(34 * scale), area.Bottom - (int)(135 * scale));
-        var ink = new Ink("point", Color.FromArgb(59, 220, 166),
-                          label + (opened ? "\nOpened" : "\nAlready open"), at);
+        var detail = label == "Browser tab" ? (opened ? "Selected" : "Already selected") :
+                     (opened ? "Opened" : "Already open");
+        var ink = new Ink("point", Color.FromArgb(59, 220, 166), label + "\n" + detail, at);
         return InkLayer.Present(ink, area, scale, 1750, valid, true);
     }
 

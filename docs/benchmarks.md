@@ -1,5 +1,41 @@
 # Open Computer Use measurements
 
+## Browser tab selection in 0.94.0
+
+The installed Windows build passed these checks in both Chrome and
+Edge. Each browser used a blank profile, an isolated desktop and five
+local pages with blocked external networking. The lab supplied synthetic
+Windows Zira speech and simulated foreground handoff. It checked the
+browser window title independently of the helper's UI Automation checks.
+
+| Case | Observed result |
+| --- | --- |
+| Named request | “Switch to GitHub tab in Chrome” or its Edge equivalent stayed in preview until the Enter and voice permission was enabled. The matching tab became active. |
+| Picked window | Reconnection cleared automatic permission. Spoken “Switch to GitHub tab” produced a draft. Typed title words switched the tab. |
+| Ambiguous and missing matches | Two project tabs caused a refusal. A decoy tab inside the webpage did not qualify. Both checks left the original tab active. |
+| Undo | The original tab was restored after a named switch and after a picked switch. Repeating a matching request kept the undo available. Opening Extensions invalidated the earlier undo. |
+| Stop | Signaling the native cancellation event after a match and before selection left the starting tab active. |
+
+The local voice catalog includes 40 title phrases per browser. Only
+the GitHub variants were checked with synthesized speech in this lab.
+These checks do not measure live microphone accuracy, physical input
+latency, web service identity or performance against other agents.
+
+An isolated 0.93.0 to 0.94.0 installer upgrade retained preferences,
+the previous build and a synthetic note through restart and uninstall.
+Automatic navigation and startup both required fresh opt-in on restart.
+In a separate trial both browsers opened Task Manager from synthetic
+speech, recognized that it was already open on repeat, then opened
+Extensions, Settings and Privacy. Chrome also opened Downloads.
+
+Run the tests on a Windows lab branch with the checksum-pinned installers.
+
+```powershell
+python -m benchmarks.tab_title_lab --installed
+python -m benchmarks.browser_navigation_lab --installed
+python -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows ribbon navigation in 0.93.0
 
 The test host loaded the installed editor helper on private non-input

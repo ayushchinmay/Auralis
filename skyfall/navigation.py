@@ -23,7 +23,7 @@ SECTIONS = {
     "performance": ("Performance", "performance", "memory saver", "energy saver"),
     "search": ("Search engine", "search engine", "default search engine"),
 }
-LABELS = {"tasks": "Browser Task Manager", "extensions": "Extensions", "settings": "Settings",
+LABELS = {"tasks": "Browser Task Manager", "extensions": "Extensions", "settings": "Settings", "tabtitle": "Browser tab",
           "downloads": "Downloads", **{key: value[0] for key, value in SECTIONS.items()},
           **{key: item.title for group in editors.DESTINATIONS.values() for key, item in group.items()}}
 ALIASES = {alias: key for key, (_, *terms) in SECTIONS.items() for alias in terms}

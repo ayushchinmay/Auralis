@@ -71,8 +71,12 @@ static class SpeechBridge
                 byte[] bytes = reader.ReadBytes(size);
                 if (bytes.Length != size) return 2;
                 var words = System.Text.Encoding.ASCII.GetString(bytes).Split('|');
-                if (words.Length < 2 || words.Length > 2048 ||
-                    words.Any(s => String.IsNullOrWhiteSpace(s) || !Regex.IsMatch(s, @"\A[a-z ]{2,80}\z")) ||
+                if (words.Length < 2 || words.Length > 2048) return 2;
+                // One bounded prefix expansion. Validate each decoded phrase before SAPI.
+                for (int i = 0; i < words.Length; i++)
+                    if (words[i].StartsWith("~", StringComparison.Ordinal))
+                        words[i] = "where is the " + words[i].Substring(1);
+                if (words.Any(s => String.IsNullOrWhiteSpace(s) || !Regex.IsMatch(s, @"\A[a-z ]{2,80}\z")) ||
                     words.Distinct().Count() != words.Length) return 2;
                 return Recognize(words, pipe);
             }

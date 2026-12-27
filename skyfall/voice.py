@@ -134,6 +134,20 @@ def named_commands():
     return words
 
 
+def title_commands(browser):
+    """Only public names go into speech recognition. Never feed it a live tab list."""
+    sites = ("YouTube", "Gmail", "Google Drive", "Google Docs", "Google Sheets", "Google Slides",
+             "Google Calendar", "Google Maps", "Google Meet", "Google Photos", "Google Translate",
+             "Outlook", "OneDrive", "Teams", "Bing", "Copilot", "ChatGPT", "Claude", "Gemini",
+             "GitHub", "GitLab", "Stack Overflow", "Wikipedia", "Reddit", "Facebook", "Instagram",
+             "LinkedIn", "WhatsApp", "Discord", "Slack", "Zoom", "Netflix", "Spotify", "Twitch",
+             "Amazon", "Canva", "Figma", "Notion", "Trello", "Jira")
+    spoken = {"ChatGPT": "chat g p t", "GitHub": "git hub", "GitLab": "git lab", "OneDrive": "one drive"}
+    suffixes = (" in Chrome", " in Edge") if browser == "named" else ("",)
+    return {"switch to " + spoken.get(site, site.lower()) + " tab" + suffix.lower():
+            "Switch to " + site + " tab" + suffix for suffix in suffixes for site in sites}
+
+
 def vocabulary(finder, *, ask=False, browser=None):
     """Keys are spoken forms. Values are ordinary panel requests, never action JSON."""
     if finder:
@@ -193,6 +207,8 @@ def vocabulary(finder, *, ask=False, browser=None):
                             phrases[first+" and "+second] = tools[first]+" then "+tools[second]
             else:
                 phrases.update(menus)
+            if browser in ("named", "chrome.exe", "msedge.exe"):
+                phrases.update(title_commands(browser))
             if browser in IMAGES:
                 for item in DESTINATIONS[IMAGES[browser]].values():
                     phrases["open " + item.title.lower().replace("3d", "three d")] = "Open " + item.title
@@ -232,6 +248,12 @@ def grammar_frame(phrases):
             not re.fullmatch("[a-z ]{2,80}", word) or not word.strip() for word in phrases):
         raise ProbeError("voice_engine")
     payload = "|".join(phrases).encode("ascii")
+    if len(payload) > MAX_GRAMMAR_BYTES:
+        # A single fixed prefix code leaves every phrase and reply index intact.
+        # '~' is excluded from input by the alphabet check above.
+        prefix = "where is the "
+        payload = "|".join("~" + word.removeprefix(prefix) if word.startswith(prefix) else word
+                           for word in phrases).encode("ascii")
     if len(payload) > MAX_GRAMMAR_BYTES:
         raise ProbeError("voice_engine")
     return len(payload).to_bytes(4, "little") + payload

@@ -1,0 +1,152 @@
+"""Test native browser tabs on a non-input desktop with synthetic offline pages only."""
+import json
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+
+from benchmarks.browser_guide_lab import APPS, PAGE, lab, trial
+from benchmarks.linux_lab import check
+from skyfall.audit import branch
+
+
+DECOY = """<div role=tablist aria-label="Tabs"><div role=tab>Decoy tab</div>
+           <div role=tab>GitHub</div></div>"""
+
+
+def pages(home):
+    for index, title in enumerate(("Project Atlas - GitHub", "Project Alpine", "Workshop Notes", "Studio 2026")):
+        path = home/("page%d.html" % index)
+        with path.open("x", encoding="utf-8") as f:
+            f.write(PAGE.replace("OCU test ready", title).replace("<script>", DECOY+"<script>"))
+        yield path.as_uri()
+
+
+def exercise(desk, name, pid, hwnd, app, compact):
+    lab.isolated(desk, name)
+    from contextlib import closing, nullcontext
+    from threading import Event
+    import time
+    import tkinter as tk
+    from unittest.mock import patch
+    from benchmarks.named_window_lab import foreground
+    from benchmarks.voice_lab import chunks, synthesize
+    from skyfall.audit import Run
+    from skyfall.config import load_config
+    from skyfall.interruption import StopSignal
+    from skyfall.panel import Panel
+    from skyfall.session import Session
+    from skyfall.voice import DEFAULTS, transcribe
+    from skyfall.windows import compiled_helper, helper_process
+
+    run = Run()
+    steps = []
+
+    def active(title):
+        lab.isolated(desk, name)
+        visible = dict(lab.windows(desk, pid))
+        check(visible.get(hwnd, "").startswith(title), "wrong tab")
+        check("Unexpected action" not in str(visible), "page received input")
+
+    with closing(Session(load_config(Path("config.yaml")), run)) as session:
+        root = tk.Tk()
+        panel = Panel(root, session, start_in_ask=True)
+        def wait():
+            until = time.monotonic()+18
+            while panel.busy:
+                lab.isolated(desk, name)
+                check(time.monotonic() < until, "switch timeout")
+                root.update()
+                time.sleep(.015)
+            root.update()
+
+        def expect(status, title):
+            wait()
+            check(panel.summary.cget("text") == status, f"{app} step {len(steps)+1} " + panel.summary.cget("text")+" "+panel.detail.cget("text"))
+            active(title)
+            steps.append(status)
+
+        try:
+            wait()
+            active("OCU test ready")
+            with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+                audio = synthesize(sample, "switch to git hub tab in "+app.lower(), "Zira")
+                draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
+                                   ask=True, browser="named")
+                check(draft.text == "Switch to GitHub tab in "+app, "tab voice mismatch")
+                audio = synthesize(sample, "switch to git hub tab", "Zira")
+                picked_voice = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
+                                          ask=True, browser="msedge.exe" if app == "Edge" else "chrome.exe")
+                check(picked_voice.text == "Switch to GitHub tab", "picked voice grammar")
+            panel.voice_draft(draft)
+            check(not panel.busy and not panel.auto_open.get(), "voice triggered without permission")
+            panel.preview()
+            check(panel.summary.cget("text") == "Switch by title" and not panel.work.title_receipt, "preview")
+            active("OCU test ready")
+            panel.auto_toggle.invoke()
+            with foreground(desk, name, hwnd, root.winfo_id()):
+                panel.voice_draft(draft)
+                expect("Tab selected", "Project Atlas")
+            check(not panel.work.pid and panel.work.title_receipt and panel.undo.cget("state") == "normal",
+                  "named receipt")
+            panel.undo.invoke()
+            check(panel.navigation_action() == "Restore tab" and not panel.automatic_action(), "automatic undo")
+            with foreground(desk, name, hwnd, root.winfo_id()):
+                panel.open_button.invoke()
+                expect("Tab restored", "OCU test ready")
+            panel.attach(pid, hwnd)
+            wait()
+            check(not panel.auto_open.get() and panel.work.title_receipt is None, "picked state")
+            with patch("skyfall.interruption.input_reader", return_value=lambda: (100, hwnd)):
+                panel.voice_draft(picked_voice)
+                check(not panel.busy and not panel.work.title_receipt, "voice permission survived reconnect")
+                for text, status, title in (
+                    ("Switch to my project tab", "Several tabs match", "OCU test ready"),
+                    ("Find the tab called Decoy", "No matching tab", "OCU test ready"),
+                    ("Find the tab titled Workshop Notes", "Tab selected", "Workshop Notes"),
+                    ("Switch to Workshop Notes tab", "Already selected", "Workshop Notes"),
+                    ("Undo tab switch", "Tab restored", "OCU test ready"),
+                    ("Go to the Studio 2026 tab", "Tab selected", "Studio 2026"),
+                ):
+                    panel.text.set(text)
+                    check(panel.navigation_action() in ("Switch tab", "Restore tab"), "switch unavailable")
+                    panel.open_button.invoke()
+                    expect(status, title)
+                # Supply a real kernel stop signal after matching but before selecting.
+                owner = "chrome" if app == "Chrome" else "msedge"
+                with closing(StopSignal()) as cancel, compiled_helper(run, "BrowserNav") as helper, helper_process(
+                        helper, str(pid), str(hwnd), owner, "tabtitle", cancel.key, run=run) as (child, receive):
+                    child.stdin.write(b"match R2l0SHVi\n")
+                    child.stdin.flush()
+                    check(receive() == "ready", "cancel preparation")
+                    cancel.set()
+                    child.stdin.write(b"select\n")
+                    child.stdin.flush()
+                    check(receive() == "unavailable", "cancel ignored")
+                active("Studio 2026")
+                panel.text.set("Open extensions")
+                panel.open_button.invoke()
+                wait()
+                active("Extensions")
+                panel.text.set("Undo tab switch")
+                panel.open_button.invoke()
+                expect("Tabs changed", "Extensions")
+                check(panel.work.title_receipt is None, "stale return")
+            check(not session.router and not any(x in str(run.events).lower() for x in
+                  ("github", "workshop", "project atlas", "studio 2026")), "private metadata")
+        finally:
+            panel.close()
+    run.finish(False)
+    return app, steps, "voice and cancellation verified"
+
+
+if __name__ == "__main__":
+    check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
+    lab.api()
+    with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
+        from benchmarks.installed_menu_lab import install
+        package = install(Path(tmp)/"private", "0.94.0") if "--installed" in sys.argv else None
+        for app in APPS:
+            if "--edge" in sys.argv and app != "Edge":
+                continue
+            print(json.dumps(trial(app, package, paths=7)), flush=True)
