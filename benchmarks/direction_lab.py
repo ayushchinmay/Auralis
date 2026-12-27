@@ -154,6 +154,8 @@ def document(pid):
 
 
 class Browser:
+    before_dispatch = None
+
     def __init__(self, server, display, driver):
         from Xlib import X
         self.server, self.display, self.driver = server, display, driver
@@ -208,6 +210,8 @@ class Browser:
     def press(self, key, guard):
         owned_server(self.display, self.server)
         code = ARROWS[key]
+        if self.before_dispatch is not None:
+            self.before_dispatch()
         guard.check()
         self.driver.call("/actions", {"actions": [{"type": "key", "id": "navigation", "actions": [
             {"type": "keyDown", "value": code}, {"type": "keyUp", "value": code}]}]})
@@ -344,7 +348,7 @@ def trial(browser, agent, live_vote):
                 keys=keys, score=score, verified_keys=agent.completed, polls=judge.samples)
 
 
-def takeover(browser, agent, after):
+def takeover(browser, agent, after, *, before_dispatch=False):
     from Xlib import X
     from Xlib.ext import xtest  # register XTEST on the private display
     started = None
@@ -360,15 +364,20 @@ def takeover(browser, agent, after):
             browser.display.sync()
 
     ticket = agent.preview(TASK)
+    if before_dispatch:
+        # Inject after page revalidation but before the adapter's last guard.
+        browser.before_dispatch = lambda: move(agent.completed, len(EXPECTED))
     with X11Guard(X11Boundary()) as guard:
         try:
-            agent.confirm(ticket, guard, progress=move)
+            agent.confirm(ticket, guard, progress=None if before_dispatch else move)
         except ProbeError as error:
             ended = time.perf_counter()
             check(started is not None and str(error) == "tabs_cancelled" and guard.stop.is_set(),
                   "unexpected cancellation")
         else:
             raise RuntimeError("missed takeover")
+        finally:
+            browser.before_dispatch = None
     completed = agent.completed
     check(completed == after and agent.pending is None, "wrong stop point")
     with X11Guard(X11Boundary()) as fresh:
@@ -391,6 +400,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--preflight", action="store_true")
     mode.add_argument("--takeover", action="store_true", help="interrupt each gap between keys")
+    mode.add_argument("--before-dispatch", action="store_true", help="interrupt immediately before each key")
     mode.add_argument("--final-stop", action="store_true", help="interrupt on the final acknowledgement")
     mode.add_argument("--measure", action="store_true", help="three consecutive direct trials")
     mode.add_argument("--ai", action="store_true", help="three trials using the isolated host advisor pipe")
@@ -399,10 +409,14 @@ def main():
     config = load_config(Path("config.yaml"))
     with private_x11() as (server, display, stack), chromium(stack) as driver:
         print("Chromium", driver.version, flush=True)
-        if args.takeover or args.final_stop:
-            for after in ((len(EXPECTED),) if args.final_stop else range(1, len(EXPECTED))):
+        if args.takeover or args.final_stop or args.before_dispatch:
+            positions = range(0 if args.before_dispatch else 1, len(EXPECTED))
+            for after in ((len(EXPECTED),) if args.final_stop else positions):
                 browser = Browser(server, display, driver)
-                row = takeover(browser, DirectionSession(browser, config["safety"]), after)
+                row = takeover(browser, DirectionSession(browser, config["safety"]), after,
+                               before_dispatch=args.before_dispatch)
+                if args.before_dispatch:
+                    row["before_key"] = after + 1
                 print(json.dumps(row, allow_nan=False), flush=True)
             return
         results = []

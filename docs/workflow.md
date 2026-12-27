@@ -595,7 +595,13 @@ to verify the Git blob ID, instruction, published times and final counters.
 ```sh
 python -m benchmarks.compare_directions
 python -m benchmarks.compare_directions --reference /path/to/everyday.json
+python -m benchmarks.compare_directions --v078 --reference /path/to/everyday.json
 ```
+
+For the 0.78.0 interruption measurements, run the isolated direction lab
+with each of `--before-dispatch`, `--takeover` and `--final-stop` separately.
+Keep all 20 pre-dispatch rows, 19 between-key rows and the final acknowledgement.
+The first pre-dispatch trial must observe zero keys.
 
 ## Windows integration tests
 

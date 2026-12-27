@@ -3,6 +3,46 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Shared Chromium task and interruption in 0.78.0
+
+The [six trials and 40 interruptions](browser-078-evidence.json) used
+the [0.78.0 wheel](SHA256SUMS-0.78.0.txt) on a private Alpine X11 desktop
+with Chromium 142.0.7444.59. AT-SPI identified the document. The lab
+adapter checked focus, URL and document state around WebDriver key actions.
+All six trials sent the exact requested 20 arrows to the pinned 2048 page,
+reached score 88 and passed independent window-title polling every 250 ms.
+The general desktop assistant does not expose this lab keyboard adapter.
+
+| Mode | Trial times in seconds | Median |
+| --- | --- | ---: |
+| Direct | 4.254, 4.254, 4.254 | 4.254 |
+| Local model checks the instruction before execution | 10.756, 4.503, 4.753 | 4.753 |
+
+The first AI trial waited 6.532 s for the host response while Ollama
+was starting. The other two waits were 335 ms and 574 ms. The host
+can start preparing before the guest timer begins. Browser startup,
+speech and human review are excluded. Lab approval is automatic.
+The [published single macOS runs](https://github.com/Mars-CRM-Agent/OpenSkydive/blob/f281f6ed9b1ad51b9324eee81e774aa33a187a2f/bench/results/everyday.json)
+took 9.770 s for Skydive and 31.434 s for Freefall. Both local medians
+were faster on this task. The first AI trial was slower than Skydive.
+The AI median clears the five-second tie threshold by just 17 ms,
+less than one poll. The machines and input methods differed.
+
+The interruption trials injected XTEST pointer motion inside the guest.
+Cancellation timing starts immediately before requesting motion and ends
+when the adapter or session reports cancellation.
+
+| Injection point | Trials | Median ms | Maximum ms |
+| --- | ---: | ---: | ---: |
+| After page verification, before the last check preceding each key | 20 | 0.383 | 0.557 |
+| After each key except the last | 19 | 0.328 | 0.545 |
+| After the last acknowledgement | 1 | 0.300 | 0.300 |
+
+After 250 ms, the trusted event log, document count and title agreed on
+the exact prefix in every trial. Cancelled approvals could not be reused.
+This measures synthetic events at known checkpoints. It leaves physical
+devices, in-flight commands and competitor stop times unmeasured.
+
 ## Windows viewer with local inference in 0.78.0
 
 Three runs of `python -m skyfall bench --native` used fresh private

@@ -14,6 +14,7 @@ from benchmarks.linux_lab import check
 RESULTS_BLOB = "78413ce4ae424d4af409e4ed3596ddfee420d4b1"
 REPORT = Path(__file__).resolve().parents[1] / "docs" / "direction-evidence.json"
 RELEASE = REPORT.with_name("browser-release-evidence.json")
+CURRENT = REPORT.with_name("browser-078-evidence.json")
 
 
 def reference(raw):
@@ -55,25 +56,38 @@ def validate(row, ai):
     return row["elapsed_ms"] if strict else inf
 
 
-def compare(data, *, release=False):
+def stops(rows, positions, *, before=False):
+    check(len(rows) == len(positions), "missing takeover")
+    for index, row in zip(positions, rows):
+        delay = row["cancel_ms"]
+        check(all(type(row[k]) is int and row[k] == index
+                  for k in ("after", "observed_keys", "verified_keys"))
+              and (not before or type(row.get("before_key")) is int and row["before_key"] == index + 1)
+              and row["exact_prefix"] is True and row["replay_rejected"] is True
+              and type(delay) in (int, float) and isfinite(delay) and delay > 0, "invalid takeover")
+    delays = [row["cancel_ms"] for row in rows]
+    return dict(n=len(rows), median_ms=median(delays), max_ms=max(delays))
+
+
+def compare(data, *, release=False, current=False):
     check(data["fixture_commit"] == REVISION and data["fixture_sha256"] == DIGEST
           and data["results_blob"] == RESULTS_BLOB, "source mismatch")
     summary = {}
-    if release:
-        manifest = REPORT.with_name("SHA256SUMS-0.75.0.txt").read_text().splitlines()
-        check(f'{data["wheel_sha256"]}  open_computer_use-0.75.0-py3-none-any.whl' in manifest
+    if release or current:
+        version = "0.78.0" if current else "0.75.0"
+        manifest = REPORT.with_name(f"SHA256SUMS-{version}.txt").read_text().splitlines()
+        check(f'{data["wheel_sha256"]}  open_computer_use-{version}-py3-none-any.whl' in manifest
               and data["reference_ms"] == {"skydive": 9770, "freefall": 31434}, "release mismatch")
-        rows = data["takeover"]
-        check(len(rows) == 19, "missing takeover")
-        for index, row in enumerate(rows, 1):
-            delay = row["cancel_ms"]
-            check(all(type(row[k]) is int and row[k] == index
-                      for k in ("after", "observed_keys", "verified_keys"))
-                  and row["exact_prefix"] is True and row["replay_rejected"] is True
-                  and type(delay) in (int, float) and isfinite(delay) and delay > 0, "invalid takeover")
-        delays = [row["cancel_ms"] for row in rows]
-        summary["takeover"] = dict(n=len(rows), median_ms=median(delays), max_ms=max(delays))
-    groups = ("direct", "ai") if release else ("first_direct", "first_ai", "direct", "ai")
+        summary["takeover"] = stops(data["takeover"], range(1, 20))
+    if current:
+        summary["before_dispatch"] = stops(data["before_dispatch"], range(20), before=True)
+        summary["final_stop"] = stops(data["final_stop"], [20])
+        probes = data["probes"]
+        check(len(probes) == 1 and probes[0]["schema_ok"] is True
+              and probes[0]["vram_spill"] is False and probes[0]["status"] == "ok"
+              and probes[0]["role"] == "reflex_router" and 0 < probes[0]["probe_ms"] < 1000,
+              "router probe failed")
+    groups = ("direct", "ai") if release or current else ("first_direct", "first_ai", "direct", "ai")
     for name in groups:
         batch = data[name]
         check(len(batch) == 3, "keep all three trials")
@@ -90,13 +104,16 @@ def compare(data, *, release=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--release", action="store_true", help="score the 0.75.0 wheel and takeover tests")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--release", action="store_true", help="score the 0.75.0 wheel and takeover tests")
+    mode.add_argument("--v078", action="store_true", help="score 0.78.0 including pre-dispatch interruptions")
     parser.add_argument("--reference", type=Path, help="upstream bench/results/everyday.json")
     args = parser.parse_args()
-    data = json.loads((RELEASE if args.release else REPORT).read_text(encoding="utf-8"))
+    source = CURRENT if args.v078 else RELEASE if args.release else REPORT
+    data = json.loads(source.read_text(encoding="utf-8"))
     if args.reference:
         check(reference(args.reference.read_bytes()) == data["reference_ms"], "incorrect reference times")
-    print(json.dumps(compare(data, release=args.release), indent=2, allow_nan=False))
+    print(json.dumps(compare(data, release=args.release, current=args.v078), indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":

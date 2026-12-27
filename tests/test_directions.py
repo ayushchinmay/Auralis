@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock
 
 from benchmarks.direction_lab import EXPECTED, TASK
-from benchmarks.compare_directions import RELEASE, REPORT, compare, reference, validate
+from benchmarks.compare_directions import CURRENT, RELEASE, REPORT, compare, reference, validate
 from skyfall.audit import public_row
 from skyfall.directions import DirectionSession, Pattern, Surface, check_meaning, interpret
 from skyfall.interruption import DispatchGuard
@@ -17,6 +17,25 @@ from skyfall.tabs import Strip, sequence
 class DirectionEvidenceTests(unittest.TestCase):
     def setUp(self):
         self.data = json.loads(REPORT.read_text(encoding="utf-8"))
+
+    def test_dispatch_interruptions_cover_first_to_last_key_and_final_ack(self):
+        data = json.loads(CURRENT.read_text(encoding="utf-8"))
+        totals = compare(data, current=True)
+        self.assertEqual(totals["before_dispatch"]["n"], 20)
+        self.assertEqual(totals["takeover"]["n"], 19)
+        self.assertEqual(totals["final_stop"]["n"], 1)
+        for name in ("direct", "ai"):
+            self.assertEqual(totals[name]["passed"], 3)
+        for group, index, field, value in (
+                ("before_dispatch", 0, "before_key", True),
+                ("before_dispatch", 0, "observed_keys", 1),
+                ("before_dispatch", -1, "before_key", 19),
+                ("final_stop", 0, "replay_rejected", False),
+                ("probes", 0, "vram_spill", True)):
+            rows = data[group].copy()
+            rows[index] = {**rows[index], field: value}
+            with self.subTest(group=group, field=field), self.assertRaises(RuntimeError):
+                compare({**data, group: rows}, current=True)
 
     def test_release_requires_exact_stops_and_consumed_reviews(self):
         data = json.loads(RELEASE.read_text(encoding="utf-8"))
