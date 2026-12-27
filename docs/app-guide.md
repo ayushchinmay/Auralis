@@ -187,6 +187,15 @@ A missing branch can return a labeled default. A changed or ambiguous
 result stops the lookup. The app never opens a PCB tool on your behalf.
 Schematic Editor, project-manager windows and translated interfaces may differ.
 
+You can also describe a task using one of the supported phrases. For
+example, “Where can I edit a footprint?” points to Tools → Footprint
+Editor. “Where are the footprint libraries?” points to Preferences →
+Manage Footprint Libraries. “Where is the differential pair router?”
+points to Route → Route Differential Pair. For a broad question about
+routing, libraries, design rules or the footprint tool, Ask lists choices.
+Repeat the question with the specific tool name. These matches use
+local rules and require no model or web request.
+
 | Command | Menu path | Default key |
 | --- | --- | --- |
 | Hotkey list | Help → List Hotkeys | `Ctrl+F1` |

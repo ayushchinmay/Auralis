@@ -9,6 +9,57 @@ from skyfall.ollama import ProbeError
 
 
 class PCBGuideTests(TestCase):
+    def test_phrase_runs_match_packaged_versions(self):
+        import json
+        from pathlib import Path
+        from benchmarks.menu_phrases import QUESTIONS, AMBIGUOUS
+        from benchmarks.compare_short import elapsed
+        docs = Path(__file__).parents[1]/"docs"
+        evidence = json.loads((docs/"menu-phrases-evidence.json").read_bytes())
+        for row, version, hits in zip(evidence["routing"], ("0.59.0", "0.60.0"), (4, 30), strict=True):
+            hashes = (docs/f"SHA256SUMS-{version}.txt").read_text().splitlines()
+            self.assertIn(row["wheel_sha256"]+f"  open_computer_use-{version}-py3-none-any.whl", hashes)
+            self.assertEqual(row["version"], version)
+            self.assertEqual(row["correct"], [True]*hits + [False]*(len(QUESTIONS)-hits))
+        self.assertEqual(len(evidence["sessions"]), 3)
+        for run in evidence["sessions"]:
+            self.assertEqual(run["wheel_sha256"], evidence["routing"][1]["wheel_sha256"])
+            self.assertTrue(run["checked_bindings"] and run["wrong_app_declined"])
+            self.assertEqual(run["clarifications"], len(AMBIGUOUS))
+            self.assertEqual(len(run["draw_ms"]), len(QUESTIONS))
+            for value in run["draw_ms"]:
+                elapsed(value)
+
+    def test_conversational_menu_questions(self):
+        from benchmarks.menu_phrases import QUESTIONS, score
+        self.assertEqual({title for _, title in QUESTIONS}, {item[0] for item in PCB_MENUS})
+        self.assertEqual(score(), [True] * len(QUESTIONS))
+        for query in ("Where can I edit a footprint then click it?", "Where are the libraries or paths?",
+                      "Where can I check design rules and run DRC?", "Route a trace", "Where are my passwords?"):
+            self.assertIsNone(location(query, self.fail))
+        self.assertEqual(location("Which menu has the Mixer?", lambda: "fl64.exe").prefix, ("View",))
+        self.assertEqual(location("Where are the Line Numbers?", lambda: "mousepad").prefix, ("View",))
+        self.assertTrue(location("Where do I find Format Painter?", lambda: "winword.exe").ribbon)
+
+    def test_clarify_before_search_or_inference(self):
+        from benchmarks.menu_phrases import AMBIGUOUS
+        from skyfall.app_guide import pcb_choices, question
+        session = Mock()
+        work = Workspace(session)
+        self.addCleanup(work.close)
+        with patch("skyfall.ask.target.bind", return_value=nullcontext(Mock())):
+            work.connect(97, writable=True)
+        work.check.image_name.return_value = "pcbnew.exe"
+        for text in AMBIGUOUS:
+            self.assertIsNone(pcb_choices(text, question(text), lambda: "eeschema.exe"))
+            answer = work.preview(text, True)
+            self.assertEqual((answer.kind, answer.outcome), ("find", "abstain"))
+            self.assertIn("Did you mean", answer.detail)
+            self.assertIsNone(work.ticket)
+            self.assertIsNone(work.pending)
+        session.preview.assert_not_called()
+        session.model_call.assert_not_called()
+
     def test_packaged_editor_evidence(self):
         import json
         from pathlib import Path

@@ -1,5 +1,31 @@
 # Open Computer Use measurements
 
+## KiCad menu questions in 0.60.0
+
+The [30 questions](../benchmarks/menu_phrases.py) include six examples
+from the earlier release and target specific gaps in the English guide.
+The 0.59.0 wheel matched four, missing both “Where are the footprint
+libraries?” and “Where is the differential pair router?” The 0.60.0
+wheel matched all 30. This is a regression suite developed alongside
+the rules. It cannot estimate accuracy on unfamiliar wording or rank
+other assistants.
+
+The [three fresh sessions](menu-phrases-evidence.json) used the same
+Windows PCB Editor setup as below. All 90 answers matched the live menu
+and shortcut and displayed a native overlay. Four ambiguous questions
+per session returned a clarification. No model or menu command ran.
+
+| Ask preview through checked drawing | Observations | Median | Slowest |
+| --- | ---: | ---: | ---: |
+| First drawing, including helper startup | 3 | 1,253 ms | 1,402 ms |
+| Subsequent drawings | 87 | 20.6 ms | 81.8 ms |
+
+With both local wheels and checksum files, run `python -m benchmarks.menu_phrases`
+for the routing comparison. On a Windows lab branch with a blank test
+environment, run `python -m benchmarks.kicad_lab --phrases` for one
+packaged session. Timing excludes connecting to the editor, the four
+clarifications and the independent menu checks before and after drawing.
+
 ## Windows KiCad PCB Editor in 0.59.0
 
 The [packaged application](kicad-evidence.json) verified all 24 menu

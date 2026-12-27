@@ -24,30 +24,30 @@ OFFICE_HOME = (
 # English menus read from a blank standalone PCB Editor 10.0.3 window.
 # Keep the familiar command name separate from the provider's exact label.
 PCB_MENUS = (
-    ("Hotkey list", "Help → List Hotkeys", "Ctrl+F1", "keyboard shortcuts|hotkeys|list hotkeys"),
-    ("Search panel", "View → Panels → Search", "Ctrl+G", "search"),
-    ("Properties panel", "View → Panels → Properties", "", "properties"),
-    ("Appearance panel", "View → Panels → Appearance", "", "appearance"),
-    ("Net Inspector", "View → Panels → Net Inspector", "", "net inspector panel"),
-    ("Design Blocks", "View → Panels → Design Blocks", "", "design blocks panel"),
-    ("3D Viewer", "View → 3D Viewer", "Alt+3", "3d view|board viewer"),
-    ("Footprint Library Browser", "View → Footprint Library Browser", "", "footprint browser"),
-    ("Zoom to Fit", "View → Zoom to Fit", "Home", "fit board"),
-    ("Flip Board View", "View → Flip Board View", "", "flip view"),
-    ("Design Rules Checker", "Inspect → Design Rules Checker", "", "drc|design rule check|design rules check"),
-    ("Board statistics", "Inspect → Show Board Statistics", "", "show board statistics|board stats"),
-    ("Measure Tool", "Inspect → Measure Tool", "Ctrl+Shift+M", "measure|ruler"),
-    ("Clearance Resolution", "Inspect → Clearance Resolution", "", "clearance"),
-    ("Route Single Track", "Route → Route Single Track", "X", "route track|single track"),
-    ("Route Differential Pair", "Route → Route Differential Pair", "6", "differential pair|diff pair"),
-    ("Interactive Router Settings", "Route → Interactive Router Settings", "Ctrl+<", "router settings"),
-    ("Calculator Tools", "Tools → Calculator Tools", "", "calculator"),
-    ("DRC Rule Editor", "Tools → DRC Rule Editor", "", "rule editor"),
-    ("Footprint Editor", "Tools → Footprint Editor", "", "edit footprints"),
-    ("Zone Manager", "Tools → Zone Manager", "", "zones"),
-    ("Configure Paths", "Preferences → Configure Paths", "", "paths"),
-    ("Manage Footprint Libraries", "Preferences → Manage Footprint Libraries", "", "footprint libraries"),
-    ("Manage Design Block Libraries", "Preferences → Manage Design Block Libraries", "", "design block libraries"),
+    ("Hotkey list", "Help → List Hotkeys", "Ctrl+F1", "keyboard shortcuts|hotkeys|list hotkeys|see all shortcuts"),
+    ("Search panel", "View → Panels → Search", "Ctrl+G", "search|search the board"),
+    ("Properties panel", "View → Panels → Properties", "", "properties|see object properties"),
+    ("Appearance panel", "View → Panels → Appearance", "", "appearance|change layer visibility"),
+    ("Net Inspector", "View → Panels → Net Inspector", "", "net inspector panel|inspect nets"),
+    ("Design Blocks", "View → Panels → Design Blocks", "", "design blocks panel|browse design blocks"),
+    ("3D Viewer", "View → 3D Viewer", "Alt+3", "3d view|board viewer|view my board in 3d|see the board in 3d"),
+    ("Footprint Library Browser", "View → Footprint Library Browser", "", "footprint browser|browse footprints"),
+    ("Zoom to Fit", "View → Zoom to Fit", "Home", "fit board|fit the board on screen"),
+    ("Flip Board View", "View → Flip Board View", "", "flip view|flip the board view"),
+    ("Design Rules Checker", "Inspect → Design Rules Checker", "", "drc|design rule check|design rules check|check design rules|run drc|run the drc"),
+    ("Board statistics", "Inspect → Show Board Statistics", "", "show board statistics|board stats|see board statistics"),
+    ("Measure Tool", "Inspect → Measure Tool", "Ctrl+Shift+M", "measure|ruler|measure distances|measure a distance"),
+    ("Clearance Resolution", "Inspect → Clearance Resolution", "", "clearance|check clearance"),
+    ("Route Single Track", "Route → Route Single Track", "X", "route track|single track|route a single track|route a trace"),
+    ("Route Differential Pair", "Route → Route Differential Pair", "6", "differential pair|diff pair|differential pair router|diff pair router|route a differential pair|route a diff pair"),
+    ("Interactive Router Settings", "Route → Interactive Router Settings", "Ctrl+<", "router settings|change router settings"),
+    ("Calculator Tools", "Tools → Calculator Tools", "", "calculator|open the calculator"),
+    ("DRC Rule Editor", "Tools → DRC Rule Editor", "", "rule editor|edit drc rules"),
+    ("Footprint Editor", "Tools → Footprint Editor", "", "edit footprints|edit a footprint"),
+    ("Zone Manager", "Tools → Zone Manager", "", "zones|manage zones"),
+    ("Configure Paths", "Preferences → Configure Paths", "", "paths|configure library paths"),
+    ("Manage Footprint Libraries", "Preferences → Manage Footprint Libraries", "", "footprint libraries|manage my footprint libraries"),
+    ("Manage Design Block Libraries", "Preferences → Manage Design Block Libraries", "", "design block libraries|manage my design block libraries"),
 )
 PCB_PATHS = {title: path for title, path, _, _ in PCB_MENUS}
 
@@ -444,7 +444,8 @@ ALIASES = {"chrome": "Google Chrome", "edge": "Microsoft Edge", "word": "Microso
 
 _TITLES = {p.title.casefold(): p for p in PROFILES}
 _BINARIES = {name: p for p in PROFILES for name in p.binaries}
-_WHERE = r"(?:where is|where's|where can I find|how (?:do|can) I find)"
+_WHERE = (r"(?:where (?:is|are)|where['’]s|where (?:can|do|would) I(?: (?:find|locate))?"
+          r"|how (?:do|can) I (?:find|locate)|which menu (?:has|contains|lets me))")
 
 
 def lookup(binary, topic):
@@ -496,16 +497,44 @@ class Destination:
     menu_only: bool = False
 
 
+def _location_term(text):
+    if type(text) is str and len(text) <= 120 and text.isprintable():
+        match = re.fullmatch(_WHERE + r" (?:(?:the|my) )?([\w '+-]{1,48})\??",
+                             " ".join(text.split()), re.I)
+        if match:
+            return match[1]
+
+
+def pcb_choices(text, topic, image_name):
+    """Resolve common collisions before offering a model or a web search."""
+    if not callable(image_name):
+        return None
+    if topic is not None:
+        term, _, name = topic.rpartition(" in ")
+        if (ALIASES.get(name.casefold(), name).casefold() != "kicad pcb editor"
+                or _named_topic(text) != topic):
+            return None
+        term = term.casefold().removeprefix("the ")
+    else:
+        term = (_location_term(text) or "").casefold()
+    choices = {
+        "routing": "Route Single Track or Route Differential Pair",
+        "footprint tool": "Footprint Editor, Footprint Library Browser or Manage Footprint Libraries",
+        "design rules": "Design Rules Checker or DRC Rule Editor",
+        "libraries": "Manage Footprint Libraries or Manage Design Block Libraries",
+    }
+    if term in choices:
+        binary = image_name()
+        if type(binary) is str and binary.casefold() == "pcbnew.exe":
+            return choices[term]
+
+
 def location(text, image_name):
     """Match a single location question against only the connected app."""
-    if not callable(image_name) or type(text) is not str or not text.isprintable() or len(text) > 120:
-        return None
-    match = re.fullmatch(_WHERE + r" (?:the )?([\w '+-]{1,48})\??",
-                         " ".join(text.split()), re.I)
-    if not match:
+    topic = _location_term(text)
+    if not callable(image_name) or not topic:
         return None
     from .finder import container_label
-    topic = match[1]
     if not container_label(topic) or lookup(None, topic):
         return None
     binary = image_name()
@@ -564,7 +593,7 @@ def _named_topic(text):
             return None
         command, name = last.groups()
     if name.casefold() in ALIASES or name.casefold() in _TITLES or name.casefold() in EDITOR_MENUS:
-        return command + " in " + name
+        return re.sub(r"^my ", "", command, flags=re.I) + " in " + name
 
 
 def named_location(text, topic, image_name):

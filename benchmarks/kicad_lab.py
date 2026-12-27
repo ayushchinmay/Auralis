@@ -17,7 +17,7 @@ from skyfall.audit import branch
 EXE = Path(r"C:\Program Files\KiCad\10.0\bin\pcbnew.exe")
 
 
-def inspect(desk, hwnd, pid, name):
+def inspect(desk, hwnd, pid, name, phrases):
     from contextlib import closing
     from skyfall.app_guide import PCB_MENUS
     from skyfall.audit import Run
@@ -56,11 +56,24 @@ def inspect(desk, hwnd, pid, name):
     with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
         work.connect(pid, hwnd)
         check(work.check.image_name().lower() == "pcbnew.exe", "wrong editor")
+        cases = []
         for index, (title, path, key, aliases) in enumerate(PCB_MENUS):
-            verify(path, key)
-            lab.isolated(desk, name)
             text = (f"Where is {title} in KiCad?" if index%2 == 0 else
                     "In KiCad, where can I find "+aliases.split("|")[0]+"?")
+            cases.append((text, title))
+        if phrases:
+            from benchmarks.menu_phrases import QUESTIONS, AMBIGUOUS
+            cases = QUESTIONS
+            for text in AMBIGUOUS:
+                lab.isolated(desk, name)
+                answer = work.preview(text, True)
+                check(answer.title == "Which PCB tool?" and answer.outcome == "abstain"
+                      and not session.router and not work.pending and not work.ticket, "unclear request")
+        commands = {title: (path, key) for title, path, key, _ in PCB_MENUS}
+        for text, title in cases:
+            path, key = commands[title]
+            verify(path, key)
+            lab.isolated(desk, name)
             start = time.monotonic()
             result = work.preview(text, True)
             expected = path + ("  ·  "+key if key else "")
@@ -83,10 +96,11 @@ def inspect(desk, hwnd, pid, name):
         check(work.preview("Where is mixer in FL Studio?", True).kind == "reference", "wrong app")
         check(not any(title in str(run.events) for title, *_ in PCB_MENUS), "leaked label")
     run.finish(False)
-    return dict(draw_ms=rows, checked_bindings=True, wrong_app_declined=True)
+    return dict(draw_ms=rows, checked_bindings=True, wrong_app_declined=True,
+                clarifications=len(AMBIGUOUS) if phrases else 0)
 
 
-def observe(name, home):
+def observe(name, home, phrases):
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir()), "lab home")
@@ -144,7 +158,7 @@ def observe(name, home):
                 if len(titles) == 1 and "PCB Editor" in titles[0][1]:
                     time.sleep(.5)
                     if titles == lab.windows(desk, child.pid):
-                        return inspect(desk, titles[0][0], child.pid, name)
+                        return inspect(desk, titles[0][0], child.pid, name, phrases)
                 time.sleep(.1)
             raise RuntimeError("blank editor unavailable")
         finally:
@@ -161,11 +175,15 @@ def observe(name, home):
 def main():
     check(sys.platform == "win32" and branch().startswith("lab/"), "Windows lab only")
     lab.api()
+    phrases = sys.argv[1:2] == ["--phrases"]
+    if phrases:
+        sys.argv.pop(1)
+    check(len(sys.argv) in (1, 3), "unexpected arguments")
     if len(sys.argv) == 3:
         _, name, folder = sys.argv
         home = Path(folder)
         try:
-            result = observe(name, home)
+            result = observe(name, home, phrases)
             with (home/"result").open("x") as file:
                 json.dump(result, file)
         except Exception as error:
@@ -183,11 +201,13 @@ def main():
             home.mkdir()
             from benchmarks.edge_page_lab import wheel
             package = home.parent/"package"
-            digest = wheel(package, "0.59.0")
+            digest = wheel(package, "0.60.0" if phrases else "0.59.0")
             command = ("import sys,runpy,pathlib;sys.path.insert(0,sys.argv.pop(1));import skyfall;"
                        "assert pathlib.Path(skyfall.__file__).resolve().parent==pathlib.Path(sys.path[0])/'skyfall';"
                        "runpy.run_module('benchmarks.kicad_lab',run_name='__main__')")
             args = [sys.executable, "-B", "-c", command, package, name, home]
+            if phrases:
+                args.insert(-2, "--phrases")
             with lab.launch(desk, name, args, Path.cwd()) as child:
                 check(lab.kernel.WaitForSingleObject(child.process, 60000) == 0, "timeout")
                 if (home/"error").exists():
