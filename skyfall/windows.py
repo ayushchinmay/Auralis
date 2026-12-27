@@ -182,6 +182,8 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
                            str(framework / "WPF/PresentationFramework.dll"), "System.Xaml.dll"])
     ink = ("TabBridge", "Annotations", "ControlBridge", "ViewBridge", "ViewFixture", "ViewVisibility", "BrowserNav")
     extras = [str(source.with_name("Guide.cs"))] if name in ink else []
+    if name == "BrowserNav":
+        extras.append(str(source.with_name("BrowserPages.cs")))
     if name == "WakeSample":
         source = source.with_name("WakeBridge.cs")
         extras = ["/define:WAKE_SAMPLE"]

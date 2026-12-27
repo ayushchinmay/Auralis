@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.85.1-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.86.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.85.1.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.86.0.txt).
 Practice works offline without a model.
 
 In **Ask → Pick window**, select Chrome or Edge. Turn on **Open browser tools
@@ -25,9 +25,15 @@ wait for Listening and ask the question. A click-through cursor follows the
 menu actions. The app checks for the browser's Task Manager before reporting
 success. It never ends a process.
 
-The same mode opens Extensions and Settings in either browser, and Downloads
-in Chrome. These routes use English browser controls and work offline without
-a model. For one request, leave the switch off and choose **Open**.
+Try “Open privacy settings then languages” or “Open download settings”.
+The cursor follows the browser menu and Settings navigation, checks the
+destination and leaves the section open. The app does not change preferences.
+It also opens Extensions and Settings in both browsers and Downloads in Chrome.
+These routes use English controls and work offline without a model.
+For one request, leave the switch off and choose **Open**.
+With **Use local AI for unfamiliar phrases** enabled, type “Where can I
+choose where to save downloaded files in Chrome?” and choose **Open with AI**.
+Only the fixed list of browser sections is available to the model.
 **Preview** still shows guidance. Switching targets clears the permission.
 Moving the mouse or pressing a key interrupts remaining steps. A menu can
 stay open after interruption. See [scope and limitations](docs/setup.md).

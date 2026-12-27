@@ -48,8 +48,13 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
             with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
                 speech_only(engine)
                 audio = synthesize(sample, phrase, "Zira")
-                draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(), ask=True)
+                draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
+                                   ask=True, browser=panel.browser_image)
                 check(draft.text == prompt, "task manager recognition")
+                audio = synthesize(sample, "open privacy settings", "Zira")
+                privacy = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
+                                     ask=True, browser=panel.browser_image)
+                check(privacy.text == "Open privacy settings", "settings recognition")
             panel.voice_draft(draft)
             check(not panel.busy and not panel.auto_open.get() and panel.run_browser.winfo_manager(), "dry run")
             check(window() == [(hwnd, pid)] and len(lab.windows(desk, pid)) == 1, "unexpected action")
@@ -59,7 +64,8 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
             with patch("skyfall.interruption.input_reader", return_value=lambda: boundary):
                 tasks = [(prompt, "tasks", "Task Manager"), (prompt, "tasks", "Task Manager"),
                          ("Open extensions", "extensions", "Extensions"),
-                         ("Open browser settings", "settings", "Settings")]
+                         ("Open browser settings", "settings", "Settings"),
+                         (privacy.text, "privacy", "Settings")]
                 if app == "Chrome":
                     tasks.append(("Open downloads", "downloads", "Download history"))
                 for task, action, title in tasks:
@@ -67,6 +73,8 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                     before = len(run.events)
                     if not rows:
                         panel.voice_draft(draft)
+                    elif task == privacy.text:
+                        panel.voice_draft(privacy)
                     else:
                         panel.text.set(task)
                         panel.run_browser.invoke()
@@ -97,6 +105,6 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.85.1") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.86.0") if "--installed" in sys.argv else None
         for app in ("Chrome", "Edge"):
             print(json.dumps(trial(app, package, paths=2)), flush=True)

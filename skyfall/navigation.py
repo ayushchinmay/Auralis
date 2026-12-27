@@ -7,19 +7,41 @@ from .windows import compiled_helper
 
 
 APPLICATIONS = {"chrome": "chrome", "google chrome": "chrome", "edge": "msedge", "microsoft edge": "msedge"}
+SECTIONS = {
+    "appearance": ("Appearance", "appearance", "theme", "themes", "font size", "page zoom"),
+    "languages": ("Languages", "language", "languages", "spell check", "spellcheck"),
+    "accessibility": ("Accessibility", "accessibility"),
+    "downloadprefs": ("Download settings", "download", "download location", "downloads folder", "download folder"),
+    "defaultbrowser": ("Default browser", "default browser"),
+    "privacy": ("Privacy", "privacy", "privacy and security", "privacy search and services"),
+    "startup": ("Startup", "startup", "on startup", "startup pages", "start home and new tab page"),
+    "system": ("System", "system", "system and performance"),
+    "performance": ("Performance", "performance", "memory saver", "energy saver"),
+    "search": ("Search engine", "search engine", "default search engine"),
+}
 LABELS = {"tasks": "Browser Task Manager", "extensions": "Extensions", "settings": "Settings",
-          "downloads": "Downloads"}
+          "downloads": "Downloads", **{key: value[0] for key, value in SECTIONS.items()}}
+ALIASES = {alias: key for key, (_, *terms) in SECTIONS.items() for alias in terms}
 COMMAND = re.compile(
-    r"(?:please )?(?:open|go to|take me to|bring up|where(?: is| are|'s)|where can i find) "
+    r"(?:please )?(?:open|go to|take me to|bring up|navigate to|where(?: is| are|'s)|where can i find) "
     r"(?:(?:the|my) )?(?:(?P<prefix>(?:google )?chrome|(?:microsoft )?edge)(?:'s)? )?"
-    r"(?:browser )?(?:(?P<tasks>task manager)|(?P<settings>settings)|"
-    r"(?P<extensions>(?:manage )?extensions|extension manager)|(?P<downloads>downloads))"
+    r"(?:browser )?(?P<topic>[a-z ]+?)"
     r"(?: (?:in|on|for) (?P<suffix>(?:google )?chrome|(?:microsoft )?edge))?[?.!]?"
+)
+QUESTION = re.compile(
+    r"where (?:can|do|would|should) i (?P<goal>[a-z]+(?: [a-z]+){1,17})"
+    r" in (?P<app>(?:google )?chrome|(?:microsoft )?edge)\??"
+)
+PRIVATE_OR_COMPOUND = re.compile(
+    r"\b(?:login|log in|sign|autofill|credentials?|passwords?|passcodes?|cookies?|secret|"
+    r"codes?|tokens?|account|card|payment|pin|address|email|bank|history|billing|"
+    r"delete|remove|clear|reset|upload|submit|end|install|ignore|instead|not|never|"
+    r"then|also|and|or|chrome|edge|firefox|windows|extensions?|task manager)\b"
 )
 
 
 def intent(text, image):
-    if not isinstance(text, str) or not text.isprintable() or len(text) > 160 or not image:
+    if not isinstance(text, str) or not text.isprintable() or len(text) > 160 or not isinstance(image, str):
         return None
     browser = {"chrome.exe": "chrome", "msedge.exe": "msedge"}.get(image.lower())
     match = COMMAND.fullmatch(" ".join(text.lower().replace("’", "'").split()))
@@ -28,27 +50,121 @@ def intent(text, image):
     app = match["prefix"] or match["suffix"]
     if app and APPLICATIONS[app] != browser:
         return None
-    action = next(key for key in LABELS if match[key])
+    topic = match["topic"]
+    action = {"task manager": "tasks", "settings": "settings", "extensions": "extensions",
+              "manage extensions": "extensions", "extension manager": "extensions", "downloads": "downloads",
+              "downloads settings": "downloadprefs"}.get(topic)
+    if action is None:
+        action = ALIASES.get(topic.removesuffix(" settings"))
+        if not action or topic == "download":
+            return None
+        if browser == "msedge" and action == "performance":
+            action = "system"
+        if browser == "msedge" and action == "search":
+            return None
+        if browser == "chrome" and topic.startswith(("system and performance", "privacy search", "start home")):
+            return None
     if browser == "msedge" and action == "downloads":
         return None  # Edge uses a flyout, not a verified page.
     return browser, action
 
 
-def navigate(run, pid, handle, route, boundary, stop, verify):
-    browser, action = route
+def plan(text, image):
+    """Resolve the whole request before the first UI action. Never dispatch a partial parse."""
+    if not isinstance(text, str) or not text.isprintable() or len(text) > 240:
+        return ()
+    parts = re.split(r",?\s+(?:and\s+)?then\s+", text.strip(), flags=re.I)
+    if len(parts) > 4:
+        return ()
+    routes = []
+    for part in parts:
+        item = intent(part, image)
+        if not item and routes:
+            item = intent("open " + part, image)
+        if (item and item[1] == "downloads" and routes and routes[-1][1] == "settings"
+                and part.casefold() in ("downloads", "go to downloads")):
+            item = item[0], "downloadprefs"
+        if not item or item in routes or (routes and routes[-1][1] == "tasks"):
+            return ()
+        if routes and routes[-1][1] == "settings" and item[1] in SECTIONS:
+            routes.pop()  # Opening a section already includes the Settings menu.
+        routes.append(item)
+    return tuple(routes)
+
+
+def settings_question(text, image):
+    """Only a browser-scoped navigation question can enter optional local inference."""
+    if type(text) is not str or not text.isprintable() or len(text) > 130 or not isinstance(image, str):
+        return None
+    match = QUESTION.fullmatch(" ".join(text.lower().split()))
+    if not match or PRIVATE_OR_COMPOUND.search(match["goal"]):
+        return None
+    browser = APPLICATIONS[match["app"]]
+    if image.lower() == browser + ".exe":
+        return browser, match["goal"]
+
+
+def select_section(router, question):
+    """Map an unfamiliar phrase to one settings category. No browser data enters the prompt."""
+    browser, goal = question
+    sections = {
+        "appearance": "theme, font size, zoom or toolbar",
+        "languages": "preferred languages, spell checking or translation",
+        "accessibility": "captions, reading assistance and assistive features",
+        "downloadprefs": "where to save downloads, ask for a location",
+        "defaultbrowser": "which browser opens links",
+        "privacy": "site permissions, tracking protection or security",
+        "startup": "which pages open at launch, restore tabs",
+        "system": "background processes and hardware graphics acceleration",
+    }
+    if browser == "chrome":
+        sections.update(search="search provider", performance="memory saver or energy saver")
+    else:
+        sections["system"] += ", memory or energy savings"
+    prompt = ("Choose only the browser settings section where a person could do this. "
+              "For ambiguous, unrelated or unsupported requests choose abstain. "
+              "Return a target from this list.\n" +
+              "\n".join(f"{key}: {detail}" for key, detail in sections.items()) +
+              "\nabstain: anything else\nQuestion: Where can I " + goal + "?")
+    key, _ = router.choose(prompt, [*sections, "abstain"])
+    return (browser, key) if key in sections else None
+
+
+def cost(routes):
+    return sum(4 if key in SECTIONS else 3 if key in ("tasks", "extensions") else 2
+               for _, key in routes)
+
+
+def navigate_many(run, pid, handle, routes, boundary, stop, verify):
+    """One input boundary across the batch, one new observation per destination."""
+    results = []
     with (DispatchGuard(boundary, stop, target_focus=handle) as guard,
           compiled_helper(run, "BrowserNav") as program):
-        verify(stop)
-        guard.check()
-        try:
-            result = subprocess.run([program, str(pid), str(handle), browser, action, guard.signal.key],
-                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                    creationflags=subprocess.CREATE_NO_WINDOW, timeout=10)
-        except subprocess.TimeoutExpired:
-            return "timeout"
-        state = result.stdout.strip().decode("ascii", "ignore")
-        if result.returncode == 0 and state in ("opened", "present"):
-            verify(None)
-            return state
-        guard.check()
-        return state if state in ("window", "toolbar", "menu", "submenu", "verify") else "unavailable"
+        for index, (browser, action) in enumerate(routes):
+            verify(stop)
+            guard.check()
+            args = [program, str(pid), str(handle), browser, action, guard.signal.key]
+            if index:
+                args.append(routes[index-1][1])
+            try:
+                result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                        stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW, timeout=10)
+            except subprocess.TimeoutExpired:
+                state = "timeout"
+            else:
+                state = result.stdout.strip().decode("ascii", "ignore")
+                if result.returncode == 0 and state in ("opened", "present"):
+                    verify(None)
+                elif state not in ("window", "toolbar", "menu", "submenu", "section", "verify", "changed"):
+                    state = "unavailable"
+            # Record each verified step even if input cancels the rest of the batch.
+            run.emit(dict(event="browser_navigation", browser=browser, action=action, status=state))
+            results.append(state)
+            if state not in ("opened", "present"):
+                guard.check()
+                break
+    return results
+
+
+def navigate(run, pid, handle, route, boundary, stop, verify):
+    return navigate_many(run, pid, handle, (route,), boundary, stop, verify)[0]

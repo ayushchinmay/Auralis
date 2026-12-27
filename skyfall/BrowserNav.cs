@@ -1,4 +1,4 @@
-// One request, one picked browser window. Never focus a field, inject keys or walk web content.
+// One request, one picked browser window. Never focus a field or inject keys.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -12,7 +12,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Automation;
 
-static class BrowserNav
+static partial class BrowserNav
 {
     delegate bool Visitor(IntPtr h, IntPtr data);
     [DllImport("user32.dll")] static extern bool EnumThreadWindows(uint tid, Visitor visitor, IntPtr data);
@@ -97,10 +97,10 @@ static class BrowserNav
             Check();
             var parent = queue.Dequeue();
             Require(parent.Current.ProcessId == pid);
-            var children = parent.FindAll(TreeScope.Children, Automation.ControlViewCondition);
+            var children = Children(parent);
             foreach (AutomationElement node in children) {
                 Require(--budget >= 0);
-                var c = node.Current;
+                var c = node.Cached;
                 if (c.ProcessId != pid || c.IsPassword || c.IsOffscreen || !c.IsEnabled) continue;
                 var type = c.ControlType;
                 if (type == ControlType.Pane || type == ControlType.Group ||
@@ -176,27 +176,46 @@ static class BrowserNav
         }
         return false;
     }
-    static bool Page(string action, string previous)
+    static string Navigate(string action, string expected)
     {
-        string title = Title(root);
-        string expected = action == "settings" ? "Settings" : action == "extensions" ? "Extensions" : "Download history";
-        string prefix = edge ? "^" + expected + @"( and [1-9][0-9]* more pages?)? - " : "^" + expected + " - ";
-        return title != previous && Regex.IsMatch(title, prefix)
-            && title.EndsWith(edge ? " - Microsoft Edge" : " - Google Chrome", StringComparison.Ordinal)
-            && Windows(true).Count == 0;
-    }
-    static string Navigate(string action)
-    {
-        Require(action == "tasks" || action == "settings" || action == "extensions" || action == "downloads");
+        bool section = Sections().ContainsKey(action);
+        Require(section || action == "tasks" || action == "settings" || action == "extensions" || action == "downloads");
         Check();
+        // A transient owned window can outlast a settings transition.
+        // Wait for it to close, never for a different document to match.
+        var deadline = timer.ElapsedMilliseconds + 1100;
+        while (Windows(true).Count != 0) {
+            Check();
+            Require(timer.ElapsedMilliseconds < deadline);
+            Thread.Sleep(35);
+        }
+        if (expected != null) {
+            stage = "changed";
+            Require(AtPage(expected));
+            stage = "window";
+        }
         string previous = Title(root);
         if (action != "tasks") {
             Require(!(edge && action == "downloads") && previous.Length > 0 &&
                 !Regex.IsMatch(previous, "InPrivate|Incognito|Guest", RegexOptions.IgnoreCase));
+            if (expected != null || previous.StartsWith("Settings", StringComparison.Ordinal) ||
+                previous.StartsWith("Extensions", StringComparison.Ordinal) ||
+                previous.StartsWith("Download history", StringComparison.Ordinal)) {
+                if (AtPage(action)) return "present";
+                if (section) {
+                    var current = VisibleDocument();
+                    var origin = current == null ? null : CurrentSettings(current);
+                    if (origin != null) return OpenSection(action, expected ?? origin);
+                }
+            }
         }
         var before = Windows(false);
         if (action == "tasks" && before.Any(TaskWindow)) return "present";
         Require(Windows(true).Count == 0);
+        if (expected != null) {
+            stage = "changed";
+            Require(AtPage(expected));
+        }
         stage = "toolbar";
         Act(root, null, true);
         stage = "menu";
@@ -207,13 +226,14 @@ static class BrowserNav
             var second = Popup(first);
             Act(second, action == "tasks" ? (edge ? "Browser task manager" : "Task manager") :
                 "Manage extensions", false, first, second);
-        } else Act(first, action == "settings" ? "Settings" : "Downloads", false, first);
+        } else Act(first, action == "downloads" ? "Downloads" : "Settings", false, first);
         stage = "verify";
         var until = timer.ElapsedMilliseconds + 3000;
         do {
             if (!BrowserWindow(root)) break;
-            if (action == "tasks" ? Windows(false).Except(before).Any(TaskWindow) : Page(action, previous))
-                return "opened";
+            if (action == "tasks" ? Windows(false).Except(before).Any(TaskWindow) :
+                                    AtPage(section ? "settings" : action))
+                return section ? OpenSection(action, "settings") : "opened";
             Thread.Sleep(35);
         } while (timer.ElapsedMilliseconds < until);
         return "verify";
@@ -221,7 +241,7 @@ static class BrowserNav
     static int Main(string[] args)
     {
         try {
-            Require(args.Length == 5 && Regex.IsMatch(args[4], "^[a-f0-9]{32}$"));
+            Require((args.Length == 5 || args.Length == 6) && Regex.IsMatch(args[4], "^[a-f0-9]{32}$"));
             Require(SetProcessDpiAwarenessContext(new IntPtr(-4)));
             pid = int.Parse(args[0]);
             root = new IntPtr(long.Parse(args[1]));
@@ -234,8 +254,9 @@ static class BrowserNav
             Require(new[] {Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86,
                            Environment.SpecialFolder.LocalApplicationData}.Any(folder =>
                 String.Equals(image, Path.Combine(Environment.GetFolderPath(folder), relative), StringComparison.OrdinalIgnoreCase)));
-            using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize))
-                Console.WriteLine(Navigate(args[3]));
+            using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize)) {
+                Console.WriteLine(Navigate(args[3], args.Length == 6 ? args[5] : null));
+            }
             return 0;
         } catch (Exception) { Console.WriteLine(stage); return 1; }
         finally { if (pointer != null) pointer.Dispose(); }

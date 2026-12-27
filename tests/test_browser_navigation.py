@@ -4,11 +4,12 @@ import unittest
 from unittest.mock import Mock, patch
 
 from skyfall.ask import Workspace
+from skyfall.audit import public_row
 from skyfall.interruption import ApprovalStop, DispatchGuard
-from skyfall.navigation import intent, navigate
+from skyfall.navigation import cost, intent, navigate, navigate_many, plan, select_section, settings_question
 from skyfall.ollama import ProbeError
 from skyfall.preferences import installed_tags, prefer_tag
-from skyfall.voice import guide_vocabulary
+from skyfall.voice import grammar_frame, guide_vocabulary, vocabulary
 
 
 class BrowserNavigation(unittest.TestCase):
@@ -39,7 +40,7 @@ class BrowserNavigation(unittest.TestCase):
         def run():
             return work.navigate("Open task manager", boundary=(1, 2), stop=stop)
 
-        with (patch("skyfall.ask.os", SimpleNamespace(name="nt")), patch("skyfall.navigation.navigate") as native):
+        with (patch("skyfall.ask.os", SimpleNamespace(name="nt")), patch("skyfall.navigation.navigate_many") as native):
             with self.assertRaisesRegex(ProbeError, "tabs_window"):
                 run()
             work.writable, work.handle = True, 0
@@ -51,6 +52,85 @@ class BrowserNavigation(unittest.TestCase):
             with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
                 run()
             native.assert_not_called()
+
+    def test_settings_are_distinct_from_history_and_voice_is_scoped(self):
+        for image, browser in (("chrome.exe", "chrome"), ("msedge.exe", "msedge")):
+            words = vocabulary(False, ask=True, browser=image)
+            self.assertLessEqual(len(grammar_frame(words)), 72*1024+4)
+            self.assertEqual(intent(words["open download settings"], image), (browser, "downloadprefs"))
+            self.assertEqual(intent("Where are the privacy settings?", image), (browser, "privacy"))
+            self.assertEqual(intent("Open font size settings", image), (browser, "appearance"))
+            self.assertNotIn("open download settings", vocabulary(True, ask=True, browser=image))
+        self.assertNotIn("open download settings", vocabulary(False, ask=True))
+        self.assertIsNone(intent("open search engine settings in Chrome", "msedge.exe"))
+
+    def test_no_partial_parse_and_one_budget(self):
+        route = plan("Open Chrome settings then privacy and security then languages", "chrome.exe")
+        self.assertEqual(route, (("chrome", "privacy"), ("chrome", "languages")))
+        self.assertEqual(cost(route), 8)
+        for phrase in ("open Chrome settings then reset everything", "open privacy then delete history",
+                       "open task manager then settings", "open appearance then open languages in edge",
+                       "open settings then settings", "open languages\nthen extensions", "open password settings",
+                       "open downloads then open settings then open extensions then task manager then languages"):
+            self.assertFalse(plan(phrase, "chrome.exe"))
+
+    def test_second_step_requires_prior_document_and_stops_on_change(self):
+        guard = Mock()
+        guard.signal.key = "a"*32
+        route = plan("Open settings then extensions then downloads", "chrome.exe")
+        with (patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)) as monitor,
+              patch("skyfall.navigation.compiled_helper", return_value=nullcontext("helper.exe")),
+              patch("skyfall.navigation.subprocess") as process):
+            process.run.side_effect = [SimpleNamespace(returncode=0, stdout=b"opened\n"),
+                                       SimpleNamespace(returncode=1, stdout=b"changed\n")]
+            self.assertEqual(navigate_many(Mock(), 7, 9, route, (1, 2), ApprovalStop(), Mock()),
+                             ["opened", "changed"])
+            self.assertEqual(process.run.call_count, 2)
+            self.assertEqual(process.run.call_args.args[0][-1], "settings")
+            monitor.assert_called_once()
+
+    def test_local_router_can_only_select_settings(self):
+        for text in ("where can I find passwords in chrome?", "where do I delete all history in Chrome?",
+                     "where can I add an email in chrome", "where can i sign in in Chrome",
+                     "where can i change fonts in Edge", "where can i hide tabs then reset chrome in chrome",
+                     "where do i enter 1234 in Chrome?", "show me how to change my background"):
+            self.assertIsNone(settings_question(text, "chrome.exe"))
+        question = settings_question("Where can I make text larger in Chrome?", "chrome.exe")
+        router = Mock()
+        router.choose.return_value = ("appearance", 10)
+        self.assertEqual(select_section(router, question), ("chrome", "appearance"))
+        self.assertNotIn("tasks", router.choose.call_args.args[1])
+        for key in ("tasks", "downloads", "reset", "abstain", "arbitrary"):
+            router.choose.return_value = (key, 10)
+            self.assertIsNone(select_section(router, question))
+
+    def test_ai_needs_opt_in_and_fresh_input_before_dispatch(self):
+        session = Mock(config={"safety": {"max_batch": 8}})
+        session.model_call.return_value = ("chrome", "appearance")
+        work = Workspace(session)
+        work.check = Mock()
+        work.check.image_name.return_value = "chrome.exe"
+        work.pid, work.handle, work.writable = 1, 2, True
+        query = "Where can I make text larger in Chrome?"
+        stop = ApprovalStop()
+        guard = Mock()
+        guard.check.side_effect = ProbeError("tabs_cancelled")
+        with (patch("skyfall.ask.os", SimpleNamespace(name="nt")),
+              patch("skyfall.interruption.DispatchGuard", return_value=nullcontext(guard)),
+              patch("skyfall.navigation.navigate_many") as native):
+            self.assertEqual(work.navigate(query, boundary=(1, 2), stop=stop).outcome, "abstain")
+            self.assertEqual(work.preview(query, ai=True).outcome, "preview")
+            session.model_call.assert_not_called()
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                work.navigate(query, boundary=(1, 2), stop=stop, ai=True)
+            session.model_call.assert_called_once()
+            native.assert_not_called()
+
+    def test_packet_omits_section_and_browser(self):
+        row = dict(event="browser_navigation", browser="chrome", action="privacy", status="opened")
+        self.assertEqual(public_row(row), dict(event="browser_navigation", status="verified"))
+        self.assertEqual(public_row(dict(row, status="some private text")),
+                         dict(event="browser_navigation", status="incomplete"))
 
     def test_no_retry_or_invented_success(self):
         for code, output, expected in [(0, b"opened\n", "opened"), (0, b"present", "present"),

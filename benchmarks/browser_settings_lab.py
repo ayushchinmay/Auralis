@@ -1,0 +1,113 @@
+"""Verify native Settings navigation in offline, throwaway Windows browsers."""
+from contextlib import closing
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from benchmarks.browser_guide_lab import lab, trial
+from benchmarks.linux_lab import check
+from skyfall.ask import Workspace
+from skyfall.audit import Run, branch
+from skyfall.config import load_config
+from skyfall.interruption import ApprovalStop, DispatchGuard
+from skyfall.ollama import ProbeError
+from skyfall.session import Session
+from skyfall.windows import compiled_helper
+
+
+def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
+    run = Run()
+    config = load_config(Path("config.yaml"))
+    config["ollama"]["auto_pull"] = False
+    boundary = (100, hwnd)
+    actions = []
+    model = None
+    with closing(Session(config, run)) as session, closing(Workspace(session)) as work:
+        work.connect(pid, hwnd, writable=True)
+        initial = dict(lab.windows(desk, pid))[hwnd]
+        preview = work.preview("Open appearance settings then languages")
+        check(preview.outcome == "preview" and dict(lab.windows(desk, pid))[hwnd] == initial, "preview")
+
+        def send(text, *expected, ai=False, state="opened"):
+            lab.isolated(desk, name)
+            before = len(run.events)
+            result = work.navigate(text, boundary=boundary, stop=ApprovalStop(), ai=ai)
+            rows = [row for row in run.events[before:] if row["event"] == "browser_navigation"]
+            check(result.outcome == state, text + " " + result.outcome)
+            check([row["action"] for row in rows] == list(expected), "incorrect route")
+            check(all(row["status"] == state for row in rows), "partial action")
+            titles = dict(lab.windows(desk, pid))
+            check(hwnd in titles and "Unexpected action" not in str(titles), "page interaction")
+            actions.extend(expected)
+
+        # The private desktop cannot take foreground. Substitute only its input clock.
+        with patch("skyfall.interruption.input_reader", return_value=lambda: boundary):
+            send("Open settings then delete history", state="abstain")
+            send("Open privacy then languages then accessibility", state="abstain")
+            check(dict(lab.windows(desk, pid))[hwnd] == initial, "partial dispatch")
+            send("Open " + app + " settings then appearance then download settings", "appearance", "downloadprefs")
+            send("Open download settings", "downloadprefs", state="present")
+            send("Open languages then privacy", "languages", "privacy")
+            if not compact:
+                send("Open startup settings then accessibility", "startup", "accessibility")
+                send("Open system settings then default browser", "system", "defaultbrowser")
+                if app == "Chrome":
+                    send("Open memory saver then search engine", "performance", "search")
+            check(not session.router, "unexpected inference")
+            stop = ApprovalStop()
+            native_run = subprocess.run
+            sent = []
+
+            def interrupt(args, **kwargs):
+                response = native_run(args, **kwargs)
+                if len(args) >= 6 and args[1:3] == [str(pid), str(hwnd)]:
+                    sent.append(response.stdout.strip())
+                    stop.set()
+                return response
+
+            with patch("skyfall.navigation.subprocess.run", side_effect=interrupt):
+                try:
+                    work.navigate("Open appearance then extensions", boundary=boundary, stop=stop)
+                except ProbeError as exc:
+                    check(str(exc) == "tabs_cancelled", "unexpected interruption")
+                else:
+                    raise AssertionError("did not stop")
+            check(sent == [b"opened"], "second dispatch after stop")
+            send("Open appearance", "appearance", state="present")
+            # Simulate a stale first-step observation on the real browser, without
+            # granting a different window or touching the user's physical input.
+            with (DispatchGuard(boundary, ApprovalStop()) as guard,
+                  compiled_helper(run, "BrowserNav") as program):
+                browser = "chrome" if app == "Chrome" else "msedge"
+                rejected = subprocess.run([program, str(pid), str(hwnd), browser, "extensions",
+                                           guard.signal.key, "privacy"], capture_output=True, timeout=10,
+                                          creationflags=subprocess.CREATE_NO_WINDOW)
+                check(rejected.returncode == 1 and rejected.stdout.strip() == b"changed", "stale first step")
+            if not compact:
+                send("Open extensions then privacy settings", "extensions", "privacy")
+            if app == "Chrome" and not compact and os.environ.get("OCU_LAB_SETTINGS_AI") == "1":
+                query = "Where can I choose where to save downloaded files in Chrome?"
+                check(work.preview(query, ai=True).outcome == "preview" and not session.router, "AI preview")
+                send(query, "downloadprefs", ai=True)
+                model = session.router.row["selected_model"]
+            check("://" not in json.dumps(run.events), "address in audit")
+    run.finish(False)
+    return dict(app=app, compact=compact, sections=len(set(actions) - {"extensions"}),
+                interrupted=True, stale_rejected=True, model=model)
+
+
+if __name__ == "__main__":
+    check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
+    check(set(sys.argv[1:]) <= {"--installed", "--ai"}, "unexpected arguments")
+    os.environ["OCU_LAB_SETTINGS_AI"] = "1" if "--ai" in sys.argv else "0"
+    lab.api()
+    with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
+        from benchmarks.installed_menu_lab import install
+        package = install(Path(tmp)/"private", "0.86.0") if "--installed" in sys.argv else None
+        for app in ("Chrome", "Edge"):
+            for compact in (False, True):
+                print(json.dumps(trial(app, package, compact, paths=3)), flush=True)

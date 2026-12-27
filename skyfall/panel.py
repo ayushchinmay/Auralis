@@ -547,6 +547,7 @@ class Panel:
             self.message("Voice unavailable", ERRORS["voice_cancelled"])
             return
         find, ask = self.find_mode.get(), self.ask_mode.get()
+        browser = self.browser_image if ask else None
         self.voice_back.focus_set()
         self.voice_start.configure(state="disabled")
         self.voice_wake.configure(state="disabled")
@@ -556,7 +557,8 @@ class Panel:
         self.voice_updates = SimpleQueue()
         self.busy = False
         self.dispatch(lambda: listen(self.session.run, self.session.config, approved=True, focus=focus,
-                                     finder=find, stop=self.stop, update=self.voice_updates.put, wake=wake, ask=ask),
+                                     finder=find, stop=self.stop, update=self.voice_updates.put, wake=wake, ask=ask,
+                                     browser=browser),
                       self.voice_draft, cancellable=True)
 
     def voice_progress(self):
@@ -658,10 +660,14 @@ class Panel:
                 self.preview()
 
     def browser_request(self):
-        from .navigation import intent
+        from .navigation import plan, settings_question
         if (self.browser_image and self.ask_mode.get() and self.work.pid and
                 self.pid_text.get().strip() == str(self.work.pid)):
-            return intent(self.text.get().strip(), self.browser_image)
+            text = self.text.get().strip()
+            if plan(text, self.browser_image):
+                return "Open"
+            if self.ai.get() and settings_question(text, self.browser_image):
+                return "Open with AI"
 
     def open_browser_tool(self):
         if self.busy or self.closing or not self.browser_request():
@@ -671,10 +677,11 @@ class Panel:
         except ProbeError:
             self.message("Stopped", "Could not monitor input. Try picking the browser again.")
             return
-        text = self.text.get().strip()
+        text, ai = self.text.get().strip(), self.ai.get()
         self.stop.clear()
-        self.message("Opening browser tool…", "Move the mouse or press Esc to stop.")
-        self.dispatch(lambda: self.work.navigate(text, boundary=boundary, stop=self.stop),
+        self.message("Finding settings with local AI…" if self.browser_request() == "Open with AI"
+                     else "Opening browser tool…", "Move the mouse or press Esc to stop.")
+        self.dispatch(lambda: self.work.navigate(text, boundary=boundary, stop=self.stop, ai=ai),
                       lambda result: self.message(result.title, result.detail), cancellable=True)
 
     def open_documents(self):
@@ -778,7 +785,8 @@ class Panel:
     def controls(self):
         state = "disabled" if self.busy else "normal"
         self.auto_toggle.configure(state=state)
-        if self.browser_request():
+        if action := self.browser_request():
+            self.run_browser.configure(text=action)
             self.run_browser.pack(side="right")
         else:
             self.run_browser.pack_forget()
@@ -836,7 +844,8 @@ class Panel:
                 self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
             elif self.browser_image:
                 mode = "Enter and voice open matching tools." if self.auto_open.get() else "Choose Open to run or Preview for guidance."
-                self.message("Browser connected", "Try “Where is the task manager?” " + mode)
+                example = "Open appearance settings then languages" if self.browser_image == "chrome.exe" else "Open download settings"
+                self.message("Browser connected", "Try “" + example + "”. " + mode)
             else:
                 self.message("Ask", "Try “next tab then circle the Print button”. Changing task type clears the previous undo.")
         elif self.view_mode.get():

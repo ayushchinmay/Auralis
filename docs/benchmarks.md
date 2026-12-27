@@ -1,5 +1,34 @@
 # Open Computer Use measurements
 
+## Windows browser navigation in 0.86.0
+
+The installer tests use real Chrome and Edge with disposable profiles,
+offline pages and private Windows desktops. Each run begins on a page
+imitating a Settings title and controls. The helper must still open the
+browser's own Settings page. The test rejects unsupported or oversized
+requests before execution, interrupts a pair of actions after the first
+and supplies an incorrect prior page to the native helper.
+
+On the installed Chrome build, the local router selected Download settings
+for “Where can I choose where to save downloaded files in Chrome?”.
+Ollama admitted `qwen3.5:4b` for that request. The direct navigation trials
+used no model. This single example does not measure model accuracy.
+
+To reproduce on a Windows lab branch with the checksum-pinned installer,
+run these checks from the repository root. Omit `--ai` for deterministic
+navigation only.
+
+```powershell
+python -m benchmarks.browser_settings_lab --installed --ai
+python -m benchmarks.browser_navigation_lab --installed
+python -m benchmarks.windows_upgrade_lab
+```
+
+The voice test uses synthesized speech with the Windows recognizer.
+The private desktop test substitutes the foreground input clock and
+signals Stop between actions. These checks do not measure live microphone
+recognition, physical interruption latency or competitor performance.
+
 ## Windows browser menu guidance in 0.84.1
 
 In [private browser trials](windows-browser-paths-evidence.json) the installed

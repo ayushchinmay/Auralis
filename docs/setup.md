@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.85.1
+# Install Open Computer Use 0.86.0
 
 ## Open a browser tool
 
@@ -10,8 +10,9 @@
    ask “Where is the task manager in Edge?” The app follows **More tools**, opens the
    requested window and verifies its native Task Manager view. No process is ended.
 3. Try “Open extensions” or “Open browser settings” in either browser, or
-   “Open downloads” in Chrome. For speech, use **Voice → Listen once** and
-   ask “Where is the task manager in Chrome?” Speech can be misheard.
+   “Open downloads” in Chrome. To choose where files go, ask “Open download
+   settings”. For speech, use **Voice → Listen once** and say “Open privacy
+   settings”. Speech uses a fixed vocabulary and can be misheard.
 
 The switch starts off and resets when you reconnect. **Open** runs a single
 matching request. **Preview** gives guidance. For a drawing, try “Underline
@@ -20,12 +21,35 @@ manage extensions.” Unsupported commands stay in the normal preview workflow.
 Keep the browser visible. Moving the mouse or pressing a key cancels remaining
 actions. On interruption a menu may remain open or an issued action may finish.
 Check the window before retrying. Esc in the browser closes an open menu.
-Each run uses at most three UI Automation actions and respects your batch limit.
-The helper checks the process, toolbar, owned menus and menu labels. It avoids
-web content, password fields and keystroke injection. Browser pages are checked
-by a changed window title and menu dismissal, without reading the URL. Customized
-titles, previously active pages, private windows or redirection to another window
-can prevent verification. Use ordinary profiles for page navigation.
+
+### Navigate within Settings
+
+Type “Open appearance settings then languages”. The cursor follows the menus
+and checks each destination before continuing. The last section stays open.
+It will not change any preferences. Both browsers support Appearance, Languages,
+Accessibility, Download settings, Default browser, Privacy, Startup and System.
+Chrome also supports Performance and Search engine. Edge groups performance
+under System. Type multi-step requests, and use single commands for voice.
+
+One request may include up to four destinations in the same browser.
+The default eight-action limit allows two Settings sections. The app reserves
+four actions per section to cover collapsed navigation, three for Task Manager
+or Extensions, and two for other pages. Task Manager must come last.
+Unknown steps and requests over budget are rejected before the first action.
+
+For an unfamiliar phrase, enable **Use local AI for unfamiliar phrases**.
+Try typing “Where can I choose where to save downloaded files in Chrome?”
+and choose **Open with AI**. Automatic opening also applies to these questions
+when enabled. The local model receives the task phrase and a list of supported
+sections. It can select one section or decline. It may choose the wrong section.
+Omit private information. Direct commands work without Ollama.
+
+The helper checks the process, toolbar, owned menus and menu labels. It compares
+the visible document address in memory with built-in browser addresses. URLs
+and titles stay out of the model prompt and navigation log. Only a matching
+Settings document permits a search for section controls. No keystrokes or
+password-field actions are used. Customized layouts, private profiles or a
+redirect to another window can prevent verification. Use ordinary profiles.
 
 Try “Where is the back button?”, “Where is forward?” or “Where is refresh?”
 The guide checks enabled browser toolbar buttons, ignoring page controls with
@@ -45,8 +69,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.85.1-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.85.1.txt)
+1. Get **Open-Computer-Use-0.86.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.86.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

@@ -113,7 +113,7 @@ def menu_vocabulary():
     return phrases
 
 
-def vocabulary(finder, *, ask=False):
+def vocabulary(finder, *, ask=False, browser=None):
     """Keys are spoken forms. Values are ordinary panel requests, never action JSON."""
     if finder:
         targets = {word: word for word in OPERATIONS if word != "abstain"}
@@ -139,6 +139,18 @@ def vocabulary(finder, *, ask=False):
             if phrases.keys() & menus.keys():
                 raise ProbeError("voice_engine")
             phrases.update(menus)
+            if browser in ("chrome.exe", "msedge.exe"):
+                from .navigation import SECTIONS, intent
+                app = "chrome" if browser == "chrome.exe" else "edge"
+                topics = [entry[0].lower().removesuffix(" settings") + " settings" for entry in SECTIONS.values()]
+                for topic in topics:
+                    if intent("Open " + topic, browser):
+                        phrases["open " + topic] = "Open " + topic
+                        question = f"where are the {topic} in {app}"
+                        phrases[question] = question.capitalize() + "?"
+                for topic in ("task manager", "extensions", "browser settings", "downloads"):
+                    if intent("Open " + topic, browser):
+                        phrases["open " + topic] = "Open " + topic
     return phrases
 
 
@@ -227,9 +239,9 @@ def microphone(program, focus, stop, update):
             update("processing")
 
 
-def transcribe(program, source, finder, settings, stop, *, ask=False):
+def transcribe(program, source, finder, settings, stop, *, ask=False, browser=None):
     """Feed the same frames to the endpoint and local recognizer while capture is active."""
-    phrases = vocabulary(finder, ask=ask)
+    phrases = vocabulary(finder, ask=ask, browser=browser)
     detector = Endpoint(silence_ms=settings["silence_ms"])
     detected = Event()
     header = grammar_frame(phrases)
@@ -310,7 +322,7 @@ def await_wake(program, phrase, focus, stop, update):
         return True
 
 
-def listen(run, config, *, approved=False, focus, finder, stop, update, wake=False, ask=False):
+def listen(run, config, *, approved=False, focus, finder, stop, update, wake=False, ask=False, browser=None):
     settings = config.get("voice", DEFAULTS)
     if (approved is not True or settings["activation"] != "once" or settings["device"] != "cpu"
             or type(focus) is not int or not 0 < focus < 2**63):
@@ -324,7 +336,7 @@ def listen(run, config, *, approved=False, focus, finder, stop, update, wake=Fal
                         return Draft(None, "timeout", 0, 0, False)
                 check(stop)
             result = transcribe(engine, lambda: microphone(device, focus, stop, update), finder, settings, stop,
-                                ask=ask)
+                                ask=ask, browser=browser)
         check(stop)
     except (OSError, subprocess.SubprocessError, ProbeError) as error:
         if stop.is_set() or str(error) == "voice_cancelled":

@@ -18,6 +18,10 @@ offers a Google query. Google and the browser may keep approved searches.
 In **Ask → Pick window**, choose Chrome or Edge. “Where is the task manager?”
 supports **Open** and optional [automatic navigation](setup.md#open-a-browser-tool).
 Extensions and Settings also support opening, as does Downloads in Chrome.
+Try “Open appearance settings then languages” to navigate through two
+[Settings sections](setup.md#navigate-within-settings). Opening a section
+checks the browser's internal document address locally and leaves settings
+unchanged. The offline guide itself needs no access to the open document.
 Choose **Preview** or ask “Point to print page” for a hint beside the
 verified three-dot button. The English defaults below come from
 private Windows browser profiles. A customized menu can differ. When the
