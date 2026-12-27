@@ -3,6 +3,7 @@
 from contextlib import ExitStack, closing
 from dataclasses import dataclass, replace
 import os
+import re
 import sys
 import time
 
@@ -24,6 +25,13 @@ class Review:
     detail: str
     outcome: str
     inferred: bool = False
+
+
+@dataclass(frozen=True, repr=False)
+class _ViewBinding:
+    phrase: str
+    route: tuple
+    restored: bool = False
 
 
 def _summary(kind, result, session, inferred):
@@ -96,6 +104,7 @@ class Workspace:
         self.flow = None
         self.pid = self.kind = self.check = self.pending = self.ticket = self.listing = None
         self.writable = self.restore = False
+        self._view_binding = self._pending_phrase = None
         self.completed = 0
 
     @property
@@ -129,6 +138,7 @@ class Workspace:
         return title, detail.strip()
 
     def _drop_adapter(self):
+        self._view_binding = self._pending_phrase = None
         self.kind = self.pending = self.ticket = self.listing = None
         self.flow = None
         self.restore = False
@@ -163,6 +173,7 @@ class Workspace:
                 raise
 
     def discard(self):
+        self._pending_phrase = None
         self.pending = self.ticket = None
         if self.flow:
             self.flow.discard()
@@ -357,9 +368,18 @@ class Workspace:
             self._verify(stop)
             return result
 
-        request = Request("find", text) if destination else plan(
-            text, windows=os.name == "nt", limit=safety["max_batch"], infer=infer if ai is True else None,
-            image_name=image)
+        # A verified undo arms a connection-local alias for the normal replay path.
+        binding = self._view_binding
+        repeat = (binding is not None and binding.restored and ai is True and self.writable
+                  and self.kind == "views" and not destination and type(text) is str
+                  and binding.phrase == text and binding.route is self.session.last_route
+                  and binding.route is self.session.backend.replay and not self.session.backend.closed)
+        if repeat:
+            request = Request("history", "replay")
+        else:
+            request = Request("find", text) if destination else plan(
+                text, windows=os.name == "nt", limit=safety["max_batch"], infer=infer if ai is True else None,
+                image_name=image)
         self._verify(stop)
         if request is None:
             self.session.run.emit(dict(event="ask", status="abstain"))
@@ -402,17 +422,29 @@ class Workspace:
                 result = self.session.preview(request.text, ai is True and self.kind == "find", cancelled=stop)
                 ticket = self.session.pending
                 review = _summary(self.kind, result, self.session, request.inferred)
+                if repeat:
+                    review = replace(review, title="Review previous display change",
+                                     detail=review.detail + "\nPreviously approved AI suggestion. No new model call.")
             self._verify(stop)
             if ticket is not None and self.writable and self.kind != "find":
                 self.pending, self.ticket = review, ticket
+                if (self.kind == "views" and len(ticket.changes) == 1 and
+                        (repeat or (request.inferred and ticket.source == "direct"
+                                    and " then " not in request.text and type(text) is str
+                                    and re.fullmatch("[a-zA-Z' -]{4,120}", text)))):
+                    self._pending_phrase = text
                 self.expires = ticket.expires if self.flow else time.monotonic() + 30
             self.session.run.emit(dict(event="ask", status=review.outcome, ask_ms=elapsed(start)))
             return review
         except BaseException:
+            if repeat:
+                self._view_binding = None
             self.discard()
             raise
 
     def confirm(self, review, boundary, *, stop=None, progress=None):
+        phrase, self._pending_phrase = self._pending_phrase, None
+        binding, self._view_binding = self._view_binding, None
         pending, self.pending = self.pending, None
         ticket, self.ticket = self.ticket, None
         self.completed = 0
@@ -457,6 +489,13 @@ class Workspace:
                                      progress=(lambda _, i, n: progress(i, n)) if progress else None)
             finally:
                 self.completed = self.session.completed
+            if self.kind == "views" and self.completed == 1:
+                route = self.session.last_route
+                if phrase and route == (ticket.before, ticket.changes):
+                    self._view_binding = _ViewBinding(phrase, route)
+                elif (ticket.source == "undo" and binding and binding.route is route
+                      and not self.session.can_undo and self.session.backend.current == route[0]):
+                    self._view_binding = replace(binding, restored=True)
         return self.completed
 
 

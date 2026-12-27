@@ -252,6 +252,71 @@ class WorkspaceTests(unittest.TestCase):
         self.work.connect(1234, 789, writable=True)
         self.addCleanup(self.work.close)
 
+    def display_cycle(self):
+        from skyfall.views import ViewSession
+        client = ViewSession(Mock(), lambda: "ready", writable=True)
+        client.checked = False
+
+        def respond(command):
+            if command.startswith("step "):
+                client.checked = not client.checked
+                return "verified 1"
+            if command.startswith("prepare "):
+                return "prepared 1"
+            if command == "read":
+                return f"view 1 show_gridlines:{int(client.checked)} ruler:1"
+            self.assertEqual(command, "clear")
+            return "cleared"
+
+        client.ask = respond
+        guard = Mock()
+        guard.signal.key = "a" * 32
+        self.enterContext(patch("skyfall.views.DispatchGuard", return_value=nullcontext(guard)))
+        self.enterContext(patch("skyfall.views.connect", return_value=nullcontext(client)))
+        router = Mock()
+        router.choose.return_value = ("show gridlines", .1)
+        self.session._infer = Mock(side_effect=lambda fn: fn(router))
+        task = "Make the spreadsheet cell borders visible"
+        proposal = self.work.preview(task, True)
+        self.assertTrue(proposal.inferred)
+        self.assertIsNone(self.work._view_binding)
+        self.work.confirm(proposal, (1, 2))
+        self.assertTrue(client.checked)
+        self.work.confirm(self.work.preview("undo"), (1, 2))
+        self.assertFalse(client.checked)
+        return task, client
+
+    def test_display_repeat_still_requires_fresh_consent(self):
+        task, client = self.display_cycle()
+        self.assertEqual(self.work.preview(task, False).outcome, "abstain")
+        review = self.work.preview(task, True)
+        self.assertEqual(self.work.ticket.source, "replay")
+        self.assertIn("No new model call", review.detail)
+        self.assertFalse(client.checked)
+        self.session._infer.assert_called_once()
+        self.assertNotIn(task, str(self.session.run.emit.call_args_list))
+        self.work.discard()
+        with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+            self.work.confirm(review, (1, 2))
+        self.assertFalse(client.checked)
+
+    def test_display_repeat_rejects_drift(self):
+        task, client = self.display_cycle()
+        client.checked = True
+        with self.assertRaisesRegex(ProbeError, "view_stale"):
+            self.work.preview(task, True)
+        self.assertIsNone(self.work.ticket)
+        self.assertIsNone(self.work._view_binding)
+        self.session._infer.assert_called_once()
+
+    def test_display_repeat_is_exact_and_connection_local(self):
+        task, client = self.display_cycle()
+        self.work.preview(task.lower(), True)
+        self.assertEqual(self.session._infer.call_count, 2)
+        self.work.connect(1234, 789, writable=True)
+        self.assertIsNone(self.work._view_binding)
+        self.assertIsNone(self.work._pending_phrase)
+
     def prepare(self, receive):
         self.enterContext(patch("skyfall.ask.bundled_helpers", return_value=True))
         child = Mock()

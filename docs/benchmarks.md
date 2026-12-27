@@ -3,6 +3,24 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Repeating a display request after undo
+
+In two Windows source runs after 0.81.0, the first preview of “Make the
+spreadsheet cell borders visible” took 7.69–7.76 seconds including model
+startup and initial UI Automation attachment. The lab accepted gridlines
+for this fixture only. Formatting cell borders is a different operation.
+After confirmed undo and model release, six exact repeats took 84–129 ms
+(median 95 ms). Timing stops before approval. Both runs refused a repeat
+after an independent change. See the [samples](display-replay-evidence.json).
+
+Run `python -m benchmarks.display_replay_lab` on a Windows lab branch with
+Ollama idle. The lab checks the offscreen window before and after every
+approval and undo, and blocks model calls during repeats. Only the same
+writable connection with AI enabled can reuse the approved wording.
+It is held in memory and cleared on disconnect. Each repeat still checks
+live state and requires a new review. These measurements cover one request
+and a reused accessibility connection, with no competitor measurements.
+
 ## Windows display routing after 0.81.0
 
 In [four cold passes](display-routes-evidence.json) on the 24 requests
