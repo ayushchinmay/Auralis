@@ -184,7 +184,7 @@ class Session:
         self.to_review = None
         self.fallback_request = self.active_review = None
 
-    def attach(self, pid, handle=0, *, find=False, settings=False, writable=None):
+    def attach(self, pid, handle=0, *, find=False, settings=False, writable=None, defer_ready=False):
         self.disconnect()
         if settings:
             if find:
@@ -202,7 +202,9 @@ class Session:
         if find:
             self.finding = True
             if pid is not None:
-                self.backend = self.app.enter_context(open_finder(self.run, pid, handle))
+                bridge = (open_finder(self.run, pid, handle, defer_ready=True) if defer_ready
+                          else open_finder(self.run, pid, handle))
+                self.backend = self.app.enter_context(bridge)
                 self.pid = pid
             return None
         if pid is None:

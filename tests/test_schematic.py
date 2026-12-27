@@ -13,6 +13,26 @@ from skyfall.voice import guide_vocabulary
 
 
 class SchematicGuideTests(TestCase):
+    def test_prepared_guide_startup_pairs_and_connection_cost(self):
+        from benchmarks.compare_kicad_speech import compare_startup, STARTUP
+        data = json.loads(STARTUP.read_bytes())
+        result = compare_startup(data)
+        original, current = result["0.74.1"], result["0.75.0"]
+        for record in (original, current):
+            self.assertGreater(record["first_plus_connect_ms"], record["first_ms"])
+            self.assertEqual(sum(m["n"] for m in record["modes"].values()), 24)
+        self.assertLess(current["first_plus_connect_ms"], original["first_plus_connect_ms"])
+        for field, invalid in (("connect_ms", -1), ("prepared", False), ("connect_ms", float("nan"))):
+            items = data["0.75.0"]
+            with self.assertRaises(RuntimeError):
+                compare_startup({**data, "0.75.0": [{**items[0], field: invalid}, *items[1:]]})
+        # Change a matched pair together, leaving each version internally consistent.
+        for run in data["0.75.0"]:
+            if run["editor"] == "pcb":
+                run["rows"][0]["last"] -= 1
+        with self.assertRaisesRegex(RuntimeError, "unpaired audio"):
+            compare_startup(data)
+
     def test_paced_speech_to_verified_windows_hint(self):
         from benchmarks.compare_kicad_speech import score, EVIDENCE, CASES
         data = json.loads(EVIDENCE.read_bytes())

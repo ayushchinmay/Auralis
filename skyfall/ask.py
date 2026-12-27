@@ -12,7 +12,9 @@ from .ollama import ProbeError
 from .requests import Request, plan
 from .router import elapsed
 from .session import Session
+from .finder import WindowsFinder
 from .workflows import Workflow
+from .windows import bundled_helpers
 
 
 @dataclass(frozen=True, repr=False)
@@ -149,6 +151,16 @@ class Workspace:
             return
         self.check = self.lease.enter_context(target.bind(pid, handle))
         self.pid, self.handle, self.writable = pid, handle, writable is True
+        if handle and os.name == "nt" and bundled_helpers():
+            # Only start the pinned read-only bridge. Its constructor checks
+            # ownership but never requests a tree, menu or screenshot.
+            try:
+                self.session.attach(pid, handle, find=True, defer_ready=True)
+                self.kind = "find"
+                self._verify(None)
+            except BaseException:
+                self.close()
+                raise
 
     def discard(self):
         self.pending = self.ticket = None
@@ -176,6 +188,14 @@ class Workspace:
                 raise ProbeError("filter_occupied")
             bridge = self.listing if kind == "filter" else self.session.backend
             if getattr(bridge, "closed", False) is not True:
+                if isinstance(bridge, WindowsFinder) and bridge.starting:
+                    # Preview rechecks cancellation and the lease after this wait.
+                    try:
+                        bridge.ready()
+                    except ProbeError as error:
+                        self.kind = None
+                        self.session.disconnect(error)
+                        raise
                 if kind == "filter":
                     self.listing.clear()
                 return

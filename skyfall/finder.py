@@ -212,14 +212,30 @@ def fallback_allowed(name):
 
 
 class WindowsFinder:
-    def __init__(self, process, receive):
+    def __init__(self, process, receive, *, starting=False):
         self.process, self.receive = process, receive
         self.closed = False
+        self.starting = starting
+        self.unused = starting
 
-    def _ask(self, request):
+    def ready(self):
         if self.closed:
             raise ProbeError("control_provider")
+        if self.starting:
+            try:
+                if self.receive() != "ready":
+                    raise ProbeError("tabs_window")
+            except ProbeError:
+                self.closed = True
+                if self.process.poll() is None:
+                    self.process.kill()
+                raise
+            self.starting = False
+
+    def _ask(self, request):
+        self.ready()
         try:
+            self.unused = False
             self.process.stdin.write((request + "\n").encode("ascii"))
             self.process.stdin.flush()
             reply = self.receive()
@@ -380,6 +396,8 @@ class WindowsFinder:
         return reply
 
     def clear(self):
+        if self.unused or self.closed:
+            return  # No live command or drawing to cancel.
         if self._ask("clear") != "cleared":
             raise ProbeError("control_provider")
 
@@ -443,15 +461,16 @@ class WindowsFinder:
 
 
 @contextmanager
-def open_finder(run, pid, handle=0):
+def open_finder(run, pid, handle=0, *, defer_ready=False):
     if type(pid) is not int or not 0 < pid < 2**31 or type(handle) is not int or not 0 <= handle < 2**63:
         raise ProbeError("tabs_window")
     if os.name == "nt":
         with (compiled_helper(run, "ControlBridge") as program,
               helper_process(program, str(pid), str(handle), run=run) as (child, receive)):
-            if receive() != "ready":
-                raise ProbeError("tabs_window")
-            yield WindowsFinder(child, receive)
+            finder = WindowsFinder(child, receive, starting=True)
+            if not defer_ready:
+                finder.ready()
+            yield finder
     else:
         from .atspi import LinuxFinder
         finder = LinuxFinder(pid, run=run)

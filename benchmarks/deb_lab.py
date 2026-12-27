@@ -10,7 +10,7 @@ from benchmarks.setup_lab import DRIVER, private_x11, branch, check
 def main():
     if os.geteuid() == 0 or not branch().startswith("lab/"):
         raise SystemExit("Use an unprivileged Linux lab account.")
-    package = Path("artifacts/distributions/open-computer-use_0.74.1_all.deb").resolve(strict=True)
+    package = Path("artifacts/distributions/open-computer-use_0.75.0_all.deb").resolve(strict=True)
     with TemporaryDirectory() as directory, private_x11():
         home = Path(directory)
         tree = home / "tree"

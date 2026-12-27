@@ -9,16 +9,16 @@ See the [interruption tests on 0.69.0](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.74.1-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.75.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.74.1_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.75.0_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.74.1.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.75.0.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -62,6 +62,13 @@ current menu under View and can point to a matching control. If it cannot
 find one, it labels the Windows shortcut as a default. To request only the
 reference, use `Shortcut for mixer`. Naming a different app or a website
 keeps the answer in the guide. No keys are sent.
+
+In the Windows installer build, **Ask → Pick window** starts a read-only
+helper after verifying the selected process and window. It can start while
+you type or speak. It checks window ownership and waits for a request.
+No control tree, menu or screen pixels are requested during preparation.
+The helper closes when you disconnect, switch targets or start another
+kind of task. Connecting by PID keeps guide startup on demand.
 
 The [17 FL Studio paths](docs/app-guide.md#fl-studio) include audio and MIDI
 settings, plugin management, and three export formats. Try `Where is the

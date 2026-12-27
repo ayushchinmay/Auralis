@@ -3,6 +3,50 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Preparing the Windows guide when a window is picked in 0.75.0
+
+After **Ask → Pick window** verifies the selected window, the installed
+Windows build starts its read-only helper. The helper checks ownership
+while the user prepares a request. On the first guide preview, Ask waits
+for readiness and checks for cancellation and a valid connection again
+before sending a query. Choosing another adapter or disconnecting closes
+the helper. PID-only connections still start the helper on demand.
+
+The [paired runs](guide-startup-evidence.json) repeated the KiCad speech
+lab below with two installer builds. All 24 questions per build returned
+the expected menu and shortcut and finished drawing a single hint.
+
+| Timing or count | 0.74.1 | 0.75.0 |
+| --- | ---: | ---: |
+| Median connection, four sessions | 0.26 ms | 15.19 ms |
+| Slowest connection | 0.31 ms | 815.38 ms |
+| Median first hint after speech, four sessions | 1,173 ms | 921 ms |
+| Median sum of connection and first hint after speech | 1,174 ms | 975 ms |
+| Slowest sum | 1,808 ms | 1,822 ms |
+| Standard hints under one second after speech | 9/12 | 10/12 |
+| Instant hints under one second after speech | 10/12 | 12/12 |
+
+The median improved even when charging the connection cost to the first
+hint. The slowest combined time increased by 14 ms. Starting the process
+can still delay connection. The two first Standard hints took 1,007 and
+1,084 ms after speech in the new build. Both Instant first hints completed
+in under 840 ms.
+
+Connection time ends when Ask returns from connecting. The sum adds this
+interval to the separate last-voiced-frame through finished-hint interval.
+It excludes the window picker, fixture setup, speech engine startup,
+speech duration and human review. A typed request sent immediately after
+connecting may have less time to overlap with startup. The old build ran
+first and other package checks overlapped parts of the experiment. Four
+sessions per build cannot isolate cache or host load effects.
+
+To repeat, use the KiCad lab prerequisites below with both installers.
+Run `python -m benchmarks.kicad_speech` then
+`python -m benchmarks.kicad_speech --prepared`. The second run checks that
+the same process served every hint and that reconnecting and closing an
+unused helper left neither process running. Rescore both builds with
+`python -m benchmarks.compare_kicad_speech`.
+
 ## From the last spoken word to a KiCad hint in 0.74.1
 
 All 24 requests produced the expected menu path, the live shortcut where

@@ -58,7 +58,9 @@ def inspect(desk, hwnd, pid, name, phrases, spoken=False, schematic=False):
     run.motion = spoken if timed else "instant"
     rows = []
     with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
+        connect_start = time.perf_counter()
         work.connect(pid, hwnd)
+        connect_ms = round((time.perf_counter()-connect_start)*1000, 3)
         check(work.check.image_name().lower() == (SCHEMATIC if schematic else EXE).name, "wrong editor")
         cases = []
         for index, (title, path, key, aliases) in enumerate(catalog):
@@ -67,9 +69,14 @@ def inspect(desk, hwnd, pid, name, phrases, spoken=False, schematic=False):
             cases.append((text, title))
         if timed:
             from benchmarks.kicad_speech import measure
+            prepared = session.backend
+            if prepared is not None:
+                check(prepared.starting and prepared.unused and not session.guiding
+                      and not work.ticket and not work.pending, "unexpected early read")
 
             def inspect_layer():
                 lab.isolated(desk, name)
+                check(prepared is None or prepared is session.backend, "prepared helper replaced")
                 helper = session.backend.process
                 check(Path(helper.args[0]) == Path(windows.__file__).parents[1] /
                       "runtime/bridges/ControlBridge.exe", "wrong installed helper")
@@ -125,9 +132,20 @@ def inspect(desk, hwnd, pid, name, phrases, spoken=False, schematic=False):
                 time.sleep(.002)
         check(work.preview("Where is mixer in FL Studio?", True).kind == "reference", "wrong app")
         check(not any(title in str(run.events) for title, *_ in catalog), "leaked label")
+        if timed and prepared is not None:
+            # Drop the used helper, then disconnect a new one before any preview.
+            lab.isolated(desk, name)
+            work.connect(pid, hwnd)
+            idle = session.backend
+            check(prepared.process.poll() == 0 and idle is not prepared and idle.unused, "reconnect leak")
+            check(work.preview("Guide for mixer in FL Studio").kind == "reference"
+                  and idle.unused and not lab.layers(desk, idle.process.pid), "offline guide read target")
+            work.close()
+            check(idle.process.poll() == 0 and session.backend is None, "unused helper remained")
     run.finish(False)
     if timed:
         return dict(editor="schematic" if schematic else "pcb", motion=spoken, rows=rows,
+                    connect_ms=connect_ms, prepared=prepared is not None,
                     checked_bindings=True, wrong_app_declined=True)
     return dict(draw_ms=rows, checked_bindings=True, wrong_app_declined=True,
                 clarifications=len(AMBIGUOUS) if phrases else 4 if schematic else 0)

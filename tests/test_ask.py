@@ -12,7 +12,7 @@ from skyfall.ask import Review, Workspace
 from skyfall.audit import public_row, timings
 from skyfall.cli import main
 from skyfall.filtering import Review as ListReview
-from skyfall.finder import Match
+from skyfall.finder import Match, WindowsFinder
 from skyfall.ollama import ProbeError
 from skyfall.requests import resolve
 from skyfall.session import Session
@@ -160,6 +160,65 @@ class WorkspaceTests(unittest.TestCase):
         self.guard = self.enterContext(patch("skyfall.session.DispatchGuard"))
         self.work.connect(1234, 789, writable=True)
         self.addCleanup(self.work.close)
+
+    def prepare(self, receive):
+        self.enterContext(patch("skyfall.ask.bundled_helpers", return_value=True))
+        child = Mock()
+        child.poll.return_value = None
+        finder = WindowsFinder(child, receive, starting=True)
+        context = Mock(__enter__=Mock(return_value=finder), __exit__=Mock(return_value=False))
+        factory = self.enterContext(patch("skyfall.session.open_finder", return_value=context))
+        self.work.connect(1234, 789, writable=True)
+        factory.assert_called_once_with(self.session.run, 1234, 789, defer_ready=True)
+        child.stdin.write.assert_not_called()
+        return child, context
+
+    def test_prepared_readonly_helper_waits_for_specific_request(self):
+        receive = Mock(side_effect=["ready", "found button Alt+P", "scheduled"])
+        child, _ = self.prepare(receive)
+        self.assertEqual(self.work.preview("Guide for mixer in FL Studio").kind, "reference")
+        receive.assert_not_called()
+        child.stdin.write.assert_not_called()
+        result = self.work.preview("Circle the Print button")
+        self.assertEqual(result.outcome, "scheduled")
+        self.assertEqual([c.args[0].split()[0] for c in child.stdin.write.call_args_list], [b"find", b"show"])
+        self.assertIsNone(self.work.ticket)
+
+    def test_prepared_helper_never_reads_on_cancel_or_lost_lease(self):
+        for failure in ("cancel", "lease"):
+            stop = Event()
+            def ready():
+                if failure == "cancel":
+                    stop.set()
+                else:
+                    self.check.side_effect = ProbeError("tabs_window")
+                return "ready"
+            child, _ = self.prepare(ready)
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled" if failure == "cancel" else "tabs_window"):
+                self.work.preview("Circle the Print button", stop=stop)
+            child.stdin.write.assert_not_called()
+            self.assertIsNone(self.work.pending)
+
+    def test_failed_preparation_never_dispatches(self):
+        child, context = self.prepare(Mock(return_value="window"))
+        with self.assertRaisesRegex(ProbeError, "tabs_window"):
+            self.work.preview("Circle the Print button")
+        child.stdin.write.assert_not_called()
+        child.kill.assert_called_once()
+        context.__exit__.assert_called_once()
+        self.assertIsNone(self.work.kind)
+        self.assertIsNone(self.session.backend)
+
+    def test_switching_or_pid_only_releases_unused_helper(self):
+        receive = Mock()
+        child, context = self.prepare(receive)
+        self.work.preview("next tab")
+        context.__exit__.assert_called_once()
+        receive.assert_not_called()
+        child.stdin.write.assert_not_called()
+        with patch("skyfall.session.open_finder") as launch:
+            self.work.connect(1234)
+            launch.assert_not_called()
 
     def test_adapter_target_revalidation_and_approval_identity(self):
         self.work.preview("next tab")

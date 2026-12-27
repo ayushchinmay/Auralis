@@ -2,6 +2,7 @@
 from contextlib import nullcontext
 import json
 import os
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -90,12 +91,15 @@ def measure(run, session, work, schematic, verify, layers):
 
 def main():
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
+    check(sys.argv[1:] in ([], ["--prepared"]), "unexpected arguments")
+    prepared = sys.argv[1:] == ["--prepared"]
     from benchmarks import kicad_lab
     kicad_lab.lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as directory:
-        package = install(Path(directory)/"voice", "0.74.1")
+        package = install(Path(directory)/"voice", "0.75.0" if prepared else "0.74.1")
         for editor, motion in ORDER:
             report = kicad_lab.trial(False, package, spoken=motion, schematic=editor=="schematic")
+            check(report["prepared"] is prepared, "incorrect helper startup")
             print(json.dumps(report), flush=True)
 
 
