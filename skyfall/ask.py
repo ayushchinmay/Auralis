@@ -379,17 +379,18 @@ class Workspace:
     def navigate(self, text, *, boundary, stop, ai=False):
         """Run only a recognized navigation request under a fresh interactive grant."""
         from .interruption import DispatchGuard
-        from .navigation import LABELS, cost, navigate_many, plan as browser_plan, select_section, settings_question
+        from .navigation import LABELS, cost, navigate_many, plan as nav_plan, select_section, navigation_question
         self.discard()
         self._verify(stop)
         if os.name != "nt" or not self.writable or not self.handle or boundary is None:
             raise ProbeError("tabs_window")
         image = self.check.image_name()
-        routes = browser_plan(text, image)
-        question = settings_question(text, image) if not routes and ai is True else None
+        routes = nav_plan(text, image)
+        question = navigation_question(text, image) if not routes and ai is True else None
         if not routes and not question:
-            return Review("navigation", "Unavailable", "No matching browser action for this window.", "abstain")
-        if (4 if question else cost(routes)) > self.session.config["safety"]["max_batch"]:
+            return Review("navigation", "Unavailable", "No matching action for this window.", "abstain")
+        limit = self.session.config["safety"]["max_batch"]
+        if (not question and cost(routes) > limit) or (question and question[0] in ("chrome", "msedge") and limit < 4):
             return Review("navigation", "Batch limit", "This request needs more steps than allowed.", "abstain")
         if question:
             with DispatchGuard(boundary, stop) as guard:
@@ -398,8 +399,10 @@ class Workspace:
                 guard.check()
                 self._verify(stop)
             if route is None:
-                return Review("navigation", "No clear destination", "Name a browser settings section.", "abstain")
+                return Review("navigation", "No clear destination", "Name a specific view or settings section.", "abstain")
             routes = (route,)
+            if cost(routes) > limit:
+                return Review("navigation", "Batch limit", "This destination needs more steps than allowed.", "abstain")
         states = navigate_many(self.session.run, self.pid, self.handle, routes, boundary, stop, self._verify)
         label, state = LABELS[routes[len(states)-1][1]], states[-1]
         if state in ("opened", "present"):
@@ -407,10 +410,10 @@ class Workspace:
                 return Review("navigation", f"Verified {len(states)} destinations",
                               " → ".join(LABELS[key] for _, key in routes), state)
             detail = "Verified open." if state == "opened" else "Already open."
-            return Review("navigation", label, ("Local AI picked this section. " if question else "") + detail, state)
+            return Review("navigation", label, ("Local AI chose this destination. " if question else "") + detail, state)
         return Review("navigation", "Stopped" if len(states) == 1 else f"Stopped after {len(states)-1} verified",
                       "Could not verify " + label +
-                      ". Check the browser before retrying. No more actions are queued.", state)
+                      ". Check the window before retrying. No more actions are queued.", state)
 
     def preview(self, text, ai=False, *, stop=None, progress=None):
         start = time.perf_counter_ns()
@@ -423,15 +426,24 @@ class Workspace:
         topic = question(text)
         image = getattr(self.check, "image_name", None)
         if (callable(image) and os.name == "nt" and type(text) is str and
-                text.lower().startswith(("where", "open", "go to", "take me", "bring up", "navigate", "please"))):
-            from .navigation import LABELS, SECTIONS, plan as browser_plan, settings_question
+                text.lower().startswith(("where", "open", "show ", "go to", "take me", "bring up", "navigate", "please"))):
+            from .navigation import LABELS, SECTIONS, plan as nav_plan, navigation_question
+            from .editors import DESTINATIONS, IMAGES
             program = image()
-            routes = browser_plan(text, program)
+            routes = nav_plan(text, program)
+            if isinstance(program, str) and program.lower() in IMAGES:
+                if routes and (len(routes) > 1 or not text.lower().startswith("where")):
+                    self._verify(stop)
+                    steps = " → ".join(DESTINATIONS[app][key].path for app, key in routes)
+                    return Review("navigation", "Editor preview", steps + ". Choose Open to navigate.", "preview")
+                if not routes and ai is True and navigation_question(text, program):
+                    self._verify(stop)
+                    return Review("navigation", "Editor tools", "Choose Open with AI to open one editor view.", "preview")
             if routes and (len(routes) > 1 or routes[0][1] in SECTIONS):
                 self._verify(stop)
                 steps = " → ".join(LABELS[key] for _, key in routes)
                 return Review("navigation", "Browser preview", steps + ". Choose Open to navigate.", "preview")
-            if not routes and ai is True and settings_question(text, program):
+            if not routes and ai is True and navigation_question(text, program):
                 self._verify(stop)
                 return Review("navigation", "Browser settings",
                               "Choose Open with AI to find and open a section. No settings will change.", "preview")

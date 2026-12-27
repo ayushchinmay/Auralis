@@ -111,7 +111,7 @@ class PreparedHelpers:
 
 
 # Compilation for a source install's Prepare AI stays independent of voice.
-BUNDLE_NAMES = PreparedHelpers.names + VOICE_HELPERS + ("BrowserNav",)
+BUNDLE_NAMES = PreparedHelpers.names + VOICE_HELPERS + ("BrowserNav", "EditorNav")
 
 
 def parse_step(line, index, number):
@@ -147,7 +147,7 @@ def compiled_viewer(run):
 def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     if offscreen_controls and (name != "ControlBridge" or not branch().startswith("lab/")):
         raise ProbeError("native_blocked")
-    if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture", "BrowserNav",
+    if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture", "BrowserNav", "EditorNav",
                     "ReactionLab", "VisionFixture", "InkDemo", "FilterBridge", "SearchFixture",
                     "SpeechBridge", "SpeechSample", "VoiceInput", "VoiceFixture", "ViewBridge", "ViewFixture",
                     "ViewVisibility", "WakeBridge", "WakeSample"):
@@ -180,8 +180,11 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     if name in ("TabBridge", "FilterBridge", "SearchFixture", "ViewFixture", "ViewVisibility"):
         references.extend([str(framework / "WPF/PresentationCore.dll"),
                            str(framework / "WPF/PresentationFramework.dll"), "System.Xaml.dll"])
-    ink = ("TabBridge", "Annotations", "ControlBridge", "ViewBridge", "ViewFixture", "ViewVisibility", "BrowserNav")
+    ink = ("TabBridge", "Annotations", "ControlBridge", "ViewBridge", "ViewFixture", "ViewVisibility", "BrowserNav", "EditorNav")
     extras = [str(source.with_name("Guide.cs"))] if name in ink else []
+    if name == "EditorNav":
+        extras.append("/define:EDITOR_NAV")
+        extras.extend(str(source.with_name(n)) for n in ("CodeNav.cs", "KiCadNav.cs", "PassiveValue.cs"))
     if name == "BrowserNav":
         extras.append(str(source.with_name("BrowserPages.cs")))
         extras.append(str(source.with_name("Sudoku.cs")))

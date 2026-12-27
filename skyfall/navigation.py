@@ -1,9 +1,10 @@
-"""Deterministic browser intents. User text never reaches the native helper."""
+"""Verified navigation for a picked window. User text never reaches the native helper."""
 import re
 import subprocess
 
 from .interruption import DispatchGuard
 from .windows import compiled_helper
+from . import editors
 
 
 APPLICATIONS = {"chrome": "chrome", "google chrome": "chrome", "edge": "msedge", "microsoft edge": "msedge"}
@@ -20,7 +21,8 @@ SECTIONS = {
     "search": ("Search engine", "search engine", "default search engine"),
 }
 LABELS = {"tasks": "Browser Task Manager", "extensions": "Extensions", "settings": "Settings",
-          "downloads": "Downloads", **{key: value[0] for key, value in SECTIONS.items()}}
+          "downloads": "Downloads", **{key: value[0] for key, value in SECTIONS.items()},
+          **{key: item.title for group in editors.DESTINATIONS.values() for key, item in group.items()}}
 ALIASES = {alias: key for key, (_, *terms) in SECTIONS.items() for alias in terms}
 COMMAND = re.compile(
     r"(?:please )?(?:open|go to|take me to|bring up|navigate to|where(?: is| are|'s)|where can i find) "
@@ -73,6 +75,8 @@ def plan(text, image):
     """Resolve the whole request before the first UI action. Never dispatch a partial parse."""
     if not isinstance(text, str) or not text.isprintable() or len(text) > 240:
         return ()
+    if isinstance(image, str) and image.lower() in editors.IMAGES:
+        return editors.plan(text, editors.IMAGES[image.lower()])
     parts = re.split(r",?\s+(?:and\s+)?then\s+", text.strip(), flags=re.I)
     if len(parts) > 4:
         return ()
@@ -104,9 +108,18 @@ def settings_question(text, image):
         return browser, match["goal"]
 
 
+def navigation_question(text, image):
+    if isinstance(image, str) and image.lower() in editors.IMAGES:
+        query = editors.question(text, editors.IMAGES[image.lower()])
+        return query if query and not PRIVATE_OR_COMPOUND.search(query[1]) else None
+    return settings_question(text, image)
+
+
 def select_section(router, question):
-    """Map an unfamiliar phrase to one settings category. No browser data enters the prompt."""
+    """Map an unfamiliar phrase to one destination. No window data enters the prompt."""
     browser, goal = question
+    if browser in editors.DESTINATIONS:
+        return editors.select(router, browser, goal)
     sections = {
         "appearance": "theme, font size, zoom or toolbar",
         "languages": "preferred languages, spell checking or translation",
@@ -131,19 +144,21 @@ def select_section(router, question):
 
 
 def cost(routes):
-    return sum(4 if key in SECTIONS else 3 if key in ("tasks", "extensions") else 2
-               for _, key in routes)
+    return sum(editors.DESTINATIONS[app][key].cost if app in editors.DESTINATIONS
+               else 4 if key in SECTIONS else 3 if key in ("tasks", "extensions") else 2
+               for app, key in routes)
 
 
 def navigate_many(run, pid, handle, routes, boundary, stop, verify):
     """One input boundary across the batch, one new observation per destination."""
     results = []
+    editor = routes[0][0] in editors.DESTINATIONS
     with (DispatchGuard(boundary, stop, target_focus=handle) as guard,
-          compiled_helper(run, "BrowserNav") as program):
-        for index, (browser, action) in enumerate(routes):
+          compiled_helper(run, "EditorNav" if editor else "BrowserNav") as program):
+        for index, (app, action) in enumerate(routes):
             verify(stop)
             guard.check()
-            args = [program, str(pid), str(handle), browser, action, guard.signal.key]
+            args = [program, str(pid), str(handle), app, action, guard.signal.key]
             if index:
                 args.append(routes[index-1][1])
             try:
@@ -158,7 +173,8 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify):
                 elif state not in ("window", "toolbar", "menu", "submenu", "section", "verify", "changed"):
                     state = "unavailable"
             # Record each verified step even if input cancels the rest of the batch.
-            run.emit(dict(event="browser_navigation", browser=browser, action=action, status=state))
+            event = dict(event="editor_navigation", editor=app) if editor else dict(event="browser_navigation", browser=app)
+            run.emit(dict(event, action=action, status=state))
             results.append(state)
             if state not in ("opened", "present"):
                 guard.check()

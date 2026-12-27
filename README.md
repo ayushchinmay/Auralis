@@ -10,13 +10,20 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.87.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.88.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.87.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.88.0.txt).
 Practice works offline without a model.
+
+In **Ask → Pick window**, select VS Code or a standalone KiCad editor.
+Try “Open Search then Problems” in VS Code, “Open the 3D viewer” in
+KiCad PCB Editor or “Open the simulator” in KiCad Schematic Editor.
+Choose **Open** once, or enable **Open editor tools on Enter or voice**
+for this connection. The cursor checks the result and leaves the tool
+open. [See supported views and dialogs](docs/setup.md#open-editor-tools).
 
 Try a complete puzzle in **Ask**. Type “Open Sudoku” and click **Open board**.
 Use **Pick window** to select the Edge puzzle window. Type “Solve this Sudoku”

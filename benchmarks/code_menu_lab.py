@@ -175,7 +175,7 @@ if($leaf.Current.Name -cnotmatch '(^| )Minimap$'){throw 'Unexpected item'}
     check(result.stdout.strip() == b"True True", "recheck submenu visibility on this VS Code build")
 
 
-def measure(name, home, style):
+def measure(name, home, style, *, exercise=None):
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     lab.user.SetThreadDpiAwarenessContext(c.c_void_p(-4))
@@ -196,12 +196,16 @@ def measure(name, home, style):
     if nested:
         settings.update({"window.titleBarStyle": "custom", "window.newWindowDimensions": "maximized",
                          "editor.accessibilitySupport": "on"})
+    if exercise is not None:
+        settings.pop("editor.accessibilitySupport", None)
     (profile/"User/settings.json").write_text(json.dumps(settings), encoding="utf8")
     args = [exe, "--user-data-dir="+str(profile), "--extensions-dir="+str(home/"extensions"),
             "--disable-extensions", "--disable-updates", "--disable-telemetry", "--disable-crash-reporter",
             "--disable-background-networking", "--disable-gpu", "--force-renderer-accessibility",
             "--skip-welcome", "--skip-release-notes", "--new-window",
             "--host-resolver-rules=MAP * ~NOTFOUND", "--proxy-server=127.0.0.1:1"]
+    if exercise is not None:
+        args.remove("--force-renderer-accessibility")
     env = {k: v for k, v in os.environ.items() if k.upper() in
            ("SYSTEMROOT", "WINDIR", "COMSPEC", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS")}
     env.update(PATH=str(Path(env["SYSTEMROOT"])/"System32"), HOME=str(home), USERPROFILE=str(home),
@@ -223,6 +227,9 @@ def measure(name, home, style):
             sleep(1)
             lab.user.GetMenu.argtypes = [c.c_void_p]
             lab.user.GetMenu.restype = c.c_void_p
+            if exercise is not None:
+                check(target() == [hwnd], "editor changed")
+                return exercise(desk, name, code.pid, hwnd)
             if style in AUDITS:
                 check(target() == [hwnd], "target changed")
                 report = expand_fixture(hwnd, code.pid, name, style)

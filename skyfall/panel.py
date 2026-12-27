@@ -10,6 +10,7 @@ import tkinter as tk
 from . import theme
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
+from .editors import IMAGES as EDITOR_IMAGES, NAMES as EDITOR_NAMES
 from .finder import LabelReview, eligible_label
 from .interruption import ApprovalStop, input_boundary
 from .ollama import ModelStop, Ollama, ProbeError
@@ -143,7 +144,7 @@ class Panel:
         self.ask_mode = tk.BooleanVar(value=False)
         self.auto_open = tk.BooleanVar(value=False)
         self.auto_sudoku = tk.BooleanVar(value=False)
-        self.browser_image = None
+        self.target_image = None
         self.find_mode = tk.BooleanVar(value=False)
         self.view_mode = tk.BooleanVar(value=False)
         self.move_mode = tk.BooleanVar(value=False)
@@ -458,7 +459,7 @@ class Panel:
             self.entry.configure(validate="key", validatecommand=(self.entry.register(self.on_edit), "%d"))
         self.entry.pack(side="left", fill="x", expand=True, padx=12, ipady=12)
         self.button(field, "Preview", self.preview, theme.PRIMARY, theme.ON_PRIMARY, x=16, y=12).pack(side="right")
-        self.run_browser = self.button(field, "Open", self.open_browser_tool, theme.SELECTED, theme.ACCENT, y=12)
+        self.open_button = self.button(field, "Open", self.open_destination, theme.SELECTED, theme.ACCENT, y=12)
         self.auto_toggle = tk.Checkbutton(outer, text="Open browser tools on Enter or voice",
                                           selectcolor=theme.BASE, highlightbackground=theme.BASE, **self.indicators,
                                           variable=self.auto_open, font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.BASE,
@@ -541,7 +542,7 @@ class Panel:
                                          'Local microphone only. No audio saved. Stay in this window.')
         if self.auto_open.get():
             self.voice_detail.configure(text=f'Say “{phrase}” when armed, then wait for Listening. '
-                                             'Supported browser tools will open automatically. Audio stays local.')
+                                             'Supported tools will open automatically. Audio stays local.')
         if self.auto_sudoku.get():
             tools = " Browser tools can also open." if self.auto_open.get() else ""
             self.voice_detail.configure(text=f'After “{phrase}”, wait for Listening. “Solve Sudoku” will fill the board.'
@@ -557,7 +558,7 @@ class Panel:
             self.message("Voice unavailable", ERRORS["voice_cancelled"])
             return
         find, ask = self.find_mode.get(), self.ask_mode.get()
-        browser = self.browser_image if ask else None
+        browser = self.target_image if ask else None
         self.voice_back.focus_set()
         self.voice_start.configure(state="disabled")
         self.voice_wake.configure(state="disabled")
@@ -618,8 +619,8 @@ class Panel:
         self.text.set(draft.text)
         self.entry.focus_set()
         self.entry.icursor("end")
-        if self.automatic_browser_action() is True:
-            self.open_browser_tool()
+        if self.automatic_action() is True:
+            self.open_destination()
             return
         self.message("Review what I heard", "Edit the request if needed, then choose Preview. No action has run.")
 
@@ -664,33 +665,33 @@ class Panel:
 
     def enter(self, _):
         if not self.drawing and self.root.focus_get() == self.entry:
-            if self.automatic_browser_action():
-                self.open_browser_tool()
+            if self.automatic_action():
+                self.open_destination()
             else:
                 self.preview()
 
-    def automatic_browser_action(self):
-        action = self.browser_request()
+    def automatic_action(self):
+        action = self.navigation_action()
         return ((self.auto_open.get() and action in ("Open", "Open with AI"))
                 or (self.auto_sudoku.get() and action in ("Solve", "Fill one")))
 
-    def browser_request(self):
-        from .navigation import plan, settings_question
+    def navigation_action(self):
+        from .navigation import plan, navigation_question
         from .sudoku import practice_request, request
         if os.name == "nt" and self.ask_mode.get() and practice_request(self.text.get()):
             return "Open board"
-        if (self.browser_image and self.ask_mode.get() and self.work.pid and
+        if (self.target_image and self.ask_mode.get() and self.work.pid and
                 self.pid_text.get().strip() == str(self.work.pid)):
             text = self.text.get().strip()
-            if task := request(text, self.browser_image):
+            if task := request(text, self.target_image):
                 return {"step": "Fill one", "solve": "Solve", "undo": "Undo cells"}[task]
-            if plan(text, self.browser_image):
+            if plan(text, self.target_image):
                 return "Open"
-            if self.ai.get() and settings_question(text, self.browser_image):
+            if self.ai.get() and navigation_question(text, self.target_image):
                 return "Open with AI"
 
-    def open_browser_tool(self, *, preview=False):
-        if self.busy or self.closing or not (action := self.browser_request()):
+    def open_destination(self, *, preview=False):
+        if self.busy or self.closing or not (action := self.navigation_action()):
             return
         text, ai = self.text.get().strip(), self.ai.get()
         if action == "Open board":
@@ -721,8 +722,8 @@ class Panel:
                                                  preview=preview, progress=report),
                           lambda result: self.message(result.title, result.detail), cancellable=preview)
             return
-        self.message("Finding settings with local AI…" if action == "Open with AI"
-                     else "Opening browser tool…", "Move the mouse or press Esc to stop.")
+        self.message("Finding a view with local AI…" if action == "Open with AI"
+                     else "Opening tool…", "Move the mouse or press Esc to stop.")
         self.dispatch(lambda: self.work.navigate(text, boundary=boundary, stop=self.stop, ai=ai),
                       lambda result: self.message(result.title, result.detail), cancellable=True)
 
@@ -828,11 +829,11 @@ class Panel:
         state = "disabled" if self.busy else "normal"
         self.auto_toggle.configure(state=state)
         self.sudoku_toggle.configure(state=state)
-        if action := self.browser_request():
-            self.run_browser.configure(text=action)
-            self.run_browser.pack(side="right")
+        if action := self.navigation_action():
+            self.open_button.configure(text=action)
+            self.open_button.pack(side="right")
         else:
-            self.run_browser.pack_forget()
+            self.open_button.pack_forget()
         if self.find_mode.get() and self.review_ticket:
             self.remember.pack_forget()
             if eligible_label(self.review_ticket.name):
@@ -885,9 +886,15 @@ class Panel:
             self.detail.configure(height=3)
             if self.work.pid is None:
                 self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
-            elif self.browser_image:
+            elif self.target_image in EDITOR_IMAGES:
+                app = EDITOR_IMAGES[self.target_image]
+                example = {"code": "Open Search then Problems", "pcbnew": "Open board statistics",
+                           "eeschema": "Open the electrical rules checker"}[app]
+                mode = "Enter or voice opens tools." if self.auto_open.get() else "Choose Open to navigate."
+                self.message(EDITOR_NAMES[app] + " connected", "Try “" + example + "”. " + mode)
+            elif self.target_image:
                 mode = "Enter and voice open matching tools." if self.auto_open.get() else "Choose Open to run or Preview for guidance."
-                example = "Open appearance settings then languages" if self.browser_image == "chrome.exe" else "Open download settings"
+                example = "Open appearance settings then languages" if self.target_image == "chrome.exe" else "Open download settings"
                 if self.auto_sudoku.get():
                     example, mode = "Solve this Sudoku", "Enter or voice fills empty cells. Move the mouse to stop."
                 self.message("Browser connected", "Try “" + example + "”. " + mode)
@@ -1169,8 +1176,8 @@ class Panel:
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
-        if self.browser_request() in ("Open board", "Solve", "Fill one", "Undo cells"):
-            return self.open_browser_tool(preview=True)
+        if self.navigation_action() in ("Open board", "Solve", "Fill one", "Undo cells"):
+            return self.open_destination(preview=True)
         if os.name == "nt":
             from .sudoku import request
             if request(text, "chrome.exe") or request(text, "msedge.exe"):
@@ -1526,7 +1533,7 @@ class Panel:
         self.auto_sudoku.set(False)
         self.auto_toggle.pack_forget()
         self.sudoku_toggle.pack_forget()
-        self.browser_image = None
+        self.target_image = None
         find = self.find_mode.get()
         settings = self.view_mode.get()
         moves = self.move_mode.get()
@@ -1540,10 +1547,13 @@ class Panel:
                      "Connecting for read-only guidance." if find else "Reading tab metadata only.")
         def complete(view):
             if ask:
-                if view in ("chrome.exe", "msedge.exe"):
-                    self.browser_image = view
+                if view in ("chrome.exe", "msedge.exe") or view in EDITOR_IMAGES:
+                    self.target_image = view
+                    category = "editor" if view in EDITOR_IMAGES else "browser"
+                    self.auto_toggle.configure(text=f"Open {category} tools on Enter or voice")
                     self.auto_toggle.pack(anchor="w", before=self.note)
-                    self.sudoku_toggle.pack(anchor="w", before=self.note)
+                    if category == "browser":
+                        self.sudoku_toggle.pack(anchor="w", before=self.note)
                 self.strip.pack_forget()
                 self.target.configure(text=f"Process {pid}" if pid else "No target")
                 self.position.configure(text="Ask")

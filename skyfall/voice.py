@@ -139,6 +139,10 @@ def vocabulary(finder, *, ask=False, browser=None):
             if phrases.keys() & menus.keys():
                 raise ProbeError("voice_engine")
             phrases.update(menus)
+            from .editors import IMAGES, DESTINATIONS
+            if browser in IMAGES:
+                for item in DESTINATIONS[IMAGES[browser]].values():
+                    phrases["open " + item.title.lower().replace("3d", "three d")] = "Open " + item.title
             if browser in ("chrome.exe", "msedge.exe"):
                 from .navigation import SECTIONS, intent
                 phrases.update({"solve this sudoku": "Solve this Sudoku", "solve sudoku": "Solve Sudoku",

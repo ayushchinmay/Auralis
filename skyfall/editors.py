@@ -1,0 +1,122 @@
+"""Fixed Windows editor destinations. A guide entry alone never confers authority."""
+from dataclasses import dataclass
+import re
+
+from .app_guide import CODE_MENUS, PCB_MENUS, SCHEMATIC_MENUS
+
+
+@dataclass(frozen=True)
+class Destination:
+    title: str
+    path: str
+    aliases: tuple[str, ...]
+
+    @property
+    def cost(self):
+        return self.path.count(" → ") + 1
+
+
+def menu(entries, title, *aliases):
+    route, = [path for label, path, *_ in entries if label == title]
+    return Destination(title, route, aliases)
+
+
+SHARED = {
+    "preferences": Destination("Preferences", "Preferences → Preferences", ("settings",)),
+    "page": Destination("Page Settings", "File → Page Settings", ("page setup",)),
+}
+SIDEBAR = {
+    "explorer": Destination("Explorer", "Explorer", ("file explorer", "files sidebar", "explorer view")),
+    "find": Destination("Search", "Search", ("search panel", "search view", "find in files")),
+    "scm": Destination("Source Control", "Source Control", ("git", "git panel", "source control panel")),
+    "debug": Destination("Run and Debug", "Run and Debug", ("debug sidebar", "debug view")),
+    "addons": Destination("Extensions", "Extensions", ("extensions view", "extensions panel")),
+}
+DESTINATIONS = {
+    "code": {
+        **SIDEBAR,
+        "palette": menu(CODE_MENUS, "Command palette", "commands"),
+        "quick": menu(CODE_MENUS, "Quick open", "go to file", "find file", "file picker"),
+        "codeprefs": menu(CODE_MENUS, "Settings", "user settings", "preferences"),
+        "bindings": menu(CODE_MENUS, "Keyboard Shortcuts", "keybindings", "key bindings", "hotkeys"),
+        "problems": Destination("Problems", "View → Problems", ("problems panel", "error list")),
+        "output": Destination("Output", "View → Output", ("output panel",)),
+    },
+    "pcbnew": {
+        **SHARED,
+        "board": Destination("Board Setup", "File → Board Setup", ("board settings",)),
+        "stats": menu(PCB_MENUS, "Board statistics", "board stats", "show board statistics"),
+        "hotkeys": menu(PCB_MENUS, "Hotkey list", "keyboard shortcuts", "hotkeys", "list hotkeys"),
+        "drc": menu(PCB_MENUS, "Design Rules Checker", "drc", "design rule checker"),
+        "viewer": menu(PCB_MENUS, "3D Viewer", "three d viewer", "3d view", "board viewer"),
+    },
+    "eeschema": {
+        **SHARED,
+        "erc": menu(SCHEMATIC_MENUS, "Electrical Rules Checker", "erc", "electrical rule checker"),
+        "bus": menu(SCHEMATIC_MENUS, "Bus syntax help", "bus syntax", "show bus syntax help"),
+        "fields": menu(SCHEMATIC_MENUS, "Symbol fields", "symbol fields table", "bulk edit symbol fields"),
+        "simulator": menu(SCHEMATIC_MENUS, "Simulator", "spice simulator"),
+    },
+}
+IMAGES = {app + ".exe": app for app in DESTINATIONS}
+NAMES = {"code": "VS Code", "pcbnew": "KiCad PCB Editor", "eeschema": "KiCad Schematic Editor"}
+APP = r"(?:visual studio code|vs code|vscode|(?:kicad )?(?:schematic|pcb) editor|kicad)"
+COMMAND = re.compile(
+    rf"(?:please )?(?:open|show|go to|take me to|bring up|where(?: is| are|'s)|where can i find) "
+    rf"(?:(?:the|my) )?(?:(?P<prefix>{APP})(?:'s)? )?(?P<topic>[a-z3 ]+?)"
+    rf"(?: (?:in|on|for) (?P<suffix>{APP}))?[?.!]?"
+)
+SCOPES = {"code": {"vs code", "visual studio code", "vscode"},
+          "pcbnew": {"kicad", "kicad pcb editor", "pcb editor"},
+          "eeschema": {"kicad", "kicad schematic editor", "schematic editor"}}
+
+
+def plan(text, app):
+    if type(text) is not str or not text.isprintable() or len(text) > 240 or app not in DESTINATIONS:
+        return ()
+    parts = re.split(r",? (?:and )?then ", " ".join(text.lower().replace("’", "'").split()))
+    if len(parts) > 4:
+        return ()
+    routes = []
+    for part in parts:
+        match = COMMAND.fullmatch(part)
+        if not match and routes:
+            match = COMMAND.fullmatch("open " + part)
+        if not match or match["prefix"] and match["suffix"]:
+            return ()
+        scope = match["prefix"] or match["suffix"]
+        if scope and scope not in SCOPES[app]:
+            return ()
+        keys = [key for key, entry in DESTINATIONS[app].items()
+                if match["topic"] in (entry.title.lower(), *entry.aliases)]
+        if len(keys) != 1 or (app, keys[0]) in routes:
+            return ()
+        if routes and routes[-1][1] not in SIDEBAR:
+            return ()  # A popup or a dialog must end the request.
+        routes.append((app, keys[0]))
+    return tuple(routes)
+
+
+QUESTION = re.compile(rf"where (?:can|do|would|should) i (?P<goal>[a-z]+(?: [a-z]+){{1,16}}) in (?P<app>{APP})\??")
+
+
+def question(text, app):
+    if type(text) is not str or not text.isprintable() or len(text) > 130:
+        return None
+    match = QUESTION.fullmatch(" ".join(text.lower().split()))
+    if not match or match["app"] not in SCOPES[app]:
+        return None
+    if re.search(r"\b(run|write|execute|save|publish|push|commit|terminal|build|launch|debug|close|shell|send)\b",
+                 match["goal"]):
+        return None
+    return app, match["goal"]
+
+
+def select(router, app, goal):
+    menu = DESTINATIONS[app]
+    options = "\n".join(f"{key}: {item.title} ({', '.join(item.aliases)})" for key, item in menu.items())
+    prompt = ("Select the single matching view in " + NAMES[app] + ". Only opening a view is possible. "
+              "For ambiguity, unrelated requests, changes or running commands choose abstain.\n" +
+              options + "\nabstain: no clear match\nWhere can I " + goal + "?")
+    key, _ = router.choose(prompt, [*menu, "abstain"])
+    return (app, key) if key in menu else None

@@ -1,4 +1,45 @@
-# Install Open Computer Use 0.87.0
+# Install Open Computer Use 0.88.0
+
+## Open editor tools
+
+1. In **Ask → Pick window**, select a trusted VS Code or standalone KiCad
+   editor window. A typed process ID grants no menu access.
+2. Type a request. **Preview** leaves the editor unchanged. **Open** navigates
+   immediately. For repeated requests enable **Open editor tools on Enter or
+   voice**. This switch starts off and resets when the target changes.
+3. For voice, choose **Voice → Arm wake phrase**. Say “Hey cursor”, wait for
+   Listening, then say “Open command palette” in VS Code, “Open board
+   statistics” in PCB Editor or “Open electrical rules checker” in Schematic
+   Editor. Check what the recognizer heard before enabling automatic actions.
+
+| Picked window | Destinations |
+| --- | --- |
+| VS Code | Explorer, Search, Source Control, Run and Debug, Extensions, Problems, Output, Command Palette, Quick Open, Settings, Keyboard Shortcuts |
+| KiCad PCB Editor | Board Statistics, Board Setup, 3D Viewer, Design Rules Checker, Hotkey List, Preferences, Page Settings |
+| KiCad Schematic Editor | Electrical Rules Checker, Simulator, Symbol Fields, Bus Syntax Help, Preferences, Page Settings |
+
+For a sequence in VS Code, type “Open Explorer then Search then Problems”.
+Up to four views can share one request. Only the five sidebar views can
+precede another step. The app checks each selection before continuing and
+respects the configured batch size. KiCad opens a single destination.
+
+Direct requests work offline. With **Use local AI for unfamiliar phrases**
+enabled, type “Where can I change the keys for commands in VS Code?”
+and choose **Open with AI**. The local model receives your task phrase and a
+fixed list of destinations. It can select a view or abstain. It may choose the
+wrong one. Do not include private information.
+
+Use English menus and standard installation paths. For VS Code menu
+commands use the default custom title bar and keep the menu visible.
+KiCad support targets the standalone 10.0 editors. A custom shortcut,
+hidden menu, different window layout or an existing dialog can prevent
+verification. Move the mouse or press Esc to stop. An issued action can
+finish and leave a menu or window open. Check the app before retrying.
+
+Opening a tool does not start the debugger, execute a palette command,
+apply settings, run a simulation or run a rule check. Use trusted projects
+and extensions. An editor can perform its own background activity when you
+open a view, including source control queries and network requests.
 
 ## Solve a Sudoku
 
@@ -102,8 +143,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.87.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.87.0.txt)
+1. Get **Open-Computer-Use-0.88.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.88.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

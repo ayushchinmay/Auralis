@@ -82,18 +82,18 @@ def exercise(desk, name, pid, hwnd, app, compact):
             panel.ask_button.invoke()
             wait()
             panel.text.set("Open Sudoku")
-            check(panel.browser_request() == "Open board", "practice command")
+            check(panel.navigation_action() == "Open board", "practice command")
             panel.attach(pid, hwnd)
             wait()
             panel.text.set("Solve this Sudoku")
-            check(panel.browser_request() == "Solve" and panel.run_browser.winfo_manager(), "missing action")
+            check(panel.navigation_action() == "Solve" and panel.open_button.winfo_manager(), "missing action")
             # The hidden desktop cannot be foreground. Keep all native verification live.
             with patch("skyfall.interruption.input_reader", return_value=lambda: boundary):
                 panel.preview()
                 wait()
                 if compact:
                     check(run.events[-1]["status"] == "page", "accepted modified markup")
-                    panel.run_browser.invoke()
+                    panel.open_button.invoke()
                     wait()
                     check(run.events[-1]["status"] == "page" and not panel.work.sudoku_receipt, "unsafe write")
                     return dict(app=app, altered_sheet="rejected")
@@ -102,7 +102,7 @@ def exercise(desk, name, pid, hwnd, app, compact):
                     speech_only(engine)
                     audio = synthesize(sample, "solve this sudoku", "Zira")
                     draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
-                                       ask=True, browser=panel.browser_image)
+                                       ask=True, browser=panel.target_image)
                     check(draft.text in ("Solve Sudoku", "Solve this Sudoku"), "speech recognition")
                 panel.auto_toggle.invoke()
                 panel.voice_draft(draft)
@@ -115,8 +115,8 @@ def exercise(desk, name, pid, hwnd, app, compact):
                 check(run.events[-1]["status"] == "solved", "solve " + run.events[-1]["status"])
                 check(observe(hwnd) == SOLUTION, "wrong digits")
                 panel.text.set("Undo Sudoku")
-                check(not panel.automatic_browser_action(), "undo must be explicit")
-                panel.run_browser.invoke()
+                check(not panel.automatic_action(), "undo must be explicit")
+                panel.open_button.invoke()
                 wait()
                 check(run.events[-1]["status"] == "undone" and observe(hwnd) == PRACTICE, "undo")
 
@@ -128,7 +128,7 @@ def exercise(desk, name, pid, hwnd, app, compact):
                 places = [i for i, c in enumerate(PRACTICE) if c == "0"][:count]
                 expected = "".join(SOLUTION[i] if i in places else c for i, c in enumerate(PRACTICE))
                 check(observe(hwnd) == expected, "incorrect interrupted state")
-                panel.run_browser.invoke()
+                panel.open_button.invoke()
                 wait()
                 check(observe(hwnd) == PRACTICE and panel.work.sudoku_receipt is None, "interrupted undo")
                 check(not session.router and not panel.work.ticket, "unexpected inference")
@@ -147,7 +147,7 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.87.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.88.0") if "--installed" in sys.argv else None
         for app in ("Chrome", "Edge"):
             for tampered in (False, True):
                 print(json.dumps(trial(app, package, tampered, paths=4)), flush=True)

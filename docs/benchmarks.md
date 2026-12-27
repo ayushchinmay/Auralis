@@ -1,5 +1,35 @@
 # Open Computer Use measurements
 
+## Windows editor navigation in 0.88.0
+
+The installed app reached all [24 listed editor destinations](setup.md#open-editor-tools)
+on private desktops with empty profiles. These included 11 in VS Code,
+seven in KiCad PCB Editor and six in KiCad Schematic Editor. The tests
+used VS Code 1.143.1 and KiCad 10.0.3 with normal accessibility defaults,
+the visible custom menu bar in VS Code and standalone KiCad editors.
+The helper verifies each step. A separate observer checks the last view
+in each sequence through UI Automation or reads the resulting dialog
+title in the blank profile. The lab also checks Preview, Stop between
+steps, rejected compound commands and permission reset on disconnect.
+
+Run these from a Windows lab branch with the checksum-pinned installer.
+The last command needs an admitted local Ollama model. Pulls are off.
+
+```powershell
+python -m benchmarks.editor_navigation_lab --installed code/views code/palette code/codeprefs code/quick code/problems
+python -m benchmarks.editor_navigation_lab --installed pcb/stats pcb/viewer pcb/drc pcb/board pcb/hotkeys pcb/preferences pcb/page
+python -m benchmarks.editor_navigation_lab --installed schematic/erc schematic/simulator schematic/bus schematic/fields schematic/preferences schematic/page
+python -m benchmarks.editor_navigation_lab --installed code/ai
+```
+
+The Command Palette, Board Statistics and Electrical Rules Checker
+requests use synthesized speech. Direct commands required no inference.
+For one unfamiliar question about changing keys for commands in VS Code,
+Ollama selected `qwen3.5:4b` and the app opened Keyboard Shortcuts.
+The lab simulates the foreground input clock on private desktops. These
+checks do not measure recognition from a microphone, physical interrupt
+latency, model accuracy or performance relative to other agents.
+
 ## Windows Sudoku in 0.87.0
 
 Run `python -m benchmarks.sudoku_lab --installed` on a Windows lab branch

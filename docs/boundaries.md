@@ -9,6 +9,28 @@ so old and new installations cannot claim the GPU independently. Do
 not rename personal folders, discard user preferences or publish the
 repository. The private GitHub repository uses Open-Computer-Use.
 
+## Windows editor tools
+
+Only the picked, non-elevated editor window can receive a request. Preview
+has no authority to navigate. A one-time Open or the current window's
+Enter and voice switch authorizes opening fixed views and dialogs. Picking a
+different window clears that switch. A local model may select one listed
+destination from the user's question. It cannot supply a menu string,
+keystroke, command ID or path. The helper receives fixed action names.
+
+VS Code requires the Windows workbench and its live view or menu structure.
+Check the selected view between steps. Electron can mark a newly opened
+menu item offscreen. Require its exact branch, label and class and bounds
+inside the window before invoking it. Never type into the palette or run a
+command. KiCad resolves one enabled menu command in the current editor and
+rechecks the live menu ID before dispatch. Verify the owned dialog or a
+new viewer on the same editor thread. Never press OK, run a simulation or
+apply settings. No automated retry after uncertain dispatch.
+
+Stop cancels remaining actions. It cannot undo a menu command already
+delivered. Standard install paths and live UI checks do not establish
+that a workspace or extension is safe. Use trusted editors and projects.
+
 ## Windows Sudoku
 
 The browser menu permission does not grant puzzle edits. Require a specific

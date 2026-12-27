@@ -1,0 +1,258 @@
+"""Run navigation only on marked, disposable VS Code and KiCad windows."""
+from contextlib import closing
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+from unittest.mock import patch
+from uuid import uuid4
+
+from benchmarks import chrome_lab as lab, code_menu_lab, kicad_lab
+from benchmarks.linux_lab import check
+from skyfall.audit import Run, branch
+from skyfall.config import load_config
+from skyfall.ollama import ProbeError
+from skyfall.session import Session
+
+SPEECH = {"stats": "open board statistics", "palette": "open command palette",
+          "erc": "open electrical rules checker"}
+
+
+def trial(app, task, package):
+    name = "OCU-"+uuid4().hex
+    desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
+    check(desk, "desktop unavailable")
+    try:
+        with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as directory:
+            home = Path(directory)/name
+            home.mkdir()
+            source = package[0] if package else Path.cwd()
+            python = source/"runtime/python.exe" if package else sys.executable
+            command = ("import sys,runpy,pathlib;sys.path.insert(0,str(pathlib.Path.cwd()));"
+                       "sys.path.insert(0,sys.argv.pop(1));import skyfall;"
+                       "assert pathlib.Path(skyfall.__file__).resolve().parent==pathlib.Path(sys.path[0])/'skyfall';"
+                       "runpy.run_module('benchmarks.editor_navigation_lab',run_name='__main__')")
+            args = [python, "-I", "-B", "-S", "-c", command, source, name, home, app, task]
+            with lab.launch(desk, name, args, Path.cwd()) as child:
+                check(lab.kernel.WaitForSingleObject(child.process, 140000) == 0, "lab timeout")
+                report = json.loads((home/"report.json").read_bytes())
+                check("error" not in report, str(report))
+                return report
+    finally:
+        lab.user.CloseDesktop(desk)
+
+
+def main():
+    check(sys.platform == "win32" and branch().startswith("lab/"), "Windows lab only")
+    lab.api()
+    if len(sys.argv) == 5 and sys.argv[1].startswith("OCU-"):
+        _, name, path, app, task = sys.argv
+        home = Path(path)
+        lab.isolated(lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId()), name)
+        check(lab.uuid_valid(name[4:]) and home.name == name and home.resolve() == home and
+              home.parent.parent == Path("artifacts/runs").resolve(), "private lab profile required")
+        try:
+            from benchmarks.edge_page_lab import contain
+            job = contain()  # Close the observer and its descendants as one lab job.
+            audio = None
+            if task in SPEECH:
+                from benchmarks.voice_lab import synthesize
+                from skyfall.windows import compiled_helper
+                with compiled_helper(Run(), "SpeechSample") as sample:
+                    audio = synthesize(sample, SPEECH[task], "Zira")
+
+            def run(*args):
+                return exercise(app, task, *args, audio=audio)
+            if app in ("code", "native", "custom"):
+                result = code_menu_lab.measure(name, home, "nested" if app == "code" else app, exercise=run)
+            else:
+                check(app in ("pcb", "schematic"), "unknown app")
+                result = kicad_lab.observe(name, home, False, schematic=app == "schematic", exercise=run)
+        except Exception as exc:
+            result = dict(error=type(exc).__name__, detail=str(exc)[:150] if isinstance(exc, (RuntimeError, ProbeError)) else "")
+        with (home/"report.json").open("x") as out:
+            json.dump(result, out)
+        return
+    with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
+        from benchmarks.installed_menu_lab import install
+        package = install(Path(tmp)/"private", "0.88.0") if "--installed" in sys.argv else None
+        for arg in sys.argv[1:]:
+            if arg != "--installed":
+                app, _, task = arg.partition("/")
+                print(json.dumps([arg, trial(app, task, package)]), flush=True)
+
+
+DIALOGS = {"board": "Board Setup", "stats": "Board Statistics", "hotkeys": "Hotkey List",
+           "preferences": "Preferences", "page": "Page Settings", "drc": "Design Rules Checker",
+           "erc": "Electrical Rules Checker", "bus": "Syntax Help", "fields": "Symbol Fields Table",
+           "viewer": "3D Viewer", "simulator": "SPICE Simulator"}
+
+
+def check_code(hwnd, pid, key):
+    # Separate observer with fixed labels on the blank, marked workbench.
+    script = r"""
+$ErrorActionPreference="Stop"
+Add-Type -AssemblyName UIAutomationClient
+$root=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]WINDOW)
+$settings=$false
+$search=$false
+foreach($node in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Automation]::ControlViewCondition)){
+    $c=$node.Current
+    if($c.ProcessId -ne PID_VALUE -or $c.IsPassword -or $c.IsOffscreen){continue}
+    $type=$c.ControlType.ProgrammaticName.Split('.')[-1]
+    # VS Code exposes the search placeholder as Text in a fresh profile.
+    if($type -eq 'Window' -and $c.Name -eq 'Settings'){$settings=$true}
+    if($type -in 'Text','Edit' -and $c.Name -eq 'Search settings'){$search=$true}
+    if($type -eq 'TabItem' -and $c.ClassName.Split(' ') -contains 'checked'){
+        $selected=$node.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected
+        if($selected){
+            if($c.Name -match '^Explorer \('){"explorer"}
+            if($c.Name -match '^Search \('){"find"}
+            if($c.Name -match '^Extensions \('){"addons"}
+            if($c.Name -match '^Source Control \('){"scm"}
+            if($c.Name -match '^Run and Debug \('){"debug"}
+            if($c.Name -match '^Output \('){"output"}
+            if($c.Name -match '^Problems \('){"problems"}
+        }
+    }
+    if($type -eq 'Edit'){
+        if($c.Name -eq 'Type the name of a command to run.'){"palette"}
+        if($c.Name.StartsWith('Search files by name')){"quick"}
+        if($c.Name -match '^Showing [0-9]+ Keybindings'){"bindings"}
+    }
+}
+if($settings -and $search){"codeprefs"}
+"""
+    path = Path(os.environ["WINDIR"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
+    response = subprocess.run([path,"-NoProfile","-NonInteractive","-Command",
+                               script.replace("WINDOW",str(hwnd)).replace("PID_VALUE",str(pid))],
+                              capture_output=True, timeout=25, creationflags=subprocess.CREATE_NO_WINDOW)
+    check(not response.returncode and key in response.stdout.decode("ascii").splitlines(), "observer "+key)
+
+
+def exercise(app, task, desk, name, pid, hwnd, *, audio):
+    import tkinter as tk
+    from contextlib import nullcontext
+    from threading import Event
+    from benchmarks.installed_voice_lab import speech_only
+    from benchmarks.voice_lab import chunks
+    from skyfall.editors import DESTINATIONS
+    from skyfall.interruption import ApprovalStop
+    from skyfall.ollama import ProbeError
+    from skyfall.panel import Panel
+    from skyfall.voice import DEFAULTS, transcribe
+    from skyfall.windows import compiled_helper
+
+    program = "code" if app in ("code", "custom", "native") else "pcbnew" if app == "pcb" else "eeschema"
+    run = Run()
+    config = load_config(Path("config.yaml"))
+    config["ollama"]["auto_pull"] = False
+    boundary = (100, hwnd)
+    rows = []
+    model = None
+    with closing(Session(config, run)) as session:
+        root = tk.Tk()
+        panel = Panel(root, session)
+
+        def wait():
+            deadline = time.monotonic()+60
+            while panel.busy:
+                lab.isolated(desk, name)
+                check(time.monotonic() < deadline, "panel timeout")
+                root.update()
+                time.sleep(.015)
+            root.update()
+
+        def result(expected):
+            wait()
+            actions = [row for row in run.events if row["event"] == "editor_navigation"]
+            check(len(actions) == len(rows)+len(expected), "dispatch count "+task+" "+str([a["status"] for a in actions]))
+            for row, key in zip(actions[len(rows):], expected, strict=True):
+                check(row["editor"] == program and row["action"] == key and row["status"] in ("opened","present"),
+                      "wrong destination "+key+" "+row["status"])
+                rows.append(key)
+            lab.isolated(desk, name)
+            if program == "code":
+                check_code(hwnd, pid, rows[-1])
+            else:
+                titles = [t for h, t in lab.windows(desk, pid) if h != hwnd]
+                check(len(titles) == 1 and titles[0].endswith(DIALOGS[rows[-1]]), "wrong dialog")
+            check(not panel.work.pending and not panel.work.ticket, "unexpected authority")
+
+        try:
+            panel.ask_button.invoke()
+            wait()
+            panel.attach(pid, hwnd)
+            wait()
+            check(panel.target_image == program+".exe" and not panel.auto_open.get() and
+                  not panel.sudoku_toggle.winfo_manager(), "unverified window")
+            panel.text.set("Open settings then run a terminal")
+            check(not panel.navigation_action(), "accepted unsafe sequence")
+            # A hidden desktop cannot be foreground. Substitute only its input clock.
+            with patch("skyfall.interruption.input_reader", return_value=lambda: boundary):
+                if task == "views":
+                    stop = ApprovalStop()
+                    original = run.emit
+
+                    def interrupt(row):
+                        original(row)
+                        if row["event"] == "editor_navigation":
+                            stop.set()
+
+                    with patch.object(run, "emit", side_effect=interrupt):
+                        try:
+                            panel.work.navigate("Open Explorer then Search", boundary=boundary, stop=stop)
+                        except ProbeError as exc:
+                            check(str(exc) == "tabs_cancelled", "wrong stop")
+                        else:
+                            raise RuntimeError("continued through cancellation")
+                    result(["explorer"])
+                    panel.text.set("Open Explorer then Search then Source Control then Run and Debug")
+                    panel.preview()
+                    wait()
+                    check(not panel.auto_open.get() and len([e for e in run.events if e["event"] == "editor_navigation"]) == 1,
+                          "preview changed the workbench")
+                    panel.open_button.invoke()
+                    result(["explorer", "find", "scm", "debug"])
+                    panel.text.set("Open Extensions then Output")
+                    panel.open_button.invoke()
+                    result(["addons", "output"])
+                elif task == "ai":
+                    panel.checkbox.invoke()
+                    wait()
+                    panel.text.set("Where can I change the keys for commands in VS Code?")
+                    check(panel.navigation_action() == "Open with AI", "no AI route")
+                    panel.open_button.invoke()
+                    result(["bindings"])
+                    model = session.router.row["selected_model"]
+                elif task in SPEECH:
+                    with compiled_helper(run, "SpeechBridge") as engine:
+                        speech_only(engine)
+                        draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
+                                           ask=True, browser=panel.target_image)
+                        check(draft.text and draft.text.casefold() == SPEECH[task], "speech "+task)
+                    panel.voice_draft(draft)
+                    check(not panel.busy and not panel.auto_open.get() and panel.open_button.winfo_manager(), "auto grant")
+                    panel.auto_toggle.invoke()
+                    panel.voice_draft(draft)
+                    result([task])
+                else:
+                    panel.text.set("Open "+DESTINATIONS[program][task].title)
+                    check(panel.navigation_action() == "Open", "request unavailable")
+                    panel.open_button.invoke()
+                    result([task])
+            check(task == "ai" or not session.router, "unexpected inference")
+            panel.attach(None)
+            wait()
+            check(not panel.auto_open.get() and not panel.open_button.winfo_manager(), "stale permission")
+        finally:
+            panel.close()
+    run.finish(False)
+    return dict(verified=rows, model=model)
+
+
+if __name__ == "__main__":
+    main()

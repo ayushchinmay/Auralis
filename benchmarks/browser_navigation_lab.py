@@ -49,14 +49,14 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                 speech_only(engine)
                 audio = synthesize(sample, phrase, "Zira")
                 draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
-                                   ask=True, browser=panel.browser_image)
+                                   ask=True, browser=panel.target_image)
                 check(draft.text == prompt, "task manager recognition")
                 audio = synthesize(sample, "open privacy settings", "Zira")
                 privacy = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
-                                     ask=True, browser=panel.browser_image)
+                                     ask=True, browser=panel.target_image)
                 check(privacy.text == "Open privacy settings", "settings recognition")
             panel.voice_draft(draft)
-            check(not panel.busy and not panel.auto_open.get() and panel.run_browser.winfo_manager(), "dry run")
+            check(not panel.busy and not panel.auto_open.get() and panel.open_button.winfo_manager(), "dry run")
             check(window() == [(hwnd, pid)] and len(lab.windows(desk, pid)) == 1, "unexpected action")
             panel.auto_toggle.invoke()
             boundary = (100, hwnd)
@@ -77,7 +77,7 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                         panel.voice_draft(privacy)
                     else:
                         panel.text.set(task)
-                        panel.run_browser.invoke()
+                        panel.open_button.invoke()
                     wait()
                     titles = dict(lab.windows(desk, pid))
                     check("Unexpected action" not in str(titles) and not session.router and not panel.work.ticket, "unexpected action")
@@ -93,7 +93,7 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                     rows.append([action, state])
             panel.attach(None)
             wait()
-            check(not panel.auto_open.get() and not panel.run_browser.winfo_manager(), "stale grant")
+            check(not panel.auto_open.get() and not panel.open_button.winfo_manager(), "stale grant")
         finally:
             panel.close()
     run.finish(False)
@@ -105,6 +105,6 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.87.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.88.0") if "--installed" in sys.argv else None
         for app in ("Chrome", "Edge"):
             print(json.dumps(trial(app, package, paths=2)), flush=True)

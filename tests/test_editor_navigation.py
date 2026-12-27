@@ -1,0 +1,94 @@
+"""Editor navigation stays inside one picked app, with specific destinations only."""
+from contextlib import nullcontext
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+from skyfall.ask import Workspace
+from skyfall.audit import public_row
+from skyfall.editors import DESTINATIONS, IMAGES
+from skyfall.interruption import ApprovalStop
+from skyfall.navigation import cost, navigate_many, navigation_question, plan, select_section
+from skyfall.ollama import ProbeError
+from skyfall.voice import grammar_frame, guide_vocabulary, vocabulary
+
+
+class EditorNavigation(unittest.TestCase):
+    def test_exact_editor_and_spoken_questions(self):
+        for image, app in IMAGES.items():
+            words = vocabulary(False, ask=True, browser=image)
+            self.assertLessEqual(len(grammar_frame(words)), 72*1024 + 4)
+            for key, entry in DESTINATIONS[app].items():
+                expected = ((app, key),)
+                phrase = words["open " + entry.title.lower().replace("3d", "three d")]
+                self.assertEqual(plan(phrase, image.upper()), expected)
+                self.assertEqual(cost(expected), entry.cost)
+        questions = guide_vocabulary()
+        for words, image, expected in [
+            ("where are the keyboard shortcuts in visual studio code", "code", "bindings"),
+            ("where are the board statistics in key cad", "pcbnew", "stats"),
+            ("where is the electrical rules checker in key cad schematic", "eeschema", "erc"),
+        ]:
+            self.assertEqual(plan(questions[words], image+".exe"), ((image, expected),))
+
+    def test_known_actions_and_no_ambiguous_scope(self):
+        self.assertEqual(plan("Please open VS Code settings", "Code.exe"), (("code", "codeprefs"),))
+        self.assertEqual(plan("Where is the DRC in KiCad?", "pcbnew.exe"), (("pcbnew", "drc"),))
+        self.assertEqual(plan("Open ERC", "eeschema.exe"), (("eeschema", "erc"),))
+        for text in ("open settings in Chrome", "open settings in KiCad", "open VS Code settings in VS Code",
+                     "open a terminal", "Open Search then run a task", "Show me how to open extensions",
+                     "open extensions then install one", "DO NOT open settings", "Open Settings\n",
+                     "Open Command Palette then Output", "open explorer then explorer",
+                     "Open Search then Extensions in Edge", "Open output then delete all files",
+                     "Open search then source control then explorer then extensions then problems"):
+            self.assertEqual(plan(text, "Code.exe"), (), text)
+        for text in ("run DRC", "Where is the ERC?", "Open the schematic editor",
+                     "Open board statistics then preferences", "Edit board setup"):
+            self.assertEqual(plan(text, "pcbnew.exe"), ())
+        self.assertFalse(plan("Open preferences", "code - insiders.exe"))
+        self.assertFalse(plan("Open board statistics", "eeschema.exe"))
+
+    def test_ai_can_only_choose_a_view(self):
+        router = Mock()
+        query = navigation_question("Where can I see compiler errors in VS Code?", "code.exe")
+        self.assertEqual(query, ("code", "see compiler errors"))
+        router.choose.return_value = ("problems", 42)
+        self.assertEqual(select_section(router, query), ("code", "problems"))
+        for answer in ("terminal", "board", "open file", "delete", "abstain", "tasks"):
+            router.choose.return_value = (answer, 42)
+            self.assertIsNone(select_section(router, query))
+        for text in ("where can i check passwords in vs code", "where can i execute a command in vs code",
+                     "where can i see errors in KiCad", "where can I open files then run tasks in vscode",
+                     "where do i save my work in vscode", "where do i view 1234 in vscode"):
+            self.assertIsNone(navigation_question(text, "code.exe"))
+
+    def test_native_batch_rechecks_each_step(self):
+        routes = plan("Open Search then Explorer then Keyboard Shortcuts", "code.exe")
+        self.assertEqual(cost(routes), 5)
+        guard, run = Mock(), Mock()
+        guard.signal.key = "c"*32
+        with (patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)),
+              patch("skyfall.navigation.compiled_helper", return_value=nullcontext("editor.exe")) as compiler,
+              patch("skyfall.navigation.subprocess") as proc):
+            proc.run.side_effect = [SimpleNamespace(returncode=0, stdout=b"opened\n"),
+                                    SimpleNamespace(returncode=1, stdout=b"changed\n")]
+            self.assertEqual(navigate_many(run, 2, 4, routes, (3, 4), ApprovalStop(), Mock()), ["opened", "changed"])
+            compiler.assert_called_once_with(run, "EditorNav")
+            self.assertEqual(proc.run.call_count, 2)
+            self.assertEqual(proc.run.call_args.args[0], ["editor.exe", "2", "4", "code", "explorer", "c"*32, "find"])
+            self.assertEqual(public_row(run.emit.call_args.args[0]),
+                             dict(event="editor_navigation", status="incomplete"))
+
+    def test_workspace_requires_fresh_grant_and_budget(self):
+        work = Workspace(Mock(config={"safety": {"max_batch": 2}}))
+        work.check = Mock()
+        work.check.image_name.return_value = "Code.exe"
+        work.pid, work.handle = 8, 9
+        with (patch("skyfall.ask.os", SimpleNamespace(name="nt")), patch("skyfall.navigation.navigate_many") as helper):
+            with self.assertRaisesRegex(ProbeError, "tabs_window"):
+                work.navigate("Open search", boundary=(1, 9), stop=ApprovalStop())
+            work.writable = True
+            self.assertEqual(work.navigate("Open keyboard shortcuts", boundary=(1, 9),
+                                           stop=ApprovalStop()).outcome, "abstain")
+            self.assertEqual(work.preview("Open Search then Explorer").outcome, "preview")
+            helper.assert_not_called()

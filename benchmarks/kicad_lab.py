@@ -151,7 +151,7 @@ def inspect(desk, hwnd, pid, name, phrases, spoken=False, schematic=False):
                 clarifications=len(AMBIGUOUS) if phrases else 4 if schematic else 0)
 
 
-def observe(name, home, phrases, spoken=False, schematic=False):
+def observe(name, home, phrases, spoken=False, schematic=False, *, exercise=None):
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir()), "lab home")
@@ -210,6 +210,8 @@ def observe(name, home, phrases, spoken=False, schematic=False):
                 if len(titles) == 1 and ("Schematic Editor" if schematic else "PCB Editor") in titles[0][1]:
                     time.sleep(.5)
                     if titles == lab.windows(desk, child.pid):
+                        if exercise is not None:
+                            return exercise(desk, name, child.pid, titles[0][0])
                         return inspect(desk, titles[0][0], child.pid, name, phrases, spoken, schematic)
                 time.sleep(.1)
             raise RuntimeError("blank editor unavailable")

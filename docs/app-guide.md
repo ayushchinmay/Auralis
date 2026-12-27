@@ -43,6 +43,12 @@ No result is treated as a command. Do not include personal or confidential data.
 
 ### Visual Studio Code
 
+For direct operation in Windows Ask, use **Pick window** and try
+“Open Search then Problems” or “Where are keyboard shortcuts in VS Code?”.
+See [editor tools](setup.md#open-editor-tools) for the separate permission
+and complete set of supported actions. The shortcut catalog below also
+includes actions available only as guidance.
+
 Type `Where is Zen Mode in VS Code?` in Ask or filter the guide with
 `vscode appearance`. For voice, say “Visual Studio Code” in full.
 The catalog includes 20 English menu paths and one shortcut-only entry.
@@ -75,7 +81,7 @@ bar. Available space can change what the menu exposes.
 In Windows version 0.81.0 the first line of a menu hint
 shows the last verified step, for example **1 / 3 · VIEW**. The second
 line shows the requested route, for example **Guide  APPEARANCE → MINIMAP**.
-Open menus yourself. If the next item cannot be verified, the pointer
+During hint previews, open menus yourself. If the next item cannot be verified, the pointer
 stays on the last confirmed item or disappears when its check fails.
 In VS Code 1.143.1 Windows reported both submenu items as offscreen in
 our isolated desktop test, even after the test opened the menus.
@@ -335,6 +341,10 @@ executable basenames and unique aliases per app. Keep the entries read-only.
 
 ### KiCad Schematic Editor
 
+For direct navigation try “Open the simulator” or “Open symbol fields”.
+The [editor tools](setup.md#open-editor-tools) permission covers specific
+dialogs and views. Drawing and placement commands remain hints.
+
 Search for **Eeschema** in **App guide** to browse the English menus offline.
 For a live hint, connect the standalone Schematic Editor in **Ask**.
 The guide checks the exact branch and the current binding before it draws.
@@ -357,6 +367,9 @@ question for the other editor can show a labeled default without a pointer.
 Live menu verification is limited to the standalone Windows editor.
 
 ### KiCad PCB Editor
+
+**Open** can take you to Board Statistics, Board Setup and the 3D Viewer.
+See [editor tools](setup.md#open-editor-tools) for other supported destinations.
 
 The paths below came from the English menus of a blank Windows PCB Editor
 10.0.3 window. Use **Ask** with the standalone editor connected to check
