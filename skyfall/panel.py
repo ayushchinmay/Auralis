@@ -140,6 +140,8 @@ class Panel:
         self.buttons = []
         self.ai = tk.BooleanVar(value=False)
         self.ask_mode = tk.BooleanVar(value=False)
+        self.auto_open = tk.BooleanVar(value=False)
+        self.browser_image = None
         self.find_mode = tk.BooleanVar(value=False)
         self.view_mode = tk.BooleanVar(value=False)
         self.move_mode = tk.BooleanVar(value=False)
@@ -449,6 +451,10 @@ class Panel:
             self.entry.configure(validate="key", validatecommand=(self.entry.register(self.on_edit), "%d"))
         self.entry.pack(side="left", fill="x", expand=True, padx=12, ipady=12)
         self.button(field, "Preview", self.preview, INK, "white", x=16, y=12).pack(side="right")
+        self.run_browser = self.button(field, "Open", self.open_browser_tool, GREEN, "white", y=12)
+        self.auto_toggle = tk.Checkbutton(outer, text="Open browser tools on Enter or voice",
+                                          variable=self.auto_open, font=(FONT, 10, "bold"), fg=GREEN, bg=BG,
+                                          activebackground=BG, command=self.reset, cursor="hand2", padx=0)
         quick = tk.Frame(outer, bg=BG)
         quick.pack(fill="x", pady=(9, 16))
         self.shortcuts = []
@@ -519,6 +525,9 @@ class Panel:
         phrase = self.session.config.get("voice", {}).get("wake_phrase", "Hey cursor")
         self.voice_detail.configure(text=f'Listen once for 7 seconds or wait up to 2 minutes for “{phrase}” first. '
                                          'Local microphone only. No audio saved. Stay in this window.')
+        if self.auto_open.get():
+            self.voice_detail.configure(text=f'Say “{phrase}” when armed, then wait for Listening. '
+                                             'Supported browser tools will open automatically. Audio stays local.')
 
     def start_voice(self, *, wake=False):
         if not self.voice_open or self.voice_focus is not None or self.closing:
@@ -589,6 +598,9 @@ class Panel:
         self.text.set(draft.text)
         self.entry.focus_set()
         self.entry.icursor("end")
+        if self.auto_open.get() is True and self.browser_request():
+            self.open_browser_tool()
+            return
         self.message("Review what I heard", "Edit the request if needed, then choose Preview. No action has run.")
 
     def palette(self, body):
@@ -632,7 +644,30 @@ class Panel:
 
     def enter(self, _):
         if not self.drawing and self.root.focus_get() == self.entry:
-            self.preview()
+            if self.auto_open.get() and self.browser_request():
+                self.open_browser_tool()
+            else:
+                self.preview()
+
+    def browser_request(self):
+        from .navigation import intent
+        if (self.browser_image and self.ask_mode.get() and self.work.pid and
+                self.pid_text.get().strip() == str(self.work.pid)):
+            return intent(self.text.get().strip(), self.browser_image)
+
+    def open_browser_tool(self):
+        if self.busy or self.closing or not self.browser_request():
+            return
+        try:
+            boundary = input_boundary()
+        except ProbeError:
+            self.message("Stopped", "Could not monitor input. Try picking the browser again.")
+            return
+        text = self.text.get().strip()
+        self.stop.clear()
+        self.message("Opening browser tool…", "Move the mouse or press Esc to stop.")
+        self.dispatch(lambda: self.work.navigate(text, boundary=boundary, stop=self.stop),
+                      lambda result: self.message(result.title, result.detail), cancellable=True)
 
     def open_documents(self):
         if self.busy or self.closing:
@@ -734,6 +769,11 @@ class Panel:
 
     def controls(self):
         state = "disabled" if self.busy else "normal"
+        self.auto_toggle.configure(state=state)
+        if self.browser_request():
+            self.run_browser.pack(side="right")
+        else:
+            self.run_browser.pack_forget()
         if self.find_mode.get() and self.review_ticket:
             self.remember.pack_forget()
             if eligible_label(self.review_ticket.name):
@@ -786,8 +826,11 @@ class Panel:
             self.detail.configure(height=3)
             if self.work.pid is None:
                 self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
+            elif self.browser_image:
+                mode = "Enter and voice open matching tools." if self.auto_open.get() else "Choose Open to run or Preview for guidance."
+                self.message("Browser connected", "Try “Where is the task manager?” " + mode)
             else:
-                    self.message("Ask", "Try “next tab then circle the Print button”. Changing task type clears the previous undo.")
+                self.message("Ask", "Try “next tab then circle the Print button”. Changing task type clears the previous undo.")
         elif self.view_mode.get():
             if self.session.backend is None:
                 self.message("Choose a trusted app", "Connect to a window with display checkboxes. Only use local view preferences.")
@@ -1409,6 +1452,9 @@ class Panel:
         self.attach(int(value))
 
     def attach(self, pid, handle=0):
+        self.auto_open.set(False)
+        self.auto_toggle.pack_forget()
+        self.browser_image = None
         find = self.find_mode.get()
         settings = self.view_mode.get()
         moves = self.move_mode.get()
@@ -1422,6 +1468,9 @@ class Panel:
                      "Connecting for read-only guidance." if find else "Reading tab metadata only.")
         def complete(view):
             if ask:
+                if view in ("chrome.exe", "msedge.exe"):
+                    self.browser_image = view
+                    self.auto_toggle.pack(anchor="w", before=self.note)
                 self.strip.pack_forget()
                 self.target.configure(text=f"Process {pid}" if pid else "No target")
                 self.position.configure(text="Ask")
@@ -1438,7 +1487,10 @@ class Panel:
             self.reset()
         def connect():
             if ask:
-                return self.work.connect(pid, handle, writable=os.name == "nt" or moves)
+                self.work.connect(pid, handle, writable=os.name == "nt" or moves)
+                if pid and handle and os.name == "nt":
+                    return (self.work.check.image_name() or "").lower()
+                return None
             if self.work.pid:
                 self.work.close()
             return self.session.attach(pid, handle, find=find, settings=settings,

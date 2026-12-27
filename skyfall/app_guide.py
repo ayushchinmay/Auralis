@@ -381,6 +381,62 @@ PROFILES = (
     Profile("GitHub Desktop", ("githubdesktop.exe",), "github desktop", (
         ("Options", "Ctrl+,", "settings"),
     )),
+    Profile("Audacity", ("audacity.exe",), "audio recording", (
+        ("Preferences", "Ctrl+P", "settings"),
+    )),
+    Profile("Krita", ("krita.exe",), "digital painting", (
+        ("Freehand brush", "B", "brush"),
+    )),
+    Profile("Adobe Lightroom Classic", ("lightroom.exe",), "photos catalog", (
+        ("Grid view", "G", "library grid"),
+    )),
+    Profile("Adobe InDesign", ("indesign.exe",), "publishing layouts", (
+        ("Links panel", "Window → Links", "links"),
+    )),
+    Profile("Figma Desktop", ("figma.exe",), "design prototype", (
+        ("Actions menu", "Ctrl+K", "quick actions"),
+    ), "In a design file"),
+    Profile("Notion Desktop", ("notion.exe",), "workspace notes", (
+        ("Search", "Ctrl+P", "quick find"),
+    )),
+    Profile("Obsidian", ("obsidian.exe",), "markdown notes", (
+        ("Command palette", "Ctrl+P", "commands"),
+    )),
+    Profile("LibreOffice Writer", ("soffice.bin", "soffice.exe"), "documents", (
+        ("Navigator", "F5", ""),
+        ("Formula bar", "F2", ""),
+    ), "In a Writer document"),
+    Profile("Mozilla Thunderbird", ("thunderbird.exe",), "email inbox", (
+        ("Quick filter", "Ctrl+Shift+K", "filter messages"),
+    )),
+    Profile("Microsoft Power BI Desktop", ("pbidesktop.exe",), "data analytics", (
+        ("Visual menu", "Alt+Shift+F10", ""),
+    ), "Focus a report visual first"),
+    Profile("Vivaldi", ("vivaldi.exe",), "browser tabs", (
+        ("Quick commands", "F2", "command palette"),
+    )),
+    Profile("WebStorm", ("webstorm64.exe",), "jetbrains javascript", (
+        ("Search everywhere", "Shift twice", "search"),
+    )),
+    Profile("Sublime Text", ("sublime_text.exe",), "editor", (
+        ("Command palette", "Ctrl+Shift+P", "commands"),
+    )),
+    Profile("Postman", ("postman.exe",), "api client", (
+        ("Command palette", "Ctrl+Shift+P", "commands"),
+        ("Search", "Ctrl+K", ""),
+    )),
+    Profile("7-Zip", ("7zfm.exe",), "archives file manager", (
+        ("Options", "Tools → Options", "settings"),
+    )),
+    Profile("WinRAR", ("winrar.exe",), "archives", (
+        ("Settings", "Options → Settings", "preferences"),
+    )),
+    Profile("Windows Magnifier", ("magnify.exe",), "accessibility zoom", (
+        ("Settings", "Win+Ctrl+M", ""),
+    )),
+    Profile("Windows Narrator", ("narrator.exe",), "accessibility screen reader", (
+        ("Settings", "Win+Ctrl+N", ""),
+    )),
     Profile("Google Search", (), "google search engine", (
         ("Advanced search", "Results → Tools → Advanced Search", "filters"),
     ), website="google.com"),

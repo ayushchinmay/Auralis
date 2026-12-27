@@ -119,7 +119,7 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
             "--host-resolver-rules=MAP * ~NOTFOUND", "--proxy-server=127.0.0.1:1",
             "--force-renderer-accessibility", "--window-position=10,10", "--window-size=940,720", page.as_uri()]
     job = contain()
-    if app == "Edge":
+    if app == "Edge" and paths != 2:
         args[1:1] = ["--inprivate", "--new-window"]
     if compact:
         args[-1] = "--app=" + args[-1]
@@ -142,7 +142,10 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
             decoy, = [row[1:] for row in locations if not row[0] and row[2] > 250]
             check(len(toolbar) == int(not compact), "unexpected browser toolbar")
             if paths:
-                from benchmarks.browser_paths_lab import exercise
+                if paths == 2:
+                    from benchmarks.browser_navigation_lab import exercise
+                else:
+                    from benchmarks.browser_paths_lab import exercise
                 report = exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window)
                 with (home/"results.json").open("x") as out:
                     json.dump(report, out)
@@ -260,7 +263,7 @@ def trial(app, installed=None, compact=False, spoken=False, address_voice=False,
                        "assert pathlib.Path(skyfall.__file__).resolve().parent==pathlib.Path(sys.path[0])/'skyfall';"
                        "runpy.run_module('benchmarks.browser_guide_lab',run_name='__main__')")
             args = [python, "-I", "-B", "-S", "-c", command, package, name, home, app,
-                    str(int(compact) + (10 if paths else 8 if tour else 6 if marks else 4 if address_voice else 2*int(spoken)))]
+                    str(int(compact) + (12 if paths == 2 else 10 if paths else 8 if tour else 6 if marks else 4 if address_voice else 2*int(spoken)))]
             with lab.launch(desk, name, args, Path.cwd()) as reader:
                 check(lab.kernel.WaitForSingleObject(reader.process, 150000 if spoken or address_voice else 70000) == 0,
                       "observer timeout")
@@ -277,10 +280,10 @@ def main():
     if len(sys.argv) == 5:
         home = Path(sys.argv[2])
         try:
-            check(sys.argv[4] in tuple(map(str, range(12))), "unknown lab mode")
+            check(sys.argv[4] in tuple(map(str, range(14))), "unknown lab mode")
             mode = int(sys.argv[4])
             observe(sys.argv[1], home, sys.argv[3], bool(mode % 2), 2 <= mode < 6, 4 <= mode < 6,
-                    6 <= mode < 8, 8 <= mode < 10, mode >= 10)
+                    6 <= mode < 8, 8 <= mode < 10, 2 if mode >= 12 else mode >= 10)
         except Exception as exc:
             if home.name == sys.argv[1] and lab.uuid_valid(home.name[4:]) and (home/"guide.html").exists():
                 with (home/"error").open("x") as out:

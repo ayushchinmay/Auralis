@@ -90,8 +90,9 @@ class ApprovalStop(Event):
 
 class DispatchGuard:
     """Latch input or focus changes even while Python waits on a native provider."""
-    def __init__(self, boundary, stop=None):
+    def __init__(self, boundary, stop=None, *, target_focus=None):
         self.boundary = boundary
+        self.target_focus = target_focus
         self.stop = stop if stop is not None else Event()
         self.finished = Event()
         self.lock = Lock()
@@ -137,8 +138,14 @@ class DispatchGuard:
             try:
                 if self.cancelled or self.stop.is_set():
                     raise ProbeError("tabs_cancelled")
-                if self.sample is not None and (self.sample() != self.boundary or self.stop.is_set()):
-                    raise ProbeError("tabs_cancelled")
+                if self.sample is not None:
+                    current = self.sample()
+                    if self.target_focus and current == (self.boundary[0], self.target_focus):
+                        # A native popup may transfer focus from the panel to the
+                        # picked browser. Never accept a changed input timestamp.
+                        self.boundary, self.target_focus = current, None
+                    if current != self.boundary or self.stop.is_set():
+                        raise ProbeError("tabs_cancelled")
             except Exception:
                 self.cancelled = True
                 self.stop.set()

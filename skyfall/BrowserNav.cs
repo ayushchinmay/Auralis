@@ -1,0 +1,243 @@
+// One request, one picked browser window. Never focus a field, inject keys or walk web content.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Automation;
+
+static class BrowserNav
+{
+    delegate bool Visitor(IntPtr h, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumThreadWindows(uint tid, Visitor visitor, IntPtr data);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, int which);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+
+    static IntPtr root;
+    static uint thread;
+    static int pid;
+    static bool edge;
+    static EventWaitHandle cancel;
+    static readonly Stopwatch timer = Stopwatch.StartNew();
+    static string stage = "window";
+    static InkLayer pointer;
+
+    // Draw at the actual UIA target while the browser transitions. Never move
+    // the physical pointer or keep a UI action waiting for an animation.
+    static void PointAt(AutomationElement node, string caption)
+    {
+        var rect = node.Current.BoundingRectangle;
+        Require(!rect.IsEmpty && rect.Width > 0 && rect.Height > 0 && rect.Width < 4096 && rect.Height < 1024);
+        var box = new Rectangle((int)rect.Left, (int)rect.Top, (int)rect.Width, (int)rect.Height);
+        var screen = System.Windows.Forms.Screen.FromRectangle(box).Bounds;
+        var ink = Ink.ForControl("point", box, screen, caption);
+        float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(root) / 96f));
+        var bounds = InkLayer.DrawingBounds(ink, screen, scale);
+        if (pointer != null) pointer.Dispose();
+        pointer = new InkLayer(bounds);
+        pointer.Render(g => ink.Paint(g, bounds, scale, 1));
+        pointer.ShowPassive();
+    }
+
+    static void Require(bool ok) { if (!ok) throw new InvalidOperationException(); }
+    static bool BrowserWindow(IntPtr h)
+    {
+        int owner;
+        var s = new StringBuilder(64);
+        return GetWindowThreadProcessId(h, out owner) == thread && owner == pid && IsWindowVisible(h)
+            && GetClassName(h, s, s.Capacity) > 0 && s.ToString() == "Chrome_WidgetWin_1";
+    }
+    static void Check()
+    {
+        Require(timer.ElapsedMilliseconds < 8000 && BrowserWindow(root) && !IsIconic(root)
+            && IsWindowEnabled(root) && GetWindow(root, 4) == IntPtr.Zero && !cancel.WaitOne(0));
+    }
+    static List<IntPtr> Windows(bool owned)
+    {
+        var list = new List<IntPtr>();
+        Require(EnumThreadWindows(thread, delegate(IntPtr h, IntPtr _){
+            if (h != root && (!owned || GetWindow(h, 4) == root) && BrowserWindow(h)) list.Add(h);
+            return true;
+        }, IntPtr.Zero));
+        return list;
+    }
+    static IntPtr Popup(IntPtr parent)
+    {
+        var until = timer.ElapsedMilliseconds + 1600;
+        do {
+            Check();
+            var menus = Windows(true);
+            if (parent != IntPtr.Zero) Require(menus.Remove(parent));
+            Require(menus.Count <= 1);
+            if (menus.Count == 1) return menus[0];
+            Thread.Sleep(20);
+        } while (timer.ElapsedMilliseconds < until);
+        throw new TimeoutException();
+    }
+    static AutomationElement Find(IntPtr h, string name)
+    {
+        var queue = new Queue<AutomationElement>();
+        queue.Enqueue(AutomationElement.FromHandle(h));
+        AutomationElement match = null;
+        int budget = 500;
+        while (queue.Count > 0) {
+            Check();
+            var parent = queue.Dequeue();
+            Require(parent.Current.ProcessId == pid);
+            var children = parent.FindAll(TreeScope.Children, Automation.ControlViewCondition);
+            foreach (AutomationElement node in children) {
+                Require(--budget >= 0);
+                var c = node.Current;
+                if (c.ProcessId != pid || c.IsPassword || c.IsOffscreen || !c.IsEnabled) continue;
+                var type = c.ControlType;
+                if (type == ControlType.Pane || type == ControlType.Group ||
+                    (type == ControlType.ToolBar && parent.Current.ClassName == "TopContainerView") ||
+                    type == ControlType.Custom || type == ControlType.Window || type == ControlType.Menu ||
+                    type == ControlType.MenuBar) queue.Enqueue(node);
+                bool button = name == null && type == ControlType.Button
+                    && parent.Current.ClassName == (edge ? "EdgeToolbarView" : "ToolbarView");
+                bool item = name != null && type == ControlType.MenuItem && parent.Current.ClassName == "SubmenuView";
+                if ((button || item) && MatchingItem(node, name)) {
+                    Require(match == null);
+                    match = node;
+                }
+            }
+        }
+        return match;
+    }
+    static bool MatchingItem(AutomationElement node, string label)
+    {
+        if (label == null) return node.Current.ClassName == "BrowserAppMenuButton";
+        return node.Current.ClassName == "MenuItemView" &&
+            String.Equals(Regex.Split(node.Current.Name, @"\s+(Ctrl|Shift|Alt)\s*\+")[0].Trim().TrimEnd('.','…'),
+                          label, StringComparison.OrdinalIgnoreCase);
+    }
+    static void Act(IntPtr h, string label, bool expand, params IntPtr[] chain)
+    {
+        var until = timer.ElapsedMilliseconds + 1200;
+        AutomationElement node;
+        while ((node = Find(h, label)) == null) {
+            Require(timer.ElapsedMilliseconds < until);
+            Thread.Sleep(30);
+        }
+        object pattern = node.GetCurrentPattern(expand ? ExpandCollapsePattern.Pattern : InvokePattern.Pattern);
+        if (expand) {
+            var state = ((ExpandCollapsePattern)pattern).Current.ExpandCollapseState;
+            // Edge reports LeafNode on expandable toolbar items. Verify the new
+            // owned popup before accepting this transition.
+            Require(state == ExpandCollapseState.Collapsed || (edge && state == ExpandCollapseState.LeafNode));
+        }
+        PointAt(node, label ?? (edge ? "Edge menu" : "Chrome menu"));
+        Require(node.Current.IsEnabled && !node.Current.IsOffscreen && !node.Current.IsPassword &&
+                node.Current.ProcessId == pid && MatchingItem(node, label) &&
+                new HashSet<IntPtr>(Windows(true)).SetEquals(chain));
+        Check();
+        if (expand) ((ExpandCollapsePattern)pattern).Expand();
+        else ((InvokePattern)pattern).Invoke();
+    }
+    static string Title(IntPtr h)
+    {
+        var s = new StringBuilder(1024);
+        int size = GetWindowText(h, s, s.Capacity);
+        return size > 0 && size < s.Capacity - 1 ? s.ToString().Replace("\u200b", "") : "";
+    }
+    static bool TaskWindow(IntPtr h)
+    {
+        if (Title(h) != (edge ? "Browser Task Manager" : "Task Manager - Google Chrome") || IsIconic(h))
+            return false;
+        var queue = new Queue<AutomationElement>();
+        queue.Enqueue(AutomationElement.FromHandle(h));
+        int budget = 48;
+        while (queue.Count > 0) {
+            var parent = queue.Dequeue();
+            foreach (AutomationElement node in parent.FindAll(TreeScope.Children, Automation.ControlViewCondition)) {
+                if (--budget == 0) return false;
+                var c = node.Current;
+                if (c.ProcessId != pid || c.IsPassword) continue;
+                switch (c.ClassName) {
+                    case "RootView": case "NonClientView": case "NativeFrameView":
+                    case "DialogClientView": case "View": queue.Enqueue(node); break;
+                    case "TaskManagerView": return !c.IsOffscreen;
+                }
+            }
+        }
+        return false;
+    }
+    static bool Page(string action, string previous)
+    {
+        string title = Title(root);
+        string expected = action == "settings" ? "Settings" : action == "extensions" ? "Extensions" : "Download history";
+        string prefix = edge ? "^" + expected + @"( and [1-9][0-9]* more pages?)? - " : "^" + expected + " - ";
+        return title != previous && Regex.IsMatch(title, prefix)
+            && title.EndsWith(edge ? " - Microsoft Edge" : " - Google Chrome", StringComparison.Ordinal)
+            && Windows(true).Count == 0;
+    }
+    static string Navigate(string action)
+    {
+        Require(action == "tasks" || action == "settings" || action == "extensions" || action == "downloads");
+        Check();
+        string previous = Title(root);
+        if (action != "tasks") {
+            Require(!(edge && action == "downloads") && previous.Length > 0 &&
+                !Regex.IsMatch(previous, "InPrivate|Incognito|Guest", RegexOptions.IgnoreCase));
+        }
+        var before = Windows(false);
+        if (action == "tasks" && before.Any(TaskWindow)) return "present";
+        Require(Windows(true).Count == 0);
+        stage = "toolbar";
+        Act(root, null, true);
+        stage = "menu";
+        var first = Popup(IntPtr.Zero);
+        if (action == "tasks" || action == "extensions") {
+            Act(first, action == "tasks" ? "More tools" : "Extensions", true, first);
+            stage = "submenu";
+            var second = Popup(first);
+            Act(second, action == "tasks" ? (edge ? "Browser task manager" : "Task manager") :
+                "Manage extensions", false, first, second);
+        } else Act(first, action == "settings" ? "Settings" : "Downloads", false, first);
+        stage = "verify";
+        var until = timer.ElapsedMilliseconds + 3000;
+        do {
+            if (!BrowserWindow(root)) break;
+            if (action == "tasks" ? Windows(false).Except(before).Any(TaskWindow) : Page(action, previous))
+                return "opened";
+            Thread.Sleep(35);
+        } while (timer.ElapsedMilliseconds < until);
+        return "verify";
+    }
+    static int Main(string[] args)
+    {
+        try {
+            Require(args.Length == 5 && Regex.IsMatch(args[4], "^[a-f0-9]{32}$"));
+            Require(SetProcessDpiAwarenessContext(new IntPtr(-4)));
+            pid = int.Parse(args[0]);
+            root = new IntPtr(long.Parse(args[1]));
+            int owner;
+            thread = GetWindowThreadProcessId(root, out owner);
+            Require(thread != 0 && owner == pid && (args[2] == "chrome" || args[2] == "msedge"));
+            edge = args[2] == "msedge";
+            string image = Process.GetProcessById(pid).MainModule.FileName;
+            string relative = edge ? @"Microsoft\Edge\Application\msedge.exe" : @"Google\Chrome\Application\chrome.exe";
+            Require(new[] {Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86,
+                           Environment.SpecialFolder.LocalApplicationData}.Any(folder =>
+                String.Equals(image, Path.Combine(Environment.GetFolderPath(folder), relative), StringComparison.OrdinalIgnoreCase)));
+            using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize))
+                Console.WriteLine(Navigate(args[3]));
+            return 0;
+        } catch (Exception) { Console.WriteLine(stage); return 1; }
+        finally { if (pointer != null) pointer.Dispose(); }
+    }
+}

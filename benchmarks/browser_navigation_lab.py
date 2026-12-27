@@ -1,0 +1,93 @@
+"""Exercise the product on a private desktop with a temporary offline browser profile."""
+from contextlib import closing
+import json
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import time
+import tkinter as tk
+from unittest.mock import patch
+
+from benchmarks.browser_guide_lab import lab, trial
+from benchmarks.linux_lab import check
+from skyfall.audit import Run, branch
+from skyfall.config import load_config
+from skyfall.panel import Panel
+from skyfall.session import Session
+from skyfall.voice import Draft, guide_vocabulary
+
+
+def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
+    run = Run()
+    rows = []
+    with closing(Session(load_config(Path("config.yaml")), run)) as session:
+        root = tk.Tk()
+        panel = Panel(root, session)
+
+        def wait():
+            deadline = time.monotonic()+15
+            while panel.busy:
+                lab.isolated(desk, name)
+                check(time.monotonic() < deadline, "panel timeout")
+                root.update()
+                time.sleep(.015)
+            root.update()
+
+        try:
+            panel.ask_button.invoke()
+            wait()
+            panel.attach(pid, hwnd)
+            wait()
+            prompt = guide_vocabulary()["where is the task manager in " + app.lower()]
+            draft = Draft(prompt, "draft", 1200, 70, True)
+            panel.voice_draft(draft)
+            check(not panel.busy and not panel.auto_open.get() and panel.run_browser.winfo_manager(), "dry run")
+            check(window() == [(hwnd, pid)] and len(lab.windows(desk, pid)) == 1, "unexpected action")
+            panel.auto_toggle.invoke()
+            boundary = (100, hwnd)
+            # The private desktop cannot be foreground. Simulate only this input clock.
+            with patch("skyfall.interruption.input_reader", return_value=lambda: boundary):
+                tasks = [(prompt, "tasks", "Task Manager"), (prompt, "tasks", "Task Manager"),
+                         ("Open extensions", "extensions", "Extensions"),
+                         ("Open browser settings", "settings", "Settings")]
+                if app == "Chrome":
+                    tasks.append(("Open downloads", "downloads", "Download history"))
+                for task, action, title in tasks:
+                    lab.isolated(desk, name)
+                    before = len(run.events)
+                    if not rows:
+                        panel.voice_draft(draft)
+                    else:
+                        panel.text.set(task)
+                        panel.run_browser.invoke()
+                    wait()
+                    titles = dict(lab.windows(desk, pid))
+                    check("Unexpected action" not in str(titles) and not session.router and not panel.work.ticket, "unexpected action")
+                    actions = [event for event in run.events[before:] if event["event"] == "browser_navigation"]
+                    check(len(actions) == 1 and actions[0]["action"] == action, "unexpected dispatch")
+                    state = actions[0]["status"]
+                    check(state == ("present" if len(rows) == 1 else "opened"), action + " " + state)
+                    if task == prompt:
+                        check(window() == [(hwnd, pid)] and sum(title in t for t in titles.values()) == 1,
+                              "unverified task window")
+                    else:
+                        check(titles[hwnd].startswith(title), "unverified page")
+                    rows.append([action, state])
+            panel.attach(None)
+            wait()
+            check(not panel.auto_open.get() and not panel.run_browser.winfo_manager(), "stale grant")
+        finally:
+            panel.close()
+    run.finish(False)
+    return [app, rows]
+
+
+if __name__ == "__main__":
+    check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
+    lab.api()
+    with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
+        from benchmarks.installed_menu_lab import install
+        package = install(Path(tmp)/"private", "0.85.0") if "--installed" in sys.argv else None
+        for app in ("Chrome", "Edge"):
+            print(json.dumps(trial(app, package, paths=2)), flush=True)

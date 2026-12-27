@@ -85,7 +85,7 @@ def drive(root):
         guide, = [w for w in children(root) if w.winfo_class() == 'Toplevel' and 'App guide' in w.title()]
         search, = [w for w in children(guide) if w.winfo_class() == 'Entry']
         apps, = [w for w in children(guide) if w.winfo_class() == 'Listbox']
-        assert apps.size() == 102
+        assert apps.size() == 120
         search.insert(0, 'Chromium address bar')
         root.update()
         assert apps.size() == 1 and any(w.winfo_class() == "Label" and w.cget("text") == "Alt+D"
@@ -121,6 +121,21 @@ def drive(root):
         for tab in ('Models', 'Voice', 'Limits & safety', 'Installation', 'Connection', 'Cursor & overlays'):
             press(tab)
             assert any(w.winfo_class()=='Label' and w.cget('text')==tab and w.winfo_ismapped() for w in children(root))
+            if tab == 'Models':
+                import time
+                with patch('skyfall.preferences.installed_tags', return_value=['fixture:2b']):
+                    press('Find installed models')
+                    options = [w for w in children(root) if w.winfo_class() == 'TCombobox']
+                    assert len(options) == 3
+                    deadline = time.monotonic()+3
+                    while not options[0].cget('values'):
+                        assert time.monotonic() < deadline
+                        root.update()
+                        time.sleep(.015)
+                    options[0].current(0)
+                    options[0].event_generate('<<ComboboxSelected>>')
+                    root.update()
+                    assert sum(w.get().startswith('fixture:2b, ') for w in entries) == 1
         choices = [w for w in children(root) if w.winfo_class() == 'Radiobutton' and w.winfo_ismapped()]
         assert [w.cget('text') for w in choices] == ['Slow', 'Standard', 'Fast', 'Instant']
         for choice in choices:
@@ -194,7 +209,7 @@ with patch.object(tk.Tk,'mainloop',drive), patch('tkinter.messagebox.showerror',
 def main():
     if not branch().startswith("lab/"):
         raise SystemExit("Use a lab branch.")
-    setup = Path("artifacts/distributions/Open-Computer-Use-0.84.1-Setup.pyw").resolve(strict=True)
+    setup = Path("artifacts/distributions/Open-Computer-Use-0.85.0-Setup.pyw").resolve(strict=True)
     with (nullcontext() if os.name == "nt" else private_x11()), TemporaryDirectory() as temp:
         home = Path(temp).resolve()
         env = dict(os.environ, LOCALAPPDATA=str(home), HOME=str(home), USERPROFILE=str(home))
@@ -210,7 +225,7 @@ def main():
 
         check(invoke(setup, "status") == "Not installed" and not root.exists(), "profile")
         invoke("-c", DRIVER, setup, "install", root)
-        check(invoke(setup, "status") == "Installed 0.84.1", "version")
+        check(invoke(setup, "status") == "Installed 0.85.0", "version")
         config = root/"data/config.yaml"
         data = json.loads(config.read_bytes())
         data["ollama"]["panel_inventory"] = False
@@ -233,7 +248,7 @@ def main():
         prior["version"] = "0.28.0"
         record.write_text(json.dumps(prior), encoding="utf8")
         invoke("-c", DRIVER, setup, "update", root)
-        check(invoke(setup, "status") == "Installed 0.84.1", "update")
+        check(invoke(setup, "status") == "Installed 0.85.0", "update")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke("-c", DRIVER, setup, "uninstall", root)
         check(invoke(setup, "status") == "Not installed", "uninstall")

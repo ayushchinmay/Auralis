@@ -348,6 +348,27 @@ class Workspace:
         return Review("find", "Follow the menu", " → ".join(result["menu_path"]) +
                       "\nOpen the menus yourself. The pointer follows for up to 8 seconds.", "scheduled")
 
+    def navigate(self, text, *, boundary, stop):
+        """Run only a recognized navigation request under a fresh interactive grant."""
+        from .navigation import LABELS, intent, navigate
+        self.discard()
+        self._verify(stop)
+        if os.name != "nt" or not self.writable or not self.handle or boundary is None:
+            raise ProbeError("tabs_window")
+        route = intent(text, self.check.image_name())
+        if not route:
+            return Review("navigation", "Unavailable", "No matching browser action for this window.", "abstain")
+        steps = 3 if route[1] in ("tasks", "extensions") else 2
+        if steps > self.session.config["safety"]["max_batch"]:
+            return Review("navigation", "Batch limit", "This menu needs more steps than allowed.", "abstain")
+        state = navigate(self.session.run, self.pid, self.handle, route, boundary, stop, self._verify)
+        label = LABELS[route[1]]
+        self.session.run.emit(dict(event="browser_navigation", browser=route[0], action=route[1], status=state))
+        if state in ("opened", "present"):
+            return Review("navigation", label, "Verified open." if state == "opened" else "Already open.", state)
+        return Review("navigation", "Stopped", "Could not verify " + label +
+                      ". Check the browser before retrying. No more actions are queued.", state)
+
     def preview(self, text, ai=False, *, stop=None, progress=None):
         start = time.perf_counter_ns()
         self.discard()

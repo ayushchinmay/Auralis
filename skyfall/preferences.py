@@ -8,8 +8,21 @@ import tkinter as tk
 from tkinter import ttk
 from uuid import uuid4
 
-from .config import MOTION, ROLES, guide_seconds, load_config, validate_config
+from .config import MOTION, ROLES, guide_seconds, load_config, local_tag, validate_config
 from .maintenance import put, safe
+
+
+def installed_tags(settings):
+    from .ollama import Ollama
+    rows = Ollama(dict(settings, timeout_s=2)).models("tags")
+    return sorted(tag for tag, row in rows.items() if local_tag(tag) and
+                  not row.get("remote_host") and not row.get("remote_model"))
+
+
+def prefer_tag(value, tag):
+    if not local_tag(tag):
+        raise ValueError("Invalid local model")
+    return ", ".join(dict.fromkeys([tag, *(s.strip() for s in value.split(",") if s.strip())]))
 
 
 def snapshot(path):
@@ -120,7 +133,7 @@ class SettingsDialog:
         logo.create_polygon(11, 21, 31, 4, 15, 17, fill=NAV)
         label(brand, "Open\nComputer Use", 11, WHITE, True).pack(side="left")
         label(sidebar, "SETTINGS", 8, "#9bb3c6", True).pack(anchor="w", padx=12, pady=(0, 10))
-        label(sidebar, "Version 0.84.1", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
+        label(sidebar, "Version 0.85.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
         label(sidebar, "Desktop agent", 10, WHITE, True).pack(side="bottom", anchor="w", padx=12, pady=4)
         main = tk.Frame(win, bg=PAPER)
         main.pack(fill="both", expand=True)
@@ -267,9 +280,66 @@ class SettingsDialog:
               MUTED, wraplength=450).pack(anchor="w", padx=2, pady=(4, 0))
 
     def models(self, page):
+        from queue import Empty, SimpleQueue
+        from threading import Thread
+        from .ollama import ProbeError
+        row = tk.Frame(page, bg=PAPER)
+        row.pack(fill="x", pady=(0, 10))
+        note = label(row, "Automatic fallback stays on.", 9, MUTED, wraplength=int(270*self.scale))
+        note.pack(side="left")
+        choices = {}
+
+        def refresh():
+            results = SimpleQueue()
+            settings = self.config["ollama"].copy()
+            scan.configure(state="disabled")
+            note.configure(text="Checking local Ollama…")
+
+            def fetch():
+                try:
+                    results.put(installed_tags(settings))
+                except (ProbeError, OSError, ValueError):
+                    results.put(None)
+
+            def finish():
+                try:
+                    tags = results.get_nowait()
+                except Empty:
+                    self.win.after(60, finish)
+                    return
+                scan.configure(state="normal")
+                for combo in choices.values():
+                    combo.configure(values=tags or (), state="readonly" if tags else "disabled")
+                    combo.set("Choose installed model")
+                note.configure(text="Start local Ollama and retry." if tags is None else
+                               "No compatible local tags found." if not tags else
+                               "Select a model to try first. Fit and capability checks still apply.")
+                self.layout()
+
+            Thread(target=fetch, daemon=True, name="model-inventory").start()
+            self.win.after(60, finish)
+
+        scan = tk.Button(row, text="Find installed models", command=refresh, bg=ACCENT, fg=WHITE,
+                         state="normal" if self.path else "disabled", relief="flat", padx=10, pady=6,
+                         font=(FONT, 9, "bold"), cursor="hand2")
+        scan.pack(side="right")
+
+        def choose(role):
+            combo = choices[role]
+            field = self.fields[role, "candidates"]
+            field.set(prefer_tag(field.get(), combo.get()))
+            combo.set("Choose installed model")
+            self.entries[role, "candidates"][0].xview_moveto(0)
+            note.configure(text="Priority updated. Save and restart to use it.")
+
         for role, title, hint in zip(ROLES, ("Routing", "Cropped vision", "Planning"),
                                      ("Quick decisions", "Approved images only", "Outside the live loop"), strict=True):
-            self.entry(card(page), role, "candidates", title, hint)
+            box = card(page)
+            self.entry(box, role, "candidates", title, hint)
+            combo = choices[role] = ttk.Combobox(box, state="disabled", font=(FONT, 10))
+            combo.set("Choose installed model")
+            combo.pack(fill="x", pady=(8, 0))
+            combo.bind("<<ComboboxSelected>>", lambda _, key=role: choose(key))
         self.toggle(card(page), "small_grid_first", "Prefer smaller vision models",
                     "Try smaller installed candidates first for grids of up to six buttons.", "roi_grounder")
         label(page, "Separate tags with commas. Other requests follow the order above.", 9,
@@ -348,7 +418,7 @@ class SettingsDialog:
                                "Wait for Listening, then say one command. Press Esc to cancel."),
                               ("Local recognition",
                                "Windows listens on the CPU for up to two minutes. A command creates an editable "
-                               "draft only. No microphone audio is saved.")):
+                               "draft. In Ask you can allow browser tools to open on voice. No audio is saved.")):
             box = card(page)
             label(box, heading, 10, ACCENT, True).pack(anchor="w")
             label(box, text, 9, MUTED, wraplength=int(435*self.scale)).pack(anchor="w", pady=(7, 0))

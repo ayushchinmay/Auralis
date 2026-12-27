@@ -14,6 +14,13 @@ def guide_seconds(tool):
 
 
 ROLES = ("reflex_router", "roi_grounder", "planner_critic")
+
+
+def local_tag(tag):
+    return (isinstance(tag, str) and "cloud" not in tag and
+            re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,63}:[a-z0-9][a-z0-9_.-]{0,63}", tag) is not None)
+
+
 VOICE_DEFAULTS = {"activation": "once", "device": "cpu", "silence_ms": 520, "min_confidence": 65,
                   "wake_phrase": "Hey cursor"}
 
@@ -74,8 +81,7 @@ def validate_config(config):
         tags = role["candidates"]
         require(isinstance(tags, list) and 0 < len(tags) <= 32, "candidates")
         for tag in tags:
-            require(re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,63}:[a-z0-9][a-z0-9_.-]{0,63}", tag)
-                    and "cloud" not in tag, "candidate tag")
+            require(local_tag(tag), "candidate tag")
         require(len(tags) == len(set(tags)), "duplicate candidates")
         require(type(role["allow_pull"]) is bool, "allow_pull")
         integer(role, "num_ctx", 512, 8192 if name == "planner_critic" else 4096)

@@ -1,6 +1,6 @@
 # App guide for Windows, Linux and the web
 
-The guide covers 52 desktop profiles and 50 websites with 281 commands or paths.
+The guide covers 70 desktop profiles and 50 websites with 301 commands or paths.
 It includes the requested creative and engineering tools alongside common
 apps and sites. It is a curated selection without a measured usage ranking.
 See the [Microsoft Store popular apps](https://www.microsoft.com/en-us/store/most-popular/apps/pc)
@@ -15,9 +15,11 @@ offers a Google query. Google and the browser may keep approved searches.
 
 ### Windows browser menus
 
-Connect to a Chrome or Edge window in Ask. Try “Where is the task manager?”
-or “Point to print page.” The bubble appears beside the verified three-dot
-button. You follow the path yourself. The English defaults below come from
+In **Ask → Pick window**, choose Chrome or Edge. “Where is the task manager?”
+supports **Open** and optional [automatic navigation](setup.md#open-a-browser-tool).
+Extensions and Settings also support opening, as does Downloads in Chrome.
+Choose **Preview** or ask “Point to print page” for a hint beside the
+verified three-dot button. The English defaults below come from
 private Windows browser profiles. A customized menu can differ. When the
 button is missing, the guide keeps the path in Ask and skips drawing.
 
@@ -254,6 +256,24 @@ can change the result. The Paint entry uses a Microsoft community reference.
 | IntelliJ IDEA | Search everywhere `Shift twice`<br>Keymap `Settings → Keymap` | Windows defaults | [Guide](https://www.jetbrains.com/help/idea/reference-keymap-win-default.html) |
 | Docker Desktop | Quick search `Dashboard → Search`<br>Volumes `Dashboard → Volumes` | Windows defaults | [Guide](https://docs.docker.com/desktop/use-desktop/) |
 | GitHub Desktop | Options `Ctrl+,` | Windows defaults | [Guide](https://docs.github.com/en/desktop/overview/github-desktop-keyboard-shortcuts?platform=windows) |
+| Audacity | Preferences `Ctrl+P` | Windows defaults | [Guide](https://manual.audacityteam.org/man/preferences.html) |
+| Krita | Freehand brush `B` | Windows defaults | [Guide](https://docs.krita.org/en/reference_manual/tools/freehand_brush.html) |
+| Adobe Lightroom Classic | Grid view `G` | Windows defaults | [Guide](https://helpx.adobe.com/lightroom-classic/desktop/introduction-to-lightroom-classic/keyboard-shortcuts.html) |
+| Adobe InDesign | Links panel `Window → Links` | Windows defaults | [Guide](https://helpx.adobe.com/indesign/desktop/add-graphics-and-media/manage-links/links-panel-overview.html) |
+| Figma Desktop | Actions menu `Ctrl+K` | In a design file | [Guide](https://help.figma.com/hc/en-us/articles/23570416033943-Use-the-actions-menu-in-Figma-Design) |
+| Notion Desktop | Search `Ctrl+P` | Windows defaults | [Guide](https://www.notion.com/help/keyboard-shortcuts) |
+| Obsidian | Command palette `Ctrl+P` | Windows defaults | [Guide](https://obsidian.md/help/plugins/command-palette) |
+| LibreOffice Writer | Navigator `F5`<br>Formula bar `F2` | In a Writer document | [Guide](https://help.libreoffice.org/latest/en-US/text/swriter/04/01020000.html) |
+| Mozilla Thunderbird | Quick filter `Ctrl+Shift+K` | Windows defaults | [Guide](https://support.mozilla.org/en-US/kb/keyboard-shortcuts-thunderbird) |
+| Microsoft Power BI Desktop | Visual menu `Alt+Shift+F10` | Focus a report visual first | [Guide](https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-accessibility-keyboard-shortcuts) |
+| Vivaldi | Quick commands `F2` | Windows defaults | [Guide](https://help.vivaldi.com/desktop/shortcuts/quick-commands/) |
+| WebStorm | Search everywhere `Shift twice` | Windows defaults | [Guide](https://www.jetbrains.com/help/webstorm/searching-everywhere.html) |
+| Sublime Text | Command palette `Ctrl+Shift+P` | Windows defaults | [Guide](https://packages.sublimetext.com/packages/Package%20Control) |
+| Postman | Command palette `Ctrl+Shift+P`<br>Search `Ctrl+K` | Windows defaults | [Guide](https://learning.postman.com/docs/getting-started/basics/navigating-postman) |
+| 7-Zip | Options `Tools → Options` | Windows defaults | [Guide](https://documentation.help/7-Zip/options.htm) |
+| WinRAR | Settings `Options → Settings` | Windows defaults | [Guide](https://documentation.help/WinRAR/HELPOptionsMenu.htm) |
+| Windows Magnifier | Settings `Win+Ctrl+M` | Windows defaults | [Guide](https://support.microsoft.com/en-gb/accessibility/windows/magnifier/keyboard-shortcuts-for-magnifier) |
+| Windows Narrator | Settings `Win+Ctrl+N` | Windows defaults | [Guide](https://support.microsoft.com/en-us/accessibility/windows/narrator/chapter-1-introducing-narrator) |
 | Google Search | Advanced search `Results → Tools → Advanced Search` | google.com | [Guide](https://support.google.com/websearch/answer/2466433?hl=en) |
 | YouTube | Keyboard shortcuts `Profile → Keyboard shortcuts` | youtube.com | [Guide](https://support.google.com/youtube/answer/7631406?hl=en-386) |
 | Gmail | All settings `Settings → See all settings`<br>Keyboard shortcuts `Settings → See all settings → General` | mail.google.com | [Guide](https://support.google.com/mail/answer/6594?hl=en) |

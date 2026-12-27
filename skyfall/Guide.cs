@@ -428,7 +428,7 @@ internal class InkLayer : Form
         }
     }
 
-    static Rectangle DrawingBounds(Ink ink, Rectangle screen, float scale)
+    internal static Rectangle DrawingBounds(Ink ink, Rectangle screen, float scale)
     {
         int minX = ink.Path[0].X, minY = ink.Path[0].Y, maxX = minX, maxY = minY;
         foreach (var pt in ink.Path)

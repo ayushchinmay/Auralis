@@ -10,18 +10,27 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.84.1-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.85.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.84.1.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.85.0.txt).
 Practice works offline without a model.
 
-In **Ask**, connect to Chrome or Edge and try “Where is the task manager?”
-or “Where is Find on page?” The guide checks the three-dot button and
-shows the default English menu path beside it. You open the menu yourself.
-With the toolbar hidden, Ask shows the path as text.
+In **Ask → Pick window**, select Chrome or Edge. Turn on **Open browser tools
+on Enter or voice** for this window. Type “Where is the task manager in
+Chrome?” and press Enter, or use **Voice → Arm wake phrase**. Say “Hey cursor”,
+wait for Listening and ask the question. A click-through cursor follows the
+menu actions. The app checks for the browser's Task Manager before reporting
+success. It never ends a process.
+
+The same mode opens Extensions and Settings in either browser, and Downloads
+in Chrome. These routes use English browser controls and work offline without
+a model. For one request, leave the switch off and choose **Open**.
+**Preview** still shows guidance. Switching targets clears the permission.
+Moving the mouse or pressing a key interrupts remaining steps. A menu can
+stay open after interruption. See [scope and limitations](docs/setup.md).
 
 Use **Settings** to change model priorities, context and interruption limits.
 Save and restart. On Windows, close the panel and reopen Setup to **Update** or **Uninstall**.
@@ -51,7 +60,7 @@ including after uninstall.
 
 ### App guide
 
-Search the [102 offline profiles](docs/app-guide.md) for 52 desktop apps and editors
+Search the [120 offline profiles](docs/app-guide.md) for 70 desktop apps and editors
 and 50 websites. These are curated defaults. Use **App guide** beside the
 request field, or choose **Ask** and try `Where is the mixer in FL Studio?`,
 `Guide for tool finder in Google Sheets` or `Shortcut for commands in VSCode`.
@@ -683,7 +692,7 @@ Each activation is good for one draft.
 | Tabs or Practice | “Next tab”, “tab four”, “which tab”, “circle tab three”, “underline the last tab” |
 | Find controls | “Point to print”, “circle settings”, “show me the save button” |
 
-In **Ask**, Windows voice includes the 270 command entries in the 102 built-in
+In **Ask**, Windows voice includes the 301 command entries in the 120 built-in
 app and website guides and their catalog aliases. Try “Where is the sample
 browser in F L Studio?” or “Where is the location bar in File Explorer?”
 The draft can show the command's full name. Use **App guide** to see a spoken example for the
@@ -701,10 +710,11 @@ wave file in the Export submenu of File?” Windows Ask includes 326
 spoken menu phrases from a fixed list. The recognizer uses local labels
 bundled with the app. It never builds its vocabulary from your documents.
 
-Check the editable draft. **Preview** is a separate step. A selection still
-needs **Apply move**. A wrong or unsupported phrase may be misheard. No
-voice command can approve a desktop action. A successful draft replaces the
-current request. Cancellation keeps the old text and drops any pending move.
+By default, check the editable draft and choose **Preview**. A tab selection
+still needs **Apply move**. When you enable automatic browser opening for
+the selected window, a recognized browser tool opens immediately. Speech
+can be misheard. Keep the switch off if you want to review the transcript.
+Voice cannot enable the switch or approve other desktop actions.
 
 The optional recognizer uses the installed Windows US English desktop speech
 engine on the CPU. It supports a fixed command vocabulary, including tab

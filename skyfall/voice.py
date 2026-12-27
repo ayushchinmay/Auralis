@@ -38,7 +38,8 @@ def spoken_guide(app, command):
              "LTspice": "l t spice", "Notepad++": "notepad plus plus",
              "Microsoft 365": "microsoft three sixty five", "ChatGPT": "chat g p t",
              "VLC media player": "v l c media player", "OBS Studio": "o b s studio",
-             "PowerToys": "power toys", "Google Chrome": "chrome"}
+             "PowerToys": "power toys", "Google Chrome": "chrome", "7-Zip": "seven zip",
+             "Microsoft Power BI Desktop": "power b i desktop"}
     name = names.get(app, app.lower())
     if name.startswith(("microsoft ", "adobe ")) and app not in ("Microsoft 365", "Microsoft Store"):
         name = name.split(" ", 1)[1]
