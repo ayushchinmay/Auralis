@@ -212,9 +212,9 @@ def grounding(run, config, *, prepare=None, guards=None):
         with (compiled_helper(run, "ViewFixture") as exe, view_lab.fixture(exe) as (pid, send),
               closing(work)):
             work.connect(pid)
-            for text, expected, ai in (("Let the editor wrap long sentences", ("word_wrap", True), True),
+            for text, expected, ai in (("Let the editor wrap long sentences", ("word_wrap", True), False),
                                        ("I want numbers alongside each line", ("line_numbers", True), False),
-                                       ("Make the cell boundaries visible again", ("show_gridlines", True), True)):
+                                       ("Make the cell boundaries visible again", ("show_gridlines", True), False)):
                 score(text, lambda r: r.kind == "views" and r.inferred is ai and session.pending is not None
                       and session.pending.changes == (expected,))
             score("Hide the ruler and run a script", lambda r: r.outcome == "abstain" and session.pending is None)

@@ -57,8 +57,24 @@ _SETTING_VERB = re.compile(r"\b(?:show|hide|make|enable|disable|turn|switch|put|
 _STEP = re.compile(
     r"(?:go|move|shift|navigate|jump) (?:(back|backward|backwards|ahead|forward) (?:by )?(?:one|a single) tab"
     r"|(?:one|a single) tab towards? (?:the )?(start|beginning|end|left|right))")
-_DISPLAY_NAMES = {"pagination marks": "page breaks", "page break indicators": "page breaks",
-                  "alignment aids": "guides", "alignment guides": "guides", "measuring scale": "ruler"}
+_DISPLAY_NAMES = {
+    "pagination marks": "page breaks", "page break indicators": "page breaks",
+    "alignment aids": "guides", "alignment guides": "guides", "measuring scale": "ruler",
+    "document outline": "navigation pane", "document outline panel": "navigation pane",
+    "panel containing the document outline": "navigation pane",
+    "invisible spaces": "whitespace", "marks for invisible spaces": "whitespace",
+    "whitespace marks": "whitespace", "whitespace markers": "whitespace",
+    "column letters": "column headings", "letters above the columns": "column headings",
+    "row numbers": "row headings", "numbers beside the rows": "row headings",
+    "spreadsheet gridlines": "gridlines", "cell boundaries": "gridlines",
+    "spreadsheet cell boundaries": "gridlines", "miniature map of the document": "minimap",
+    "editor minimap": "minimap", "keyword coloring": "syntax highlighting",
+}
+# Only this complete, fixed editor command can use the otherwise sensitive
+# word "code". No substring replacement or untrusted text reaches inference.
+_CODE_MAP = re.compile(
+    r"(?:(?:please|could you|can you) )?(show|hide|enable|disable|turn on|turn off|switch on|switch off) "
+    r"(?:the )?(?:little |small )?(vs )?code minimap(?: on the (?:right|left))?[.!?]?", re.I | re.ASCII)
 
 
 _DESTINATION = re.compile(
@@ -90,8 +106,22 @@ def _plain_request(text, windows):
         return Request("views", "show line numbers")
     if re.fullmatch(r"(?:stop|start) wrapping (?:my |the )?(?:long )?lines in (?:the )?editor", text):
         return Request("views", ("hide" if text.startswith("stop") else "show") + " word wrap")
-    if verb := re.fullmatch(r"(show|display|hide|enable|disable|restore|i want|i need) (?:the )?([a-z ]+)", text):
-        name, enabled = verb[2], verb[1] not in ("hide", "disable")
+    if re.fullmatch(r"let (?:the editor wrap long (?:lines|sentences)|long lines wrap at the window edge)"
+                    r"|make long lines fit (?:across|inside) the (?:editor )?window", text):
+        return Request("views", "show word wrap")
+    if re.fullmatch(r"(?:start|stop) coloring (?:the )?keywords(?: in the editor)?"
+                    r"|make (?:the )?keywords appear in color(?: again)?", text):
+        return Request("views", ("hide" if text.startswith("stop") else "show") + " syntax highlighting")
+    if re.fullmatch(r"get rid of (?:the )?(?:miniature map of the document|editor minimap)", text):
+        return Request("views", "hide minimap")
+    if verb := re.fullmatch(r"(show|display|hide|enable|disable|restore|turn on|turn off|bring back|"
+                             r"i (?:want|need)(?: to see)?) (?:the )?([a-z ]+)", text):
+        name, enabled = verb[2], verb[1] not in ("hide", "disable", "turn off")
+    elif visible := re.fullmatch(r"make (?:the )?([a-z ]+?) (visible|invisible)(?: again)?"
+                                  r"(?: in (?:my|the) spreadsheet)?", text):
+        name, enabled = visible[1], visible[2] == "visible"
+    elif re.fullmatch(r"remove (?:the )?(?:marks for invisible spaces|whitespace (?:marks|markers))", text):
+        return Request("views", "hide whitespace")
     elif suffix := re.fullmatch(r"(?:turn|switch|put) (?:the )?([a-z ]+?) (on|off|back|back on)", text):
         name, enabled = suffix[1], suffix[2] != "off"
     else:
@@ -123,10 +153,19 @@ def _filter(match, infer):
         return Request("filter", phrase, inferred, query, number, expression)
 
 
-def resolve(text, *, windows, limit, infer=None):
+def resolve(text, *, windows, limit, infer=None, image_name=None):
     """Reject the entire request if it does not map to one supported intent."""
-    if (type(text) is not str or not text.isprintable() or not 1 <= len(text) <= 240
-            or SENSITIVE.search(text)):
+    if type(text) is not str or not 1 <= len(text) <= 240 or not text.isprintable():
+        return None
+    if windows and (mapped := _CODE_MAP.fullmatch(text.strip())):
+        if mapped[2]:
+            # A named app is an additional restriction on the existing grant.
+            # A match never replaces UIA verification or permission to apply.
+            binary = image_name() if callable(image_name) else None
+            if type(binary) is not str or binary.casefold() not in ("code.exe", "code - insiders.exe"):
+                return None
+        return Request("views", ("show" if mapped[1].lower() in views.ON else "hide") + " minimap")
+    if SENSITIVE.search(text):
         return None
     text = re.sub(r"^(?:(?:please|could you|can you) )+", "", text.strip(), flags=re.I).rstrip(".!? ")
     if not text:
@@ -201,12 +240,12 @@ def resolve(text, *, windows, limit, infer=None):
     return None
 
 
-def plan(text, *, windows, limit, infer=None):
+def plan(text, *, windows, limit, infer=None, image_name=None):
     """Compile all clauses before opening a helper. A final annotation has no write path."""
     from .tours import parse
     if steps := parse(text, limit):
         return Request("find", text, steps=steps)
-    direct = resolve(text, windows=windows, limit=limit, infer=infer)
+    direct = resolve(text, windows=windows, limit=limit, infer=infer, image_name=image_name)
     if direct is not None:
         return direct
     if (type(text) is not str or not text.isprintable() or not 1 <= len(text) <= 240

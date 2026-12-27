@@ -83,6 +83,14 @@ static class ViewFixture
                                     Console.WriteLine("mixed " + (tabs.SelectedIndex + 1) + " " + selections);
                                     return;
                                 case "switch": tabs.SelectedIndex = 2; break;
+                                case "display-names":
+                                    boxes[1].Content = "Column headings";
+                                    boxes[4].Content = "Row headings";
+                                    boxes[7].Content = "Navigation pane";
+                                    break;
+                                case "display-on":
+                                    foreach (int index in new[] { 5, 6, 10 }) boxes[index].IsChecked = true;
+                                    break;
                                 case "state":
                                     Console.WriteLine("state " + count + " " +
                                         String.Concat(boxes.Select(x => x.IsChecked == true ? "1" : "0")));

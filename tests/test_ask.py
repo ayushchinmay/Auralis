@@ -21,6 +21,33 @@ from skyfall.target import bind
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_display_route_measurements_and_declines(self):
+        from benchmarks.display_routes_lab import PREVIEWS, REJECT
+        from benchmarks.router_cold_lab import CASES as cold
+        path = Path(__file__).resolve().parents[1]/"docs/display-routes-evidence.json"
+        data = json.loads(path.read_bytes())
+        self.assertEqual([r["rank"] for r in data["language"]], [1, 2, 2, 1])
+        for trial in data["language"]:
+            probe = trial["probe"]
+            self.assertIs(probe["schema_ok"], True)
+            self.assertIs(probe["vram_spill"], False)
+            self.assertEqual(probe["num_ctx"], 2048)
+            self.assertTrue(0 < probe["vram_bytes"] <= 5632 * 1024**2)
+            rows = trial["rows"]
+            self.assertEqual([r["case"] for r in rows], list(range(1, len(cold)+1)))
+            self.assertEqual([r["case"] for r in rows if r["ai"]], [7])
+            for row, (_, wanted) in zip(rows, cold, strict=True):
+                self.assertEqual(row["status"], "verified")
+                self.assertIs(row["abstained"], wanted is None)
+                self.assertTrue(0 < row["interpret_ms"] < 120000)
+        self.assertEqual(len(data["previews"]), 3)
+        for run in data["previews"]:
+            self.assertEqual(run["declined"], len(REJECT))
+            self.assertEqual((run["inference_calls"], run["assistant_changes"]), (0, 0))
+            for i, (row, (_, setting, state)) in enumerate(zip(run["rows"], PREVIEWS, strict=True)):
+                self.assertEqual(row[:3], [i, setting, state])
+                self.assertTrue(0 < row[3] < 10000)
+
     def test_router_cold_evidence_and_live_declines(self):
         from benchmarks.router_cold_lab import CASES as cold_cases
 
@@ -42,10 +69,27 @@ class EvidenceTests(unittest.TestCase):
                     self.assertEqual([r["case"] for r in rows if r["status"] != "verified"], [8])
                     self.assertTrue(rows[7]["abstained"])
                     self.assertTrue(all(r["abstained"] and not r["ai"] for r in rows[16:]))
-        for text, expected in cold_cases:
-            if expected is None or expected[0] == "tabs":
+        for number, (text, expected) in enumerate(cold_cases, 1):
+            if number != 7:  # cell borders can also mean cell formatting
                 actual = resolve(text, windows=True, limit=8, infer=self.fail)
                 self.assertEqual(signature(actual), expected)
+
+    def test_editor_minimap_exception_consumes_only_an_exact_display_command(self):
+        from skyfall.advice import SENSITIVE
+        for phrase in ("Turn on the small code minimap on the left", "Show VS Code minimap"):
+            self.assertTrue(SENSITIVE.search(phrase))
+            self.assertEqual(signature(resolve(phrase, windows=True, limit=8, infer=self.fail,
+                                               image_name=lambda: "Code.exe")),
+                             ("views", "show minimap"))
+            self.assertIsNone(resolve(phrase, windows=False, limit=8, infer=self.fail))
+        for binary in (None, "other.exe", "Code.exe.old"):
+            self.assertIsNone(resolve("Hide VS Code minimap", windows=True, limit=8, infer=self.fail,
+                                      image_name=lambda: binary))
+        for phrase in ("Show my code minimap password", "Hide code minimap then show the login code",
+                       "Show code minimap for my account", "Display security code minimap",
+                       "Show code minimap or the toolbar", "Show the code", "Show minimap code",
+                       "Show VS Code minimap and send", "Show the code minimap 123456"):
+            self.assertIsNone(resolve(phrase, windows=True, limit=8, infer=self.fail))
 
     def test_unambiguous_destinations_skip_model_on_both_platforms(self):
         for phrase, expected in (
@@ -115,7 +159,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(timings([r for r in data["fresh_ai"] if r.get("ai")])["interpret_ms"]["p50"], 419.642)
 
     def test_live_rule_scores_on_development_cases(self):
-        for cases, score in ((CASES, 23), (FRESH, 20)):
+        for cases, score in ((CASES, 27), (FRESH, 22)):
             observed = [matches(signature(resolve(text, windows=True, limit=8)), wanted)
                         for text, wanted in cases]
             self.assertEqual(sum(observed), score)

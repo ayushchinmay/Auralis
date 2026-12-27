@@ -358,7 +358,8 @@ class Workspace:
             return result
 
         request = Request("find", text) if destination else plan(
-            text, windows=os.name == "nt", limit=safety["max_batch"], infer=infer if ai is True else None)
+            text, windows=os.name == "nt", limit=safety["max_batch"], infer=infer if ai is True else None,
+            image_name=image)
         self._verify(stop)
         if request is None:
             self.session.run.emit(dict(event="ask", status="abstain"))

@@ -3,6 +3,43 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Windows display routing after 0.81.0
+
+In [four cold passes](display-routes-evidence.json) on the 24 requests
+from [the earlier router lab](../benchmarks/router_cold_lab.py), each pass
+matched all 16 destinations and declined the eight unsupported requests.
+Only the request about spreadsheet cell borders called Ollama. A border
+can mean formatting rather than a gridline, so this remains a suggestion
+for review. The two installed candidates ran one at a time using private
+loopback sessions, 2,048 tokens of context and no reported VRAM spill.
+
+| Qwen 3.5 | Prior correct per pass | Current correct per pass | Prior model calls | Current model calls | Current seconds per pass |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 4B | 23/24 | 24/24 | 6 | 1 | 7.30, 5.94 |
+| 2B | 23/24 | 24/24 | 6 | 1 | 5.31, 5.44 |
+
+These are development prompts, with [prior runs](router-cold-evidence.json)
+recorded separately. Times sum interpretation including cold inference,
+excluding control lookup, review and application. The single inference
+still took 5.30–7.30 seconds. Model order remains unchanged. The language
+measurements preceded the additional app-name check for explicit VS Code
+commands. None of the 24 prompts names VS Code.
+
+The separate [UIA preview lab](../benchmarks/display_routes_lab.py)
+ran three times with a read-only connection to a synthetic offscreen
+Windows fixture. All 36 previews identified the intended checkbox and
+state. All 21 negative checks declined, including an explicit VS Code
+request connected to a different executable. No model was called and the
+assistant made no changes. The fixture itself sets three inputs before
+the final three previews to test the opposite direction.
+
+The first preview per session took 307–332 ms including adapter startup.
+The other 33 previews had a median of 100.2 ms and p95 of 119.6 ms.
+These timers start at Ask preview and end at the returned proposal.
+They exclude app startup, connection, panel rendering and any approval.
+Run `python -m benchmarks.display_routes_lab` on a Windows lab checkout.
+The fixture does not establish how a specific editor exposes its settings.
+
 ## 0.81.0 packaged interruption checks
 
 The [observations](installed-stop-evidence.json) include the Windows EXE
