@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock
 
 from benchmarks.direction_lab import EXPECTED, TASK
-from benchmarks.compare_directions import REPORT, compare, reference, validate
+from benchmarks.compare_directions import RELEASE, REPORT, compare, reference, validate
 from skyfall.audit import public_row
 from skyfall.directions import DirectionSession, Pattern, Surface, check_meaning, interpret
 from skyfall.interruption import DispatchGuard
@@ -17,6 +17,21 @@ from skyfall.tabs import Strip, sequence
 class DirectionEvidenceTests(unittest.TestCase):
     def setUp(self):
         self.data = json.loads(REPORT.read_text(encoding="utf-8"))
+
+    def test_release_requires_exact_stops_and_consumed_reviews(self):
+        data = json.loads(RELEASE.read_text(encoding="utf-8"))
+        totals = compare(data, release=True)
+        self.assertEqual(totals["takeover"]["n"], 19)
+        for name in ("direct", "ai"):
+            self.assertEqual(totals[name]["passed"], 3)
+        for field, value in (("observed_keys", 2), ("after", True), ("exact_prefix", False),
+                             ("cancel_ms", float("nan")), ("replay_rejected", False)):
+            with self.subTest(field=field), self.assertRaises(RuntimeError):
+                compare({**data, "takeover": [{**data["takeover"][0], field: value},
+                                             *data["takeover"][1:]]}, release=True)
+        data["takeover"].pop()
+        with self.assertRaises(RuntimeError):
+            compare(data, release=True)
 
     def test_times_failures_and_tie_rule(self):
         totals = compare(self.data)

@@ -3,6 +3,40 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Shared keyboard task and interruption in 0.75.0
+
+The [release observations](browser-release-evidence.json) cover one fixed
+20-arrow request on the same pinned OpenSkydive page as the earlier trials.
+The SHA-256 checked wheel ran in an isolated Alpine Linux guest with Chromium
+142.0.7444.59, AT-SPI and a private Xvfb display. Each mode verified all
+20 trusted key events in order and a final score of 88 in three of three runs.
+
+| Mode | Median elapsed |
+| --- | ---: |
+| Direct | 4.254 s |
+| Warm local AI scope check, then direct execution | 4.754 s |
+| Skydive, published single macOS run | 9.770 s |
+| Freefall, published single macOS run | 31.434 s |
+
+Timing includes automatic confirmation, action guards and title polling
+every 250 ms. Browser startup, user review, speech and the separate 3.946 s
+cold model probe are excluded. The warm AI margin over Skydive exceeds the
+five-second tie threshold by only 16 ms, less than one poll. Different hosts
+and small samples limit the comparison to these observations.
+
+In a separate direct run for each of the 19 gaps, the harness injected XTEST
+pointer motion immediately after acknowledging a key. From injection request
+to cancellation the median was 0.315 ms and maximum 0.486 ms. Each cancelled
+review failed a replay attempt with a fresh guard. After 250 ms, the window
+title, document count and trusted key log agreed on the exact prefix.
+This measures a synthetic event at a checkpoint. Physical input, arbitrary
+mid-action timing and competitor interruption latencies remain unmeasured here.
+
+Use the existing isolated direction lab procedure with `--takeover` for the
+gap sweep. Score retained observations with
+`python -m benchmarks.compare_directions --release`. Pass `--reference`
+with the pinned everyday JSON to verify the published results independently.
+
 ## Preparing the Windows guide when a window is picked in 0.75.0
 
 After **Ask → Pick window** verifies the selected window, the installed

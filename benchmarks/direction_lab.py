@@ -344,10 +344,53 @@ def trial(browser, agent, live_vote):
                 keys=keys, score=score, verified_keys=agent.completed, polls=judge.samples)
 
 
+def takeover(browser, agent, after):
+    from Xlib import X
+    from Xlib.ext import xtest  # register XTEST on the private display
+    started = None
+
+    def move(index, total):
+        nonlocal started
+        check(index <= after and total == len(EXPECTED), "unexpected dispatch")
+        if index == after:
+            owned_server(browser.display, browser.server)
+            check(browser.display.get_input_focus().focus == browser.window, "lost test window")
+            started = time.perf_counter()
+            browser.display.xtest_fake_input(X.MotionNotify, x=24 + index, y=29 + index)
+            browser.display.sync()
+
+    ticket = agent.preview(TASK)
+    with X11Guard(X11Boundary()) as guard:
+        try:
+            agent.confirm(ticket, guard, progress=move)
+        except ProbeError as error:
+            ended = time.perf_counter()
+            check(started is not None and str(error) == "tabs_cancelled" and guard.stop.is_set(),
+                  "unexpected cancellation")
+        else:
+            raise RuntimeError("missed takeover")
+    completed = agent.completed
+    check(completed == after and agent.pending is None, "wrong stop point")
+    with X11Guard(X11Boundary()) as fresh:
+        try:
+            agent.confirm(ticket, fresh)
+        except ProbeError as error:
+            check(str(error) == "direction_stale", "unexpected retry error")
+        else:
+            raise RuntimeError("replayed cancelled review")
+    time.sleep(.25)
+    keys, _ = read_title(browser.display, browser.window)
+    check(keys == browser.read().count == after and browser.order() == EXPECTED[:after],
+          "unexpected input after takeover")
+    return dict(after=after, verified_keys=completed, observed_keys=keys, exact_prefix=True,
+                replay_rejected=True, cancel_ms=round((ended - started) * 1000, 4))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--preflight", action="store_true")
+    mode.add_argument("--takeover", action="store_true", help="interrupt each gap between keys")
     mode.add_argument("--measure", action="store_true", help="three consecutive direct trials")
     mode.add_argument("--ai", action="store_true", help="three trials using the isolated host advisor pipe")
     args = parser.parse_args()
@@ -355,6 +398,12 @@ def main():
     config = load_config(Path("config.yaml"))
     with private_x11() as (server, display, stack), chromium(stack) as driver:
         print("Chromium", driver.version, flush=True)
+        if args.takeover:
+            for after in range(1, len(EXPECTED)):
+                browser = Browser(server, display, driver)
+                row = takeover(browser, DirectionSession(browser, config["safety"]), after)
+                print(json.dumps(row, allow_nan=False), flush=True)
+            return
         results = []
         for _ in range(1 if args.preflight else 3):
             browser = Browser(server, display, driver)
