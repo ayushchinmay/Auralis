@@ -141,6 +141,8 @@ def observe(name, home, mode=None):
         from benchmarks import chrome_watch as scenario
     elif mode == "--links":
         from benchmarks import chrome_links as scenario
+    elif mode in ("--moving-stop", "--instant-stop"):
+        from benchmarks import chrome_stop as scenario
     with page.open("x", encoding="utf8") as f:
         f.write(scenario.PAGE if mode else PAGE)
     args = [exe, "--user-data-dir="+str(home/"profile"), "--no-first-run", "--no-default-browser-check",
@@ -161,7 +163,7 @@ def observe(name, home, mode=None):
                 raise RuntimeError("no isolated browser window")
             hwnd, = matches
             run = Run()
-            run.motion = "instant"
+            run.motion = "standard" if mode == "--moving-stop" else "instant"
             with closing(Session(load_config(Path("config.yaml")), run)) as session:
                 session.attach(browser.pid, find=True, handle=hwnd)
                 rows = []
@@ -200,7 +202,8 @@ def observe(name, home, mode=None):
                     return positions[0] if positions else None
 
                 if mode:
-                    report = scenario.exercise(session, phase, lambda: layers(desk, helper))
+                    options = {"motion": run.motion} if mode.endswith("-stop") else {}
+                    report = scenario.exercise(session, phase, lambda: layers(desk, helper), **options)
                     phase()
                     with (home/"results.json").open("x") as output:
                         json.dump(report, output)
@@ -278,7 +281,7 @@ def main():
     if sys.platform != "win32" or not branch().startswith("lab/"):
         raise SystemExit("Windows lab only")
     api()
-    mode = sys.argv.pop() if sys.argv[-1] in ("--links", "--watch") else None
+    mode = sys.argv.pop() if sys.argv[-1] in ("--links", "--watch", "--moving-stop", "--instant-stop") else None
     if len(sys.argv) == 3:
         home = Path(sys.argv[2])
         try:

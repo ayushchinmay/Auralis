@@ -934,6 +934,40 @@ in milliseconds. Null means no target. To reproduce, follow the
 and run `python3 -m benchmarks.scope_lab`. The reference must first pass
 all six of its published examples.
 
+## Stopping the moving Windows cursor in 0.72.0
+
+All 24 interruptions dismissed the Windows hint while the Python
+walkthrough callback was deliberately blocked. No later step appeared.
+Each session completed the full three-step walkthrough both before the
+interruptions and after the last one. The test page detected no clicks,
+text input or key presses.
+
+| Hint at the interruption | Trials | Median dismissal | Longest dismissal |
+| --- | ---: | ---: | ---: |
+| Standard, still drawing | 12 | 13.41 ms | 18.05 ms |
+| Instant, drawing complete | 12 | 8.12 ms | 18.80 ms |
+
+The [Windows lab](../benchmarks/chrome_stop.py) used Chrome 159.0.8154.113
+on an inactive desktop and the 0.72.0 wheel. Each mode ran in a fresh
+profile, standard first. The three steps circle Solo in Vocals, point
+to Solo in Drums and underline Align in Formatting. For each step the
+sampler changed its input timestamp at offsets of 45 and 230 ms or its
+foreground handle at 105 and 180 ms. The lab checked the native drawing
+completion flag immediately before the change. After dismissal it restored
+the original sample and held the callback another 25 ms to test that
+cancellation remained latched.
+
+Timing begins at the simulated metadata change and ends when enumeration
+first finds no visible click-through window belonging to the helper.
+This includes the real guard, Windows event and drawing thread. It excludes
+hardware input delivery, display refresh and the caller's eventual return.
+These small samples compare two rendering modes within one build.
+
+On a Windows lab branch run `python -m benchmarks.chrome_lab --moving-stop`
+and `python -m benchmarks.chrome_lab --instant-stop` separately. Recompute
+the [retained results](chrome-stop-evidence.json) offline using
+`python -m benchmarks.compare_tours`.
+
 ## Windows walkthrough interruption in 0.43.0
 
 In [the Chrome lab](../benchmarks/chrome_tours.py), the agent circled Solo

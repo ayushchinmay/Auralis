@@ -1,0 +1,164 @@
+{
+  "wheel_sha256": "413fccdb42a1e2a8e4e065d162e54fdaedab4b6cb791e58c08cdb45bbed9984d",
+  "chrome": "159.0.8154.113",
+  "runs": [
+    {
+      "motion": "standard",
+      "quiet_steps": 3,
+      "resumed_steps": 3,
+      "stops": [
+        {
+          "step": 1,
+          "event": "input",
+          "delay_ms": 45,
+          "native_ms": 12.61
+        },
+        {
+          "step": 2,
+          "event": "input",
+          "delay_ms": 45,
+          "native_ms": 14.5
+        },
+        {
+          "step": 3,
+          "event": "input",
+          "delay_ms": 45,
+          "native_ms": 4.989
+        },
+        {
+          "step": 1,
+          "event": "focus",
+          "delay_ms": 105,
+          "native_ms": 5.791
+        },
+        {
+          "step": 2,
+          "event": "focus",
+          "delay_ms": 105,
+          "native_ms": 18.052
+        },
+        {
+          "step": 3,
+          "event": "focus",
+          "delay_ms": 105,
+          "native_ms": 15.708
+        },
+        {
+          "step": 1,
+          "event": "focus",
+          "delay_ms": 180,
+          "native_ms": 17.711
+        },
+        {
+          "step": 2,
+          "event": "focus",
+          "delay_ms": 180,
+          "native_ms": 14.213
+        },
+        {
+          "step": 3,
+          "event": "focus",
+          "delay_ms": 180,
+          "native_ms": 9.052
+        },
+        {
+          "step": 1,
+          "event": "input",
+          "delay_ms": 230,
+          "native_ms": 17.319
+        },
+        {
+          "step": 2,
+          "event": "input",
+          "delay_ms": 230,
+          "native_ms": 8.492
+        },
+        {
+          "step": 3,
+          "event": "input",
+          "delay_ms": 230,
+          "native_ms": 10.934
+        }
+      ]
+    },
+    {
+      "motion": "instant",
+      "quiet_steps": 3,
+      "resumed_steps": 3,
+      "stops": [
+        {
+          "step": 1,
+          "event": "input",
+          "delay_ms": 45,
+          "native_ms": 10.695
+        },
+        {
+          "step": 2,
+          "event": "input",
+          "delay_ms": 45,
+          "native_ms": 6.645
+        },
+        {
+          "step": 3,
+          "event": "input",
+          "delay_ms": 45,
+          "native_ms": 3.184
+        },
+        {
+          "step": 1,
+          "event": "focus",
+          "delay_ms": 105,
+          "native_ms": 17.411
+        },
+        {
+          "step": 2,
+          "event": "focus",
+          "delay_ms": 105,
+          "native_ms": 4.256
+        },
+        {
+          "step": 3,
+          "event": "focus",
+          "delay_ms": 105,
+          "native_ms": 13.099
+        },
+        {
+          "step": 1,
+          "event": "focus",
+          "delay_ms": 180,
+          "native_ms": 16.783
+        },
+        {
+          "step": 2,
+          "event": "focus",
+          "delay_ms": 180,
+          "native_ms": 7.681
+        },
+        {
+          "step": 3,
+          "event": "focus",
+          "delay_ms": 180,
+          "native_ms": 1.158
+        },
+        {
+          "step": 1,
+          "event": "input",
+          "delay_ms": 230,
+          "native_ms": 18.802
+        },
+        {
+          "step": 2,
+          "event": "input",
+          "delay_ms": 230,
+          "native_ms": 8.56
+        },
+        {
+          "step": 3,
+          "event": "input",
+          "delay_ms": 230,
+          "native_ms": 3.381
+        }
+      ]
+    }
+  ]
+}

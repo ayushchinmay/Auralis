@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from benchmarks.takeover_lab import compare
-from benchmarks.compare_tours import DOCS, timings
+from benchmarks.compare_tours import DOCS, timings, windows_stops
 from skyfall.ask import Workspace
 from skyfall.audit import public_row
 from skyfall.finder import Match, WindowsFinder
@@ -237,3 +237,18 @@ class WalkthroughTests(unittest.TestCase):
                        dict(data, stops=data["stops"][1:])):
             with self.assertRaises(RuntimeError):
                 timings(broken)
+
+    def test_native_stop_during_animation_and_after_completion(self):
+        data = json.loads((DOCS/"chrome-stop-evidence.json").read_bytes())
+        report = windows_stops(data)
+        self.assertEqual(report["standard"], dict(n=12, median_ms=13.4115, max_ms=18.052))
+        self.assertEqual(report["instant"], dict(n=12, median_ms=8.1205, max_ms=18.802))
+        first, second = data["runs"]
+        for run in (dict(first, resumed_steps=2), dict(first, stops=first["stops"][:-1]),
+                    dict(first, motion="instant")):
+            with self.assertRaises(RuntimeError):
+                windows_stops(dict(data, runs=[run, second]))
+        for change in (dict(step=1), dict(native_ms=float("nan")), dict(event="focus")):
+            with self.assertRaises(RuntimeError):
+                windows_stops(dict(data, runs=[first, dict(second, stops=[
+                    *second["stops"][:-1], dict(second["stops"][-1], **change)])]))

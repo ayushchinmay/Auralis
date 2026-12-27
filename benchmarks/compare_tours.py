@@ -1,4 +1,4 @@
-"""Recompute the interruption decisions and the independent X11 dismissal measurements."""
+"""Recompute interruption decisions and independent X11 and Windows dismissal times."""
 
 import json
 from math import ceil, isfinite
@@ -9,6 +9,28 @@ from benchmarks.linux_lab import check
 from benchmarks.takeover_lab import compare
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
+CASES = tuple((step, event, delay) for event, delay in
+              (("input", 45), ("focus", 105), ("focus", 180), ("input", 230))
+              for step in (1, 2, 3))
+
+
+def windows_stops(data):
+    manifest = (DOCS/"SHA256SUMS-0.72.0.txt").read_text().splitlines()
+    check(data["wheel_sha256"] + "  open_computer_use-0.72.0-py3-none-any.whl" in manifest
+          and data["chrome"] == "159.0.8154.113" and len(data["runs"]) == 2, "wrong build")
+    results = {}
+    for mode, run in zip(("standard", "instant"), data["runs"], strict=True):
+        check(run["motion"] == mode and run["quiet_steps"] == run["resumed_steps"] == 3
+              and len(run["stops"]) == len(CASES), "incomplete run")
+        values = []
+        for expected, row in zip(CASES, run["stops"], strict=True):
+            check((row["step"], row["event"], row["delay_ms"]) == expected
+                  and type(row["step"]) is int and type(row["delay_ms"]) is int, "wrong interruption")
+            ms = row["native_ms"]
+            check(type(ms) in (float, int) and isfinite(ms) and 0 < ms < 600, "invalid elapsed time")
+            values.append(ms)
+        results[mode] = dict(n=len(values), median_ms=round(median(values), 4), max_ms=max(values))
+    return results
 
 
 def timings(report):
@@ -32,4 +54,5 @@ def timings(report):
 if __name__ == "__main__":
     decisions = compare(json.loads((DOCS/"takeover-evidence.json").read_bytes()))
     dismissal = timings(json.loads((DOCS/"tour-evidence.json").read_bytes()))
-    print(json.dumps({"policy": decisions, "dismissal": dismissal}, indent=2, allow_nan=False))
+    windows = windows_stops(json.loads((DOCS/"chrome-stop-evidence.json").read_bytes()))
+    print(json.dumps({"policy": decisions, "dismissal": dismissal, "windows": windows}, indent=2, allow_nan=False))
