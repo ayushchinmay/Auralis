@@ -174,6 +174,65 @@ class LinuxFinder(_AtSpi):
         except Exception:
             raise ProbeError("control_provider") from None
 
+    def chromium_target(self, command, stop=None):
+        """Follow only Chromium's native toolbar hierarchy. Never enter web content."""
+        role, state = self.api.Role, self.api.StateType
+        targets = {"Back": "BackForwardButton", "Forward": "BackForwardButton",
+                   "Reload": "ReloadButton", "Address bar": "LocationBarView",
+                   "History": "BrowserAppMenuButton", "Downloads": "BrowserAppMenuButton"}
+        if command not in targets:
+            raise ProbeError("control_query")
+        steps = ((role.FRAME, "BrowserRootView"), (role.PANEL, "NonClientView"),
+                 (role.PANEL, "BrowserFrameViewLinux"), (role.PANEL, "BrowserView"),
+                 (role.PANEL, "TopContainerView"), (role.TOOL_BAR, "ToolbarView"),
+                 (role.PANEL, "ToolbarView::ContainerView"),
+                 (role.PANEL if command == "Address bar" else role.PUSH_BUTTON, targets[command]))
+        deadline = time.monotonic() + 1.5
+        node = self.app
+        lineage = []
+        for category, expected in steps:
+            node.clear_cache()
+            count = node.get_child_count()
+            if not 0 <= count <= 64:
+                return None
+            found = None
+            for i in range(count):
+                if stop is not None and stop.is_set():
+                    raise ProbeError("tabs_cancelled")
+                if time.monotonic() > deadline:
+                    return None
+                candidate = node.get_child_at_index(i)
+                if candidate.get_process_id() != self.pid or candidate.get_role() != category:
+                    continue
+                flags = candidate.get_state_set()
+                if (flags.contains(state.DEFUNCT) or flags.contains(state.EDITABLE)
+                        or not flags.contains(state.SHOWING) or not flags.contains(state.ENABLED)
+                        or not flags.contains(state.VISIBLE) or candidate.get_attributes().get("class") != expected):
+                    continue
+                if expected in ("BackForwardButton", "ReloadButton") and candidate.get_name() != command:
+                    continue
+                if found is not None or not candidate.path:
+                    return None
+                found = candidate
+            if found is None:
+                return None
+            node = found
+            lineage.append(node.path)
+        return node, lineage
+
+    def chromium_hint(self, command, stop):
+        self.clear()
+        try:
+            result = self.chromium_target(command, stop)
+            if not result:
+                return "missing"
+            node, lineage = result
+            return self._hint(node, "ring", chromium=command, lineage=lineage)
+        except ProbeError:
+            raise
+        except Exception:
+            return "missing"
+
     def _search(self, kind, name):
         self.signature, self.rectangles = "", ()
         if kind == "searchbox" and name != "Search":

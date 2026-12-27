@@ -1,5 +1,38 @@
 # Open Computer Use measurements
 
+## Chromium on Linux X11 in 0.82.8
+
+The [paired wheel runs](linux-browser-evidence.json) used Chromium
+142.0.7444.59-r0 on Alpine with an authenticated private Xvfb display,
+a separate accessibility bus and a fresh profile for every window.
+The fixture has Back, Forward and Reload buttons inside a web toolbar
+and two address lookalikes including a password field. The browser
+history was seeded in the page to enable both navigation buttons.
+No model or input injection was used.
+
+| Six questions per layout | 0.82.7 | 0.82.8 |
+|---|---|---|
+| 1,000 px window | Four missing, two ambiguous | Six correct hints |
+| 1,800 px window | Four missing, two ambiguous | Six correct hints |
+| App window without toolbar | Four missing, two page decoys highlighted | Six shortcut answers, no overlays |
+
+The address bar, Back, Forward and Reload have their own rings.
+Downloads and History point to the browser menu and show shortcuts
+in the panel. The lab verified overlay geometry, ink at both vertical
+extremes of each expected ring, an empty X11 input shape and an unchanged
+fixture title. The two initial address hints took 632 and 604 ms.
+The other ten hints had a median of 374 ms from preview to observed
+completed drawing. All twelve disappeared within 2.1 ms of discard.
+These are single observations per case on a virtual display.
+
+Run `python3 -m benchmarks.linux_browser_lab` on an unprivileged,
+isolated Linux lab branch with Chromium and the X11 test dependencies.
+Repeat with `--wide` and `--compact`. Append `--baseline` only for
+the 0.82.7 wheel. The layout checks assume the recorded English
+browser build at 1× scaling. Other versions, packaged executable
+names, themes and Wayland remain unverified. Explicit page-control
+searches are separate from these six browser guide questions.
+
 ## Browser address bar in Windows 0.82.7
 
 The [installer trials](address-evidence.json) ran Chrome and Edge on

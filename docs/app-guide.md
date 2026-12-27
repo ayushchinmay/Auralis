@@ -1,6 +1,6 @@
-# App guide for Windows and the web
+# App guide for Windows, Linux and the web
 
-The guide covers 51 desktop profiles and 50 websites with 264 commands or paths.
+The guide covers 52 desktop profiles and 50 websites with 270 commands or paths.
 It includes the requested creative and engineering tools alongside common
 apps and sites. It is a curated selection without a measured usage ranking.
 See the [Microsoft Store popular apps](https://www.microsoft.com/en-us/store/most-popular/apps/pc)
@@ -182,6 +182,7 @@ can change the result. The Paint entry uses a Microsoft community reference.
 | Application | Commands | Scope | References |
 | --- | --- | --- | --- |
 | Google Chrome | Downloads `Ctrl+J`<br>History `Ctrl+H`<br>Bookmark manager `Ctrl+Shift+O`<br>Bookmarks bar `Ctrl+Shift+B`<br>Address bar `Alt+D`<br>Reload `Ctrl+R`<br>Back `Alt+Left`<br>Forward `Alt+Right` | Windows defaults | [Guide](https://support.google.com/chrome/answer/157179) |
+| Chromium | Downloads `Ctrl+J`<br>History `Ctrl+H`<br>Address bar `Alt+D`<br>Reload `Ctrl+R`<br>Back `Alt+Left`<br>Forward `Alt+Right` | Linux, Chromium executable named `chromium`. Shortcut suggestions follow Chrome defaults. | [Chrome Linux shortcuts](https://support.google.com/chrome/answer/157179?hl=en) |
 | Microsoft Word | Ribbon search `Alt+Q`<br>Home tab `Alt+H` | Windows defaults | [Guide](https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word) |
 | Microsoft Excel | Ribbon search `Alt+Q`<br>Home tab `Alt+H` | Windows defaults | [Guide](https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel) |
 | Microsoft PowerPoint | Ribbon search `Alt+Q`<br>Home tab `Alt+H` | Windows defaults | [Guide](https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-create-powerpoint-presentations) |

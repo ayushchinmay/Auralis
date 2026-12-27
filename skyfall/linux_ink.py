@@ -96,15 +96,16 @@ class X11Guide:
                         child.kill()
 
 
-def visible_owner(display, box, own, pid):
+def visible_owner(display, box, own, pid, *, address=False):
     """Accept only the topmost client containing the entire rectangle, through WM frames."""
     from Xlib import X, Xatom
 
     root = display.screen().root
     x, y, w, h = box
     screen = display.screen()
+    max_width = 4096 if address and h <= 100 else 1200
     if (min(x, y) < 0 or x + w > screen.width_in_pixels or y + h > screen.height_in_pixels
-            or not 6 <= w <= 1200 or not 6 <= h <= 480):
+            or not 6 <= w <= max_width or not 6 <= h <= 480):
         return None
     atom = display.intern_atom("_NET_WM_PID")
     parent = root
@@ -146,6 +147,13 @@ def resolve(api, request, *, chain=False):
             return None
         node = backend.pending[1][index - 1]
         title = f"Tab {index}"
+    elif "chromium" in request:
+        command = request["chromium"]
+        result = LinuxFinder(pid, api=api).chromium_target(command)
+        if not result or result[1] != request["lineage"]:
+            return None
+        node = result[0]
+        title = "Menu · " + command if command in ("History", "Downloads") else command
     elif "menu_path" in request:
         from .linux_menus import discover
         status, path, node = discover(LinuxFinder(pid, api=api), request["menu_path"][-1],
@@ -217,7 +225,7 @@ def current(api, node, request, *, resolved=False):
         if node.get_role() != api.Role.PAGE_TAB or node.get_index_in_parent() + 1 != request["index"]:
             return False
     elif ("position" in request or "short" in request or "within" in request or request.get("inferred") is True
-          or "goal" in request or "menu_path" in request):
+          or "goal" in request or "menu_path" in request or "chromium" in request):
         if not resolved and resolve(api, request) is None:
             return False
     else:
@@ -373,8 +381,7 @@ class Layer:
             elif valid and elapsed >= self.next_check:
                 valid = (current(self.api, self.node, self.request)
                          and self.indicator == indicator(self.api, self.node, self.request)
-                         and self.owner == visible_owner(self.display, self.request["box"],
-                                                        self.native.get_xid(), self.request["pid"])
+                         and self.owner == self.owner_at(self.request["box"], self.native.get_xid())
                          and self.related_visible(self.native.get_xid()))
                 self.next_check = time.monotonic() - self.start + .09
             if valid:
@@ -428,7 +435,7 @@ class Layer:
             self.chain = self.node
             self.node = self.chain[0]
             self.step = (1, len(self.chain))
-        self.owner = visible_owner(self.display, request["box"], None, request["pid"])
+        self.owner = self.owner_at(request["box"], None)
         gdk = Gdk.Display.get_default()
         if (not self.owner or not self.related_visible(None)
                 or gdk.get_n_monitors() != 1 or gdk.get_monitor(0).get_scale_factor() != 1
@@ -455,6 +462,10 @@ class Layer:
             self.next_check = .055 if follow else .09
             self.timer = GLib.timeout_add(16, self.tick)
         return result
+
+    def owner_at(self, box, own):
+        return visible_owner(self.display, box, own, self.request["pid"],
+                             address=self.request.get("chromium") == "Address bar")
 
     def mount(self, box, client):
         import cairo
@@ -499,7 +510,7 @@ class Layer:
         pos = screen.root.translate_coords(layer, 0, 0)
         if ((pos.x, pos.y) != (left, top) or layer.shape_get_rectangles(shape.SK.Input).rectangles
                 or not self.native.get_pass_through()
-                or client != visible_owner(self.display, box, layer.id, self.request["pid"])):
+                or client != self.owner_at(box, layer.id)):
             return "hidden"
         return "scheduled"
 

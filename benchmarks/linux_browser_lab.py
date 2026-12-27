@@ -1,0 +1,134 @@
+"""Chromium toolbar lab, private Xvfb and temporary browser profile only."""
+from contextlib import closing
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+from benchmarks.linux_lab import check, overlay, owned_server, private_x11, process, vanished
+from skyfall.audit import Run, branch
+from skyfall.ask import Workspace
+from skyfall.config import load_config
+from skyfall.session import Session
+
+PAGE = """<!doctype html><title>Toolbar lab</title>
+<div role="toolbar" aria-label="Navigation" style="margin-top:200px">
+<button>Back</button><button>Forward</button><button>Reload</button>
+<button>Chromium</button><input aria-label="Address and search bar">
+<input type="password" aria-label="Address bar"></div>
+<script>for(const e of ['click','input','keydown']) addEventListener(e,()=>document.title='Unexpected',true);
+history.pushState({}, '', '#two'); history.pushState({}, '', '#three'); history.back()</script>"""
+
+
+CASES = (("Where is the address bar?", "Alt+D", 120, 796),
+         ("Where is Back?", "Alt+Left", 5, 34),
+         ("Where is forward?", "Alt+Right", 41, 34),
+         ("Where is refresh?", "Ctrl+R", 77, 34),
+         ("Where are downloads?", "Ctrl+J", 961, 34),
+         ("Where is history in Chromium?", "Ctrl+H", 961, 34))
+
+
+def measure(display, helper, x, width):
+    from Xlib.ext import shape
+    layer = overlay(display, helper)
+    check(layer and not layer.shape_get_rectangles(shape.SK.Input).rectangles, "input interception")
+    origin = display.screen().root.translate_coords(layer, 0, 0)
+    geom = layer.get_geometry()
+    rect = [origin.x, origin.y, origin.x+geom.width, origin.y+geom.height]
+    check(rect == [max(0, x-126), 0, min(display.screen().width_in_pixels, x+width+150), 186],
+          "wrong target "+str(rect))
+    ink = layer.shape_get_rectangles(shape.SK.Bounding).rectangles
+    for px, py in ((x+width//2, 39), (x+width//2, 87)):
+        check(any(r.x <= px-origin.x < r.x+r.width and r.y <= py-origin.y < r.y+r.height
+                  for r in ink), "ring missing")
+    return rect
+
+
+def main():
+    check(branch().startswith("lab/") and os.getuid() != 0, "unprivileged lab only")
+    baseline = sys.argv[-1] == "--baseline"
+    if baseline:
+        sys.argv.pop()
+    check(sys.argv[1:] in ([], ["--compact"], ["--wide"]), "arguments")
+    compact, wide = "--compact" in sys.argv, "--wide" in sys.argv
+    import gi
+    gi.require_version("Atspi", "2.0")
+    from gi.repository import Atspi
+    with private_x11(wide=wide) as (server, display, stack):
+        Atspi.init()
+        desktop = Atspi.get_desktop(0)
+        check(desktop.get_child_count() == 0, "private registry required")
+        os.environ["ACCESSIBILITY_ENABLED"] = "1"
+        page = Path.home()/"test.html"
+        page.write_text(PAGE)
+        browser = stack.enter_context(process("chromium", "--user-data-dir="+str(Path.home()/"profile"),
+            "--disable-background-networking", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+            "--ozone-platform=x11", "--window-size=1800,700" if wide else "--window-size=1000,700",
+            "--window-position=0,0",
+            "--force-renderer-accessibility", "--disable-extensions", ("--app=" if compact else "") + page.as_uri(),
+            stderr=subprocess.DEVNULL))
+        time.sleep(3)
+        owned_server(display, server)
+        check(browser.poll() is None, "browser exited")
+        check(b"--no-sandbox" not in Path(f"/proc/{browser.pid}/cmdline").read_bytes(), "sandbox required")
+        run, rows = Run(), []
+        window = overlay(display, browser)
+        title = display.intern_atom("_NET_WM_NAME")
+        utf8 = display.intern_atom("UTF8_STRING")
+        def unchanged():
+            owned_server(display, server)
+            check(browser.poll() is None and window and b"Toolbar lab" in window.get_full_property(title, utf8).value,
+                  "unexpected input or window")
+        unchanged()
+        with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
+            work.connect(browser.pid)
+            check(work.check.image_name() == (None if baseline else "chromium"), "wrong browser")
+            for task, key, x, width in CASES:
+                start = time.monotonic()
+                result = work.preview(task, False)
+                queued = time.monotonic()
+                if baseline:
+                    check(not work.ticket and not work.pending and not session.router, "unexpected action")
+                    geometry = None
+                    if result.outcome == "scheduled":
+                        helper = session.backend.guide.child
+                        while not session.backend.showing():
+                            check(time.monotonic()-queued < 2, "missing baseline hint")
+                            time.sleep(.005)
+                        layer = overlay(display, helper)
+                        pos = display.screen().root.translate_coords(layer, 0, 0)
+                        geo = layer.get_geometry()
+                        geometry = [pos.x, pos.y, pos.x+geo.width, pos.y+geo.height]
+                    rows.append([key, result.outcome, geometry, key in result.detail])
+                    work.discard()
+                    unchanged()
+                    continue
+                check(key in result.detail and not work.ticket and not work.pending and not session.router,
+                      "unexpected route")
+                helper = session.backend.guide.child
+                rect = None
+                if compact:
+                    check(result.kind == "reference" and helper is None, "page decoy chosen")
+                else:
+                    check(result.outcome == "scheduled", "missing hint")
+                    while not session.backend.showing():
+                        check(time.monotonic()-queued < 2, "no finished hint")
+                        time.sleep(.005)
+                    rect = measure(display, helper, x + (800 if wide and x == 961 else 0),
+                                   width + (800 if wide and width == 796 else 0))
+                shown = time.monotonic()
+                work.discard()
+                if helper:
+                    vanished(display, helper)
+                cleared = time.monotonic()
+                unchanged()
+                rows.append([key, result.outcome, rect, round((queued-start)*1000, 3),
+                             round((shown-start)*1000, 3), round((cleared-shown)*1000, 3)])
+        run.finish(False)
+        print(json.dumps(dict(compact=compact, wide=wide, rows=rows)))
+
+
+if __name__ == "__main__":
+    main()

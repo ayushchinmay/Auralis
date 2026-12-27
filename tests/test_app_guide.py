@@ -439,7 +439,7 @@ class GuideTests(TestCase):
         self.assertIsNone(work.pending)
 
     def test_offline_coverage_and_every_example(self):
-        self.assertEqual(len({app.title for app in PROFILES}), 101)
+        self.assertEqual(len({app.title for app in PROFILES}), 102)
         self.assertEqual(sum(bool(app.website) for app in PROFILES), 50)
         images = set()
         for app in PROFILES:

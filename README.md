@@ -9,16 +9,16 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.82.7-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.82.8-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-**Debian / Ubuntu** — Open `open-computer-use_0.82.7_all.deb` in your graphical
+**Debian / Ubuntu** — Open `open-computer-use_0.82.8_all.deb` in your graphical
 package installer and choose **Install**. Start **Open Computer Use** from Applications.
 Use your software manager for removal.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.82.7.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.82.8.txt).
 Practice works offline without a model.
 
 Use **Settings** to change model priorities, context and interruption limits.
@@ -49,7 +49,7 @@ including after uninstall.
 
 ### App guide
 
-Search the [101 offline profiles](docs/app-guide.md) for 51 desktop apps and editors
+Search the [102 offline profiles](docs/app-guide.md) for 52 desktop apps and editors
 and 50 websites. These are curated defaults. Use **App guide** beside the
 request field, or choose **Ask** and try `Where is the mixer in FL Studio?`,
 `Guide for tool finder in Google Sheets` or `Shortcut for commands in VSCode`.
@@ -67,6 +67,13 @@ With Chrome or Edge connected on Windows, try **Where is the address bar?**
 or **Where is the URL bar?** The cursor circles the browser toolbar group
 without reading the address. If the toolbar is missing, the guide shows
 the default shortcut **Alt+D** and leaves the page alone.
+
+On Linux X11, connect to the Chromium browser process in **Ask** and try
+**Where is the address bar?**, **Where is refresh?** or **Where are downloads?**
+The guide checks the native toolbar without searching web content. It can
+also point to Back, Forward and the menu for History. A visible browser
+toolbar and a matching AT-SPI layout are required for a visual hint.
+With multiple matching browser windows, use the shortcut shown in the panel.
 
 In the Windows installer build, **Ask → Pick window** starts a read-only
 helper after verifying the selected process and window. It can start while
@@ -658,7 +665,7 @@ Each activation is good for one draft.
 | Tabs or Practice | “Next tab”, “tab four”, “which tab”, “circle tab three”, “underline the last tab” |
 | Find controls | “Point to print”, “circle settings”, “show me the save button” |
 
-In **Ask**, Windows voice supports the 256 command names in the 101 built-in
+In **Ask**, Windows voice includes the 270 command entries in the 102 built-in
 app and website guides and their catalog aliases. Try “Where is the sample
 browser in F L Studio?” or “Where is the location bar in File Explorer?”
 The draft can show the command's full name. Use **App guide** to see a spoken example for the

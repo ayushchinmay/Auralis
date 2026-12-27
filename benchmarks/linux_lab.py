@@ -132,7 +132,7 @@ def owned_server(display, xvfb):
 
 
 @contextmanager
-def private_x11():
+def private_x11(*, wide=False):
     from Xlib import display
 
     with TemporaryDirectory() as directory, ExitStack() as stack:
@@ -150,7 +150,8 @@ def private_x11():
         subprocess.run(["xauth", "-f", str(auth)], input=f"add {address} . {secrets.token_hex(16)}\n",
                        text=True, check=True, timeout=5)
         server = stack.enter_context(process(
-            "Xvfb", address, "-auth", str(auth), "-nolisten", "tcp", "-screen", "0", "1024x720x24"))
+            "Xvfb", address, "-auth", str(auth), "-nolisten", "tcp", "-screen", "0",
+            "1920x1080x24" if wide else "1024x720x24"))
         for _ in range(100):
             check(server.poll() is None, "private display startup failed")
             if Path("/tmp/.X11-unix/X" + address[1:]).exists():

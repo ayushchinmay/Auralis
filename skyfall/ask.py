@@ -229,6 +229,7 @@ class Workspace:
         self.kind = kind
 
     def _location(self, destination, stop):
+        from .atspi import LinuxFinder
         from .app_guide import BROWSER_GUIDES, BROWSER_NAVIGATION, default_note
         if destination.default and destination.default[0].title in BROWSER_GUIDES:
             profile, command, keys = destination.default
@@ -236,8 +237,9 @@ class Workspace:
             backend = self.session.backend
             browser = {"Google Chrome": "chrome", "Microsoft Edge": "msedge"}.get(profile.title)
             navigation = any(command == entry[0] for entry in BROWSER_NAVIGATION)
-            if browser and isinstance(backend, WindowsFinder):
-                status = backend.browser_menu(browser, command, stop)
+            chromium = profile.title == "Chromium" and isinstance(backend, LinuxFinder)
+            if chromium or (browser and isinstance(backend, WindowsFinder)):
+                status = backend.chromium_hint(command, stop) if chromium else backend.browser_menu(browser, command, stop)
                 self._verify(stop)
                 if status == "scheduled":
                     self.session.guiding = True

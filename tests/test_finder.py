@@ -375,6 +375,74 @@ class AtSpiControlTests(unittest.TestCase):
                               StateType=SimpleNamespace(**{x: x.lower() for x in states.split()}))
         return LinuxFinder(55, api=api)
 
+    def test_linux_chromium_wheel_trials(self):
+        import json
+        from pathlib import Path
+        docs = Path(__file__).parents[1]/"docs"
+        evidence = json.loads((docs/"linux-browser-evidence.json").read_bytes())
+        keys = ["Alt+D", "Alt+Left", "Alt+Right", "Ctrl+R", "Ctrl+J", "Ctrl+H"]
+        for version in ("0.82.7", "0.82.8"):
+            data = evidence[version]
+            self.assertIn(data["wheel"] + f"  open_computer_use-{version}-py3-none-any.whl",
+                          (docs/f"SHA256SUMS-{version}.txt").read_text().splitlines())
+            self.assertEqual([(r["wide"], r["compact"]) for r in data["trials"]],
+                             [(False, False), (True, False), (False, True)])
+            for trial in data["trials"]:
+                rows = trial["rows"]
+                self.assertEqual([r[0] for r in rows], keys)
+                if version == "0.82.7":
+                    self.assertEqual([r[0] for r in rows if r[1] == "scheduled"],
+                                     keys[1:3] if trial["compact"] else [])
+                    self.assertFalse(any(r[3] for r in rows))
+                    continue
+                right = 1920 if trial["wide"] else 1024
+                menu = [right-285 if trial["wide"] else 835, 0, right, 186]
+                expected = [[0, 0, 1866 if trial["wide"] else 1024, 186],
+                            [0, 0, 189, 186], [0, 0, 225, 186], [0, 0, 261, 186], menu, menu]
+                for (_, status, layer, queued, shown, cleared), box in zip(rows, expected, strict=True):
+                    self.assertTrue(0 < queued <= shown and 0 <= cleared < 800)
+                    self.assertEqual((status, layer), ("preview", None) if trial["compact"] else ("scheduled", box))
+
+    def test_chromium_toolbar_never_searches_documents_or_reads_edits(self):
+        from skyfall.linux_ink import resolve
+        def native(role, cls, *children):
+            node = self.node(role, "", children, ("enabled", "visible", "showing"))
+            node.get_attributes.return_value = {"class": cls}
+            node.path = "/" + cls
+            return node
+
+        secret = self.node("password_text", "Address bar")
+        address = native("panel", "LocationBarView", secret)
+        button = native("push_button", "ReloadButton")
+        button.get_name.return_value = "Stop"
+        group = native("panel", "ToolbarView::ContainerView", button, address)
+        toolbar = native("tool_bar", "ToolbarView", group)
+        top = native("panel", "TopContainerView", toolbar)
+        page = self.node("document", "", (top,))
+        view = native("panel", "BrowserView", page, top)
+        frame = native("frame", "BrowserRootView",
+                       native("panel", "NonClientView", native("panel", "BrowserFrameViewLinux", view)))
+        backend = self.reader(frame)
+        target, lineage = backend.chromium_target("Address bar")
+        self.assertIs(target, address)
+        self.assertIsNone(backend.chromium_target("Reload"))
+        button.get_name.return_value = "Reload"
+        self.assertIs(backend.chromium_target("Reload")[0], button)
+        self.assertIsNone(self.reader(frame, frame).chromium_target("Address bar"))
+        top.path = "/replacement"
+        self.assertIsNone(resolve(backend.api, dict(pid=55, chromium="Address bar", lineage=lineage)))
+        top.get_process_id.return_value = 77
+        self.assertIsNone(backend.chromium_target("Address bar"))
+        for node in (secret, page, address):
+            node.get_name.assert_not_called()
+            node.get_child_count.assert_not_called()
+        for node in (page, secret):
+            node.get_attributes.assert_not_called()
+        stop = Event()
+        stop.set()
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            backend.chromium_hint("Address bar", stop)
+
     def test_scoped_control_ignores_excluded_branches_and_tracks_parent_identity(self):
         target = self.node("push_button", "Solo")
         parent = self.node("grouping", "Vocals", (target,))

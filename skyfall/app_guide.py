@@ -156,6 +156,11 @@ PROFILES = (
         ("Bookmarks bar", "Ctrl+Shift+B", ""),
         *BROWSER_NAVIGATION,
     )),
+    Profile("Chromium", ("chromium",), "linux browser", (
+        ("Downloads", "Ctrl+J", ""),
+        ("History", "Ctrl+H", "browsing history"),
+        *BROWSER_NAVIGATION,
+    ), "Linux default. Check custom bindings."),
     Profile("Microsoft Word", ("winword.exe",), "office word", (
         ("Ribbon search", "Alt+Q", "search|tell me|find command"),
         ("Home tab", "Alt+H", "home"),
@@ -642,7 +647,7 @@ def pcb_choices(text, topic, image_name):
     })
 
 
-BROWSER_GUIDES = {"Google Chrome", "Microsoft Edge", "Mozilla Firefox", "Opera", "Brave"}
+BROWSER_GUIDES = {"Google Chrome", "Chromium", "Microsoft Edge", "Mozilla Firefox", "Opera", "Brave"}
 _BROWSER_TERMS = {term.casefold() for profile in PROFILES if profile.title in BROWSER_GUIDES
                   for title, _, aliases in profile.commands for term in (title, *aliases.split("|")) if term}
 
@@ -826,7 +831,7 @@ class GuideDialog:
         footer.pack(side="bottom", fill="x")
         tk.Button(footer, text="Close", bg=ACCENT, fg=WHITE, bd=0, padx=18, pady=7, cursor="hand2",
                   command=win.destroy, font=(FONT, 10, "bold")).pack(side="right")
-        note = label(footer, "Windows defaults. No keys sent. Searches require review.", 9, MUTED,
+        note = label(footer, "Default shortcuts. No keys sent. Searches require review.", 9, MUTED,
                      wraplength=int(375*scale))
         note.pack(side="left")
 

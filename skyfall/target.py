@@ -107,7 +107,7 @@ def bind(pid, window=0):
             except OSError:
                 return None
             check()
-            return name if name in ("geany", "mousepad") else None
+            return name if name in ("geany", "mousepad", "chromium") else None
 
         check.image_name = image_name
         check()
