@@ -630,18 +630,21 @@ Each activation is good for one draft.
 | Tabs or Practice | “Next tab”, “tab four”, “which tab”, “circle tab three”, “underline the last tab” |
 | Find controls | “Point to print”, “circle settings”, “show me the save button” |
 
-In **Ask**, Windows voice supports the 238 command names in the 101 built-in
+In **Ask**, Windows voice supports the 256 command names in the 101 built-in
 app and website guides and their catalog aliases. Try “Where is the sample
 browser in F L Studio?” or “Where is the location bar in File Explorer?”
 The draft can show the command's full name. Use **App guide** to see a spoken example for the
-current filter on Windows. Name the app in each question. Without a
+current filter on Windows. For VS Code, try “Where is the minimap in
+Visual Studio Code?” or “Where are the keyboard shortcuts in Visual Studio
+Code?” The guide shows the English menu path even if the menu bar is
+hidden. Name the app in each question. Without a
 connection, Preview shows the local default. A matching connected desktop
 app can also supply a verified path. Recognition depends on pronunciation
 and the microphone. Only a sample has been tested with synthesized speech.
 
 For a menu in the connected window, you can name the branch instead of
 the app. Try “Where is the mixer in the View menu?” or “Where is the
-wave file in the Export submenu of File?” Windows Ask includes 286
+wave file in the Export submenu of File?” Windows Ask includes 326
 spoken menu phrases from a fixed list. The recognizer uses local labels
 bundled with the app. It never builds its vocabulary from your documents.
 

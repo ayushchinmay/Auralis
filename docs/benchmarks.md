@@ -3,6 +3,18 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Visual Studio Code guide speech
+
+On the Windows lab branch, `python -m benchmarks.code_speech` tested
+the full Ask grammar with the installed David and Zira speech synthesizers.
+Each voice produced the correct app and command for all 20 menu questions.
+Both declined the same five unsupported inputs, including two wrong-app
+questions. [Results in catalog order, followed by refusal cases](code-speech-evidence.json)
+cover synthetic PCM and draft interpretation only. The test never opened
+VS Code, used the microphone or sent any desktop input. Menu registrations
+were checked against the installed resources. Live Electron menu tracking
+and custom keybindings were not evaluated.
+
 ## Preparing the router while typing in 0.79.0
 
 The [four Windows practice trials](typing-evidence.json) used an

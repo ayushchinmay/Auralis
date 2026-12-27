@@ -10,6 +10,44 @@ from skyfall.ollama import ProbeError
 
 
 class GuideTests(TestCase):
+    def test_code_questions_keep_the_menu_scope_and_discard_other_apps(self):
+        from skyfall.app_guide import CODE_MENUS, default_note, named_location
+        from skyfall.finder import menu_request
+        self.assertEqual(len(CODE_MENUS), 20)
+        for title, path, keys, aliases in CODE_MENUS:
+            for term in (title, *filter(None, aliases.split("|"))):
+                text = f"Where is the {term} in VS Code?"
+                topic = question(text)
+                with self.subTest(term=term):
+                    default = lookup(None, topic)
+                    self.assertEqual(default[1:], (title, keys or path))
+                    self.assertIn(path, default_note(*default))
+                    self.assertIsNone(named_location(text, topic, lambda: "notepad.exe"))
+                    for binary in ("Code.exe", "Code - Insiders.exe"):
+                        item = named_location(text, topic, lambda: binary)
+                        self.assertTrue(item.menu_only)
+                        self.assertEqual(" → ".join((*item.prefix, item.label)), path)
+                        query = f"Where is the {item.label} menu item under " + " > ".join(item.prefix)
+                        self.assertEqual(menu_request(query), (item.label, item.prefix))
+        self.assertIn("Ctrl+Tab", default_note(*lookup(None, "recent editors in vscode")))
+        self.assertIn(("Zen Mode", "Ctrl+K Z"), next(search("vscode appearance zen"))[1])
+
+    def test_code_missing_menu_never_uses_a_document_label_or_sends_a_key(self):
+        session = Mock(config={"safety": {"max_batch": 8}})
+        with closing(Workspace(session)) as work:
+            with patch("skyfall.ask.target.bind", return_value=nullcontext(Mock())):
+                work.connect(123, writable=True)
+            work.check.image_name.return_value = "Code.exe"
+            session.preview.return_value = {"result": "missing", "menu_lookup": True}
+            result = work.preview("Where is the minimap in Visual Studio Code?", True)
+            session.preview.assert_called_once_with("Where is the Minimap menu item under View > Appearance",
+                                                    False, cancelled=None)
+            self.assertIn("No live match", result.detail)
+            self.assertIn("View → Appearance → Minimap", result.detail)
+            self.assertIsNone(work.pending)
+            self.assertIsNone(work.ticket)
+            session.model_call.assert_not_called()
+
     def test_fl_paths_include_export_submenus_and_stay_out_of_kicad(self):
         from skyfall.app_guide import FL_MENUS, default_note
         self.assertEqual(len(FL_MENUS), 17)

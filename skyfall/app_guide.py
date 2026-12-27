@@ -112,7 +112,32 @@ FL_MENUS = (
     ("MP3 export", "File → Export → mp3 file", "Ctrl+Shift+R", "export mp3|mp3 file"),
     ("MIDI export", "File → Export → MIDI file", "Ctrl+Shift+M", "export midi|midi file"),
 )
-MENU_PATHS = {**EDITOR_PATHS, "FL Studio": {title: path for title, path, _, _ in FL_MENUS}}
+# English Windows menu registrations in VS Code 1.143.1. The menu bar can
+# be hidden or rendered by Electron without exposing a native menu tree.
+CODE_MENUS = (
+    ("Command palette", "View → Command Palette", "Ctrl+Shift+P", "commands"),
+    ("Quick open", "Go → Go to File", "Ctrl+P", "go to file|find file"),
+    ("Settings", "File → Preferences → Settings", "Ctrl+,", "user settings"),
+    ("Keyboard Shortcuts", "File → Preferences → Keyboard Shortcuts", "Ctrl+K Ctrl+S", "keybindings"),
+    ("Word Wrap", "View → Word Wrap", "Alt+Z", "wrap lines"),
+    ("Minimap", "View → Appearance → Minimap", "", "mini map"),
+    ("Breadcrumbs", "View → Appearance → Breadcrumbs", "", ""),
+    ("Sticky Scroll", "View → Appearance → Sticky Scroll", "", ""),
+    ("Status Bar", "View → Appearance → Status Bar", "", ""),
+    ("Primary Side Bar", "View → Appearance → Primary Side Bar", "Ctrl+B", "sidebar"),
+    ("Secondary Side Bar", "View → Appearance → Secondary Side Bar", "", ""),
+    ("Panel", "View → Appearance → Panel", "Ctrl+J", "bottom panel"),
+    ("Zen Mode", "View → Appearance → Zen Mode", "Ctrl+K Z", "distraction free mode"),
+    ("Full Screen", "View → Appearance → Full Screen", "F11", "fullscreen"),
+    ("Render Whitespace", "View → Appearance → Render Whitespace", "", "whitespace"),
+    ("Zoom In", "View → Appearance → Zoom In", "Ctrl+=", ""),
+    ("Zoom Out", "View → Appearance → Zoom Out", "Ctrl+-", ""),
+    ("Reset Zoom", "View → Appearance → Reset Zoom", "", ""),
+    ("New Terminal", "Terminal → New Terminal", "Ctrl+Shift+`", "create terminal"),
+    ("Split Terminal", "Terminal → Split Terminal", "", ""),
+)
+MENU_PATHS = {**EDITOR_PATHS, "FL Studio": {title: path for title, path, _, _ in FL_MENUS},
+              "Visual Studio Code": {title: path for title, path, _, _ in CODE_MENUS}}
 
 
 # See docs/app-guide.md for the sources and scope of each default.
@@ -204,10 +229,9 @@ PROFILES = (
         ("Zoom area", "Z", "zoom"),
     ), "LTspice 26 schematic editor"),
     Profile("Visual Studio Code", ("code.exe", "code - insiders.exe"), "vs code vscode", (
-        ("Command palette", "Ctrl+Shift+P", "commands"),
-        ("Quick open", "Ctrl+P", "go to file|find file"),
+        *((title, key or path, aliases) for title, path, key, aliases in CODE_MENUS),
         ("Recent editors", "Ctrl+Tab", "cycle editors"),
-    )),
+    ), "Windows defaults. Menu visibility and keybindings can vary."),
     Profile("PowerToys", ("powertoys.exe", "powertoys.settings.exe", "powertoys.powerlauncher.exe"), "power toys microsoft powertoys", (
         ("PowerToys Run", "Alt+Space", "run|launcher"),
         ("Command palette", "Win+Alt+Space", "commands"),
@@ -635,8 +659,8 @@ def location(text, image_name):
     profile, command, keys = default
     if binary.casefold() not in profile.binaries or not container_label(command):
         return None
-    if profile.title in MENU_PATHS:
-        *parents, label = MENU_PATHS[profile.title][command].split(" → ")
+    if path := MENU_PATHS.get(profile.title, {}).get(command):
+        *parents, label = path.split(" → ")
         window = profile.title == "FL Studio" and command in FL_WINDOWS
         return Destination(label, tuple(parents), default, menu_only=not window)
     path = keys.split(" → ")
@@ -652,8 +676,7 @@ FL_WINDOWS = ("Mixer", "Piano roll", "Playlist", "Channel rack")
 
 
 def default_note(profile, command, keys):
-    if profile.title in MENU_PATHS:
-        path = MENU_PATHS[profile.title][command]
+    if path := MENU_PATHS.get(profile.title, {}).get(command):
         note = path if keys == path else f"{path}  ·  {keys}"
         return f"{note}\n{profile.context} No keys sent."
     return f"{command}  ·  {keys}\n{profile.context or 'Windows default. Check custom bindings.'} No keys sent."

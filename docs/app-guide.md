@@ -1,6 +1,6 @@
 # App guide for Windows and the web
 
-The guide covers 51 desktop profiles and 50 websites with 238 commands or paths.
+The guide covers 51 desktop profiles and 50 websites with 256 commands or paths.
 It includes the requested creative and engineering tools alongside common
 apps and sites. It is a curated selection without a measured usage ranking.
 See the [Microsoft Store popular apps](https://www.microsoft.com/en-us/store/most-popular/apps/pc)
@@ -13,6 +13,23 @@ identify guide entries and are never loaded automatically. The guide does not
 read page URLs or browser history. For an unknown topic, **Review web search**
 offers a Google query. Google and the browser may keep approved searches.
 No result is treated as a command. Do not include personal or confidential data.
+
+### Visual Studio Code
+
+Type `Where is Zen Mode in VS Code?` in Ask or filter the guide with
+`vscode appearance`. For voice, say “Visual Studio Code” in full.
+The catalog includes 20 English menu paths and one shortcut-only entry.
+For example, Minimap is under **View → Appearance** and Keyboard Shortcuts
+is under **File → Preferences**. To read a chord like `Ctrl+K Ctrl+S`,
+press the first combination, then the second.
+
+The paths come from the Windows 1.143.1 workbench menu registrations and
+English strings (build e646868227). See Microsoft's [Windows shortcut
+reference](https://code.visualstudio.com/shortcuts/keyboard-shortcuts-windows.pdf)
+for common bindings. Visibility can depend on editor focus, menu style and
+extensions. The connected lookup requires the matching VS Code executable
+and the named menu branch. If the provider cannot verify it, Ask reports
+a default. It never opens a terminal, changes settings or sends the shortcut.
 
 ### Spoken questions on Windows
 
@@ -162,7 +179,7 @@ can change the result. The Paint entry uses a Microsoft community reference.
 | KiCad PCB Editor | [24 verified menu paths](#kicad-pcb-editor) including List Hotkeys `Ctrl+F1` and Search `Ctrl+G` | Standalone Windows PCB Editor 10.0.3 | [Manual](https://docs.kicad.org/10.0/en/pcbnew/pcbnew.html) |
 | KiCad Schematic Editor | [32 menu paths](#kicad-schematic-editor) including Hierarchy Navigator `Ctrl+H` and Draw Wires `W` | Standalone Windows Schematic Editor 10.0.3 | [Local verification](benchmarks.md#schematic-menu-guidance-in-0700) |
 | LTspice | SPICE log `Ctrl+L`<br>Zoom area `Z` | LTspice 26 schematic editor | [Guide](https://www.analog.com/media/en/news-marketing-collateral/solutions-bulletins-brochures/ltspice-keyboard-shortcuts.pdf#page=1) |
-| Visual Studio Code | Command palette `Ctrl+Shift+P`<br>Quick open `Ctrl+P`<br>Recent editors `Ctrl+Tab` | Windows defaults | [Guide](https://code.visualstudio.com/docs/editing/getting-started/userinterface) |
+| Visual Studio Code | [20 menu paths](#visual-studio-code) including Settings, Appearance and Terminal<br>Recent editors `Ctrl+Tab` | Windows defaults | [Guide](https://code.visualstudio.com/docs/editing/getting-started/userinterface) |
 | PowerToys | PowerToys Run `Alt+Space`<br>Command palette `Win+Alt+Space` | The utility must be enabled and running. | [Guide](https://learn.microsoft.com/en-us/windows/powertoys/run) [Guide 2](https://learn.microsoft.com/en-ie/windows/powertoys/command-palette/overview) |
 | Steam | In-game overlay `Shift+Tab`<br>Overlay settings `Steam → Settings → In Game` | The overlay shortcut requires a supported game. | [Guide](https://help.steampowered.com/en/faqs/view/3978-072C-18DF-FBF9) |
 | Microsoft Edge | History `Ctrl+H`<br>Downloads `Ctrl+J` | Windows defaults | [Guide](https://support.microsoft.com/en-us/edge/keyboard-shortcuts-in-microsoft-edge) |
