@@ -14,10 +14,10 @@ VERSIONS = ("0.75.1", "0.75.2")
 MODES = ("standard", "instant")
 
 
-def compare(data):
-    check(set(data) == set(VERSIONS), "missing build")
+def compare(data, versions=VERSIONS):
+    check(set(data) == set(versions), "missing build")
     result = {}
-    for version in VERSIONS:
+    for version in versions:
         batch = data[version]
         name = f"open_computer_use-{version}-py3-none-any.whl"
         manifest = REPORT.with_name(f"SHA256SUMS-{version}.txt").read_text().splitlines()

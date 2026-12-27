@@ -244,19 +244,28 @@ def accessible(name):
                 covered_hidden=True, duplicate_declined=True, wrong_branch_declined=True)
 
 
-def stalled(name):
-    from contextlib import closing
+def stalled(name, *, installed=None, fixture=None):
+    from contextlib import closing, nullcontext
     from threading import Event, Timer
     from skyfall.config import load_config
     from skyfall.ollama import ProbeError
     from skyfall.session import Session
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
-    run = Run()
+    if installed is None:
+        run = Run()
+        image = compiled_helper(run, "ControlFixture")
+        config = Path("config.yaml")
+    else:
+        from skyfall.windows import bundled_helpers
+        check(bundled_helpers() and fixture.name == "ControlFixture.exe", "installed lab")
+        run = Run(installed.parent/"data/artifacts")
+        image = nullcontext(fixture)
+        config = installed.parent/"data/config.local.yaml"
     run.motion = "instant"
     rows = []
     query = "Where is the Minimap menu item under View > Appearance?"
-    with compiled_helper(run, "ControlFixture") as app, helper_process(app, "accessible") as (child, receive):
+    with image as app, helper_process(app, "accessible") as (child, receive):
         check(receive() == "ready", "fixture")
         hwnd, = [h for h, title in lab.windows(desk, child.pid) if title == "Synthetic control lab"]
         lab.user.MoveWindow.argtypes = [w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.BOOL]
@@ -267,12 +276,15 @@ def stalled(name):
             child.stdin.flush()
             check(receive() == expected, "fixture reply")
 
-        with closing(Session(load_config(Path("config.yaml")), run)) as session:
+        with closing(Session(load_config(config), run)) as session:
             for polling, delay in ((False, 51), (True, 51), (True, 87), (False, 87),
                                    (False, 124), (True, 124)):
                 lab.isolated(desk, name)
                 session.attach(child.pid, handle=hwnd, find=True)
                 finder = session.backend
+                if installed is not None:
+                    check(Path(finder.process.args[0]) == installed/"runtime/bridges/ControlBridge.exe",
+                          "unexpected helper")
                 helper = finder.process.pid
                 check(finder.interruptible, "missing cancellation support")
                 finder.interruptible = polling

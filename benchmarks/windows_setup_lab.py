@@ -105,12 +105,53 @@ run.finish(False)
 """
 
 
+STALL = """
+import json, sys
+from pathlib import Path
+app, repo, fixture = map(Path, sys.argv[1:4])
+name = sys.argv[4]
+sys.path.insert(0, str(app))
+import skyfall
+assert Path(skyfall.__file__).resolve().parent == app/"skyfall"
+sys.path.append(str(repo))
+from benchmarks import chrome_lab as lab
+from benchmarks.menu_follow_lab import stalled
+lab.api()
+try:
+    result = stalled(name, installed=app, fixture=fixture)
+except Exception as exc:
+    result = dict(error=type(exc).__name__, reason=str(exc)[:100] if isinstance(exc, RuntimeError) else "")
+with Path("stall.json").open("x") as output:
+    json.dump(result, output)
+"""
+
+
+def installed_stall(app, home, env, fixture):
+    from benchmarks import chrome_lab as lab
+    from unittest.mock import patch
+    from uuid import uuid4
+    lab.api()
+    name = "OCU-"+uuid4().hex
+    desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
+    check(desk, "inactive desktop")
+    try:
+        args = [app/"runtime/python.exe", "-I", "-B", "-S", "-c", STALL, app,
+                Path(__file__).resolve().parents[1], fixture, name]
+        with patch.dict(os.environ, env, clear=True), lab.launch(desk, name, args, home) as reader:
+            check(lab.kernel.WaitForSingleObject(reader.process, 60000) == 0, "stall timeout")
+        rows = json.loads((home/"stall.json").read_bytes())
+        check(isinstance(rows, list) and len(rows) == 6, str(rows))
+        print("Installed stall trials", json.dumps(rows), flush=True)
+    finally:
+        lab.user.CloseDesktop(desk)
+
+
 def main():
     if os.name != "nt" or not branch().startswith("lab/") or len(sys.argv) not in (2, 3):
         raise SystemExit("Use the Windows lab with the verified installer digest.")
     folder = Path("artifacts/distributions")
     previous = (folder / "SkyFall-0.29.0-Setup.pyw").resolve(strict=True)
-    current = (folder / "Open-Computer-Use-0.80.0-Windows-x64-Setup.exe").read_bytes()
+    current = (folder / "Open-Computer-Use-0.81.0-Windows-x64-Setup.exe").read_bytes()
     check(sha256(previous.read_bytes()).hexdigest() == OLD and sha256(current).hexdigest() == sys.argv[1],
           "installer digest")
     with TemporaryDirectory(prefix="SkyFall lab ") as tmp:
@@ -150,7 +191,7 @@ def main():
         with locked(root):
             invoke(installer, "update", expected=2)
         invoke(installer, "update")
-        check(inspect_app(app) == "0.80.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
+        check(inspect_app(app) == "0.81.0" and (app/"runtime/LICENSE.txt").is_file(), "update")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "upgrade retention")
         check(inspect_app(next(root.glob("recovery-0.29.0-*"))) == "0.29.0", "recovery")
         invoke(ui, "panel")
@@ -181,6 +222,8 @@ def main():
             fixture.stdin.flush()
             check(reply() == "0", "unexpected popup")
             print("Verified helper locks, tamper refusal, menu path, UIA and ink with zero actions.", flush=True)
+        with compiled_helper(SimpleNamespace(directory=home), "ControlFixture") as program:
+            installed_stall(app, home, env, program)
         invoke(installer, "update", expected=2)
         library = app/"runtime/Lib/colorsys.py"
         original = library.read_bytes()
@@ -193,7 +236,7 @@ def main():
         invoke(installer, "uninstall")
         check(not app.exists(), "uninstall")
         invoke(installer, "install")
-        check(inspect_app(app) == "0.80.0", "install")
+        check(inspect_app(app) == "0.81.0", "install")
         check(json.loads(settings.read_bytes()) == config and note.read_bytes() == b"stay", "retention")
         invoke(app/"runtime/python.exe", "-I", "-B", "-S", "-c", DRIVER, app/"Open Computer Use.pyw", "restart", root)
         invoke(ui, "panel")

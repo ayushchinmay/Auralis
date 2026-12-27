@@ -20,6 +20,31 @@ guards ok
 
 
 class NativeTests(unittest.TestCase):
+    def test_installed_stop_measurements_match_distribution_checksums(self):
+        import json
+        from pathlib import Path
+        from math import isfinite
+        from benchmarks.compare_linux_stop import compare
+        docs = Path(__file__).parents[1]/"docs"
+        record = json.loads((docs/"installed-stop-evidence.json").read_bytes())
+        version = "0.81.0"
+        self.assertEqual(record["version"], version)
+        linux = compare({version: record["linux"]}, (version,))[version]
+        self.assertEqual(sum(mode["n"] for mode in linux.values()), 48)
+        win = record["windows"]
+        name = f"Open-Computer-Use-{version}-Windows-x64-Setup.exe"
+        self.assertIn(win["exe_sha256"]+"  "+name, (docs/f"SHA256SUMS-{version}.txt").read_text().splitlines())
+        trials = win["trials"]
+        self.assertEqual(len(trials), 6)
+        for row in trials:
+            self.assertIs(type(row["polling"]), bool)
+            self.assertTrue(0 < row["hide_ms"] < 250)
+            self.assertTrue(isfinite(row["cancel_ms"]))
+            self.assertTrue(0 < row["cancel_ms"] < 250 if row["polling"] else row["cancel_ms"] > 400)
+        for enabled in (True, False):
+            group = [r for r in trials if r["polling"] is enabled]
+            self.assertEqual(sorted(r["delay_ms"] for r in group), [51, 87, 124])
+
     def test_cancel_polling_respects_one_deadline_and_does_not_drain_late_data(self):
         self.enterContext(patch("skyfall.windows.subprocess.CREATE_NO_WINDOW", 0, create=True))
         process = self.enterContext(patch("skyfall.windows.subprocess.Popen")).return_value.__enter__.return_value

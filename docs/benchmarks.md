@@ -3,6 +3,36 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## 0.81.0 packaged interruption checks
+
+The [observations](installed-stop-evidence.json) include the Windows EXE
+and Linux wheel hashes from the [distribution manifest](SHA256SUMS-0.81.0.txt).
+
+The installed Windows app used its private runtime and bundled ControlBridge
+on an inactive desktop. In the same stalled-menu fixture described below,
+stop to refusal took 9.53, 7.59 and 6.54 ms with cancellation polling.
+The three blocking control trials took 911, 895 and 842 ms. Both groups
+used the same installed build. The test disabled polling only for the
+control trials. The six clear-to-disappearance times ranged from 6.1
+to 7.1 ms. The panel appeared in 1,021 and 880 ms after the upgrade from
+0.29.0 and 1,018 ms after reinstall. These startup samples exclude model
+preparation. Run the Windows setup lab with the EXE digest to repeat.
+
+The Linux wheel ran on a private Xvfb display inside the offline Alpine
+guest. The [walkthrough lab](../benchmarks/linux_stop.py) simulated pointer
+motion, Escape and focus changes at four offsets on each of two steps.
+All 48 interruptions dismissed the overlay and prevented further steps.
+Both modes completed a fresh walkthrough afterward.
+
+| X11 motion setting | Samples | Median dismissal | p95 | Maximum |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 24 | 1.46 ms | 1.71 ms | 2.05 ms |
+| Instant | 24 | 2.31 ms | 4.70 ms | 10.34 ms |
+
+These are simulated X11 event to layer disappearance times. The Windows
+stop test measures a Python cancellation event through provider cleanup.
+Neither test measures physical device latency or a competitor.
+
 ## Interrupting a stalled Windows accessibility lookup
 
 The [two lab runs](stalled-menu-evidence.json) compare the same Windows

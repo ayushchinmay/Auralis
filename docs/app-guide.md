@@ -45,7 +45,7 @@ in both modes. **Terminal** was available only with the native title bar.
 In the maximized test profile **Terminal** also appeared on the custom
 bar. Available space can change what the menu exposes.
 
-In the Windows source build after 0.80.0 the first line of a menu hint
+In Windows version 0.81.0 the first line of a menu hint
 shows the last verified step, for example **1 / 3 · VIEW**. The second
 line shows the requested route, for example **Guide  APPEARANCE → MINIMAP**.
 Open menus yourself. If the next item cannot be verified, the pointer
