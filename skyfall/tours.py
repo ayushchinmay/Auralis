@@ -19,6 +19,24 @@ class Step:
     name: str | grounding.Position
     literal: bool = False
     within: tuple[str, str] | tuple[str, str, str] | None = None
+    browser: str | None = None
+
+
+def browser_steps(destinations, limit):
+    """Only complete, read-only routes on one verified browser are eligible."""
+    if not 2 <= len(destinations) <= min(limit, 6):
+        return ()
+    names = {"Google Chrome": "chrome", "Microsoft Edge": "msedge", "Chromium": "chromium"}
+    steps = []
+    for destination in destinations:
+        if not destination or not destination.tool or not destination.default:
+            return ()
+        profile, command, _ = destination.default
+        browser = names.get(profile.title)
+        if not browser or (steps and steps[0].browser != browser):
+            return ()
+        steps.append(Step(destination.tool, "browser", command, literal=True, browser=browser))
+    return tuple(steps)
 
 
 def parse(text, limit):
@@ -96,12 +114,22 @@ def play(backend, steps, guard, *, progress=None, suggest=None, wait=None):
 
     pins = []
     try:
+        browser = steps[0].browser
+        if any(item.browser != browser for item in steps):
+            raise ProbeError("control_query")
         for index, item in enumerate(steps, 1):
             if item.within is not None and not supports_scope(backend):
                 return report("missing", index)
         missing = {}
         for index, item in enumerate(steps, 1):
             check()
+            if browser:
+                state, pin = backend.pin_browser(index, browser, item.name, guard)
+                check()
+                if state != "ready":
+                    return report(state, index)
+                pins.append(pin)
+                continue
             hit = search(item)
             if (hit.state == "missing" and suggest is not None and not item.literal and item.within is None
                     and can_interpret(item.name, item.role)):

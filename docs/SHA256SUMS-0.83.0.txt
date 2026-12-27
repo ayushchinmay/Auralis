@@ -1,0 +1,7 @@
+7e039ecc0289ee5856158f87956c6db31e33df3fd854d4ae3820c44c420c2925  Open-Computer-Use-0.83.0-Linux.zip
+f80178ee26ca0cace6b47c5b4f4fc8a35639d5923247bbba21c662266994d4f2  Open-Computer-Use-0.83.0-Setup.pyw
+0b0cb1e69a5f39fbf4ad9e31735b66c7c953999cec73ba1f910b93412b7fbce4  Open-Computer-Use-0.83.0-Setup.zip
+0d0364e35d457d4c7d10125c9f867229806ec7662dfcfd7d4d0fc9e05e3b0bcc  Open-Computer-Use-0.83.0-Windows-x64-Setup.exe
+965450f83c6c436e6859c3d1ce3fa038bdb22be09843fc93460bb35483376ce2  Open-Computer-Use-0.83.0-Windows-x64.zip
+8d279543cd4b5b10a98937538a5ced805bbae156ea2f9b532c40068477a95e80  open-computer-use_0.83.0_all.deb
+5c4f6e4923710ee9827f636e0093edf5c8ec4ce6fafd81bcc6c002fe5af7d3e9  open_computer_use-0.83.0-py3-none-any.whl

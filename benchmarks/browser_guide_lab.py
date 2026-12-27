@@ -96,7 +96,7 @@ def bounds(desk, pid):
     return result
 
 
-def observe(name, home, app, compact, spoken=False, address_voice=False, marks=False):
+def observe(name, home, app, compact, spoken=False, address_voice=False, marks=False, tour=False):
     from benchmarks.edge_page_lab import contain, owned
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
@@ -140,6 +140,28 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
             run.motion = "standard"
             with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
                 work.connect(pid, hwnd)
+                if tour:
+                    from benchmarks.browser_tour_lab import exercise
+
+                    def layers():
+                        return bounds(desk, session.backend.process.pid)
+
+                    def unchanged():
+                        check(window() == [(hwnd, pid)], "page input or lost browser")
+
+                    def inspect(index):
+                        layer, = layers()
+                        (x, y, *_), = [address, *navigation, toolbar, toolbar][index-1]
+                        left, top, right, bottom = layer
+                        check(left <= x < right and top <= y < bottom < decoy[1], "not on toolbar")
+                        return layer
+
+                    trials = exercise(work, compact, inspect, lambda: not layers(), unchanged)
+                    with (home/"results.json").open("x") as out:
+                        json.dump(dict(app=app, compact=compact, trials=trials, address=address,
+                                       navigation=navigation, toolbar=toolbar, decoy=decoy), out)
+                    run.finish(False)
+                    return
                 if spoken:
                     from benchmarks.spoken_browser import measure
                     result = measure(desk, run, work, app, compact, locations,
@@ -193,7 +215,7 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
             time.sleep(.4)
 
 
-def trial(app, installed=None, compact=False, spoken=False, address_voice=False, marks=False):
+def trial(app, installed=None, compact=False, spoken=False, address_voice=False, marks=False, tour=False):
     name = "OCU-"+uuid4().hex
     desk = lab.user.CreateDesktopW(name, None, None, 0, 0x00c7, None)
     check(desk, "desktop unavailable")
@@ -208,7 +230,7 @@ def trial(app, installed=None, compact=False, spoken=False, address_voice=False,
                        "assert pathlib.Path(skyfall.__file__).resolve().parent==pathlib.Path(sys.path[0])/'skyfall';"
                        "runpy.run_module('benchmarks.browser_guide_lab',run_name='__main__')")
             args = [python, "-I", "-B", "-S", "-c", command, package, name, home, app,
-                    str(int(compact) + (6 if marks else 4 if address_voice else 2*int(spoken)))]
+                    str(int(compact) + (8 if tour else 6 if marks else 4 if address_voice else 2*int(spoken)))]
             with lab.launch(desk, name, args, Path.cwd()) as reader:
                 check(lab.kernel.WaitForSingleObject(reader.process, 150000 if spoken or address_voice else 70000) == 0,
                       "observer timeout")
@@ -225,9 +247,10 @@ def main():
     if len(sys.argv) == 5:
         home = Path(sys.argv[2])
         try:
-            check(sys.argv[4] in tuple(map(str, range(8))), "unknown lab mode")
+            check(sys.argv[4] in tuple(map(str, range(10))), "unknown lab mode")
             mode = int(sys.argv[4])
-            observe(sys.argv[1], home, sys.argv[3], bool(mode % 2), 2 <= mode < 6, 4 <= mode < 6, mode >= 6)
+            observe(sys.argv[1], home, sys.argv[3], bool(mode % 2), 2 <= mode < 6, 4 <= mode < 6,
+                    6 <= mode < 8, mode >= 8)
         except Exception as exc:
             if home.name == sys.argv[1] and lab.uuid_valid(home.name[4:]) and (home/"guide.html").exists():
                 with (home/"error").open("x") as out:

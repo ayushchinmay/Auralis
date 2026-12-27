@@ -3,7 +3,7 @@
 param([switch] $NoLaunch)
 
 $ErrorActionPreference = 'Stop'
-$version = '0.82.9'
+$version = '0.83.0'
 $root = Join-Path $env:LOCALAPPDATA 'Open Computer Use'
 $legacy = Join-Path $env:LOCALAPPDATA 'SkyFall'
 if (-not (Test-Path -LiteralPath $root) -and (Test-Path -LiteralPath (Join-Path $legacy '.owner'))) {

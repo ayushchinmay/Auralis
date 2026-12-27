@@ -33,6 +33,60 @@ def fixture():
 
 
 class WalkthroughTests(unittest.TestCase):
+    def test_packaged_browser_walkthroughs(self):
+        from benchmarks.compare_browser_tours import REPORT, score
+        data = json.loads(REPORT.read_bytes())
+        result = score(data)
+        self.assertEqual([result[p]["verified"] for p in ("windows", "linux")], [2, 2])
+        for platform in ("windows", "linux"):
+            stop, motion, full = data[platform][0]["trials"][:3]
+            stop["steps"].append(full["steps"][2])
+            with self.assertRaisesRegex(RuntimeError, "wrong stopping point"):
+                score(data)
+            stop["steps"].pop()
+            motion["steps"][1][2], motion["steps"][2][2] = motion["steps"][2][2], motion["steps"][1][2]
+            with self.assertRaises(RuntimeError):
+                score(data)
+            data = json.loads(REPORT.read_bytes())
+
+    def test_browser_tour_preflight_and_stale_target(self):
+        steps = (Step("ring", "browser", "Back", True, browser="chrome"),
+                 Step("point", "browser", "Forward", True, browser="chrome"),
+                 Step("pen", "browser", "History", True, browser="chrome"))
+        for replies, status, drawn in (
+            (("found", "ready", "found", "ready", "missing", "cleared"), "missing", 0),
+            (("found", "ready")*3 + ("scheduled", "visible", "stale", "cleared"), "stale", 1),
+        ):
+            process = Mock()
+            backend = WindowsFinder(process, Mock(side_effect=replies))
+            guard = Mock(stop=Event())
+            guard.signal.key = "a"*32
+            report = play(backend, steps, guard, suggest=self.fail)
+            self.assertEqual((report["result"], report["shown"]), (status, drawn))
+            sent = [args[0].decode().strip() for args, _ in process.stdin.write.call_args_list]
+            self.assertEqual(sent[:5], ["browser chrome back probe", "pin 1", "browser chrome forward probe",
+                                       "pin 2", "browser chrome history probe"])
+            self.assertEqual(sent[-1], "clear")
+            self.assertEqual([s.split()[1] for s in sent if s.startswith("step ")],
+                             ["1", "2"] if drawn else [])
+
+    def test_browser_sequence_requires_one_app_and_respects_limit(self):
+        session = Mock(config={"safety": {"max_batch": 2}})
+        session.walkthrough.return_value = dict(result="verified", shown=2, tour=True)
+        work = Workspace(session)
+        work.check = Mock()
+        work.check.image_name.return_value = "chrome.exe"
+        with patch.object(work, "_open") as opened, patch("skyfall.tours.monitor", return_value=nullcontext(Mock())):
+            for phrase in ("Circle Back then underline History in Edge", "Next tab then circle Back",
+                           "Circle Back then point to Forward then circle Back"):
+                self.assertEqual(work.preview(phrase, True).outcome, "abstain")
+            opened.assert_not_called()
+            self.assertEqual(work.preview("Where is Back then where is Forward in Chrome?", True).outcome,
+                             "verified")
+            steps = session.walkthrough.call_args.args[0]
+            self.assertEqual([(s.browser, s.name) for s in steps], [("chrome", "Back"), ("chrome", "Forward")])
+        session.model_call.assert_not_called()
+
     def test_installed_stop_while_watcher_is_held(self):
         runs = json.loads((DOCS/"windows-button-evidence.json").read_bytes())
         results = button_times(runs)

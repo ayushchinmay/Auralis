@@ -1,5 +1,33 @@
 # Open Computer Use measurements
 
+## Browser walkthroughs in 0.83.0
+
+The [recorded trials](browser-tour-evidence.json) asked for six successive
+marks on the URL bar, Back, Forward, Reload, Downloads and History. The
+installed Windows build used Chrome and Edge on a private desktop. The
+Linux wheel used Chromium at two widths under Xvfb. All four completed
+the sequence after separate interruptions at hints two and three.
+Chrome and Chromium without toolbars showed no hints. Moving Chromium
+during hint one stopped both Linux walkthroughs before hint two.
+
+| Platform | Complete runs | Median warm first hint | Max Stop | Max simulated input |
+| --- | ---: | ---: | ---: | ---: |
+| Windows | 2 | 546.743 ms | 1.612 ms | 3.045 ms |
+| Linux X11 | 2 | 714.781 ms | 3.538 ms | 3.693 ms |
+
+First hint includes target validation through observation of the visible
+layer. Each hint deliberately stays up for 1.55 seconds. Cancellation
+measures from the test signal through return and the overlay check.
+Windows simulated the input timestamp and foreground state. Linux used
+synthetic pointer movement. These small samples do not measure physical
+input latency, model inference or competing products.
+
+Run `python -m benchmarks.compare_browser_tours` to check the evidence.
+To collect trials in isolated lab environments, use
+`python -m benchmarks.browser_tour_lab --installed` on Windows and
+`python3 -m benchmarks.linux_browser_lab --tour` on Linux, repeating
+the Linux command with `--wide` and then separately with `--compact`.
+
 ## Drawing on browser toolbars in 0.82.9
 
 The [paired annotation trials](browser-marks-evidence.json) used six

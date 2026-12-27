@@ -63,6 +63,7 @@ sealed partial class ControlBridge
     sealed class Container
     {
         public string browser;
+        public string browserHint;
         public ControlType type;
         public string name;
         public int[] id;
@@ -1379,7 +1380,10 @@ sealed partial class ControlBridge
             query = pending.name;
             role = pending.queryRole;
             byKey = false;
-            return Show(args[3], token, null, args[4], "Step " + slot + " of " + count);
+            string step = "Step " + slot + " of " + count;
+            string caption = pending.scope != null && pending.scope.browserHint != null
+                ? step + "   ·   Default\n" + pending.scope.browserHint : null;
+            return Show(args[3], token, caption, args[4], step);
         }
         if (command == "choices" && missed && !byKey)
         {
@@ -1447,7 +1451,7 @@ sealed partial class ControlBridge
         pending = null;
         query = null;
         if (command == "clear") { route.Clear(); return "cleared"; }
-        if ((args.Length == 3 || (args.Length == 4 && new[] { "point", "pen", "arrow" }.Contains(args[3]))) &&
+        if ((args.Length == 3 || (args.Length == 4 && new[] { "point", "pen", "arrow", "probe" }.Contains(args[3]))) &&
             args[0] == "browser" && (args[1] == "chrome" || args[1] == "msedge"))
         {
             string button = args[2] == "address" ? "Address bar" :
@@ -1469,6 +1473,11 @@ sealed partial class ControlBridge
             string anchorState = Search(out anchor, scope: new Container { browser = args[1], name = button });
             if (anchorState != "found") return anchorState;
             pending = anchor;
+            if (args.Length == 4 && args[3] == "probe")
+            {
+                anchor.scope.browserHint = button == null ? "Menu   ·   " + hint : hint;
+                return "found";
+            }
             string heading = button == null ? "Browser menu" : "Browser toolbar";
             return Show(args.Length == 4 ? args[3] : "ring", token, heading + "   ·   Default\n" + hint);
         }

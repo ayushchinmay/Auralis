@@ -364,19 +364,25 @@ class Workspace:
         if choices := pcb_choices(text, topic, image):
             self._verify(stop)
             return Review("find", "Which PCB tool?", f"Did you mean {choices}?\nAsk again with the tool name.", "abstain")
+        toolbar_steps = ()
         if type(text) is str and text.isprintable() and len(text) <= 240 and re.search(r"\bthen\b", text, re.I):
             parts = re.split(r",?\s+(?:and\s+)?then\s+", text.strip(), flags=re.I)
-            if any(browser_location(part, question(part), image) for part in parts):
+            targets = [browser_location(part, question(part), image) for part in parts]
+            if any(targets):
+                from .tours import browser_steps
                 self._verify(stop)
-                return Review("find", "Browser toolbar", "Ask for one browser hint at a time.", "abstain")
-        destination = browser_location(text, topic, image)
+                toolbar_steps = browser_steps(targets, self.session.config["safety"]["max_batch"])
+                if not toolbar_steps:
+                    return Review("find", "Browser toolbar",
+                                  "Use only hints for the same browser in a walkthrough.", "abstain")
+        destination = None if toolbar_steps else browser_location(text, topic, image)
         if destination and destination.tool is None:
             self._verify(stop)
             profile, command, keys = destination.default
             return Review("reference", profile.title + " · Default", default_note(profile, command, keys), "preview")
-        if destination is None:
+        if destination is None and not toolbar_steps:
             destination = named_location(text, topic, image) if topic is not None else location(text, image)
-        if topic is not None and destination is None:
+        if topic is not None and destination is None and not toolbar_steps:
             if hint := editor_hint(topic):
                 return Review("reference", "Connect to the editor", hint, "abstain")
             match = lookup(None, topic)
@@ -407,7 +413,9 @@ class Workspace:
                   and self.kind == "views" and not destination and type(text) is str
                   and binding.phrase == text and binding.route is self.session.last_route
                   and binding.route is self.session.backend.replay and not self.session.backend.closed)
-        if repeat:
+        if toolbar_steps:
+            request = Request("find", text, steps=toolbar_steps)
+        elif repeat:
             request = Request("history", "replay")
         else:
             request = Request("find", text) if destination else plan(
@@ -430,7 +438,7 @@ class Workspace:
             if request.kind == "find" and request.steps:
                 from .tours import monitor
                 with monitor(stop) as guard:
-                    self._open(request)
+                    self._open(request, stop)
                     self._verify(stop)
                     result = self.session.walkthrough(request.steps, guard, progress, ai=ai)
                     self._verify(stop)

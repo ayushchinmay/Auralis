@@ -284,7 +284,15 @@ class WindowsFinder:
     def validate(self):
         return self._ask("validate")
 
-    def browser_menu(self, browser, command, stop, tool="ring"):
+    def pin_browser(self, index, browser, command, guard):
+        guard.check()
+        state = self.browser_menu(browser, command, guard.stop, probe=True)
+        guard.check()
+        if state != "found":
+            return state, None
+        return self.pin(index)
+
+    def browser_menu(self, browser, command, stop, tool="ring", *, probe=False):
         token = {"Downloads": "downloads", "History": "history", "Address bar": "address",
                  "Reload": "reload", "Back": "back", "Forward": "forward",
                  "Bookmark manager": "bookmarks", "Bookmarks bar": "bar"}.get(command)
@@ -296,7 +304,7 @@ class WindowsFinder:
         previous, self.stop = self.stop, stop
         try:
             try:
-                suffix = "" if tool == "ring" else " " + tool
+                suffix = " probe" if probe else "" if tool == "ring" else " " + tool
                 result = self._ask(f"browser {browser} {token}{suffix}")
             except ProbeError as error:
                 # The helper explicitly exhausted its read-only walk. Never
@@ -304,7 +312,7 @@ class WindowsFinder:
                 if str(error) != "control_budget":
                     raise
                 return "missing"
-            if result not in ("missing", "ambiguous", "hidden", "stale", "scheduled"):
+            if result not in ("missing", "ambiguous", "hidden", "stale", "found" if probe else "scheduled"):
                 raise ProbeError("control_provider")
             return result
         finally:

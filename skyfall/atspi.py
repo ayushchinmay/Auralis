@@ -151,6 +151,18 @@ class _Scoped:
         return [self.parent, self.title] + ([self.tab] if self.tab is not None else [])
 
 
+@dataclass(frozen=True)
+class _BrowserPin:
+    index: int
+    command: str
+    lineage: tuple
+    box: tuple
+
+    def request(self, pid, tool, **options):
+        return dict(pid=pid, tool=tool, chromium=self.command, lineage=list(self.lineage),
+                    path=self.lineage[-1], box=list(self.box), **options)
+
+
 class LinuxFinder(_AtSpi):
     """Match non-editable names or a search placeholder. No input or coordinate fallback."""
 
@@ -232,6 +244,28 @@ class LinuxFinder(_AtSpi):
             raise
         except Exception:
             return "missing"
+
+    def pin_browser(self, index, browser, command, guard):
+        if browser != "chromium":
+            raise ProbeError("control_query")
+        if not self.guide or not self.guide.available():
+            return "preview", None
+        try:
+            guard.check()
+            result = self.chromium_target(command, guard.stop)
+            if not result:
+                return "missing", None
+            node, lineage = result
+            rect = node.get_extents(self.api.CoordType.SCREEN)
+            pin = _BrowserPin(index, command, tuple(lineage), (rect.x, rect.y, rect.width, rect.height))
+            guard.check()
+            # The separate X11 process checks this same lineage and box before
+            # both the probe and each real drawing, then again during display.
+            return self.guide.show(pin.request(self.pid, "ring", probe=True)), pin
+        except ProbeError:
+            raise
+        except Exception:
+            return "stale", None
 
     def _search(self, kind, name):
         self.signature, self.rectangles = "", ()
@@ -400,6 +434,11 @@ class LinuxFinder(_AtSpi):
             self.pending = None
 
     def show_step(self, tool, index, count, pin, guard):
+        if isinstance(pin, _BrowserPin):
+            if pin.index != index or tool not in GUIDES or not 1 <= index <= count <= 6:
+                raise ProbeError("control_query")
+            guard.check()
+            return self.guide.show(pin.request(self.pid, tool, step=[index, count]))
         kind, name, old, node, path, box, prior, inferred = pin
         try:
             if (self.find(kind, name) != old or self.pending[-1] != node or node.path != path

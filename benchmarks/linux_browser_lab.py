@@ -58,8 +58,9 @@ def main():
     baseline = sys.argv[-1] == "--baseline"
     if baseline:
         sys.argv.pop()
+    tour = sys.argv[-1] == "--tour"
     marks = sys.argv[-1] == "--marks"
-    if marks:
+    if marks or tour:
         sys.argv.pop()
     check(sys.argv[1:] in ([], ["--compact"], ["--wide"]), "arguments")
     compact, wide = "--compact" in sys.argv, "--wide" in sys.argv
@@ -94,6 +95,54 @@ def main():
         unchanged()
         with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
             work.connect(browser.pid)
+            if tour:
+                from Xlib import X
+                from benchmarks.browser_tour_lab import exercise
+                owned_server(display, server)
+                window.set_input_focus(X.RevertToParent, X.CurrentTime)
+                display.sync()
+
+                def inspect(index):
+                    _, _, x, width = CASES[index-1]
+                    tool = ("pen", "ring", "point", "arrow", "ring", "pen")[index-1]
+                    return measure(display, session.backend.guide.child, x + (800 if wide and x == 961 else 0),
+                                   width + (800 if wide and width == 796 else 0), tool)
+
+                def empty():
+                    child = session.backend.guide.child
+                    return child is None or overlay(display, child) is None
+
+                def motion():
+                    from Xlib.ext import xtest
+                    unchanged()
+                    check(display.get_input_focus().focus == window, "lost lab focus")
+                    display.xtest_fake_input(X.MotionNotify, x=20, y=640)
+                    display.sync()
+
+                trials = exercise(work, compact, inspect, empty, unchanged, motion)
+                if not compact:
+                    from benchmarks.browser_tour_lab import TASK
+                    seen = []
+
+                    def shift(index, count):
+                        check(index == 1 and count == 6 and not seen, "advanced after geometry change")
+                        unchanged()
+                        check(display.get_input_focus().focus == window, "lost lab focus")
+                        window.configure(y=15)
+                        display.sync()
+                        check(window.get_geometry().y == 15, "fixture did not move")
+                        seen.append(index)
+
+                    start = time.monotonic()
+                    result = work.preview(TASK, False, progress=shift)
+                    check(seen == [1] and result.outcome == "stale" and empty() and not work.ticket,
+                          "moved window did not cancel")
+                    unchanged()
+                    trials.append(dict(outcome=result.outcome, moved_at=seen[0],
+                                       elapsed_ms=round(1000*(time.monotonic()-start), 3)))
+                run.finish(False)
+                print(json.dumps(dict(compact=compact, wide=wide, trials=trials)))
+                return
             check(work.check.image_name() == (None if baseline and not marks else "chromium"), "wrong browser")
             for index, (task, key, x, width) in enumerate(CASES):
                 tool = "ring"
