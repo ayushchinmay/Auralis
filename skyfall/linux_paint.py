@@ -25,10 +25,27 @@ def trace(points, progress):
     return result
 
 
-def pointer(cr, cairo, px, py, width, height, glide):
-    """Use the same rounded dart, rim and shading as the Windows layer."""
+def dart_position(px, py, width, height, glide):
     sx, sy = (-1 if width-px < 36 else 1), (-1 if height-py < 40 else 1)
-    cr.translate(px + sx*(1-glide)*43, py + sy*(1-glide)*27)
+    px = max(3, min(width-3, px + sx*(1-glide)*43))
+    py = max(3, min(height-3, py + sy*(1-glide)*27))
+    return px, py, sx, sy
+
+
+def badge_top(y, h, height, bh, tip, direction):
+    """Allow for the full pointer including the reflected shadow at the bottom edge."""
+    above = min(y - 19, tip - (37 if direction < 0 else 8)) - bh
+    if above >= 3:
+        return above
+    below = max(y + h + 15, tip + (37 if direction > 0 else 8))
+    if below + bh + 3 <= height:
+        return below
+    return None
+
+
+def pointer(cr, cairo, px, py, sx, sy):
+    """Use the same rounded dart, rim and shading as the Windows layer."""
+    cr.translate(px, py)
     cr.scale(1.10*sx, 1.10*sy)
     cr.move_to(0, 3)
     cr.curve_to(-.6, .9, .9, -.6, 3, 0)
@@ -161,8 +178,9 @@ def paint(bounds, box, title, tool, seconds, rtl=False, step=None, *, partial=Fa
     bx = max(3, min(width - badge - 3, cx - badge / 2))
     if w >= badge:
         bx = max(x, min(x + w - badge, bx))
-    by = y - bh - 19 if y >= bh + 22 else y + h + 15
-    if badge + 6 <= width and by + bh + 3 <= height:
+    dart = dart_position(px, py, width, height, glide)
+    by = badge_top(y, h, height, bh, dart[1], dart[3])
+    if badge + 6 <= width and by is not None:
         cr.arc(bx + badge - 14, by + 14, 14, -pi / 2, 0)
         cr.arc(bx + badge - 14, by + bh - 14, 14, 0, pi / 2)
         cr.arc(bx + 14, by + bh - 14, 14, pi / 2, pi)
@@ -185,5 +203,5 @@ def paint(bounds, box, title, tool, seconds, rtl=False, step=None, *, partial=Fa
             cr.set_source_rgb(*mint)
             cr.show_text(detail)
 
-    pointer(cr, cairo, px, py, width, height, glide)
+    pointer(cr, cairo, *dart)
     return surface

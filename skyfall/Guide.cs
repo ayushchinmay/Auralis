@@ -80,10 +80,12 @@ internal sealed class Ink
         return p;
     }
 
-    public static void Pointer(Graphics g, PointF tip, float scale, float rotation)
+    public static void Pointer(Graphics g, PointF tip, float scale, float rotation,
+                               bool left = false, bool up = false)
     {
         var state = g.Save();
         g.TranslateTransform(tip.X, tip.Y);
+        g.ScaleTransform(left ? -1 : 1, up ? -1 : 1);
         g.RotateTransform(rotation);
         g.ScaleTransform(scale, scale);
         using (var p = new GraphicsPath())
@@ -111,12 +113,20 @@ internal sealed class Ink
         g.Restore(state);
     }
 
+    static RectangleF CursorBounds(PointF tip, Rectangle screen, float scale)
+    {
+        float reach = 33 * scale, rim = 6 * scale;
+        float x = tip.X + reach > screen.Right ? tip.X - reach : tip.X - rim;
+        float y = tip.Y + reach > screen.Bottom ? tip.Y - reach : tip.Y - rim;
+        return new RectangleF(x, y, reach + rim, reach + rim);
+    }
+
     internal static RectangleF CaptionBounds(PointF tip, Rectangle screen, Rectangle target,
                                             float width, float height, float scale)
     {
         var safe = RectangleF.Inflate(screen, -8, -8);
         if (width < 60 || height > safe.Height || width > safe.Width) return RectangleF.Empty;
-        var cursor = new RectangleF(tip.X - 4, tip.Y - 4, 34 * scale, 34 * scale);
+        var cursor = CursorBounds(tip, screen, scale);
         var avoid = target.IsEmpty ? cursor : RectangleF.Inflate(target, 7 * scale, 7 * scale);
         float x = Math.Max(safe.Left, Math.Min(tip.X + 20 * scale, safe.Right - width));
         float y = Math.Max(safe.Top, Math.Min(tip.Y + 25 * scale, safe.Bottom - height));
@@ -287,7 +297,13 @@ internal sealed class Ink
             var origin = approach ?? new PointF(tip.X + sx * 108 * scale, tip.Y + 62 * scale);
             tip.X += (float)((origin.X - tip.X) * t);
             tip.Y += (float)((origin.Y - tip.Y) * t - scale * 22 * Math.Sin(t * Math.PI));
-            Pointer(g, tip, scale, (float)(-13 * t));
+            // Keep the tip near the stroke even when the stroke extends beyond the display.
+            float inset = 3 * scale;
+            tip.X = Math.Max(screen.Left + inset, Math.Min(tip.X, screen.Right - inset));
+            tip.Y = Math.Max(screen.Top + inset, Math.Min(tip.Y, screen.Bottom - inset));
+            var cursor = CursorBounds(tip, screen, scale);
+            Pointer(g, tip, scale, (float)(-13 * t), cursor.Left + cursor.Width / 2 < tip.X,
+                    cursor.Top + cursor.Height / 2 < tip.Y);
         }
         if (Tool == "text") tip = new PointF(tip.X - 26 * scale, tip.Y - 29 * scale);
         if (pointer && progress > (Follow ? .92 : .67)) Pill(g, Caption, tip, screen, Color, scale, Target);

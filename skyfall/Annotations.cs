@@ -373,6 +373,30 @@ internal sealed class Annotations : ApplicationContext
             using (var g = Graphics.FromImage(image))
             {
                 g.TranslateTransform(-area.Left, -area.Top);
+                // Compare opaque dart pixels against the same dart away from an edge.
+                foreach (float scale in new[] { 1f, 1.5f, 2f })
+                {
+                    int reference = 0;
+                    foreach (int x in new[] { area.Left + 240, area.Left, area.Right - 1 })
+                        foreach (int y in new[] { area.Top + 120, area.Top, area.Bottom - 1 })
+                        {
+                            g.Clear(Color.Transparent);
+                            var dart = new Ink("point", Blue, "", new Point(x, y));
+                            var tip = dart.Paint(g, area, scale, 1);
+                            int pixels = 0;
+                            for (int i = 0; i < image.Width; i++)
+                                for (int j = 0; j < image.Height; j++)
+                                    if (image.GetPixel(i, j).A >= 200) pixels++;
+                            if (reference == 0) reference = pixels;
+                            if (pixels < 200 || pixels < reference * .95 ||
+                                Math.Abs(tip.X - x) > 3 * scale || Math.Abs(tip.Y - y) > 3 * scale) return 30;
+                            var label = Ink.CaptionBounds(tip, area, Rectangle.Empty, 150 * scale, 36 * scale, scale);
+                            if (label.IsEmpty) return 31;
+                            for (int i = (int)label.Left; i < label.Right; i++)
+                                for (int j = (int)label.Top; j < label.Bottom; j++)
+                                    if (image.GetPixel(i-area.Left, j-area.Top).A > 0) return 32;
+                        }
+                }
                 foreach (string tool in new[] { "ring", "arrow", "pen" })
                 {
                     var target = new Rectangle(area.Left + 120, area.Top + 55, 90, 24);

@@ -11,13 +11,47 @@ from unittest.mock import MagicMock, Mock, patch
 from skyfall.audit import public_row, timings
 from skyfall.config import load_config, validate_config
 from skyfall.linux_ink import X11Guide, current, indicator
-from skyfall.linux_paint import canvas, describe
+from skyfall.linux_paint import badge_top, canvas, dart_position, describe, paint
 from skyfall.ollama import ProbeError
 from skyfall.session import Session
 from skyfall.tabs import Strip
 
 
 class GuideTests(unittest.TestCase):
+    def test_caption_clears_bottom_and_top_edge_pointer(self):
+        for y in (0, 24, 80, 166, 180):
+            for progress in (0, .25, .5, .75, 1):
+                _, tip, _, sy = dart_position(80, y+10, 240, 200, progress)
+                top = badge_top(y, 20, 200, 50, tip, sy)
+                self.assertIsNotNone(top)
+                self.assertTrue(3 <= top <= 147)
+                self.assertTrue(top+50 <= y or top >= y+20)
+                self.assertTrue(top+50 <= tip+min(-7, sy*36) or top >= tip+max(7, sy*36))
+        self.assertIsNone(badge_top(2, 36, 40, 28, 10, 1))
+
+    def test_rendered_edge_captions_and_pointer_have_separate_pixels(self):
+        try:
+            import cairo
+        except ImportError:
+            self.skipTest("Requires PyCairo in the Linux overlay lab")
+        from skyfall import linux_paint
+        for x in (0, 210, 420):
+            for y in (0, 140, 280):
+                box = (x, y, 180, 20)
+                bounds = canvas(600, 300, box)
+                args = (bounds, box, "Button", "point", 1)
+                with patch.object(linux_paint, "pointer"):
+                    label = paint(*args, name="Print", state="Selected")
+                with patch.object(linux_paint, "badge_top", return_value=None):
+                    dart = paint(*args)
+                self.assertEqual(label.get_format(), cairo.FORMAT_ARGB32)
+                import sys
+                alpha = 3 if sys.byteorder == "little" else 0
+                a, b = (bytes(s.get_data())[alpha::4] for s in (label, dart))
+                self.assertGreater(a.count(255), 4000)
+                self.assertGreater(b.count(255), 200)
+                self.assertFalse(any(i and j for i, j in zip(a, b)))
+
     def test_only_fixed_names_and_states_in_captions(self):
         self.assertEqual(describe("Button", "Personal report", None, None, False, False), ("Button", None))
         self.assertEqual(describe("Button", "Print\nDelete", None, None, False, False), ("Button", None))

@@ -3,6 +3,36 @@
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Pointer visibility and caption overlap in 0.72.0
+
+In a disposable Linux guest, we rendered a two-line Print button hint
+on a synthetic 600 × 300 display. The 180 × 20 control occupied nine
+positions, combining x coordinates 0, 210 and 420 with y coordinates
+0, 140 and 280. We counted pixels with nonzero alpha in both the pointer
+and the caption, including the shadow. Each row reports the count at
+each of the three horizontal positions.
+
+| Button position | 0.71.1 | 0.72.0 |
+| --- | ---: | ---: |
+| Top | 135 | 0 |
+| Middle | 0 | 0 |
+| Bottom | 67 | 0 |
+
+For the comparison, render the final frame twice with PyCairo. Suppress
+`pointer` for the caption pass and return a deliberately oversized
+200-character title from `describe` to suppress the caption for the
+pointer pass. The [regression test](../tests/test_linux_ink.py) also
+checks that both layers have visible content.
+
+On Windows, `python -m benchmarks.ink_lab` on a lab branch exercises
+the native renderer on a 480 × 240 offscreen surface with a negative
+horizontal origin. At 100%, 150% and 200% scale, the four corners and
+four edge midpoints must retain at least 95% of the center pointer's
+pixel count at alpha 200 or higher. The proposed caption rectangle
+must have no pointer pixels. These checks cover static render geometry.
+They do not establish readability across all fonts, mixed-DPI monitor
+transitions or differences with other agents.
+
 ## Mixer and toolbar lookup in 0.71.1
 
 On a synthetic GTK mixer, 0.71.1 recovered all five missed controls from
