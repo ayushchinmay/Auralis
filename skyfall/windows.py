@@ -149,6 +149,8 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     if name == "InkDemo":
         references.extend([str(framework / "WPF/PresentationCore.dll"), "System.Xaml.dll"])
         extras = ["/main:InkDemo", str(source.with_name("Guide.cs")), str(source.with_name("Annotations.cs"))]
+    if name in ("ControlBridge", "ReactionLab", "ViewVisibility"):
+        extras.append(str(source.with_name("TabRelation.cs")))
     if name in ("ControlBridge", "ReactionLab"):
         extras.append(str(source.with_name("CanvasCrop.cs")))
     if offscreen_controls:

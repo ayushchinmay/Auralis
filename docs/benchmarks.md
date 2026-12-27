@@ -1,5 +1,41 @@
 # Open Computer Use measurements
 
+## Windows Chrome links and tab panels in 0.54.0
+
+The [link lab](../benchmarks/chrome_links.py) passed 63/63 checks in three
+temporary Chrome 159.0.8154.113 profiles. Each ran a local synthetic page on
+a private non-input desktop using the same production source files as the
+verified wheel. Renderer accessibility was forced. GPU acceleration, sync
+and extensions were disabled. The session used instant hints with AI
+permitted. No model, action or crop fallback was used.
+
+Each page had three visible Docs links in separate Resources groups,
+a same-name button, a password decoy, an unselected tab and examples of
+missing and multiple panel relationships. The selected tabs and their
+panels were separate branches of the UI Automation tree. The helper
+checked a unique ControllerFor target, process, window membership and
+runtime identities. Only explicitly scoped links qualify for the
+read-only ValuePattern exception. The helper never requests the value.
+
+| Measurement | Result |
+| --- | ---: |
+| Warm preview through verified layer, 18 alternating links, median | 65.361 ms |
+| Slowest of those 18 | 88.805 ms |
+| First checked link per profile | 187.202–230.949 ms |
+| Slowest dismissal after removing the relationship | 111.744 ms |
+| Slowest dismissal after reassigning to a namesake | 309.182 ms |
+
+Warm measurement starts after the prior layer disappears and excludes
+browser startup and attachment. The lab checked native window styles,
+layer order by vertical position and completion of drawing. For each
+relationship change the previous hint had to disappear. A fresh request
+had to decline a removed relationship or follow the reassigned one.
+The page reported no click, input, keydown or fragment navigation.
+These measurements apply to the synthetic layout. Link safety was outside the test.
+
+Run `python -m benchmarks.chrome_lab --links` on a Windows lab branch with
+Chrome installed in Program Files. See [three trials](chrome-links-evidence.json).
+
 ## Nested controls on Linux and Windows in 0.53.0
 
 The [GTK lab](../benchmarks/nested_lab.py) displayed two notebooks with

@@ -131,14 +131,16 @@ def layers(desk, pid):
     return positions
 
 
-def observe(name, home):
+def observe(name, home, links=False):
     desk = user.GetThreadDesktop(kernel.GetCurrentThreadId())
     isolated(desk, name)
     check(home.is_absolute() and home.name == name and home.resolve() == home and not any(home.iterdir()), "lab home")
     exe = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
     page = home / "project.html"
+    if links:
+        from benchmarks import chrome_links
     with page.open("x", encoding="utf8") as f:
-        f.write(PAGE)
+        f.write(chrome_links.PAGE if links else PAGE)
     args = [exe, "--user-data-dir="+str(home/"profile"), "--no-first-run", "--no-default-browser-check",
             "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-background-mode",
             "--disable-component-update", "--disable-gpu", "--disable-default-apps", "--no-pings",
@@ -165,6 +167,7 @@ def observe(name, home):
                 helper = session.backend.process.pid
 
                 def phase():
+                    isolated(desk, name)
                     titles = [t for h, t in windows(desk, browser.pid) if h == hwnd and t.startswith("OCU test ready")]
                     check(len(titles) == 1, "unexpected page input")
                     number = titles[0].removeprefix("OCU test ready").strip().split()
@@ -194,6 +197,13 @@ def observe(name, home):
                     rows.append([expected, lookup, round(1000*(time.monotonic()-start), 3)])
                     return positions[0] if positions else None
 
+                if links:
+                    report = chrome_links.exercise(session, phase, lambda: layers(desk, helper))
+                    phase()
+                    with (home/"results.json").open("x") as output:
+                        json.dump(report, output)
+                    run.finish(False)
+                    return
                 find("Solo button", "ambiguous")
                 find("Align checkbox in the Formatting toolbar", "missing")
                 find("Align in the Formatting toolbar", "ambiguous")
@@ -266,10 +276,13 @@ def main():
     if sys.platform != "win32" or not branch().startswith("lab/"):
         raise SystemExit("Windows lab only")
     api()
+    links = sys.argv[-1:] == ["--links"]
+    if links:
+        sys.argv.pop()
     if len(sys.argv) == 3:
         home = Path(sys.argv[2])
         try:
-            observe(sys.argv[1], home)
+            observe(sys.argv[1], home, links)
         except Exception as exc:
             if home.name == sys.argv[1] and uuid_valid(home.name[4:]) and (home/"project.html").exists():
                 with (home/"error").open("x") as out:
@@ -284,8 +297,10 @@ def main():
         with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as directory:
             home = Path(directory)/name
             home.mkdir()
-            with launch(desk, name, [sys.executable, "-B", "-m", "benchmarks.chrome_lab", name, home],
-                        Path.cwd()) as reader:
+            args = [sys.executable, "-B", "-m", "benchmarks.chrome_lab", name, home]
+            if links:
+                args.append("--links")
+            with launch(desk, name, args, Path.cwd()) as reader:
                 check(kernel.WaitForSingleObject(reader.process, 70000) == 0, "observer timeout")
                 status = w.DWORD()
                 check(kernel.GetExitCodeProcess(reader.process, c.byref(status)), "observer result")
@@ -293,6 +308,8 @@ def main():
                     raise RuntimeError((home/"error").read_text() if (home/"error").exists() else "observer failed")
                 data = json.loads((home/"results.json").read_bytes())
                 print(json.dumps(data))
+                if links:
+                    return
                 times = data["rows"][-12:-2]
                 print("Median lookup and hint ms", median(r[1] for r in times), median(r[2] for r in times))
     finally:

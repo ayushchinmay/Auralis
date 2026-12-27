@@ -57,6 +57,7 @@ sealed partial class ControlBridge
         public int[] id;
         public string tab;
         public int[] tabId;
+        public int[] panelId;
     }
 
     sealed class Hit
@@ -175,13 +176,19 @@ sealed partial class ControlBridge
         return Regex.Replace(name, @"(?:\.\.\.|…)$", "").TrimEnd().ToUpperInvariant();
     }
 
-    static bool Safe(AutomationElement node, bool cached)
+    static bool Safe(AutomationElement node, bool cached, bool scopedLink = false)
     {
         foreach (var prop in new[] { AutomationElement.IsPasswordProperty,
             AutomationElement.IsValuePatternAvailableProperty, AutomationElement.IsTextPatternAvailableProperty })
         {
             object value = cached ? node.GetCachedPropertyValue(prop, true) : node.GetCurrentPropertyValue(prop, true);
             if (Object.Equals(value, false)) continue;
+            // Chrome exposes href through ValuePattern. Check the read-only flag
+            // only for a specifically requested hyperlink. Never request its value.
+            if (scopedLink && prop == AutomationElement.IsValuePatternAvailableProperty &&
+                Object.Equals(value, true) && node.Current.ControlType == ControlType.Hyperlink &&
+                Object.Equals(node.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty, true), false) &&
+                Object.Equals(node.GetCurrentPropertyValue(ValuePattern.IsReadOnlyProperty, true), true)) continue;
             if (value != AutomationElement.NotSupported) return false;
             // Only allow listed, non-editable roles can reach this check. Some providers
             // omit false flags. Double-check pattern availability before requesting a name.
@@ -237,15 +244,39 @@ sealed partial class ControlBridge
         var tabs = scope != null && scope.tab != null ? new Queue<bool>() : null;
         if (tabs != null) tabs.Enqueue(false);
         int[] tabId = null;
+        var panes = tabs == null ? null : new List<AutomationElement>();
+        AutomationElement selectedTab = null;
+        int[] panelId = null;
         int[] containerId = null;
         bool unverifiedSibling = false;
         queue.Enqueue(root);
         int remaining = 1200;
         using (cache.Activate())
         {
-            while (queue.Count > 0)
+            while (queue.Count > 0 || selectedTab != null)
             {
                 if (clock.ElapsedMilliseconds > 3500) return "budget";
+                if (queue.Count == 0)
+                {
+                    // ARIA tab panels can be siblings of the tab list. Follow only
+                    // one explicit ControllerFor edge into a pane already observed
+                    // in this window. Never join a panel to a tab by label alone.
+                    if (containerId != null || panes.Count == 0) break;
+                    var r = Bounds(selectedTab.Cached.BoundingRectangle);
+                    if (!aware || r.IsEmpty || !Visible(r)) break;
+                    panelId = TabRelation.Panel(app.Id, tabId, r.Left + r.Width/2, r.Top + r.Height/2);
+                    if (panelId == null) break;
+                    if (scope.panelId != null && !scope.panelId.SequenceEqual(panelId)) return "stale";
+                    var linked = panes.Where(p => {
+                        var id = p.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) as int[];
+                        return id != null && id.SequenceEqual(panelId);
+                    }).ToArray();
+                    if (linked.Length != 1 || !Safe(linked[0], true)) break;
+                    selectedTab = null;
+                    queue.Enqueue(linked[0]);
+                    inside.Enqueue(false);
+                    tabs.Enqueue(true);
+                }
                 bool inScope = inside == null || inside.Dequeue();
                 bool inTab = tabs == null || tabs.Dequeue();
                 var children = queue.Dequeue().FindAll(TreeScope.Children, Automation.ControlViewCondition);
@@ -269,6 +300,8 @@ sealed partial class ControlBridge
                     if (Leaves.Contains(meta.ControlType)) continue;
                     bool descend = inScope;
                     bool tabDescend = inTab;
+                    if (panes != null && !inTab && meta.ControlType == ControlType.Pane && !meta.IsOffscreen)
+                        panes.Add(node);
                     if (tabs != null && meta.ControlType == ControlType.TabItem)
                     {
                         // A nested or different tab cannot inherit an outer group's authority.
@@ -281,6 +314,7 @@ sealed partial class ControlBridge
                         tabId = (int[])node.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty);
                         if (tabId == null || tabId.Length == 0 ||
                             (scope.tabId != null && !scope.tabId.SequenceEqual(tabId))) return "stale";
+                        selectedTab = node;
                         tabDescend = true;
                         descend = false;
                     }
@@ -315,7 +349,7 @@ sealed partial class ControlBridge
                     // Tab and menu nodes can contain matches, so still check and traverse those.
                     if (scope != null && kind != "tab" && kind != "menu" &&
                         (!inScope || (role != "any" && kind != role))) continue;
-                    if (!Safe(node, true))
+                    if (!Safe(node, true, scope != null && role == "link" && kind == "link"))
                     {
                         // Never read a value-bearing sibling's name to resolve an untyped query.
                         if (scope != null && inScope && role == "any" && !meta.IsOffscreen &&
@@ -409,6 +443,8 @@ sealed partial class ControlBridge
             if (unverifiedSibling) return "ambiguous";
             if (containerId == null) return "stale";
             if (tabs != null && tabId == null) return "stale";
+            if (scope.tabId != null && (scope.panelId == null) != (panelId == null)) return "stale";
+            if (scope.panelId == null) scope.panelId = panelId;
             if (scope.tabId == null) scope.tabId = tabId;
             if (scope.id == null) scope.id = containerId;
             match.scope = scope;
@@ -528,7 +564,8 @@ sealed partial class ControlBridge
                 hit.rect == Bounds(node.Current.BoundingRectangle);
         string kind;
         return node.Current.ProcessId == app.Id && node.Current.IsEnabled && !node.Current.IsOffscreen &&
-            Roles.TryGetValue(node.Current.ControlType, out kind) && hit.kind == kind && Safe(node, false) &&
+            Roles.TryGetValue(node.Current.ControlType, out kind) && hit.kind == kind &&
+            Safe(node, false, hit.scope != null && kind == "link") &&
             hit.id.SequenceEqual(node.GetRuntimeId()) && hit.rect == Bounds(node.Current.BoundingRectangle) &&
             (viaShortcut || Normalize(node.Current.Name) == label) && Shortcut(node) == hit.key;
     }
