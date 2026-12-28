@@ -113,6 +113,36 @@ DEVICE_PREVIEW = ("Check the default Camera and Microphone permissions in a runn
                   "The pages may show site names. No permission changes.")
 
 
+_SINGLE_DEVICE = re.compile(
+    r"(?:please )?(?:check|review|read|what (?:is|are)) (?:(?:the|my) )?"
+    r"(?:(?:google )?chrome(?:'s)? )?(?:default )?(camera|webcam|microphone|mic) "
+    r"(?:permissions?|permission defaults?|access default)(?: (?:in|on) (?:google )?chrome)?[?.!]?"
+)
+
+
+def single_device(text):
+    if type(text) is not str or len(text) > 240 or not text.isprintable():
+        return ()
+    phrase = " ".join(text.lower().replace("\u2019", "'").split())
+    match = _SINGLE_DEVICE.fullmatch(phrase)
+    if match and phrase.count("chrome") <= 1:
+        return (("chrome", "micprefs" if match[1].startswith("mic") else "cameraprefs"),)
+    return ()
+
+
+def device_report(text, routes):
+    return device_pair(routes) or (len(routes) == 1 and routes == single_device(text))
+
+
+def device_preview(text, routes):
+    if device_pair(routes):
+        return DEVICE_PREVIEW
+    if device_report(text, routes):
+        name = LABELS[routes[0][1]].removesuffix(" settings")
+        return (f"Read the {name} default in Chrome. The page may show site names. "
+                "No permission changes.")
+
+
 def device_pair(routes):
     return len(routes) == 2 and set(routes) == {("chrome", "cameraprefs"), ("chrome", "micprefs")}
 
@@ -125,6 +155,8 @@ def fixed_plan(text, image):
         return editors.plan(text, editors.IMAGES[image.lower()])
     if isinstance(image, str) and image.lower() == "chrome.exe":
         phrase = " ".join(text.lower().replace("\u2019", "'").split())
+        if single := single_device(phrase):
+            return single
         if pair := _DEVICE_PAIR.fullmatch(phrase):
             routes = tuple(("chrome", "micprefs" if name.startswith("mic") else "cameraprefs")
                            for name in pair.groups())
@@ -281,7 +313,7 @@ def named_app(text, *, ai=False):
     parts = re.split(r",? (?:and )?then ", " ".join(text.lower().replace("’", "'").split()))
     if len(parts) > 4:
         return None
-    if "chrome" in text.lower() and device_pair(fixed_plan(text, "chrome.exe")):
+    if "chrome" in text.lower() and (single_device(text) or device_pair(fixed_plan(text, "chrome.exe"))):
         return "chrome"
     from .explorer_goals import sequence_file
     if sequence_file(text):
@@ -655,6 +687,8 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
         state = navigate_preference(run, app, page, pid, handle, boundary, stop, verify, focus, **options)
         run.emit(dict(event="editor_navigation", editor=app, action=action, status=state))
         return [state]
+    sample_devices = defaults is not None and (
+        device_pair(routes) or tuple(routes) in ((("chrome", "cameraprefs"),), (("chrome", "micprefs"),)))
     results = []
     editor = routes[0][0] in editors.DESTINATIONS
     video = tuple(routes) == (("vlc", "vlcvideo"),)
@@ -701,7 +735,7 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
             stream = pointer_stream(run, stop)
             env = dict(os.environ, OCU_GUIDE_MOTION=getattr(run, "motion", "standard"))
             env.pop("OCU_DEVICE_DEFAULT", None)
-            if defaults is not None and device_pair(routes):
+            if sample_devices:
                 env["OCU_DEVICE_DEFAULT"] = "1"
             env.pop("OCU_POINTER_STREAM", None)
             env.pop("OCU_TASK_DISPATCH", None)
@@ -724,7 +758,7 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                 state = "timeout"
             else:
                 state = result.stdout.strip().decode("ascii", "replace")
-                if defaults is not None and device_pair(routes) and result.returncode == 0:
+                if sample_devices and result.returncode == 0:
                     sample = re.fullmatch(r"(opened|present) (ask|block)", state)
                     if sample:
                         state, defaults[action] = sample.groups()

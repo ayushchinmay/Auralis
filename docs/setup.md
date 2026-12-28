@@ -2172,6 +2172,14 @@ Use **Preview** in **App guide > Tools** to review the route first.
 
 ### Check Chrome camera and microphone defaults
 
+For just one device, say **Check microphone permissions in Chrome** or
+**Check camera permissions in Chrome**. With a Chrome window picked, you
+can omit **in Chrome**. The agent opens that device page and checks the
+selected default twice. Ask means sites can request access. Block means
+the default denies access. Individual sites can have exceptions. This
+does not identify active recording or read site names. Use **Open camera
+settings** to navigate without requesting a reading.
+
 In Windows 0.166.0, keep one regular English
 Chrome window open. In **Ask**, type or say "Check camera and microphone
 permissions in Chrome". Choose **Open** to run the check. Automatic navigation

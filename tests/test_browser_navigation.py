@@ -189,6 +189,34 @@ class BrowserNavigation(unittest.TestCase):
             self.assertFalse(plan(text, "chrome.exe"))
             self.assertIsNone(named_app(text, ai=True))
 
+    def test_only_explicit_single_device_checks_request_a_reading(self):
+        from skyfall.navigation import device_report, named_app
+        for name, key in (("camera", "cameraprefs"), ("microphone", "micprefs")):
+            route = (("chrome", key),)
+            for scope, suffix in (("named", " in chrome"), ("chrome.exe", "")):
+                phrase = vocabulary(False, ask=True, browser=scope)["check " + name + " permissions" + suffix]
+                self.assertEqual(plan(phrase, "chrome.exe"), route)
+                self.assertEqual(named_app(phrase), "chrome" if suffix else None)
+                self.assertTrue(device_report(phrase, route))
+                self.assertFalse(plan(phrase, "msedge.exe"))
+                self.assertEqual(cost(route), 6)
+            self.assertFalse(device_report("Open " + name + " settings", route))
+            self.assertFalse(device_report("Read " + name + " permissions", (("chrome", "siteprefs"),)))
+        for text in ("Check camera permissions and allow access", "Check Chrome mic permissions in Chrome",
+                     "Review mic permissions for example.com", "Check camera permissions in Edge"):
+            self.assertFalse(device_report(text, (("chrome", "micprefs"),)))
+            self.assertFalse(device_report(text, (("chrome", "cameraprefs"),)))
+
+    def test_single_device_overlay_omits_unrequested_results(self):
+        from skyfall.annotations import Annotations
+        ink = Mock()
+        Annotations.device_defaults(ink, 2, 3, 4, None, "block")
+        ink._send.assert_called_once_with("confirm 2 3 4 devices skip block")
+        for values in ((None, None), ("allow", None), ("skip", "ask")):
+            with self.assertRaises(ProbeError):
+                Annotations.device_defaults(ink, 2, 3, 4, *values)
+        self.assertEqual(ink._send.call_count, 1)
+
     def test_permission_summary_rejects_missing_or_untrusted_samples(self):
         route = plan("Review camera and microphone permissions", "chrome.exe")
         guard = Mock()

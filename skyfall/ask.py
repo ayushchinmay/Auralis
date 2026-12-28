@@ -756,7 +756,7 @@ class Workspace:
                     verify(stop)
             if command:
                 result = self._navigate(prepared, pid, handle, verify, boundary, stop, focus,
-                                        spare=spare - int(launched))
+                                        spare=spare - int(launched), request=command)
                 if result.outcome in ("opened", "present") and not stop.is_set():
                     from .app_sequence import Step, replay_command
                     self.app_replay = replay_command((Step(app, explicit=bool(explicit)),), (prepared,))
@@ -1123,7 +1123,7 @@ class Workspace:
         self._verify(stop)
         if self.check is not lease or (self.pid, self.handle) != (pid, handle) or not self.writable:
             raise ProbeError("tabs_window")
-        result = self._navigate(prepared, pid, handle, self._verify, boundary, stop, spare=spare)
+        result = self._navigate(prepared, pid, handle, self._verify, boundary, stop, spare=spare, request=text)
         if (key and result.outcome in ("opened", "present") and not stop.is_set() and self.check is lease
                 and self.writable and (self.pid, self.handle) == (pid, handle)
                 and goal_views.valid_routes(group, prepared[0])):
@@ -1164,11 +1164,11 @@ class Workspace:
                 return Review("navigation", "Batch limit", "This destination needs more steps than allowed.", "abstain")
         return routes, bool(question)
 
-    def _navigate(self, prepared, pid, handle, verify, boundary, stop, focus=None, *, spare=0, confirm=True):
-        from .navigation import LABELS, device_pair, navigate_many
+    def _navigate(self, prepared, pid, handle, verify, boundary, stop, focus=None, *, spare=0, confirm=True, request=None):
+        from .navigation import LABELS, device_report, navigate_many
         routes, question = prepared
         defaults = {}
-        options = {"defaults": defaults} if not question and device_pair(routes) else {}
+        options = {"defaults": defaults} if not question and device_report(request, routes) else {}
         timing = []
         if tuple(routes) == (("audacity", "audtiming"),):
             if question:
@@ -1195,16 +1195,18 @@ class Workspace:
                               f"Buffer {sample.buffer_ms} ms. Project {sample.project:,} Hz. "
                               f"Default {sample.default:,} Hz. No settings changed.", state)
             if options:
-                if stop.is_set() or set(defaults) != {"cameraprefs", "micprefs"}:
+                if stop.is_set() or set(defaults) != {key for _, key in routes}:
                     raise ProbeError("named_changed")
-                camera, mic = defaults["cameraprefs"], defaults["micprefs"]
+                summary = "  /  ".join(f"{name} {defaults[key].capitalize()}" for key, name in
+                                         (("cameraprefs", "Camera"), ("micprefs", "Microphone")) if key in defaults)
                 if confirm and focus is not None and bundled_helpers():
                     try:
-                        self.session.ink.device_defaults(pid, handle, boundary[0], camera, mic)
+                        self.session.ink.device_defaults(pid, handle, boundary[0],
+                                                         defaults.get("cameraprefs"), defaults.get("micprefs"))
                     except (ProbeError, OSError):
                         pass
                 return Review("navigation", "Chrome permission defaults",
-                              f"Camera {camera.capitalize()}  /  Microphone {mic.capitalize()}. "
+                              f"{summary}. "
                               "Individual sites may have exceptions. No settings changed.", state)
             # The named app may cover the panel. Show a passive, self-expiring
             # result only over the verified foreground window. A drawing failure
@@ -1251,16 +1253,16 @@ class Workspace:
                 return Review("navigation", "Navigation preview", goal_views.describe(group)
                               + ". Choose Open with AI to continue.", "preview")
         if (callable(image) and os.name == "nt" and type(text) is str and
-                text.lower().startswith(("what is ", "read ", "check ", "review ", "where", "which ", "open", "show ", "go to", "take me", "bring up", "navigate",
+                text.lower().startswith(("what is ", "what are ", "read ", "check ", "review ", "where", "which ", "open", "show ", "go to", "take me", "bring up", "navigate",
                                          "please", "in ", "help me ", "let me ", "i need ", "i want "))):
             from .navigation import LABELS, SECTIONS, fixed_plan, plan as nav_plan, navigation_question, preview_path
             from .editors import DESTINATIONS, IMAGES, OFFICE
             program = image()
             routes = nav_plan(text, program)
-            from .navigation import DEVICE_PREVIEW, device_pair
-            if device_pair(routes):
+            from .navigation import device_preview
+            if note := device_preview(text, routes):
                 self._verify(stop)
-                return Review("navigation", "Chrome permission defaults", DEVICE_PREVIEW, "preview")
+                return Review("navigation", "Chrome permission defaults", note, "preview")
             if routes and not fixed_plan(text, program):
                 self._verify(stop)
                 steps = " → ".join(preview_path(*route) for route in routes)

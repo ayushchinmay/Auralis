@@ -102,11 +102,11 @@ class Annotations:
 
     def device_defaults(self, pid, handle, tick, camera, mic):
         if (type(pid) is not int or not 0 < pid < 2**31 or type(handle) is not int or not 0 < handle < 2**63
-                or type(tick) is not int or not 0 <= tick < 2**32 or camera not in ("ask", "block")
-                or mic not in ("ask", "block")):
+                or type(tick) is not int or not 0 <= tick < 2**32 or (camera is None and mic is None)
+                or any(v is not None and (type(v) is not str or v not in ("ask", "block")) for v in (camera, mic))):
             raise ProbeError("ink_invalid")
         self.open()
-        return self._send(f"confirm {pid} {handle} {tick} devices {camera} {mic}")
+        return self._send(f"confirm {pid} {handle} {tick} devices {camera or 'skip'} {mic or 'skip'}")
 
     def dismiss(self):
         self._send("dismiss")

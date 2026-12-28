@@ -130,6 +130,17 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                     check(observed == ["cameraprefs", "micprefs"], "named device route")
                     actions.extend(observed)
                     check("Camera Ask" in report.detail and "Microphone Block" in report.detail, "unexpected default")
+                    for device, key, expected, other in (("camera", "cameraprefs", "Camera Ask", "Microphone"),
+                                                         ("microphone", "micprefs", "Microphone Block", "Camera")):
+                        query = "Check " + device + " permissions in Chrome"
+                        check("No permission changes" in work.preview(query).detail, "single device preview")
+                        with patch.dict(config["safety"], max_batch=6):
+                            one = send(query, key, ai=True)
+                        check(expected in one.detail and other not in one.detail, "wrong single default")
+                        same = send("Read my " + device + " permissions", key, state="present")
+                        check(same.detail == one.detail, "present value")
+                        plain = send("Open " + device + " settings", key, state="present")
+                        check(expected not in plain.detail, "unrequested device read")
                     send("Open site settings", "siteprefs")
                     reverse = send("Review microphone and camera permissions", "micprefs", "cameraprefs")
                     check(report.detail == reverse.detail, "device order changed readings")
