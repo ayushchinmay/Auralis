@@ -452,6 +452,9 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
             if browser == "vlc.exe":
                 phrases.update({key.removesuffix(" in v l c"): text.removesuffix(" in VLC")
                                 for key, text in purpose_commands().items() if key.endswith(" in v l c")})
+            if browser in ("named", "audacity.exe") and not continuing:
+                question = "What is my buffer length" + (" in Audacity" if browser == "named" else "")
+                phrases[question.lower()] = question + "?"
             if browser == "audacity.exe":
                 phrases.update({key.removesuffix(" in audacity"): text.removesuffix(" in Audacity")
                                 for key, text in purpose_commands().items() if key.endswith(" in audacity")})

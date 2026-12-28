@@ -138,6 +138,8 @@ AUDACITY = {
     "audprefs": Destination("Preferences", "Edit → Preferences", ("settings", "preferences dialog")),
     "auddevice": audio_page("Audio settings", "Audio Settings", "audio preferences", "audio devices",
                             "audio device settings", "buffer size", "sample rate", "audio latency"),
+    "audtiming": audio_page("Audio timing", "Audio Settings", "buffer length", "audio buffer length",
+                            "sample rate and buffer length"),
     "audplay": audio_page("Playback settings", "Playback", "playback preferences"),
     "audrecord": audio_page("Recording settings", "Recording", "recording preferences"),
     "audmidi": audio_page("MIDI devices", "MIDI Devices", "midi settings", "midi preferences"),
@@ -237,6 +239,10 @@ def ambiguous_explorer(text):
 def plan(text, app):
     if type(text) is not str or not text.isprintable() or len(text) > 240 or app not in DESTINATIONS:
         return ()
+    if app == "audacity" and re.fullmatch(
+            r"(?:what is|read|check) (?:my |the )?(?:audio timing|(?:audio )?buffer length|"
+            r"sample rate and buffer length)(?: in audacity)?[?.!]?", " ".join(text.lower().split())):
+        return ((app, "audtiming"),)
     parts = re.split(r",? (?:and )?then ", " ".join(text.lower().replace("’", "'").split()))
     if len(parts) > 4 or (app == "code" and ambiguous_explorer(text)):
         return ()

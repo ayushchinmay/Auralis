@@ -164,12 +164,20 @@ internal sealed class Annotations : ApplicationContext
     }
 
     static InkLayer Confirmation(string label, bool opened, Rectangle area, float scale, Func<bool> valid,
-                                 bool devices = false)
+                                 bool devices = false, bool timing = false)
     {
         var at = new Point(area.Left + (int)(34 * scale), area.Bottom - (int)(135 * scale));
         var detail = label == "Browser tab" ? (opened ? "Selected" : "Already selected") :
                      (opened ? "Opened" : "Already open");
-        if (devices) {
+        if (timing) {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(label, @"\A[1-9][0-9]{3,5} [1-9][0-9]{3,5} [1-9][0-9]{0,3}\z"))
+                throw new InvalidOperationException();
+            var values = label.Split(' ');
+            if (values.Take(2).Any(v => Int32.Parse(v) < 8000 || Int32.Parse(v) > 768000))
+                throw new InvalidOperationException();
+            label = "Buffer length   " + values[2] + " ms";
+            detail = "Project " + values[0] + " Hz   /   Default " + values[1] + " Hz";
+        } else if (devices) {
             var states = label.Split(' ');
             if (states.Length != 2 || states.Any(s => s != "ask" && s != "block"))
                 throw new InvalidOperationException();
@@ -177,7 +185,7 @@ internal sealed class Annotations : ApplicationContext
             detail = "Camera " + states[0] + "   /   Microphone " + states[1];
         }
         var ink = new Ink("point", Color.FromArgb(59, 220, 166), label + "\n" + detail, at);
-        return InkLayer.Present(ink, area, scale, devices ? 3200 : 1750, valid, true);
+        return InkLayer.Present(ink, area, scale, (devices || timing) ? 3200 : 1750, valid, true);
     }
 
     bool Confirm(string command)
@@ -187,7 +195,7 @@ internal sealed class Annotations : ApplicationContext
         long id;
         if (args.Length != 6 || !UInt32.TryParse(args[1], out pid) || pid == 0 ||
             !Int64.TryParse(args[2], out id) || id < 1 || !UInt32.TryParse(args[3], out tick) ||
-            (args[4] != "opened" && args[4] != "present" && args[4] != "devices") ||
+            (args[4] != "opened" && args[4] != "present" && args[4] != "devices" && args[4] != "timing") ||
             !System.Text.RegularExpressions.Regex.IsMatch(args[5], @"\A[A-Za-z0-9 ]{2,40}\z"))
             throw new InvalidOperationException();
         IntPtr root = new IntPtr(id), target = GetForegroundWindow();
@@ -210,7 +218,7 @@ internal sealed class Annotations : ApplicationContext
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(target) / 96f));
         if (area.Width < 340 * scale || area.Height < 185 * scale) return false;
         HidePractice();
-        practice = Confirmation(args[5], args[4] == "opened", area, scale, valid, args[4] == "devices");
+        practice = Confirmation(args[5], args[4] == "opened", area, scale, valid, args[4] == "devices", args[4] == "timing");
         return !practice.IsDisposed;
     }
 
@@ -946,6 +954,10 @@ internal sealed class Annotations : ApplicationContext
             using (var test = new Annotations(0))
             {
                 bool keep = true;
+                using (var timing = Confirmation("48000 44100 100", true, area, 1, () => keep, false, true)) {
+                    if (!IsWindowVisible(timing.Handle) ||
+                        SendMessage(timing.Handle, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() != -1) return 40;
+                }
                 using (var defaults = Confirmation("ask block", true, area, 1, () => keep, true)) {
                     if (!IsWindowVisible(defaults.Handle) ||
                         SendMessage(defaults.Handle, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() != -1) return 39;

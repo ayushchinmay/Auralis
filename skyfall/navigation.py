@@ -217,6 +217,8 @@ def preview_path(app, key):
         return "History \u2192 Open history page"
     if app == "chrome" and key == "bookmarks":
         return "Bookmarks and lists → Open bookmarks manager"
+    if (app, key) == ("audacity", "audtiming"):
+        return editors.AUDACITY[key].path + " (read project rate, default rate and buffer length)"
     if app in editors.DESTINATIONS:
         return editors.DESTINATIONS[app][key].path
     if key in PERMISSIONS:
@@ -534,12 +536,13 @@ class _VlcVideoGuard(DispatchGuard):
         return bool(title(hwnd, name, len(name)) and name.value == "Adjustments and Effects")
 
 
-def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=None, spare=0, defaults=None):
+def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=None, spare=0, defaults=None, timing=None):
     """One input boundary across the batch, one new observation per destination."""
     if page := preference_page(routes):
         from .tree_navigation import navigate_preference
         app, action = routes[0]
-        state = navigate_preference(run, app, page, pid, handle, boundary, stop, verify, focus)
+        options = {"timing": timing} if timing is not None else {}
+        state = navigate_preference(run, app, page, pid, handle, boundary, stop, verify, focus, **options)
         run.emit(dict(event="editor_navigation", editor=app, action=action, status=state))
         return [state]
     results = []

@@ -1802,6 +1802,15 @@ physical client area and checks the center is unobstructed. Selection
 uses the accessibility item ID. Both the native selection and caption
 must confirm the page. A stop can leave the dialog or a page open.
 
+The explicit Audacity audio timing request also requires the Audio Settings
+page and two matching observations of the same controls. Check the full
+group layouts and static captions before reading the two sample rate
+selectors and the buffer length field. Require a plain edit style, no
+password character and a negative UI Automation password flag. The
+controller accepts only bounded numeric rates and milliseconds. It leaves
+device names, custom rate edits and the compensation field unread. Values
+stay out of model prompts and navigation logs.
+
 Voice and typed requests share these checks. The optional local model
 can choose a relevant catalog destination or abstain. It cannot supply a
 menu ID, selector, device name or setting value. Replay resolves the

@@ -189,7 +189,7 @@ def trial(task, desk, name, pid, hwnd, desktop, exe, stack, audio):
     from skyfall.voice import DEFAULTS, transcribe
     from skyfall.windows import compiled_helper
 
-    check(task in ("audacity-pages","intent","workspace"), "unknown Audacity task")
+    check(task in ("audacity-pages","intent","workspace","audio-read"), "unknown Audacity task")
     ai = task in ("intent", "workspace")
     run, config = Run(), load_config(Path("config.yaml"))
     config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
@@ -255,7 +255,26 @@ def trial(task, desk, name, pid, hwnd, desktop, exe, stack, audio):
         if not ai:
             calls.side_effect = AssertionError("unexpected inference")
         check(not panel.auto_open.get() and not panel.allow_start.get() and not panel.work.pid, "unexpected permission")
-        if task == "workspace":
+        if task == "audio-read":
+            with compiled_helper(run,"SpeechBridge") as engine:
+                speech_only(engine)
+                draft = transcribe(engine,lambda: nullcontext(chunks(audio,False)),False,DEFAULTS,
+                                   Event(),ask=True,browser="named")
+            check(draft.text == "What is my buffer length in Audacity?" and not draft.review_only, "timing speech")
+            panel.voice_draft(draft)
+            check(not focus and not panel.busy and target() == hwnd, "voice draft acted")
+            panel.preview()
+            check(not focus and target() == hwnd and "read project rate" in panel.detail.cget("text"), "timing preview")
+            panel.auto_toggle.invoke()
+            request(draft.text, 0, draft=draft)
+            check("Buffer 100 ms. Project 44,100 Hz. Default 44,100 Hz." in panel.detail.cget("text"), "wrong readings")
+            request(panel.work.app_replay,0,status="present")
+            check("Buffer 100 ms" in panel.detail.cget("text"), "repeat")
+            request("Open playback settings in Audacity",1)
+            request("Open audio timing in Audacity",0)
+            check("Buffer 100 ms" in panel.detail.cget("text") and "44100" not in str(run.events)
+                  and "44,100" not in str(run.events), "wrong result or numeric leak")
+        elif task == "workspace":
             prompt = "Help me check playback devices for my headphones in Audacity"
             panel.text.set(prompt)
             panel.preview()

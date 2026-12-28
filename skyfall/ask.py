@@ -1067,6 +1067,11 @@ class Workspace:
         routes, question = prepared
         defaults = {}
         options = {"defaults": defaults} if not question and device_pair(routes) else {}
+        timing = []
+        if tuple(routes) == (("audacity", "audtiming"),):
+            if question:
+                raise ProbeError("named_changed")
+            options = {"timing": timing}
         states = navigate_many(self.session.run, pid, handle, routes, boundary, stop, verify,
                                focus=focus, spare=spare, **options)
         if (not states or len(states) > len(routes) or
@@ -1075,6 +1080,18 @@ class Workspace:
             raise ProbeError("named_changed")
         label, state = LABELS[routes[len(states)-1][1]], states[-1]
         if state in ("opened", "present"):
+            if "timing" in options:
+                if stop.is_set() or len(timing) != 1:
+                    raise ProbeError("named_changed")
+                sample = timing[0]
+                if confirm and bundled_helpers():
+                    try:
+                        self.session.ink.audio_timing(pid, handle, boundary[0], sample)
+                    except (ProbeError, OSError):
+                        pass
+                return Review("navigation", "Audacity audio timing",
+                              f"Buffer {sample.buffer_ms} ms. Project {sample.project:,} Hz. "
+                              f"Default {sample.default:,} Hz. No settings changed.", state)
             if options:
                 if stop.is_set() or set(defaults) != {"cameraprefs", "micprefs"}:
                     raise ProbeError("named_changed")
@@ -1101,6 +1118,9 @@ class Workspace:
             detail = "Verified open." if state == "opened" else "Already open."
             return Review("navigation", label, ("Local AI chose this destination. " if question else "") + detail, state)
         from .editors import OFFICE
+        if "timing" in options and state in ("changed", "uncertain", "unavailable"):
+            return Review("navigation", "Audio timing unavailable",
+                          "Could not verify both rates and buffer length. Check the Audio Settings page.", state)
         if routes[0][0] == "code" and state in ("layout", "budget"):
             reason = ("This layout needs more menu steps. Try opening this view on its own."
                       if state == "budget" else "Show the Activity Bar or application menu and try again.")
@@ -1129,7 +1149,7 @@ class Workspace:
                 return Review("navigation", "Navigation preview", goal_views.describe(group)
                               + ". Choose Open with AI to continue.", "preview")
         if (callable(image) and os.name == "nt" and type(text) is str and
-                text.lower().startswith(("check ", "review ", "where", "which ", "open", "show ", "go to", "take me", "bring up", "navigate",
+                text.lower().startswith(("what is ", "read ", "check ", "review ", "where", "which ", "open", "show ", "go to", "take me", "bring up", "navigate",
                                          "please", "in ", "help me ", "let me ", "i need ", "i want "))):
             from .navigation import LABELS, SECTIONS, fixed_plan, plan as nav_plan, navigation_question, preview_path
             from .editors import DESTINATIONS, IMAGES, OFFICE
@@ -1148,7 +1168,7 @@ class Workspace:
                                DESTINATIONS[routes[0][0]][routes[0][1]].preference_path or
                                len(routes) > 1 or not text.lower().startswith("where")):
                     self._verify(stop)
-                    steps = " → ".join(DESTINATIONS[app][key].path for app, key in routes)
+                    steps = " → ".join(preview_path(app, key) for app, key in routes)
                     return Review("navigation", "Editor preview", steps + ". Choose Open to navigate.", "preview")
                 if not routes and ai is True and navigation_question(text, program):
                     self._verify(stop)

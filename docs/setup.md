@@ -700,6 +700,15 @@ The cursor opens **Edit → Preferences** and selects **Audio Settings**.
 Leave it open for your next request. “Open preferences in Audacity”
 alone keeps the current page selected.
 
+In the development build after 0.159.0, ask **What is my buffer length
+in Audacity?** or choose **App guide > Tools > Audacity > Audio timing**.
+The assistant reads the buffer length in milliseconds and the project
+and default sample rates. Replay reads the current values again. This is
+a configured buffer length, not a measurement of round-trip latency.
+The reader requires the English Audio Settings layout, standard whole-Hz
+rate selections and a positive whole-millisecond buffer length. Custom
+rates and other layouts can leave the dialog open without a result.
+
 | Request | Page |
 | --- | --- |
 | Where can I choose my headphones in Audacity? | Audio Settings |

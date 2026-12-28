@@ -479,7 +479,8 @@ static partial class TreeNav
         string reply;
         try {
             kicad = args.Length == 4 && args[3] == "preferences";
-            audacity = args.Length == 4 && args[3] == "audacity";
+            bool timing = args.Length == 4 && args[3] == "audtiming";
+            audacity = timing || (args.Length == 4 && args[3] == "audacity");
             combined = args.Length == 4 && args[3] == "settings";
             Require((args.Length == 3 || kicad || audacity || combined) && Regex.IsMatch(args[2],@"\A[a-f0-9]{32}\z"));
             Require(SetProcessDpiAwarenessContext(new IntPtr(-4)));
@@ -499,6 +500,15 @@ static partial class TreeNav
                     var title = new StringBuilder(96);
                     Require(GetWindowText(window,title,title.Capacity) > 0 && String.Equals(
                         title.ToString(),"Preferences: " + labels[0],StringComparison.OrdinalIgnoreCase),"changed");
+                    if (timing) {
+                        failure = "changed";
+                        IntPtr[] before, after;
+                        string sample = AudioSnapshot(out before);
+                        Pause(65);
+                        Require(sample == AudioSnapshot(out after) && before.SequenceEqual(after));
+                        Check();
+                        reply += " timing " + sample;
+                    }
                 }
             }
         } catch (Exception) { reply = pending ? "uncertain" : failure; }

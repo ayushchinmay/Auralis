@@ -127,6 +127,86 @@ static partial class TreeNav
         return result;
     }
 
+    // Only the signed Audacity Audio Settings dialog uses this read.
+    // No general edit reader, device names, or user-provided selectors.
+    [DllImport("user32.dll", EntryPoint="SendMessageTimeoutW", CharSet=CharSet.Unicode, ExactSpelling=true)]
+    static extern IntPtr ReadCaption(IntPtr h, uint message, IntPtr capacity, StringBuilder text,
+                                    uint flags, uint timeout, out IntPtr result);
+
+    static string AudioText(IntPtr h, string kind)
+    {
+        Check();
+        Require(audacity && Ancestor(h,1) != IntPtr.Zero && GetAncestor(h,2) == window &&
+                ClassOf(h) == kind && IsWindowVisible(h) && IsWindowEnabled(h));
+        IntPtr result;
+        if (kind == "Edit") {
+            Require((TreeStyle(h,-16) & 0xffff) == 0x80 &&
+                    SendMessageTimeout(h,0xd2,IntPtr.Zero,IntPtr.Zero,2,250,out result) != IntPtr.Zero &&
+                    result == IntPtr.Zero); // EM_GETPASSWORDCHAR
+        }
+        if (kind != "Static") {
+            var node = AutomationElement.FromHandle(h);
+            Require(node.Current.ProcessId == app.Id && !node.Current.IsPassword && !node.Current.IsOffscreen &&
+                    node.Current.ControlType == (kind == "Edit" ? ControlType.Edit : ControlType.ComboBox));
+        }
+        var text = new StringBuilder(64);
+        Require(ReadCaption(h,13,(IntPtr)text.Capacity,text,2,250,out result) != IntPtr.Zero &&
+                result.ToInt64() == text.Length && text.Length < 63);
+        return text.ToString();
+    }
+
+    static string AudioSnapshot(out IntPtr[] controls)
+    {
+        Check();
+        var title = new StringBuilder(64);
+        Require(labels.Length == 1 && labels[0] == "audio settings" && Read(0).done &&
+                GetWindowText(window,title,title.Capacity) > 0 && title.ToString() == "Preferences: Audio Settings");
+        var groups = new Dictionary<IntPtr,List<IntPtr>>();
+        int count = 0;
+        bool ok = true;
+        EnumChildWindows(window,delegate(IntPtr h,IntPtr unused) {
+            if (++count > 2048) return ok = false;
+            if (!IsWindowVisible(h)) return true;
+            int pid;
+            if (GetWindowThreadProcessId(h,out pid) != thread || pid != app.Id) return ok = false;
+            var parent = GetAncestor(h,1);
+            if (!groups.ContainsKey(parent)) groups[parent] = new List<IntPtr>();
+            groups[parent].Add(h);
+            return true;
+        },IntPtr.Zero);
+        Require(ok);
+        IntPtr rates = IntPtr.Zero, latency = IntPtr.Zero;
+        foreach (var group in groups) {
+            var fields = group.Value;
+            if (ClassOf(group.Key) != "Button" || (TreeStyle(group.Key,-16) & 15) != 7) continue;
+            string shape = String.Join(" ",fields.ConvertAll(ClassOf));
+            if (shape == "Static ComboBox Edit Button Static ComboBox Edit Static ComboBox" &&
+                AudioText(fields[0],"Static") == "&Project Sample Rate:" &&
+                AudioText(fields[4],"Static") == "D&efault Sample Rate:" &&
+                AudioText(fields[7],"Static") == "Default Sample &Format:") {
+                Require(rates == IntPtr.Zero);
+                rates = group.Key;
+            }
+            if (shape == "Static Edit Static Static Edit Static" &&
+                AudioText(fields[0],"Static") == "&Buffer length:" &&
+                AudioText(fields[2],"Static") == "milliseconds" &&
+                AudioText(fields[3],"Static") == "&Latency compensation:" &&
+                AudioText(fields[5],"Static") == "milliseconds") {
+                Require(latency == IntPtr.Zero);
+                latency = group.Key;
+            }
+        }
+        Require(rates != IntPtr.Zero && latency != IntPtr.Zero && Ancestor(rates,1) == Ancestor(latency,1));
+        controls = new[]{rates,latency,groups[rates][1],groups[rates][5],groups[latency][1]};
+        string project = AudioText(controls[2],"ComboBox"), standard = AudioText(controls[3],"ComboBox");
+        string buffer = AudioText(controls[4],"Edit");
+        Require(Regex.IsMatch(project,@"\A[1-9][0-9]{3,5} Hz\z") &&
+                Regex.IsMatch(standard,@"\A[1-9][0-9]{3,5} Hz\z") &&
+                Regex.IsMatch(buffer,@"\A[1-9][0-9]{0,3}\z"));
+        Check();
+        return project.Split(' ')[0] + " " + standard.Split(' ')[0] + " " + buffer;
+    }
+
     static string[] classicBindings;
     static readonly string[] ClassicGroups = {
         "common", "pcb editor", "schematic editor", "gerbview", "3d viewer",
@@ -307,6 +387,8 @@ static partial class TreeNav
                 Require(done == ((state & 2) != 0));
                 if (selected == null) selected = current.ToString();
                 Require(selected == current.ToString() || (pending && done),"changed");
+                // Pin follow-up timing reads to the verified destination after a page change.
+                if (audacity && pending && done) selected = current.ToString();
                 // SELFLAG_TAKESELECTION. Do not invoke the default action.
                 return new Target(box,delegate {
                     Require(Query(h,FromAccessible,(IntPtr)id,IntPtr.Zero) == item);

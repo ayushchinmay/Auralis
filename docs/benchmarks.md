@@ -1825,6 +1825,16 @@ python -B -m benchmarks.editor_navigation_lab tree/menu-uia-toggle tree/menu-uia
 python -B -m benchmarks.windows_upgrade_lab
 ```
 
+## Audacity audio timing on the Windows lab branch
+
+Run `python -B -m benchmarks.editor_navigation_lab audacity/audio-read`.
+A blank portable Audacity 3.7.6 profile on a private desktop showed a
+100 ms buffer and 44,100 Hz for both project and default rates. The test
+supplied recognized words, opened Audio Settings, repeated the read,
+visited Playback and returned for another read. All four requests passed
+without model calls. This exercises navigation and field verification.
+Microphone recognition and the packaged overlay need separate checks.
+
 ## Audacity preferences in 0.118.0
 
 The installed Windows panel navigated all 13 top-level pages of an

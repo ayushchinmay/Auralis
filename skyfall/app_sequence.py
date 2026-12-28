@@ -447,6 +447,8 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                 if reply.outcome not in ("opened", "present"):
                     return Review("navigation", f"Stopped at {title}", reply.detail, reply.outcome)
                 title += " → " + " → ".join(navigation.LABELS[key] for _, key in option[0])
+                if tuple(option[0]) == (("audacity", "audtiming"),):
+                    title += "\n" + reply.detail
             else:
                 with DispatchGuard(current, stop, target_focus=handle) as guard:
                     verify(stop)

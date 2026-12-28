@@ -32,6 +32,30 @@ class AudacityCommands(TestCase):
         self.assertEqual(app_sequence.fixed_steps("Open Audacity then open MIDI devices"),
                          (("audacity", True, ("audmidi",)),))
 
+    def test_audio_timing_requires_explicit_scope_and_fresh_numbers(self):
+        from skyfall.tree_goals import Goal
+        text = "What is my buffer length in Audacity?"
+        self.assertEqual(voice.vocabulary(False, ask=True, browser="named")[text[:-1].lower()], text)
+        self.assertEqual(navigation.named_app(text), "audacity")
+        self.assertEqual(navigation.plan(text, "audacity.exe"), (("audacity", "audtiming"),))
+        self.assertIsNone(navigation.named_app("What is my buffer length?"))
+        for unsafe in ("Set buffer length to 20 in Audacity", text + " then record", "Read my password in Audacity"):
+            self.assertFalse(navigation.plan(unsafe, "audacity.exe"))
+        def exchange(reply, timing):
+            return tree_navigation.exchange(SimpleNamespace(stdin=BytesIO()), lambda **kw: reply,
+                                            Goal(("audio settings",)), 3, Mock(), ApprovalStop(), None,
+                                            allow_tabs=False, timing=timing)
+        samples = []
+        self.assertEqual(exchange("present timing 48000 44100 50", samples), "present")
+        self.assertEqual(samples, [tree_navigation.AudacityTiming(48000, 44100, 50)])
+        self.assertNotIn("48000", repr(samples))
+        with self.assertRaises(ProbeError):
+            exchange("present timing 48000 44100 50", None)
+        for reply in ("present", "present timing 48000 44100 0", "present timing 48000 999999 100",
+                      "present timing 48000 44100 -130", "present timing 48000 44100 50 extra"):
+            with self.assertRaises(ProbeError):
+                exchange(reply, [])
+
     def test_voice_and_picked_window(self):
         for context in ("named", "audacity.exe"):
             words = voice.vocabulary(False, ask=True, browser=context)

@@ -53,6 +53,13 @@ class AudioReading:
     samples: int
 
 
+@dataclass(frozen=True, repr=False)
+class AudacityTiming:
+    project: int
+    default: int
+    buffer_ms: int
+
+
 @dataclass
 class CategoryHint:
     preferred: int = 0
@@ -75,10 +82,13 @@ def _remember(cache, key, hint):
         cache.pop(next(iter(cache)))
 
 
-def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=True, category=None):
+def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=True, category=None, timing=None):
     """Exact routes count path depth. Discovery counts individual approved moves."""
     discovering = type(goal) is page_goals.Search
     if not _valid(goal) or type(limit) is not int or not 1 <= limit <= 8:
+        raise ProbeError("tabs_invalid_request")
+    if timing is not None and (allow_tabs or goal != tree_goals.Goal(("audio settings",))
+                               or type(timing) is not list or timing):
         raise ProbeError("tabs_invalid_request")
     control = discovering and goal.control
     labels = []
@@ -111,6 +121,12 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
         verify()
         rank = tab = 0
         reading = None
+        sample = None
+        if timing is not None and line.startswith(("opened", "present")):
+            sample = re.fullmatch(r"(opened|present) timing ([1-9][0-9]{3,5}) ([1-9][0-9]{3,5}) ([1-9][0-9]{0,3})", line)
+            if not sample or not all(8000 <= int(rate) <= 768000 for rate in sample.groups()[1:3]):
+                raise ProbeError("tabs_unverified")
+            line = sample[1]
         if control and goal.read_audio:
             if match := re.fullmatch(r"((?:present|reached)(?: [1-6](?: [1-5])?)?) audio ([1-9][0-9]{3,5}) ([1-9][0-9]{0,4})", line):
                 line, hz, samples = match[1], int(match[2]), int(match[3])
@@ -148,6 +164,8 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
                 raise ProbeError("tabs_unverified")
             if rank:
                 category.verified, category.verified_tab = rank, tab
+            if sample is not None:
+                timing.append(AudacityTiming(*map(int, sample.groups()[1:])))
             return reading or line
         match = re.fullmatch(r"(expand|select|visit|return|inspect|back) ([1-8])", line)
         if not match or moves >= limit or selected or returning:
@@ -228,7 +246,7 @@ def navigate(work, goal, boundary, stop, progress, *, via_menu=False, continuing
                      workspace=work, previous=previous)
 
 
-def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, focus):
+def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, focus, *, timing=None):
     """Reuse the same verified modal handoff without granting a standing connection."""
     from . import editors, target
     dialog_only = app == "audacity" and page is editors.AUDACITY["audprefs"]
@@ -238,12 +256,15 @@ def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, foc
     goal = None if dialog_only else tree_goals.Goal(page.preference_path)
     if (not dialog_only and not _valid(goal)) or page.cost != len(page.preference_path) + 2:
         raise ProbeError("tabs_invalid_request")
+    if (timing is not None) != (app == "audacity" and page is editors.AUDACITY["audtiming"]):
+        raise ProbeError("tabs_invalid_request")
     with target.bind(pid, handle) as lease:
-        return _navigate(run, app, pid, handle, lease, goal, page.cost, boundary, stop, verify, focus, None)
+        return _navigate(run, app, pid, handle, lease, goal, page.cost, boundary, stop, verify, focus, None,
+                         timing=timing)
 
 
 def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_source, focus, progress,
-              *, via_menu=False, workspace=None, previous=None):
+              *, via_menu=False, workspace=None, previous=None, timing=None):
     desktop = named_window.Desktop()
     kicad = app in ("pcbnew", "eeschema")
     audacity = app == "audacity"
@@ -262,7 +283,7 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
             path = stack.enter_context(launch.executable(app, desktop))
             if Path(lease.image_path() or "") != path:
                 raise ProbeError("named_changed")
-            extra = ("audacity" if audacity else "preferences",)
+            extra = ("audtiming" if timing is not None else "audacity" if audacity else "preferences",)
         if menu:
             from .menu_preferences import DialogRef, MenuGuard
             monitor = MenuGuard(boundary, stop, desktop, pid, handle, audacity=audacity)
@@ -369,7 +390,7 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                 result = "present"
             else:
                 result = exchange(child, receive, goal, limit, verify, stop, progress,
-                                  allow_tabs=not (kicad or audacity), category=category)
+                                  allow_tabs=not (kicad or audacity), category=category, timing=timing)
             reading = result if isinstance(result, AudioReading) else None
             if reading:
                 result = reading.status

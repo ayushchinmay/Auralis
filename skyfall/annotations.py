@@ -90,6 +90,16 @@ class Annotations:
         self.open()
         return self._send(f"confirm {pid} {handle} {tick} {state} {LABELS[action]}")
 
+    def audio_timing(self, pid, handle, tick, sample):
+        from .tree_navigation import AudacityTiming
+        if (type(pid) is not int or not 0 < pid < 2**31 or type(handle) is not int or not 0 < handle < 2**63
+                or type(tick) is not int or not 0 <= tick < 2**32 or type(sample) is not AudacityTiming
+                or any(type(n) is not int or not 8000 <= n <= 768000 for n in (sample.project, sample.default))
+                or type(sample.buffer_ms) is not int or not 1 <= sample.buffer_ms <= 9999):
+            raise ProbeError("ink_invalid")
+        self.open()
+        return self._send(f"confirm {pid} {handle} {tick} timing {sample.project} {sample.default} {sample.buffer_ms}")
+
     def device_defaults(self, pid, handle, tick, camera, mic):
         if (type(pid) is not int or not 0 < pid < 2**31 or type(handle) is not int or not 0 < handle < 2**63
                 or type(tick) is not int or not 0 <= tick < 2**32 or camera not in ("ask", "block")

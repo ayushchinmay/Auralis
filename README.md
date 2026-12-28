@@ -131,7 +131,9 @@ open, ask “Where can I reduce audio latency in Audacity?” Choose **Open**
 or enable automatic navigation for the session. The cursor opens
 **Edit → Preferences → Audio Settings** and checks the selection.
 Try “Open keyboard shortcuts in Audacity” to switch pages. Both requests
-work offline without a model. See [Audacity preferences](docs/setup.md#open-audacity-preferences).
+work offline without a model. In the development build, ask **What is my
+buffer length in Audacity?** to read the buffer duration and both sample
+rates without applying preferences. See [Audacity preferences](docs/setup.md#open-audacity-preferences).
 
 **Open a VLC tool.** With English VLC 3 running, try “Where can I fix
 subtitle delay in VLC?” Choose **Open** or enable automatic navigation
