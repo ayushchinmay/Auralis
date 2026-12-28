@@ -839,6 +839,25 @@ window in memory. Each request checks the live controls and can find a
 setting that moved. A failed repeat drops that interpretation. Turn off
 local AI or disconnect to clear them all.
 
+### Keep a verified topic across restarts
+
+In development builds with a local profile, choose **Remember Hardware
+Acceleration on this PC** after the assistant verifies an AI interpretation.
+The button names the topic it will save. Reconnect to the same application
+and ask the same question with local AI enabled to skip the model call.
+The usual window selection, navigation permission and live checks still
+apply. A failed lookup stops reuse for this connection. You can also
+choose **Preview shortcut** with AI off to put the direct command in
+the entry box. Review it and choose **Open page** to navigate.
+
+The local **data/page_hints** folder stores the public topic and a
+fingerprint combining the executable path, question wording and whether
+you explicitly asked to open Preferences. A fingerprint can be guessed
+from known inputs. No window identifiers, screen contents or permissions
+are saved. In-dialog follow-ups beginning with **Now** stay session-only.
+To retire a shortcut, repeat the question in the picked app and choose
+**Archive** next to the topic. Earlier records remain in the local folder.
+
 After a verified selection, choose **Replay** to preview the same
 search or path. A search checks the live layout again and can follow
 a page that moved or changed to a recognized name. The model can

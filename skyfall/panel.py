@@ -656,6 +656,10 @@ class Panel(RoutinePanel):
             self.button(self.file_options, order.title(), lambda key=order: self.select_match(key),
                         theme.SELECTED, theme.ACCENT, x=8, y=6).pack(side="left", padx=(0, 6))
         self.site_fallback = self.button(note, "", lambda: None, theme.SELECTED, theme.ACCENT, y=6)
+        self.topic_row = tk.Frame(note, bg=theme.NAV)
+        self.topic_save = self.button(self.topic_row, "", self.change_topic, theme.SELECTED, theme.ACCENT, y=5)
+        self.topic_save.pack(side="left")
+        self.topic_use = self.button(self.topic_row, "Preview shortcut", self.preview_topic, theme.LINE, theme.TEXT, y=5)
         self.menu_hint_button = self.button(note, "", self.change_menu_hint, theme.SELECTED, theme.ACCENT, y=5)
         self.plan_button = self.button(note, "", self.toggle_plan, theme.SELECTED, theme.ACCENT, y=5)
         self.forget_plan_button = self.button(note, "Forget plan", self.forget_plan, theme.LINE, theme.TEXT, y=5)
@@ -2068,6 +2072,8 @@ class Panel(RoutinePanel):
             button.configure(state=state)
         if action in TAB_ACTIONS and (goal := _desktop_goal(self)) and goal.inferred and self.ai.get() is not True:
             self.open_button.configure(state="disabled")
+        if hasattr(self, "topic_row"):
+            self.topic_controls()
         hint = self.work.menu_hints
         if (not self.busy and hint and _tree_window(self) and (hint.saved or self.work.preference_heading)):
             label = (f"Archive {hint.saved.title()} menu hint" if hint.saved else
@@ -2605,6 +2611,61 @@ class Panel(RoutinePanel):
             return
         # The user chooses a window again for the different accessibility permission.
         self.attach(None)
+
+    def topic_offer(self):
+        if self.busy or self.closing or self.applying or not _tree_window(self) or not self.work.page_hints:
+            return None
+        text = self.text.get()
+        purpose = tree_request(text, self.target_image)
+        if not isinstance(purpose, PagePurpose) or is_continuation(text):
+            return None
+        via = menu_body(text, self.target_image) is not None
+        store = self.work.page_hints
+        saved = store.saved(purpose, via)
+        live = self.work.session_page(purpose, via)
+        if saved or live:
+            return store, purpose, via, saved or live.labels[0], bool(saved)
+
+    def topic_controls(self):
+        self.topic_review = self.topic_offer()
+        if not self.topic_review:
+            self.topic_row.pack_forget()
+            return
+        _, _, _, topic, saved = self.topic_review
+        label = f"Archive {topic.title()} shortcut" if saved else f"Remember {topic.title()} on this PC"
+        self.topic_save.configure(text=label)
+        if saved:
+            self.topic_use.pack(side="left", padx=(6, 0))
+        else:
+            self.topic_use.pack_forget()
+        self.topic_row.pack(after=self.detail, anchor="w", pady=(0, 7))
+
+    def preview_topic(self):
+        from .page_goals import Search, _TOPICS
+        from .tree_goals import menu_command
+        offer = self.topic_offer()
+        if offer and offer == self.topic_review and offer[-1] and self.topic_use.winfo_ismapped():
+            _, _, via, topic, _ = offer
+            goal = Search(_TOPICS[topic])
+            self.text.set(menu_command(goal) if via else goal.command())
+            self.preview_tree()
+
+    def change_topic(self):
+        offer = self.topic_offer()
+        if not offer or offer != self.topic_review or not self.topic_save.winfo_ismapped():
+            return
+        store, purpose, via, topic, archive = offer
+
+        def change():
+            try:
+                store.change(self.work, purpose, via, topic, archive=archive, approved=True)
+            except (OSError, ValueError, ProbeError, RecursionError):
+                return "Check shortcut", "Reconnect to check the saved topics before trying again."
+            if archive:
+                return "Shortcut archived", "Earlier local records remain on disk."
+            return "Shortcut saved", "Saved a fingerprint and topic on this PC. No permissions saved."
+
+        self.dispatch(change, lambda result: self.message(*result))
 
     def change_menu_hint(self):
         hint = self.work.menu_hints

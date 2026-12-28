@@ -1,5 +1,17 @@
 # Open Computer Use measurements
 
+## Saved settings topic after reconnect
+
+In the isolated Windows graphics fixture, the source build took 11.176 s
+to interpret a graphics question and navigate from General through Graphics
+to Renderer. Ollama selected qwen3.5:4b with a 3516 ms load, 156 ms probe
+and no detected spill. The test saved the verified topic, unloaded the
+model, disconnected and picked the same fixture again. After an offline
+preview and a switch to Display, repeating the question took 1.994 s with
+no new model call. Renderer was already selected inside Graphics on return.
+These observations include different starting states and helper startup
+costs. They do not isolate inference speed or measure another product.
+
 ## Windows 0.172.0 installer
 
 The packaged tree/menu-pages fixture opened Preferences in 1216 ms.

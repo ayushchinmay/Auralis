@@ -126,6 +126,8 @@ class Workspace:
         self.settings_dialog = None
         self.tree_standby = None
         self.page_meanings = {}
+        self.page_hints = None
+        self.skipped_pages = set()
         self.windows_meanings = {}
         self.view_meanings = {}
         self._button_meanings = {}
@@ -202,6 +204,8 @@ class Workspace:
             self.tree_standby.close()
             self.tree_standby = None
         self.page_meanings.clear()
+        self.page_hints = None
+        self.skipped_pages.clear()
         self.windows_meanings.clear()
         self.view_meanings.clear()
         self.guide_meanings.clear()
@@ -230,6 +234,11 @@ class Workspace:
         except (OSError, ValueError, ProbeError, RecursionError):
             # Optional ordering must never prevent normal window verification.
             self.menu_hints = self.preference_heading = None
+        from .page_hints import PageHints
+        try:
+            self.page_hints = PageHints.read(data, self.check)
+        except (OSError, ValueError, ProbeError, RecursionError):
+            self.page_hints = None
 
     def connect(self, pid, handle=0, *, writable=False):
         self.close()
@@ -870,7 +879,26 @@ class Workspace:
                 self.windows_meanings.pop(next(iter(self.windows_meanings)))
         return Review("navigation", *settings_navigation.outcome(page, state), state, inferred)
 
-    def known_page(self, purpose, via_menu, *, continuing=False):
+    def known_page(self, purpose, via_menu, *, continuing=False, verify_saved=False):
+        from .page_goals import Search, _TOPICS
+        from .page_intent import Purpose
+        live = self.session_page(purpose, via_menu, continuing=continuing)
+        if (live or continuing or not self.page_hints or type(purpose) is not Purpose
+                or not self.check or not self.writable or purpose.key(via_menu) in self.skipped_pages):
+            return live
+        try:
+            topic = self.page_hints.saved(purpose, via_menu)
+            if topic:
+                if verify_saved:
+                    self.page_hints.verify(self)
+                return Search(_TOPICS[topic])
+        except (OSError, ValueError, RecursionError):
+            if verify_saved:
+                self.page_hints = None
+                raise ProbeError("tabs_stale") from None
+        return None
+
+    def session_page(self, purpose, via_menu, *, continuing=False):
         """Reuse only a topic, never an action, control identifier or page position."""
         from .page_intent import Purpose, question
         from .page_goals import Search, _TOPICS
@@ -897,11 +925,14 @@ class Workspace:
             previous = self.settings_dialog if continuing else None
             if ai is not True:
                 return Review("navigation", "Name the page", "Try “Find the Units page in settings”.", "abstain")
-            remembered = self.known_page(purpose, via_menu, continuing=continuing)
+            remembered = self.known_page(purpose, via_menu, continuing=continuing, verify_saved=True)
             # Consume before dispatch. Only a new verified selection may
             # restore the entry, including on interruption or provider loss.
             key = purpose.key(via_menu, continuing=continuing)
             self.page_meanings.pop(key, None)
+            if remembered and not continuing and self.page_hints and self.page_hints.saved(purpose, via_menu):
+                # A failed or cancelled search must not keep steering this connection.
+                self.skipped_pages.add(key)
             if continuing and not remembered and not tree_navigation.dialog_available(self, boundary, stop):
                 self.settings_dialog = None
                 return Review("navigation", *tree_navigation.OUTCOMES["dialog_missing"], "dialog_missing")
@@ -948,6 +979,8 @@ class Workspace:
                 detail = "The cursor left the device selection unchanged."
             if purpose and lease is self.check and goal.labels[0] in purpose.choices:
                 topic = goal.labels[0]
+                if not continuing and self.page_hints and self.page_hints.saved(purpose, via_menu) == topic:
+                    self.skipped_pages.discard(key)
                 self.page_meanings[key] = _PageMeaning(lease, self.pid, self.handle, topic)
                 if len(self.page_meanings) > 8:
                     self.page_meanings.pop(next(iter(self.page_meanings)))

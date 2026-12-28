@@ -1163,7 +1163,7 @@ def exercise_tree(name, home, job, task):
             if not ai:
                 calls.side_effect = AssertionError("unexpected model")
             verify(1, 0, 0)
-            if task == "menu-uia-late":
+            if task in ("menu-uia-late", "sidebar-graphics-ai"):
                 panel.menu_data = home
             panel.attach(pid, hwnd)
             wait()
@@ -1236,13 +1236,44 @@ def exercise_tree(name, home, job, task):
                           "wrong graphics control or unexpected edit")
                     navigate(text, "present")
                     if ai:
+                        check(not (home/"page_hints").exists() and panel.topic_save.winfo_ismapped(),
+                              "missing shortcut offer or unrequested save")
+                        panel.topic_save.invoke()
+                        wait()
+                        check(panel.topic_use.winfo_ismapped(), "shortcut not saved")
+                        panel.ai.set(False)
+                        panel.change_ai()
+                        wait()
+                        panel.attach(None)
+                        wait()
+                        check(panel.work.page_hints is None and not panel.work.page_meanings, "live topic retained")
+                        panel.attach(pid, hwnd)
+                        wait()
+                        panel.text.set(text)
+                        root.update()
+                        check(not panel.auto_open.get() and panel.topic_use.winfo_ismapped(), "missing saved shortcut")
+                        panel.topic_use.invoke()
+                        root.update()
+                        check(not panel.busy and "hardware acceleration" in panel.text.get().lower(),
+                              "shortcut preview ran or wrong topic")
+                        navigate(panel.text.get(), "present")
+                        navigate("Find the Display page in settings", "opened")
+                        check(state() == (21,3,2,1,0,1,0), "did not leave the graphics page")
+                        panel.ai.set(True)
+                        panel.change_ai()
+                        navigate(text, "opened")
+                        check(calls.call_count == 1 and session.router is None, "saved topic reloaded model")
+                        panel.topic_save.invoke()
+                        wait()
+                        check(not panel.topic_use.winfo_ismapped() and not panel.work.page_meanings, "archive failed")
                         panel.ai.set(False)
                         panel.change_ai()
                         wait()
                     navigate(panel.work.tree_replay, "present")
                     navigate("Where is the frame rate?", "present")
                     navigate("Where is vertical sync?", "present")
-                    check(state() == (33,2,1,1,0,1,0), "replay moved or modified a value")
+                    expected = (33,4,3,1,0,1,0) if ai else (33,2,1,1,0,1,0)
+                    check(state() == expected, "replay moved or modified a value")
             elif "sidebar-routing" in task:
                 audio_routing()
             elif task == "menu-path":
