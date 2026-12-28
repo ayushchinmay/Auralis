@@ -48,6 +48,7 @@ def main():
         print("Animated demo", run.directory / "guide.gif")
         print("Activity badges", run.directory / "activity.gif")
         print("Result captions", run.directory / "result.gif")
+        print("Task motion", run.directory / "task-motion.gif")
         print("Menu motion", run.directory / "menu-motion.gif")
         print("Mid-flight turn", run.directory / "menu-redirect.gif")
     run.emit(dict(event="ink", status="ok"))

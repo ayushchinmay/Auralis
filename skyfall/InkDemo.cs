@@ -128,11 +128,26 @@ internal static class InkDemo
                     g.Clear(Color.FromArgb(33, 37, 46));
                     VoiceBadge.Paint(g, new Rectangle(52, 82, 436, 112), 2, false, n % 5, false, n);
                     g.ResetTransform();
-                    Annotations.PaintTask(g, new Rectangle(52, 234, 544, 134), 2, 1, 1, "thinking", "", n);
+                    Annotations.PaintTask(g, new Rectangle(52, 234, 544, 134), 2, 1, 1, "thinking", "", Annotations.TaskFrame("thinking", n * 80, 1));
                     g.ResetTransform();
-                    Annotations.PaintTask(g, new Rectangle(512, 87, 408, 101), 1.5f, 1, 2, "running", "Chrome", n);
+                    Annotations.PaintTask(g, new Rectangle(512, 87, 408, 101), 1.5f, 1, 2, "running", "Chrome", Annotations.TaskFrame("running", n * 80, 1));
                 }
                 AddFrame(file, frame, 8);
+            }
+            file.WriteByte(59);
+        }
+        using (var file = File.Open("task-motion.gif", FileMode.CreateNew))
+        using (var frame = new Bitmap(1024, 466)) {
+            foreach (var state in new[] { "thinking", "running", "verified" }) {
+                int count = state == "verified" ? 6 : 39;
+                for (int i = 0; i <= count; i++) {
+                    using (var g = Graphics.FromImage(frame)) {
+                        g.Clear(Color.FromArgb(19, 24, 34));
+                        Annotations.PaintTask(g, new Rectangle(104, 132, 816, 201), 3, 1, 1, state,
+                            "Chrome", Annotations.TaskFrame(state, i * 32, 1));
+                    }
+                    AddFrame(file, frame, (ushort)(state == "verified" && i == count ? 140 : (i % 5 == 4 ? 4 : 3)));
+                }
             }
             file.WriteByte(59);
         }

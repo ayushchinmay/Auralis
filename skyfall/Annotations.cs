@@ -286,6 +286,17 @@ internal sealed class Annotations : ApplicationContext
         return state == "missed" || state == "review" || state == "choose" || state == "reuse" || state == "scope";
     }
 
+    // Use elapsed time so a busy UI thread skips missed frames instead of queuing them.
+    internal static int TaskFrame(string state, long ms, double speed)
+    {
+        if (speed <= 0) return -1;
+        int frame = (int)(ms / (32 * speed));
+        if (state == "thinking" || state == "running") return frame % 40;
+        if (state == "verified" || state == "cpu" || state == "memory" || state == "both")
+            return Math.Min(6, frame);
+        return -1;
+    }
+
     internal static void PaintTask(Graphics g, Rectangle bounds, float scale, int step, int total, string state, string app, int frame = -1)
     {
         g.TranslateTransform(bounds.Left, bounds.Top);
@@ -355,12 +366,14 @@ internal sealed class Annotations : ApplicationContext
                 for (int i = 0; i < 3; i++) g.FillEllipse(color, 23 + 7*i, 30, 4, 4);
             } else if (thinking) {
                 for (int i = 0; i < 3; i++) {
-                    float lift = frame < 0 ? 0 : (float)Math.Max(0, Math.Sin((frame - 3*i) * Math.PI / 10));
-                    g.FillEllipse(color, 22 + 7*i, 31 - 5*lift, 5, 5);
+                    double wave = frame < 0 ? 0 : Math.Max(0, Math.Sin((frame - 6*i) * Math.PI / 20));
+                    float lift = (float)(wave * wave);
+                    color.Color = Color.FromArgb(frame < 0 ? 255 : 165 + (int)(90*lift), accent);
+                    g.FillEllipse(color, 22 + 7*i - lift/2, 31 - 5*lift, 5 + lift, 5 + lift);
                 }
             } else if (running) {
                 if (frame >= 0) {
-                    double angle = frame * Math.PI / 10;
+                    double angle = frame * Math.PI / 20;
                     g.FillEllipse(color, 29 + 19*(float)Math.Sin(angle), 30 - 19*(float)Math.Cos(angle), 6, 6);
                 }
                 g.DrawArc(line, 17, 18, 30, 30, -90, 360f * step / total);
@@ -370,9 +383,14 @@ internal sealed class Annotations : ApplicationContext
                 g.DrawString(count, small, color, 253 - g.MeasureString(count, small).Width, 15);
             } else {
                 g.DrawEllipse(line, 17, 18, 30, 30);
-                if (verified)
-                    g.DrawLines(line, new[] { new Point(25, 33), new Point(30, 38), new Point(39, 28) });
-                else if (state == "check") {
+                if (verified) {
+                    float t = frame < 0 ? 1 : (float)Ink.Ease(frame / 6.0);
+                    float down = Math.Min(1, 3*t), up = Math.Max(0, (3*t - 1)/2);
+                    if (up > 0)
+                        g.DrawLines(line, new[] { new PointF(25, 33), new PointF(30, 38),
+                                                  new PointF(30 + 9*up, 38 - 10*up) });
+                    else if (down > 0) g.DrawLine(line, 25f, 33f, 25 + 5*down, 33 + 5*down);
+                } else if (state == "check") {
                     g.DrawLine(line, 32, 26, 32, 34);
                     g.DrawLine(line, 32, 39, 32, 40);
                 } else g.FillRectangle(color, 27, 28, 10, 10);
@@ -389,8 +407,8 @@ internal sealed class Annotations : ApplicationContext
         var layer = new InkLayer(bounds);
         try {
             bool busy = state == "running" || state == "thinking";
-            bool animate = busy && Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION")) > 0;
-            int frame = animate ? 0 : -1;
+            double speed = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
+            int frame = TaskFrame(state, 0, speed);
             Action draw = () => layer.Render(g => PaintTask(g, bounds, scale, step, total, state, app, frame));
             draw();
             if (!valid()) { layer.Dispose(); return null; }
@@ -402,8 +420,9 @@ internal sealed class Annotations : ApplicationContext
                     layer.Close();
                     return;
                 }
-                if (animate && frame != ms / 64) {
-                    frame = (int)(ms / 64);
+                int next = TaskFrame(state, ms, speed);
+                if (frame != next) {
+                    frame = next;
                     try { draw(); } catch (Exception) { layer.Close(); }
                 }
             };
@@ -633,6 +652,19 @@ internal sealed class Annotations : ApplicationContext
                 if (box.IsEmpty || !area.Contains(box) || box.Contains(point)) return false;
             }
         var bounds = VoiceBadge.Place(area, area.Location, 1, 272, 67);
+        foreach (var mode in new[] { "instant", "fast", "standard", "slow" }) {
+            double speed = Ink.DurationScale(mode);
+            long end = (long)(192 * speed);
+            foreach (var state in new[] { "verified", "memory", "cpu", "both" }) {
+                if (TaskFrame(state, end, speed) != (speed == 0 ? -1 : 6) ||
+                    TaskFrame(state, 3000, speed) != TaskFrame(state, end, speed) ||
+                    (speed > 0 && TaskFrame(state, end/2, speed) != 3)) return false;
+            }
+            foreach (var state in new[] { "running", "thinking" })
+                if (TaskFrame(state, end, speed) != (speed == 0 ? -1 : 6) ||
+                    TaskFrame(state, (long)(1280 * speed), speed) != (speed == 0 ? -1 : 0)) return false;
+            if (TaskFrame("review", end, speed) != -1 || TaskFrame("stopped", end, speed) != -1) return false;
+        }
         if (TaskLayer(bounds, 1, 1, 2, "running", "Chrome", () => false) != null) return false;
         foreach (string state in new[] {"thinking", "running", "missed", "review", "choose", "reuse", "scope"}) {
             bool valid = true;

@@ -793,6 +793,11 @@ or Instant to draw the whole hint in one frame. Save and restart. The setting
 only affects visual hints. It leaves your physical cursor, action speed,
 review periods and cancellation controls unchanged.
 
+On the Windows development branch, the same speed setting controls the
+purple dots during local inference, the blue orbit during a sequence and
+the green check after verification. Instant shows the final icon immediately.
+The text appears on the first frame in every mode.
+
 [See the cursor preview in Settings](#settings).
 
 Building from this repository? Run `python tools/build_wheel.py` then
