@@ -172,7 +172,7 @@ class TaskBadge:
     def __init__(self, run):
         self.ink = Annotations(run)
         self.changed = Condition()
-        self.pending = self.thread = None
+        self.pending = self.thread = self.displaying = None
         self.closed = False
 
     def post(self, tick, index, total, app, state, *, reading=None):
@@ -198,6 +198,29 @@ class TaskBadge:
                 state, app = fields
             else:
                 return
+        self._queue(f"task {tick} {index} {total} {state} {app}")
+
+    @contextmanager
+    def thinking(self):
+        from .interruption import input_boundary
+        try:
+            tick, window = input_boundary()
+        except (OSError, ProbeError):
+            yield
+            return
+        message = self._queue(f"task {tick} 1 1 thinking {window}", delay=.2)
+        try:
+            yield
+        finally:
+            with self.changed:
+                if message is not None and self.pending is message:
+                    # The call finished before the badge could paint.
+                    self.pending = None
+                    self.changed.notify()
+                if message is not None and self.displaying and self.pending is None:
+                    self._queue("dismiss")
+
+    def _queue(self, command, delay=0):
         with self.changed:
             if self.closed:
                 return
@@ -209,8 +232,9 @@ class TaskBadge:
                 except RuntimeError:
                     self.closed = True
                     return
-            self.pending = (monotonic(), f"task {tick} {index} {total} {state} {app}")
+            self.pending = (monotonic() + delay, command)
             self.changed.notify()
+            return self.pending
 
     @staticmethod
     def _fields(reading):
@@ -240,13 +264,20 @@ class TaskBadge:
                     self.changed.wait_for(lambda: self.closed or self.pending is not None)
                     if self.closed:
                         return
+                    delay = self.pending[0] - monotonic()
+                    if delay > 0:
+                        self.changed.wait(delay)
+                        continue
                 self.ink.open()
                 with self.changed:
                     if self.closed:
                         return
+                    if self.pending is None or self.pending[0] > monotonic():
+                        continue
                     started, command = self.pending
+                    self.displaying = " thinking " in command
                     self.pending = None
-                if monotonic() - started < 1.5:
+                if command == "dismiss" or monotonic() - started < 1.5:
                     self.ink._send(command)
         except (OSError, ProbeError, RuntimeError):
             # A failed overlay must never retry an approved action.

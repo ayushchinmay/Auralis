@@ -784,7 +784,13 @@ The badge accepts no clicks and displays no file names or request text.
 Moving the mouse or pressing a key dismisses it on the next input check,
 so the stop message may only be visible in **Ask**. Very short steps can
 finish before the badge appears. The display does not control cancellation.
-Disable **Show multi-app progress by the cursor** in **Settings → Cursor &
+In the Windows lab build, the same setting also shows **Thinking** during
+local AI requests lasting over 200 ms. The indicator expires after 10 seconds
+even if the model is still busy. Moving the mouse, typing or switching focus
+hides it. **Instant** keeps the dots, progress ring and listening meter still.
+The microphone indicator has its own switch in Voice.
+
+Disable **Show task progress by the cursor** (formerly **Show multi-app progress by the cursor**) in **Settings → Cursor &
 overlays**, save and restart to hide it.
 
 In 0.153.0, finish a request with a [folder or file

@@ -67,6 +67,42 @@ class InferenceTests(unittest.TestCase):
         self.stop, self.allow = Event(), Event()
         self.addCleanup(self.allow.set)
 
+    @patch("skyfall.session.bundled_helpers", return_value=True)
+    @patch("skyfall.interruption.input_boundary", return_value=(45, 789))
+    def test_thinking_badge_hides_after_interruption_and_never_sends_request(self, *_):
+        from skyfall.annotations import TaskBadge
+        badge = self.session.task_badge = TaskBadge(None)
+        shown, hidden = Event(), Event()
+        badge.ink = Mock()
+        badge.ink._send.side_effect = lambda line: (hidden if line == "dismiss" else shown).set()
+
+        def wait_for_badge():
+            if shown.wait(2):
+                self.stop.set()
+            self.allow.wait(3)
+            return "private answer"
+
+        with self.assertRaisesRegex(ProbeError, "control_cancelled"):
+            self.session.model_call(wait_for_badge, self.stop)
+        self.assertTrue(hidden.wait(2))
+        self.assertEqual([c.args[0] for c in badge.ink._send.call_args_list],
+                         ["task 45 1 1 thinking 789", "dismiss"])
+
+    @patch("skyfall.session.bundled_helpers", return_value=True)
+    @patch("skyfall.interruption.input_boundary", return_value=(45, 789))
+    def test_no_thinking_flash_for_fast_results_or_slow_helper(self, *_):
+        from skyfall.annotations import TaskBadge
+        badge = self.session.task_badge = TaskBadge(None)
+        badge.ink = Mock()
+        started = Event()
+        badge.ink.open.side_effect = lambda: (started.set(), self.allow.wait(3))
+        self.assertEqual(self.session.model_call(lambda: 123), 123)
+        badge.ink.open.assert_not_called()
+        self.assertTrue(self.session.model_call(lambda: started.wait(2)))
+        self.allow.set()
+        badge.close()
+        badge.ink._send.assert_not_called()
+
     def test_late_reply_cannot_replace_a_new_preview_or_overlap_a_model(self):
         client = self.client
         original = client.call

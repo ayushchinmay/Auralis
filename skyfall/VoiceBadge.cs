@@ -37,7 +37,7 @@ internal sealed class VoiceBadge
                             Point position;
                             if (!GetCursorPos(out position)) return Rectangle.Empty;
                             return Place(Screen.FromPoint(position).WorkingArea, position, scale, folder);
-                        });
+                        }, pulse: mode == "meter" && !wake);
                 } catch (Exception) { /* Optional drawing must not affect capture. */ }
             })) { IsBackground = true };
             worker.SetApartmentState(ApartmentState.STA);
@@ -84,7 +84,7 @@ internal sealed class VoiceBadge
         return path;
     }
 
-    internal static void Paint(Graphics g, Rectangle bounds, float scale, bool wake, int strength, bool folder = false)
+    internal static void Paint(Graphics g, Rectangle bounds, float scale, bool wake, int strength, bool folder = false, int phase = -1)
     {
         g.TranslateTransform(bounds.Left, bounds.Top);
         g.ScaleTransform(scale, scale);
@@ -104,6 +104,12 @@ internal sealed class VoiceBadge
             g.FillPath(background, body);
             g.DrawPath(border, body);
             g.DrawPath(border, key);
+            if (phase >= 0) {
+                float breath = (float)(.5 - .5 * Math.Cos(phase * Math.PI / 12));
+                float radius = 15 + 4 * breath;
+                using (var glow = new SolidBrush(Color.FromArgb((int)(20 + 30 * breath), accent)))
+                    g.FillEllipse(glow, 29 - radius, mid - radius, radius * 2, radius * 2);
+            }
             for (int i = 0; i < 5; i++) {
                 float dy = (3 - Math.Abs(2-i)) * (wake ? 2.3f : 1.2f + .78f * strength);
                 g.DrawLine(bars, 17 + 6*i, mid-dy, 17 + 6*i, mid+dy);
@@ -123,12 +129,13 @@ internal sealed class VoiceBadge
     }
 
     internal void Show(bool wake, float scale, Func<bool> allowed, Func<Rectangle> position,
-                       Action<InkLayer, int> inspect = null)
+                       Action<InkLayer, int> inspect = null, bool pulse = false)
     {
         var bounds = position();
         if (bounds.IsEmpty || !allowed()) return;
         using (var layer = new InkLayer(bounds)) {
-            int previous = -1;
+            int previous = -1, previousPhase = -1;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             while (allowed()) {
                 var next = position();
                 if (next.IsEmpty) return;
@@ -137,8 +144,10 @@ internal sealed class VoiceBadge
                     bounds = next;
                 }
                 int strength = level;
-                if (strength != previous) {
-                    layer.Render(g => Paint(g, bounds, scale, wake, strength, folder));
+                int phase = pulse ? (int)(clock.ElapsedMilliseconds / 80 % 24) : -1;
+                if (strength != previous || phase != previousPhase) {
+                    previousPhase = phase;
+                    layer.Render(g => Paint(g, bounds, scale, wake, strength, folder, phase));
                     if (!allowed()) return;
                     if (previous < 0) layer.ShowPassive();
                     previous = strength;

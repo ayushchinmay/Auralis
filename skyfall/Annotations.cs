@@ -281,18 +281,19 @@ internal sealed class Annotations : ApplicationContext
         return true;
     }
 
-    static void PaintTask(Graphics g, Rectangle bounds, float scale, int step, int total, string state, string app)
+    internal static void PaintTask(Graphics g, Rectangle bounds, float scale, int step, int total, string state, string app, int frame = -1)
     {
         g.TranslateTransform(bounds.Left, bounds.Top);
         g.ScaleTransform(scale, scale);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         bool running = state == "running", verified = state == "verified" || state == "memory" || state == "cpu" || state == "both";
-        Color accent = verified ? Color.FromArgb(112, 223, 204) :
+        bool thinking = state == "thinking";
+        Color accent = thinking ? Color.FromArgb(185, 165, 255) : verified ? Color.FromArgb(112, 223, 204) :
                        running ? Color.FromArgb(139, 190, 255) : Color.FromArgb(255, 163, 144);
-        string heading = running ? app : verified ? "Sequence verified" :
+        string heading = thinking ? "Thinking" : running ? app : verified ? "Sequence verified" :
                          state == "check" ? "Check the result" : "Sequence stopped";
-        string detail = running ? "Move the mouse to stop" : verified ?
+        string detail = thinking ? "Using local AI" : running ? "Move the mouse to stop" : verified ?
                         (total == 1 ? "1 step verified" : total + " steps verified") :
                         "Step " + step + " of " + total + "  \u00b7  See Ask";
         if (state == "memory" && !MemoryText(app, out heading, out detail)) return;
@@ -311,7 +312,16 @@ internal sealed class Annotations : ApplicationContext
             g.FillPath(bg, body);
             g.DrawPath(border, body);
             g.DrawEllipse(track, 17, 18, 30, 30);
-            if (running) {
+            if (thinking) {
+                for (int i = 0; i < 3; i++) {
+                    float lift = frame < 0 ? 0 : (float)Math.Max(0, Math.Sin((frame - 3*i) * Math.PI / 10));
+                    g.FillEllipse(color, 22 + 7*i, 31 - 5*lift, 5, 5);
+                }
+            } else if (running) {
+                if (frame >= 0) {
+                    double angle = frame * Math.PI / 10;
+                    g.FillEllipse(color, 29 + 19*(float)Math.Sin(angle), 30 - 19*(float)Math.Cos(angle), 6, 6);
+                }
                 g.DrawArc(line, 17, 18, 30, 30, -90, 360f * step / total);
                 string number = step.ToString();
                 g.DrawString(number, title, color, 32 - g.MeasureString(number, title).Width / 2, 23);
@@ -337,13 +347,24 @@ internal sealed class Annotations : ApplicationContext
         if (bounds.IsEmpty || !valid()) return null;
         var layer = new InkLayer(bounds);
         try {
-            layer.Render(g => PaintTask(g, bounds, scale, step, total, state, app));
+            bool busy = state == "running" || state == "thinking";
+            bool animate = busy && Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION")) > 0;
+            int frame = animate ? 0 : -1;
+            Action draw = () => layer.Render(g => PaintTask(g, bounds, scale, step, total, state, app, frame));
+            draw();
             if (!valid()) { layer.Dispose(); return null; }
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var timer = new UITimer { Interval = 32 };
             timer.Tick += delegate {
-                if (!valid() || clock.ElapsedMilliseconds >= (state == "running" ? 10000 : (state == "memory" || state == "cpu" || state == "both") ? 4500 : 1750))
+                long ms = clock.ElapsedMilliseconds;
+                if (!valid() || ms >= (busy ? 10000 : (state == "memory" || state == "cpu" || state == "both") ? 4500 : 2200)) {
                     layer.Close();
+                    return;
+                }
+                if (animate && frame != ms / 64) {
+                    frame = (int)(ms / 64);
+                    try { draw(); } catch (Exception) { layer.Close(); }
+                }
             };
             layer.Disposed += delegate { timer.Dispose(); };
             layer.ShowPassive();
@@ -355,20 +376,23 @@ internal sealed class Annotations : ApplicationContext
     bool TaskStatus(string line)
     {
         string[] parts = line.Split(new[] {' '}, 6);
+        IntPtr window = GetForegroundWindow();
+        long expected;
         uint tick;
         int step, total;
         string heading, detail;
         if (parts.Length != 6 || !UInt32.TryParse(parts[1], out tick) ||
             !Int32.TryParse(parts[2], out step) || !Int32.TryParse(parts[3], out total) ||
             step < 1 || total < step || total > 16 ||
-            !new[] {"running", "verified", "stopped", "check", "memory", "cpu", "both"}.Contains(parts[4]) ||
+            !new[] {"thinking", "running", "verified", "stopped", "check", "memory", "cpu", "both"}.Contains(parts[4]) ||
             ((parts[4] == "verified" || parts[4] == "memory" || parts[4] == "cpu" || parts[4] == "both") && step != total) ||
-            (parts[4] == "both" ? !BothText(parts[5], out heading, out detail) :
+            (parts[4] == "thinking" ? (total != 1 || !Int64.TryParse(parts[5], out expected) ||
+                                      expected <= 0 || expected != window.ToInt64()) :
+             parts[4] == "both" ? !BothText(parts[5], out heading, out detail) :
              parts[4] == "cpu" ? !CpuText(parts[5], out heading, out detail) :
              parts[4] == "memory" ? !MemoryText(parts[5], out heading, out detail) :
             !System.Text.RegularExpressions.Regex.IsMatch(parts[5], @"\A[A-Za-z0-9 ]{2,28}\z"))) return false;
         HidePractice();
-        IntPtr window = GetForegroundWindow();
         Func<bool> valid = delegate {
             var input = new LastInput { size = 8 };
             return active == null && window != IntPtr.Zero && GetLastInputInfo(ref input) && input.tick == tick &&
@@ -568,6 +592,18 @@ internal sealed class Annotations : ApplicationContext
             }
         var bounds = VoiceBadge.Place(area, area.Location, 1, 272, 67);
         if (TaskLayer(bounds, 1, 1, 2, "running", "Chrome", () => false) != null) return false;
+        foreach (string state in new[] {"thinking", "running"}) {
+            bool valid = true;
+            using (var busy = TaskLayer(bounds, 1, 1, 1, state, "Chrome", () => valid)) {
+                var elapsed = System.Diagnostics.Stopwatch.StartNew();
+                while (elapsed.ElapsedMilliseconds < 240) { Application.DoEvents(); Thread.Sleep(5); }
+                if (busy == null || busy.IsDisposed || GetActiveWindow() == busy.Handle ||
+                    SendMessage(busy.Handle, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() != -1) return false;
+                valid = false;
+                while (!busy.IsDisposed && elapsed.ElapsedMilliseconds < 740) { Application.DoEvents(); Thread.Sleep(5); }
+                if (!busy.IsDisposed) return false;
+            }
+        }
         string heading, detail;
         if (BothText("4 232 1 0 1 8 32768 3 0", out heading, out detail) ||
             BothText("4 232 1 0 0 8 32768 1 0 private", out heading, out detail) ||

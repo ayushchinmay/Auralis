@@ -146,7 +146,9 @@ class Session:
         if check is None and cancelled is not None:
             def check():
                 check_cancelled(cancelled)
-        return self.models.call(compute, check, self._unload)
+        badge = self.task_badge if bundled_helpers() else None
+        with badge.thinking() if badge else nullcontext():
+            return self.models.call(compute, check, self._unload)
 
     def close(self):
         try:

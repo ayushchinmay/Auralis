@@ -120,6 +120,21 @@ internal static class InkDemo
     [STAThread]
     static void Main()
     {
+        using (var file = File.Open("activity.gif", FileMode.CreateNew))
+        using (var frame = new Bitmap(Bounds.Width, Bounds.Height)) {
+            for (int n = 0; n < 24; n++) {
+                using (var g = Graphics.FromImage(frame)) {
+                    g.Clear(Color.FromArgb(33, 37, 46));
+                    VoiceBadge.Paint(g, new Rectangle(52, 82, 436, 112), 2, false, n % 5, false, n);
+                    g.ResetTransform();
+                    Annotations.PaintTask(g, new Rectangle(52, 234, 544, 134), 2, 1, 1, "thinking", "", n);
+                    g.ResetTransform();
+                    Annotations.PaintTask(g, new Rectangle(512, 87, 408, 101), 1.5f, 1, 2, "running", "Chrome", n);
+                }
+                AddFrame(file, frame, 8);
+            }
+            file.WriteByte(59);
+        }
         MenuMotion(false);
         MenuMotion(true);
         using (var file = File.Open("result.gif", FileMode.CreateNew))
