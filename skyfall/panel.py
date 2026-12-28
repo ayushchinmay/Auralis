@@ -446,6 +446,10 @@ class Panel(RoutinePanel):
         from .reminder_dialog import ReminderDialog
         return ReminderDialog(self.root, self.reminder_store, self.update_due, request)
 
+    def tour(self, *, first=False):
+        from .welcome import show
+        show(self, first=first)
+
     def open_settings(self):
         if self.busy or self.closing or self.applying or self.drawing or self.countdown is not None:
             return
@@ -465,6 +469,7 @@ class Panel(RoutinePanel):
         self.label(header, "Open Computer Use", 14, bold=True).pack(side="left")
         self.button(header, "Settings", self.open_settings, theme.BASE, theme.ACCENT, x=6).pack(side="left", padx=6)
         if os.name == "nt":
+            self.button(header, "Tour", self.tour, theme.BASE, theme.ACCENT, x=5).pack(side="left")
             self.toggle = self.button(header, "Draw on screen", self.toggle_tools, theme.SELECTED, theme.ACCENT)
             self.toggle.pack(side="right")
             self.button(header, "Clear marks", self.clear_marks, theme.BASE, theme.MUTED).pack(side="right")
@@ -2832,6 +2837,8 @@ def launch(config, run):
     try:
         root = tk.Tk()
         panel = Panel(root, session, start_in_ask=os.name == "nt")
+        if os.name == "nt":
+            root.after_idle(lambda: panel.tour(first=True))
         root.after_idle(panel.start_inventory)
         root.mainloop()
     finally:

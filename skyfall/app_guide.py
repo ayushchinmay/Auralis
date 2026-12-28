@@ -904,6 +904,20 @@ def web_query(text):
     return f"{topic} Windows help" if topic else None
 
 
+def search_preview(text, browser):
+    """Return only a plain, reviewable search that Ask parses without reinterpretation."""
+    from .websites import Visit, request
+    name = {"chrome": "Chrome", "msedge": "Edge"}.get(browser)
+    words = web_query(text)
+    if not name or not words:
+        return None
+    command = f"Search Google for {words} in {name}"
+    task = request(command)
+    if isinstance(task, Visit) and task.app == browser and task.site == "Google" and task.query == words and not task.follow:
+        return command
+    return None
+
+
 def search_web(text, approve):
     from urllib.parse import urlencode
     import webbrowser
@@ -975,10 +989,21 @@ class GuideDialog:
                   activebackground=ACCENT, activeforeground=theme.ON_PRIMARY,
                   command=win.destroy, font=(FONT, 10, "bold")).pack(side="right")
         shortcuts_note = "Default shortcuts. No keys sent. Searches require review."
-        note = label(footer, shortcuts_note, 9, MUTED, wraplength=int(375*scale))
+        if preview_topic:
+            shortcuts_note = "Review public terms in Ask before sending."
+        note = label(footer, shortcuts_note, 9, MUTED, wraplength=int((225 if preview_topic else 375)*scale))
         note.pack(side="left")
 
         def browse():
+            if preview_topic:
+                command = search_preview(query.get(), browser.get())
+                if not command:
+                    note.configure(text="Use a short public topic. Omit private data, URLs and instructions.")
+                    return
+                win.destroy()
+                preview_topic(command)
+                return
+
             def approve(words):
                 return messagebox.askyesno("Search Google in your browser?",
                     f"Send this search to Google?\n\n{words}\n\nYour browser may save it in history. "
@@ -993,6 +1018,8 @@ class GuideDialog:
                         fg=ACCENT, padx=8, pady=7, font=(FONT, 10, "bold"))
         web.pack(side="right", padx=6)
         browsers = segments(footer, browser, (("Chrome", "chrome"), ("Edge", "msedge")))
+        if preview_topic:
+            browsers.pack(side="right", padx=6)
         body = tk.Frame(win, bg=BASE)
         body.pack(fill="both", expand=True, padx=20)
         side = tk.Frame(body, bg=SURFACE)
@@ -1065,6 +1092,9 @@ class GuideDialog:
                 label(detail, "No local match", 14, TEXT, True).pack(anchor="w")
                 hint = ("Try an app or topic such as Python, keyboard shortcuts or mixing." if mode.get() == "Docs"
                         else "Try a shorter name, or use Review web search to look up this topic in a new tab.")
+                if preview_topic:
+                    hint = ("Try fewer words, or choose Chrome or Edge and select Review web search. "
+                            "Ask will show the Google query before you send it.")
                 label(detail, hint, 10, MUTED, wraplength=int(350*scale)).pack(anchor="w", pady=8)
                 return
             profile, commands = matches[apps.curselection()[0]]
@@ -1096,6 +1126,8 @@ class GuideDialog:
                   9, MUTED, wraplength=int(375*scale)).pack(anchor="w", pady=(20, 0))
 
         def refresh(*_):
+            if preview_topic:
+                note.configure(text=shortcuts_note)
             docs = mode.get() == "Docs"
             if docs:
                 from . import guide_topics
@@ -1115,9 +1147,6 @@ class GuideDialog:
         def change_mode(*_):
             docs = mode.get() == "Docs"
             prompt.configure(text="Find a guide or topic" if docs else "Find an app, site or command")
-            note.configure(text="Preview in Ask first. Nothing opens until you confirm." if docs else shortcuts_note)
-            (web if docs else browsers).pack_forget()
-            (browsers if docs else web).pack(side="right", padx=6)
             refresh()
             entry.focus_set()
 

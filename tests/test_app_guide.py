@@ -4,12 +4,22 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
-from skyfall.app_guide import EDITOR_MENUS, PROFILES, location, lookup, question, search, search_web
+from skyfall.app_guide import EDITOR_MENUS, PROFILES, location, lookup, question, search, search_preview, search_web
 from skyfall.ask import Workspace
 from skyfall.ollama import ProbeError
 
 
 class GuideTests(TestCase):
+    def test_browser_fallback_preserves_only_the_explicit_public_topic(self):
+        for key, name in (("chrome", "Chrome"), ("msedge", "Edge")):
+            self.assertEqual(search_preview("  Audacity  ripple editing ", key),
+                             f"Search Google for Audacity ripple editing Windows help in {name}")
+        for terms in ("", "my notes", "user@example.org", "account number", "password reset",
+                      "https://example.org", "music then open Reddit", "API key", "routing in Edge",
+                      "foo\nbar", "name " * 19):
+            self.assertIsNone(search_preview(terms, "chrome"), terms)
+        self.assertIsNone(search_preview("ripple editing", "firefox"))
+
     def test_installed_windows_menu_paths_and_rejected_speech(self):
         import json
         from benchmarks.compare_browser_paths import REPORT, score

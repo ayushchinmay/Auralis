@@ -40,7 +40,38 @@ def drive(root):
             assert button.winfo_ismapped()
         button.invoke()
         settle()
+    def tours():
+        return [w for w in children(root) if w.winfo_class() == 'Toplevel' and 'Quick tour' in w.title()]
     if sys.platform == 'win32' and mode in ('settings', 'restart', 'seed-reminder'):
+        if mode == 'settings':
+            tour, = tours()
+            assert tour.winfo_ismapped() and root.grab_current() == tour
+            def tour_press(text):
+                control, = [w for w in children(tour) if isinstance(w, tk.Button) and w.cget('text') == text]
+                assert control.winfo_ismapped() and control.winfo_width() >= control.winfo_reqwidth()
+                control.invoke()
+                settle()
+            tour_press('Preview example')
+            tour_press('Back')
+            tour_press('Preview example')
+            tour_press('Start sample')
+            tour.event_generate('<Escape>')
+            settle()
+            if any(isinstance(w, tk.Button) and w.cget('text') == 'Stop sample' for w in children(tour)):
+                tour_press('Stop sample')
+            tour_press('Next')
+            tour_press('Preview in Ask')
+            assert not tours() and root.grab_current() is None
+            entry, = [w for w in children(root) if isinstance(w, tk.Entry) and w.get() == 'Where is the Task Manager in Chrome?']
+            press('Tour')
+            tour, = tours()
+            tour_press('Skip tour')
+            assert not tours() and entry.get() == 'Where is the Task Manager in Chrome?'
+            entry.delete(0, 'end')
+        elif tours():
+            assert mode == 'seed-reminder' or not (profile/'data/.welcome-v1').exists()
+            press('Skip tour')
+        assert not tours() and (profile/'data/.welcome-v1').is_file()
         ask, = [b for b in children(root) if b.winfo_class() == 'Checkbutton' and b.cget('text') == 'Ask']
         automatic, = [b for b in children(root) if b.winfo_class() == 'Checkbutton'
                       and b.cget('text') == 'Open tools, tabs, folders or Settings on Enter or voice']
@@ -137,10 +168,15 @@ def drive(root):
             with patch('tkinter.messagebox.askyesno', return_value=False):
                 press('Review web search')
             browser.assert_not_called()
-            with patch('tkinter.messagebox.askyesno', return_value=True):
-                press('Review web search')
-            browser.assert_called_once_with('https://www.google.com/search?q=Unknown+synthetic+app+Windows+help')
-        press('Close')
+            if sys.platform == 'win32':
+                assert not guide.winfo_exists()
+                assert any(isinstance(w, tk.Entry) and w.get() ==
+                           'Search Google for Unknown synthetic app Windows help in Chrome' for w in children(root))
+            else:
+                with patch('tkinter.messagebox.askyesno', return_value=True):
+                    press('Review web search')
+                browser.assert_called_once_with('https://www.google.com/search?q=Unknown+synthetic+app+Windows+help')
+                press('Close')
         press('Settings')
         from tkinter import ttk
         from skyfall import theme
@@ -259,7 +295,7 @@ with patch.object(tk.Tk,'mainloop',drive), patch('tkinter.messagebox.showerror',
 def main():
     if not branch().startswith("lab/"):
         raise SystemExit("Use a lab branch.")
-    setup = Path("artifacts/distributions/Open-Computer-Use-0.149.0-Setup.pyw").resolve(strict=True)
+    setup = Path("artifacts/distributions/Open-Computer-Use-0.150.0-Setup.pyw").resolve(strict=True)
     with (nullcontext() if os.name == "nt" else private_x11()), TemporaryDirectory() as temp:
         home = Path(temp).resolve()
         env = dict(os.environ, LOCALAPPDATA=str(home), HOME=str(home), USERPROFILE=str(home))
@@ -275,7 +311,7 @@ def main():
 
         check(invoke(setup, "status") == "Not installed" and not root.exists(), "profile")
         invoke("-c", DRIVER, setup, "install", root)
-        check(invoke(setup, "status") == "Installed 0.149.0", "version")
+        check(invoke(setup, "status") == "Installed 0.150.0", "version")
         config = root/"data/config.yaml"
         data = json.loads(config.read_bytes())
         data["ollama"]["panel_inventory"] = False
@@ -298,7 +334,7 @@ def main():
         prior["version"] = "0.28.0"
         record.write_text(json.dumps(prior), encoding="utf8")
         invoke("-c", DRIVER, setup, "update", root)
-        check(invoke(setup, "status") == "Installed 0.149.0", "update")
+        check(invoke(setup, "status") == "Installed 0.150.0", "update")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke("-c", DRIVER, setup, "uninstall", root)
         check(invoke(setup, "status") == "Not installed", "uninstall")

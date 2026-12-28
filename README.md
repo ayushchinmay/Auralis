@@ -1,5 +1,14 @@
 # Open Computer Use
 
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.150.0/Open-Computer-Use-0.150.0-Windows-x64-Setup.exe)
+
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.150.0) ·
+Unsigned Windows preview. Keep Windows protections enabled.
+
+Double-click the installer, choose **Install**, then **Launch**. Python is included.
+The first-run tour lets you practice stopping a simulated task before trying a
+real request. Select **Tour** to replay it anytime.
+
 Open Computer Use is a local desktop assistant for **Windows x64**. Type or say
 “Where is the Task Manager in Chrome?” and it can open the menu, select
 Task Manager and check that the window appeared. Built-in tasks like this
@@ -65,12 +74,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.149.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.150.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.149.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.150.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -535,8 +544,8 @@ In Mousepad, try `Where is Find Next?` or `In Mousepad, where is Solarized Dark?
 English menu hints use AT-SPI to check the path before showing it.
 
 When a guide request has no local match, the panel offers **Review web search**.
-Check the exact search terms and remove any private details. Confirming asks
-your browser for a new Google search tab. Cancel to stay offline. No search
+In Ask with no window picked, choose Chrome or Edge. Check the exact terms
+and remove private details. Confirm to open Google in a new tab. No search
 results are executed and no shortcuts are pressed.
 
 ![Searching the offline app guide](docs/app-guide-preview.png)

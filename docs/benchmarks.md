@@ -1,5 +1,25 @@
 # Open Computer Use measurements
 
+## Windows 0.150.0
+
+The [Windows installer](SHA256SUMS-0.150.0.txt) upgraded a disposable
+0.149.0 profile. The tour opened on first launch, stepped through a
+simulated request and populated a preview in Ask. Skipping a replay
+preserved the pending request. Restart kept the tour closed. The upgrade
+retained settings, a routine, a synthetic note and the previous app.
+
+In the legacy upgrade test the panel appeared in 1.26 s and 1.13 s.
+Three simulated interruptions during a stalled menu read returned in
+7.3–23.2 ms with polling enabled. These exclude hardware input latency.
+Source tests in Chrome and Edge used loopback pages. A missing guide
+entry waited for explicit review even with automatic site visits on.
+Confirmation opened one search and checked the resulting address.
+
+```powershell
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.editor_navigation_lab web/chrome web/msedge
+```
+
 ## Windows source build · Local Windows Settings questions
 
 In the isolated panel, qwen3.5:4b selected Volume mixer for quieter music

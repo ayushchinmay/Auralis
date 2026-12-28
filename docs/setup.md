@@ -1,14 +1,21 @@
-# Install Open Computer Use 0.149.0
+# Install Open Computer Use 0.150.0
 
 ## Install the Windows preview
 
-1. Get **Open-Computer-Use-0.149.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.149.0.txt)
+1. Get **Open-Computer-Use-0.150.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.150.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
    under your account without changing any existing Python installation.
 3. Select **Launch**. Keep the file to launch again or uninstall later.
+
+The first time you launch the app, **Quick tour** walks through a simulated
+Chrome request. Try **Preview example → Start sample**, then press **Esc** to
+interrupt it. Choose **Preview in Ask** to review the real command without
+running it. You can skip the tour or reopen it with **Tour**. It stores a
+completion marker in the local profile. No model, microphone or browser is
+needed for the lesson.
 
 If you already use Open Computer Use, close the panel and choose
 **Update** in the new installer. Setup keeps the previous application
@@ -99,7 +106,7 @@ or voice** and **Start apps if needed** together. Both permissions also
 apply to other supported app requests. Choose **Voice → Arm wake phrase**,
 say “Hey cursor”, wait for Listening, then say one of the examples.
 The [built-in list](../skyfall/settings_pages.py) covers 40 specific
-destinations plus Home. The 0.149.0 installer accepts 26 spoken phrases.
+destinations plus Home. The 0.150.0 installer accepts 26 spoken phrases.
 The Windows source build adds three more. All these phrases work offline
 without a model.
 
@@ -1737,9 +1744,11 @@ If the accessibility reader stops responding, cancellation closes that
 reader. Ask can start a new reader on the next request. In Find controls,
 reconnect if the panel shows **No target**.
 
-Open **App guide** and search for an app, website or command. The 100
-reference profiles work offline. **Review web search** shows the exact
-query before sending it to Google through the default browser. Check for
+Open **App guide** and search for an app, website or command. The 120
+reference profiles work offline. In Ask with no window picked, select Chrome
+or Edge in **Shortcuts** or **Docs**. Choose **Review web search** to preview
+the exact Google query in Ask. Confirm to open a tab and check its address.
+Other modes use the default browser after a confirmation dialog. Check for
 private details before approving. The browser may reuse a window or keep
 the query in history. Cancel to keep the query local.
 

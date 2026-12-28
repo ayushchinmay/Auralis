@@ -1,4 +1,5 @@
 # Keep only the manually reviewable packet in Git.
+.welcome-v1
 /artifacts/*
 **/reminders/
 **/routines/

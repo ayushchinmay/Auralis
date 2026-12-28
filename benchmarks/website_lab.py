@@ -292,6 +292,7 @@ def exercise_sites(name, home, job, app):
                "github.com/": "Project page", "www.youtube.com/results?search_query=KiCad+tutorials": "Search page",
                "www.wikipedia.org/": "Redirect", "www.reddit.com/": "Forum",
                "www.bing.com/search?q=instrument": "Changed query",
+               "www.google.com/search?q=Audacity+ripple+editing+Windows+help": "Manual search",
                "www.youtube.com/results?search_query=board+design": "Videos",
                "www.youtube.com/watch?v=labVideo002": "Second video",
                "stackoverflow.com/search?q=python+lists": "Questions",
@@ -708,13 +709,39 @@ def exercise_sites(name, home, job, app):
             check(panel.stop.is_set() and len(submitted) == 2, "post-stop request")
             preempt = False
             requested.clear()
+            # No network or default-browser fallback, even with automatic sites enabled.
+            root = panel.root
+            with patch("webbrowser.open_new_tab") as external, patch("tkinter.messagebox.askyesno") as confirm:
+                panel.open_guide("Audacity ripple editing")
+                root.update()
+                modal, = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and "App guide" in w.title()]
+
+                def controls(parent):
+                    for child in parent.winfo_children():
+                        yield child
+                        yield from controls(child)
+
+                for caption in ("Docs", "Chrome" if app == "chrome" else "Edge", "Review web search"):
+                    button, = [w for w in controls(modal) if isinstance(w, (tk.Radiobutton, tk.Button))
+                               and w.cget("text") == caption and w.winfo_ismapped()]
+                    check(button.winfo_width() >= button.winfo_reqwidth(), "clipped " + caption)
+                    button.invoke()
+                    root.update()
+                check(not external.called and not confirm.called and not panel.busy and not panel.automatic_action()
+                      and len(submitted) == 2 and not requested and panel.reviewed_web_request.app == app and
+                      "Audacity ripple editing Windows help" in panel.detail.cget("text"), "unreviewed guide search")
+            panel.open_button.invoke()
+            wait("Website opened")
+            active("Manual search")
+            check(submitted == seen == ["Project page", "Search page", "Manual search"], "guide handoff")
+            requested.clear()
             panel.attach(pid, handle)
             wait()
             check(not panel.auto_sites.get() and not panel.auto_open.get(), "stale consent")
             panel.text.set("Switch to my Reddit tab")
             panel.open_button.invoke()
             wait("No matching tab")
-            check(panel.site_fallback.winfo_ismapped() and len(submitted) == 2, "unsolicited fallback")
+            check(panel.site_fallback.winfo_ismapped() and len(submitted) == 3, "unsolicited fallback")
             panel.site_fallback.invoke()
             wait("Website opened")
             active("Forum")
@@ -723,7 +750,7 @@ def exercise_sites(name, home, job, app):
             panel.open_button.invoke()
             wait("Check the browser")
             active("Project page")
-            check(submitted == ["Project page", "Search page", "Forum", "Redirect"] and
+            check(submitted == ["Project page", "Search page", "Manual search", "Forum", "Redirect"] and
                   seen == submitted + ["Project page"], "unexpected request count")
             requested.clear()
             panel.text.set("Search Bing for instrument")
@@ -731,8 +758,8 @@ def exercise_sites(name, home, job, app):
             wait("Check the browser")
             active("Other results")
             panel.open_button.invoke()
-            check(not panel.busy and panel.reviewed_web_request and len(submitted) == 5 and
-                  seen[5:] == ["Changed query", "Other results"], "query replay or missed redirect")
+            check(not panel.busy and panel.reviewed_web_request and len(submitted) == 6 and
+                  seen[6:] == ["Changed query", "Other results"], "query replay or missed redirect")
             requested.clear()
             panel.text.set("Search YouTube for board design and open the second video")
             check(panel.open_button.cget("text") == "Search and open" and
@@ -743,7 +770,7 @@ def exercise_sites(name, home, job, app):
             wait("Result opened")
             times.append(round(1000 * (time.monotonic()-start)))
             active("Second video")
-            check(submitted[5:] == ["Videos", "Second video"] and seen[7:] == submitted[5:], "video order")
+            check(submitted[6:] == ["Videos", "Second video"] and seen[8:] == submitted[6:], "video order")
             requested.clear()
             panel.text.set("Open the first Stack Overflow question for python lists")
             start = time.monotonic()
@@ -751,7 +778,7 @@ def exercise_sites(name, home, job, app):
             wait("Result opened")
             times.append(round(1000 * (time.monotonic()-start)))
             active("First question")
-            check(submitted[7:] == ["Questions", "First question"] and seen[9:] == submitted[7:], "question order")
+            check(submitted[8:] == ["Questions", "First question"] and seen[10:] == submitted[8:], "question order")
             requested.clear()
             panel.text.set("Search Stack Overflow for python lists and open the question about slice notation")
             check("slice notation" in panel.detail.cget("text") and not panel.automatic_action(), "title preview")
@@ -760,25 +787,25 @@ def exercise_sites(name, home, job, app):
             wait("Result opened")
             times.append(round(1000 * (time.monotonic()-start)))
             active("Question by title")
-            check(submitted[9:] == ["Questions", "Question by title"] and seen[11:] == submitted[9:], "wrong title")
+            check(submitted[10:] == ["Questions", "Question by title"] and seen[12:] == submitted[10:], "wrong title")
             requested.clear()
             panel.text.set("Search Stack Overflow for python lists and open the result containing python lists")
             panel.open_button.invoke()
             wait("Several results match")
             active("Questions")
-            check(submitted[11:] == ["Questions"] and seen[13:] == ["Questions"], "ambiguous link opened")
+            check(submitted[12:] == ["Questions"] and seen[14:] == ["Questions"], "ambiguous link opened")
             requested.clear()
             stop_after_match = True
             panel.text.set("Search YouTube for board design then open the second result")
             panel.open_button.invoke()
             wait()
             active("Videos")
-            check(panel.stop.is_set() and len(matches) == 4 and submitted[12:] == ["Videos"] and
-                  seen[14:] == ["Videos"], "handoff after stop")
+            check(panel.stop.is_set() and len(matches) == 4 and submitted[13:] == ["Videos"] and
+                  seen[15:] == ["Videos"], "handoff after stop")
             check(not session.router and not any(word in str(run.events).lower() for word in
                   ("github", "kicad", "reddit", "youtube", "wikipedia", "instrument", authority,
-                   "labvideo", "12345678", "87654321", "design", "python lists", "slice notation")), "web log")
-            return dict(browser=browser, voice=True, confirmed=3, redirects_rejected=2, stopped=True,
+                   "ripple", "labvideo", "12345678", "87654321", "design", "python lists", "slice notation")), "web log")
+            return dict(browser=browser, voice=True, manual_search=True, confirmed=3, redirects_rejected=2, stopped=True,
                         search_then_open=3, two_step_ms=times, ambiguous=True, stopped_after_match=True)
         finally:
             panel.close()
