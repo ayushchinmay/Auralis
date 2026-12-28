@@ -1097,6 +1097,37 @@ require manual approval for undo. Reloading a page without changing its
 title or tab identity may go undetected. Never send a title list to
 speech recognition, a model, an overlay, a command line or a run log.
 
+## Windows website visits
+
+Keep website authority separate from switching tabs, opening tools,
+looking up guide entries and running sequences. Require an explicit
+site and browser or a picked browser. Match only fixed HTTPS origins
+and product paths. A missing tab can offer a separate visit button
+based on the user's request. Never derive a destination from page
+content, a model, a live tab label or an arbitrary URL.
+
+Website visits on Enter or speech need their own temporary opt-in.
+Starting a closed browser automatically also needs startup permission.
+Search terms require manual review every time. Exclude common sensitive
+patterns, show the provider and exact normalized terms, and encode one
+query parameter. Pattern filters cannot identify every secret.
+
+Lock the signed browser image and require one matching same-user
+window. A cold start uses the regular argument-free launch and costs
+one extra step. Verify the window, tab strip, selection and physical
+input before handing one constructed URL to the same executable.
+Never type into a field. The browser selects the actual profile. The
+address can be exposed in process arguments, browser history, sync,
+extensions and network traffic. This visit cannot be undone.
+
+Verify a new selected tab with the original tabs intact. Compare the
+document's native address on two observations. Require matching scheme,
+host, port and product path, or the exact search path and a single
+matching query value. A site may add account paths or tracking parameters.
+An address match cannot prove page contents or server success. Redirects
+and profile changes can result in an unverified visit. Never retry after
+handoff. Keep query and site names out of audit events and model input.
+
 ## Cross-process tab selection by position
 
 Windows resolves the PID to a same-session main window and checks its process

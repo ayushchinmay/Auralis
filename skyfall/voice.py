@@ -20,6 +20,7 @@ PREFIXES = ("circle", "point to", "underline", "draw an arrow to")
 # Keep aligned with SpeechBridge. This bounds the ASCII list, excluding
 # the four-byte frame header. Phrase count and length are independent caps.
 MAX_GRAMMAR_BYTES = 72 * 1024
+MAX_PHRASES = 2176
 SPOKEN_ALIASES = {
     "Measure Tool": "ruler", "Route Differential Pair": "differential pair router",
     "Manage Footprint Libraries": "footprint libraries", "Design Rules Checker": "d r c",
@@ -134,6 +135,17 @@ def named_commands():
     return words
 
 
+WEB_SPOKEN = {"ChatGPT": "chat g p t", "GitHub": "git hub", "GitLab": "git lab",
+              "OneDrive": "one drive", "Microsoft 365": "microsoft three sixty five"}
+
+
+def site_commands(browser):
+    from .websites import SITES
+    suffixes = (" in Chrome", " in Edge") if browser == "named" else ("",)
+    return {"open " + WEB_SPOKEN.get(site, site.lower()) + suffix.lower():
+            "Open " + site + suffix for suffix in suffixes for site in SITES}
+
+
 def title_commands(browser):
     """Only public names go into speech recognition. Never feed it a live tab list."""
     sites = ("YouTube", "Gmail", "Google Drive", "Google Docs", "Google Sheets", "Google Slides",
@@ -142,9 +154,8 @@ def title_commands(browser):
              "GitHub", "GitLab", "Stack Overflow", "Wikipedia", "Reddit", "Facebook", "Instagram",
              "LinkedIn", "WhatsApp", "Discord", "Slack", "Zoom", "Netflix", "Spotify", "Twitch",
              "Amazon", "Canva", "Figma", "Notion", "Trello", "Jira")
-    spoken = {"ChatGPT": "chat g p t", "GitHub": "git hub", "GitLab": "git lab", "OneDrive": "one drive"}
     suffixes = (" in Chrome", " in Edge") if browser == "named" else ("",)
-    return {"switch to " + spoken.get(site, site.lower()) + " tab" + suffix.lower():
+    return {"switch to " + WEB_SPOKEN.get(site, site.lower()) + " tab" + suffix.lower():
             "Switch to " + site + " tab" + suffix for suffix in suffixes for site in sites}
 
 
@@ -209,6 +220,7 @@ def vocabulary(finder, *, ask=False, browser=None):
                 phrases.update(menus)
             if browser in ("named", "chrome.exe", "msedge.exe"):
                 phrases.update(title_commands(browser))
+                phrases.update(site_commands(browser))
             if browser in IMAGES:
                 for item in DESTINATIONS[IMAGES[browser]].values():
                     phrases["open " + item.title.lower().replace("3d", "three d")] = "Open " + item.title
@@ -244,7 +256,7 @@ class Draft:
 
 def grammar_frame(phrases):
     """Length-prefixed ASCII before PCM. Preserve the reply index order."""
-    if not 2 <= len(phrases) <= 2048 or any(
+    if not 2 <= len(phrases) <= MAX_PHRASES or any(
             not re.fullmatch("[a-z ]{2,80}", word) or not word.strip() for word in phrases):
         raise ProbeError("voice_engine")
     payload = "|".join(phrases).encode("ascii")

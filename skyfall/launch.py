@@ -84,11 +84,15 @@ def executable(app, desktop):
         raise ProbeError("launch_untrusted") from error
 
 
+def application_environment():
+    return {key: value for key, value in os.environ.items()
+            if not key.upper().startswith(("ELECTRON_", "VSCODE_", "NODE_", "COR_", "CORECLR_", "DOTNET_"))}
+
+
 def _spawn(path):
     # Start in the installed directory. No shell verbs, URLs, documents,
     # macros, supplied options or inherited Electron development hooks.
-    env = {key: value for key, value in os.environ.items()
-           if not key.upper().startswith(("ELECTRON_", "VSCODE_", "NODE_", "COR_", "CORECLR_", "DOTNET_"))}
+    env = application_environment()
     try:
         return subprocess.Popen([str(path)], executable=str(path), cwd=str(path.parent), env=env,
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

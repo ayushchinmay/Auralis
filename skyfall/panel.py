@@ -157,6 +157,8 @@ class Panel:
         self.ask_mode = tk.BooleanVar(value=start_in_ask)
         self.auto_open = tk.BooleanVar(value=False)
         self.allow_start = tk.BooleanVar(value=False)
+        self.auto_sites = tk.BooleanVar(value=False)
+        self.reviewed_search = None
         self.auto_sudoku = tk.BooleanVar(value=False)
         self.target_image = None
         self.find_mode = tk.BooleanVar(value=False)
@@ -486,6 +488,11 @@ class Panel:
                                             font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.BASE,
                                             activebackground=theme.BASE, activeforeground=theme.ACCENT,
                                             command=self.reset, cursor="hand2", padx=0)
+        self.site_toggle = tk.Checkbutton(outer, text="Visit known websites on Enter or voice",
+                                          variable=self.auto_sites, selectcolor=theme.BASE, **self.indicators,
+                                          font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.BASE,
+                                          activebackground=theme.BASE, activeforeground=theme.ACCENT,
+                                          highlightbackground=theme.BASE, command=self.reset, cursor="hand2", padx=0)
         self.sudoku_toggle = tk.Checkbutton(outer, text="Fill Sudoku on Enter or voice",
                                             variable=self.auto_sudoku, selectcolor=theme.BASE, **self.indicators,
                                             font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.BASE,
@@ -513,6 +520,7 @@ class Panel:
         self.summary.pack(fill="x")
         self.detail = self.label(note, "", 10, "#e1e9ed", justify="left", wraplength=390, height=2, width=48)
         self.detail.pack(fill="x", pady=(3, 10))
+        self.site_fallback = self.button(note, "", lambda: None, theme.SELECTED, theme.ACCENT, y=6)
         actions = tk.Frame(note, bg=theme.NAV)
         actions.pack(fill="x")
         self.undo = self.button(actions, "Review undo", lambda: self.quick("undo"), theme.LINE, theme.TEXT)
@@ -584,6 +592,9 @@ class Panel:
             tools = " Browser tools can also open." if self.auto_open.get() else ""
             self.voice_detail.configure(text=f'After “{phrase}”, wait for Listening. “Solve Sudoku” will fill the board.'
                                              + tools + " Audio stays local.")
+        if self.auto_sites.get():
+            self.voice_detail.configure(text="Recognized website requests can contact sites immediately. "
+                                             "Use public site names. Search terms always need a click.")
 
     def start_voice(self, *, wake=False):
         if not self.voice_open or self.voice_focus is not None or self.closing:
@@ -660,7 +671,10 @@ class Panel:
         self.entry.focus_set()
         self.entry.icursor("end")
         if self.automatic_action() is True:
-            self.open_destination()
+            self.open_destination(automatic=True)
+            return
+        if self.navigation_action() in ("Open site", "Search web"):
+            self.preview_visit()
             return
         if self.navigation_action() in ("Open apps", "Run tools"):
             self.preview_sequence()
@@ -718,13 +732,14 @@ class Panel:
     def enter(self, _):
         if not self.drawing and self.root.focus_get() == self.entry:
             if self.automatic_action():
-                self.open_destination()
+                self.open_destination(automatic=True)
             else:
                 self.preview()
 
     def automatic_action(self):
         action = self.navigation_action()
         return ((self.auto_open.get() and action in ("Open", "Open with AI", "Run tools", "Switch tab"))
+                or (action == "Open site" and self.auto_sites.get() is True)
                 or (self.auto_open.get() and self.allow_start.get() and action in ("Open app", "Open apps"))
                 or (self.auto_sudoku.get() and action in ("Solve", "Fill one")))
 
@@ -757,11 +772,14 @@ class Panel:
         from .navigation import plan, navigation_question
         from .sudoku import practice_request, request
         from .tab_titles import request as by_title
+        from .websites import request as website
         if os.name == "nt" and self.ask_mode.get():
             named = self.work.pid is None and not self.pid_text.get().strip() and not self.target_image
             picked = self.work.pid and self.pid_text.get().strip() == str(self.work.pid) and self.target_image
             if (named or picked) and (tab := by_title(self.text.get(), self.target_image)):
                 return "Switch tab" if tab[1] else "Restore tab"
+            if (named or picked) and (visit := website(self.text.get(), self.target_image)):
+                return "Search web" if visit.query else "Open site"
         if os.name == "nt" and self.ask_mode.get() and practice_request(self.text.get()):
             return "Open board"
         if app := self.named_app():
@@ -784,6 +802,43 @@ class Panel:
             if self.ai.get() and navigation_question(text, self.target_image):
                 return "Open with AI"
 
+    def preview_visit(self):
+        from .launch import CATALOG
+        from .websites import SITES, request
+        task = request(self.text.get(), self.target_image)
+        browser = CATALOG[task.app].title
+        if task.query:
+            self.detail.configure(height=0)
+            self.message("Search " + task.site + " in " + browser,
+                         f"Send “{task.query}” to {SITES[task.site]}?\n"
+                         "May start the browser. Use public terms only. Searches can appear in history and process arguments.")
+            self.reviewed_search = task
+        else:
+            self.message("Open site in " + browser,
+                         task.url + "\nUses the browser profile and may start the browser. The site can see this visit.")
+
+    def tab_result(self, reply):
+        self.message(reply.title, reply.detail)
+        if reply.outcome not in ("closed", "missing"):
+            return
+        from .launch import CATALOG
+        from .tab_titles import request
+        from .websites import ALIASES, SITES
+        task = request(self.text.get(), self.target_image)
+        if not task or task[1] not in ALIASES:
+            return
+        site, browser = ALIASES[task[1]], CATALOG[task[0]].title
+
+        def visit_instead():
+            if self.busy or self.closing or request(self.text.get(), self.target_image) != task:
+                return
+            self.text.set(f"Open {site} in {browser}")
+            self.open_destination()
+
+        self.message("No matching tab", "Open a new tab instead? This contacts the site and may start the browser.")
+        self.site_fallback.configure(text=f"Open {SITES[site]} in {browser}", command=visit_instead)
+        self.site_fallback.pack(after=self.detail, anchor="w", pady=(0, 8))
+
     def preview_tab_switch(self):
         if self.navigation_action() == "Restore tab":
             self.message("Review tab return", "Restore the previous tab only if the window, tabs and selection still match.")
@@ -804,11 +859,17 @@ class Panel:
         self.message(title, f"“{choices[value]}” will change this Chrome profile and may sync. "
                      "Check the picked window before confirming.")
 
-    def open_destination(self, *, preview=False):
+    def open_destination(self, *, preview=False, automatic=False):
         if self.busy or self.closing or not (action := self.navigation_action()):
             return
         if preview and action == "Change Chrome":
             return self.preview_chrome()
+        if action in ("Open site", "Search web") and (preview or automatic and not self.automatic_action()):
+            return self.preview_visit()
+        if action == "Search web":
+            from .websites import request
+            if self.reviewed_search != request(self.text.get(), self.target_image):
+                return self.preview_visit()
         if preview and action in ("Switch tab", "Restore tab"):
             return self.preview_tab_switch()
         if preview and action in ("Open apps", "Run tools"):
@@ -829,10 +890,17 @@ class Panel:
             self.message("Stopped", "Could not monitor input. Try picking the window again.")
             return
         self.stop.clear()
+        if action in ("Open site", "Search web"):
+            allow_start = not automatic or self.allow_start.get()
+            self.message("Checking browser…", "Move the mouse or press Esc to stop. A sent address cannot be recalled.")
+            self.dispatch(lambda: self.work.visit(text, boundary=boundary, stop=self.stop, allow_start=allow_start,
+                                                   approved_search=action == "Search web" and not automatic),
+                          lambda result: self.message(result.title, result.detail), cancellable=True)
+            return
         if action in ("Switch tab", "Restore tab"):
             self.message("Checking tabs…", "Move the mouse or press Esc to stop.")
             self.dispatch(lambda: self.work.switch_tab(text, boundary=boundary, stop=self.stop),
-                          lambda result: self.message(result.title, result.detail), cancellable=True)
+                          self.tab_result, cancellable=True)
             return
         if action in ("Open apps", "Run tools"):
             startup = self.allow_start.get()
@@ -963,6 +1031,8 @@ class Panel:
             self.strip.pack_forget()
 
     def message(self, title, text):
+        self.site_fallback.pack_forget()
+        self.reviewed_search = None
         self.summary.configure(text=title)
         self.detail.configure(text=text)
 
@@ -977,6 +1047,7 @@ class Panel:
                 button.configure(text=label)
         self.auto_toggle.configure(state=state)
         self.launch_toggle.configure(state=state)
+        self.site_toggle.configure(state=state)
         self.sudoku_toggle.configure(state=state)
         if action := self.navigation_action():
             if app := self.named_app():
@@ -989,6 +1060,9 @@ class Panel:
                 from .chrome_appearance import OPTIONS, request
                 key, value = request(self.text.get().strip(), self.target_image)
                 label = "Undo Chrome" if key == "undo" else OPTIONS[key][1][value]
+            if action == "Search web":
+                from .websites import request
+                label = "Search " + request(self.text.get(), self.target_image).site
             self.open_button.configure(text=label)
             self.open_button.pack(side="right")
         else:
@@ -1039,6 +1113,7 @@ class Panel:
 
     def pid_changed(self, *_):
         self.work.title_receipt = None
+        self.auto_sites.set(False)
         self.work.app_replay = None
         self.auto_open.set(False)
         self.allow_start.set(False)
@@ -1068,9 +1143,12 @@ class Panel:
                     self.auto_toggle.configure(text="Open tools or switch tabs by title in named apps on Enter or voice")
                     self.auto_toggle.pack(anchor="w", before=self.note)
                     self.launch_toggle.pack(anchor="w", before=self.note)
+                    self.site_toggle.pack(anchor="w", before=self.note)
                 how = ("Enter or voice brings a single matching window forward and opens the tool."
                        if self.auto_open.get() else "Choose Open to bring one matching window forward. Enter previews.")
-                if self.navigation_action() in ("Switch tab", "Restore tab"):
+                if self.navigation_action() in ("Open site", "Search web"):
+                    self.preview_visit()
+                elif self.navigation_action() in ("Switch tab", "Restore tab"):
                     self.preview_tab_switch()
                 elif self.navigation_action() in ("Open apps", "Run tools"):
                     self.preview_sequence()
@@ -1083,7 +1161,10 @@ class Panel:
             elif self.work.pid is None:
                 self.auto_toggle.pack_forget()
                 self.launch_toggle.pack_forget()
+                self.site_toggle.pack_forget()
                 self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
+            elif self.navigation_action() in ("Open site", "Search web"):
+                self.preview_visit()
             elif self.navigation_action() in ("Switch tab", "Restore tab"):
                 self.preview_tab_switch()
             elif self.navigation_action() == "Change Chrome":
@@ -1429,6 +1510,8 @@ class Panel:
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        if self.navigation_action() in ("Open site", "Search web"):
+            return self.preview_visit()
         if self.navigation_action() in ("Switch tab", "Restore tab"):
             return self.preview_tab_switch()
         if self.navigation_action() in ("Open apps", "Run tools"):
@@ -1821,6 +1904,8 @@ class Panel:
         self.auto_sudoku.set(False)
         self.auto_toggle.pack_forget()
         self.launch_toggle.pack_forget()
+        self.auto_sites.set(False)
+        self.site_toggle.pack_forget()
         self.sudoku_toggle.pack_forget()
         self.target_image = None
         find = self.find_mode.get()
@@ -1845,6 +1930,7 @@ class Panel:
                                                else "Open browser tools or switch tabs by title on Enter or voice")
                     self.auto_toggle.pack(anchor="w", before=self.note)
                     if category == "browser":
+                        self.site_toggle.pack(anchor="w", before=self.note)
                         self.sudoku_toggle.pack(anchor="w", before=self.note)
                 self.strip.pack_forget()
                 self.target.configure(text=f"Process {pid}" if pid else "Open apps" if os.name == "nt" else "No target")
@@ -1873,6 +1959,7 @@ class Panel:
         self.dispatch(connect, complete)
 
     def pick_window(self, remaining=3):
+        self.auto_sites.set(False)
         self.auto_open.set(False)
         self.allow_start.set(False)
         self.auto_sudoku.set(False)

@@ -1,5 +1,47 @@
 # Open Computer Use measurements
 
+## Website visits in 0.95.0
+
+The installed Windows x64 build passed the same cases in Chrome and
+Edge. Each ran in a disposable profile on a private desktop. The test
+checked the generated HTTPS address, substituted a loopback address,
+and independently checked page requests and browser titles. The
+production helper checked the tab strip and native document address.
+External browsing was blocked. Speech used Windows Zira and the
+foreground input clock was simulated.
+
+| Request or interruption | Result in each browser |
+| --- | --- |
+| Spoken “Open GitHub” with the browser name | Preview with website permission off. With permission on, refused cold startup until startup permission was also on. Opened one verified tab. |
+| Typed YouTube search | Showed the query for review. One click sent it once and opened one verified tab. |
+| Stop during foreground transfer | No address sent. |
+| Switch to missing Reddit tab | Picking a window cleared automatic consent. No site was contacted before clicking the fallback. The click opened one verified tab. |
+| Two redirects | A different product path and an altered Bing query both remained unverified. Neither caused another submission. |
+
+No model was invoked for these requests. The speech catalog includes
+48 site names per browser. The phrase count limit is 2,176, with the
+existing 72 KiB total and 80 characters per phrase. Only GitHub was
+tested with synthesized speech for this feature. These tests did not
+exercise public HTTPS, provider-specific redirects, live microphone
+input, existing user profiles or other agents.
+
+An isolated upgrade from 0.94.0 retained the previous version, a test
+note and settings through restart and uninstall. The new website
+permission required fresh opt-in on restart.
+
+The separate browser tool test opened Task Manager via synthesized
+speech in both browsers. Repeating the request found the existing
+window. Extensions, Settings and Privacy also opened in each browser,
+and Chrome opened Downloads.
+
+Run on a Windows lab branch with the checksum-pinned installers.
+
+```powershell
+python -m benchmarks.editor_navigation_lab --installed web/chrome web/msedge
+python -m benchmarks.windows_upgrade_lab
+python -m benchmarks.browser_navigation_lab --installed
+```
+
 ## Browser tab selection in 0.94.0
 
 The installed Windows build passed these checks in both Chrome and

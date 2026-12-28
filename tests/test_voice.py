@@ -224,8 +224,9 @@ class VoiceTests(unittest.TestCase):
         boundary[0] += "b"
         with self.assertRaisesRegex(ProbeError, "voice_engine"):
             grammar_frame(dict.fromkeys(boundary))
+        self.assertTrue(grammar_frame(dict.fromkeys(suffixes[:2176])))
         for words in ({"first": 1}, {"first": 1, "  ": 2}, {"first": 1, "x|y": 2},
-                      {"first": 1, "a"*81: 2}, dict.fromkeys(suffixes[:2049]),
+                      {"first": 1, "a"*81: 2}, dict.fromkeys(suffixes[:2177]),
                       dict.fromkeys("a"*75+s for s in suffixes[:1000])):
             with self.assertRaisesRegex(ProbeError, "voice_engine"):
                 grammar_frame(words)

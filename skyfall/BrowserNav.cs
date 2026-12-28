@@ -256,6 +256,11 @@ static partial class BrowserNav
                            Environment.SpecialFolder.LocalApplicationData}.Any(folder =>
                 String.Equals(image, Path.Combine(Environment.GetFolderPath(folder), relative), StringComparison.OrdinalIgnoreCase)));
             using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize)) {
+                if (args[3] == "website" && args.Length == 5) {
+                    try { Console.WriteLine(WatchVisit()); }
+                    catch (Exception) { Console.WriteLine(stage == "verify" ? "unverified" : "unavailable"); }
+                    return 0;
+                }
                 if (args[3] == "tabtitle" && args.Length == 5) {
                     try { Console.WriteLine(SwitchTab()); }
                     catch (Exception) { Console.WriteLine(stage == "verify" ? "uncertain" : "unavailable"); }

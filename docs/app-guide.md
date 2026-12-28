@@ -8,8 +8,9 @@ and [web traffic overview](https://www.hostinger.com/tutorials/most-visited-webs
 for broader popularity context.
 
 In the desktop panel choose **Ask** and enter `Guide for tool finder in Google Sheets`
-or `Where is the mixer in FL Studio?`. Name a website explicitly. Website addresses
-identify guide entries and are never loaded automatically. The guide does not
+or `Where is the mixer in FL Studio?`. Name a website explicitly. Guide lookups
+stay offline. A separate [website request](setup.md#open-a-website-or-search)
+can open one of 48 known destinations in Chrome or Edge. The guide does not
 read page URLs or browser history. For an unknown topic, **Review web search**
 offers a Google query. Google and the browser may keep approved searches.
 

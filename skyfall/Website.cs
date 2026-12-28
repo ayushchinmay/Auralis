@@ -1,0 +1,111 @@
+// A read-only observer for an approved browser handoff. Never type into a
+// browser field, invoke a page control or send the observed address to Python.
+using System;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Windows.Automation;
+
+static partial class BrowserNav
+{
+    sealed class VisitStrip
+    {
+        public string[] ids;
+        public string strip, active;
+        public AutomationElement selected;
+
+        public bool AddedOne(VisitStrip before)
+        {
+            return strip == before.strip && ids.Length == before.ids.Length + 1 &&
+                !before.ids.Contains(active) && ids.Where(id => id != active).SequenceEqual(before.ids);
+        }
+    }
+
+    static VisitStrip VisitTabs()
+    {
+        Check();
+        Require(Windows(true).Count == 0);
+        var title = Title(root);
+        Require(title.Length > 0 && !Regex.IsMatch(title, @"\b(InPrivate|Incognito|Guest)\b", RegexOptions.IgnoreCase));
+        var strip = Strip();
+        var rows = Children(strip);
+        Require(rows.Length <= 104 && rows.All(n => n.Cached.ControlType == ControlType.TabItem ||
+            (edge && n.Cached.ControlType == ControlType.Pane && n.Cached.ClassName == "ScrollView")));
+        var tabs = rows.Where(n => n.Cached.ControlType == ControlType.TabItem).ToArray();
+        Require(tabs.Length > 0 && tabs.Length <= 100 && tabs.All(n =>
+            n.Cached.ClassName == (edge ? "EdgeTab" : "Tab") && n.Cached.ProcessId == pid &&
+            !n.Cached.IsPassword && n.Cached.IsEnabled && !n.Cached.IsOffscreen));
+        var ids = tabs.Select(RuntimeKey).ToArray();
+        Require(ids.Distinct().Count() == ids.Length);
+        var active = tabs.Single(n => ((SelectionItemPattern)n.GetCurrentPattern(
+            SelectionItemPattern.Pattern)).Current.IsSelected);
+        return new VisitStrip { ids = ids, strip = RuntimeKey(strip), active = RuntimeKey(active), selected = active };
+    }
+
+    static bool Destination(Uri expected, string address)
+    {
+        Uri actual;
+        if (String.IsNullOrEmpty(address) || address.Length > 8192 ||
+            !Uri.TryCreate(address, UriKind.Absolute, out actual) || actual.UserInfo.Length != 0 ||
+            actual.Scheme != expected.Scheme || actual.Port != expected.Port || actual.Host != expected.Host)
+            return false;
+        if (expected.Query.Length == 0) {
+            // A provider may add an account or locale path. Never accept a
+            // different host, or a different product on a shared host.
+            string path = expected.AbsolutePath;
+            return actual.AbsolutePath == path.TrimEnd('/') || actual.AbsolutePath.StartsWith(path, StringComparison.Ordinal);
+        }
+        if (actual.AbsolutePath != expected.AbsolutePath || actual.Query.Length < 2) return false;
+        string pair = expected.Query.Substring(1);
+        int split = pair.IndexOf('=');
+        if (split < 1) return false;
+        var matches = actual.Query.Substring(1).Split('&').Where(p =>
+            Uri.UnescapeDataString(p.Split('=')[0]) == pair.Substring(0, split)).ToArray();
+        return matches.Length == 1 && Uri.UnescapeDataString(matches[0].Replace('+', ' ')) ==
+            Uri.UnescapeDataString(pair.Replace('+', ' '));
+    }
+
+    static string WatchVisit()
+    {
+        timeLimit = 11000;
+        string line = Console.ReadLine();
+        Require(line.Length < 1024);
+        var expected = new Uri(line, UriKind.Absolute);
+        var before = VisitTabs();
+        Require(before.ids.Length < 100);
+        Console.WriteLine("ready");
+        Console.Out.Flush();
+        if (Console.ReadLine() != "check") return "stopped";
+        var current = VisitTabs();
+        if (current.strip != before.strip || current.active != before.active ||
+            !current.ids.SequenceEqual(before.ids)) return "changed";
+        Console.WriteLine("stable");
+        Console.Out.Flush();
+        if (Console.ReadLine() != "observe") return "stopped";
+        stage = "verify";
+        var deadline = timer.ElapsedMilliseconds + 6800;
+        string found = null;
+        do {
+            Check();
+            try {
+                var next = VisitTabs();
+                if (next.AddedOne(before)) {
+                    var doc = VisibleDocument();
+                    if (doc != null && Destination(expected, DocumentAddress(doc))) {
+                        string identity = next.active + "|" + RuntimeKey(doc);
+                        if (found == identity) {
+                            Check();
+                            try { PointAt(next.selected, "Website"); }
+                            catch (Exception) { /* An optional drawing cannot change the outcome. */ }
+                            return "opened";
+                        }
+                        found = identity;
+                    } else found = null;
+                } else if (!next.ids.SequenceEqual(before.ids) || next.active != before.active)
+                    return "unverified";
+            } catch (ElementNotAvailableException) { found = null; }
+              catch (InvalidOperationException) { found = null; }
+            Require(!cancel.WaitOne(found == null ? 80 : 130));
+        } while (timer.ElapsedMilliseconds < deadline);
+        return "unverified";
+    }
+}

@@ -878,7 +878,7 @@ def question(text):
         return _named_topic(text)
 
 
-def web_query(text):
+def public_topic(text):
     """Never append a PID, process name, screenshot, page URL or inferred text."""
     from .advice import SENSITIVE
     if (not isinstance(text, str) or not 2 <= len(text) <= 100 or not text.isprintable()
@@ -886,7 +886,12 @@ def web_query(text):
             or re.search(r"\d{5}|\w{25}|\b(?:private|bank|address|recovery|auth|bearer|cookie|ssn)\b", text, re.I)):
         return None
     topic = " ".join(text.split())
-    return f"{topic} Windows help" if len(topic) >= 2 else None
+    return topic if len(topic) >= 2 else None
+
+
+def web_query(text):
+    topic = public_topic(text)
+    return f"{topic} Windows help" if topic else None
 
 
 def search_web(text, approve):

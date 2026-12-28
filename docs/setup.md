@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.94.0
+# Install Open Computer Use 0.95.0
 
 ## Open an application
 
@@ -232,6 +232,10 @@ a browser for this request. Selecting a tab may reveal private content
 or resume page activity. Any website can choose a title. Check the
 address before entering personal information.
 
+If the tab is missing and the name matches a known site, the panel
+offers a separate button with the address. Clicking it requests a new
+website visit. A missing tab alone never sends a request.
+
 Choose **Review undo** and then **Restore tab**, or type “Undo tab
 switch in Chrome” and choose **Restore tab**. Undo checks the original
 window, tab order, current selection and the two titles. It expires on
@@ -241,6 +245,38 @@ Use a standard window with visible horizontal tabs. Hidden or grouped
 tabs, other frame layouts, changing titles and private windows may
 prevent verification. Only the Windows helper compares live titles.
 They stay out of speech recognition, model prompts and run logs.
+
+## Open a website or search
+
+In **Ask**, try “Open GitHub in Chrome” or “Visit Google Docs in Edge”.
+If you've picked the browser window, “Open YouTube” is enough. Check
+the destination and choose **Open site**. A click can start a closed
+browser for a named request. Use one normal Chrome or Edge window
+with visible horizontal tabs.
+
+For voice, enable **Visit known websites on Enter or voice**. With the
+wake phrase armed, say “Hey cursor”, wait for Listening and say “Open
+GitHub in Chrome”. Enable **Start apps if needed** to allow voice or
+Enter to start a closed browser. The website permission starts off
+and resets on restart, picking a window, changing PID or leaving Ask.
+Try speech in preview first. A mistaken recognition can contact a site.
+
+The 48 names come from the [app guide](app-guide.md). Jira and Confluence
+need organization-specific addresses and stay in the guide. Custom URLs
+are unsupported. Type a search using Google, Bing, GitHub, Wikipedia or
+YouTube, for example “Search YouTube for KiCad tutorials in Edge”.
+“Search the web for drum loops in Chrome” uses Google. Check the
+terms and provider, then click the search button. Enter only previews
+a search. Keep sensitive information out of queries.
+
+The browser chooses a profile and can load extensions, restore work,
+use signed-in accounts or record history. The address and query can
+appear in process arguments. Stop can prevent a pending handoff.
+Once sent, a visit cannot be recalled. The cursor checks for one new
+selected tab and a matching document address. This does not confirm
+page contents, successful sign-in or search quality. A redirect or
+profile change may leave the visit unverified. Check the browser before
+retrying. The assistant never retries a visit on its own.
 
 ## Open a browser tool
 
@@ -340,8 +376,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.94.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.94.0.txt)
+1. Get **Open-Computer-Use-0.95.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.95.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
