@@ -1,11 +1,12 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.150.0/Open-Computer-Use-0.150.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.151.0/Open-Computer-Use-0.151.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.150.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.151.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
+Next time, search for **Open Computer Use** in the Windows Start menu.
 The first-run tour lets you practice stopping a simulated task before trying a
 real request. Select **Tour** to replay it anytime.
 
@@ -74,12 +75,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.150.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.151.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.150.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.151.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -419,7 +420,8 @@ navigation enabled. See [all four preferences](docs/setup.md#change-chrome-appea
 
 Setup, the main panel and all six **Settings** pages open in dark mode.
 Use **Settings** to change model priorities, context and interruption limits.
-Save and restart. On Windows, close the panel and reopen Setup to **Update** or **Uninstall**.
+Save and restart. On Windows, **Settings → Installation → Open GitHub Releases** opens the latest
+installer page. Close the panel and reopen Setup to **Update** or **Uninstall**.
 Setup retains your data and a recovery copy of the previous application.
 
 Open **Shortcuts** to save reusable text. Try “Create a shortcut named
@@ -1068,7 +1070,7 @@ Windows panel focused and say “Hey cursor” within two minutes. Wait for **Li
 and pause. The microphone closes automatically. Press Esc, choose **Cancel**
 or leave the panel to discard the turn.
 
-In the Windows source build, moving the mouse or pressing a key after
+On Windows, moving the mouse or pressing a key after
 activating voice pauses automatic execution for that request. If you stay
 in the panel, you can review the transcript and run it manually. A new
 voice request uses your existing automation preferences.

@@ -2,6 +2,7 @@ from contextlib import chdir, redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
 from io import StringIO
+import os
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -130,6 +131,48 @@ class SetupTests(unittest.TestCase):
         (source/"Open Computer Use.exe").write_bytes(b"stub")
         return dict(self.update, bundle=source, runtime=runtime_hashes(runtime),
                     windows_launcher=sha256(b"stub").hexdigest())
+
+    @unittest.skipUnless(os.name == "nt", "Windows Shell links")
+    def test_start_menu_install_recovery_and_collision(self):
+        programs = self.home / "Fixture Programs"
+        programs.mkdir()
+        link = programs / "Open Computer Use.lnk"
+        receipt = self.root / "data/start-menu.sha256"
+        incoming = self.bundle()
+        later = dict(incoming, version="0.31.0")
+        notices = []
+        with patch("skyfall.maintenance.programs_folder", return_value=programs) as folder:
+            maintain(self.root, incoming, "install")
+            folder.assert_not_called()
+            self.assertFalse(link.exists())
+            maintain(self.root, later, "update", shortcut=True, notices=notices)
+            original = link.read_bytes()
+            self.assertEqual(original[:4], b"L\0\0\0")
+            self.assertEqual(receipt.read_text(), sha256(original).hexdigest())
+            maintain(self.root, dict(later, version="0.32.0"), "update", shortcut=True, notices=notices)
+            self.assertEqual(link.read_bytes(), original)
+            self.run_action("uninstall")
+            self.assertFalse(link.exists() or receipt.exists())
+            self.assertEqual(next(self.root.glob("shortcut-*.lnk")).read_bytes(), original)
+            self.assertEqual(notices, [])
+            link.write_bytes(b"personal shortcut")
+            maintain(self.root, later, "install", shortcut=True, notices=notices)
+            self.assertEqual(len(notices), 1)
+            self.assertFalse(receipt.exists())
+            self.run_action("uninstall")
+            self.assertEqual(link.read_bytes(), b"personal shortcut")
+
+    @unittest.skipUnless(os.name == "nt", "Windows Shell links")
+    def test_edited_start_menu_link_survives_uninstall(self):
+        link = self.home / "Open Computer Use.lnk"
+        with patch("skyfall.maintenance.programs_folder", return_value=self.home):
+            maintain(self.root, self.bundle(), "install", shortcut=True)
+            self.assertTrue(link.exists())
+            link.write_bytes(b"customized by owner")
+            notes = []
+            maintain(self.root, self.release, "uninstall", notices=notes)
+            self.assertEqual(link.read_bytes(), b"customized by owner")
+            self.assertEqual(len(notes), 1)
 
     def test_runtime_update_is_checked_before_switch(self):
         self.run_action("install")

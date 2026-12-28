@@ -152,8 +152,119 @@ def stage(root, release):
     return stage_dir
 
 
-def maintain(root, release, action):
+def programs_folder(root):
+    """Only the current account's local, non-redirected Start menu is eligible."""
+    import ctypes as c
+    shell = c.WinDLL("shell32.dll", winmode=0x800)
+    get = shell.SHGetFolderPathW
+    get.argtypes = (c.c_void_p, c.c_int, c.c_void_p, c.c_uint32, c.c_wchar_p)
+    get.restype = c.c_long
+
+    def known(code):
+        path = c.create_unicode_buffer(260)
+        require(get(None, code, None, 0, path) == 0 and re.fullmatch(r"[A-Za-z]:\\.+", path.value))
+        return Path(path.value)
+
+    local = known(28)  # CSIDL_LOCAL_APPDATA
+    require(root.parent == local and root.name in ("Open Computer Use", "SkyFall"))
+    roaming = known(26)
+    programs = known(2)  # CSIDL_PROGRAMS
+    require(programs == roaming / "Microsoft/Windows/Start Menu/Programs")
+    drive_type = c.WinDLL("kernel32.dll", winmode=0x800).GetDriveTypeW
+    drive_type.argtypes = (c.c_wchar_p,)
+    for folder in (local, programs):
+        require(drive_type(folder.anchor) == 3)  # DRIVE_FIXED
+        for parent in (*reversed(folder.parents), folder):
+            safe(parent, True)
+    return programs
+
+
+def shell_link(target):
+    """Serialize an argument-free IShellLinkW in memory. No shell or script interpreter."""
+    import ctypes as c
+    from uuid import UUID
+    ptr, hr = c.c_void_p, c.c_long
+    ole = c.WinDLL("ole32.dll", winmode=0x800)
+    sh = c.WinDLL("shlwapi.dll", winmode=0x800)
+    ole.CoInitializeEx.argtypes = (ptr, c.c_uint32)
+    ole.CoUninitialize.argtypes = ()
+    ole.CoUninitialize.restype = None
+    ole.CoCreateInstance.argtypes = (ptr, ptr, c.c_uint32, ptr, c.POINTER(ptr))
+    sh.SHCreateMemStream.argtypes = (ptr, c.c_uint32)
+    sh.SHCreateMemStream.restype = ptr
+
+    def method(obj, slot, *types):
+        table = c.cast(obj, c.POINTER(c.POINTER(ptr))).contents
+        return c.WINFUNCTYPE(hr, ptr, *types)(table[slot])
+
+    clsid = UUID("00021401-0000-0000-c000-000000000046").bytes_le
+    iid = UUID("000214f9-0000-0000-c000-000000000046").bytes_le
+    persist_id = UUID("00000109-0000-0000-c000-000000000046").bytes_le
+    link, persist, stream = ptr(), ptr(), None
+    require(ole.CoInitializeEx(None, 2) >= 0)
+    try:
+        require(ole.CoCreateInstance(clsid, None, 1, iid, c.byref(link)) == 0 and link)
+        # IShellLinkW.SetPath, SetWorkingDirectory and SetDescription.
+        for slot, text in ((20, str(target)), (9, str(target.parent)), (7, "Open Computer Use")):
+            require(method(link, slot, c.c_wchar_p)(link, text) == 0)
+        require(method(link, 0, ptr, ptr)(link, persist_id, c.byref(persist)) == 0 and persist)
+        stream = sh.SHCreateMemStream(None, 0)
+        require(stream and method(persist, 6, ptr, c.c_int)(persist, stream, 1) == 0)
+        seek = method(stream, 5, c.c_int64, c.c_uint32, ptr)
+        size = c.c_uint64()
+        require(seek(stream, 0, 2, c.byref(size)) == 0 and 76 <= size.value <= 65536)
+        require(seek(stream, 0, 0, None) == 0)
+        data, count = c.create_string_buffer(size.value), c.c_uint32()
+        read = method(stream, 3, ptr, c.c_uint32, ptr)
+        require(read(stream, data, size.value, c.byref(count)) == 0 and count.value == size.value)
+        require(data.raw[4:20] == clsid)
+        return data.raw
+    finally:
+        for obj in (stream, persist, link):
+            if obj:
+                method(obj, 2)(obj)
+        ole.CoUninitialize()
+
+
+def start_menu(root, *, remove=False):
+    """Under the profile lock, preserve foreign links and recover our own on uninstall."""
+    receipt = root / "data/start-menu.sha256"
+    if remove and not os.path.lexists(receipt):
+        return
+    link = programs_folder(root) / "Open Computer Use.lnk"
+    if os.path.lexists(receipt):
+        with safe(receipt).open("rb") as f:
+            digest = f.read(65)
+        require(re.fullmatch(rb"[a-f0-9]{64}", digest))
+        if os.path.lexists(link):
+            with safe(link).open("rb") as f:
+                data = f.read(65537)
+            require(len(data) <= 65536 and sha256(data).hexdigest().encode() == digest)
+            if not remove:
+                return
+            # Preserve the actual link outside the Start menu. Never unlink it.
+            link.rename(root / ("shortcut-" + uuid4().hex + ".lnk"))
+        receipt.rename(receipt.with_name("previous-start-menu-" + uuid4().hex + ".sha256"))
+    if not remove:
+        require(not os.path.lexists(link))
+        payload = shell_link(safe(root / "app/Open Computer Use.exe"))
+        put(link, payload)
+        put(receipt, sha256(payload).hexdigest().encode())
+
+
+def maintain(root, release, action, *, shortcut=False, notices=None):
     require(action in ("install", "update", "uninstall", "status"))
+
+    def sync_shortcut(remove=False):
+        if os.name != "nt" or (not remove and not (shortcut and "bundle" in release)):
+            return
+        try:
+            start_menu(root, remove=remove)
+        except (OSError, ValueError, AttributeError):
+            if notices is not None:
+                notices.append("Start menu shortcut unchanged. Check it manually." if remove else
+                               "Could not add the Start menu shortcut. You can still choose Launch.")
+
     new = number(release["version"])
     app = root / "app"
     if not os.path.lexists(root):
@@ -186,6 +297,7 @@ def maintain(root, release, action):
             backup = root / ("recovery-" + previous + "-" + uuid4().hex)
             app.rename(backup)
             if action == "uninstall":
+                sync_shortcut(remove=True)
                 return "Uninstalled. Data retained. Previous app in " + backup.name
         try:
             staged.rename(app)
@@ -193,6 +305,7 @@ def maintain(root, release, action):
             if previous and not os.path.lexists(app):
                 backup.rename(app)
             raise
+        sync_shortcut()
         return ("Updated to " if previous else "Installed ") + release["version"]
 
 
@@ -270,8 +383,15 @@ def setup(payload, digest):
     row.pack(anchor="w")
     replies = Queue()
 
-    def work(action):
+    shortcut = tk.BooleanVar(master=win, value=True)
+    option = tk.Checkbutton(win, variable=shortcut, text="Add a Start menu shortcut for this account",
+                            font=("Segoe UI", 10), selectcolor="#193c38", bg=win["bg"], fg=ink,
+                            activebackground=win["bg"], activeforeground=accent, cursor="hand2",
+                            anchor="w", highlightthickness=0)
+
+    def work(action, add_shortcut):
         try:
+            notices = []
             if action == "open":
                 with locked(root):
                     inspect_app(root / "app")
@@ -285,14 +405,14 @@ def setup(payload, digest):
                                      cwd=root / "app")
                 result = None
             else:
-                result = maintain(root, release, action)
-            replies.put((result, None))
+                result = maintain(root, release, action, shortcut=add_shortcut, notices=notices)
+            replies.put((result, None, notices))
         except Exception as exc:
-            replies.put((None, str(exc)))
+            replies.put((None, str(exc), []))
 
     def finish(action):
         try:
-            result, error = replies.get_nowait()
+            result, error, notices = replies.get_nowait()
         except Empty:
             win.after(40, finish, action)
             return
@@ -317,7 +437,7 @@ def setup(payload, digest):
         if installed:
             version = result.split()[-1]
             status.configure(text="Ready to launch   ·   " + version)
-            detail.configure(text="Try Practice offline. Local AI is optional and can be configured in Settings.")
+            detail.configure(text="Choose Launch to get started. Local AI is optional and can be configured in Settings.")
             keys = ["open", "uninstall"]
             if number(release["version"]) > number(version):
                 keys.insert(0, "update")
@@ -326,6 +446,10 @@ def setup(payload, digest):
             detail.configure(text=("Includes Python and Tk. " if "bundle" in release else "") +
                              "Setup works offline and needs no administrator access.")
             keys = ["install"]
+        if notices:
+            detail.configure(text=notices[0])
+        if "bundle" in release and ("install" in keys or "update" in keys):
+            option.pack(before=progress, anchor="w", pady=(8, 0))
         for key in keys:
             buttons[key].pack(side="left", padx=(0, 8))
 
@@ -333,17 +457,20 @@ def setup(payload, digest):
         if win.working:
             return
         if action == "uninstall" and not messagebox.askyesno(
-                "Uninstall Open Computer Use?", "Move the app to recovery? Settings, logs, models and documents stay in place.",
+                "Uninstall Open Computer Use?", "Move the app and its managed Start menu shortcut to recovery? "
+                "Settings, logs, models and documents stay in place.",
                 default="no", parent=win):
             return
         win.working = True
+        add_shortcut = action in ("install", "update") and bool(option.winfo_manager()) and shortcut.get()
+        option.pack_forget()
         for button in buttons.values():
             button.pack_forget()
         status.configure(text={"status": "Checking installation…", "open": "Launching…",
                                "install": "Installing…", "update": "Updating…",
                                "uninstall": "Moving app to recovery…"}[action])
         progress.start(15)
-        Thread(target=work, args=(action,)).start()
+        Thread(target=work, args=(action, add_shortcut)).start()
         win.after(40, finish, action)
 
     buttons = {}
@@ -354,6 +481,6 @@ def setup(payload, digest):
                                  font=("Segoe UI", 10, "bold"), bg="#48c7a5" if primary else "#303b47",
                                  fg="#08261f" if primary else ink, activebackground="#193c38",
                                  activeforeground=ink, relief="flat", padx=20, pady=9)
-    line("Keep this file to launch or uninstall. Open a newer version to update.", 9, "#a2b2c2")
+    line("Keep Setup for maintenance. Open a newer version to update.", 9, "#a2b2c2")
     perform("status")
     win.mainloop()

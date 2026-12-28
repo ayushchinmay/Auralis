@@ -1,6 +1,23 @@
 # Open Computer Use measurements
 
-## Windows source build · Voice interruption
+## Windows 0.151.0
+
+The [Windows installer](SHA256SUMS-0.151.0.txt) upgraded a disposable
+0.150.0 profile and retained settings, a saved routine, a synthetic note
+and a recovery copy. The Settings test intercepted the Releases button
+and checked its GitHub destination. After a separate legacy upgrade,
+the panel appeared in 1.23 s and 1.11 s.
+
+### Start menu
+
+The packaged setup code ran on a private Windows desktop with inert
+fixture files and a substitute Programs directory. Opting out created no
+shortcut. Opting in on update created a link that Windows read back with
+the expected executable, working directory, no arguments and no hotkey.
+Cancelling uninstall kept the link. Confirming moved it to recovery.
+The test did not change the user's Start menu or measure search indexing.
+
+### Voice interruption
 
 On an isolated Windows desktop, Enter armed the wake phrase and Space
 started a single request. The test supplied synthetic speech to the
@@ -13,7 +30,7 @@ routine lookup. Both stopped before dispatch. No live microphone or
 system Settings window was used.
 
 ```powershell
-python -B -m benchmarks.editor_navigation_lab settings/navigation
+python -B -m benchmarks.editor_navigation_lab --installed setup/shortcut settings/navigation
 ```
 
 ## Windows 0.150.0

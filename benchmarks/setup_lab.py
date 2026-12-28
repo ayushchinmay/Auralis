@@ -196,6 +196,10 @@ def drive(root):
                 if widget.winfo_ismapped() and widget.winfo_class() in ('Canvas', 'Toplevel', 'Frame', 'Label'):
                     assert max(widget.winfo_rgb(widget.cget('background'))) < 32768
             assert any(w.winfo_class()=='Label' and w.cget('text')==tab and w.winfo_ismapped() for w in children(root))
+            if tab == 'Installation' and sys.platform == 'win32':
+                with patch('os.startfile') as visit:
+                    press('Open GitHub Releases ↗')
+                    visit.assert_called_once_with('https://github.com/ayushchinmay/Open-Computer-Use/releases/latest')
             if tab == 'Voice' and sys.platform == 'win32':
                 badge, = [w for w in children(root) if w.winfo_class() == 'Checkbutton'
                           and w.cget('text') == 'Show microphone status by the cursor']
@@ -295,7 +299,7 @@ with patch.object(tk.Tk,'mainloop',drive), patch('tkinter.messagebox.showerror',
 def main():
     if not branch().startswith("lab/"):
         raise SystemExit("Use a lab branch.")
-    setup = Path("artifacts/distributions/Open-Computer-Use-0.150.0-Setup.pyw").resolve(strict=True)
+    setup = Path("artifacts/distributions/Open-Computer-Use-0.151.0-Setup.pyw").resolve(strict=True)
     with (nullcontext() if os.name == "nt" else private_x11()), TemporaryDirectory() as temp:
         home = Path(temp).resolve()
         env = dict(os.environ, LOCALAPPDATA=str(home), HOME=str(home), USERPROFILE=str(home))
@@ -311,7 +315,7 @@ def main():
 
         check(invoke(setup, "status") == "Not installed" and not root.exists(), "profile")
         invoke("-c", DRIVER, setup, "install", root)
-        check(invoke(setup, "status") == "Installed 0.150.0", "version")
+        check(invoke(setup, "status") == "Installed 0.151.0", "version")
         config = root/"data/config.yaml"
         data = json.loads(config.read_bytes())
         data["ollama"]["panel_inventory"] = False
@@ -334,7 +338,7 @@ def main():
         prior["version"] = "0.28.0"
         record.write_text(json.dumps(prior), encoding="utf8")
         invoke("-c", DRIVER, setup, "update", root)
-        check(invoke(setup, "status") == "Installed 0.150.0", "update")
+        check(invoke(setup, "status") == "Installed 0.151.0", "update")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke("-c", DRIVER, setup, "uninstall", root)
         check(invoke(setup, "status") == "Not installed", "uninstall")

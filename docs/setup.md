@@ -1,14 +1,16 @@
-# Install Open Computer Use 0.150.0
+# Install Open Computer Use 0.151.0
 
 ## Install the Windows preview
 
-1. Get **Open-Computer-Use-0.150.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.150.0.txt)
+1. Get **Open-Computer-Use-0.151.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.151.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
    under your account without changing any existing Python installation.
-3. Select **Launch**. Keep the file to launch again or uninstall later.
+3. Leave **Add a Start menu shortcut for this account** checked to open the
+   app from Windows Search. Uncheck it to skip creating a shortcut.
+4. Select **Launch**. Keep the installer for maintenance.
 
 The first time you launch the app, **Quick tour** walks through a simulated
 Chrome request. Try **Preview example → Start sample**, then press **Esc** to
@@ -106,7 +108,7 @@ or voice** and **Start apps if needed** together. Both permissions also
 apply to other supported app requests. Choose **Voice → Arm wake phrase**,
 say “Hey cursor”, wait for Listening, then say one of the examples.
 The [built-in list](../skyfall/settings_pages.py) covers 40 specific
-destinations plus Home. The 0.150.0 installer accepts 26 spoken phrases.
+destinations plus Home. The 0.151.0 installer accepts 26 spoken phrases.
 The Windows source build adds three more. All these phrases work offline
 without a model.
 
@@ -1754,10 +1756,17 @@ the query in history. Cancel to keep the query local.
 
 ## Windows launch and maintenance
 
-Reopen Setup and choose **Launch**, or double-click
+Press the Windows key and search for **Open Computer Use**. The graphical
+EXE installer offers a shortcut on installation and update. Setup skips
+redirected or unavailable Start menu folders and leaves conflicting files
+untouched. Command-line installs do not create shortcuts.
+
+You can also reopen Setup and choose **Launch**, or double-click
 `%LOCALAPPDATA%\Open Computer Use\app\Open Computer Use.exe` in Explorer.
 Existing SkyFall installations may retain the original profile folder.
 
+For the latest download, use **Settings → Installation → Open GitHub Releases**.
+The link opens the project in your browser. Nothing downloads automatically.
 Close Open Computer Use. Open a newer verified Setup file and choose **Update**.
 Use the EXE edition for Windows runtime updates. It can upgrade the
 0.29.0 Python-based installation. The Python-only maintenance script
@@ -1769,7 +1778,8 @@ previous app. If an installation is damaged or contains unexpected
 files, inspect it before proceeding. Do not remove the whole profile.
 
 To uninstall, open Setup, choose **Uninstall** and confirm. This moves
-the managed app into a recovery folder and removes its active launcher.
+the managed app into a recovery folder. Setup moves an unchanged managed
+Start menu shortcut to the local profile and leaves edited shortcuts alone.
 It keeps the data folder, prior app copies, separately installed Python,
 Ollama and model weights. It does not reclaim their disk space. Reinstall
 to reuse the retained settings. Files saved elsewhere remain untouched.
@@ -1791,7 +1801,7 @@ within two minutes, wait for Listening, then say “circle tab three” in Tabs.
 Review the draft. Esc or switching away cancels listening. Each request
 requires a fresh activation. Linux users can type the same request.
 
-In source builds after 0.150.0, pressing Space or Enter on a voice button
+Pressing Space or Enter on a voice button
 starts listening when you release the key. Keep the mouse still for
 hands-free actions. If Windows reports new input in the panel after you
 activate voice, **Voice action paused** leaves the command in Ask for review.

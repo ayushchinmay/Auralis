@@ -133,7 +133,7 @@ class SettingsDialog:
         logo.create_polygon(11, 21, 31, 4, 15, 17, fill=theme.NAV)
         label(brand, "Open\nComputer Use", 11, theme.TEXT, True).pack(side="left")
         label(sidebar, "SETTINGS", 8, "#9bb3c6", True).pack(anchor="w", padx=12, pady=(0, 10))
-        label(sidebar, "Version 0.150.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
+        label(sidebar, "Version 0.151.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
         label(sidebar, "Desktop agent", 10, theme.TEXT, True).pack(side="bottom", anchor="w", padx=12, pady=4)
         main = tk.Frame(win, bg=theme.BASE)
         main.pack(fill="both", expand=True)
@@ -548,6 +548,14 @@ class SettingsDialog:
         label(box, "Dry run by default   ·   Password fields excluded   ·   One model at a time",
               9, theme.MUTED, wraplength=450).pack(anchor="w", pady=(6, 0))
 
+    def open_releases(self):
+        try:
+            os.startfile("https://github.com/ayushchinmay/Open-Computer-Use/releases/latest")
+        except OSError:
+            self.status.configure(text="Open GitHub Releases for ayushchinmay/Open-Computer-Use.", fg=theme.ERROR)
+        else:
+            self.status.configure(text="Choose the Windows x64 Setup EXE on GitHub.", fg=theme.ACCENT)
+
     def installation(self, page):
         for title, text in (("First run", "Try Practice without a model. For AI, install Ollama and a compatible "
                              "model, then choose Prepare AI in the main panel."),
@@ -558,6 +566,10 @@ class SettingsDialog:
             box = card(page, theme.SURFACE, theme.LINE)
             label(box, title, 10, theme.TEXT, True).pack(anchor="w")
             label(box, text, 9, theme.MUTED, wraplength=int(455*self.scale)).pack(anchor="w", pady=(6, 0))
+            if title == "Update or uninstall" and os.name == "nt":
+                tk.Button(box, text="Open GitHub Releases ↗", command=self.open_releases, font=(FONT, 10, "bold"),
+                          cursor="hand2", bg=theme.SELECTED, fg=theme.ACCENT, activebackground=theme.HOVER,
+                          activeforeground=theme.TEXT, relief="flat", bd=0, padx=12, pady=8).pack(anchor="w", pady=(8, 0))
 
     def apply(self):
         if self.path is None:
