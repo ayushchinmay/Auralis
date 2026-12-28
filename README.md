@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.167.0/Open-Computer-Use-0.167.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.168.2/Open-Computer-Use-0.168.2-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.167.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.168.2) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -26,7 +26,26 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.167.0** · Ask **Which Chrome tabs are hogging RAM?** to
+**New in 0.168.2** · Practice stopping the redesigned cursor in the interactive tour.
+
+![Rounded assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
+
+The mint accent brightens during movement and fades as the pointer
+settles. Try **Tour → Preview example → Start sample** to practice
+stopping it with Esc. **Settings → Cursor & overlays** previews the
+same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
+
+Say **If free RAM exceeds eight gigabytes, run
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.168.2/docs/setup.md#save-and-run-a-routine).
+Replay checks free memory again. You can also type a threshold for
+free video memory (VRAM) or Windows drive space.
+
+The cursor waits for slow desktop tabs and recognizes recording and
+playback latency questions offline. After a verified app workflow ending
+in File Explorer, you can change the filename and run the same app steps
+with AI off. File selection still requires a manual review.
+
+**Windows 0.167.0** · Ask **Which Chrome tabs are hogging RAM?** to
 compare visible tabs in Chrome’s English Task Manager. Edge works too.
 After a multi-app task, **Replay apps** previews the same comparison.
 Choose **Run plan** to collect a fresh reading.
@@ -93,7 +112,7 @@ with AI turned off. [Follow the Windows guide](https://github.com/ayushchinmay/O
 memory?** Keep the browser Task Manager open. Follow-ups recheck the
 same window and expire after two minutes. No language model is needed.
 
-The cursor gives a short blue pulse when it reaches a target. A green
+The cursor gives a short mint pulse when it reaches a target. A green
 check confirms a verified result. VS Code Settings and Keyboard Shortcuts
 now work in a single visible editor tab strip as well as the default dialog.
 
@@ -155,7 +174,7 @@ transitions, choose **Settings → Cursor & overlays → Instant**, save and res
 
 ![The pointer moves from the browser menu to More tools and Task manager](docs/menu-motion.gif)
 
-The pointer turns smoothly near the screen edge and its mint glow fades
+The pointer turns smoothly near the screen edge and its mint halo softens
 on arrival. Labels fade in beside the destination as the pointer approaches.
 This synthetic menu uses the Windows renderer. Movement is slowed four
 times and captions pause for readability. In the app, a fast action
