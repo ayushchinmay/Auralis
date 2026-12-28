@@ -10,7 +10,7 @@ from threading import Thread
 import tkinter as tk
 
 from . import theme, workspace_plan
-from .navigation import continuing, next_tool
+from .navigation import continuing, next_goals, next_tool
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
 from .editors import IMAGES as EDITOR_IMAGES, NAMES as EDITOR_NAMES
@@ -1010,6 +1010,8 @@ class Panel(RoutinePanel):
 
     def automatic_action(self):
         action = self.navigation_action()
+        if action == "Open with AI" and continuing(self.text.get()):
+            return False
         if action == "Run plan":
             return self.auto_open.get() is True and workspace_plan.hands_free(self.app_steps(), self.allow_start.get())
         if action == "Open Settings" and settings_question(self.text.get()) and not self.ai.get():
@@ -1038,7 +1040,10 @@ class Panel(RoutinePanel):
             from .navigation import named_app
             if continuing(self.text.get()):
                 routes = next_tool(self.work.tool_context, self.text.get())
-                return routes[0][0] if routes else None
+                if routes:
+                    return routes[0][0]
+                goals = next_goals(self.work.tool_context, self.text.get(), ai=self.ai.get())
+                return goals[0].app if goals else None
             if command := request(self.text.get().strip()):
                 return command[0]
             return named_app(self.text.get().strip(), ai=self.ai.get())
@@ -1129,7 +1134,9 @@ class Panel(RoutinePanel):
         from .websites import request as website
         if os.name == "nt" and self.ask_mode.get():
             if continuing(self.text.get()):
-                return "Open" if self.named_app() else None
+                if not self.named_app():
+                    return None
+                return "Open" if next_tool(self.work.tool_context, self.text.get()) else "Open with AI"
             if routine_request(self.text.get()):
                 return "Run routine" if self.reviewed_routine and self.routine_scope() else None
             if task := rule_request(self.text.get()):
@@ -1580,6 +1587,8 @@ class Panel(RoutinePanel):
     def open_destination(self, *, preview=False, automatic=False, origin=None):
         if self.busy or self.closing or not (action := self.navigation_action()):
             return
+        if action == "Open with AI" and continuing(self.text.get()) and (preview or automatic):
+            return self.preview_request()
         if action == "Run routine":
             if preview or automatic:
                 return self.request_routine(automatic=automatic and not preview, origin=origin)
@@ -2507,6 +2516,8 @@ class Panel(RoutinePanel):
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
         if continuing(text) and not self.named_app():
+            if not ai and next_goals(self.work.tool_context, text, ai=True):
+                return self.message("Describe a view", "Enable local AI for unfamiliar phrases or use Now open with the tool name.")
             return self.message("Name the app", "Try Open Search in VS Code. Follow-ups last two minutes.")
         if workspace_plan.follow_metric(text) and not self.app_steps():
             return self.message("Name the browser", "Try Which Chrome tab uses the most CPU? Follow-ups last two minutes.")
@@ -2540,6 +2551,14 @@ class Panel(RoutinePanel):
             if continuing(text):
                 routes = next_tool(self.work.tool_context, text)
                 path = " > ".join(preview_path(*step) for step in routes)
+                if not routes:
+                    from .navigation import LABELS
+                    goals = next_goals(self.work.tool_context, text, ai=ai)
+                    if not goals:
+                        return self.message("Name the app", "The previous window selection expired.")
+                    path = " then ".join(" or ".join(LABELS[key] for key, _ in goal.choices)
+                                         for goal in goals)
+                    path = "Possible views include " + path + ". Choose Open with AI to continue"
                 self.detail.configure(height=0)
                 return self.message(CATALOG[app].title + " follow-up",
                                     "Use the same window only. " + path + ". No apps will start.")

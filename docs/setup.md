@@ -1032,6 +1032,24 @@ or choose a replacement window for a follow-up. If the previous window is
 unavailable, a dialog blocks navigation or the command is unfamiliar, name
 the app again. The **Now open** command uses built-in routes without a model.
 
+### Describe the next view in the same app
+
+On the Windows development branch, start in **Ask** with no picked window.
+Try **Open Search in VS Code**, then type **Now show me the files changed
+with Git**. With **Use local AI for unfamiliar phrases** enabled, select
+**Preview** to see the possible views before the model runs. Choose
+**Open with AI** to let the local router select a view and navigate to it.
+In this example Source Control shows your changes. Opening the view does
+not stage or commit them. The model can choose incorrectly or abstain.
+
+Descriptive requests that need inference require the button even when
+automatic navigation is enabled. The local router receives the goal words
+and supported view descriptions. It does not receive file contents or the
+window title. Keep private details out of your request. The same two-minute
+limit applies during planning. No app can start through this follow-up.
+Recognized commands such as **Now show me Extensions** still work with
+local AI off and follow your automatic navigation preference.
+
 ### Follow up on browser resource use
 
 In Windows 0.161.0, start with one running

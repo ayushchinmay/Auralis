@@ -151,16 +151,33 @@ class ToolContext:
 
 
 def continuing(text):
-    return type(text) is str and text.strip().lower().startswith("now open ")
+    return type(text) is str and text.strip().lower().startswith(("now open ", "now show me "))
+
+
+def recent_tool(context):
+    return (type(context) is ToolContext and context.app in APP_NAMES
+            and 0 <= monotonic() - context.created < 120)
+
+
+def next_goals(context, text, *, ai):
+    """Ground descriptive follow-ups only in the previously verified app."""
+    if (ai is not True or not recent_tool(context) or type(text) is not str
+            or not text.strip().lower().startswith("now show me ")):
+        return ()
+    from .goal_views import groups
+    plans = groups(text.strip()[4:], picked=context.app) if text.isprintable() and len(text) <= 240 else ()
+    return plans[0] if len(plans) == 1 else ()
 
 
 def next_tool(context, text):
     """Only resolve complete, fixed navigation requests in the last verified app."""
     if (not continuing(text) or not text.isprintable() or len(text) > 240
-            or type(context) is not ToolContext or context.app not in APP_NAMES
-            or not 0 <= monotonic() - context.created < 120):
+            or not recent_tool(context)):
         return ()
-    return fixed_plan(text.strip()[4:], context.app + ".exe")
+    command = text.strip()[4:]
+    if command.lower().startswith("show me "):
+        return plan(command, context.app + ".exe") or fixed_plan("Open " + command[8:], context.app + ".exe")
+    return fixed_plan(command, context.app + ".exe")
 
 
 def plan(text, image):

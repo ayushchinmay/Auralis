@@ -931,7 +931,7 @@ def sequence(panel, task, children, requested, run, desk, wait):
 
 
 def exercise_start(name, home, job, task):
-    check(branch().startswith("lab/") and task in ("chrome","msedge","code","app","stop","ai","pcbnew","eeschema",
+    check(branch().startswith("lab/") and task in ("chrome","msedge","code","app","stop","ai","follow-ai","pcbnew","eeschema",
                                                 "puzzle-chrome", "puzzle-msedge", "fresh-chrome", "fresh-msedge",
                                                 "image-chrome", "image-msedge", "image-mixed-chrome",
                                                 "store-voice", *SEQUENCES), "lab request")
@@ -965,7 +965,7 @@ def exercise_start(name, home, job, task):
     fresh = scan or task.startswith("fresh-")
     generated = []
     puzzle = fresh or task.startswith("puzzle-")
-    app = task.rsplit("-", 1)[-1] if puzzle else {"app": "chrome", "stop": "chrome", "ai": "code"}.get(task, task)
+    app = task.rsplit("-", 1)[-1] if puzzle else {"app": "chrome", "stop": "chrome", "ai": "code", "follow-ai": "code"}.get(task, task)
     kicad = app in ("pcbnew", "eeschema")
     if kicad or task in DESIGN:
         from benchmarks.kicad_lab import observe
@@ -1272,6 +1272,7 @@ def exercise_start(name, home, job, task):
                     panel.checkbox.invoke()
                     wait()
                 text = {"code": "Start VS Code then open Search then Problems",
+                        "follow-ai": "Open Search in VS Code",
                         "msedge": "Open Edge and open privacy settings",
                         "pcbnew": "Open board statistics in KiCad",
                         "eeschema": "Open the electrical rules checker in KiCad Schematic Editor",
@@ -1292,7 +1293,7 @@ def exercise_start(name, home, job, task):
                 return dict(started=app, stopped=True)
             expected = {"app":["app"],"chrome":["tasks"],"msedge":["privacy"],
                         "pcbnew":["stats"],"eeschema":["erc"],
-                        "code":["find","problems"],"ai":["bindings"]}[task]
+                        "code":["find","problems"],"ai":["bindings"],"follow-ai":["find"]}[task]
             check(keys == expected and all(e["status"] in ("opened","present") for e in actions),
                   str([(e.get("action"), e["status"]) for e in actions])+panel.detail.cget("text"))
             check(len(requested)==1, "no confirmed focus")
@@ -1335,6 +1336,25 @@ def exercise_start(name, home, job, task):
                     check(dict(lab.windows(desk, pid))[original].startswith("Extensions"), "wrong browser page")
                     keys.append("extensions")
                 check(len(children) == 1 and all(h == original for h in requested), "unexpected launch")
+            if task == "follow-ai":
+                original = requested[0]
+                panel.text.set("Now show me the files changed with Git")
+                check(not panel.navigation_action(), "AI should be opt-in")
+                panel.checkbox.invoke()
+                wait()
+                panel.auto_toggle.invoke()
+                check(panel.auto_open.get() and panel.navigation_action() == "Open with AI"
+                      and not panel.automatic_action(), "missing manual review")
+                with patch.object(session, "model_call", side_effect=AssertionError("preview inference")):
+                    panel.preview()
+                    check(not panel.busy and all(word in panel.detail.cget("text") for word in
+                          ("same window", "Explorer", "Search", "Source Control")), "scope preview")
+                requested.clear()
+                panel.open_button.invoke()
+                wait()
+                check(requested == [original] and len(children) == 1, "window " + panel.detail.cget("text"))
+                check_code(original, pid, "scm")
+                keys.append("scm")
             panel.practice()
             wait()
             check(not panel.allow_start.get() and not panel.auto_open.get(), "start permission survived")

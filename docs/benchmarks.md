@@ -1,5 +1,20 @@
 # Open Computer Use measurements
 
+## Windows development branch - Contextual view selection
+
+Run `python -B -m benchmarks.editor_navigation_lab launch/follow-ai launch/code`.
+On a private Windows desktop a fresh VS Code profile opened Search.
+For "Now show me the files changed with Git", Preview listed Explorer,
+Search and Source Control without calling a model. Automatic navigation
+was enabled but did not authorize the AI step. After the button was
+invoked, local `qwen3.5:4b` selected Source Control. A separate UIA reader
+verified that view in the original window. No second app started.
+This checks view selection in an empty profile, not individual Git files.
+
+The fixed-route trial opened Search and Problems, followed synthetic
+speech to Extensions and continued to Source Control and Output with
+no model. Both trials used simulated foreground input.
+
 ## Windows development branch - Hard Sudoku deductions
 
 Run `python -B -m benchmarks.editor_navigation_lab launch/fresh-msedge launch/fresh-chrome`.

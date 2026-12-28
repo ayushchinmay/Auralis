@@ -680,7 +680,8 @@ class Workspace:
         """Grant only this request. Never connect the discovered app to other tools."""
         from . import launch
         from .interruption import DispatchGuard
-        from .navigation import ToolContext, continuing, cost, named_app, next_tool, preference_page
+        from .navigation import (ToolContext, continuing, cost, named_app, next_goals, next_tool,
+                                 preference_page, recent_tool)
         if (os.name != "nt" or self.pid is not None or self.check is not None or
                 boundary is None or stop is None):
             raise ProbeError("tabs_window")
@@ -688,7 +689,8 @@ class Workspace:
         self.tool_context = self.tab_context = None
         if continuing(text):
             routes = next_tool(prior, text)
-            if not routes:
+            goals = () if routes else next_goals(prior, text, ai=ai)
+            if not routes and not goals:
                 return Review("navigation", "Name the app", "No matching recent tool. Include the app name.", "abstain")
             explicit, allow_start = None, False
             app, command = prior.app, text.strip()[4:]
@@ -702,7 +704,13 @@ class Workspace:
         self.app_replay = None
         # Resolve before launch. An abstention or over-budget command must
         # have no side effects, including starting the named program.
-        if prior:
+        if prior and goals:
+            from .goal_views import resolve
+            options = resolve(self.session, (goals,), boundary, stop)
+            if not options:
+                return Review("navigation", "No clear plan", "Try naming the view. No views were opened.", "abstain")
+            prepared, = options
+        elif prior:
             prepared = routes, False
             if cost(routes) > self.session.config["safety"]["max_batch"]:
                 return Review("navigation", "Batch limit", "Use fewer steps.", "abstain")
@@ -710,6 +718,8 @@ class Workspace:
             prepared = self._plan_navigation(command, app+".exe", boundary, stop, ai) if command else ((), False)
         if isinstance(prepared, Review):
             return prepared
+        if prior and not recent_tool(prior):
+            raise ProbeError("named_changed")
         spare = self.session.config["safety"]["max_batch"] - cost(prepared[0])
         fits = spare >= 1
         options = {"preferences": True} if preference_page(prepared[0]) else {}
@@ -718,7 +728,7 @@ class Workspace:
         with launch.acquire(app, boundary, stop, allow_start=allow_start is True and fits, **options) as (window, launched):
             pid, handle, verify, focus = window
             if prior:
-                if launched or pid != prior.pid:
+                if launched or pid != prior.pid or not recent_tool(prior):
                     raise ProbeError("named_changed")
                 if handle != prior.handle:
                     # select() can return the original editor's validated Preferences

@@ -131,6 +131,54 @@ class NamedWindowTests(TestCase):
             start.assert_not_called()
             self.session.model_call.assert_not_called()
 
+    def test_descriptive_followup_is_scoped_and_opt_in(self):
+        from skyfall.navigation import ToolContext, next_goals, next_tool
+        code = ToolContext("code", 99, 501)
+        phrase = "Now show me the files changed with Git"
+        self.assertFalse(next_goals(code, phrase, ai=False))
+        self.assertFalse(next_goals(ToolContext("code", 99, 501, code.created - 121), phrase, ai=True))
+        self.assertFalse(next_goals(ToolContext("chrome", 99, 501), phrase, ai=True))
+        self.assertEqual(next_tool(code, "Now show me Extensions"), (("code", "addons"),))
+        group = next_goals(code, phrase, ai=True)
+        self.assertEqual(set(dict(group[0].choices)), {"explorer", "scm", "find"})
+        for bad in ("Now open the files changed with Git", phrase+" in Chrome",
+                    phrase+" then start Edge", phrase+" then delete files", phrase+" and commit",
+                    "Now show me my passwords", phrase+"\n", "Now show me the terminal logs"):
+            self.assertFalse(next_goals(code, bad, ai=True), bad)
+            self.assertFalse(next_tool(code, bad), bad)
+
+    def test_followup_revalidates_after_inference(self):
+        from skyfall.navigation import ToolContext
+        phrase = "Now show me the toolbar themes"
+        def request():
+            self.work.tool_context = ToolContext("chrome", 99, 501)
+            return self.work.navigate_named(phrase, boundary=(77,900), stop=self.signal, ai=True, allow_start=True)
+
+        router = Mock()
+        self.session._infer.side_effect = lambda fn: fn(router)
+        self.session.model_call.side_effect = lambda fn, **kw: fn()
+        with (self.windows(), patch("skyfall.launch.start") as start,
+              patch("skyfall.goal_views.DispatchGuard", return_value=nullcontext(Mock())),
+              patch("skyfall.navigation.navigate_many", return_value=["opened"]) as native):
+            for invalid in ("abstain", "tasks", "bindings"):
+                router.choose.return_value = invalid, None
+                self.assertEqual(request().outcome, "abstain")
+            self.desktop.roots.assert_not_called()
+            router.choose.return_value = "appearance", None
+            self.desktop.roots.return_value = [(99, 502, 12)]
+            with self.assertRaisesRegex(ProbeError, "named_changed"):
+                request()
+            self.desktop.roots.return_value = [(99, 501, 12)]
+            from time import monotonic
+            now = monotonic()
+            with patch("skyfall.navigation.monotonic", side_effect=[now+1, now+2, now+121]):
+                with self.assertRaisesRegex(ProbeError, "named_changed"):
+                    request()
+            native.assert_not_called()
+            self.assertEqual(request().outcome, "opened")
+            self.assertEqual(native.call_args.args[3], (("chrome", "appearance"),))
+            start.assert_not_called()
+
     def test_no_guessing_and_no_launch(self):
         for roots, reason in [
                 ([], "named_missing"),
