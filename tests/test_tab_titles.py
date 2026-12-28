@@ -15,6 +15,23 @@ from skyfall.panel import Panel
 
 
 class TitleRequest(TestCase):
+    def test_order_is_explicit_and_confined_to_one_strip(self):
+        for position in ("first", "second", "third", "fourth", "fifth", "last", "next", "previous"):
+            command = f"Switch to the {position} Project Atlas tab"
+            expected = ("chrome", tab_titles.OrderedTitle(position, "project atlas"))
+            self.assertEqual(tab_titles.request(command, "chrome.exe"), expected)
+            self.assertEqual(tab_titles.request(command+" in Chrome"), expected)
+            self.assertIsNone(tab_titles.request(command+" across Chrome windows"))
+            self.assertIsNone(tab_titles.request(command+" in Edge", "chrome.exe"))
+        self.assertEqual(tab_titles.request("Find the tab titled First Project in Chrome"),
+                         ("chrome", "first project"))
+        for words in ("second password", "second next project", "next github or gmail", "third login",
+                      "sixth project", "previous active", "second 123456 project", "next project then close"):
+            self.assertIsNone(tab_titles.request(f"Switch to the {words} tab in Edge"))
+        words = voice.vocabulary(False, ask=True, browser="named")
+        self.assertEqual(tab_titles.request(words["switch to the next git hub tab in edge"]),
+                         ("msedge", tab_titles.OrderedTitle("next", "github")))
+
     def test_explicit_cross_window_scope(self):
         for name, app in (("Chrome", "chrome"), ("Microsoft Edge", "msedge")):
             phrase = f"Switch to the GitHub tab across {name} windows."

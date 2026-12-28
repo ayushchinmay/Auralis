@@ -161,8 +161,9 @@ See [how named requests work](docs/setup.md#name-a-running-app).
 
 **Return to an open tab by name.** Try “Switch to GitHub tab in Chrome”
 or “Find the tab titled Project Atlas in Edge”. Choose **Switch tab**.
-The browser helper matches title words locally and stops on multiple
-matches. To search up to four windows, including other profiles, ask
+The browser helper matches title words locally. If several match,
+try “Switch to the second Project tab in Edge” or “Switch to the next
+GitHub tab in Chrome”. To search up to four windows, including other profiles, ask
 “Switch to GitHub tab across Chrome windows”. **Review undo** can
 take you back. Titles are page-controlled.
 Always check the address before trusting a page. See

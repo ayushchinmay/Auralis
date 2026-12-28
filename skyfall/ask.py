@@ -426,7 +426,8 @@ class Workspace:
         title, detail = {
             "opened": ("Tab selected", "Verified the switch. Choose Review undo to go back."),
             "present": ("Already selected", "The requested title matches the selected tab."),
-            "ambiguous": ("Several tabs match", "Include more words from the title to identify one tab."),
+            "ambiguous": ("Several tabs match", "Add title words or specify a position in one window, "
+                          "such as “Switch to the second Project tab in Chrome”."),
             "missing": ("No matching tab", "Try another word from the title. No page was opened."),
             "closed": ("Browser unavailable", "Switching by title requires an existing browser window."),
             "stale": ("Tabs changed", "Check the original browser window, tab order and titles before retrying."),

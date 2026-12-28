@@ -896,6 +896,15 @@ In **Ask**, name a running browser and some words from a title. Try
 Atlas in Edge”. With several windows open, use **Pick window** and
 try “Switch to the Workshop Notes tab”.
 
+If several titles match in one window, try “Switch to the second Project
+tab in Chrome”. Count only the matching titles in tab strip order. You can
+use first through fifth or last. “Switch to the next GitHub tab in Edge”
+and “Switch to the previous GitHub tab in Edge” start from the current
+selection and wrap around at the ends. With one match, both select it.
+To include a position word in the title itself, type “Find the tab titled
+First Project in Chrome”. Ordered selection requires one
+window. It cannot search across profiles or open a missing website.
+
 To let the app find the window, leave the window picker empty and type
 “Switch to the GitHub tab across Chrome windows”. Edge works too.
 This includes other profiles of that browser. Keep up to four normal
@@ -910,10 +919,11 @@ tab** to run it once. For hands-free use, enable the option to open
 tools or switch tabs on Enter or voice. Say “Hey cursor” when armed,
 wait for Listening, then say “Switch to YouTube tab in Edge”. The
 voice list covers 40 common names, including Gmail, GitHub, Google
-Drive, ChatGPT and Spotify. Type other title words.
+Drive, ChatGPT and Spotify. Voice also accepts next, previous and second
+for GitHub, YouTube, Google Docs and Gmail. Type other title words.
 
-The helper looks for one match using consecutive whole words. Give
-more words if several tabs match. It never opens a new page or starts
+The helper looks for consecutive whole words. Without an explicit
+position, multiple matches stop the switch. It never opens a new page or starts
 a browser for this request. Selecting a tab may reveal private content
 or resume page activity. Any website can choose a title. Check the
 address before entering personal information.

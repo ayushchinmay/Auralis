@@ -80,7 +80,7 @@ def exercise(desk, name, pid, hwnd, app, compact):
     from skyfall.panel import Panel
     from skyfall.session import Session
     from skyfall.voice import DEFAULTS, transcribe
-    from skyfall.windows import compiled_helper, helper_process
+    from skyfall.windows import bundled_helpers, compiled_helper, helper_process
 
     run = Run()
     steps = []
@@ -143,8 +143,21 @@ def exercise(desk, name, pid, hwnd, app, compact):
             with patch("skyfall.interruption.input_reader", return_value=lambda: (100, hwnd)):
                 panel.voice_draft(picked_voice)
                 check(not panel.busy and not panel.work.title_receipt, "voice permission survived reconnect")
+                from skyfall import tab_titles
+                # The 0.137.0 installer predates ordered matching.
+                ordered = () if bundled_helpers() and not hasattr(tab_titles, "OrderedTitle") else (
+                    ("Switch to the third Project tab", "No matching tab", "OCU test ready"),
+                    ("Switch to the second Project tab", "Tab selected", "Project Alpine"),
+                    ("Switch to the last Project tab", "Already selected", "Project Alpine"),
+                    ("Switch to the next Project tab", "Tab selected", "Project Atlas"),
+                    ("Switch to the previous Project tab", "Tab selected", "Project Alpine"),
+                    ("Undo tab switch", "Tab restored", "Project Atlas"),
+                    ("Switch to the first Project tab", "Already selected", "Project Atlas"),
+                    ("Switch to the OCU test ready tab", "Tab selected", "OCU test ready"),
+                )
                 for text, status, title in (
                     ("Switch to my project tab", "Several tabs match", "OCU test ready"),
+                    *ordered,
                     ("Find the tab called Decoy", "No matching tab", "OCU test ready"),
                     ("Find the tab titled Workshop Notes", "Tab selected", "Workshop Notes"),
                     ("Switch to Workshop Notes tab", "Already selected", "Workshop Notes"),

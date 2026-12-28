@@ -25,6 +25,14 @@ BLOCKED = re.compile(
 POSITION = re.compile(r"\b(?:first|last|next|prev|previous|prior|new|active|current|another|other|second|third|"
                       r"fourth|fifth|sixth|seventh|eighth|ninth|tenth|leftmost|rightmost|preceding|following|"
                       r"[0-9]+(?:st|nd|rd|th))\b")
+ORDER = re.compile(r"(?:please )?(?:switch to|go to|find|show|bring up|open) the "
+                   r"(first|second|third|fourth|fifth|last|next|previous) (.+) tab")
+
+
+@dataclass(frozen=True, repr=False)
+class OrderedTitle:
+    position: str
+    words: str
 
 
 def across(text):
@@ -51,15 +59,18 @@ def request(text, image=None):
     words = text[:scope.start()] if scope else text
     if words == "undo tab switch":
         return None if group else (app, None)
-    match = COMMAND.fullmatch(words)
+    ordered = ORDER.fullmatch(words)
+    if ordered and group:
+        return None
+    match = ordered or COMMAND.fullmatch(words)
     if not match:
         return None
-    query = match[1] or match[2]
+    query = ordered[2] if ordered else match[1] or match[2]
     if (not re.fullmatch(r"[^\W_]+(?:[ -][^\W_]+){0,9}", query) or not 2 <= len(query) <= 72
             or not any(c.isalpha() for c in query) or BLOCKED.search(query) or (match[2] and POSITION.search(query))
             or re.search(r"\d{6}", query)):
         return None
-    return app, query
+    return app, OrderedTitle(ordered[1], query) if ordered else query
 
 
 @dataclass(frozen=True, repr=False)
@@ -207,6 +218,8 @@ def switch(work, text, boundary, stop):
             if (pid, handle) != (previous.pid, previous.handle):
                 return "stale"
             command = f"undo {previous.before} {previous.after} {previous.stamp}".encode("ascii")
+        elif isinstance(query, OrderedTitle):
+            command = b"ordered " + query.position.encode("ascii") + b" " + b64encode(query.words.encode("utf8"))
         else:
             command = b"match " + b64encode(query.encode("utf8"))
         if not grouped:

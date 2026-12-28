@@ -335,6 +335,12 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 phrases.update(menus)
             if browser in ("named", "chrome.exe", "msedge.exe"):
                 phrases.update(title_commands(browser))
+                for suffix in ((" in Chrome", " in Edge") if browser == "named" else ("",)):
+                    for position in ("next", "previous", "second"):
+                        for site in ("GitHub", "YouTube", "Google Docs", "Gmail"):
+                            spoken = WEB_SPOKEN.get(site, site.lower())
+                            phrases[f"switch to the {position} {spoken} tab{suffix.lower()}"] = (
+                                f"Switch to the {position} {site} tab{suffix}")
                 if browser == "named" and not continuing:
                     for name in ("Chrome", "Edge"):
                         for spoken, site in (("git hub", "GitHub"), ("you tube", "YouTube")):

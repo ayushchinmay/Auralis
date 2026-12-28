@@ -109,17 +109,42 @@ static partial class BrowserNav
         return " " + Regex.Replace(text, @"[^\p{L}\p{M}\p{Nd}]+", " ").Trim() + " ";
     }
 
+    static int[] MatchingTabs(TabView view, string term)
+    {
+        return Enumerable.Range(0, view.tabs.Length).Where(i =>
+            Words(view.labels[i]).IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
+    }
+
+    // Website reuse requires a unique title and a separately verified address.
     static int MatchTab(TabView view, string term)
     {
-        var matches = Enumerable.Range(0, view.tabs.Length).Where(i =>
-            Words(view.labels[i]).IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
-        return matches.Length == 1 ? matches[0] : matches.Length == 0 ? -1 : -2;
+        return ChooseMatch(MatchingTabs(view, term), view.selected, null);
+    }
+
+    static int ChooseMatch(int[] matches, int active, string position)
+    {
+        if (matches.Length == 0) return -1;
+        if (position == null) return matches.Length == 1 ? matches[0] : -2;
+        if (position == "last") return matches.Last();
+        if (position == "next") return matches.Where(i => i > active).DefaultIfEmpty(matches.First()).First();
+        if (position == "previous") return matches.Where(i => i < active).DefaultIfEmpty(matches.Last()).Last();
+        int index = Array.IndexOf(new[] { "first", "second", "third", "fourth", "fifth" }, position);
+        Require(index >= 0);
+        return index < matches.Length ? matches[index] : -1;
+    }
+
+    static bool StableMatches(TabView prior, TabView current, string term, int[] matches)
+    {
+        return matches.SequenceEqual(MatchingTabs(current, term)) &&
+            matches.All(i => prior.labels[i] == current.labels[i]);
     }
 
     static string SwitchTab(string[] supplied = null)
     {
         string[] args = supplied ?? Console.ReadLine().Split(' ');
         bool undo = args[0] == "undo";
+        bool ordered = args[0] == "ordered" && supplied == null;
+        int[] matches = null;
         string term = null;
         int destination = -1, from = -1;
         if (undo) {
@@ -127,8 +152,9 @@ static partial class BrowserNav
             destination = Int32.Parse(args[1]);
             from = Int32.Parse(args[2]);
         } else {
-            Require((args[0] == "match" || args[0] == "probe") && args.Length == 2 && args[1].Length <= 320);
-            string query = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(args[1]));
+            Require(ordered ? args.Length == 3 : (args[0] == "match" || args[0] == "probe") && args.Length == 2);
+            Require(args.Last().Length <= 320);
+            string query = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(args.Last()));
             term = Words(query);
             Require(query.Length <= 80 && term.Length >= 4 && !query.Any(Char.IsControl));
         }
@@ -138,7 +164,8 @@ static partial class BrowserNav
                     prior.Stamp(destination, from) != args[3]) return "stale";
         } else {
             from = prior.selected;
-            destination = MatchTab(prior, term);
+            matches = MatchingTabs(prior, term);
+            destination = ChooseMatch(matches, from, ordered ? args[1] : null);
             if (destination < 0) return destination == -1 ? "missing" : "ambiguous";
             if (args[0] == "probe") return "found";
         }
@@ -152,7 +179,7 @@ static partial class BrowserNav
         if (from != destination) PointAt(item, undo ? "Return to tab" : "Switch tab");
         var live = ReadStrip();
         if (live.order != prior.order || live.selected != from || live.labels[from] != prior.labels[from] ||
-            live.labels[destination] != prior.labels[destination] || (!undo && MatchTab(live, term) != destination))
+            live.labels[destination] != prior.labels[destination] || (!undo && !StableMatches(prior, live, term, matches)))
             return "stale";
         if (from == destination) return "present";
         var pattern = (SelectionItemPattern)item.GetCurrentPattern(SelectionItemPattern.Pattern);
@@ -174,7 +201,7 @@ static partial class BrowserNav
                 catch (InvalidOperationException) { after = null; }
                 if (after != null) {
                     if (after.order != prior.order || after.labels[destination] != prior.labels[destination] ||
-                        after.labels[from] != prior.labels[from] || (!undo && MatchTab(after, term) != destination))
+                        after.labels[from] != prior.labels[from] || (!undo && !StableMatches(prior, after, term, matches)))
                         return "uncertain";
                     if (after.selected == destination && Windows(true).Count == 0) {
                         Check();
