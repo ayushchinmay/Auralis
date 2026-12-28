@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.160.0/Open-Computer-Use-0.160.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.161.0/Open-Computer-Use-0.161.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.160.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.161.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,9 +23,11 @@ work without a language model.
 
 ## Features
 
-**New in Windows 0.160.0** - The cursor shows a pulsing microphone meter
-during listening, animated dots while local AI works and a progress ring
-during multi-app tasks. Verified results stay in place for reading.
+**New in Windows 0.161.0** - After opening Search in VS Code, say
+**Now open Extensions**. After checking Chrome tab CPU usage, ask
+**What about memory?** The assistant rechecks the same window for up
+to two minutes. A blue pulse marks the target as the cursor lands.
+A green check confirms a verified result.
 Choose **Settings > Cursor & overlays > Instant** to skip animation.
 
 
@@ -48,7 +50,7 @@ such as “Show me my uncommitted changes in Visual Studio Code” or
 
 ## Screenshots
 
-**Windows 0.160.0** · A separate pointer glides
+**Windows 0.161.0** · A separate pointer glides
 between menu items and follows supported steps across apps within
 one approved request. Try “Open VS Code to prepare for code review
 then open Chrome to check tab RAM usage”. The pointer can change
@@ -59,19 +61,19 @@ The assistant leaves the physical mouse where you put it.
 
 ![The pointer glides from the menu button to More tools and Task manager](docs/menu-motion.gif)
 
-This synthetic menu uses Windows 0.160.0. As the pointer
+This synthetic menu predates the landing pulse. As the pointer
 approaches a menu item, its label fades in beside the destination and
 stays in place as the pointer lands. The preview slows movement four times and pauses
 at each destination. Fast live actions can still finish before a label
 appears.
 
-In Windows 0.160.0, the pointer turns away from the screen
+In Windows 0.161.0, the pointer turns away from the screen
 edge as it glides. A soft mint glow fades as it reaches the target.
 If a submenu opens early, the [mid-flight turn](docs/menu-redirect.gif)
 continues from the current position, angle and brightness. Instant mode
 skips the glow and motion. Menu commands never wait for the animation.
 
-In Windows 0.160.0, the app prepares a hidden overlay
+In Windows 0.161.0, the app prepares a hidden overlay
 while looking for the first menu item. If several targets arrive before
 the first frame, the pointer starts at the first position and glides to
 the latest one on the same screen. Instant mode skips the glide.
@@ -114,12 +116,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.160.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.161.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.160.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.161.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -137,7 +139,7 @@ open, ask “Where can I reduce audio latency in Audacity?” Choose **Open**
 or enable automatic navigation for the session. The cursor opens
 **Edit → Preferences → Audio Settings** and checks the selection.
 Try “Open keyboard shortcuts in Audacity” to switch pages. Both requests
-work offline without a model. In Windows 0.160.0, ask **What is my
+work offline without a model. In Windows 0.161.0, ask **What is my
 buffer length in Audacity?** to read the buffer duration and both sample
 rates without applying preferences. See [Audacity preferences](docs/setup.md#open-audacity-preferences).
 
@@ -235,7 +237,7 @@ to the matching control without changing its value or calling a model.
 While connected it tries the last verified category and tab first
 when searching again, even for a label outside its built-in guide.
 
-**Read audio settings.** In Windows 0.160.0, pick a trusted
+**Read audio settings.** In Windows 0.161.0, pick a trusted
 app and ask **Open preferences and read sample rate and buffer size**.
 With two accessible, unit-labeled sliders, the cursor reports how long
 one buffer lasts. [Requirements and example](docs/setup.md#read-an-audio-buffer-duration).
@@ -260,14 +262,14 @@ the process ID if the rows move.
 
 ![Windows cursor badges for a memory comparison and a tie](docs/task-memory.png)
 
-In Windows 0.160.0, ask "Which Chrome tab uses the most CPU?"
+In Windows 0.161.0, ask "Which Chrome tab uses the most CPU?"
 or "Which Edge tab uses the most CPU?" The cursor compares numeric
 readings for visible tabs and flags unavailable counters. CPU usage
 can change between refreshes.
 
 ![CPU readings beside the cursor, including a missing counter](docs/task-cpu.png)
 
-In Windows 0.160.0, ask **Which Chrome tabs
+In Windows 0.161.0, ask **Which Chrome tabs
 use the most CPU and memory?** Edge works too. The two rows can differ.
 A partial CPU result means some visible tabs had no CPU reading.
 
@@ -281,7 +283,7 @@ its download history first. Explorer selects the PDF without opening it.
 The app checks the file before starting Chrome and again before selection.
 File sequences are excluded from replay.
 
-In Windows 0.160.0, try "Open Chrome to investigate missing
+In Windows 0.161.0, try "Open Chrome to investigate missing
 downloads then select the newest PDF in Downloads". This visits download
 history and download settings before selecting the file in the Windows
 Downloads folder. A custom Chrome download location may differ.
@@ -504,7 +506,7 @@ Try “Open privacy settings then languages” or “Open download settings”.
 The cursor follows the browser menu and Settings navigation, checks the
 destination and leaves the section open. Navigation leaves preferences unchanged.
 It also opens Extensions and Settings in both browsers and Downloads in Chrome.
-In Windows 0.160.0, ask "Where are my favorites in Edge?"
+In Windows 0.161.0, ask "Where are my favorites in Edge?"
 or "Open downloads in Edge". The cursor uses the full-page button in
 the flyout header, verifies the internal page and leaves saved links
 and files unopened. To visit both, try "Open favorites in Edge then
@@ -512,7 +514,7 @@ downloads".
 Ask “Where are my bookmarks in Chrome?” to open Bookmark Manager.
 Saved links stay unopened.
 
-In Windows 0.160.0, ask "Where is my browsing history in
+In Windows 0.161.0, ask "Where is my browsing history in
 Chrome?" or choose **App guide > Tools > Chrome > Browsing history**.
 Chrome displays your history, which may be private. The agent checks
 the internal page address and leaves the entries unopened.
@@ -522,7 +524,7 @@ Chrome?” The cursor opens **Privacy and security → Site settings → Camera*
 and verifies the page. You can also ask for microphone, location or
 notification settings. No permission or device selection changes.
 
-In Windows 0.160.0, say **Check camera and microphone permissions
+In Windows 0.161.0, say **Check camera and microphone permissions
 in Chrome**. With one regular English Chrome window running, the agent
 opens both permission pages and reports each default as **Ask** or **Block**.
 Site exceptions may differ. This check leaves the permissions unchanged.
@@ -578,9 +580,9 @@ including after uninstall.
 
 ### App guide
 
-In Windows 0.160.0, choose **Ask** without a selected window,
+In Windows 0.161.0, choose **Ask** without a selected window,
 then **App guide → Tools**. Search for `Chrome task manager` or `VS Code git`.
-**Preview** shows the route and **Open** runs it. The 191 destinations in 0.160.0 include
+**Preview** shows the route and **Open** runs it. The 191 destinations in 0.161.0 include
 Windows Settings pages. Other apps must be running unless you enable app startup
 in Ask.
 
@@ -972,7 +974,7 @@ submit your request or grant access to the screen or app labels.
   select a compatible installed CUDA runtime for its own private process.
   Set it to `false` or omit it for Ollama's normal discovery. This does
   not change an existing server, driver or system settings.
-- **Windows 0.160.0** · If the private server loads a
+- **Windows 0.161.0** · If the private server loads a
   router entirely on the CPU despite CUDA selection, the app verifies
   eviction and restarts its own server once. It prefers another installed
   CUDA runtime if compatible and checks the same model again before

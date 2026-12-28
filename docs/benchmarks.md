@@ -1,6 +1,34 @@
 # Open Computer Use measurements
 
-## Windows development branch - VS Code preference tabs
+## Windows 0.161.0 - Installed checks
+
+The [Windows installer](SHA256SUMS-0.161.0.txt) passed fresh install,
+legacy upgrade, restart, uninstall, reinstall and profile retention in a
+temporary account directory. Modifying a private runtime file caused
+both startup and uninstall to refuse the modified copy.
+
+In six stalled menu trials the existing overlay disappeared in 5.9 to
+7.5 ms after dismissal. For a separate blocked lookup, cancellation
+took 7.2 to 19.4 ms with the default interruptible reader. The same
+test with polling disabled took 870 to 925 ms. These are timer-driven
+fixture measurements on a private desktop. They exclude physical input
+detection and do not measure time to undo an already issued action.
+
+Upgrading from 0.160.0 preserved a recovery copy, settings, a saved
+routine and an unrelated note. In private profiles the packaged app
+opened Extensions in Chrome and VS Code, continued to Source Control
+and Output, and navigated Audacity preferences. Following a CPU check,
+a synthetic voice request for memory reused the same Task Manager in
+Chrome (910 ms) and Edge (527 ms). Both passed interruption on reuse.
+These single trials exclude microphone capture and use no language model.
+
+```powershell
+python -B -m benchmarks.windows_setup_lab 1c836c90f2ddf342cf454f013690aff645139e5ab149364cef964c791f85d238
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.editor_navigation_lab --installed launch/app launch/code code/layout-tabs launch/sequence-cpu launch/sequence-edge-cpu audacity/audio-read
+```
+
+## Windows 0.161.0 - VS Code preference tabs
 
 With `workbench.editor.useModal` set to `off`, the old check could open
 Settings but only accepted a dialog as evidence. The new check recognizes
@@ -13,7 +41,7 @@ requested Settings, Keyboard Shortcuts and Settings again, and repeated
 each request immediately. All three transitions reported opened and all
 three repeats reported present. An independent observer checked the
 settings search or keybindings control each time. Both default dialog
-cases also passed. These checks used source code and no model.
+cases also passed. The six tab requests also passed in the installed build. No model was used.
 
 ```powershell
 python -B -m benchmarks.editor_navigation_lab code/layout-tabs code/codeprefs code/bindings
