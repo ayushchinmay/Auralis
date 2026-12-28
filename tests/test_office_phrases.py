@@ -75,7 +75,11 @@ class OfficePhrases(TestCase):
             self.assertTrue(questions)
             for question in questions:
                 goal = question.removeprefix("Show me ").removesuffix(" in " + label).lower()
-                self.assertIn(office_phrases.match(app, goal), CASES[app], question)
+                if goal.startswith("where can i "):
+                    goal = "where to " + goal.removeprefix("where can i ")
+                expected = office_phrases.match(app, goal)
+                self.assertIn(expected, CASES[app], question)
+                self.assertEqual(navigation.plan(question, app + ".exe"), ((app, expected),), question)
 
     def test_partial_ambiguous_and_out_of_scope_goals_abstain(self):
         for app, phrase in (("word", "the page margins"), ("code", "keyboard shortcuts"),
