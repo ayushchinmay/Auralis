@@ -911,14 +911,16 @@ internal sealed class Annotations : ApplicationContext
                             flying.G <= flying.B || flying.B <= flying.R ||
                             sample.GetPixel(96 - (int)(26 * sign * zoom), 96).A != 0) return false;
                     }
-            // Probe the top of the expanding ring, away from the cursor body.
+            // The landing press shrinks the body while the tip stays put.
             using (var probe = new Bitmap(64, 64))
             using (var g = Graphics.FromImage(probe)) {
                 g.TranslateTransform(32 - glide.End.X, 32 - glide.End.Y);
                 foreach (double phase in new[] { 0.0, .5, 1.0 }) {
                     g.Clear(Color.Transparent);
                     glide.Draw(g, start, glide.End, 1, false, phase);
-                    if ((probe.GetPixel(32, 14).A > 50) != (phase == .5)) return false;
+                    var shoulder = probe.GetPixel(49, 40);
+                    if (probe.GetPixel(35, 35).A < 240 || probe.GetPixel(32, 14).A != 0 ||
+                        (shoulder.A > 200 && shoulder.R < 64) != (phase != .5)) return false;
                 }
             }
             var near = new PointF(glide.End.X - 32, glide.End.Y);

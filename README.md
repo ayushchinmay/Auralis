@@ -27,7 +27,7 @@ work without a language model.
 
 ![Rounded assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
-The mint accent brightens during movement and fades as the pointer
+In the development build, the mint accent brightens during movement and fades as the pointer
 settles. Try **Tour → Preview example → Start sample** to practice
 stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
@@ -77,7 +77,7 @@ views in the same window with AI turned off. [Try a follow-up](docs/setup.md).
 After opening Search in VS Code, say
 **Now open Extensions**. After checking Chrome tab CPU usage, ask
 **What about memory?** The assistant rechecks the same window for up
-to two minutes. A mint pulse marks the target as the cursor lands.
+to two minutes. The cursor briefly compresses as it lands.
 A green check confirms a verified result.
 Choose **Settings > Cursor & overlays > Instant** to skip animation.
 
@@ -112,10 +112,10 @@ The assistant leaves the physical mouse where you put it.
 
 ![The pointer glides from the menu button to More tools and Task manager](docs/menu-motion.gif)
 
-This synthetic preview shows the Windows 0.166.0 build at one quarter
+This synthetic preview shows the Windows development build at one quarter
 speed with pauses at each destination. Watch how **More tools** appears
-beside the menu while the pointer is still moving. A brief mint ring marks
-where it lands. Live commands can finish before you see every label.
+beside the menu while the pointer is still moving. The tip stays fixed as the
+pointer presses down and releases. Live commands can finish before you see every label.
 
 The pointer turns away from the screen edge as it glides.
 If a submenu opens early, the [mid-flight turn](docs/menu-redirect.gif)
