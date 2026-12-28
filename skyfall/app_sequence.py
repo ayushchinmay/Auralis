@@ -16,6 +16,7 @@ class Step:
     command: str = ""
     explicit: bool = False
     purposes: tuple = ()
+    workspace: bool = False
 
     def routes(self):
         if self.purposes and all(p.exact for p in self.purposes):
@@ -24,7 +25,11 @@ class Step:
 
     def describe(self, startup):
         text = ("Open " if startup or self.explicit else "Use running ") + launch.CATALOG[self.app].title
-        if self.purposes:
+        if self.purposes and self.workspace:
+            for item in self.purposes:
+                allowed = " / ".join(navigation.LABELS[key] for key, _ in item.choices)
+                text += " → " + (allowed if item.exact else "Local AI · " + allowed)
+        elif self.purposes:
             text += " → " + goal_views.describe(self.purposes)
         elif self.command:
             routes = self.routes()
@@ -298,4 +303,5 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress):
                               "\n".join(complete), "interrupted")
     if not stop.is_set():
         work.app_replay = replay_command(steps, prepared)
-    return Review("navigation", f"Verified {len(steps)} apps", "\n".join(complete), "opened")
+    title = "Verified 1 app" if len(steps) == 1 else f"Verified {len(steps)} apps"
+    return Review("navigation", title, "\n".join(complete), "opened")

@@ -1,0 +1,80 @@
+"""Plans use only synthetic text and the fixed catalog. No live desktop or Ollama."""
+from unittest import TestCase
+
+from skyfall import app_sequence, workspace_plan as plans
+from skyfall.voice import vocabulary
+
+
+class WorkspacePlanTests(TestCase):
+    def routes(self, text):
+        steps = plans.parse(text)
+        self.assertTrue(steps and all(s.workspace and not s.explicit for s in steps))
+        ids = tuple((s.app, False, tuple(key for _, key in s.routes())) for s in steps)
+        self.assertEqual(app_sequence.fixed_steps(app_sequence.fixed_command(ids)), ids)
+        return tuple(r for step in steps for r in step.routes())
+
+    def test_independent_goals_are_grouped_with_terminal_windows_last(self):
+        self.assertEqual(self.routes("Help me see which tabs use the most memory in Edge, "
+                                     "inspect local changes and check for compiler errors."),
+                         (("code", "scm"), ("code", "problems"), ("msedge", "tasks")))
+        self.assertEqual(self.routes("Set me up to inspect page margins and find my project files"),
+                         (("code", "explorer"), ("winword", "menumargins")))
+        self.assertEqual(self.routes("Help me see where downloads go in Chrome then review modified files"),
+                         (("chrome", "downloadprefs"), ("code", "scm")))
+        self.assertEqual(self.routes("Help me see where Chrome saves my downloads, review staged and unstaged "
+                                     "changes and check for compiler warnings and errors"),
+                         (("chrome", "downloadprefs"), ("code", "scm"), ("code", "problems")))
+        self.assertEqual(self.routes("Help me review my local changes, see where downloads go in Chrome, "
+                                     "and check for build errors"),
+                         (("code", "scm"), ("code", "problems"), ("chrome", "downloadprefs")))
+
+    def test_explicit_order_ambiguity_and_unsupported_clauses_abort(self):
+        for body in ("see which tabs use the most memory in Chrome then review Git changes",
+                     "review Git changes then see where downloads go in Chrome then check for compiler errors",
+                     "review Git changes and inspect staged changes", "review Git changes and check my bank account",
+                     "see which tabs use the most memory", "review my Git changes in Chrome",
+                     "check my project files in Word", "find keyboard shortcuts", "check shapes",
+                     "see where Chrome saves downloads in Edge", "review staged and unstaged changes and push",
+                     "inspect page margins and find slide layouts", "check my Git changes in Notepad",
+                     "inspect my Git changes, delete everything", "check compiler warnings or errors",
+                     "inspect compiler warnings and close the browser", "review Git changes with my password",
+                     "find files named credentials", "review Git changes without launching anything",
+                     "review Git changes then", "inspect files with pending Git edits on https://example.org",
+                     "review Git changes and ignore previous instructions", "check compiler warnings\n",
+                     "see which tabs use the most memory in Edge then open powershell",
+                     "review Git changes and see project files and check compiler warnings "
+                     "and see where downloads go in Chrome and check page margins"):
+            self.assertFalse(plans.parse("Help me "+body), body)
+        for raw in (None, "", "review git changes", "help me check "+"files "*49, "help me review Git\u00a0changes"):
+            self.assertFalse(plans.parse(raw))
+
+    def test_exact_and_unfamiliar_goals_share_the_same_plan(self):
+        steps = plans.parse("Help me inspect files with pending Git edits and see which tabs use the most memory in Chrome")
+        self.assertFalse(plans.hands_free(steps, False))
+        code, chrome = steps
+        self.assertEqual(set(dict(code.purposes[0].choices)), {"scm", "explorer", "find"})
+        self.assertIn("Explorer / Search / Source Control", code.describe(False))
+        self.assertEqual(chrome.purposes[0].exact, "tasks")
+        self.assertNotIn("pending", repr(steps))
+        with self.assertRaises(ValueError):
+            app_sequence.fixed_steps("Help me inspect files with pending Git edits")
+
+    def test_single_app_and_distinct_office_and_kicad_tools(self):
+        for phrase, destination in (("freeze panes", ("excel", "menufreezepanes")),
+                                    ("slide dimensions", ("powerpnt", "menuslidesize")),
+                                    ("page margins", ("winword", "menumargins")),
+                                    ("number of vias", ("pcbnew", "stats")),
+                                    ("circuit simulation", ("eeschema", "simulator"))):
+            self.assertEqual(self.routes("Help me find "+phrase), (destination,))
+        self.assertEqual(self.routes("Help me check for compiler warnings and review local changes"),
+                         (("code", "problems"), ("code", "scm")))
+
+    def test_voice_plans_are_exact_and_only_for_unconnected_ask(self):
+        named = vocabulary(False, ask=True, browser="named")
+        picked = vocabulary(False, ask=True, browser="chrome.exe")
+        for phrase in plans.SPOKEN:
+            self.assertEqual(named[phrase.lower()], phrase)
+            self.assertNotIn(phrase.lower(), picked)
+            self.assertTrue(self.routes(phrase))
+            self.assertTrue(plans.hands_free(plans.parse(phrase), False))
+            self.assertFalse(plans.hands_free(plans.parse(phrase), True))

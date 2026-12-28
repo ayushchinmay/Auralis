@@ -1,0 +1,136 @@
+"""Compose a navigation-only workspace from outcomes, without granting startup."""
+import re
+
+from . import app_sequence, goal_views, navigation, view_phrases
+from .advice import SENSITIVE
+
+# Never guess a browser or a profile. An unscoped description must uniquely
+# identify a supported tool from the editor and Office catalog.
+_APPS = ("code", "winword", "excel", "powerpnt", "pcbnew", "eeschema")
+_START = re.compile(r"(?:please )?(?:help me|set me up to) (.+)")
+_VERB = re.compile(r"(?:review|inspect|check(?: for)?|look at|see|view|find|locate|show me|investigate) (.+)")
+_SEPARATOR = re.compile(r",? (?:and then|then|and) |, ")
+_SAVES = re.compile(r"where ((?:google )?chrome|(?:microsoft )?edge) (?:saves|stores) (?:(?:the|my) )?downloads")
+# These conjunctions describe one view. Keep the entire expression intact
+# when separating it from requests for other views.
+_DIAGNOSTICS = re.compile(r"\b(compiler|build|lint|syntax|compilation) (?:errors and warnings|warnings and errors)\b")
+_CHANGES = re.compile(r"\b(?:staged and unstaged|unstaged and staged) (?:git )?changes\b")
+# Local AI is only needed for unfamiliar wording. Bound that wording to
+# inspection vocabulary, including the verbs, before offering any choices.
+_TERMS = frozenset("""
+a an the in of for with from by my our this these which what where how much are is
+each all most recently currently current pending local project workspace files file
+modified changed edits uncommitted unstaged staged git changes diffs differences
+outstanding unresolved reported compiler compilation errors warnings diagnostics
+issues problems lint syntax build output messages logs log extension folder folders
+tree structure saved downloaded downloading downloads download items land end up
+stored go default location directory destination tabs tab browser processes process
+pages using use uses eating taking consuming slowing hogging cpu memory ram resources
+usage excessive lots battery energy saver saving power performance
+""".split())
+_CODE_CUES = frozenset("git unstaged staged uncommitted project compiler compilation syntax lint workspace".split())
+_BROWSER_CUES = frozenset("tabs tab browser processes process pages downloaded downloading downloads download".split())
+_SAFE_VIEWS = {
+    "code": {"scm", "find", "explorer", "problems", "output"},
+    "chrome": {"tasks", "performance", "downloadprefs"},
+    "msedge": {"tasks", "system", "downloadprefs"},
+}
+
+
+def _clause(part):
+    scope, body = goal_views.split_scope(part)
+    match = _VERB.fullmatch(body)
+    if not match:
+        return None
+    goal = match[1]
+    if SENSITIVE.search(goal):
+        return None
+    if saved := _SAVES.fullmatch(goal):
+        if scope:
+            return None
+        scope, goal = navigation.APPLICATIONS[saved[1]], "where downloads go"
+    direct = [(app, key) for app in ((scope,) if scope else _APPS)
+              if (key := view_phrases.destination(app, "show me "+goal))]
+    if len(direct) == 1:
+        app, key = direct[0]
+        return goal_views.Purpose(app, "", ((key, navigation.LABELS[key]),), key)
+    words = set(goal.split())
+    if (direct or not 2 <= len(goal.split()) <= 18 or not words <= _TERMS
+            or navigation.PRIVATE_OR_COMPOUND.search(goal) or goal_views._BLOCK.search(goal)):
+        return None
+    app = scope or "code"
+    if app not in _SAFE_VIEWS:
+        return None
+    if app == "code":
+        if words & _BROWSER_CUES or not words & _CODE_CUES:
+            return None
+    elif words & _CODE_CUES or not words & _BROWSER_CUES:
+        return None
+    options = tuple((key, detail) for key, detail in goal_views._options(app, goal)
+                    if key in _SAFE_VIEWS[app])
+    if options:
+        return goal_views.Purpose(app, goal, options)
+
+
+def _terminal(item):
+    return any(not app_sequence._can_continue(item.app, ((item.app, key),)) for key, _ in item.choices)
+
+
+def parse(text):
+    """Compute a preview without inference, desktop access or file I/O."""
+    if type(text) is not str or not text.isascii() or not text.isprintable() or len(text) > 240:
+        return ()
+    raw = re.sub(r"[.?!]$", "", " ".join(text.lower().split()))
+    match = _START.fullmatch(raw)
+    if not match:
+        return ()
+    body = _CHANGES.sub("git changes", _DIAGNOSTICS.sub(r"\1 diagnostics", match[1]))
+    parts = _SEPARATOR.split(body)
+    if not 1 <= len(parts) <= 4:
+        return ()
+    items = [_clause(part) for part in parts]
+    if not all(items) or len(set(items)) != len(items):
+        return ()
+    ordered = " then " in body
+    groups = {}
+    for item in items:
+        groups.setdefault(item.app, []).append(item)
+    if not ordered:
+        # Keep related views together and leave popups visible at the end.
+        for group in groups.values():
+            group.sort(key=_terminal)
+        batches = sorted(groups.values(), key=lambda group: _terminal(group[-1]))
+    else:
+        batches = list(groups.values())
+        if [item for group in batches for item in group] != items:
+            return ()
+    sequence = [item for group in batches for item in group]
+    if any(_terminal(item) for item in sequence[:-1]):
+        return ()
+    needs_ai = any(not item.exact for item in items)
+    steps = []
+    for group in batches:
+        app = group[0].app
+        command = ""
+        if all(item.exact for item in group):
+            command = " then ".join("Open "+navigation.LABELS[item.exact] for item in group)
+            if navigation.plan(command, app+".exe") != tuple((app, item.exact) for item in group):
+                return ()
+        step = (app_sequence.Step(app, purposes=tuple(group), workspace=True) if needs_ai
+                else app_sequence.Step(app, command=command, workspace=True))
+        steps.append(step)
+    return tuple(steps)
+
+
+def hands_free(steps, startup):
+    """Only exact, running-window plans can act on Enter or voice."""
+    return bool(steps) and startup is False and all(step.workspace and not step.purposes
+                                                   and not step.explicit for step in steps)
+
+
+SPOKEN = (
+    "Help me review my local changes and check for compiler warnings",
+    "Help me review my Git changes and see which tabs use the most memory in Chrome",
+    "Help me review my Git changes and see which tabs use the most memory in Edge",
+    "Help me find my project files and check for build errors",
+)

@@ -54,7 +54,7 @@ def profile_flags(app, home, name, *, hidden_bar=False):
 
 
 SEQUENCES = ("sequence", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
-             "sequence-routines")
+             "sequence-routines", "sequence-plan")
 
 
 def routine_trial(panel, children, requested, run, desk, wait, data):
@@ -307,6 +307,72 @@ def purposes(panel, children, requested, run, desk, wait, *, recover):
                     via_view=sum(e.get("via") == "view" for e in run.events if e["event"] == "editor_navigation"))
 
 
+def workspace_plan(panel, children, requested, run, desk, wait):
+    """One real local routing decision followed by inference-free verified navigation."""
+    def actions():
+        rows = [row for row in run.events if row["event"] in ("browser_navigation", "editor_navigation")]
+        check(all(row["status"] in ("present", "opened") for row in rows), "unverified navigation")
+        return [row["action"] for row in rows]
+
+    phrase = "help me review my local changes and check for compiler warnings"
+    with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+        audio = synthesize(sample, phrase, "Zira")
+        draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                           Event(), ask=True, browser="named")
+    check(draft.text and draft.text.lower() == phrase, "workspace speech")
+    text = "Set me up to see where my downloaded items land in Chrome and inspect files with pending Git edits"
+    panel.text.set(text)
+    panel.preview()
+    check(panel.navigation_action() == "Run plan" and panel.open_button.cget("state") == "disabled"
+          and "VS Code" in panel.detail.cget("text"), "unknown plan or AI permission")
+    panel.checkbox.invoke()
+    wait()
+    panel.launch_toggle.invoke()
+    panel.auto_toggle.invoke()
+    with patch.object(panel.session, "model_call", wraps=panel.session.model_call) as inference:
+        with patch.object(panel.root, "focus_get", return_value=panel.entry):
+            panel.enter(None)
+        check(not panel.busy and not panel.automatic_action() and not requested and not children
+              and not inference.called, "preview started a model or an app")
+        panel.open_button.invoke()
+        wait()
+        expected = ["downloadprefs", "scm"]
+        check(actions() == expected and len(children) == len(requested) == 2 and inference.call_count == 1,
+              "plan "+str(actions())+" "+panel.detail.cget("text"))
+        chrome, code = requested
+        check(dict(lab.windows(desk, children[0].pid))[chrome].startswith("Settings"), "wrong Chrome page")
+        check_code(code, children[1].pid, "scm")
+        model = panel.session.router.row["selected_model"]
+        requested.clear()
+        panel.replay.invoke()
+        check(panel.text.get() == "Open Download settings in Chrome then Open Source Control in VS Code"
+              and not panel.busy and not requested, "unverified replay")
+        panel.checkbox.invoke()
+        wait()
+        panel.launch_toggle.invoke()
+        panel.open_button.invoke()
+        wait()
+        check(requested == [chrome, code] and actions() == expected*2, "fixed replay")
+        requested.clear()
+        panel.voice_draft(draft)
+        wait()
+        check(requested == [code] and actions() == expected*2+["scm","problems"], "voice workspace")
+        check_code(code, children[1].pid, "scm")
+        check_code(code, children[1].pid, "problems")
+        requested.clear()
+        panel.text.set("Help me see which tabs use the most memory in Chrome and review my Git changes")
+        with patch.object(panel.root, "focus_get", return_value=panel.entry):
+            panel.enter(None)
+        wait()
+        check(requested == [code, chrome] and actions() == expected*2+["scm","problems","scm","tasks"],
+              "order "+str(actions())+" "+panel.detail.cget("text"))
+        check("Task Manager - Google Chrome" in dict(lab.windows(desk, children[0].pid)).values(), "missing dialog")
+        check(len(children) == 2 and inference.call_count == 1 and not panel.ai.get() and not panel.allow_start.get()
+              and not panel.work.pid and not panel.work.check, "unexpected startup, inference or connection")
+        check("pending git edits" not in str(run.events).lower(), "prompt in events")
+        return dict(model=model, calls=inference.call_count, voice=True, replay=True, verified=actions())
+
+
 def sequence(panel, task, children, requested, run, desk, wait):
     """Cold start two different apps, then reuse them in reverse order."""
     wait()
@@ -316,6 +382,8 @@ def sequence(panel, task, children, requested, run, desk, wait):
     panel.text.set(command)
     panel.preview()
     check(not children and not requested and "VS Code" in panel.detail.cget("text"), "preview activated apps")
+    if task == "sequence-plan":
+        return workspace_plan(panel, children, requested, run, desk, wait)
     if task in ("sequence-goals", "sequence-recover"):
         return purposes(panel, children, requested, run, desk, wait, recover=task == "sequence-recover")
     if task == "sequence-voice":

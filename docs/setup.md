@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.111.0
+# Install Open Computer Use 0.112.0
 
 ## Find a file in Explorer
 
@@ -237,6 +237,43 @@ views already opened stay open. Check them before retrying.
 keeps only fixed app and view names for replay in this session. Replay
 checks permissions and windows again and skips inference. A change of
 mode, window or PID clears it.
+
+## Open tools for a workspace
+
+In **Ask**, leave the PID blank. Try “Help me review my Git changes
+and see which tabs use the most memory in Chrome”. Check the preview
+and choose **Run plan**. The cursor opens Source Control in VS Code,
+verifies it, then opens Chrome Task Manager. It leaves both windows
+open for you. It won’t change files or end browser processes.
+
+| Try typing | What opens |
+| --- | --- |
+| Help me review my local changes and check for compiler warnings | VS Code Source Control and Problems |
+| Help me find my project files and check for build errors | VS Code Explorer and Problems |
+| Help me see where Chrome saves downloads and check for compiler errors | Chrome Download settings and VS Code Problems |
+| Help me inspect page margins and review modified files | VS Code Source Control first, then the Word Margins menu |
+| Help me find the number of vias | KiCad PCB Editor Board Statistics |
+
+Start with “Help me” or “Set me up to”. Use up to four short requests.
+With “and” or commas, the cursor can group views in the same app and
+leave a separate window or dropdown until last. Use “then” to insist
+on the order. If the order won’t work, separate the requests. Name
+Chrome or Edge for browser tasks. For ambiguous tools, name the app.
+The normal eight-action budget includes any startups.
+
+For voice, try the opening example or the first two table entries.
+Enable **Open tools, tabs, folders or Settings on Enter or voice** and
+leave **Start apps if needed** off to run familiar plans in windows
+that are already open. If startup is enabled or a plan needs local AI,
+choose **Run plan** yourself. Starting apps may restore work or use the
+network. Move the mouse or press Esc to interrupt the sequence.
+
+For other wording, enable **Use local AI for unfamiliar phrases**.
+Try “Set me up to see where my downloaded items land in Chrome and
+inspect files with pending Git edits”. The preview lists possible
+views. Local AI can choose a view for each unfamiliar phrase or decline.
+It can pick the wrong view. Use **Replay apps** to see the exact
+verified steps or save them as a routine for later.
 
 ## Save and run a routine
 
@@ -825,8 +862,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.111.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.111.0.txt)
+1. Get **Open-Computer-Use-0.112.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.112.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

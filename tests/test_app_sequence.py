@@ -134,7 +134,8 @@ class AppSequenceTests(TestCase):
             self.spare.append(spare)
         return Review("navigation", "ok", "", "opened")
 
-    def send(self, text, *, progress=None, ai=False, explicit=False, startup=False, observe=None):
+    def send(self, text, *, progress=None, ai=False, explicit=False, startup=False, observe=None,
+             workspace=False, automatic=False):
         with ExitStack() as stack:
             stack.enter_context(patch("skyfall.ask.os", SimpleNamespace(name="nt")))
             stack.enter_context(patch("skyfall.app_sequence.target.caller", return_value=nullcontext(Mock())))
@@ -143,6 +144,7 @@ class AppSequenceTests(TestCase):
             stack.enter_context(patch.object(launch, "executable", self.signed_image))
             stack.enter_context(patch.object(launch, "_start_checked", self.start))
             stack.enter_context(patch.object(app_sequence, "DispatchGuard", self.guard))
+            stack.enter_context(patch("skyfall.goal_views.DispatchGuard", self.guard))
             stack.enter_context(patch("skyfall.interruption.DispatchGuard", self.guard))
             stack.enter_context(patch.object(self.work, "_navigate", self.navigate))
             stack.callback(lambda: self.assertFalse(self.leases))
@@ -153,7 +155,50 @@ class AppSequenceTests(TestCase):
                 return self.work.visit(text, boundary=self.initial, stop=self.stop, progress=progress,
                                        allow_start=startup, allow_tools=True, ai=ai)
             return self.work.navigate_sequence(text, boundary=self.initial, stop=self.stop, progress=progress,
-                                               ai=ai, allow_start=startup, explicit=explicit)
+                                               ai=ai, allow_start=startup, explicit=explicit,
+                                               workspace=workspace, automatic=automatic)
+
+    def test_workspace_uses_pinned_windows_and_replays_only_fixed_views(self):
+        text = "Help me see which tabs use the most memory in Chrome and review my Git changes"
+        answer = self.send(text, workspace=True, automatic=True)
+        self.assertEqual(answer.outcome, "opened")
+        self.assertEqual(self.focus, ["code", "chrome"])
+        self.assertEqual(self.tools, [(("code", "scm"),), (("chrome", "tasks"),)])
+        self.assertFalse(self.opened)
+        self.assertEqual(app_sequence.fixed_steps(self.work.app_replay),
+                         (("code", False, ("scm",)), ("chrome", False, ("tasks",))))
+        self.work.session.model_call.assert_not_called()
+
+    def test_workspace_refuses_automatic_startup_or_inferred_views(self):
+        simple = "Help me review Git changes and check for compiler errors"
+        vague = "Set me up to check files with pending Git edits and review unresolved compiler errors"
+        self.windows.clear()
+        for text, options in ((simple, dict(automatic=True, startup=True)),
+                              (simple, dict(explicit=True)), (vague, dict(ai=True, automatic=True)),
+                              (vague, dict(startup=True)), (simple+" and delete my files", dict(startup=True))):
+            self.assertEqual(self.send(text, workspace=True, **options).outcome, "abstain")
+        self.assertFalse(self.signed or self.opened or self.focus)
+        self.work.session.model_call.assert_not_called()
+
+    def test_workspace_validates_all_ai_answers_before_launch_and_observes_stop(self):
+        text = "Set me up to see where my downloaded items land in Chrome and review files with pending Git edits"
+        self.windows.clear()
+        router = Mock()
+        self.work.session.model_call.side_effect = lambda compute, check: compute()
+        self.work.session._infer.side_effect = lambda route: route(router)
+        for answers in (("downloadprefs",), ("downloadprefs", "abstain"), ("tasks", "scm"),
+                        ("downloadprefs", "problems"), ("downloadprefs", "scm", "scm")):
+            router.choose_views.return_value = answers
+            self.assertEqual(self.send(text, workspace=True, ai=True, startup=True).outcome, "abstain")
+        self.assertFalse(self.signed or self.opened or self.focus)
+        router.choose_views.return_value = ("downloadprefs", "scm")
+        self.work.session.model_call.reset_mock()
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.send(text, workspace=True, ai=True, startup=True,
+                      progress=lambda i, *args: self.stop.set() if i else None)
+        self.assertEqual(self.opened, ["chrome"])
+        self.assertFalse(self.work.app_replay)
+        self.work.session.model_call.assert_called_once()
 
     def test_guide_pair_preflights_editor_before_any_browser_effect(self):
         text = "Show me how to debug Python in VS Code with docs in Chrome"

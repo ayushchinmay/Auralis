@@ -542,14 +542,22 @@ class Workspace:
                                          "Check the board. Try Undo Sudoku before continuing."))
         return Review("sudoku", title, note, status)
 
-    def navigate_sequence(self, text, *, boundary, stop, ai=False, allow_start=False, explicit=False, progress=None):
+    def navigate_sequence(self, text, *, boundary, stop, ai=False, allow_start=False, explicit=False, progress=None,
+                          workspace=False, automatic=False):
         """One approved multi-app turn. Keep all window leases out of the connected workspace."""
         from .app_sequence import execute, parse
         if (os.name != "nt" or self.pid is not None or self.check is not None or
                 not boundary or stop is None):
             raise ProbeError("tabs_window")
-        steps = parse(text, ai=ai)
         self.app_replay = None
+        if workspace:
+            from . import workspace_plan
+            steps = workspace_plan.parse(text)
+            if (explicit is not False or (automatic is not False and not workspace_plan.hands_free(steps, allow_start))
+                    or (ai is not True and any(s.purposes for s in steps))):
+                return Review("navigation", "Review the plan", "Check the apps and permissions first.", "abstain")
+        else:
+            steps = parse(text, ai=ai)
         if not steps:
             return Review("navigation", "Check the sequence", "Name one supported app per group.", "abstain")
         return execute(self, steps, boundary, stop, ai=ai, startup=allow_start, explicit=explicit,

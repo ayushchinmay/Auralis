@@ -203,7 +203,7 @@ permission, window handles or user text in the replay entry.
 
 ### Describing a navigation goal
 
-Require an explicit app for each group or a previously picked window.
+For named navigation require an explicit app for each group or a previously picked window.
 Match common English descriptions against whole phrases for the target
 app. Convert each match to an existing catalog destination and validate
 the complete route again. Reuse the same startup, voice and budget
@@ -225,6 +225,28 @@ Monitor the original input boundary through inference. Revalidate
 the picked process afterward. Never acquire a new window, transfer
 focus or launch a program on a partial plan. Navigation verification
 confirms which destination opened. The model can still misinterpret a goal.
+
+### Workspace plans
+
+In unconnected Windows Ask, “Help me” and “Set me up to” can also
+introduce a workspace plan. Resolve each clause independently. A
+complete description must match one catalog tool, or use inspection
+vocabulary with project or browser cues. The only implicit local AI
+scope is VS Code. Require a named browser. Never pass app choice,
+ordering, startup permission or arbitrary arguments to the model.
+Unsupported clauses, repeated destinations and conflicting orders
+stop the whole plan. For unordered goals, group views by app and
+place any popup last. Preserve explicit “then” order or decline.
+
+Previewing a plan requires no model call or app access. A local AI
+choice or startup permission requires a manual Run plan action. Only
+deterministic plans using running windows can run with the session's
+automatic navigation permission. Validate the request again on the
+worker, use the named sequence checks and verify each destination.
+Save only verified fixed routes for replay. The selected app may be
+different from the user's usual editor. An ordinary launch may restore
+a private document or contact a service. Interrupted actions may leave
+views or dialogs open. This feature grants no permission to edit them.
 
 ## Changing a VS Code display preference
 

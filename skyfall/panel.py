@@ -8,7 +8,7 @@ import time
 from threading import Thread
 import tkinter as tk
 
-from . import theme
+from . import theme, workspace_plan
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
 from .editors import IMAGES as EDITOR_IMAGES, NAMES as EDITOR_NAMES
@@ -39,6 +39,7 @@ PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Undo cel
 WEB_ACTIONS = ("Open site", "Search web", "Find topic", "Open both")
 TAB_ACTIONS = ("Open tab", "Find in tabs")
 EXPLORER_ACTIONS = ("Open folder", "Show file")
+SEQUENCE_ACTIONS = ("Open apps", "Run tools", "Run plan")
 
 
 def _picked_window(panel):
@@ -776,30 +777,30 @@ class Panel(RoutinePanel):
         if self.automatic_action() is True:
             self.open_destination(automatic=True)
             return
-        if self.navigation_action() == "Open Settings":
+        if (action := self.navigation_action()) == "Open Settings":
             return self.preview_settings()
-        if self.navigation_action() in EXPLORER_ACTIONS:
+        if action in EXPLORER_ACTIONS:
             return self.preview_explorer()
         if tree_request(draft.text, self.target_image):
             return self.preview_tree()
-        if self.navigation_action() in TAB_ACTIONS:
+        if action in TAB_ACTIONS:
             return self.preview_explore()
-        if self.navigation_action() in WEB_ACTIONS:
+        if action in WEB_ACTIONS:
             self.preview_visit()
             return
-        if self.navigation_action() in PUZZLE_ACTIONS:
+        if action in PUZZLE_ACTIONS:
             self.describe_puzzle()
             return
-        if self.navigation_action() in ("Open apps", "Run tools"):
+        if action in SEQUENCE_ACTIONS:
             self.preview_sequence()
             return
-        if self.navigation_action() == "Change Chrome":
+        if action == "Change Chrome":
             self.preview_chrome()
             return
-        if self.navigation_action() in ("Switch tab", "Restore tab"):
+        if action in ("Switch tab", "Restore tab"):
             self.preview_tab_switch()
             return
-        if self.navigation_action() in ("Open", "Open with AI", "Open app"):
+        if action in ("Open", "Open with AI", "Open app"):
             self.message("Review what I heard", "Choose Open to navigate or Preview to check the request.")
             return
         self.message("Review what I heard", "Edit the request if needed, then choose Preview. No action has run.")
@@ -854,6 +855,8 @@ class Panel(RoutinePanel):
 
     def automatic_action(self):
         action = self.navigation_action()
+        if action == "Run plan":
+            return self.auto_open.get() is True and workspace_plan.hands_free(self.app_steps(), self.allow_start.get())
         if action == "Open Settings" or action in EXPLORER_ACTIONS:
             return self.auto_open.get() is True and self.allow_start.get() is True
         if action == "Open page":
@@ -882,17 +885,24 @@ class Panel(RoutinePanel):
         if (os.name == "nt" and self.ask_mode.get() and self.work.pid is None and
                 not self.target_image and not self.pid_text.get().strip()):
             from .app_sequence import parse
-            return parse(self.text.get().strip(), ai=self.ai.get())
+            text = self.text.get().strip()
+            return parse(text, ai=self.ai.get()) or workspace_plan.parse(self.text.get())
         return ()
 
     def preview_sequence(self):
         steps = self.app_steps()
         startup = self.allow_start.get()
         detail = [s.describe(startup) for s in steps]
+        plan = bool(steps and steps[0].workspace)
+        if plan and any(s.purposes for s in steps) and not self.ai.get():
+            detail.append("Enable local AI for unfamiliar phrases or name each view.")
+        elif plan and not (self.auto_open.get() and workspace_plan.hands_free(steps, startup)):
+            detail.append("Choose Run plan to open these tools.")
         if startup or any(s.explicit for s in steps):
             detail.append("Starting apps can restore work or use the network.")
         self.detail.configure(height=max(3, sum(1 + len(line)//45 for line in detail)))
-        self.message(f"{len(steps)} apps · Preview", "\n".join(detail))
+        title = "Workspace · Preview" if plan else f"{len(steps)} apps · Preview"
+        self.message(title, "\n".join(detail))
 
     def navigation_action(self):
         from .navigation import plan, navigation_question
@@ -934,6 +944,8 @@ class Panel(RoutinePanel):
                 return "Open app"
             return "Open" if plan(self.text.get().strip(), app+".exe") else "Open with AI"
         if self.work.pid is None and (steps := self.app_steps()):
+            if steps[0].workspace:
+                return "Run plan"
             return "Open apps" if any(step.explicit for step in steps) else "Run tools"
         if (self.target_image and self.ask_mode.get() and self.work.pid and
                 self.pid_text.get().strip() == str(self.work.pid)):
@@ -1227,7 +1239,10 @@ class Panel(RoutinePanel):
                 return self.preview_visit()
         if preview and action in ("Switch tab", "Restore tab"):
             return self.preview_tab_switch()
-        if preview and action in ("Open apps", "Run tools"):
+        if action == "Run plan" and ((automatic and not self.automatic_action())
+                                     or (not self.ai.get() and any(s.purposes for s in self.app_steps()))):
+            return self.preview_sequence()
+        if preview and action in SEQUENCE_ACTIONS:
             return self.preview_sequence()
         text, ai = self.text.get().strip(), self.ai.get()
         if action in PUZZLE_ACTIONS and automatic and not self.automatic_action():
@@ -1284,13 +1299,14 @@ class Panel(RoutinePanel):
             self.dispatch(lambda: self.work.switch_tab(text, boundary=boundary, stop=self.stop),
                           self.tab_result, cancellable=True)
             return
-        if action in ("Open apps", "Run tools"):
+        if action in SEQUENCE_ACTIONS:
             startup = self.allow_start.get()
             planning = any(s.purposes for s in self.app_steps())
             self.message("Planning with local AI…" if planning else "Checking all apps…",
                          "Move the mouse or press Esc to stop.")
             self.dispatch(lambda: self.work.navigate_sequence(
                 text, boundary=boundary, stop=self.stop, ai=ai, allow_start=startup, explicit=action == "Open apps",
+                workspace=action == "Run plan", automatic=automatic,
                 progress=lambda done, count, app: self.app_updates.put((done, count, app))),
                 lambda result: self.message(result.title, result.detail), cancellable=True)
             return
@@ -1483,6 +1499,8 @@ class Panel(RoutinePanel):
             button.configure(state=state)
         if action in TAB_ACTIONS and (goal := _desktop_goal(self)) and goal.inferred and self.ai.get() is not True:
             self.open_button.configure(state="disabled")
+        if action == "Run plan" and not self.ai.get() and any(s.purposes for s in self.app_steps()):
+            self.open_button.configure(state="disabled")
         if action == "Open page" and not _tree_allowed(self):
             self.open_button.configure(state="disabled")
         if action == "Change VS Code" and _code_task(self)[0] == "undo" and not self.work.code_receipt:
@@ -1580,24 +1598,25 @@ class Panel(RoutinePanel):
                     self.preview_tree()
                 elif _code_task(self):
                     self.preview_code()
-                elif self.navigation_action() == "Open Settings":
+                elif (action := self.navigation_action()) == "Open Settings":
                     self.preview_settings()
-                elif self.navigation_action() in EXPLORER_ACTIONS:
+                elif action in EXPLORER_ACTIONS:
                     self.preview_explorer()
-                elif self.navigation_action() in PUZZLE_ACTIONS:
+                elif action in PUZZLE_ACTIONS:
                     self.describe_puzzle()
-                elif self.navigation_action() in WEB_ACTIONS:
+                elif action in WEB_ACTIONS:
                     self.preview_visit()
-                elif self.navigation_action() in ("Switch tab", "Restore tab"):
+                elif action in ("Switch tab", "Restore tab"):
                     self.preview_tab_switch()
-                elif self.navigation_action() in ("Open apps", "Run tools"):
+                elif action in SEQUENCE_ACTIONS:
                     self.preview_sequence()
-                elif self.allow_start.get() or self.navigation_action() == "Open app":
+                elif self.allow_start.get() or action == "Open app":
                     how = ("Enter or voice can start apps." if self.auto_open.get() and self.allow_start.get()
                            else "Choose Open to start or switch to an app.")
                     self.message("Open an app", how + " Apps may restore previous work or use the network.")
                 else:
-                    self.message("Name an app", "Try “Open Chrome and VS Code” or “Open Windows sound settings”. " + how)
+                    self.message("What do you need?", "Try “Open Chrome and VS Code” or "
+                                 "“Help me review my Git changes”. " + how)
             elif self.work.pid is None:
                 self.auto_toggle.pack_forget()
                 self.launch_toggle.pack_forget()
@@ -2013,19 +2032,19 @@ class Panel(RoutinePanel):
             return self.preview_tree()
         if _code_task(self):
             return self.preview_code()
-        if self.navigation_action() == "Open Settings":
+        if (action := self.navigation_action()) == "Open Settings":
             return self.preview_settings()
-        if self.navigation_action() in EXPLORER_ACTIONS:
+        if action in EXPLORER_ACTIONS:
             return self.preview_explorer()
-        if self.navigation_action() in TAB_ACTIONS:
+        if action in TAB_ACTIONS:
             return self.preview_explore()
-        if self.navigation_action() in PUZZLE_ACTIONS:
+        if action in PUZZLE_ACTIONS:
             return self.open_destination(preview=True)
-        if self.navigation_action() in WEB_ACTIONS:
+        if action in WEB_ACTIONS:
             return self.preview_visit()
-        if self.navigation_action() in ("Switch tab", "Restore tab"):
+        if action in ("Switch tab", "Restore tab"):
             return self.preview_tab_switch()
-        if self.navigation_action() in ("Open apps", "Run tools"):
+        if action in SEQUENCE_ACTIONS:
             return self.preview_sequence()
         if app := self.named_app():
             from .launch import CATALOG, request as start_request

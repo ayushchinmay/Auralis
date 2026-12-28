@@ -1,5 +1,37 @@
 # Open Computer Use measurements
 
+## Windows workspace plans in 0.112.0
+
+The installed app used one routing call for two unfamiliar phrases.
+An initial preview with automatic navigation and startup enabled
+made zero calls and launched no programs. The user action was the
+Run plan button. The lab checked results in disposable Chrome and
+VS Code profiles on an inactive Windows desktop.
+
+| Request | Observed destinations | Routing calls |
+| --- | --- | ---: |
+| Download location in Chrome and files with pending Git edits | Download settings and Source Control both opened | 1 |
+| Replay with local AI off | Both views confirmed present | 0 |
+| Synthetic speech asking for local changes and compiler warnings | Source Control confirmed, Problems opened | 0 |
+| Tab memory use in Chrome and Git changes, in that order in the prompt | Source Control confirmed first, Chrome Task Manager opened last | 0 |
+
+Ollama selected qwen3.5:4b at 2,048 context tokens. The smoke probe
+took 136 ms with a 3,610 ms load and no reported VRAM spill. These
+figures measure model readiness only. The lab simulated foreground
+transitions and the physical input counter. It used the real Windows
+speech recognizer with synthesized audio. This trial leaves live
+microphone accuracy and comparisons with other agents unmeasured.
+
+An independent disposable installation retained the previous version,
+preferences, a saved routine and a test note through upgrade from
+0.111.0, restart and uninstall. To repeat with both installers available,
+run the following on the Windows lab branch.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed launch/sequence-plan
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows browser puzzle opening in 0.111.0
 
 The earlier test advanced a counter on each edit. The new offline form
