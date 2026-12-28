@@ -559,14 +559,36 @@ internal sealed class NavigationPointer : IDisposable
                 speed * Math.Min(130, 60 + .18 * distance);
         }
 
+        PointF tangent;
+        float initialTilt;
+
+        // Blend the last displayed velocity into the next curve. The Hermite
+        // tangent term peaks at 4/27, so even a reversal has bounded drift.
+        internal void Redirect(PointF previous, PointF start, double frameMs, double duration, float tilt)
+        {
+            if (duration <= 0 || frameMs < 1 || frameMs > 50) return;
+            double vx = start.X - previous.X, vy = start.Y - previous.Y;
+            double dx = End.X - start.X, dy = End.Y - start.Y;
+            double limit = Math.Min(120 * Scale, Math.Sqrt(dx * dx + dy * dy));
+            double factor = Math.Min(duration / frameMs, limit / Math.Max(.001, Math.Sqrt(vx*vx + vy*vy)));
+            tangent = new PointF((float)(vx * factor), (float)(vy * factor));
+            initialTilt = tilt;
+        }
+
+        internal float Tilt(double fraction)
+        {
+            return (float)(initialTilt * (1 - Ink.Ease(fraction * 2)) - 9 * Math.Sin(Math.PI * fraction));
+        }
+
         internal PointF Position(PointF start, double fraction)
         {
             if (fraction >= 1) return End;
             double t = Ink.Ease(fraction);
             double dx = End.X - start.X, dy = End.Y - start.Y;
             double bend = 4 * t * (1 - t) * Math.Min(.09, 22 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
-            return new PointF((float)Math.Max(Screen.Left, Math.Min(Screen.Right - 1, start.X + dx*t + dy*bend)),
-                              (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*t - dx*bend)));
+            double carry = fraction * (1 - fraction) * (1 - fraction);
+            return new PointF((float)Math.Max(Screen.Left, Math.Min(Screen.Right - 1, start.X + dx*t + dy*bend + tangent.X*carry)),
+                              (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*t - dx*bend + tangent.Y*carry)));
         }
 
         internal void Draw(Graphics g, PointF tip, double fraction, bool caption = true)
@@ -574,7 +596,7 @@ internal sealed class NavigationPointer : IDisposable
             if (caption && fraction >= 1) { Mark.Paint(g, Bounds, Scale, 1); return; }
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var cursor = Ink.CursorBounds(tip, Screen, Scale);
-            Ink.Pointer(g, tip, Scale, (float)(-9 * Math.Sin(Math.PI * fraction)),
+            Ink.Pointer(g, tip, Scale, Tilt(fraction),
                         cursor.Left + cursor.Width / 2 < tip.X, cursor.Top + cursor.Height / 2 < tip.Y);
         }
     }
@@ -651,7 +673,8 @@ internal sealed class NavigationPointer : IDisposable
         try {
             Move move = null;
             PointF tip = PointF.Empty, start = PointF.Empty;
-            double duration = 0;
+            double duration = 0, lastMs = 0, frameMs = 0, fraction = 1;
+            PointF previous = PointF.Empty;
             var clock = new Stopwatch();
             bool moving = false, caption = true;
             var signals = new Threads.WaitHandle[] { cancel, wake };
@@ -662,8 +685,11 @@ internal sealed class NavigationPointer : IDisposable
                     if (pending != null) {
                         start = tip;
                         duration = move == null || move.Screen != pending.Screen ? 0 : pending.Duration(start, speed);
+                        if (moving && clock.Elapsed.TotalMilliseconds - lastMs < 50)
+                            pending.Redirect(previous, start, frameMs, duration, move.Tilt(fraction));
                         move = pending;
                         pending = null;
+                        lastMs = 0;
                         caption = true;
                         clock.Restart();
                     } else if (!moving) {
@@ -673,7 +699,12 @@ internal sealed class NavigationPointer : IDisposable
                         caption = false;
                     }
                 }
-                double t = duration == 0 ? 1 : Math.Min(1, clock.Elapsed.TotalMilliseconds / duration);
+                double now = clock.Elapsed.TotalMilliseconds;
+                double t = duration == 0 ? 1 : Math.Min(1, now / duration);
+                frameMs = now - lastMs;
+                lastMs = now;
+                fraction = t;
+                previous = tip;
                 moving = t < 1;
                 tip = move.Position(start, t);
                 // Only the pointer needs pixels in flight, even across a 4K display.

@@ -351,13 +351,20 @@ static partial class BrowserNav
                 "Manage extensions", false, first, second);
         } else Act(first, action == "downloads" ? "Downloads" : "Settings", false, first);
         stage = "verify";
+        if (action != "tasks") {
+            if (!DestinationWait.Confirm(cancel, 3000, Check, () => AtPage(section ? "settings" : action)))
+                return "verify";
+            return section ? OpenSection(action, "settings") : "opened";
+        }
+        // Task Manager opens a separate foreground window. A focus handoff
+        // can signal the guard. Only inspect a new native window, never act.
         var until = timer.ElapsedMilliseconds + 3000;
+        bool interrupted = false;
         do {
             if (!BrowserWindow(root)) break;
-            if (action == "tasks" ? Windows(false).Except(before).Any(TaskWindow) :
-                                    AtPage(section ? "settings" : action))
-                return section ? OpenSection(action, "settings") : "opened";
-            Thread.Sleep(35);
+            if (Windows(false).Except(before).Any(TaskWindow)) return "opened";
+            if (interrupted) break;
+            interrupted = cancel.WaitOne(35);
         } while (timer.ElapsedMilliseconds < until);
         return "verify";
     }

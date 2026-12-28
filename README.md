@@ -57,6 +57,10 @@ This synthetic menu uses the Windows pointer renderer. Movement is
 slowed four times and each caption pauses for readability. Live actions
 can finish before a caption appears.
 
+In the development build, the pointer carries its movement and tilt
+into a [mid-flight turn](docs/menu-redirect.gif) when the submenu opens
+early. The animation never holds up the next menu command.
+
 
 These screenshots come from two Windows runs with disposable Chrome profiles.
 Select either image to see the full-size panel.

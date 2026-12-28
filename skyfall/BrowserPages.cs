@@ -255,13 +255,7 @@ static partial class BrowserNav
             Check();
             stage = "verify";
             invoke.Invoke();
-            until = timer.ElapsedMilliseconds + 2200;
-            do {
-                Check();
-                if (AtPage(destination)) return "opened";
-                Thread.Sleep(35);
-            } while (timer.ElapsedMilliseconds < until);
-            return "verify";
+            return DestinationWait.Confirm(cancel, 2200, Check, () => AtPage(destination)) ? "opened" : "verify";
         } while (timer.ElapsedMilliseconds < until);
         return "section";
     }
@@ -285,12 +279,7 @@ static partial class BrowserNav
             if (item != null && !opener) {
                 Follow(doc, origin, item, section, false);
                 stage = "verify";
-                until = timer.ElapsedMilliseconds + 2800;
-                do {
-                    if (AtPage(destination)) return "opened";
-                    Thread.Sleep(35);
-                } while (timer.ElapsedMilliseconds < until);
-                return "verify";
+                return DestinationWait.Confirm(cancel, 2800, Check, () => AtPage(destination)) ? "opened" : "verify";
             }
             if (!expanded && opener && item != null) {
                 Follow(doc, origin, item, section, true);

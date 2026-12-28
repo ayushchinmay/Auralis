@@ -228,6 +228,7 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
         extras.append(str(source.with_name("WebGuide.cs")))
         extras.append(str(source.with_name("SearchResults.cs")))
         extras.append(str(source.with_name("BrowserPages.cs")))
+        extras.append(str(source.with_name("DestinationWait.cs")))
         extras.append(str(source.with_name("ChromeAppearance.cs")))
         extras.append(str(source.with_name("Sudoku.cs")))
         extras.append(str(source.with_name("RuleEditor.cs")))

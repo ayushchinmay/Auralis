@@ -607,6 +607,16 @@ internal sealed class Annotations : ApplicationContext
             var left = Ink.ForControl("point", new Rectangle(area.Left + 20, 75, 70, 24), area, "First");
             var right = Ink.ForControl("point", new Rectangle(area.Right - 90, 145, 70, 24), area, "Second");
             var last = Ink.ForControl("point", new Rectangle(area.Left + 180, 95, 70, 24), area, "Last");
+            var turn = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
+            var start = new PointF(area.Left + 200, 100);
+            turn.Redirect(new PointF(start.X - 10, start.Y), start, 10, 100, -6);
+            if (turn.Position(start, 0) != start || turn.Position(start, .01).X <= start.X ||
+                turn.Position(start, 1) != turn.End || turn.Tilt(0) != -6 || Math.Abs(turn.Tilt(1)) > .001)
+                return false;
+            for (int i = 0; i <= 100; ++i) {
+                var point = turn.Position(start, i / 100.0);
+                if (point.X > start.X + 18 || !area.Contains(Point.Round(point))) return false;
+            }
             bool instant = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION")) == 0;
             IntPtr handle = IntPtr.Zero;
             bool valid = true;
