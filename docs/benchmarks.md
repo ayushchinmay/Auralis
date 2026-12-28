@@ -1,5 +1,35 @@
 # Open Computer Use measurements
 
+## Windows 0.169.0 installer
+
+The [Windows x64 installer](SHA256SUMS-0.169.0.txt) passed install,
+restart, tamper refusal, uninstall and reinstall in temporary profiles.
+Upgrading from 0.168.2 retained a saved routine, local settings and a
+synthetic note. The previous build remained available for recovery.
+A separate test upgraded 0.29.0. Three panel launches became visible in
+1.314, 1.115 and 1.222 seconds. During simulated stalls the installed
+accessibility reader stopped 19.4, 7.7 and 22.8 ms after cancellation.
+This excludes physical input detection.
+
+On private desktops the installed tour responded to Esc and replay,
+and the settings preview exercised four speeds. The production browser
+helper refused the offline puzzle URL. With a fixture-specific helper,
+the installed panel resumed from Rule 3, reached Rule 10 in one edit and
+cleared it on request. Different text, rule or editor identity prevented
+a write. This does not verify the public site.
+
+A temporary Chrome profile had different camera and microphone defaults.
+The installed app read each separately, left ordinary navigation free of
+readings and stopped before the second page in the interrupted pair test.
+The fixture simulated the input clock and used no inference.
+
+```powershell
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.windows_setup_lab 22718dc73b232c04e7841ae6ad72c541128a007cd515d6268aa1f7b3addf1232
+python -B -m benchmarks.editor_navigation_lab --installed setup/cursor rules/chrome
+python -B -m benchmarks.browser_settings_lab --installed --devices
+```
+
 ## Windows 0.168.2 installer
 
 The [checksum-pinned installer](SHA256SUMS-0.168.2.txt) passed fresh
