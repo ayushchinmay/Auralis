@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.139.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.140.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.139.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.140.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -75,7 +75,9 @@ trees, tabs or labeled settings sidebars. Try “Where do I choose the
 audio output?” The cursor can visit Audio, open Playback and find the
 output selector without changing your device. On repeat requests it
 tries the last verified WPF menu heading, category and related tab
-first. With local AI enabled, repeating
+first. Choose **Remember Edit menu on this PC** when offered to keep
+the verified heading for future connections. Other headings work the
+same way. With local AI enabled, repeating
 a verified question can reuse its topic without reloading the model.
 **Replay** checks the current layout again
 without another model call. See [settings navigation](docs/setup.md#open-a-nested-settings-page).

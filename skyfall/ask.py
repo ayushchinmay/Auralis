@@ -120,6 +120,7 @@ class Workspace:
         self.tab_replay = ""
         self.tree_replay = ""
         self.preference_heading = None
+        self.menu_hints = None
         self.settings_dialog = None
         self.page_meanings = {}
         self.page_categories = {}
@@ -180,6 +181,7 @@ class Workspace:
         self.app_replay = None
         self.plan_memory.clear()
         self.preference_heading = None
+        self.menu_hints = None
         self.settings_dialog = None
         self.page_meanings.clear()
         self.page_categories.clear()
@@ -195,6 +197,18 @@ class Workspace:
             self._drop_adapter()
         finally:
             self.lease.close()
+
+    def load_menu_hints(self, data):
+        from .menu_hints import MenuHints
+        from .tree_goals import eligible
+        if data is None or not self.handle or not self.writable or not eligible(self.check.image_name()):
+            return
+        try:
+            self.menu_hints = MenuHints.read(data, self.check)
+            self.preference_heading = self.menu_hints.saved
+        except (OSError, ValueError, ProbeError, RecursionError):
+            # Optional ordering must never prevent normal window verification.
+            self.menu_hints = self.preference_heading = None
 
     def connect(self, pid, handle=0, *, writable=False):
         self.close()

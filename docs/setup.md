@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.139.0
+# Install Open Computer Use 0.140.0
 
 ## Find a file in Explorer
 
@@ -226,8 +226,28 @@ total. A deeper route may need the full eight-step budget.
 
 The cursor checks that the original app owns the English dialog and
 leaves it open. After a successful WPF request, the cursor tries the
-same heading first on the next search. It checks the controls again
-and forgets the heading on disconnect.
+same heading first on the next search. It checks the controls again.
+Disconnecting clears the current session.
+
+### Remember a Preferences menu
+
+In the installed Windows panel, after the cursor verifies a WPF route,
+you can choose **Remember Edit menu on this PC**. The button names the
+verified heading, which can also be Tools, Settings or File. This is
+optional. After a restart, pick the app again and request a settings page.
+The cursor checks the saved heading first. If the item has moved, it can
+check other supported menus within the usual move limit.
+
+The local **data/menu_hints** folder stores a SHA-256 fingerprint of the
+executable path, the heading and save or archive operations. Anyone who
+knows a likely path can check whether it matches. The record contains no
+window titles, page labels, prompts, control identifiers or permissions.
+It only affects the order of the menu search. Automatic actions still
+require a fresh opt-in.
+
+Pick the app and choose **Archive Edit menu hint** to stop using the
+saved order. Archiving retains earlier records on disk. After a layout
+change you can archive the old heading and save the newly verified one.
 
 ### Continue in the same Preferences dialog
 
@@ -1255,8 +1275,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.139.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.139.0.txt)
+1. Get **Open-Computer-Use-0.140.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.140.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

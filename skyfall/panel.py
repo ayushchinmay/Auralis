@@ -226,6 +226,7 @@ class Panel(RoutinePanel):
         self.auto_sites = tk.BooleanVar(value=False)
         self.reviewed_search = None
         self.reviewed_routine = self.routine_store = None
+        self.menu_data = None
         self.approved_routines = {}
         self.auto_sudoku = tk.BooleanVar(value=False)
         self.target_image = None
@@ -397,6 +398,7 @@ class Panel(RoutinePanel):
             from .routines import Routines
             from .text_shortcuts import Shortcuts
             self.routine_store = Routines(data)
+            self.menu_data = data
             self.shortcut_store = Shortcuts(data)
             self.reminder_store = Reminders(data)
             self.update_due(self.reminder_store.read()[1])
@@ -605,6 +607,7 @@ class Panel(RoutinePanel):
         self.detail = self.label(note, "", 10, "#e1e9ed", justify="left", wraplength=390, height=2, width=48)
         self.detail.pack(fill="x", pady=(3, 10))
         self.site_fallback = self.button(note, "", lambda: None, theme.SELECTED, theme.ACCENT, y=6)
+        self.menu_hint_button = self.button(note, "", self.change_menu_hint, theme.SELECTED, theme.ACCENT, y=5)
         self.forget_plan_button = self.button(note, "Forget plan", self.forget_plan, theme.LINE, theme.TEXT, y=5)
         actions = tk.Frame(note, bg=theme.NAV)
         actions.pack(fill="x")
@@ -1600,6 +1603,14 @@ class Panel(RoutinePanel):
             button.configure(state=state)
         if action in TAB_ACTIONS and (goal := _desktop_goal(self)) and goal.inferred and self.ai.get() is not True:
             self.open_button.configure(state="disabled")
+        hint = self.work.menu_hints
+        if (not self.busy and hint and _tree_window(self) and (hint.saved or self.work.preference_heading)):
+            label = (f"Archive {hint.saved.title()} menu hint" if hint.saved else
+                     f"Remember {self.work.preference_heading.title()} menu on this PC")
+            self.menu_hint_button.configure(text=label)
+            self.menu_hint_button.pack(after=self.detail, anchor="w", pady=(0, 7))
+        else:
+            self.menu_hint_button.pack_forget()
         if action == "Run plan" and self.work.plan_memory.prefill(self.app_steps()):
             self.forget_plan_button.pack(after=self.detail, anchor="w", pady=(0, 7))
         else:
@@ -2092,6 +2103,27 @@ class Panel(RoutinePanel):
             return
         # The user chooses a window again for the different accessibility permission.
         self.attach(None)
+
+    def change_menu_hint(self):
+        hint = self.work.menu_hints
+        if (self.busy or self.closing or self.applying or not _tree_window(self) or not hint
+                or not self.menu_hint_button.winfo_ismapped()):
+            return
+        archive = hint.saved is not None
+        heading = hint.saved or self.work.preference_heading
+        if not heading:
+            return
+
+        def change():
+            try:
+                hint.change(self.work, heading, archive=archive, approved=True)
+            except (OSError, ValueError, ProbeError, RecursionError):
+                return "Check menu hint", "Reconnect to check the saved hint before trying again."
+            if archive:
+                return "Hint archived", "This hint is inactive. Earlier local records remain on disk."
+            return "Menu remembered", f"Saved the app path fingerprint and {heading.title()} heading. No permissions saved."
+
+        self.dispatch(change, lambda result: self.message(*result))
 
     def save_hint(self):
         hint = self.review_hint
@@ -2621,6 +2653,7 @@ class Panel(RoutinePanel):
             if ask:
                 self.work.connect(pid, handle, writable=os.name == "nt" or moves)
                 if pid and handle and os.name == "nt":
+                    self.work.load_menu_hints(self.menu_data)
                     return (self.work.check.image_name() or "").lower()
                 return None
             if self.work.pid:

@@ -2,6 +2,7 @@
 /artifacts/*
 **/reminders/
 **/routines/
+**/menu_hints/
 **/text-shortcuts/
 !/artifacts/critic_packet.md
 **/runs/

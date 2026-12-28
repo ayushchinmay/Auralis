@@ -652,6 +652,11 @@ def exercise_tree(name, home, job, task):
                 check(target_window() == popup and state()[0] == 31, "wrong follow-up category")
             if task == "menu-uia-late":
                 check(panel.work.preference_heading == "edit", "missing verified heading")
+                check(not (home/"menu_hints").exists() and panel.menu_hint_button.winfo_ismapped(),
+                      "menu hint unavailable or saved without review")
+                panel.menu_hint_button.invoke()
+                wait()
+                check(panel.work.menu_hints.saved == "edit", "menu hint not saved")
                 for attempt in (1, 2):
                     lab.isolated(desk, name)
                     flag = home/f"dismiss{attempt}.flag"
@@ -664,6 +669,14 @@ def exercise_tree(name, home, job, task):
                     check(not focus and target_window() == hwnd and panel.work.settings_dialog is None,
                           "follow-up reopened preferences")
                     if attempt == 1:
+                        panel.attach(None)
+                        wait()
+                        check(panel.work.menu_hints is None and not panel.work.preference_heading, "live hint retained")
+                        panel.attach(pid, hwnd)
+                        wait()
+                        check(panel.work.preference_heading == "edit" and not panel.auto_open.get()
+                              and panel.work.settings_dialog is None and not panel.work.tree_replay,
+                              "reconnected with stale authority or lost heading")
                         # Three moves fit only if the verified Edit heading comes first.
                         with patch.dict(config["safety"], max_batch=3):
                             navigate(replay, "opened")
@@ -674,6 +687,11 @@ def exercise_tree(name, home, job, task):
                         navigate("Where are the audio devices?", "opened")
                         check(state() == (31,5,1,4,0,1,0) and panel.work.preference_heading == "tools",
                               "moved menu not rediscovered")
+                        check(panel.work.menu_hints.saved == "edit", "silently changed persisted order")
+                        panel.menu_hint_button.invoke()
+                        wait()
+                        check(panel.work.menu_hints.saved is None and panel.work.preference_heading == "tools",
+                              "archive changed the new verified heading")
             if ai:
                 relocate()
                 if task == "menu-sidebar-ai":
@@ -703,6 +721,8 @@ def exercise_tree(name, home, job, task):
             if not ai:
                 calls.side_effect = AssertionError("unexpected model")
             verify(1, 0, 0)
+            if task == "menu-uia-late":
+                panel.menu_data = home
             panel.attach(pid, hwnd)
             wait()
             check(panel.target_image == "treefixture.exe" and not panel.auto_open.get(), "unexpected pick")

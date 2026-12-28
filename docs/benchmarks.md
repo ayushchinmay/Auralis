@@ -1,5 +1,23 @@
 # Open Computer Use measurements
 
+## Saved menu order in 0.140.0
+
+In a single installed Windows trial, the panel found Preferences under
+Edit after checking Tools and reached Buffer Size in 16.40 seconds.
+The fixture then kept the dialog contents loaded. After an explicit
+save, dismissal, disconnect and fresh pick, the app tried Edit first.
+It reached Buffer Size in 7.77 seconds under a three-move budget. Checking
+and closing Tools first would have exceeded that budget. The initial
+and repeat trials had different starting pages and load states, so the
+timing difference cannot be attributed entirely to the hint.
+
+After the fixture moved Preferences to Tools, the panel rediscovered it
+in 12.11 seconds and left the saved heading unchanged. Archiving removed
+it from the active list. No decoy actions or model calls occurred.
+The test used disposable local records, simulated input and foreground
+on an isolated desktop. The delay per Windows accessibility action remains.
+Run with `python -B -m benchmarks.editor_navigation_lab --installed tree/menu-uia-late`.
+
 ## Preferences follow-ups in 0.139.0
 
 The installed Windows preview followed Display → Colors in a disposable
