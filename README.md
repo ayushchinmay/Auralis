@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.154.0/Open-Computer-Use-0.154.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.155.0/Open-Computer-Use-0.155.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.154.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.155.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -41,6 +41,17 @@ For a visual hint, choose **Find controls** to point out a button. Use
 **Draw on screen** to add arrows, circles or text and **Clear marks** to remove them.
 
 ## Follow a task from the cursor
+
+Try “Open VS Code to prepare for code review then open Chrome to check
+tab RAM usage”. The same pointer moves from the editor into the browser
+as each tool opens. The pointer leaves your mouse in place. For instant
+transitions, choose **Settings → Cursor & overlays → Instant**, save and restart.
+
+![The pointer moves from the browser menu to More tools and Task manager](docs/menu-motion.gif)
+
+This synthetic menu uses the Windows renderer. Movement is slowed four
+times and captions pause for readability. In the app, a fast action
+can finish before its caption appears.
 
 When the second app covers the panel, the cursor shows the current step.
 Move the mouse or press a key to interrupt. If you see **Check the result**,
