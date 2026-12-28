@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.157.0/Open-Computer-Use-0.157.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.158.0/Open-Computer-Use-0.158.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.157.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.158.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -25,8 +25,16 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
+**New in 0.158.0** · In **Ask**, leave the window unselected and open
+**App guide → Tools**. Search 189 destinations by app or task. Try
+`VS Code git`, then choose **Preview** to review the command or **Open**
+to jump to Source Control. Windows Settings opens directly. Other apps
+must be running unless you allow startup in Ask.
+
 | Try this in Ask | What the assistant does |
 | --- | --- |
+| "Open favorites in Edge" | Opens the full Favorites page and checks the destination. |
+| "Open Chrome to investigate missing downloads then select the newest PDF in Downloads" | Checks history and download settings, then selects the PDF in File Explorer. |
 | “Which Chrome tab uses the most CPU?” | Compares visible tab readings in Chrome or Edge and shows the result beside the cursor. |
 | “Which Chrome tab uses the most memory?” | Compares visible tabs in Chrome’s English Task Manager and reports the row, memory use and process ID. Edge also works. |
 | “Open VS Code to prepare for code review then open Chrome to check tab RAM usage” | Opens Source Control and Problems, then checks tab memory in Chrome. |
@@ -53,7 +61,8 @@ transitions, choose **Settings → Cursor & overlays → Instant**, save and res
 
 ![The pointer moves from the browser menu to More tools and Task manager](docs/menu-motion.gif)
 
-This synthetic menu uses the Windows renderer. Movement is slowed four
+The pointer turns smoothly near the screen edge and its mint glow fades
+on arrival. This synthetic menu uses the Windows renderer. Movement is slowed four
 times and captions pause for readability. In the app, a fast action
 can finish before its caption appears. Watch the pointer [turn as a
 submenu opens](docs/menu-redirect.gif).
