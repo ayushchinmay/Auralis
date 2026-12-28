@@ -154,7 +154,19 @@ destination per requested view. It cannot supply a menu string,
 keystroke, command ID or path. The helper receives fixed action names.
 
 VS Code requires the Windows workbench and its live view or menu structure.
-Check the selected view between steps. Electron can mark a newly opened
+Check the selected view between steps. A missing sidebar tab can use
+the View menu only before dispatch and only if spare actions remain
+after reserving all later steps and startups. Do not retry an uncertain
+action. When a sidebar lacks a selected tab, require a matching workbench
+title and adjacent action strip. If its accessible name is stale, require
+aligned bounds and another view-specific control. Never use the title of
+an open file to infer sidebar state.
+
+Check fixed menu labels separately from the optional keyboard shortcut.
+Only a restricted key or chord suffix is recognized. Never interpret
+it as input. Require the exact built-in View → Run label and Ctrl+Shift+D
+suffix to open the Run and Debug sidebar. Never select a debugger action.
+Electron can mark a newly opened
 menu item offscreen. Require its exact branch, label and class and bounds
 inside the window before invoking it. Never type into the palette or run a
 command. KiCad resolves one enabled menu command in the current editor and

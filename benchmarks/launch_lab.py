@@ -24,7 +24,7 @@ from skyfall.voice import DEFAULTS, transcribe
 from skyfall.windows import compiled_helper
 
 
-def profile_flags(app, home, name):
+def profile_flags(app, home, name, *, hidden_bar=False):
     kicad = app in ("pcbnew", "eeschema")
     profile = home/"blank"
     (profile/"User").mkdir(parents=True)
@@ -41,6 +41,8 @@ def profile_flags(app, home, name):
                     "workbench.startupEditor": "none", "telemetry.telemetryLevel": "off",
                     "update.mode": "none", "extensions.autoUpdate": False, "extensions.autoCheckUpdates": False,
                     "workbench.enableExperiments": False, "chat.disableAIFeatures": True}
+        if hidden_bar:
+            settings["workbench.activityBar.location"] = "hidden"
         (profile/"User/settings.json").write_text(json.dumps(settings))
         flags += ["--extensions-dir="+str(home/"extensions"), "--disable-telemetry", "--disable-updates",
                   "--disable-crash-reporter", "--skip-welcome", "--skip-release-notes"]
@@ -51,10 +53,10 @@ def profile_flags(app, home, name):
     return flags
 
 
-SEQUENCES = ("sequence", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals")
+SEQUENCES = ("sequence", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover")
 
 
-def purposes(panel, children, requested, run, desk, wait):
+def purposes(panel, children, requested, run, desk, wait, *, recover):
     from skyfall.router import ViewerRouter
     calls = []
     choose = ViewerRouter.choose_views
@@ -70,7 +72,9 @@ def purposes(panel, children, requested, run, desk, wait):
         calls.append(len(menus))
         return choose(router, prompt, menus)
 
-    phrase = "show me where downloads go in chrome then show me compiler warnings in vs code"
+    target, view, title = (("local changes", "scm", "Source Control") if recover
+                           else ("compiler warnings", "problems", "Problems"))
+    phrase = "show me where downloads go in chrome then show me "+target+" in vs code"
     with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
         audio = synthesize(sample, phrase, "Zira")
         draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
@@ -83,7 +87,7 @@ def purposes(panel, children, requested, run, desk, wait):
     panel.launch_toggle.invoke()
     panel.preview()
     check(panel.navigation_action() == "Run tools" and not children and not requested
-          and "compiler warnings" in panel.detail.cget("text"), "purpose preview")
+          and target in panel.detail.cget("text"), "purpose preview")
     panel.auto_toggle.invoke()
     with patch.object(ViewerRouter, "choose_views", observed), patch.object(ViewerRouter, "choose", one):
         panel.voice_draft(draft)
@@ -91,22 +95,28 @@ def purposes(panel, children, requested, run, desk, wait):
         def actions():
             return [e["action"] for e in run.events if e["event"] in ("browser_navigation", "editor_navigation")
                     and e["status"] in ("present", "opened")]
-        check(calls == [2] and actions() == ["downloadprefs", "problems"] and len(children) == len(requested) == 2,
+        check(calls == [2] and actions() == ["downloadprefs", view] and len(children) == len(requested) == 2,
               "voice plan "+str(actions())+" "+panel.detail.cget("text"))
         chrome, code = requested
         check(dict(lab.windows(desk, children[0].pid))[chrome].startswith("Settings"), "settings window")
-        check_code(code, children[1].pid, "problems")
+        check_code(code, children[1].pid, view, hidden=recover)
         row = panel.session.router.row
         check(row["vram_spill"] is False and row["num_ctx"] == 2048, "residency")
         requested.clear()
         panel.replay.invoke()
-        check(panel.text.get() == "Open Download settings in Chrome then Open Problems in VS Code"
+        check(panel.text.get() == "Open Download settings in Chrome then Open "+title+" in VS Code"
               and not requested, "purpose replay preview")
         with patch.object(panel.session, "model_call", side_effect=RuntimeError("repeated inference")):
             panel.open_button.invoke()
             wait()
-        check(requested == [chrome, code] and actions() == ["downloadprefs", "problems"]*2,
+        check(requested == [chrome, code] and actions() == ["downloadprefs", view]*2,
               "replay "+str(actions())+" "+panel.detail.cget("text"))
+        if recover:
+            route = [(e.get("via"),e["status"]) for e in run.events if e["event"] == "editor_navigation"]
+            check(route == [("view","opened"), (None,"present")], "unexpected menu dispatch "+str(route))
+            check_code(code, children[1].pid, view, hidden=True)
+            return dict(model=row["selected_model"], vram_spill=row["vram_spill"], voice=True, calls=calls,
+                        replay_without_model=True, verified=actions(), via_view=1)
         requested.clear()
         panel.text.set("In VS Code, show me files with unstaged changes then show me compiler warnings")
         panel.open_button.invoke()
@@ -134,8 +144,8 @@ def sequence(panel, task, children, requested, run, desk, wait):
     panel.text.set(command)
     panel.preview()
     check(not children and not requested and "VS Code" in panel.detail.cget("text"), "preview activated apps")
-    if task == "sequence-goals":
-        return purposes(panel, children, requested, run, desk, wait)
+    if task in ("sequence-goals", "sequence-recover"):
+        return purposes(panel, children, requested, run, desk, wait, recover=task == "sequence-recover")
     if task == "sequence-voice":
         with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
             audio = synthesize(sample, "open chrome and visual studio code", "Zira")
@@ -230,7 +240,7 @@ def exercise_start(name, home, job, task):
     requested, children, images = [], [], []
     apps = ("chrome", "code") if task in SEQUENCES else (app,)
     profiles = {key: home/key if task in SEQUENCES else home for key in apps}
-    flags = {key: profile_flags(key, path, name) for key, path in profiles.items()}
+    flags = {key: profile_flags(key, path, name, hidden_bar=task == "sequence-recover") for key, path in profiles.items()}
 
     with ExitStack() as stack, closing(Session(config, run)) as session:
         root = tk.Tk()

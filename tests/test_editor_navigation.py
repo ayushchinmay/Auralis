@@ -92,3 +92,39 @@ class EditorNavigation(unittest.TestCase):
                                            stop=ApprovalStop()).outcome, "abstain")
             self.assertEqual(work.preview("Open Search then Explorer").outcome, "preview")
             helper.assert_not_called()
+
+    def test_panels_can_precede_other_verified_views(self):
+        self.assertEqual(plan("Open Problems then Output then Search then Settings in VS Code", "code.exe"),
+                         (("code","problems"), ("code","output"), ("code","find"), ("code","codeprefs")))
+        for text in ("Open Problems then Output then Problems", "Open Output then Settings then Search",
+                     "Open Problems then Run", "Open Output then New Terminal"):
+            self.assertFalse(plan(text, "code.exe"), text)
+
+    def test_view_recovery_spends_only_extra_actions_and_does_not_retry(self):
+        routes = plan("Open Search then Explorer then Extensions then Output", "code.exe")
+        guard, run = Mock(), Mock()
+        guard.signal.key = "d"*32
+        def reply(status):
+            return SimpleNamespace(returncode=0, stdout=status.encode("ascii"))
+        with (patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)),
+              patch("skyfall.navigation.compiled_helper", return_value=nullcontext("editor.exe")),
+              patch("skyfall.navigation.subprocess") as proc):
+            def send(spare):
+                return navigate_many(run, 2, 4, routes, (3, 4), ApprovalStop(), Mock(), spare=spare)
+            proc.run.side_effect = list(map(reply, ("opened", "opened-menu", "budget")))
+            self.assertEqual(send(1), ["opened", "opened", "budget"])
+            self.assertEqual([c.args[0][6:] for c in proc.run.call_args_list],
+                             [["allow-view"], ["find", "allow-view"], ["explorer"]])
+            events = [c.args[0] for c in run.emit.call_args_list]
+            self.assertEqual([row.get("via") for row in events], [None,"view",None])
+            self.assertEqual(public_row(events[1]), {"event":"editor_navigation","status":"verified"})
+            for spare, state, expected in [(0, "opened-menu", "unavailable"), (True, "opened-menu", "unavailable"),
+                                           (2, "verify", "verify"), (3, "changed", "changed")]:
+                proc.run.reset_mock()
+                proc.run.side_effect = [reply(state)]
+                self.assertEqual(send(spare), [expected])
+                proc.run.assert_called_once()
+            proc.run.reset_mock()
+            proc.run.side_effect = list(map(reply, ("present", "opened", "opened", "opened")))
+            self.assertEqual(send(3), ["present", "opened", "opened", "opened"])
+            self.assertNotIn("allow-view", proc.run.call_args.args[0])

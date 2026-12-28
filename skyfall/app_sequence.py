@@ -184,7 +184,7 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit):
                     raise ProbeError("named_changed")
             return entry.window, launched
 
-        yield acquire
+        yield acquire, limit - budget
 
 
 def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress):
@@ -219,7 +219,7 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress):
 
     current, previous = boundary, None
     complete = []
-    with destinations(steps, prepared, boundary, stop, startup=startup, explicit=explicit, limit=limit) as acquire:
+    with destinations(steps, prepared, boundary, stop, startup=startup, explicit=explicit, limit=limit) as (acquire, spare):
         for step, option in zip(steps, prepared, strict=True):
             title = launch.CATALOG[step.app].title
             if progress:
@@ -228,7 +228,9 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress):
             pid, handle, verify, focus = window
             activate = partial(focus, previous=previous)
             if option[0]:
-                reply = work._navigate(option, pid, handle, verify, current, stop, activate)
+                # Each app appears once. Only VS Code can use the spare View menu actions.
+                reply = work._navigate(option, pid, handle, verify, current, stop, activate,
+                                       spare=spare if step.app == "code" else 0)
                 if reply.outcome not in ("opened", "present"):
                     return Review("navigation", f"Stopped at {title}", reply.detail, reply.outcome)
                 title += " → " + " → ".join(navigation.LABELS[key] for _, key in option[0])

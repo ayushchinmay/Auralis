@@ -1,0 +1,5 @@
+ba9c154ebf423b902f2a1b1d818d64828b2487d57eca4e07b0bf9ce2c31d0d57  Open-Computer-Use-0.99.0-Setup.pyw
+62780cc0aaf54feee04ae3b31af83e6325f27c855782c5677663beaf60f9058a  Open-Computer-Use-0.99.0-Setup.zip
+784d318d2d7604192bfe3fcf969e3ee57ad04b5680f8e39793c04dc809604505  Open-Computer-Use-0.99.0-Windows-x64-Setup.exe
+982ef3b3ded6b0108c94322c5b5d94de208cf66e3c24e3a8ae69d4e1ae347de7  Open-Computer-Use-0.99.0-Windows-x64.zip
+5dbd4ecf633cf127565e8825358661d8d18d75fa023464e62a60923555bb95c5  open_computer_use-0.99.0-py3-none-any.whl

@@ -50,6 +50,8 @@ class PurposeTests(TestCase):
         self.assertEqual(len(menus), 2)
         self.assertIn("scm", menus[0])
         self.assertIn("explorer", menus[0])
+        self.assertIn("scm = Source Control (", prompt)
+        self.assertIn("problems = Problems (", prompt)
         self.assertNotIn("Chrome", prompt)
         self.assertNotIn("download", prompt.lower())
         self.assertNotIn("bindings", prompt)
@@ -94,7 +96,9 @@ class PurposeTests(TestCase):
         for answer in (("downloadprefs",), ("downloadprefs", "abstain"), ("downloadprefs", "scm"),
                        ("problems", "downloadprefs"), ("downloadprefs", "problems", "tasks"), (None, "problems")):
             self.assertFalse(self.resolve(PAIR, *answer))
-        self.assertFalse(self.resolve("In VS Code, show me compiler errors then show me local changes", "problems", "scm"))
+        self.assertFalse(self.resolve("In VS Code, show me keyboard shortcuts then show me local changes", "bindings", "scm"))
+        self.assertEqual(self.resolve("In VS Code, show me compiler errors then show me local changes", "problems", "scm"),
+                         (((("code", "problems"), ("code", "scm")), True),))
         self.assertFalse(self.resolve("In VS Code, show me git changes then show me local changes", "scm", "scm"))
         self.session.config["safety"]["max_batch"] = 5
         self.session.model_call.reset_mock()

@@ -80,7 +80,8 @@ def main():
                 from benchmarks.launch_lab import exercise_start
                 result = exercise_start(name, home, job, task)
             elif app in ("code", "native", "custom"):
-                result = code_menu_lab.measure(name, home, "nested" if app == "code" else app, exercise=run)
+                layout = task.removeprefix("layout-") if task.startswith("layout-") else None
+                result = code_menu_lab.measure(name, home, "nested" if app == "code" else app, exercise=run, layout=layout)
             else:
                 check(app in ("pcb", "schematic"), "unknown app")
                 result = kicad_lab.observe(name, home, False, schematic=app == "schematic", exercise=run)
@@ -91,7 +92,7 @@ def main():
         return
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.98.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.99.0") if "--installed" in sys.argv else None
         for arg in sys.argv[1:]:
             if arg != "--installed":
                 app, _, task = arg.partition("/")
@@ -104,7 +105,7 @@ DIALOGS = {"board": "Board Setup", "stats": "Board Statistics", "hotkeys": "Hotk
            "viewer": "3D Viewer", "simulator": "SPICE Simulator"}
 
 
-def check_code(hwnd, pid, key):
+def check_code(hwnd, pid, key, *, hidden=False):
     # Separate observer with fixed labels on the blank, marked workbench.
     script = r"""
 $ErrorActionPreference="Stop"
@@ -112,10 +113,18 @@ Add-Type -AssemblyName UIAutomationClient
 $root=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]WINDOW)
 $settings=$false
 $search=$false
+$titles=@()
+$debug=$false
+$find=$false
+$source=$false
 foreach($node in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Automation]::ControlViewCondition)){
     $c=$node.Current
     if($c.ProcessId -ne PID_VALUE -or $c.IsPassword -or $c.IsOffscreen){continue}
     $type=$c.ControlType.ProgrammaticName.Split('.')[-1]
+    if($type -eq 'Text' -and !$c.ClassName){$titles+=$c.Name}
+    if($type -eq 'Button' -and $c.Name -ceq 'Run and Debug'){$debug=$true}
+    if($type -eq 'Edit' -and $c.Name.StartsWith('Search: Type Search Term')){$find=$true}
+    if($type -in 'List','ToolBar' -and $c.Name -ceq 'Source Control actions'){$source=$true}
     # VS Code exposes the search placeholder as Text in a fresh profile.
     if($type -eq 'Window' -and $c.Name -eq 'Settings'){$settings=$true}
     if($type -in 'Text','Edit' -and $c.Name -eq 'Search settings'){$search=$true}
@@ -138,11 +147,19 @@ foreach($node in $root.FindAll([System.Windows.Automation.TreeScope]::Descendant
     }
 }
 if($settings -and $search){"codeprefs"}
+if(HIDDEN_VALUE){
+    if($debug -and 'Run And Debug: Run' -cin $titles){"header-debug"}
+    if($find -and 'Search' -cin $titles){"header-find"}
+    if($source -and 'Source Control' -cin $titles){"header-scm"}
+}
 """
+    script = script.replace("HIDDEN_VALUE", "$true" if hidden else "$false")
     path = Path(os.environ["WINDIR"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
     response = subprocess.run([path,"-NoProfile","-NonInteractive","-Command",
                                script.replace("WINDOW",str(hwnd)).replace("PID_VALUE",str(pid))],
                               capture_output=True, timeout=25, creationflags=subprocess.CREATE_NO_WINDOW)
+    if hidden:
+        key = "header-"+key
     check(not response.returncode and key in response.stdout.decode("ascii").splitlines(), "observer "+key)
 
 
@@ -182,14 +199,16 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio):
         def result(expected):
             wait()
             actions = [row for row in run.events if row["event"] == "editor_navigation"]
-            check(len(actions) == len(rows)+len(expected), "dispatch count "+task+" "+panel.detail.cget("text"))
+            check(len(actions) == len(rows)+len(expected), "dispatch count "+task+" "+
+                  str([(r["action"], r["status"]) for r in actions])+" "+panel.detail.cget("text"))
             for row, key in zip(actions[len(rows):], expected, strict=True):
                 check(row["editor"] == program and row["action"] == key and row["status"] in ("opened","present"),
                       "wrong destination "+key+" "+row["status"])
                 rows.append(key)
             lab.isolated(desk, name)
             if program == "code":
-                check_code(hwnd, pid, rows[-1])
+                from skyfall.editors import SIDEBAR
+                check_code(hwnd, pid, rows[-1], hidden=task == "layout-hidden" and rows[-1] in SIDEBAR)
             else:
                 titles = [t for h, t in lab.windows(desk, pid) if h != hwnd]
                 check(len(titles) == 1 and titles[0].endswith(DIALOGS[rows[-1]]), "wrong dialog")
@@ -239,6 +258,41 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio):
                         else:
                             raise RuntimeError("unknown named trial")
                     check(not panel.work.pid and not panel.work.writable and not panel.work.check, "leaked target")
+                elif task.startswith("layout-"):
+                    def request(text):
+                        panel.text.set(text)
+                        check(panel.navigation_action() == "Open", "unknown command")
+                        panel.open_button.invoke()
+                        wait()
+
+                    def events():
+                        return [r for r in run.events if r["event"] == "editor_navigation"]
+
+                    if task == "layout-minimal":
+                        request("Open Search then Problems")
+                        check([r["status"] for r in events()] == ["layout"], "unverified alternative")
+                        return dict(stopped="layout")
+                    if task == "layout-remap":
+                        request("Open Problems then Output then Keyboard Shortcuts")
+                        result(["problems", "output", "bindings"])
+                    else:
+                        config["safety"]["max_batch"] = 1
+                        request("Open Search")
+                        check([r["status"] for r in events()] == ["budget"], "missing menu budget")
+                        rows.append("budget")
+                        config["safety"]["max_batch"] = 8
+                        request("Open Search then Explorer then Source Control then Run and Debug")
+                        result(["find", "explorer", "scm", "debug"])
+                        request("Open Run and Debug")
+                        result(["debug"])
+                        check(events()[-1]["status"] == "present", "view toggled")
+                        request("Open Extensions then Problems then Output then Search")
+                        result(["addons", "problems", "output", "find"])
+                        via = [r["action"] for r in events() if r.get("via") == "view"]
+                        expected = ["find","explorer","scm","debug","addons","find"] if task == "layout-hidden" else ["find"]
+                        check(via == expected, "wrong recovery "+str(via))
+                        check(not session.router, "model call")
+                        return dict(verified=rows[1:], via_view=via, budget_checked=True, no_toggle=True)
                 elif task == "views":
                     stop = ApprovalStop()
                     original = run.emit

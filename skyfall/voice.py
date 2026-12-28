@@ -145,6 +145,7 @@ def purpose_commands():
     phrases.extend(("Show me compiler warnings in VS Code", "Show me local changes in VS Code",
                     "Show me where to find keyboard shortcuts in VS Code",
                     "Show me where downloads go in Chrome then show me compiler warnings in VS Code",
+                    "Show me where downloads go in Chrome then show me local changes in VS Code",
                     "Show me where to use landscape mode in Word",
                     "Show me where to keep the first row visible in Excel",
                     "Show me where to change slide dimensions in PowerPoint"))

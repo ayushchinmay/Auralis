@@ -183,7 +183,9 @@ def _choose(router, questions):
     menus = []
     for index, purpose in enumerate(questions, 1):
         lines.append(f"step{index} in {nav.APP_NAMES[purpose.app]}: show me {purpose.phrase}")
-        lines.extend(f"{key} = {detail}" for key, detail in purpose.choices)
+        # Give short internal IDs their fixed UI names to distinguish similar
+        # views. No accessibility text or window title is included here.
+        lines.extend(f"{key} = {nav.LABELS[key]} ({detail})" for key, detail in purpose.choices)
         menus.append(tuple(key for key, _ in purpose.choices))
     return router.choose_views("\n".join(lines), menus)
 

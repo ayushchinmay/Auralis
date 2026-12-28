@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.98.0
+# Install Open Computer Use 0.99.0
 
 ## Open an application
 
@@ -89,6 +89,7 @@ program. You can also pick a window for a single-app request.
 | Show me which tabs are using the most memory in Chrome | Browser Task Manager |
 | In VS Code, show me files with unstaged changes then show me compiler warnings | Source Control, then Problems |
 | Show me where downloads go in Chrome then show me compiler warnings in VS Code | Chrome Downloads settings, then VS Code Problems |
+| Show me where downloads go in Chrome then show me local changes in VS Code | Chrome Downloads settings, then VS Code Source Control |
 | Show me where to keep the first row visible in Excel | Freeze Panes menu, with no item selected |
 
 **Preview** shows the requested steps without running the model. Choose
@@ -96,7 +97,7 @@ program. You can also pick a window for a single-app request.
 if needed** lets the cursor launch a missing app. For voice, also enable
 **Open tools or switch tabs by title in named apps on Enter or voice**.
 Use **Voice → Arm wake phrase**, say “Hey cursor”, wait for Listening
-and speak the first or third example. The Windows recognizer accepts
+and speak the first example or either two-app request. The Windows recognizer accepts
 a limited set of English phrases. Type other descriptions.
 
 Use up to four steps separated by “then”. Name the app at the start
@@ -190,10 +191,20 @@ menu in place. Press Escape to dismiss an open dropdown.
 | KiCad PCB Editor | Board Statistics, Board Setup, 3D Viewer, Design Rules Checker, Hotkey List, Preferences, Page Settings |
 | KiCad Schematic Editor | Electrical Rules Checker, Simulator, Symbol Fields, Bus Syntax Help, Preferences, Page Settings |
 
-For a sequence in VS Code, type “Open Explorer then Search then Problems”.
-Up to four views can share one request. Only the five sidebar views can
-precede another step. The app checks each selection before continuing and
-respects the configured batch size. KiCad opens a single destination.
+For a sequence in VS Code, type “Open Explorer then Search then Problems”
+or “Open Problems then Output then Search”. Combine up to four views.
+The five sidebar views, Problems and Output can precede another step.
+Put Settings, Keyboard Shortcuts, Quick Open or Command Palette last.
+The app checks each selection before continuing. KiCad opens a single
+destination.
+
+VS Code can keep its Activity Bar hidden or at the top or bottom.
+When the requested sidebar tab is missing, the cursor can open the
+same view through **View**. Keep the menu bar visible for this path.
+It costs one extra action for each missing tab. The cursor reserves
+the actions for later steps and app launches first. If there is no
+room for the extra action, it stops. Try a shorter request or restore
+the Activity Bar. Repeating an already verified view leaves it open.
 
 Direct requests work offline. With **Use local AI for unfamiliar phrases**
 enabled, type “Where can I change the keys for commands in VS Code?”
@@ -203,8 +214,11 @@ wrong one. Do not include private information.
 
 Use English menus and standard installation paths. For VS Code menu
 commands use the default custom title bar and keep the menu visible.
-KiCad support targets the standalone 10.0 editors. A custom shortcut,
-hidden menu, different window layout or an existing dialog can prevent
+KiCad support targets the standalone 10.0 editors. VS Code menu matching
+accepts common remapped shortcuts, including Ctrl+Alt+F9. The View menu
+route to Run and Debug requires its default Ctrl+Shift+D label. No
+shortcut is pressed. An unsupported shortcut, hidden menu, nonstandard
+layout or an existing dialog can prevent
 verification. Move the mouse or press Esc to stop. An issued action can
 finish and leave a menu or window open. Check the app before retrying.
 
@@ -457,8 +471,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.98.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.98.0.txt)
+1. Get **Open-Computer-Use-0.99.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.99.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

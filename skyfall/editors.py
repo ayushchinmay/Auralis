@@ -32,6 +32,7 @@ SIDEBAR = {
     "debug": Destination("Run and Debug", "Run and Debug", ("debug sidebar", "debug view")),
     "addons": Destination("Extensions", "Extensions", ("extensions view", "extensions panel")),
 }
+PANELS = {"problems", "output"}
 OFFICE = {"winword": "Word", "excel": "Excel", "powerpnt": "PowerPoint"}
 RIBBON_TABS = {
     "winword": ("Home", "Insert", "Draw", "Design", "Layout", "References", "Mailings", "Review", "View"),
@@ -154,7 +155,8 @@ def plan(text, app):
                 if match["topic"] in (entry.title.lower(), *entry.aliases)]
         if len(keys) != 1 or (app, keys[0]) in routes:
             return ()
-        if routes and routes[-1][1] not in SIDEBAR and not (app in OFFICE and routes[-1][1].startswith("tab")):
+        if routes and not ((app == "code" and (routes[-1][1] in SIDEBAR or routes[-1][1] in PANELS))
+                           or (app in OFFICE and routes[-1][1].startswith("tab"))):
             return ()  # A popup or a dialog must end the request.
         routes.append((app, keys[0]))
     return tuple(routes)

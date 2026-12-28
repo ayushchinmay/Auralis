@@ -88,7 +88,10 @@ static partial class EditorNav
     static int Main(string[] args)
     {
         try {
-            Require((args.Length == 5 || args.Length == 6) && Regex.IsMatch(args[4], @"\A[a-f0-9]{32}\z"));
+            bool alternate = (args.Length == 6 || args.Length == 7) && args[2] == "code" &&
+                args.Last() == "allow-view" && Activity.ContainsKey(args[3]);
+            int count = args.Length - (alternate ? 1 : 0);
+            Require((count == 5 || count == 6) && Regex.IsMatch(args[4], @"\A[a-f0-9]{32}\z"));
             Require(SetProcessDpiAwarenessContext(new IntPtr(-4)));
             pid = int.Parse(args[0]);
             root = new IntPtr(long.Parse(args[1]));
@@ -99,7 +102,7 @@ static partial class EditorNav
             using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize)) {
                 Require(!cancel.WaitOne(0));
                 if (app == "code")
-                    Console.WriteLine(Code(args[3], args.Length == 6 ? args[5] : null));
+                    Console.WriteLine(Code(args[3], count == 6 ? args[5] : null, alternate));
                 else if (OfficeClasses.ContainsKey(app)) {
                     Check();
                     stage = "section";

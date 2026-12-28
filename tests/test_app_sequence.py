@@ -76,6 +76,7 @@ class AppSequenceTests(TestCase):
         self.errors = {}
         self.checked = []
         self.tools = []
+        self.spare = []
 
     @contextmanager
     def signed_image(self, app, desktop):
@@ -124,12 +125,13 @@ class AppSequenceTests(TestCase):
         self.windows[app] = (100 + len(self.opened), 40 + len(self.opened))
         return (*self.windows[app], 9)
 
-    def navigate(self, prepared, pid, hwnd, verify, boundary, stop, focus):
+    def navigate(self, prepared, pid, hwnd, verify, boundary, stop, focus, *, spare):
         with self.guard(boundary, stop) as guard:
             verify(stop)
             focus(guard)
             guard.check()
             self.tools.append(prepared[0])
+            self.spare.append(spare)
         return Review("navigation", "ok", "", "opened")
 
     def send(self, text, *, progress=None, ai=False, explicit=False, startup=False):
@@ -170,6 +172,14 @@ class AppSequenceTests(TestCase):
         self.assertEqual(self.send(text, startup=True).title, "Verified 2 apps")
         self.assertEqual(self.opened, ["chrome", "code"])
         self.assertEqual(self.tools, [(("chrome", "downloads"),), (("code", "find"),)])
+        self.assertEqual(self.spare, [0, 0])
+
+    def test_spare_view_actions_reserve_all_later_starts_and_views(self):
+        self.windows.pop("chrome")
+        self.assertEqual(self.send("Open Search then Problems in VS Code then open Downloads in Chrome",
+                                   startup=True).outcome, "opened")
+        self.assertEqual(self.spare, [2, 0])
+        self.assertEqual(self.opened, ["chrome"])
 
     def test_stop_physical_input_or_window_change_cancels_before_handoff(self):
         def interrupt(index, count, name):

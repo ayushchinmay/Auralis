@@ -209,7 +209,7 @@ def checked_image(routes, pid, handle):
         yield
 
 
-def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=None):
+def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=None, spare=0):
     """One input boundary across the batch, one new observation per destination."""
     results = []
     editor = routes[0][0] in editors.DESTINATIONS
@@ -227,19 +227,32 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
             args = [program, str(pid), str(handle), app, action, guard.signal.key]
             if index:
                 args.append(routes[index-1][1])
+            # The direct tab costs one action. Permit opening View only
+            # with a second action left after reserving all later steps.
+            alternate = app == "code" and action in editors.SIDEBAR and type(spare) is int and spare > 0
+            if alternate:
+                args.append("allow-view")
+            via_menu = False
             try:
                 result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                         stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW, timeout=10)
             except subprocess.TimeoutExpired:
                 state = "timeout"
             else:
-                state = result.stdout.strip().decode("ascii", "ignore")
+                state = result.stdout.strip().decode("ascii", "replace")
+                if alternate and result.returncode == 0 and state == "opened-menu":
+                    spare -= 1
+                    via_menu = True
+                    state = "opened"
                 if result.returncode == 0 and state in ("opened", "present"):
                     verify(None)
-                elif state not in ("window", "toolbar", "menu", "submenu", "section", "verify", "changed"):
+                elif state not in ("window", "toolbar", "menu", "submenu", "section", "verify", "changed",
+                                   "layout", "budget"):
                     state = "unavailable"
             # Record each verified step even if input cancels the rest of the batch.
             event = dict(event="editor_navigation", editor=app) if editor else dict(event="browser_navigation", browser=app)
+            if via_menu:
+                event["via"] = "view"
             run.emit(dict(event, action=action, status=state))
             results.append(state)
             if state not in ("opened", "present"):

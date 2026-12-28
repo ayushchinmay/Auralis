@@ -1,5 +1,37 @@
 # Open Computer Use measurements
 
+## Recovering a missing VS Code tab in 0.99.0
+
+On a private Windows desktop, the installed panel recognized a synthetic
+Windows Zira request to show where downloads go in Chrome and show local
+changes in VS Code. Both apps started in disposable profiles. VS Code's
+Activity Bar was hidden. One local `qwen3.5:4b` call selected Downloads
+settings and Source Control. The admitted model used a 2,048-token
+context with no reported VRAM spill. The cursor used the View menu
+once. Replay reused the existing windows, recognized Source Control as
+open and made no second model call.
+
+The hidden-bar test verified Search, Explorer, Source Control and Run
+and Debug in one request. A repeat left Run and Debug open. The next
+request verified Extensions, Problems, Output and Search. The helper
+used the View menu for six missing sidebar tabs across these requests.
+The observer checked the final sidebar title and a control specific to
+the view. A one-action limit stopped the initial Search request before
+menu expansion.
+
+| Other installed profiles | Observation |
+| --- | --- |
+| Activity Bar at the top or bottom | The same nine checks passed in both layouts. Each needed the View menu once for a missing sidebar tab. |
+| Problems and Keyboard Shortcuts remapped to Ctrl+Alt+F9 and Ctrl+Alt+F10 | Problems, Output and Keyboard Shortcuts opened in sequence. |
+| Both bars hidden | The helper reported an unavailable layout and stopped before the next view. |
+
+Use `python -m benchmarks.editor_navigation_lab --installed launch/sequence-recover code/layout-hidden`
+on the Windows lab branch with the matching installer. These tests use
+real accessibility providers with simulated foreground and physical
+input timestamps. Extensions are disabled in the empty editor profiles.
+The results do not establish compatibility with custom extensions,
+every layout, microphone input or other versions of VS Code.
+
 ## Planning across Windows apps in 0.98.0
 
 The installed panel recognized synthetic Windows Zira speech asking

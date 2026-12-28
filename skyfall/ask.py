@@ -490,11 +490,13 @@ class Workspace:
         prepared = self._plan_navigation(command, app+".exe", boundary, stop, ai) if command else ((), False)
         if isinstance(prepared, Review):
             return prepared
-        fits = cost(prepared[0]) + 1 <= self.session.config["safety"]["max_batch"]
+        spare = self.session.config["safety"]["max_batch"] - cost(prepared[0])
+        fits = spare >= 1
         with launch.acquire(app, boundary, stop, allow_start=allow_start is True and fits) as (window, launched):
             pid, handle, verify, focus = window
             if command:
-                result = self._navigate(prepared, pid, handle, verify, boundary, stop, focus)
+                result = self._navigate(prepared, pid, handle, verify, boundary, stop, focus,
+                                        spare=spare - int(launched))
                 if prepared[1] and result.outcome in ("opened", "present") and not stop.is_set():
                     from .navigation import LABELS, plan
                     replay = " then ".join("Open " + LABELS[key] for _, key in prepared[0])
@@ -523,7 +525,9 @@ class Workspace:
         prepared = self._plan_navigation(text, self.check.image_name(), boundary, stop, ai, self._verify)
         if isinstance(prepared, Review):
             return prepared
-        return self._navigate(prepared, self.pid, self.handle, self._verify, boundary, stop)
+        from .navigation import cost
+        spare = self.session.config["safety"]["max_batch"] - cost(prepared[0])
+        return self._navigate(prepared, self.pid, self.handle, self._verify, boundary, stop, spare=spare)
 
     def _plan_navigation(self, text, image, boundary, stop, ai, verify=None):
         from .interruption import DispatchGuard
@@ -555,10 +559,10 @@ class Workspace:
                 return Review("navigation", "Batch limit", "This destination needs more steps than allowed.", "abstain")
         return routes, bool(question)
 
-    def _navigate(self, prepared, pid, handle, verify, boundary, stop, focus=None):
+    def _navigate(self, prepared, pid, handle, verify, boundary, stop, focus=None, *, spare=0):
         from .navigation import LABELS, navigate_many
         routes, question = prepared
-        states = navigate_many(self.session.run, pid, handle, routes, boundary, stop, verify, focus=focus)
+        states = navigate_many(self.session.run, pid, handle, routes, boundary, stop, verify, focus=focus, spare=spare)
         label, state = LABELS[routes[len(states)-1][1]], states[-1]
         if state in ("opened", "present"):
             # The named app may cover the panel. Show a passive, self-expiring
@@ -575,6 +579,10 @@ class Workspace:
             detail = "Verified open." if state == "opened" else "Already open."
             return Review("navigation", label, ("Local AI chose this destination. " if question else "") + detail, state)
         from .editors import OFFICE
+        if routes[0][0] == "code" and state in ("layout", "budget"):
+            reason = ("The View menu needs one extra action. Try this view on its own."
+                      if state == "budget" else "Make the Activity Bar or View menu visible and try again.")
+            return Review("navigation", "Stopped at "+label, reason, state)
         if routes[0][0] in OFFICE and state == "section":
             return Review("navigation", "Ribbon unavailable", "Could not verify " + label +
                           ". Check that the English ribbon is expanded and the requested controls are visible.", state)

@@ -175,7 +175,7 @@ if($leaf.Current.Name -cnotmatch '(^| )Minimap$'){throw 'Unexpected item'}
     check(result.stdout.strip() == b"True True", "recheck submenu visibility on this VS Code build")
 
 
-def measure(name, home, style, *, exercise=None):
+def measure(name, home, style, *, exercise=None, layout=None):
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     lab.user.SetThreadDpiAwarenessContext(c.c_void_p(-4))
@@ -198,6 +198,16 @@ def measure(name, home, style, *, exercise=None):
                          "editor.accessibilitySupport": "on"})
     if exercise is not None:
         settings.pop("editor.accessibilitySupport", None)
+    if layout:
+        check(nested and layout in ("hidden", "top", "bottom", "remap", "minimal"), "unknown layout")
+        if layout == "remap":
+            shortcuts = [{"key": "ctrl+alt+f9", "command": "workbench.actions.view.problems"},
+                         {"key": "ctrl+alt+f10", "command": "workbench.action.openGlobalKeybindings"}]
+            (profile/"User/keybindings.json").write_text(json.dumps(shortcuts), encoding="ascii")
+        else:
+            settings["workbench.activityBar.location"] = "hidden" if layout == "minimal" else layout
+            if layout == "minimal":
+                settings["window.menuBarVisibility"] = "hidden"
     (profile/"User/settings.json").write_text(json.dumps(settings), encoding="utf8")
     args = [exe, "--user-data-dir="+str(profile), "--extensions-dir="+str(home/"extensions"),
             "--disable-extensions", "--disable-updates", "--disable-telemetry", "--disable-crash-reporter",
