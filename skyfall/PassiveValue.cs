@@ -50,7 +50,8 @@ static partial class BrowserNav
     interface ILegacyAccessible {
 #if TREE_NAV || TAB_BRIDGE
         void Select(int flags);
-        void _VtblGap1_6();
+        void DoDefaultAction();
+        void _VtblGap1_5();
         uint CurrentRole();
 #else
         void _VtblGap1_1();
@@ -96,6 +97,16 @@ static partial class BrowserNav
             return null;
         const int LegacyIAccessiblePatternId = 10018;
         const uint ListItem = 0x22, OutlineItem = 0x24, PageTab = 0x25;
+        var node = PassiveNode(item, window, processId, check, changed);
+        var result = (ILegacyAccessible)node.GetCurrentPattern(LegacyIAccessiblePatternId);
+        if (result == null) return null;
+        Require(result.CurrentRole() == (tree ? OutlineItem : list ? ListItem : PageTab), changed);
+        check();
+        return result;
+    }
+
+    static IElement PassiveNode(AutomationElement item, IntPtr window, int processId, Action check, string changed)
+    {
         if (passiveNavigation == null) passiveNavigation = PassiveClient();
         var api = passiveNavigation;
         // Map only the raw ancestor chain. Never search through a document
@@ -119,11 +130,8 @@ static partial class BrowserNav
             node = matches.GetElement(0);
             Require(node.GetRuntimeId().SequenceEqual(target), changed);
         }
-        var result = (ILegacyAccessible)node.GetCurrentPattern(LegacyIAccessiblePatternId);
-        if (result == null) return null;
-        Require(result.CurrentRole() == (tree ? OutlineItem : list ? ListItem : PageTab), changed);
         check();
-        return result;
+        return node;
     }
 #else
     static ILegacyAccessible DefaultAction(AutomationElement item)

@@ -554,6 +554,9 @@ Allow at least five steps for that path. Each submenu must have an exact
 Options, Settings or Preferences label. The cursor rechecks the open
 path before each action. If an earlier menu changes, stop and inspect
 the app before retrying. Menus can remain open after interruption.
+The development build uses the verified WPF menu item's accessibility
+default action to open it. If Windows cannot match the item to the
+same accessible control, the assistant stops without a coordinate click.
 
 Move the mouse or press a key to stop queued navigation. A Windows
 command already sent to the app can still finish. Check the open menu

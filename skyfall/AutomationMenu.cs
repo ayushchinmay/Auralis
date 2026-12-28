@@ -8,6 +8,23 @@ using System.Windows.Automation;
 
 static partial class TreeNav
 {
+    // Resolve only the prevalidated WPF menu peer. Do not substitute
+    // a coordinate click or retry if the provider rejects the action.
+    static ILegacyAccessible MenuAction(AutomationElement item)
+    {
+        var node = PassiveNode(item, window, app.Id, Check, "changed");
+        var action = (ILegacyAccessible)node.GetCurrentPattern(10018);
+        Require(action != null && action.CurrentRole() == 0x0c, "changed"); // ROLE_SYSTEM_MENUITEM
+        return action;
+    }
+
+    static void DispatchMenu(ILegacyAccessible action)
+    {
+        Check();
+        pending = true;
+        action.DoDefaultAction();
+    }
+
     sealed class Heading
     {
         public string key;
@@ -19,7 +36,7 @@ static partial class TreeNav
     sealed class MenuCommand
     {
         public string name, key;
-        public InvokePattern invoke;
+        public AutomationElement leaf;
         public Heading branch;
         public Rectangle box;
         public IntPtr popup;
@@ -102,11 +119,17 @@ static partial class TreeNav
         Require(item.expand.Current.ExpandCollapseState == before,"changed");
         Require(PointAt(new Target(item.box,null,false,false),(open ? "Open " : "Close ") + name));
         PermitMenu((open ? "expand " : "collapse ") + name);
+        // Resolve the passive action first, then recheck the full path and
+        // expand state immediately before dispatch. Collapse is never a toggle.
+        var action = open ? MenuAction(item.item) : null;
         item = CurrentHeading(original,name);
         Require(item.expand.Current.ExpandCollapseState == before,"changed");
-        Check();
-        pending = true;
-        if (open) item.expand.Expand(); else item.expand.Collapse();
+        if (open) DispatchMenu(action);
+        else {
+            Check();
+            pending = true;
+            item.expand.Collapse();
+        }
         --remaining;
         long until = age.ElapsedMilliseconds + 950;
         do {
@@ -161,7 +184,8 @@ static partial class TreeNav
                     !label.TryGetCurrentPattern(TogglePattern.Pattern,out pattern) &&
                     label.FindFirst(TreeScope.Children,Automation.ControlViewCondition) == null,"changed");
         }
-        result.invoke = (InvokePattern)item.GetCurrentPattern(InvokePattern.Pattern);
+        Require(item.TryGetCurrentPattern(InvokePattern.Pattern,out pattern),"changed");
+        result.leaf = item;
         Check();
         return result;
     }
@@ -178,11 +202,10 @@ static partial class TreeNav
         Require(command.branch.expand.Current.ExpandCollapseState == ExpandCollapseState.Collapsed,"changed");
         Require(PointAt(new Target(command.box,null,false,false),"Open " + command.name));
         PermitMenu("submenu " + command.name);
+        var action = MenuAction(command.branch.item);
         var branch = current();
         Require(branch.expand.Current.ExpandCollapseState == ExpandCollapseState.Collapsed,"changed");
-        Check();
-        pending = true;
-        branch.expand.Expand();
+        DispatchMenu(action);
         --remaining;
         long until = age.ElapsedMilliseconds + 950;
         do {
@@ -236,10 +259,9 @@ static partial class TreeNav
             }
             Require(PointAt(new Target(command.box,null,false,false),"Open " + command.name));
             PermitMenu("invoke " + command.name);
-            var live = Recheck(command,ReadCommand(current(),ancestors));
-            Check();
-            pending = true;
-            live.invoke.Invoke();
+            var action = MenuAction(command.leaf);
+            Recheck(command,ReadCommand(current(),ancestors));
+            DispatchMenu(action);
             pending = false;
             return "dispatched";
         }

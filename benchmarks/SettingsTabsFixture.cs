@@ -190,13 +190,15 @@ static class SettingsTabsFixture
                     };
                     dismiss.Start();
                 }
-                if (mode == "menu-uia-stale" || mode == "menu-uia-deep-stale" || mode == "menu-uia-deeper-stale") {
+                if (mode == "menu-uia-stale" || mode == "menu-uia-deep-stale" || mode == "menu-uia-deeper-stale" ||
+                    mode == "menu-uia-deeper-toggle") {
                     var rename = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
                     rename.Tick += delegate {
                         var folder = AppDomain.CurrentDomain.BaseDirectory;
                         if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(folder,"rename.flag"))) return;
                         rename.Stop();
                         if (mode == "menu-uia-deeper-stale") outerMenu.Header = "Export";
+                        else if (mode == "menu-uia-deeper-toggle") prefs.IsCheckable = true;
                         else prefs.Header = "Save As...";
                         menu.UpdateLayout();
                         System.IO.File.WriteAllText(System.IO.Path.Combine(folder,"renamed.flag"),"");

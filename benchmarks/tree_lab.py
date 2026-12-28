@@ -97,7 +97,7 @@ def exercise_tree(name, home, job, task):
                    "menu-bar", "menu-bar-duplicate", "menu-stale", "menu-uia", "menu-uia-stop",
                    "menu-uia-deep", "menu-uia-deep-stop", "menu-uia-deep-stale", "menu-uia-deep-duplicate",
                    "menu-uia-deep-budget", "menu-uia-busy",
-                   "menu-uia-deeper", "menu-uia-deeper-stop", "menu-uia-deeper-stale",
+                   "menu-uia-deeper", "menu-uia-deeper-stop", "menu-uia-deeper-stale", "menu-uia-deeper-toggle",
                    "menu-uia-stale", "menu-uia-toggle", "menu-uia-disabled", "menu-uia-duplicate",
                    "menu-uia-missing", "menu-uia-forms", "menu-uia-late", "menu-uia-voice",
                    "menu-natural", "menu-bar-natural", "menu-uia-sidebar", "sidebar", "sidebar-values",
@@ -979,7 +979,8 @@ def exercise_tree(name, home, job, task):
                     navigate(text, "menu_limit")
                 check(state() == (1,0,0,0,0,0,0) and not panel.work.tree_replay, "nested menu overspent")
                 return
-            if task in ("menu-uia-deeper-stop", "menu-uia-deeper-stale", "menu-uia-deep-stop", "menu-uia-deep-stale", "menu-stop", "menu-stale",
+            if task in ("menu-uia-deeper-stop", "menu-uia-deeper-stale", "menu-uia-deeper-toggle",
+                        "menu-uia-deep-stop", "menu-uia-deep-stale", "menu-stop", "menu-stale",
                         "menu-nested-stale", "menu-uia-stop", "menu-uia-stale"):
                 focus.clear()
                 stop, steps = ApprovalStop(), []

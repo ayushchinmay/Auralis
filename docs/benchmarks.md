@@ -1,5 +1,27 @@
 # Open Computer Use measurements
 
+## Windows WPF menu dispatch
+
+On the same private desktop fixture as the two-submenu trial below,
+the first request took 4.62 s with passive accessibility dispatch,
+compared with 13.15 s previously. The repeat took 1.12 s and the audio
+devices follow-up took 1.34 s. These are individual source runs, including
+helper startup. A temporary trace of the older single-submenu path
+measured 2.35 s and 2.22 s inside the two expand calls and 2.01 s in
+the invoke call. The new path maps each peer by runtime ID and checks
+the menu item role and live path before using its default action.
+Closing a heading still uses explicit collapse.
+
+Changing a leaf to a toggle at the final approval stopped the request.
+The renamed ancestor, duplicate command, disabled item, interruption
+and insufficient budget trials all ended without a selection. A simulated
+input change during a stalled expansion stopped the controller in 27 ms.
+This does not measure or cancel work already sent to the application.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab tree/menu-uia-deeper tree/menu-uia-deeper-toggle tree/menu-uia-deeper-stale tree/menu-uia-deeper-stop tree/menu-uia-busy
+```
+
 ## Windows development build with two WPF submenus
 
 On a private desktop, the source build followed Tools, Options, Settings
