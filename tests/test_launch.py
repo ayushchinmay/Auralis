@@ -5,13 +5,13 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from skyfall import launch, named_window, web_guides, websites, win_trust, workspace_plan
+from skyfall import guide_topics, launch, named_window, web_guides, websites, win_trust, workspace_plan
 from skyfall.ask import Workspace
 from skyfall.audit import public_row
 from skyfall.interruption import ApprovalStop
 from skyfall.navigation import plan
 from skyfall.ollama import ProbeError
-from skyfall.voice import documentation_commands, vocabulary, grammar_frame
+from skyfall.voice import documentation_commands, guide_questions, vocabulary, grammar_frame
 
 
 class LaunchTests(unittest.TestCase):
@@ -40,11 +40,17 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(launch.request("Open VS Code then open Search then Problems"),
                          ("code", "open search then problems"))
         docs = documentation_commands("named")
+        questions = guide_questions("named")
         for phrase, draft in phrases.items():
             if phrase in docs:
                 # A spoken guide chain must require the separate website grant.
                 self.assertIsInstance(websites.request(draft), web_guides.Guide, phrase)
                 self.assertIsNone(launch.request(draft), phrase)
+            elif phrase in questions:
+                # Even a multi-step spoken question must go through link review.
+                self.assertIsInstance(websites.request(draft), guide_topics.Discovery, phrase)
+                self.assertIsNone(launch.request(draft), phrase)
+                self.assertEqual(workspace_plan.parse(draft), (), phrase)
             elif draft in workspace_plan.LAUNCH_SPOKEN:
                 self.assertIsNone(launch.request(draft), phrase)
                 self.assertIsNone(websites.request(draft), phrase)
