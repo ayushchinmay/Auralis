@@ -1,5 +1,21 @@
 # Open Computer Use measurements
 
+## Windows development branch · Cursor practice
+
+The private Windows desktop fixture opens the first-run tour in a
+temporary profile. It checks movement, interrupts with a synthetic Esc,
+waits past the original landing time and verifies that the hidden cursor
+does not move. Back restarts the sample. Instant places the cursor at
+its destination immediately. The fixture also tries all four Settings
+speeds and closes the dialog during a glide without saving preferences.
+The lesson uses transparent PNGs rendered by the native Ink.Pointer
+method. Regenerate them with `python -B -m benchmarks.cursor_sprites`
+after changing the Windows cursor. Tk handles movement inside the sample.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab setup/cursor
+```
+
 ## Windows development branch · Reusing views with a fresh file selection
 
 In a private Windows desktop test, Qwen 3.5 4B chose Chrome Download

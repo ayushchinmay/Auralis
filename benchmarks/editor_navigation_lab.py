@@ -93,6 +93,9 @@ def main():
             elif app == "explorer":
                 from benchmarks.explorer_lab import exercise_explorer
                 result = exercise_explorer(name, home, job, task)
+            elif (app, task) == ("setup", "cursor"):
+                from benchmarks.cursor_preview_lab import exercise as practice
+                result = practice(home)
             elif app == "setup":
                 from benchmarks.start_menu_lab import exercise_menu
                 result = exercise_menu(name, home, task)

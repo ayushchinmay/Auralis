@@ -1,0 +1,27 @@
+from base64 import b64decode
+from math import ceil
+from struct import unpack
+from unittest import TestCase
+
+from skyfall.cursor_frames import FRAMES
+from skyfall.cursor_preview import glide
+
+
+class CursorPreviewTests(TestCase):
+    def test_tip_aligned_frame_pairs(self):
+        self.assertEqual(set(FRAMES), {96, 120, 144, 168, 192})
+        for dpi, (rest, moving) in FRAMES.items():
+            self.assertNotEqual(rest, moving)
+            size = ceil(14*dpi/96) + ceil(40*dpi/96)
+            for frame in (rest, moving):
+                data = b64decode(frame, validate=True)
+                self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
+                self.assertEqual(unpack(">IIBB", data[16:26]), (size, size, 8, 6))
+
+    def test_glide_brakes_at_destination_without_overshoot(self):
+        positions = [glide(i/100) for i in range(-1, 102)]
+        self.assertEqual(positions, sorted(positions))
+        self.assertEqual(positions[:2], [0, 0])
+        self.assertEqual(positions[-2:], [1, 1])
+        self.assertGreater(glide(.5), .5)
+        self.assertLess(1-glide(.99), .001)

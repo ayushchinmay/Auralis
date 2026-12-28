@@ -1,10 +1,9 @@
 """Local settings. Never mutate a live session or replace the distributed defaults."""
 from copy import deepcopy
 import json
-from math import cos, sin, tau
+from math import cos, sin, pi, dist
 import os
 import sys
-from time import monotonic
 import tkinter as tk
 from tkinter import ttk
 from uuid import uuid4
@@ -367,45 +366,51 @@ class SettingsDialog:
         row.pack(fill="x")
         canvas = tk.Canvas(box, bg=theme.BASE, highlightthickness=0, height=int(154*self.scale), width=1)
         canvas.pack(fill="x", pady=(18, 12))
-        timer = None
+        from .cursor_preview import Preview, ease
+        pointer = None
 
         def preview(animate=True):
-            nonlocal timer
-            if timer is not None:
-                canvas.after_cancel(timer)
-                timer = None
-            start = monotonic()
+            nonlocal pointer
+            if pointer is None:
+                pointer = Preview(canvas, self.scale)
             duration = guide_seconds("ring") * MOTION[motion.get()] if animate else 0
             w, h = canvas.winfo_width(), canvas.winfo_height()
-            cx, cy, scale = w / 2, h * .59, self.scale
+            cx, cy, scale = w / 2, h * .57, self.scale
             canvas.delete("all")
             canvas.create_rectangle(cx-44*scale, cy-17*scale, cx+44*scale, cy+17*scale,
                                     fill=theme.SURFACE, outline=theme.LINE)
             canvas.create_text(cx, cy, text="Print", fill=theme.TEXT, font=(FONT, 10, "bold"))
+            # Follow the same slightly irregular ring and arc-length reveal as Ink.Paint.
+            path = []
+            lengths = [0.]
+            for i in range(97):
+                a = .47 + 6.67*i/96
+                x = 64*cos(a) + 1.7*sin(3*a)
+                y = 32*sin(a) + 1.2*cos(4*a) - .045*x + (i/96-.5)*3
+                point = cx+x*scale, cy+y*scale
+                if path:
+                    lengths.append(lengths[-1]+dist(path[-1], point))
+                path.append(point)
 
-            def frame():
-                nonlocal timer
-                timer = None
-                t = min(1, (monotonic()-start)/duration) if duration else 1
-                glide = 1 - max(0, 1-t/.28)**3
-                trace = 1 - max(0, 1-max(0, t-.28)/.62)**2
-                canvas.delete("ink")
-                pts = [(cx+64*scale*cos(tau*i/96), cy+32*scale*sin(tau*i/96))
-                       for i in range(1+int(96*trace))]
-                if len(pts) > 1:
-                    canvas.create_line(*pts, fill="#669dff", width=3*scale, capstyle="round", tags="ink")
-                x, y = pts[-1]
-                x += (1-glide)*78*scale
-                y += (1-glide)*32*scale
+            def frame(t):
+                travel = 1 - ease(t/.28)
+                length = lengths[-1]*ease((t-.28)/.62)
+                i = next(n for n in range(1, len(path)) if lengths[n] >= length)
+                f = (length-lengths[i-1])/(lengths[i]-lengths[i-1])
+                x, y = (a+(b-a)*f for a, b in zip(path[i-1], path[i]))
+                if length:
+                    for color, width in (("#ffffff", 5.6), ("#1e70fc", 3.6)):
+                        canvas.create_line(*path[:i], (x, y), fill=color, width=width*scale,
+                                           capstyle="round", joinstyle="round", tags="ink")
                 if t > .92:
-                    canvas.create_text(cx, cy-52*scale, text="Button", font=(FONT, 9, "bold"),
-                                       fill=theme.ACCENT, tags="ink")
-                canvas.create_polygon([(x+a*scale, y+b*scale) for a,b in
-                                       ((0,0), (26,7), (26,12), (15,15), (11,26), (7,26))],
-                                      fill=theme.NAV, outline=theme.TEXT, width=2*scale, joinstyle="round", tags="ink")
-                if t < 1 and canvas.winfo_ismapped():
-                    timer = canvas.after(16, frame)
-            frame()
+                    top = cy-54*scale
+                    canvas.create_line(cx-32*scale, top, cx+32*scale, top, width=29*scale,
+                                       capstyle="round", fill="#edf1f5", tags="ink")
+                    canvas.create_text(cx, top, text="Button", font=(FONT, 9), fill=theme.BASE, tags="ink")
+                pointer.draw(x+travel*min(78*scale, max(0, w-x-31*scale)),
+                             y+scale*(18*travel-22*sin(pi*travel)), t < .9)
+
+            pointer.play(duration, frame)
 
         for key in MOTION:
             tk.Radiobutton(row, text=key.title(), value=key, variable=motion, indicatoron=False,

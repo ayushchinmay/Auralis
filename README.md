@@ -29,7 +29,9 @@ build. The download button still installs 0.167.0.
 ![Rounded assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
 The mint accent brightens during movement and fades as the pointer
-settles. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
+settles. Try **Tour → Preview example → Start sample** to practice
+stopping it with Esc. **Settings → Cursor & overlays** previews the
+same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
 routine Morning setup** after [saving a routine](docs/setup.md#save-and-run-a-routine).

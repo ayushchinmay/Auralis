@@ -185,8 +185,24 @@ internal static class InkDemo
     }
 
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "sprites") {
+            // Transparent, tip-aligned frames for Tk. No desktop, fonts or screenshots.
+            foreach (int dpi in new[] { 96, 120, 144, 168, 192 }) {
+                float scale = dpi / 96f;
+                int inset = (int)Math.Ceiling(14 * scale);
+                int size = inset + (int)Math.Ceiling(40 * scale);
+                foreach (int glow in new[] { 0, 1 })
+                    using (var frame = new Bitmap(size, size))
+                    using (var g = Graphics.FromImage(frame)) {
+                        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                        Ink.Pointer(g, new PointF(inset, inset), scale, 0, glow: glow);
+                        frame.Save("dart-" + dpi + "-" + glow + ".png", ImageFormat.Png);
+                    }
+            }
+            return;
+        }
         using (var preview = new Bitmap(520, 172))
         using (var g = Graphics.FromImage(preview))
         {

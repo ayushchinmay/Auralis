@@ -66,6 +66,8 @@ def show(panel, *, first=False):
     description = line(11, theme.TEXT, height=4)
     sample = line(10, theme.ACCENT, True, height=2, padx=10, pady=8)
     sample.configure(bg=theme.SELECTED, wraplength=width-20)
+    practice = tk.Canvas(body, bg=theme.SURFACE, highlightthickness=0)
+    pointer = None
     row = tk.Frame(body, bg=theme.BASE)
     row.pack(fill="x", pady=(16, 0))
     index = 0
@@ -81,7 +83,10 @@ def show(panel, *, first=False):
                 and not panel.text.get() and not panel.busy and not panel.closing)
 
     def move(delta):
-        nonlocal index
+        nonlocal index, pointer
+        if pointer is not None:
+            pointer.stop()
+            practice.place_forget()
         if index + delta >= len(STEPS):
             close(can_preview())
             return
@@ -93,6 +98,14 @@ def show(panel, *, first=False):
         title.configure(text=heading)
         description.configure(text=copy)
         sample.configure(text="Your current task will stay in place." if final and not can_preview() else example)
+        if index == 2:
+            from .cursor_preview import Preview
+            practice.place(in_=sample, relwidth=1, relheight=1)
+            tk.Misc.tkraise(practice)
+            practice.update_idletasks()
+            if pointer is None:
+                pointer = Preview(practice, win.winfo_fpixels("1i") / 96)
+            pointer.practice(panel.session.config["overlay"]["motion"])
         back.configure(state="normal" if index else "disabled")
         skip.configure(text="Close" if final else "Skip tour")
         forward.configure(text="Preview in Ask" if final and can_preview() else action)

@@ -1,0 +1,74 @@
+"""In-window cursor practice. No desktop input, target selection or overlay permissions."""
+from math import ceil, sin, pi
+from time import monotonic
+import tkinter as tk
+
+from . import theme
+from .config import MOTION
+
+
+def ease(t):
+    t = max(0, min(1, t))
+    return t * t * (3 - 2 * t)
+
+
+def glide(t):
+    """Same braking curve as NavigationPointer.Move.Position."""
+    t = max(0, min(1, t))
+    return ease(t) + 1.5 * t*t * (1-t)*(1-t)
+
+
+class Preview:
+    def __init__(self, canvas, scale):
+        from .cursor_frames import FRAMES
+        self.canvas = canvas
+        dpi = min(FRAMES, key=lambda value: abs(value - 96 * scale))
+        self.scale = dpi / 96
+        self.inset = ceil(14 * self.scale)
+        self.images = [tk.PhotoImage(master=canvas, data=data, format="png") for data in FRAMES[dpi]]
+        self.timer = None
+        canvas.bind("<Destroy>", self.stop, add="+")
+        canvas.bind("<Unmap>", self.stop, add="+")
+
+    def stop(self, event=None):
+        if self.timer is not None:
+            self.canvas.after_cancel(self.timer)
+            self.timer = None
+
+    def draw(self, x, y, moving):
+        self.canvas.create_image(round(x)-self.inset, round(y)-self.inset, anchor="nw",
+                                 image=self.images[int(moving)], tags=("ink", "assistant"))
+
+    def play(self, duration, paint):
+        self.stop()
+        start = monotonic()
+
+        def frame():
+            self.timer = None
+            t = min(1, (monotonic()-start)/duration) if duration else 1
+            self.canvas.delete("ink")
+            paint(t)
+            if t < 1 and self.canvas.winfo_ismapped():
+                self.timer = self.canvas.after(16, frame)
+        frame()
+
+    def practice(self, motion):
+        """Demonstrate a single menu hop, then wait indefinitely for the user to stop."""
+        c, s = self.canvas, self.scale
+        w, h = c.winfo_width(), c.winfo_height()
+        c.delete("all")
+        y = h / 2
+        for offset in (-5, 0, 5):
+            x = w * .15
+            top = y + offset*s
+            c.create_oval(x-1.5*s, top-1.5*s, x+1.5*s, top+1.5*s, fill=theme.TEXT, outline="")
+        c.create_line(w*.27, y, w*.50, y, fill=theme.MUTED, width=s, arrow="last")
+        c.create_rectangle(w*.56, 6*s, w-10*s, h-6*s, fill=theme.SELECTED, outline="")
+        c.create_text(w*.75, y, text="More tools", fill=theme.TEXT, font=("Segoe UI", 10))
+
+        def paint(t):
+            u = glide((t-.23)/.77)
+            self.draw(w*(.15+.43*u), y-5*s-8*s*sin(pi*u), 0 < u < 1)
+
+        # Stretch the one hop for practice. The lesson never advances by itself.
+        self.play(.85 * MOTION[motion], paint)

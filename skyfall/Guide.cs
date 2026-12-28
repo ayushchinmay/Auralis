@@ -357,7 +357,8 @@ internal sealed class Ink
             tip.Y = Math.Max(screen.Top + inset, Math.Min(tip.Y, screen.Bottom - inset));
             var cursor = CursorBounds(tip, screen, scale);
             Pointer(g, tip, scale, (float)(-13 * t), cursor.Left + cursor.Width / 2 < tip.X,
-                    cursor.Top + cursor.Height / 2 < tip.Y);
+                    cursor.Top + cursor.Height / 2 < tip.Y,
+                    Follow ? Ease(progress / .18) * (1 - Ease((progress - .76) / .16)) : 0);
         }
         if (Tool == "text") tip = new PointF(tip.X - 26 * scale, tip.Y - 29 * scale);
         if (pointer && Verified)

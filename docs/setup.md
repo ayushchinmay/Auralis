@@ -18,7 +18,10 @@ mouse pointer stays unchanged.
 
 The first time you launch the app, **Quick tour** walks through a simulated
 Chrome request. Try **Preview example → Start sample**, then press **Esc** to
-interrupt it. Choose **Preview in Ask** to review the real command without
+interrupt it. In the development build the sample cursor travels from the
+menu to **More tools** inside the tour. Press **Esc** to stop it, or use
+**Back** after stopping to replay it. Instant mode skips the glide. No
+browser opens during practice. Choose **Preview in Ask** to review the real command without
 running it. You can skip the tour or reopen it with **Tour**. It stores a
 completion marker in the local profile. No model, microphone or browser is
 needed for the lesson.
