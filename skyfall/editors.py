@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import re
 
-from .app_guide import CODE_MENUS, PCB_MENUS, SCHEMATIC_MENUS
+from .app_guide import CODE_MENUS, PCB_MENUS, SCHEMATIC_MENUS, VLC_TOOLS
 
 
 @dataclass(frozen=True)
@@ -81,8 +81,21 @@ def ribbon_destinations(app):
     return items
 
 
+def player_tool(title):
+    _, path, aliases = next(item for item in VLC_TOOLS if item[0] == title)
+    return Destination(title, path, tuple(aliases.split("|")))
+
+
 DESTINATIONS = {
     **{app: ribbon_destinations(app) for app in OFFICE},
+    "vlc": {
+        "vlcprefs": player_tool("Preferences"),
+        "vlceffects": player_tool("Effects and Filters"),
+        "vlcsync": player_tool("Track Synchronization"),
+        "vlcinfo": player_tool("Media Information"),
+        "vlccodec": player_tool("Codec Information"),
+        "vlctoolbars": player_tool("Customize Interface"),
+    },
     "code": {
         **SIDEBAR,
         "palette": menu(CODE_MENUS, "Command palette", "commands"),
@@ -109,14 +122,16 @@ DESTINATIONS = {
     },
 }
 IMAGES = {app + ".exe": app for app in DESTINATIONS}
-NAMES = {"code": "VS Code", "pcbnew": "KiCad PCB Editor", "eeschema": "KiCad Schematic Editor", **OFFICE}
-APP = r"(?:visual studio code|vs code|vscode|(?:kicad )?(?:schematic|pcb) editor|kicad|(?:microsoft )?(?:word|excel|power ?point))"
+NAMES = {"code": "VS Code", "pcbnew": "KiCad PCB Editor", "eeschema": "KiCad Schematic Editor", "vlc": "VLC", **OFFICE}
+APP = (r"(?:visual studio code|vs code|vscode|vlc(?: media player)?|(?:kicad )?(?:schematic|pcb) editor|"
+       r"kicad|(?:microsoft )?(?:word|excel|power ?point))")
 COMMAND = re.compile(
     rf"(?:please )?(?:open|show|go to|take me to|bring up|where(?: is| are|'s)|where can i find) "
     rf"(?:(?:the|my) )?(?:(?P<prefix>{APP})(?:'s)? )?(?P<topic>[a-z3 ]+?)"
     rf"(?: (?:in|on|for) (?P<suffix>{APP}))?[?.!]?"
 )
 SCOPES = {"code": {"vs code", "visual studio code", "vscode"},
+          "vlc": {"vlc", "vlc media player"},
           "pcbnew": {"kicad", "kicad pcb editor", "pcb editor"},
           "eeschema": {"kicad", "kicad schematic editor", "schematic editor"},
           **{app: {name.lower(), "microsoft "+name.lower()} for app, name in OFFICE.items()}}
@@ -174,7 +189,8 @@ QUESTION = re.compile(rf"where (?:can|do|would|should) i (?P<goal>[a-z]+(?: [a-z
 
 
 def question(text, app):
-    if type(text) is not str or not text.isprintable() or len(text) > 130:
+    # VLC descriptions must pass the cue-filtered goal_views parser.
+    if app == "vlc" or type(text) is not str or not text.isprintable() or len(text) > 130:
         return None
     match = QUESTION.fullmatch(" ".join(text.lower().split()))
     if not match or match["app"] not in SCOPES[app]:

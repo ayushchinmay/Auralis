@@ -1,5 +1,44 @@
 # Open Computer Use measurements
 
+## VLC Tools in 0.114.0
+
+On Windows x64, the installed Ask panel opened six destinations in
+English VLC 3.0.20 using a blank portable profile on inactive desktops.
+No media was loaded and the agent used no language model. A second
+observer checked the dialog title and, for multi-page tools, the
+visible tab list.
+
+| Request or event | Observed result |
+| --- | --- |
+| Where can I fix subtitle delay in VLC? | Synchronization page. A second check confirmed the page in place and a conflicting Effects request stopped. |
+| Open Effects and Filters | Audio Effects page in the same type of dialog |
+| Open Codec Information or Media Information in separate trials | Codec and General respectively |
+| Open toolbar editor | Main Toolbar page |
+| Open preferences by typing or synthesized speech | Simple Preferences in both cases. “Where are preferences in V L C?” ran with automatic opening enabled. |
+| Cancellation at the pointer callback | Zero dialogs and no saved replay |
+
+The production launcher rejected the relocated player. A lab host
+then loaded the VLC component from the installed EditorNav binary
+against the signed test copy. The lab simulated foreground transfer,
+physical input and the pointer callback. The accessibility calls and
+dialogs were real. These checks do not establish live focus or overlay
+behavior, microphone accuracy, media playback compatibility or a
+performance comparison with another product.
+
+The first toolbar trial left a temporary DLL in use during cleanup.
+After adding a wait for the lab player to exit, the toolbar, preferences
+and cancellation trials completed with cleanup. A separate installer
+test upgraded from 0.113.0 and retained the recovery copy, settings,
+a saved routine and a test note through restart and uninstall.
+
+To repeat on the Windows lab branch with the two installers and the
+supported VLC installation, run the following.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed vlc/sync vlc/player-voice vlc/effects vlc/codec vlc/media vlc/prefs vlc/custom vlc/stop
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## VS Code compact menus in 0.113.0
 
 The installed Windows helper made 21 successful destination checks on

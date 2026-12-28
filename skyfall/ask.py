@@ -828,7 +828,8 @@ class Workspace:
                 steps = " → ".join(preview_path(*route) for route in routes)
                 return Review("navigation", "Navigation preview", steps + ". Choose Open to navigate.", "preview")
             if isinstance(program, str) and program.lower() in IMAGES:
-                if routes and (routes[0][0] in OFFICE or len(routes) > 1 or not text.lower().startswith("where")):
+                if routes and (routes[0][0] in OFFICE or routes[0][0] == "vlc" or
+                               len(routes) > 1 or not text.lower().startswith("where")):
                     self._verify(stop)
                     steps = " → ".join(DESTINATIONS[app][key].path for app, key in routes)
                     return Review("navigation", "Editor preview", steps + ". Choose Open to navigate.", "preview")

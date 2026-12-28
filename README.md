@@ -10,18 +10,23 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.113.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.114.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.113.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.114.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
 use the Open button to start it or switch to its existing window. Try
 “Open Chrome then open Task Manager” or “Start VS Code then open Search
 then Problems”. App launches accept no filename or custom command line.
+
+**Open a VLC tool.** With English VLC 3 running, try “Where can I fix
+subtitle delay in VLC?” Choose **Open** or enable automatic navigation
+for the session. The cursor opens Track Synchronization and checks the
+selected tab. It leaves timing unchanged. See [VLC tools](docs/setup.md#open-a-vlc-tool).
 
 **Find a file in Explorer.** Try “Select the newest PDF in Downloads”
 or “Select Report.pdf in Documents”. Choose **Show file**. For hands-free
@@ -857,7 +862,7 @@ Each activation is good for one draft.
 | Tabs or Practice | “Next tab”, “tab four”, “which tab”, “circle tab three”, “underline the last tab” |
 | Find controls | “Point to print”, “circle settings”, “show me the save button” |
 
-In **Ask**, Windows voice includes the 301 command entries in the 120 built-in
+In **Ask**, Windows voice includes the 306 command entries in the 120 built-in
 app and website guides and their catalog aliases. Try “Where is the sample
 browser in F L Studio?” or “Where is the location bar in File Explorer?”
 The draft can show the command's full name. Use **App guide** to see a spoken example for the

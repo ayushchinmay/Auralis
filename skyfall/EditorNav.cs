@@ -70,7 +70,7 @@ static partial class EditorNav
 
     static bool AllowedImage(string path)
     {
-        if (app != "code" && app != "pcbnew" && app != "eeschema" && !OfficeClasses.ContainsKey(app)) return false;
+        if (app != "code" && app != "pcbnew" && app != "eeschema" && app != "vlc" && !OfficeClasses.ContainsKey(app)) return false;
         var roots = new List<string>();
         foreach (var id in new[] {Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86}) {
             string folder = Environment.GetFolderPath(id);
@@ -81,6 +81,7 @@ static partial class EditorNav
             if (Path.IsPathRooted(local)) roots.Add(Path.Combine(local, "Programs"));
         }
         string relative = OfficeClasses.ContainsKey(app) ? @"Microsoft Office\root\Office16\" + app + ".exe" :
+            app == "vlc" ? @"VideoLAN\VLC\vlc.exe" :
             app == "code" ? @"Microsoft VS Code\Code.exe" : @"KiCad\10.0\bin\" + app + ".exe";
         return roots.Any(folder => String.Equals(Path.Combine(folder, relative), path, StringComparison.OrdinalIgnoreCase));
     }
@@ -108,7 +109,10 @@ static partial class EditorNav
                     Console.WriteLine(CodeAppearance());
                 } else if (app == "code")
                     Console.WriteLine(Code(args[3], count == 6 ? args[5] : null, view || overflow, overflow));
-                else if (OfficeClasses.ContainsKey(app)) {
+                else if (app == "vlc") {
+                    Require(args.Length == 5);
+                    Console.WriteLine(new VlcTools(root,pid,cancel,PointAt).Open(args[3]));
+                } else if (OfficeClasses.ContainsKey(app)) {
                     Check();
                     stage = "section";
                     var ribbon = new OfficeRibbon(AutomationElement.FromHandle(root), pid, app, Check,

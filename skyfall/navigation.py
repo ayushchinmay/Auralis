@@ -214,7 +214,7 @@ def checked_image(routes, pid, handle):
     app = routes[0][0]
     if any(owner != app for owner, _ in routes):
         raise ProbeError("named_changed")
-    if app not in editors.OFFICE:
+    if app not in editors.OFFICE and app != "vlc":
         yield
         return
     from . import launch, named_window, target

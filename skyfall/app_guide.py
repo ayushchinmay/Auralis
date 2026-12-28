@@ -114,6 +114,15 @@ FL_MENUS = (
 )
 # English Windows menu registrations in VS Code 1.143.1. The menu bar can
 # be hidden or rendered by Electron without exposing a native menu tree.
+VLC_TOOLS = (
+    ("Preferences", "Tools → Preferences", "settings|player settings"),
+    ("Effects and Filters", "Tools → Effects and Filters", "effects|filters|audio effects|adjustments and effects"),
+    ("Track Synchronization", "Tools → Track Synchronization",
+     "track sync|synchronization|audio sync|subtitle sync|audio delay|subtitle delay|subtitle timing"),
+    ("Media Information", "Tools → Media Information", "media info|current media information"),
+    ("Codec Information", "Tools → Codec Information", "codec info|codecs|codec details"),
+    ("Customize Interface", "Tools → Customize Interface", "toolbars editor|toolbar editor|toolbar layout"),
+)
 CODE_MENUS = (
     ("Command palette", "View → Command Palette", "Ctrl+Shift+P", "commands"),
     ("Quick open", "Go → Go to File", "Ctrl+P", "go to file|find file"),
@@ -341,7 +350,7 @@ PROFILES = (
         ("Keyboard shortcuts", "Ctrl+/", "hotkeys"),
     )),
     Profile("VLC media player", ("vlc.exe",), "videolan vlc", (
-        ("Preferences", "Tools → Preferences", "settings"),
+        *VLC_TOOLS,
         ("Preferences shortcut", "Ctrl+P", ""),
     )),
     Profile("OBS Studio", ("obs64.exe",), "open broadcaster software", (
@@ -626,7 +635,7 @@ ALIASES = {"chrome": "Google Chrome", "edge": "Microsoft Edge", "word": "Microso
            "eeschema": "KiCad Schematic Editor", "kicad schematic": "KiCad Schematic Editor",
            "schematic editor": "KiCad Schematic Editor", "kicad pcb": "KiCad PCB Editor",
            "vs code": "Visual Studio Code", "vscode": "Visual Studio Code", "power toys": "PowerToys",
-           "twitter": "X", "docs": "Google Docs", "sheets": "Google Sheets"}
+           "vlc": "VLC media player", "twitter": "X", "docs": "Google Docs", "sheets": "Google Sheets"}
 
 
 _TITLES = {p.title.casefold(): p for p in PROFILES}

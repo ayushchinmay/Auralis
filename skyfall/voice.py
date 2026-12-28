@@ -225,6 +225,10 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
         browser = "named"
     if finder:
         targets = {word: word for word in OPERATIONS if word != "abstain"}
+    elif ask and browser == "named":
+        # There is no selected tab strip to number or annotate. Keep the
+        # explicit app and tab-title requests below, including in puzzle mode.
+        targets = {}
     else:
         targets = {word + " tab": word + " tab" for word in ("first", "previous", "next", "last")}
         targets.update({"tab " + number: f"tab {i}" for i, number in enumerate(NUMBERS, 1)})
@@ -240,7 +244,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
         for word in targets:
             phrases[f"show me the {word} button"] = f"point to the {word} button"
     else:
-        phrases.update({"which tab": "status", "how many tabs": "status"})
+        if targets:
+            phrases.update({"which tab": "status", "how many tabs": "status"})
         if ask:
             phrases.update(guide_vocabulary())
             menus = menu_vocabulary()
@@ -295,7 +300,7 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                     phrase, _, app = spoken.rpartition(" in ")
                     action, _, target = command.rpartition(" in ")
                     phrases[f"open {app} then {phrase}"] = f"Open {target} then {action}"
-                    if target in OFFICE.values():
+                    if target in OFFICE.values() or target == "VLC":
                         verb = "are" if action.endswith("s") else "is"
                         for article in ("", "the "):
                             question = f"where {verb} {article}" + spoken.removeprefix("open ")

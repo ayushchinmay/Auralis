@@ -189,9 +189,10 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
         extras.append(str(source.with_name("PreferencesTree.cs")))
         extras.append(str(source.with_name("DiscoverPage.cs")))
     if name == "EditorNav":
+        references.append("Accessibility.dll")
         extras.append("/define:EDITOR_NAV")
         extras.extend(str(source.with_name(n)) for n in (
-            "CodeNav.cs", "CodeAppearance.cs", "KiCadNav.cs", "OfficeNav.cs", "PassiveValue.cs"))
+            "CodeNav.cs", "CodeAppearance.cs", "KiCadNav.cs", "OfficeNav.cs", "VlcTools.cs", "PassiveValue.cs"))
     if name == "BrowserNav":
         extras.append(str(source.with_name("BrowserTabs.cs")))
         extras.append(str(source.with_name("Website.cs")))

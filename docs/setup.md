@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.113.0
+# Install Open Computer Use 0.114.0
 
 ## Find a file in Explorer
 
@@ -184,13 +184,14 @@ window, edit the PID, change modes or restart.
 | --- | --- |
 | Chrome, Edge, VS Code, KiCad PCB Editor, KiCad Schematic Editor | Start or switch, then navigate to supported tools |
 | Word, Excel, PowerPoint | Start or switch, try [ribbon navigation](#open-an-office-ribbon-menu) in a document window |
-| OneNote, File Explorer, VLC, Audacity | Start or switch only |
+| VLC | Start or switch, then [open a Tools dialog](#open-a-vlc-tool) |
+| OneNote, File Explorer, Audacity | Start or switch only |
 
 Use a trusted installation. The catalog matches specific Windows
 installation paths, publishers, products and window classes. It targets
-Office16 desktop apps, KiCad 10.0 and English Windows. The last two rows
-passed file identity checks on the development machine. Startup and
-window switching for those rows still need isolated application tests.
+Office16 desktop apps, KiCad 10.0, VLC 3 and English Windows. The last
+three rows passed file identity checks on the development machine.
+Startup and window switching for those rows still need isolated application tests.
 Other versions, languages, custom locations or updated publishers may
 fail the checks.
 
@@ -200,6 +201,28 @@ agent will not dismiss a setup prompt. Startup costs one batch step.
 If an app redirects to a background process, takes over 15 seconds to
 show its window or receives new input, check the app before retrying.
 Stop cancels the next action and leaves a started program running.
+
+## Open a VLC tool
+
+In **Ask**, try one of these requests with one English VLC 3 player open
+and no dialogs showing. Choose **Open** or turn on automatic navigation
+for this session. For voice, try “Where are preferences in V L C?”
+
+| Typed request | Verified destination |
+| --- | --- |
+| Where can I fix subtitle delay in VLC? | Adjustments and Effects → Synchronization |
+| Open audio effects in VLC | Adjustments and Effects → Audio Effects |
+| Show me which codec this video uses in VLC | Current Media Information → Codec |
+| Open media info in VLC | Current Media Information → General |
+| Open preferences in VLC | Simple Preferences |
+| Open toolbar editor in VLC | Toolbars Editor → Main Toolbar |
+
+The cursor points at **Tools** and invokes the matching menu command
+through Windows accessibility. These requests work without a model. The
+agent leaves the dialog open for you. It does not change playback,
+read media tags or save settings. Close the dialog before requesting
+another tool. A different language, customized menu, advanced preferences
+layout or floating window can prevent verification.
 
 ## Use several apps in one request
 
@@ -226,7 +249,7 @@ involving menus, type the full request. Enter and speech require
 automatic opening to run tools and both switches to start apps.
 
 Use two to four distinct programs from the catalog. Keep each app's
-steps together. Put Task Manager, KiCad dialogs, Office dropdowns,
+steps together. Put Task Manager, KiCad or VLC dialogs, Office dropdowns,
 Quick Open or the command palette last. The default eight-action limit covers the whole
 request, including any required startups. Each program must have one
 verified installation and at most one matching window.
@@ -868,8 +891,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.113.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.113.0.txt)
+1. Get **Open-Computer-Use-0.114.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.114.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

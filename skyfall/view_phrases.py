@@ -55,8 +55,18 @@ _CODE = {
     "palette": (r"(?:the )?(?:list of available commands|command palette)",),
     "quick": (r"(?:where|how) to (?:locate|find|open) (?:a )?file by name",),
 }
-_BROWSER_RULES = tuple((key, re.compile("|".join(patterns))) for key, patterns in _BROWSER.items())
-_CODE_RULES = tuple((key, re.compile("|".join(patterns))) for key, patterns in _CODE.items())
+_VLC = {
+    "vlcsync": (r"(?:(?:where|how) to (?:adjust|fix|correct|change|set) )?(?:the )?"
+                r"(?:audio|sound|subtitle) (?:delay|sync|timing|synchronization)",
+                r"(?:where|how) to (?:sync|synchronize) (?:the )?(?:audio|subtitles)(?: with (?:the )?video)?"),
+    "vlccodec": (r"(?:what|which) (?:video |audio )?codecs? (?:my|this|the) (?:video|file|movie) uses",
+                 r"(?:the )?(?:audio|video) codec(?: information)?"),
+    "vlcinfo": (r"(?:the )?(?:media|video|file) (?:information|metadata|details)",),
+    "vlctoolbars": (_SETTING + r"(?:player |main )?toolbar(?: layout| buttons)?",),
+}
+_RULES = {app: tuple((key, re.compile("|".join(patterns))) for key, patterns in entries.items())
+          for app, entries in (("chrome", _BROWSER), ("code", _CODE), ("vlc", _VLC))}
+_RULES["msedge"] = _RULES["chrome"]
 
 
 def destination(app, clause):
@@ -73,13 +83,12 @@ def destination(app, clause):
     question = clause[:match.start("goal")].removeprefix("please ")
     if question in ("where can i ", "where do i ", "where would i ", "where should i "):
         phrase = "where to " + phrase
-    if app not in ("chrome", "msedge", "code"):
+    if app not in _RULES:
         from .office_phrases import match as office_match
         return office_match(app, phrase)
     # Normalize a navigation verb only at the start of the complete goal.
     phrase = re.sub(r"^(?:where to )?(?:see|view|check|review|find|locate) ", "", phrase, count=1)
-    rules = _CODE_RULES if app == "code" else _BROWSER_RULES
-    matches = [key for key, pattern in rules if pattern.fullmatch(phrase)]
+    matches = [key for key, pattern in _RULES[app] if pattern.fullmatch(phrase)]
     if len(matches) != 1:
         return None
     key, = matches

@@ -36,6 +36,12 @@ _CODE = {
     "output": ("output and extension logs", "logs messages output log"),
 }
 _OTHER = {
+    "vlcsync": ("timing of audio and subtitles relative to video", "timing delay sync synchronization aligned"),
+    "vlccodec": ("audio and video codecs of the current file", "codec codecs encoding decoder"),
+    "vlcinfo": ("general information about the current media", "metadata artist album"),
+    "vlctoolbars": ("layout of the player controls", "toolbar toolbars layout"),
+    "vlceffects": ("audio equalizer and effects", "equalizer effects filters"),
+    "vlcprefs": ("player preferences", "settings preferences"),
     "viewer": ("three dimensional board preview", "render rendering dimensions dimensional three preview"),
     "stats": ("board counts for pads, vias and components", "pads vias statistics count counts components footprints"),
     "drc": ("design rule checks and violations", "rules violations clearances design"),
@@ -140,6 +146,9 @@ def groups(text):
             return ()
         elif current == "code" and re.fullmatch(r"(?:please )?(?:open|bring up) file explorer", part):
             return ()  # This may name another application.
+        # VLC commands open a separate dialog. No other step may follow it.
+        if "vlc" in result:
+            return ()
         group = result.setdefault(current, [])
         routes = nav.plan(part, current+".exe")
         if len(routes) == 1:

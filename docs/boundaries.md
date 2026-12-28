@@ -290,6 +290,25 @@ state. A dropdown ends the request. Failed verification may leave a tab
 selected or a menu open. Office add-ins can react to navigation, so use
 trusted documents and installations.
 
+## VLC tools on Windows
+
+Require one verified VideoLAN installation in Program Files, a matching
+process and a visible enabled Qt 5 player frame. Use Microsoft Active
+Accessibility to read only the menu hierarchy needed for Tools.
+Check the closed popup, exact English command with mnemonic, enabled
+state, bounds and default action again after showing the pointer.
+Cancel before invocation if the input guard trips. A conflicting visible
+window on the UI thread blocks the action.
+
+The six fixed commands open dialogs. Invoke the leaf once and end the
+sequence. Verify a single dialog on the player thread by window class,
+title, expected ownership, accessible role and selected tab or Simple
+Preferences layout. Qt exposes the current page on its tab list. The
+titles alone cannot distinguish paired pages. An unexpected layout
+stops verification and leaves the window for manual review. Never retry,
+click through a dialog or inspect media fields. The lab's separate
+portable player host is excluded from the application.
+
 ## Windows editor tools
 
 Only the verified, non-elevated editor window can receive a request. Preview

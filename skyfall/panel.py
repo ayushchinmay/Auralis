@@ -1662,6 +1662,7 @@ class Panel(RoutinePanel):
             elif self.target_image in EDITOR_IMAGES:
                 app = EDITOR_IMAGES[self.target_image]
                 example = {"code": "Open Search then Problems", "pcbnew": "Open board statistics",
+                           "vlc": "Open track synchronization",
                            "eeschema": "Open the electrical rules checker", "winword": "Open margins",
                            "excel": "Open conditional formatting", "powerpnt": "Open slide size"}[app]
                 mode = "Enter or voice opens tools." if self.auto_open.get() else "Choose Open to navigate."
@@ -2477,7 +2478,8 @@ class Panel(RoutinePanel):
                     if requested and view == requested + ".exe":
                         self.text.set(draft)
                     category = "editor" if view in EDITOR_IMAGES else "browser"
-                    self.auto_toggle.configure(text="Open editor tools or tree pages on Enter or voice" if _tree_window(self)
+                    self.auto_toggle.configure(text="Open player tools on Enter or voice" if view == "vlc.exe"
+                                               else "Open editor tools or tree pages on Enter or voice" if _tree_window(self)
                                                else "Open editor tools on Enter or voice" if category == "editor"
                                                else "Open browser tools or switch tabs by title on Enter or voice")
                     self.auto_toggle.pack(anchor="w", before=self.note)

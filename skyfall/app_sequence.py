@@ -48,7 +48,7 @@ def _app_list(text):
 
 def _can_continue(app, routes):
     # Separate windows, modal dialogs and transient pickers end a request.
-    return not routes or (app not in ("pcbnew", "eeschema") and not routes[-1][1].startswith("menu") and
+    return not routes or (app not in ("pcbnew", "eeschema", "vlc") and not routes[-1][1].startswith("menu") and
                           routes[-1][1] not in ("tasks", "palette", "quick"))
 
 
@@ -104,7 +104,9 @@ def parse(text, *, ai=False):
             steps[-1] = Step(previous.app, command, previous.explicit)
     if not 2 <= len(steps) <= 4 or len({s.app for s in steps}) != len(steps):
         return ()
-    if any(not _can_continue(s.app, s.routes()) for s in steps[:-1]):
+    # An unresolved description has no routes yet. A player tool is
+    # terminal even before AI picks the dialog. A plain launch is fine.
+    if any((s.app == "vlc" and s.command) or not _can_continue(s.app, s.routes()) for s in steps[:-1]):
         return ()
     return tuple(steps)
 

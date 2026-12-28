@@ -128,7 +128,11 @@ class VoiceTests(unittest.TestCase):
         header = grammar_frame(ask)
         self.assertGreater(len(header), 32767)
         self.assertEqual(int.from_bytes(header[:4], "little"), len(header)-4)
-        self.assertEqual(header[4:].decode("ascii").split("|"), list(ask))
+        # Large catalogs use SpeechBridge's bounded prefix encoding.
+        # Each position must still identify the same draft after expansion.
+        encoded = header[4:].decode("ascii").split("|")
+        prefixes = {"~": "where is the ", "^": "where are the "}
+        self.assertEqual([prefixes.get(word[0], word[0]) + word[1:] for word in encoded], list(ask))
         self.assertEqual(decode(f"match {len(ask)-1} 90".encode(), ask, 65), list(ask.values())[-1])
         self.assertTrue(set(guide).isdisjoint(vocabulary(True, ask=True)))
         self.assertTrue(set(guide).isdisjoint(vocabulary(False)))
