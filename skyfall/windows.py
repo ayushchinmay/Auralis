@@ -220,7 +220,8 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     ink = ("TabBridge", "Annotations", "ControlBridge", "ViewBridge", "ViewFixture", "ViewVisibility", "BrowserNav", "EditorNav", "TreeNav")
     extras = [str(source.with_name("Guide.cs"))] if name in ink else []
     if name == "TabBridge":
-        extras.append(str(source.with_name("TabExplore.cs")))
+        extras.extend(("/define:TAB_BRIDGE", str(source.with_name("PassiveValue.cs")),
+                       str(source.with_name("TabExplore.cs"))))
     if name == "TreeNav":
         references.append("Accessibility.dll")
         extras.extend(("/define:TREE_NAV", str(source.with_name("PassiveValue.cs"))))

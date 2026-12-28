@@ -99,7 +99,7 @@ def replay(work, send, *, repeat_intent=False):
 
 def scoped_routes(work, send):
     send("secondmute")
-    inquiry = "Find out if the Mute checkbox is checked on the Recording tab"
+    inquiry = "Is Mute checked on the Recording tab?"
     with patch.dict(work.session.config["safety"], max_batch=1):
         check(explore(work, inquiry).outcome == "limit" and send("state") == (1, 0), "no return reserved")
     with patch.dict(work.session.config["safety"], max_batch=2):
@@ -112,7 +112,7 @@ def scoped_routes(work, send):
                                      ("Find the Channels button on the Advanced tab", "ambiguous", 6),
                                      ("Find the Monitor button on the Video tab", "missing", 6)):
             check(explore(work, text).outcome == outcome and send("state") == (2, moves), "wrong rollback")
-        check(explore(work, "Find the Zoom in button on the Advanced tab").outcome == "opened" and
+        check(explore(work, "Where is the Zoom in button on the Advanced tab?").outcome == "opened" and
               send("state") == (4, 7), "indirect selection")
         send("duplicate")
         check(explore(work, inquiry.replace("Recording", "Playback")).outcome == "ambiguous" and

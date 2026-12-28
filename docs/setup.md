@@ -364,6 +364,12 @@ rechecks both the selected tab and the checkbox before applying it.
 You can also type “Find a setting to make long lines fit in the editor
 on the Display tab”. The model cannot choose a different tab.
 
+In development builds you can ask **Is Mute checked on the Recording tab?**
+or **Where is the Zoom in button on the Advanced tab?** in a picked desktop
+app. The cursor opens the named tab and checks only that page. It reads
+the checkbox again on replay and never presses the button. If the page
+has no match or several matches, it returns to the starting tab when safe.
+
 When a newly selected tab looks empty, the cursor briefly checks again
 for controls that load late. It also does this on a named tab or a
 previously verified shortcut when other controls are already visible.

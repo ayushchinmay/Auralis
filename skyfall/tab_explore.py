@@ -124,13 +124,29 @@ def request(text):
             or not text.isascii() or not text.isprintable() or SENSITIVE.search(text)):
         return None
     phrase = " ".join(text.lower().split()).rstrip(".!?")
-    scoped = re.fullmatch(r"(?:please )?(find .+) on (?:the )?(.+) tab", phrase)
+    scoped = re.fullmatch(r"(?:please )?((?:find|is|where is) .+) on (?:the )?(.+) tab", phrase)
     if scoped:
         action, name = scoped.groups()
         page = _plain("open the " + name + " tab")
         if not page or page.role != "tab" or page.label != name:
             return None
-        if action.startswith(("find out ", "find and ", "find a setting to ", "find the setting to ")):
+        if action.startswith("is "):
+            # Only a named page authorizes leaving the current view for a direct question.
+            from .control_questions import parse
+            question = parse(action)
+            if not question or question.role not in ("checkbox", "radio"):
+                return None
+            if (question.role == "checkbox" and not action.endswith((" checked", " unchecked"))
+                    and not re.search(r" check ?box (?:on|off)$", action)):
+                return None
+            role = "checkbox" if question.role == "checkbox" else "radio button"
+            state = "not selected" if question.goal == "unselected" else question.goal
+            goal = _plain(f"find out if the {question.name} {role} is {state}")
+        elif action.startswith("where is "):
+            if not action.endswith((" button", " checkbox", " check box")):
+                return None
+            goal = _plain("open the tab with " + action.removeprefix("where is "))
+        elif action.startswith(("find out ", "find and ", "find a setting to ", "find the setting to ")):
             goal = _plain(action)
         elif action.endswith((" button", " checkbox", " check box")):
             goal = _plain("open the tab with " + action.removeprefix("find "))

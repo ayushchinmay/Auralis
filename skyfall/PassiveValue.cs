@@ -9,6 +9,8 @@ using System.Windows.Automation;
 
 #if TREE_NAV
 static partial class TreeNav
+#elif TAB_BRIDGE
+sealed partial class TabBridge
 #elif EDITOR_NAV
 static partial class EditorNav
 #else
@@ -46,7 +48,7 @@ static partial class BrowserNav
     }
     [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("828055ad-355b-4435-86d5-3b51c14a9b1b")]
     interface ILegacyAccessible {
-#if TREE_NAV
+#if TREE_NAV || TAB_BRIDGE
         void Select(int flags);
         void _VtblGap1_6();
         uint CurrentRole();
@@ -62,21 +64,32 @@ static partial class BrowserNav
         var cls = Type.GetTypeFromCLSID(new Guid("e22ad333-b25f-460c-83d0-0581107395c9"), true);
         var api = (IAutomation2)Activator.CreateInstance(cls);
         api.PutAutoSetFocus(0);
-        Require(api.GetAutoSetFocus() == 0);
+        if (api.GetAutoSetFocus() != 0) throw new InvalidOperationException();
         return api;
     }
 
-#if TREE_NAV
+#if TREE_NAV || TAB_BRIDGE
     static IAutomation2 passiveNavigation;
     const int TakeSelection = 2; // SELFLAG_TAKESELECTION without SELFLAG_TAKEFOCUS
 
-    // UIA SelectionItem.Select can block for seconds on WPF pages. Resolve
-    // the same verified navigation row by runtime ID, never by caption.
+#if TREE_NAV
     static ILegacyAccessible PassiveSelection(AutomationElement item)
     {
-        Check();
+        return PassiveSelection(item, window, app.Id, Check, "changed");
+    }
+#endif
+
+    // UIA SelectionItem.Select can block for seconds on WPF pages. Resolve
+    // the same verified navigation row by runtime ID, never by caption.
+    static ILegacyAccessible PassiveSelection(AutomationElement item, IntPtr window, int processId,
+                                               Action check, string changed)
+    {
+        check();
         if (item == null || item.Current.FrameworkId != "WPF") return null;
         var type = item.Current.ControlType;
+#if TAB_BRIDGE
+        Require(type == ControlType.TabItem, changed);
+#endif
         bool tree = type == ControlType.TreeItem, list = type == ControlType.ListItem;
         if ((!tree && !list && type != ControlType.TabItem) ||
             item.Current.ClassName != (tree ? "TreeViewItem" : list ? "ListBoxItem" : "TabItem"))
@@ -90,26 +103,26 @@ static partial class BrowserNav
         var path = new System.Collections.Generic.Stack<int[]>();
         var root = AutomationElement.FromHandle(window);
         for (var part = item; !Automation.Compare(part,root); ) {
-            Check();
-            Require(path.Count < 48 && part.Current.ProcessId == app.Id && !part.Current.IsPassword, "changed");
+            check();
+            Require(path.Count < 48 && part.Current.ProcessId == processId && !part.Current.IsPassword, changed);
             path.Push(part.GetRuntimeId());
             part = TreeWalker.RawViewWalker.GetParent(part);
-            Require(part != null, "changed");
+            Require(part != null, changed);
         }
         var node = api.ElementFromHandle(window);
-        Require(path.Count > 0 && node.GetRuntimeId().SequenceEqual(root.GetRuntimeId()), "changed");
+        Require(path.Count > 0 && node.GetRuntimeId().SequenceEqual(root.GetRuntimeId()), changed);
         foreach (var target in path) {
-            Check();
+            check();
             var id = api.CreatePropertyCondition(AutomationElement.RuntimeIdProperty.Id, target);
             var matches = node.FindAll((int)TreeScope.Children, id);
-            Require(matches.Length() == 1, "changed");
+            Require(matches.Length() == 1, changed);
             node = matches.GetElement(0);
-            Require(node.GetRuntimeId().SequenceEqual(target), "changed");
+            Require(node.GetRuntimeId().SequenceEqual(target), changed);
         }
         var result = (ILegacyAccessible)node.GetCurrentPattern(LegacyIAccessiblePatternId);
         if (result == null) return null;
-        Require(result.CurrentRole() == (tree ? OutlineItem : list ? ListItem : PageTab), "changed");
-        Check();
+        Require(result.CurrentRole() == (tree ? OutlineItem : list ? ListItem : PageTab), changed);
+        check();
         return result;
     }
 #else

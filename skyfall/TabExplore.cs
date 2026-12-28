@@ -1,5 +1,5 @@
 // Search a single, explicitly picked tab strip. The only possible UI change
-// is SelectionItem.Select on a revalidated tab after a per-move handshake.
+// is selection of a revalidated tab after a per-move handshake.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -200,6 +200,7 @@ sealed partial class TabBridge
         Console.Out.Flush();
         Require(Console.ReadLine() == "continue", "cancelled");
         var age = Stopwatch.StartNew();
+        var selection = PrepareTab(state, destination, stop);
         var fresh = Observe(state, stop);
         Require(fresh.current == state.current, "stale");
         if (role != ControlType.TabItem)
@@ -211,7 +212,7 @@ sealed partial class TabBridge
         }
         Require(age.ElapsedMilliseconds < 5000, "cancelled");
         CheckInput(stop);
-        fresh.selectors[destination - 1].Select();
+        SelectTab(fresh, destination, selection);
         CheckInput(stop);
         age.Restart();
         do

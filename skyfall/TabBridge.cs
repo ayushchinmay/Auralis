@@ -38,6 +38,7 @@ sealed partial class TabBridge
         public SelectionItemPattern[] selectors;
         public string[] headers;
         public AutomationElement page;
+        public AutomationElement[] items;
         public int namedTab;
         public bool SameTabs(View other)
         {
@@ -139,7 +140,10 @@ sealed partial class TabBridge
         var view = new View {
             ids = new int[items.Count + 1][], selectors = new SelectionItemPattern[items.Count]
         };
-        if (inspectHeaders) view.headers = new string[items.Count];
+        if (inspectHeaders) {
+            view.headers = new string[items.Count];
+            view.items = new AutomationElement[items.Count];
+        }
         view.ids[items.Count] = strip.GetRuntimeId();
         for (int i = 0; i < items.Count; i++)
         {
@@ -155,7 +159,10 @@ sealed partial class TabBridge
             Require(view.ids[i].Length > 0 && !view.ids.Take(i).Any(id => id.SequenceEqual(view.ids[i])), "identity");
             var selector = (SelectionItemPattern)item.GetCachedPattern(SelectionItemPattern.Pattern);
             Require(selector.Cached.SelectionContainer.GetRuntimeId().SequenceEqual(view.ids[items.Count]), "owner");
-            if (inspectHeaders) InspectHeader(view, item, i, label);
+            if (inspectHeaders) {
+                InspectHeader(view, item, i, label);
+                view.items[i] = item;
+            }
             if (selector.Cached.IsSelected)
             {
                 Require(view.current == 0, "multi_select");
@@ -360,6 +367,24 @@ sealed partial class TabBridge
             (stop == null || !stop.WaitOne(0)), "cancelled");
     }
 
+    // Resolve the provider before the final strip and control checks.
+    // Only named navigation and its reviewed undo have inspected the full strip.
+    ILegacyAccessible PrepareTab(View view, int target, EventWaitHandle stop)
+    {
+        if (view.headers == null || target == view.current || stop == null) return null;
+        var item = view.items[target - 1];
+        Require(item.Current.ControlType == ControlType.TabItem &&
+                item.GetRuntimeId().SequenceEqual(view.ids[target - 1]), "stale");
+        return PassiveSelection(item, window, app.Id, () => CheckInput(stop), "stale");
+    }
+
+    static void SelectTab(View fresh, int target, ILegacyAccessible selection)
+    {
+        // Never issue a second action after an uncertain dispatch.
+        if (selection != null) selection.Select(TakeSelection);
+        else fresh.selectors[target - 1].Select();
+    }
+
     void Select(string command, View prior, EventWaitHandle stop, bool batch, bool last)
     {
         int target;
@@ -380,12 +405,13 @@ sealed partial class TabBridge
                     target >= 1 && target <= prior.selectors.Length, "range");
         }
         var age = Stopwatch.StartNew();
+        var selection = PrepareTab(prior, target, stop);
         var fresh = Read(prior.headers != null);
         Require(prior.SameTabs(fresh) && fresh.current == prior.current, "stale");
         CheckOwner();
         Require(age.ElapsedMilliseconds < 5000, "cancelled");
         CheckInput(stop);
-        if (target != fresh.current) fresh.selectors[target - 1].Select();
+        if (target != fresh.current) SelectTab(fresh, target, selection);
         if (prior.headers != null) CheckInput(stop);
         var timer = Stopwatch.StartNew();
         do

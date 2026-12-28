@@ -55,6 +55,8 @@ class ExplorePanelTests(TestCase):
     def test_scoped_preview_preserves_target_and_separate_approval(self):
         p = self.p
         for phrase in ("Find and turn on gridlines on the Display tab",
+                       "Is Mute checked on the Playback tab?",
+                       "Where is the Monitor button on the Recording tab?",
                        "Find out if the Mute checkbox is checked on the Playback tab"):
             p.text.set(phrase)
             self.assertEqual(p.navigation_action(), "Find in tabs")

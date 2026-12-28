@@ -64,6 +64,12 @@ class TabRequestTests(TestCase):
 
     def test_named_page_limits_control_search_and_replay(self):
         for phrase, expected in (
+                ("Is Mute checked on the Playback tab?", Goal("checkbox", "mute", question="checked", tab="playback")),
+                ("Is the Mute checkbox off on Recording tab?",
+                 Goal("checkbox", "mute", question="unchecked", tab="recording")),
+                ("Is Landscape radio button not selected on the Layout tab?",
+                 Goal("radio", "landscape", question="unselected", tab="layout")),
+                ("Where is the Monitor button on the Recording tab?", Goal("button", "monitor", tab="recording")),
                 ("Find out if Mute checkbox is on on the Playback tab",
                  Goal("checkbox", "mute", question="checked", tab="playback")),
                 ("Find the Monitor button on Recording tab", Goal("button", "monitor", tab="recording")),
@@ -73,7 +79,10 @@ class TabRequestTests(TestCase):
                  Goal("checkbox", "gridlines", desired=True, tab="display"))):
             self.assertEqual(request(phrase), expected)
             self.assertEqual(request(expected.command()), expected)
-        for phrase in ("Find the Monitor button on the next tab", "Find the Monitor button on the Private tab",
+        for phrase in ("Is Mute on on the Playback tab?", "Is Mute checked and save on the Recording tab?",
+                       "Where is the PIN checkbox on the Recording tab?", "Is Mute checked on the next tab?",
+                       "Is the Display tab selected on the Playback tab?", "Where is zoom on the Playback tab?",
+                       "Find the Monitor button on the next tab", "Find the Monitor button on the Private tab",
                        "Find the PIN checkbox on the Recording tab", "Find the button to print on the Display tab",
                        "Find and turn on sync on the General tab", "Find and turn off mute on the Recording tab",
                        "Find the Monitor button on the Recording tab then click it",
