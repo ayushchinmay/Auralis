@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.136.0
+# Install Open Computer Use 0.137.0
 
 ## Find a file in Explorer
 
@@ -1091,7 +1091,10 @@ Edge. Live provider behavior still needs verification.
    ask “Where is the task manager in Edge?” The app follows **More tools**, opens the
    requested window and verifies its native Task Manager view. No process is ended.
 3. Try “Open extensions” or “Open browser settings” in either browser, or
-   “Open downloads” in Chrome. To choose where files go, ask “Open download
+   “Open downloads” in Chrome. “Where are my bookmarks in Chrome?” opens
+   **Bookmarks and lists → Open bookmarks manager**. Chrome displays the
+   saved links, which may be private. The agent checks the internal page
+   address without opening a saved link. To choose where files go, ask “Open download
    settings”. For speech, use **Voice → Listen once** and say “Open privacy
    settings”. Speech uses a fixed vocabulary and can be misheard.
 
@@ -1115,8 +1118,8 @@ also work [by voice](#describe-what-you-need).
 
 One request may include up to four destinations in the same browser.
 The default eight-action limit allows two Settings sections. The app reserves
-four actions per section to cover collapsed navigation, three for Task Manager
-or Extensions, and two for other pages. Task Manager must come last.
+four actions per section to cover collapsed navigation, three for Task Manager,
+Bookmark Manager or Extensions, and two for other pages. Task Manager must come last.
 Unknown steps and requests over budget are rejected before the first action.
 
 For an unfamiliar phrase, enable **Use local AI for unfamiliar phrases**.
@@ -1204,8 +1207,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.136.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.136.0.txt)
+1. Get **Open-Computer-Use-0.137.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.137.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

@@ -18,7 +18,7 @@ from skyfall.session import Session
 
 def inspect(desk, name, pid, hwnd, open_menu=False, expand=""):
     lab.isolated(desk, name)
-    check(expand in ("", "More tools", "Extensions", "Find and edit"), "submenu")
+    check(expand in ("", "More tools", "Extensions", "Find and edit", "Bookmarks and lists"), "submenu")
     check(hwnd in dict(lab.windows(desk, pid)), "unexpected window")
     script = r"""
 $ErrorActionPreference="Stop"
@@ -45,6 +45,7 @@ while($q.Count -and $n -lt 400){
         }
         if(!OPEN_MENU -and $type -eq 'MenuItem' -and $m.ClassName -eq 'MenuItemView' -and $p.Current.ClassName -eq 'SubmenuView'){
             $label=($m.Name -split '\s+(Ctrl|Shift|Alt)\s*\+')[0].Trim() -replace '[.…]+$',''
+            if($m.Name -match '^Open bookmarks manager\s+Ctrl\+Shift\+O$'){"Open bookmarks manager"}
             if('EXPAND_ITEM' -and $label -eq 'EXPAND_ITEM'){
                 $node.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
                 "expanded"
@@ -110,10 +111,14 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
     menu, = panels
     labels = inspect(desk, name, pid, menu)
     children = {}
-    for parent in (["More tools", "Extensions", "Find and edit"] if app == "Chrome" else ["More tools", "Extensions"]):
+    for parent in (["More tools", "Extensions", "Find and edit", "Bookmarks and lists"]
+                   if app == "Chrome" else ["More tools", "Extensions"]):
         check("expanded" in inspect(desk, name, pid, menu, expand=parent), "submenu unavailable")
         time.sleep(.35)
         children[parent] = [inspect(desk, name, pid, h) for h, _ in lab.windows(desk, pid) if h not in (hwnd, menu)]
+    if app == "Chrome":
+        check(sum(labels.count("Open bookmarks manager") for labels in children["Bookmarks and lists"]) == 2,
+              "expected the command and its synthetic bookmark lookalike")
     return dict(**report, labels=labels, children=children)
 
 

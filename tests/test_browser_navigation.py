@@ -13,6 +13,25 @@ from skyfall.voice import grammar_frame, guide_vocabulary, vocabulary
 
 
 class BrowserNavigation(unittest.TestCase):
+    def test_bookmark_manager_has_a_chrome_only_reviewable_route(self):
+        from skyfall.navigation import named_app, preview_path
+        from skyfall.routines import from_command
+        from skyfall.voice import named_commands
+        route = (("chrome", "bookmarks"),)
+        for phrase in ("Where are my bookmarks in Chrome?", "Open Chrome bookmark manager",
+                       named_commands()["open bookmark manager in chrome"]):
+            self.assertEqual(named_app(phrase), "chrome")
+            self.assertEqual(plan(phrase, "chrome.exe"), route)
+            self.assertFalse(plan(phrase, "msedge.exe"))
+            self.assertEqual(from_command("Saved sites", phrase).command(), "Open Bookmark Manager in Chrome")
+        self.assertEqual(cost(route), 3)
+        self.assertEqual(preview_path(*route[0]), "Bookmarks and lists → Open bookmarks manager")
+        self.assertEqual(plan("Open bookmarks then downloads", "chrome.exe"), route + (("chrome", "downloads"),))
+        for phrase in ("Open bookmarks bar", "Open bookmark", "Open bookmarks and delete",
+                       "Open bookmarks then import", "Open bookmarks from work", "Open favorites"):
+            self.assertFalse(plan(phrase, "chrome.exe"))
+        self.assertIsNone(intent("Open bookmarks", "msedge.exe"))
+
     def test_only_exact_browser_intents(self):
         for browser, image in (("chrome", "chrome"), ("edge", "msedge")):
             text = guide_vocabulary()["where is the task manager in " + browser]

@@ -72,7 +72,9 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, spe
                          ("Open browser settings", "settings", "Settings"),
                          (privacy.text, "privacy", "Settings")]
                 if app == "Chrome":
-                    tasks.append(("Open downloads", "downloads", "Download history"))
+                    tasks.extend((("Open downloads", "downloads", "Download history"),
+                                  ("Where are my bookmarks?", "bookmarks", "Bookmarks"),
+                                  ("Open bookmark manager", "bookmarks", "Bookmarks")))
                 for task, action, title in tasks:
                     lab.isolated(desk, name)
                     before = len(run.events)
@@ -97,7 +99,8 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, spe
                     actions = [event for event in run.events[before:] if event["event"] == "browser_navigation"]
                     check(len(actions) == 1 and actions[0]["action"] == action, "unexpected dispatch")
                     state = actions[0]["status"]
-                    check(state == ("present" if len(rows) == 1 else "opened"), action + " " + state)
+                    repeat = bool(rows and rows[-1][0] == action)
+                    check(state == ("present" if repeat else "opened"), action + " " + state)
                     if task == prompt:
                         check(window() == [(hwnd, pid)] and sum(title in t for t in titles.values()) == 1,
                               "unverified task window")
@@ -118,6 +121,6 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.136.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.137.0") if "--installed" in sys.argv else None
         for app in ("Chrome", "Edge"):
             print(json.dumps(trial(app, package, paths=2)), flush=True)

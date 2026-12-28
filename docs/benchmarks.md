@@ -1,5 +1,21 @@
 # Open Computer Use measurements
 
+## Chrome Bookmark Manager in 0.137.0
+
+The Chrome profile in the private Windows desktop trial contained a
+synthetic bookmark named “Open bookmarks manager Ctrl+Shift+O”. A separate
+menu inspection saw two entries with that exact accessible label.
+The source and installed builds followed the command in the built-in
+group and verified the internal `chrome://bookmarks/` document. The next
+request found it open. The menu path requires English labels and the
+tested Chrome layout. The fixture uses a blank profile with network
+access restricted and simulates the foreground input clock.
+
+Run `python -B -m benchmarks.browser_navigation_lab --installed` on a
+Windows lab branch. The packaged Chrome and Edge trials also verified
+Task Manager, its repeat request, Extensions, Settings and Privacy.
+Task Manager used synthetic speech. Bookmark Manager used text.
+
 ## Searching tabs by display purpose
 
 Run `python -B -m benchmarks.view_lab --nested --ai` on a Windows lab

@@ -24,7 +24,7 @@ SECTIONS = {
     "search": ("Search engine", "search engine", "default search engine"),
 }
 LABELS = {"tasks": "Browser Task Manager", "extensions": "Extensions", "settings": "Settings", "tabtitle": "Browser tab",
-          "apptab": "Application tab",
+          "apptab": "Application tab", "bookmarks": "Bookmark Manager",
           "downloads": "Downloads", "website": "Website", **{key: value[0] for key, value in SECTIONS.items()},
           "videoresult": "Video page", "questionresult": "Question", "webguide": "Documentation",
           **{key: item.title for group in editors.DESTINATIONS.values() for key, item in group.items()}}
@@ -58,6 +58,8 @@ def intent(text, image):
     if app and APPLICATIONS[app] != browser:
         return None
     topic = match["topic"]
+    if browser == "chrome" and topic in ("bookmarks", "bookmark manager", "bookmarks manager"):
+        return browser, "bookmarks"
     action = {"task manager": "tasks", "settings": "settings", "extensions": "extensions",
               "manage extensions": "extensions", "extension manager": "extensions", "downloads": "downloads",
               "downloads settings": "downloadprefs"}.get(topic)
@@ -162,6 +164,8 @@ def named_app(text, *, ai=False):
 
 
 def preview_path(app, key):
+    if app == "chrome" and key == "bookmarks":
+        return "Bookmarks and lists → Open bookmarks manager"
     if app in editors.DESTINATIONS:
         return editors.DESTINATIONS[app][key].path
     if key in SECTIONS:
@@ -204,7 +208,7 @@ def select_section(router, question):
 
 def cost(routes):
     return sum(editors.DESTINATIONS[app][key].cost if app in editors.DESTINATIONS
-               else 4 if key in SECTIONS else 3 if key in ("tasks", "extensions") else 2
+               else 4 if key in SECTIONS else 3 if key in ("tasks", "extensions", "bookmarks") else 2
                for app, key in routes)
 
 

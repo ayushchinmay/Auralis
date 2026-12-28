@@ -105,12 +105,23 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
     awareness.argtypes, awareness.restype = [c.c_void_p], c.c_void_p
     check(awareness(-4), "per-monitor DPI awareness unavailable")
     check(home.name == name and home.resolve() == home and not any(home.iterdir()), "lab home")
+    if app == "Chrome" and paths in (1, 2) and not compact:
+        # A user-created menu row with the exact same name as the native command.
+        profile = home/"profile"/"Default"
+        profile.mkdir(parents=True)
+        roots = {key: dict(id=str(index), name=key, type="folder", children=[])
+                 for index, key in enumerate(("bookmark_bar", "other", "synced"), 1)}
+        roots["bookmark_bar"]["children"].append(dict(
+            id="4", type="url", name="Open bookmarks manager Ctrl+Shift+O", url="https://decoy.invalid/"))
+        with (profile/"Bookmarks").open("x", encoding="utf8") as output:
+            json.dump(dict(version=1, roots=roots), output)
     page = home/"guide.html"
     ready = "Settings - Appearance" if paths in (3, 6) else "OCU test ready"
     with page.open("x", encoding="utf8") as f:
         if paths:
             decoys = "".join(f"<button>{label}</button>" for label in (
-                "Task manager", "Manage extensions", "Settings", "Find on page", "Print page", "Favorites"))
+                "Task manager", "Manage extensions", "Settings", "Find on page", "Print page", "Favorites",
+                "Bookmarks and lists", "Open bookmarks manager Ctrl+Shift+O"))
             if paths == 3:
                 decoys += '<div role="menu"><button role="menuitem">Appearance</button></div>'
             if paths == 6:

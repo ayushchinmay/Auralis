@@ -92,6 +92,31 @@ static partial class BrowserNav
         } while (timer.ElapsedMilliseconds < until);
         throw new TimeoutException();
     }
+    const string BookmarkManager = "Open bookmarks manager";
+
+    // Only inspect the fixed command group. User-created links can have
+    // arbitrary names, including the text of a command and its shortcut.
+    static AutomationElement BookmarkCommand(AutomationElement menu)
+    {
+        var walker = TreeWalker.ControlViewWalker;
+        AutomationElement found = null;
+        var item = walker.GetFirstChild(menu);
+        bool bar = false;
+        for (int i = 0; item != null && i < 16; ++i, item = walker.GetNextSibling(item)) {
+            Check();
+            var c = item.Current;
+            Require(c.ProcessId == pid && !c.IsPassword);
+            if (c.ControlType == ControlType.Separator) continue;
+            if (c.ControlType != ControlType.MenuItem || c.ClassName != "MenuItemView") return null;
+            if (MatchingItem(item, "Import bookmarks and settings")) return found;
+            if (MatchingItem(item, "Show bookmark bar") || MatchingItem(item, "Show bookmarks bar")) bar = true;
+            if (MatchingItem(item, BookmarkManager)) {
+                Require(bar && found == null && c.IsEnabled && !c.IsOffscreen);
+                found = item;
+            }
+        }
+        return null;
+    }
     static AutomationElement Find(IntPtr h, string name)
     {
         var queue = new Queue<AutomationElement>();
@@ -102,6 +127,8 @@ static partial class BrowserNav
             Check();
             var parent = queue.Dequeue();
             Require(parent.Current.ProcessId == pid);
+            if (name == BookmarkManager && parent.Current.ClassName == "SubmenuView")
+                return BookmarkCommand(parent);
             var children = Children(parent);
             foreach (AutomationElement node in children) {
                 Require(--budget >= 0);
@@ -126,6 +153,11 @@ static partial class BrowserNav
     static bool MatchingItem(AutomationElement node, string label)
     {
         if (label == null) return node.Current.ClassName == "BrowserAppMenuButton";
+        // The submenu also contains saved links. Require the complete native
+        // command including its accelerator and reject duplicate matches.
+        if (label == BookmarkManager)
+            return !edge && node.Current.ClassName == "MenuItemView" &&
+                Regex.IsMatch(node.Current.Name, @"\AOpen bookmarks manager\s+Ctrl\+Shift\+O\z");
         return node.Current.ClassName == "MenuItemView" &&
             String.Equals(Regex.Split(node.Current.Name, @"\s+(Ctrl|Shift|Alt)\s*\+")[0].Trim().TrimEnd('.','…'),
                           label, StringComparison.OrdinalIgnoreCase);
@@ -146,6 +178,10 @@ static partial class BrowserNav
             Require(state == ExpandCollapseState.Collapsed || (edge && state == ExpandCollapseState.LeafNode));
         }
         PointAt(node, label ?? (edge ? "Edge menu" : "Chrome menu"));
+        if (label == BookmarkManager) {
+            var fresh = Find(h, label);
+            Require(fresh != null && Automation.Compare(node, fresh));
+        }
         Require(node.Current.IsEnabled && !node.Current.IsOffscreen && !node.Current.IsPassword &&
                 node.Current.ProcessId == pid && MatchingItem(node, label) &&
                 new HashSet<IntPtr>(Windows(true)).SetEquals(chain));
@@ -184,7 +220,9 @@ static partial class BrowserNav
     static string Navigate(string action, string expected)
     {
         bool section = Sections().ContainsKey(action);
-        Require(section || action == "tasks" || action == "settings" || action == "extensions" || action == "downloads");
+        bool bookmarks = !edge && action == "bookmarks";
+        Require(section || action == "tasks" || action == "settings" || action == "extensions" ||
+                action == "downloads" || bookmarks);
         Check();
         // A transient owned window can outlast a settings transition.
         // Wait for it to close, never for a different document to match.
@@ -203,7 +241,8 @@ static partial class BrowserNav
         if (action != "tasks") {
             Require(!(edge && action == "downloads") && previous.Length > 0 &&
                 !Regex.IsMatch(previous, "InPrivate|Incognito|Guest", RegexOptions.IgnoreCase));
-            if (expected != null || previous.StartsWith("Settings", StringComparison.Ordinal) ||
+            if (expected != null || previous.StartsWith("Bookmarks", StringComparison.Ordinal) ||
+                previous.StartsWith("Settings", StringComparison.Ordinal) ||
                 previous.StartsWith("Extensions", StringComparison.Ordinal) ||
                 previous.StartsWith("Download history", StringComparison.Ordinal)) {
                 if (AtPage(action)) return "present";
@@ -225,11 +264,12 @@ static partial class BrowserNav
         Act(root, null, true);
         stage = "menu";
         var first = Popup(IntPtr.Zero);
-        if (action == "tasks" || action == "extensions") {
-            Act(first, action == "tasks" ? "More tools" : "Extensions", true, first);
+        if (action == "tasks" || action == "extensions" || bookmarks) {
+            Act(first, bookmarks ? "Bookmarks and lists" : action == "tasks" ? "More tools" : "Extensions", true, first);
             stage = "submenu";
             var second = Popup(first);
-            Act(second, action == "tasks" ? (edge ? "Browser task manager" : "Task manager") :
+            Act(second, bookmarks ? BookmarkManager :
+                action == "tasks" ? (edge ? "Browser task manager" : "Task manager") :
                 "Manage extensions", false, first, second);
         } else Act(first, action == "downloads" ? "Downloads" : "Settings", false, first);
         stage = "verify";

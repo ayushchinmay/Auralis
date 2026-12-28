@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.136.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.137.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.136.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.137.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -245,6 +245,8 @@ Try “Open privacy settings then languages” or “Open download settings”.
 The cursor follows the browser menu and Settings navigation, checks the
 destination and leaves the section open. Navigation leaves preferences unchanged.
 It also opens Extensions and Settings in both browsers and Downloads in Chrome.
+Ask “Where are my bookmarks in Chrome?” to open Bookmark Manager.
+Saved links stay unopened.
 These routes use English controls and work offline without a model.
 For one request, leave the switch off and choose **Open**.
 With **Use local AI for unfamiliar phrases** enabled, type “Where can I
