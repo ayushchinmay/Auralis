@@ -148,6 +148,27 @@ class ToolContext:
     pid: int
     handle: int
     created: float = field(default_factory=monotonic)
+    choices: tuple = ()
+
+    def after_success(self, pid, handle, goals, routes):
+        """Carry only verified destination IDs forward within one window."""
+        from .goal_views import valid_routes
+        fresh = ToolContext(self.app, pid, handle)
+        if (pid, handle) != (self.pid, self.handle):
+            return fresh
+        saved = dict(self.choices)
+        if goals and valid_routes(goals, routes):
+            for goal, (_, key) in zip(goals, routes, strict=True):
+                if not goal.exact:
+                    saved[_choice_key(goal)] = key
+        return replace(fresh, choices=tuple(saved.items())[-8:])
+
+
+def _choice_key(goal):
+    from hashlib import sha256
+    import json
+    # Include the entire candidate list. A different menu requires a new choice.
+    return sha256(json.dumps((goal.app, goal.phrase, goal.choices)).encode()).digest()
 
 
 def continuing(text):
@@ -161,12 +182,24 @@ def recent_tool(context):
 
 def next_goals(context, text, *, ai):
     """Ground descriptive follow-ups only in the previously verified app."""
-    if (ai is not True or not recent_tool(context) or type(text) is not str
+    if (not recent_tool(context) or type(text) is not str
             or not text.strip().lower().startswith("now show me ")):
         return ()
     from .goal_views import groups
     plans = groups(text.strip()[4:], picked=context.app) if text.isprintable() and len(text) <= 240 else ()
-    return plans[0] if len(plans) == 1 else ()
+    if len(plans) != 1:
+        return ()
+    saved = dict(context.choices)
+    result = []
+    for goal in plans[0]:
+        if not goal.exact:
+            key = saved.get(_choice_key(goal))
+            if key in LABELS and key in dict(goal.choices):
+                goal = replace(goal, exact=key, choices=((key, LABELS[key]),))
+            elif ai is not True:
+                return ()
+        result.append(goal)
+    return tuple(result)
 
 
 def next_tool(context, text):

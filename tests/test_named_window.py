@@ -179,6 +179,50 @@ class NamedWindowTests(TestCase):
             self.assertEqual(native.call_args.args[3], (("chrome", "appearance"),))
             start.assert_not_called()
 
+    def test_verified_choices_are_window_and_menu_specific(self):
+        from dataclasses import replace
+        from skyfall.navigation import ToolContext, next_goals
+        from skyfall.goal_views import _CODE
+        ctx = ToolContext("code", 99, 501)
+        text = "Now show me the files changed with Git"
+        goals = next_goals(ctx, text, ai=True)
+        routes = (("code", "scm"),)
+        saved = ctx.after_success(99, 501, goals, routes)
+        self.assertNotIn("git", repr(saved.choices))
+        self.assertEqual(next_goals(saved, text, ai=False)[0].exact, "scm")
+        self.assertFalse(next_goals(saved, text+" changes", ai=False))
+        self.assertFalse(next_goals(replace(saved, created=saved.created-121), text, ai=False))
+        self.assertFalse(saved.after_success(99, 502, goals, routes).choices)
+        self.assertFalse(saved.after_success(100, 501, goals, routes).choices)
+        self.assertFalse(ctx.after_success(99, 501, goals, (("code", "debug"),)).choices)
+        with patch.dict(_CODE, scm=("revised choice", "git")):
+            self.assertFalse(next_goals(saved, text, ai=False))
+        mixed = text+" then show me the keys for commands"
+        self.assertFalse(next_goals(saved, mixed, ai=False))
+        self.assertEqual([p.exact for p in next_goals(saved, mixed, ai=True)], ["scm", ""])
+
+    def test_reuse_checks_window_again_and_expires_on_failure(self):
+        from skyfall.navigation import ToolContext, next_goals
+        text = "Now show me the toolbar themes"
+        ctx = ToolContext("chrome", 99, 501)
+        saved = ctx.after_success(99, 501, next_goals(ctx, text, ai=True), (("chrome", "appearance"),))
+        def replay():
+            self.work.tool_context = saved
+            return self.work.navigate_named(text, boundary=(77,900), stop=self.signal, ai=False, allow_start=True)
+        with (self.windows(), patch("skyfall.launch.start") as start,
+              patch("skyfall.navigation.navigate_many", return_value=["present"]) as native):
+            self.assertEqual(replay().outcome, "present")
+            self.assertEqual(self.work.tool_context.choices, saved.choices)
+            self.desktop.roots.return_value = [(99, 502, 12)]
+            with self.assertRaisesRegex(ProbeError, "named_changed"):
+                replay()
+            self.assertIsNone(self.work.tool_context)
+            self.session.config["safety"]["max_batch"] = 1
+            self.assertEqual(replay().outcome, "abstain")
+            native.assert_called_once()
+            start.assert_not_called()
+            self.session.model_call.assert_not_called()
+
     def test_no_guessing_and_no_launch(self):
         for roots, reason in [
                 ([], "named_missing"),

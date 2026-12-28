@@ -1355,11 +1355,37 @@ def exercise_start(name, home, job, task):
                 check(requested == [original] and len(children) == 1, "window " + panel.detail.cget("text"))
                 check_code(original, pid, "scm")
                 keys.append("scm")
+                selected = session.router.row["selected_model"]
+                panel.checkbox.invoke()
+                wait()
+                check(not panel.ai.get(), "local AI still enabled")
+                with patch.object(session, "model_call", side_effect=AssertionError("repeat inference")):
+                    requested.clear()  # Simulate the user returning focus to Ask.
+                    panel.text.set("Now open Search")
+                    panel.open_button.invoke()
+                    wait()
+                    check(requested == [original], "wrong search window")
+                    check_code(original, pid, "find")
+                    requested.clear()
+                    panel.text.set("Now show me the files changed with Git then open Output")
+                    check(panel.navigation_action() == "Reuse views" and not panel.automatic_action(),
+                          "missing replay review")
+                    panel.preview()
+                    check("Source Control then Output" in panel.detail.cget("text"), "wrong replay preview")
+                    panel.open_button.invoke()
+                    wait()
+                    check_code(original, pid, "scm")
+                    check_code(original, pid, "output")
+                    check(len(children) == 1 and requested == [original], "wrong replay window")
+                    keys.extend(["find", "scm", "output"])
+                    check(panel.forget_plan_button.winfo_manager(), "forget unavailable")
+                    panel.forget_plan_button.invoke()
+                    check(not panel.navigation_action() and not panel.work.tool_context.choices, "replay retained")
             panel.practice()
             wait()
             check(not panel.allow_start.get() and not panel.auto_open.get(), "start permission survived")
             return dict(started=app, verified=keys, menu=size,
-                        model=session.router.row["selected_model"] if session.router else None)
+                        model=selected if task == "follow-ai" else session.router.row["selected_model"] if session.router else None)
         finally:
             panel.close()
             lab.isolated(desk, name)

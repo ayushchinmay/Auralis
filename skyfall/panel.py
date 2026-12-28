@@ -955,6 +955,8 @@ class Panel(RoutinePanel):
         if action in ("Switch tab", "Restore tab"):
             self.preview_tab_switch()
             return
+        if action == "Reuse views":
+            return self.preview_request()
         if action in ("Open", "Open with AI", "Open app"):
             self.message("Review what I heard", "Choose Open to navigate or Preview to check the request.")
             return
@@ -1113,6 +1115,13 @@ class Panel(RoutinePanel):
     def forget_plan(self):
         if self.busy or self.closing:
             return
+        if continuing(self.text.get()) and self.work.tool_context:
+            from dataclasses import replace
+            self.work.tool_context = replace(self.work.tool_context, choices=())
+            self.work.app_replay = None
+            self.reset()
+            self.message("Follow-ups cleared", "Forgot the saved views for this window.")
+            return
         steps = self.app_steps()
         verified = self.work.plan_memory.lookup(steps)
         if verified or self.work.plan_memory.prefill(steps):
@@ -1136,7 +1145,12 @@ class Panel(RoutinePanel):
             if continuing(self.text.get()):
                 if not self.named_app():
                     return None
-                return "Open" if next_tool(self.work.tool_context, self.text.get()) else "Open with AI"
+                if next_tool(self.work.tool_context, self.text.get()):
+                    return "Open"
+                goals = next_goals(self.work.tool_context, self.text.get(), ai=self.ai.get())
+                if goals:
+                    return "Reuse views" if all(p.exact for p in goals) else "Open with AI"
+                return None
             if routine_request(self.text.get()):
                 return "Run routine" if self.reviewed_routine and self.routine_scope() else None
             if task := rule_request(self.text.get()):
@@ -1587,7 +1601,7 @@ class Panel(RoutinePanel):
     def open_destination(self, *, preview=False, automatic=False, origin=None):
         if self.busy or self.closing or not (action := self.navigation_action()):
             return
-        if action == "Open with AI" and continuing(self.text.get()) and (preview or automatic):
+        if action in ("Open with AI", "Reuse views") and continuing(self.text.get()) and (preview or automatic):
             return self.preview_request()
         if action == "Run routine":
             if preview or automatic:
@@ -1632,6 +1646,8 @@ class Panel(RoutinePanel):
         if preview and action in SEQUENCE_ACTIONS:
             return self.preview_sequence()
         text, ai = self.text.get().strip(), self.ai.get()
+        if action == "Reuse views":
+            ai = False  # Never fall back to inference from the replay button.
         if action in PUZZLE_ACTIONS and automatic and not self.automatic_action():
             return self.describe_puzzle()
         try:
@@ -1942,7 +1958,9 @@ class Panel(RoutinePanel):
             self.plan_button.pack(after=self.detail, anchor="w", pady=(0, 7))
         else:
             self.plan_button.pack_forget()
-        if action == "Run plan" and self.work.plan_memory.prefill(self.app_steps()):
+        if ((action == "Run plan" and self.work.plan_memory.prefill(self.app_steps()))
+                or (action in ("Open with AI", "Reuse views") and continuing(self.text.get())
+                    and self.work.tool_context and self.work.tool_context.choices)):
             self.forget_plan_button.pack(after=self.detail, anchor="w", pady=(0, 7))
         else:
             self.forget_plan_button.pack_forget()
@@ -2558,7 +2576,10 @@ class Panel(RoutinePanel):
                         return self.message("Name the app", "The previous window selection expired.")
                     path = " then ".join(" or ".join(LABELS[key] for key, _ in goal.choices)
                                          for goal in goals)
-                    path = "Possible views include " + path + ". Choose Open with AI to continue"
+                    if all(p.exact for p in goals):
+                        path = path + ". Choose Reuse views to open without a model call"
+                    else:
+                        path = "Possible views include " + path + ". Choose Open with AI to continue"
                 self.detail.configure(height=0)
                 return self.message(CATALOG[app].title + " follow-up",
                                     "Use the same window only. " + path + ". No apps will start.")

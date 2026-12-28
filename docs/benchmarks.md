@@ -9,7 +9,14 @@ Search and Source Control without calling a model. Automatic navigation
 was enabled but did not authorize the AI step. After the button was
 invoked, local `qwen3.5:4b` selected Source Control. A separate UIA reader
 verified that view in the original window. No second app started.
-This checks view selection in an empty profile, not individual Git files.
+The lab then disabled AI, went back to Search, and repeated the description
+with "then open Output". Preview showed the two views. Reuse opened
+Source Control and Output in the same window with model calls blocked.
+Forget plan removed the mapping. The first replay test assumed a new
+activation even when the simulated foreground was already VS Code.
+The lab now returns simulated focus to Ask before each request and
+checks each handoff separately. This verifies view selection in an
+empty profile. No individual Git files were examined.
 
 The fixed-route trial opened Search and Problems, followed synthetic
 speech to Extensions and continued to Source Control and Output with

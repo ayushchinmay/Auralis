@@ -1050,6 +1050,21 @@ limit applies during planning. No app can start through this follow-up.
 Recognized commands such as **Now show me Extensions** still work with
 local AI off and follow your automatic navigation preference.
 
+### Reuse a verified view without running the model
+
+After the example above, you can switch local AI off. Type **Now open
+Search** and open that view. Then try **Now show me the files changed
+with Git then open Output**. Preview shows Source Control followed by
+Output. Choose **Reuse views** to open both. Enter and voice alone
+cannot run a remembered description.
+
+The last verified window keeps up to eight choices in memory using
+phrase and candidate-list fingerprints. Follow up within two minutes
+of the last successful request. Changing windows, a failed navigation
+or an expired context prevents reuse. Select **Forget plan** on the
+follow-up to clear these choices. When a request mixes remembered and
+new descriptions, only the new ones need inference.
+
 ### Follow up on browser resource use
 
 In Windows 0.161.0, start with one running

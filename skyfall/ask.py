@@ -704,7 +704,12 @@ class Workspace:
         self.app_replay = None
         # Resolve before launch. An abstention or over-budget command must
         # have no side effects, including starting the named program.
-        if prior and goals:
+        if prior and goals and all(p.exact for p in goals):
+            from .goal_views import valid_routes
+            routes = tuple((app, p.exact) for p in goals)
+            if not valid_routes(goals, routes):
+                return Review("navigation", "No clear plan", "Try naming each view.", "abstain")
+        if prior and goals and not routes:
             from .goal_views import resolve
             options = resolve(self.session, (goals,), boundary, stop)
             if not options:
@@ -746,7 +751,8 @@ class Workspace:
                 if result.outcome in ("opened", "present") and not stop.is_set():
                     from .app_sequence import Step, replay_command
                     self.app_replay = replay_command((Step(app, explicit=bool(explicit)),), (prepared,))
-                    self.tool_context = ToolContext(app, pid, handle)
+                    self.tool_context = (prior.after_success(pid, handle, goals, prepared[0]) if prior
+                                         else ToolContext(app, pid, handle))
                 return result
             with DispatchGuard(boundary, stop, target_focus=handle) as guard:
                 verify(stop)
