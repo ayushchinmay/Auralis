@@ -301,12 +301,13 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                     text = "Open and solve the Password Game in " + name
                     phrases[text.lower()] = text
                     for action in ("Open and solve Sudoku", "Open Sudoku", "Solve Sudoku", "Solve this Sudoku",
-                                   "Check my Sudoku", "Sudoku hint", "Next Sudoku move", "Undo Sudoku"):
+                                   "Check my Sudoku", "Sudoku hint", "Next Sudoku move", "Fix and solve Sudoku", "Undo Sudoku"):
                         text = action + " in " + name
                         phrases[text.lower()] = text
                 if continuing:
                     phrases.update({"check my sudoku": "Check my Sudoku", "sudoku hint": "Sudoku hint",
                                     "solve sudoku": "Solve Sudoku", "solve this sudoku": "Solve this Sudoku",
+                                    "fix and solve sudoku": "Fix and solve Sudoku",
                                     "next sudoku move": "Next Sudoku move", "undo sudoku": "Undo Sudoku"})
                 for app in CATALOG.values():
                     for verb in ("open", "start"):
@@ -393,6 +394,7 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                         phrases[phrase] = phrase.capitalize()
                 phrases.update({"solve this sudoku": "Solve this Sudoku", "solve sudoku": "Solve Sudoku",
                                 "check my sudoku": "Check my Sudoku", "sudoku hint": "Sudoku hint",
+                                "fix and solve sudoku": "Fix and solve Sudoku",
                                 "next sudoku move": "Next Sudoku move", "undo sudoku": "Undo Sudoku"})
                 app = "chrome" if browser == "chrome.exe" else "edge"
                 topics = [entry[0].lower().removesuffix(" settings") + " settings" for entry in SECTIONS.values()]

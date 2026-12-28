@@ -1,6 +1,29 @@
 # Open Computer Use measurements
 
-## Windows category trees in the source preview
+## Windows 0.142.0
+
+The installed app ran against offline practice boards in disposable
+Chrome and Edge profiles on private desktops. With a wrong digit at
+row 5, column 5, Check and Solve preserved the entry. Preview found
+one mistake without editing it. Automatic filling was enabled, yet
+repair still required a click. The independent observer then matched
+all 81 digits against the solution and verified that undo restored the
+original board including the wrong digit. Both browsers rejected a
+modified board containing a password input.
+
+The ordinary 51-cell solve took 2.53 s in Chrome and 2.07 s in Edge.
+Each trial also stopped a separate solve after eight digits and restored
+the initial board. These are single samples with simulated input and
+foreground checks. They exclude speech recognition and do not measure
+repair time, live websites or competitors.
+
+The installed settings tree fixture reached Playback offset in two
+selections in 7.49 s. Replay took 1.41 s without another selection.
+Simulated interruption prevented the second selection. The isolated
+upgrade from 0.141.0 passed recovery, restart, preferences, routine
+retention, uninstall and synthetic note retention checks.
+
+## Windows category trees before packaging
 
 A disposable WPF window on a private desktop exposed an expanded
 Multimedia branch, an Audio row and a delayed Playback tab. The exact

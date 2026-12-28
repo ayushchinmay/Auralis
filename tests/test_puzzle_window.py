@@ -25,6 +25,8 @@ class Commands(TestCase):
         self.assertIsNone(puzzle.request("Solve Sudoku"))
         board = puzzle.Board("chrome", 3, 5, "a"*64)
         self.assertEqual(puzzle.request("Next Sudoku move", board), puzzle.Puzzle("chrome", "step", resume=board))
+        self.assertEqual(puzzle.request("Fix and solve Sudoku in Chrome", board),
+                         puzzle.Puzzle("chrome", "repair", resume=board))
         self.assertEqual(puzzle.request("Undo Sudoku in Chrome", board),
                          puzzle.Puzzle("chrome", "undo", resume=board))
         self.assertEqual(puzzle.request("Solve this Sudoku in Edge", board), puzzle.Puzzle("msedge", "solve"))

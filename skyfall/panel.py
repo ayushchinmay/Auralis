@@ -35,7 +35,7 @@ LINE = "#d6dfe6"
 GREEN = "#056451"
 MINT = "#c4f5de"
 FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
-PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Check board", "Show hint", "Undo cells")
+PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Check board", "Show hint", "Fix and solve", "Undo cells")
 WEB_ACTIONS = ("Open site", "Search web", "Find topic", "Open both", "Switch or open")
 TAB_ACTIONS = ("Open tab", "Find in tabs")
 EXPLORER_ACTIONS = ("Open folder", "Show file")
@@ -1018,7 +1018,7 @@ class Panel(RoutinePanel):
                 return "Change Chrome"
             if task := request(text, self.target_image):
                 return {"step": "Fill one", "solve": "Solve", "undo": "Undo cells",
-                        "hint": "Show hint", "check": "Check board"}[task]
+                        "hint": "Show hint", "check": "Check board", "repair": "Fix and solve"}[task]
             if plan(text, self.target_image):
                 return "Open"
             if self.ai.get():
@@ -1035,6 +1035,9 @@ class Panel(RoutinePanel):
             action = " and fill the empty cells" if task.task == "solve" else ""
             self.message("Offline Sudoku in " + browser, "Open a new private window" + action +
                          ". The starting digits appear in the browser command line. Preview stays local.")
+        elif self.navigation_action() == "Fix and solve":
+            self.message("Fix and solve Sudoku", "Replace incorrect entries and fill blanks only if the clues "
+                         "give one solution. A live site can see edits. Click Fix and solve to proceed.")
         elif self.navigation_action() in ("Check board", "Show hint"):
             self.message("Review Sudoku", "Check your entries against the fixed clues without changing the board.")
         elif self.navigation_action() == "Undo cells":

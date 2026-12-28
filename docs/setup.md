@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.141.0
+# Install Open Computer Use 0.142.0
 
 ## Find a file in Explorer
 
@@ -300,7 +300,7 @@ before moving. If the setting moved, it can keep searching within your
 move limit. Disconnect to clear these preferences.
 
 This search works with accessible tabs and labeled settings sidebars.
-The Windows source preview also supports category trees labeled, for
+The Windows app also supports category trees labeled, for
 example, **Settings categories**. Expand the relevant branches first.
 The selected category must match the title of a separate visible pane.
 For “Find the playback offset setting in preferences,” the cursor can
@@ -919,15 +919,25 @@ Choose **Puzzle** for a draft, or type one of these requests.
 | Open and solve Sudoku in Chrome | Open a new offline board, fill the empty cells and check all 81 digits |
 | Open Sudoku in Edge | Open an offline board and remember its window for your next move |
 | Check my Sudoku | Check entries against the fixed clues and point to the first mistake |
+| Fix and solve Sudoku | Replace incorrect entries and finish the board after a click |
 | Sudoku hint | Explain one move without entering it |
 | Next Sudoku move | Fill one cell and show why that digit fits |
 | Solve this Sudoku in Chrome | Check the visible puzzle in one running Chrome window and solve it |
 
 Checks and hints use the fixed clues alone to establish a unique solution.
-If a player entry rules out that solution, even a solve request stops and
-identifies the first conflict without overwriting anything. Correct that
-cell yourself, then ask again. Preview skips the on-screen marker.
-If multiple solutions fit the clues, a check cannot identify a wrong entry.
+If a player entry rules out that solution, “Solve Sudoku” stops and
+identifies the first conflict. Preview skips the on-screen marker.
+
+To let the cursor correct your entries, ask “Fix and solve Sudoku”.
+Use **Preview** to see how many mistakes and blanks it found.
+Click **Fix and solve** to authorize replacing incorrect digits on the
+current board, then filling the blanks. Voice and Enter alone cannot
+authorize replacements. If the fixed clues have multiple solutions or
+the search reaches its limit, the cursor leaves the board alone.
+
+After a stop, ask “Fix and solve Sudoku” again on the unchanged board.
+**Undo Sudoku** restores the original entries, including mistakes, for
+the last verified operation. A live site can see each edit.
 
 **Preview** checks a supplied puzzle without starting a browser.
 **Open and solve** runs the whole task. To try your own public puzzle,
@@ -960,8 +970,8 @@ possible location in a row, column or box. If neither applies, it
 uses the verified solution at a cell with the fewest candidates.
 The panel keeps the explanation visible after a single move.
 
-The solver runs on the CPU. It preserves all existing digits, including
-your own entries. Conflicting or ambiguous puzzles and searches that reach
+The solver runs on the CPU. Outside explicit repair and undo, it
+preserves your entries. Conflicting clues, ambiguous puzzles and searches that reach
 the work limit leave the sheet unchanged. It checks each digit and the whole
 grid between batches. It uses no screenshots, browser extension or Ollama
 model. The app never presses a submission button.
@@ -1300,8 +1310,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.141.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.141.0.txt)
+1. Get **Open-Computer-Use-0.142.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.142.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

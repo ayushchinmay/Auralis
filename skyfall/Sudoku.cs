@@ -109,13 +109,18 @@ static partial class BrowserNav
 
     static string CellText(char c) { return c == '0' ? "" : c.ToString(); }
 
-    // A separate terminal branch. After releasing the clue mask the helper
-    // can only verify the board and optionally point to one editable cell.
-    static int InspectSudoku(AutomationElement doc, string address, Grid grid)
+    static void ReportClues(Grid grid)
     {
         var clues = grid.digits.Select((digit, i) => grid.cells[i].Cached.ClassName == "s0" ? digit : '0');
         Console.WriteLine("clues " + new string(clues.ToArray()));
         Console.Out.Flush();
+    }
+
+    // A separate terminal branch. After releasing the clue mask the helper
+    // can only verify the board and optionally point to one editable cell.
+    static int InspectSudoku(AutomationElement doc, string address, Grid grid)
+    {
+        ReportClues(grid);
         string request = Console.ReadLine();
         if (request == "stop") return 0;
         bool mark = request != "verify";
@@ -169,8 +174,9 @@ static partial class BrowserNav
         }
     }
 
-    static int Sudoku(int batch, bool newSheet)
+    static int Sudoku(int batch, string mode)
     {
+        bool newSheet = mode == "sheet";
         int completed = 0;
         try {
             stage = "page";
@@ -201,9 +207,29 @@ static partial class BrowserNav
             if (command == null || command == "stop") return 0;
             stage = "changed";
             if (command == "inspect") return InspectSudoku(doc, address, grid);
-            Require(Regex.IsMatch(command, @"\A(?:fill [0-9]{81} (?:[0-9]{2}[SRCBU]){1,81}|undo [0-9]{81})\z"));
-            bool undo = command.StartsWith("undo ", StringComparison.Ordinal);
+            bool repair = command == "repair";
+            Require(repair == (mode == "repair"));
+            if (repair) {
+                ReportClues(grid);
+                command = Console.ReadLine();
+                if (command == null || command == "stop") return 0;
+                Require(Regex.IsMatch(command, @"\Amend [1-9]{81} (?:[0-9]{2}X)*(?:[0-9]{2}[SRCBU])*\z"));
+            } else {
+                Require(Regex.IsMatch(command, @"\A(?:fill [0-9]{81} (?:[0-9]{2}[SRCBU]){1,81}|(?:undo|back) [0-9]{81})\z"));
+            }
+            bool restore = command.StartsWith("back ", StringComparison.Ordinal);
+            Require(restore == (mode == "restoregrid"));
+            bool undo = restore || command.StartsWith("undo ", StringComparison.Ordinal);
             string target = command.Substring(5, 81);
+            // Independently check the entire replacement grid before the first edit.
+            if (repair) {
+                for (int i = 0; i < 9; ++i) {
+                    var positions = Enumerable.Range(0, 9);
+                    Require(positions.Select(j => target[9*i+j]).Distinct().Count() == 9 &&
+                            positions.Select(j => target[9*j+i]).Distinct().Count() == 9 &&
+                            positions.Select(j => target[27*(i/3)+3*(i%3)+9*(j/3)+j%3]).Distinct().Count() == 9);
+                }
+            }
             var changes = Enumerable.Range(0, 81).Where(i => grid.digits[i] != target[i]).ToArray();
             Require(changes.Length > 0);
             string[] reasons = new string[changes.Length];
@@ -213,7 +239,9 @@ static partial class BrowserNav
                 var order = new int[changes.Length];
                 for (int i = 0; i < order.Length; ++i) {
                     order[i] = Int32.Parse(plan.Substring(3*i, 2));
+                    Require(order[i] < 81 && (grid.digits[order[i]] != '0') == (plan[3*i+2] == 'X'));
                     switch (plan[3*i+2]) {
+                        case 'X': reasons[i] = "Correct entry"; break;
                         case 'S': reasons[i] = "Only digit"; break;
                         case 'R': reasons[i] = "Only in row"; break;
                         case 'C': reasons[i] = "Only in column"; break;
@@ -225,8 +253,8 @@ static partial class BrowserNav
                 changes = order;
             }
             foreach (int index in changes) {
-                Require(grid.cells[index].Cached.ClassName == "d0" &&
-                        (undo ? target[index] == '0' : grid.digits[index] == '0'));
+                Require(grid.cells[index].Cached.ClassName == "d0");
+                if (undo) Require(grid.digits[index] != '0' && (restore || target[index] == '0'));
             }
             var expected = grid.digits.ToCharArray();
             stage = "passive";

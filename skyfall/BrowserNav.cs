@@ -320,9 +320,10 @@ static partial class BrowserNav
                     if (args[3] == "newgame") gameTick = uint.Parse(args[5]);
                     return RuleEditor(args[3] == "newgame");
                 }
-                if ((args[3] == "sudoku" || args[3] == "sheet") && args.Length == 6) {
+                if ((args[3] == "sudoku" || args[3] == "sheet" || args[3] == "repair" ||
+                     args[3] == "restoregrid") && args.Length == 6) {
                     timeLimit = 55000;
-                    return Sudoku(int.Parse(args[5]), args[3] == "sheet");
+                    return Sudoku(int.Parse(args[5]), args[3]);
                 }
                 Console.WriteLine(Navigate(args[3], args.Length == 6 ? args[5] : null));
             }

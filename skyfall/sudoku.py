@@ -60,6 +60,8 @@ def request(text, image):
             words = words.removesuffix(" in " + app)
     if re.fullmatch(r"(?:solve|finish|complete) (?:(?:the|this|my) )?(?:web )?sudoku(?: puzzle)?", words):
         return "solve"
+    if words in ("fix and solve sudoku", "fix and solve my sudoku", "correct and solve sudoku"):
+        return "repair"
     if words in ("solve one sudoku cell", "fill one sudoku cell", "next sudoku move"):
         return "step"
     if words in ("check sudoku", "check my sudoku", "check this sudoku", "check sudoku for mistakes"):
@@ -201,6 +203,7 @@ class Receipt:
     before: str
     after: str
     unfinished: bool = False
+    repaired: bool = False
 
 
 @dataclass(frozen=True, repr=False)
@@ -210,16 +213,23 @@ class Inspection:
     index: int | None = None
 
 
-def inspect_board(proc, task, grid, receipt, preview, check):
+def read_clues(proc, grid, check, *, repair=False):
     """Trust only the fixed clues when assessing a player's entries."""
     check()
-    proc.stdin.write(b"inspect\n")
+    proc.stdin.write(b"repair\n" if repair else b"inspect\n")
     proc.stdin.flush()
     raw = re.fullmatch(rb"clues ([0-9]{81})", proc.stdout.readline(96).strip())
     clues = raw[1].decode("ascii") if raw else ""
     if not clues or any(c != "0" and c != d for c, d in zip(clues, grid, strict=True)):
         proc.stdin.write(b"stop\n")
         proc.stdin.flush()
+        return None
+    return clues
+
+
+def inspect_board(proc, task, grid, receipt, preview, check):
+    clues = read_clues(proc, grid, check)
+    if not clues:
         return "stale", 0, receipt
     status, answer = solve(clues, check)
     report = None
@@ -286,7 +296,21 @@ def exchange(proc, task, receipt, preview, check, progress=None, *, accept=None)
         return "opened", 0, None
     if task in ("check", "hint"):
         return inspect_board(proc, task, grid, receipt, preview, check)
-    status, answer = proposal(task, identity, grid, receipt, check)
+    if task == "repair":
+        clues = read_clues(proc, grid, check, repair=not preview)
+        if not clues:
+            return "stale", 0, receipt
+        status, answer = solve(clues, check)
+        if answer == grid:
+            status, answer = "complete", None
+        if preview and answer:
+            errors = sum(d not in ("0", answer[i]) for i, d in enumerate(grid))
+            proc.stdin.write(b"stop\n")
+            proc.stdin.flush()
+            return "unique", Inspection("Fix and solve", f"Incorrect entries to replace: {errors}. "
+                                        f"Empty cells to fill: {grid.count('0')}. No changes yet."), receipt
+    else:
+        status, answer = proposal(task, identity, grid, receipt, check)
     if task in ("solve", "step") and status == "invalid":
         return inspect_board(proc, task, grid, receipt, preview, check)
     if answer is None or preview:
@@ -295,11 +319,22 @@ def exchange(proc, task, receipt, preview, check, progress=None, *, accept=None)
         return status, sum(a != b for a, b in zip(grid, answer or grid)), receipt
     if task == "undo":
         changes = [i for i in range(81) if grid[i] != answer[i]]
-        command = f"undo {answer}"
+        command = ("back " if receipt.repaired else "undo ") + answer
     else:
-        moves = move_plan(grid, answer)
+        moves = []
+        if task == "repair":
+            # Correct conflicts before reasoning from the remaining candidates.
+            corrected = list(grid)
+            for i, digit in enumerate(grid):
+                if digit not in ("0", answer[i]):
+                    moves.append((i, "X"))
+                    corrected[i] = answer[i]
+            moves.extend(move_plan("".join(corrected), answer))
+        else:
+            moves = move_plan(grid, answer)
         changes = [i for i, _ in moves]
-        command = f"fill {answer} " + "".join(f"{i:02d}{kind}" for i, kind in moves)
+        verb = "mend" if task == "repair" else "fill"
+        command = f"{verb} {answer} " + "".join(f"{i:02d}{kind}" for i, kind in moves)
     check()
     proc.stdin.write(f"{command}\n".encode("ascii"))
     proc.stdin.flush()
@@ -333,14 +368,15 @@ def exchange(proc, task, receipt, preview, check, progress=None, *, accept=None)
         expected = list(grid)
         for index in changes[:count]:
             expected[index] = answer[index]
-        resume = (task == "solve" and receipt and receipt.unfinished and
+        resume = (task in ("solve", "repair") and receipt and receipt.unfinished and
                   receipt.identity == identity and receipt.after == grid)
         prior = receipt.before if task == "undo" or resume else grid
-        unfinished = task == "solve" and count < len(changes)
-        receipt = None if prior == "".join(expected) else Receipt(identity, prior, "".join(expected), unfinished)
+        unfinished = task in ("solve", "repair") and count < len(changes)
+        repaired = task == "repair" or bool((task == "undo" or resume) and receipt.repaired)
+        receipt = None if prior == "".join(expected) else Receipt(identity, prior, "".join(expected), unfinished, repaired)
     if result[1] != b"done" or count != len(changes) or proc.wait(timeout=3) != 0:
         return "changed", count, receipt
-    return {"undo": "undone", "solve": "solved", "step": "filled"}[task], count, receipt
+    return {"undo": "undone", "solve": "solved", "repair": "repaired", "step": "filled"}[task], count, receipt
 
 
 def _watch_helper(proc, stop, finished):
@@ -362,7 +398,7 @@ def run_board(work, task, boundary, stop, *, preview=False, progress=None):
     work._verify(stop)
     image = (work.check.image_name() or "").lower()
     if (image not in ("chrome.exe", "msedge.exe") or not work.writable or not work.handle
-            or boundary is None or task not in ("step", "solve", "undo", "check", "hint")):
+            or boundary is None or task not in ("step", "solve", "undo", "check", "hint", "repair")):
         raise ProbeError("tabs_window")
     return run_verified(work, task, boundary, stop, preview, progress,
                         image[:-4], (work.pid, work.handle, work._verify, None))
@@ -389,6 +425,10 @@ def run_verified(work, task, boundary, stop, preview, progress, app, window, *, 
 
         check()
         mode = "sheet" if expected_grid is not None else "sudoku"
+        if task == "repair" and not preview:
+            mode = "repair"
+        elif task == "undo" and not preview and work.sudoku_receipt and work.sudoku_receipt.repaired:
+            mode = "restoregrid"
         args = [program, str(pid), str(handle), app, mode, guard.signal.key, str(batch)]
         with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                               creationflags=subprocess.CREATE_NO_WINDOW) as proc:
@@ -411,7 +451,7 @@ def run_verified(work, task, boundary, stop, preview, progress, app, window, *, 
                     proc.kill()
         cells = 0 if isinstance(count, Inspection) else count
         work.session.run.emit(dict(event="sudoku", status=state, cells=cells, preview=preview))
-        if stop.is_set() and state not in ("solved", "undone", "filled"):
+        if stop.is_set() and state not in ("solved", "undone", "filled", "repaired"):
             return "interrupted", cells
         verify(None)
         return state, count

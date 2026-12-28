@@ -271,6 +271,19 @@ def exercise(desk, name, pid, hwnd, app, compact):
                     wait()
                     check(run.events[-1]["status"] == "mistake" and observe(hwnd) == wrong and
                           "Row 5, column 5" in panel.detail.cget("text"), "wrong entry changed or missed")
+                panel.text.set("Fix and solve Sudoku")
+                check(panel.navigation_action() == "Fix and solve" and not panel.automatic_action(),
+                      "correction must be explicit even with voice fill enabled")
+                panel.preview()
+                wait()
+                check("replace: 1" in panel.detail.cget("text") and observe(hwnd) == wrong, "repair preview")
+                panel.open_button.invoke()
+                wait()
+                check(run.events[-1]["status"] == "repaired" and observe(hwnd) == SOLUTION, "repair failed")
+                panel.text.set("Undo Sudoku")
+                panel.open_button.invoke()
+                wait()
+                check(run.events[-1]["status"] == "undone" and observe(hwnd) == wrong, "original entry lost")
                 check(not session.router and not panel.work.ticket, "unexpected inference")
                 panel.attach(None)
                 wait()
@@ -280,7 +293,7 @@ def exercise(desk, name, pid, hwnd, app, compact):
     check(PRACTICE not in json.dumps(run.events) and SOLUTION not in json.dumps(run.events), "logged grid")
     run.finish(False)
     return dict(app=app, cells=51, solve_ms=elapsed, speech=True, undo=True, stopped_at=count, restored=True,
-                hint=True, mistake_preserved=True)
+                hint=True, mistake_preserved=True, repair_and_restore=True)
 
 
 if __name__ == "__main__":
@@ -288,7 +301,7 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.141.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.142.0") if "--installed" in sys.argv else None
         for app in ("Chrome", "Edge"):
             for tampered in (False, True):
                 print(json.dumps(trial(app, package, tampered, paths=4)), flush=True)

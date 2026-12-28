@@ -129,6 +129,54 @@ class SudokuTests(TestCase):
             self.assertIn("Row 1, column 3", report.detail)
             self.assertEqual(proc.stdin.getvalue(), b"inspect\nreview 02\n")
 
+    def test_explicit_repair_and_exact_restore(self):
+        from skyfall.puzzle_window import request as named
+        self.assertEqual(named("Fix and solve Sudoku in Chrome").action, "Fix and solve")
+        self.assertIsNone(named("Fix and solve Sudoku in Chrome then submit"))
+        self.assertIsNone(request("do not fix and solve Sudoku", "chrome.exe"))
+        self.assertEqual(request("fix and solve my sudoku", "msedge.exe"), "repair")
+        # Two mistakes and a correct digit in the fourth column.
+        wrong = PRACTICE[:2] + "1" + SOLUTION[3] + PRACTICE[4:40] + "1" + PRACTICE[41:]
+        proc = self.helper("clues "+PRACTICE, wrong)
+        status, report, receipt = exchange(proc, "repair", None, True, Mock())
+        self.assertEqual((status, receipt), ("unique", None))
+        self.assertIn("replace: 2", report.detail)
+        self.assertIn("fill: 48", report.detail)
+        self.assertEqual(proc.stdin.getvalue(), b"inspect\nstop\n")
+        proc = self.helper("clues "+PRACTICE+"\ndone 50", wrong)
+        status, count, receipt = exchange(proc, "repair", None, False, Mock())
+        self.assertEqual((status, count, receipt.before, receipt.after), ("repaired", 50, wrong, SOLUTION))
+        self.assertTrue(proc.stdin.getvalue().startswith(f"repair\nmend {SOLUTION} 02X40X".encode()))
+        undo = self.helper("done 50", SOLUTION)
+        self.assertEqual(exchange(undo, "undo", receipt, False, Mock()), ("undone", 50, None))
+        self.assertEqual(undo.stdin.getvalue(), f"back {wrong}\n".encode())
+        stale = self.helper("", PRACTICE)
+        self.assertEqual(exchange(stale, "undo", receipt, False, Mock()), ("stale", 0, receipt))
+        self.assertEqual(stale.stdin.getvalue(), b"stop\n")
+
+    def test_repair_refuses_ambiguous_or_inconsistent_clues(self):
+        for clues, expected in [("0"*81, "ambiguous"), ("9"*81, "stale"), ("", "stale")]:
+            proc = self.helper("clues "+clues, SOLUTION)
+            self.assertEqual(exchange(proc, "repair", None, False, Mock()), (expected, 0, None))
+            self.assertEqual(proc.stdin.getvalue(), b"repair\nstop\n")
+
+    def test_partial_repair_preserves_original_for_resume_and_undo(self):
+        wrong = PRACTICE[:40] + "1" + PRACTICE[41:]
+        corrected = PRACTICE[:40] + SOLUTION[40] + PRACTICE[41:]
+        proc = self.helper("clues "+PRACTICE+"\nchanged 1", wrong)
+        status, count, partial = exchange(proc, "repair", None, False, Mock())
+        self.assertEqual((status, count, partial.after), ("changed", 1, corrected))
+        self.assertTrue(partial.repaired and partial.unfinished)
+        for task in ("solve", "repair"):
+            proc = self.helper(("clues "+PRACTICE+"\n" if task == "repair" else "")+"done 50", corrected)
+            _, count, receipt = exchange(proc, task, partial, False, Mock())
+            self.assertEqual((count, receipt.before, receipt.after), (50, wrong, SOLUTION))
+            self.assertTrue(receipt.repaired)
+            undo = self.helper("changed 1", SOLUTION)
+            _, _, rest = exchange(undo, "undo", receipt, False, Mock())
+            self.assertTrue(rest.repaired)
+            self.assertEqual(rest.before, wrong)
+
     def test_hint_and_preview(self):
         for task, preview, status, command in (("hint", False, "hint", b"hint 40"),
                                                ("hint", True, "hint", b"verify"),

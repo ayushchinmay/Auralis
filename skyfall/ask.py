@@ -573,9 +573,10 @@ class Workspace:
             "limit": ("Search limit reached", "Could not verify a unique answer. No edits made."),
             "complete": ("Sudoku already solved", "All rows, columns and boxes are valid."),
             "unique": ("One solution", f"Ready to fill {count} empty cells. No changes yet."),
-            "restore": ("Undo available", f"Ready to clear {count} entries from this solve or move."),
-            "undone": ("Restored original entries", f"Removed {count} verified entries."),
+            "restore": ("Undo available", f"Ready to restore {count} entries to their previous state."),
+            "undone": ("Restored original entries", f"Restored {count} verified cells."),
             "filled": ("Filled one cell", "Request Undo Sudoku to restore it."),
+            "repaired": ("Sudoku solved", f"Verified all 81 cells. Updated {count}. Undo Sudoku restores the original entries."),
             "solved": ("Sudoku solved", f"Verified all 81 cells. Filled {count}. Use Undo Sudoku to restore."),
         }
         title, note = detail.get(status, (f"Stopped after {count} verified",
@@ -583,12 +584,18 @@ class Workspace:
         if status == "filled" and self.sudoku_receipt:
             from .sudoku import explain_step
             note = explain_step(self.sudoku_receipt) + " Undo Sudoku restores it."
+        elif status == "repaired" and self.sudoku_receipt:
+            original, final = self.sudoku_receipt.before, self.sudoku_receipt.after
+            corrections = sum(a not in ("0", b) for a, b in zip(original, final))
+            note = (f"Corrected {corrections} and filled {original.count('0')} blanks. Verified all 81 cells. "
+                    "Undo Sudoku restores your original entries.")
         elif status == "solved" and self.sudoku_receipt:
-            total = self.sudoku_receipt.before.count("0")
+            total = sum(a != b for a, b in zip(self.sudoku_receipt.before, self.sudoku_receipt.after))
             if total > count:
                 note = f"Verified all 81 cells. Filled {count} more. Undo Sudoku restores all {total} entries."
         elif status == "interrupted" and self.sudoku_receipt and self.sudoku_receipt.unfinished:
-            note = "Ask Solve Sudoku to resume on this unchanged board, or Undo Sudoku to restore it."
+            action = "Fix and solve Sudoku" if self.sudoku_receipt.repaired else "Solve Sudoku"
+            note = f"Ask {action} to resume on this unchanged board, or Undo Sudoku to restore it."
         return Review("sudoku", title, note, status)
 
     def navigate_sequence(self, text, *, boundary, stop, ai=False, allow_start=False, explicit=False, progress=None,
