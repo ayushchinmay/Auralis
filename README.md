@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.159.0/Open-Computer-Use-0.159.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.160.0/Open-Computer-Use-0.160.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.159.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.160.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -25,19 +25,31 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.159.0** · With one English Chrome window open, ask
+**New in 0.160.0** · Follow voice input, local AI activity and app
+navigation beside your cursor. The listening meter pulses with the mic
+on. A progress ring shows which app is active during a sequence. Choose
+**Instant** in **Cursor & overlays** for still indicators.
+
+![Listening, thinking and app progress in the Windows renderer](docs/activity.gif)
+
+This preview groups three separate states using simulated input.
+Thinking appears only for local model calls lasting over 200 ms.
+
+**Check Chrome defaults** · With one English Chrome window open, ask
 **Check camera and microphone permissions in Chrome**. The assistant
 opens both pages and reports the defaults without changing them.
 Individual sites may have exceptions.
 
 **Find a tool** · In **Ask**, leave the window unselected and open
-**App guide → Tools**. Search 190 destinations by app or task. Try
+**App guide → Tools**. Search 191 destinations by app or task. Try
 `VS Code git`, then choose **Preview** to review the command or **Open**
 to jump to Source Control. Windows Settings opens directly. Other apps
 must be running unless you allow startup in Ask.
 
 | Try this in Ask | What the assistant does |
 | --- | --- |
+| "Which Chrome tabs use the most CPU and memory?" | Compares both columns in a single view of the English browser Task Manager. Edge also works. |
+| "What is my buffer length in Audacity?" | Checks buffer length and both sample rates in Audio Settings without editing them. |
 | "Where is my browsing history in Chrome?" | Opens Chrome History without opening any entries. Your history will be visible on screen. |
 | "Open favorites in Edge" | Opens the full Favorites page and checks the destination. |
 | "Open Chrome to investigate missing downloads then select the newest PDF in Downloads" | Checks history and download settings, then selects the PDF in File Explorer. |
@@ -124,7 +136,7 @@ disposable Chrome profiles. Select either screenshot to enlarge it.
 Open **Settings** in the top bar. Under **Cursor & overlays**, choose a speed
 and select **Preview** to see the guide circle a sample button. Choose
 **Instant** to skip the animation. The same page lets you turn off
-**Show multi-app progress by the cursor**. Select **Save settings** and restart the app
+**Show task progress by the cursor**. Select **Save settings** and restart the app
 to apply changes.
 
 ![Dark settings panel showing the four cursor speeds and a blue circle around the sample Print button](docs/settings-overlays.png)
