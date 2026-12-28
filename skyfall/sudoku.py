@@ -84,8 +84,53 @@ UNITS = tuple((i // 9, 9 + i % 9, 18 + i // 27 * 3 + i % 9 // 3) for i in range(
 HOUSES = tuple(tuple(i for i, groups in enumerate(UNITS) if u in groups) for u in range(27))
 
 
-def next_move(grid):
-    """Rank moves on an already verified unique board. Never infer a digit by guessing."""
+def _house(unit):
+    return f"{('row', 'column', 'box')[unit // 9]} {unit % 9 + 1}"
+
+
+def _cell(i):
+    return f"r{i // 9 + 1}c{i % 9 + 1}"
+
+
+def _elimination(options):
+    """Find a single pair or line/box intersection that forces a cell."""
+    for unit, cells in enumerate(HOUSES):
+        pairs = {}
+        for i in cells:
+            mask = options.get(i, 0)
+            if mask.bit_count() == 2:
+                pairs.setdefault(mask, []).append(i)
+        for mask, places in pairs.items():
+            if len(places) != 2:
+                continue
+            for i in cells:
+                other = options.get(i, 0)
+                if other & mask and (other & ~mask).bit_count() == 1:
+                    a, b = places
+                    digits = " and ".join(str(d) for d in range(1, 10) if mask & (1 << d))
+                    return i, "P", (f"{_cell(a)} and {_cell(b)} reserve {digits} in {_house(unit)}. "
+                                    "Only one digit remains here.")
+
+    for unit, cells in enumerate(HOUSES):
+        for digit in range(1, 10):
+            bit = 1 << digit
+            places = [i for i in cells if options.get(i, 0) & bit]
+            if len(places) not in (2, 3):
+                continue
+            # A row or column can lock a digit into a box, or vice versa.
+            for shared in UNITS[places[0]]:
+                if shared == unit or not all(shared in UNITS[j] for j in places[1:]):
+                    continue
+                for i in HOUSES[shared]:
+                    mask = options.get(i, 0)
+                    if unit not in UNITS[i] and mask & bit and mask.bit_count() == 2:
+                        return i, "L", (f"In {_house(unit)}, {digit} must fall in {_house(shared)}. "
+                                        f"That rules out {digit} here.")
+    return None
+
+
+def _deduction(grid):
+    """Rank moves on an already verified unique board."""
     used = [0] * 27
     for i, value in enumerate(grid):
         if value != "0":
@@ -98,7 +143,7 @@ def next_move(grid):
         row, column, box = UNITS[i]
         mask = 0x3fe & ~(used[row] | used[column] | used[box])
         if mask.bit_count() == 1:
-            return i, "S"
+            return i, "S", None
         options[i] = mask
     for unit, cells in enumerate(HOUSES):
         seen = repeated = 0
@@ -108,9 +153,12 @@ def next_move(grid):
             seen |= mask
         single = seen & ~repeated
         if single:
-            return next(i for i in cells if options.get(i, 0) & single), "RCB"[unit // 9]
-    # Only use a search-backed move when no immediate deduction is available.
-    return min(options, key=lambda i: options[i].bit_count()), "U"
+            return next(i for i in cells if options.get(i, 0) & single), "RCB"[unit // 9], None
+    return _elimination(options) or (min(options, key=lambda i: options[i].bit_count()), "U", None)
+
+
+def next_move(grid):
+    return _deduction(grid)[:2]
 
 
 def move_plan(grid, answer):
@@ -127,10 +175,10 @@ def move_plan(grid, answer):
 
 
 def explain_step(receipt):
-    i, kind = next_move(receipt.before)
+    i, kind, proof = _deduction(receipt.before)
     row, col, box = UNITS[i]
     digit = receipt.after[i]
-    reason = {"S": "No other digit fits this cell.", "R": f"Only place for {digit} in row {row+1}.",
+    reason = proof or {"S": "No other digit fits this cell.", "R": f"Only place for {digit} in row {row+1}.",
               "C": f"Only place for {digit} in column {col-8}.", "B": f"Only place for {digit} in box {box-17}.",
               "U": "Verified by searching for a unique solution."}[kind]
     return f"Row {row+1}, column {col-8} → {digit}. {reason}"
@@ -264,7 +312,7 @@ def generate(check, *, hard=False, rng=None):
         grid, answer = result
         check()
         if hard:
-            if grid.count("0") >= 52 and any(kind == "U" for _, kind in move_plan(grid, answer)):
+            if grid.count("0") >= 52 and any(kind in "PLU" for _, kind in move_plan(grid, answer)):
                 return grid
         elif grid.count("0") >= 45:
             return grid

@@ -117,6 +117,8 @@ static partial class BrowserNav
             case 'R': return "Only in row";
             case 'C': return "Only in column";
             case 'B': return "Only in box";
+            case 'P': return "Naked pair";
+            case 'L': return "Locked digit";
             case 'U': return "Unique solution";
             default: throw new InvalidOperationException();
         }
@@ -137,7 +139,7 @@ static partial class BrowserNav
         string request = Console.ReadLine();
         if (request == "stop") return 0;
         bool mark = request != "verify";
-        if (mark) Require(Regex.IsMatch(request, @"\A(?:hint [0-9]{2} [1-9][SRCBU]|review [0-9]{2})\z"));
+        if (mark) Require(Regex.IsMatch(request, @"\A(?:hint [0-9]{2} [1-9][SRCBPLU]|review [0-9]{2})\z"));
         for (int pass = 0; pass < (mark ? 2 : 1); ++pass) {
             Check();
             var visible = VisibleDocument();
@@ -236,9 +238,9 @@ static partial class BrowserNav
                 ReportClues(grid);
                 command = Console.ReadLine();
                 if (command == null || command == "stop") return 0;
-                Require(Regex.IsMatch(command, @"\Amend [1-9]{81} (?:[0-9]{2}X)*(?:[0-9]{2}[SRCBU])*\z"));
+                Require(Regex.IsMatch(command, @"\Amend [1-9]{81} (?:[0-9]{2}X)*(?:[0-9]{2}[SRCBPLU])*\z"));
             } else {
-                Require(Regex.IsMatch(command, @"\A(?:fill [0-9]{81} (?:[0-9]{2}[SRCBU]){1,81}|(?:undo|back) [0-9]{81})\z"));
+                Require(Regex.IsMatch(command, @"\A(?:fill [0-9]{81} (?:[0-9]{2}[SRCBPLU]){1,81}|(?:undo|back) [0-9]{81})\z"));
             }
             bool restore = command.StartsWith("back ", StringComparison.Ordinal);
             Require(restore == (mode == "restoregrid"));

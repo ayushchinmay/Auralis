@@ -70,7 +70,9 @@ def fresh_puzzle(panel, app, children, requested, run, wait, generated):
     make = sudoku.generate
 
     def track(check, *, hard):
-        generated.append(make(check, hard=hard))
+        from random import Random
+        # Reproduce both pair and locked-digit deductions on the hard board.
+        generated.append(make(check, hard=hard, rng=Random(0) if hard else None))
         return generated[-1]
 
     wait()
@@ -92,14 +94,15 @@ def fresh_puzzle(panel, app, children, requested, run, wait, generated):
         wait()
     target = panel.work.sudoku_target
     check(target and len(children) == len(generated) == 1 and requested == [target.handle] and
-          panel.summary.cget("text") == "Sudoku solved", "new puzzle " + panel.summary.cget("text"))
+          panel.summary.cget("text") == "Sudoku solved", "new puzzle " + panel.summary.cget("text") +
+          str([r["status"] for r in run.events if r["event"] == "sudoku"]))
     original, = generated
     actual = observe(target.handle)
     check(len(actual) == 81 and original != PRACTICE and
           all(x in ("0", y) for x, y in zip(original, actual, strict=True)), "changed fixed clue")
     if hard:
-        check(original.count("0") >= 52 and any(k == "U" for _, k in sudoku.move_plan(original, actual)),
-              "hard puzzle reduced to singles")
+        reasons = {k for _, k in sudoku.move_plan(original, actual)}
+        check(original.count("0") >= 52 and {"P", "L"} <= reasons, "missing advanced deductions")
     for i in range(9):
         start = 27*(i//3) + 3*(i%3)
         box = {actual[start+9*r+c] for r in range(3) for c in range(3)}

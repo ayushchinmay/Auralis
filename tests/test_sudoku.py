@@ -67,10 +67,10 @@ class SudokuTests(TestCase):
             self.assertTrue(52 <= hard.count("0") <= 58)
             expected, = completions(hard)
             moves = move_plan(hard, expected)
-            self.assertTrue(any(kind == "U" for _, kind in moves))
+            self.assertTrue(any(kind in "PLU" for _, kind in moves))
             board = list(hard)
             for i, kind in moves:
-                if kind == "U":
+                if kind in "PLU":
                     break
                 board[i] = expected[i]
             options = {i: set("123456789") - {board[j] for j in peers[i]}
@@ -148,6 +148,26 @@ class SudokuTests(TestCase):
             board[i] = digit
             self.assertIn(f"→ {digit}.", explain_step(Receipt(KEY, prior, "".join(board))))
         self.assertEqual("".join(board), answer)
+
+    def test_pair_and_locked_digit_hints(self):
+        # Independent fixtures for claiming, a naked pair and pointing.
+        for grid, index, digit, kind, proof in (
+            ("907810600001500709006972041300790204002600900009201030274180090003409172190327400",
+             74, "5", "L", "In row 8, 8 must fall in box 7."),
+            ("907810600001560709006972041308795204002638900009241030274186090003459172195327400",
+             44, "7", "P", "r1c9 and r7c9 reserve 3 and 5 in column 9."),
+            ("000064310053007060016000000567002004380079006000050000600780001175040000008021670",
+             72, "9", "L", "In box 1, 4 must fall in column 1."),
+        ):
+            with self.subTest(index=index):
+                expected = grid[:index] + digit + grid[index+1:]
+                self.assertEqual(proposal("step", KEY, grid, None, Mock()), ("unique", expected))
+                self.assertEqual(move_plan(grid, expected), [(index, kind)])
+                proc = self.helper("clues "+grid+"\nverified", grid)
+                status, report, receipt = exchange(proc, "hint", None, False, Mock())
+                self.assertEqual((status, report.index, receipt), ("hint", index, None))
+                self.assertIn(proof, report.detail)
+                self.assertEqual(proc.stdin.getvalue(), f"inspect\nhint {index:02d} {digit}{kind}\n".encode())
 
     def test_exact_intent_only(self):
         self.assertEqual(request("Solve this Sudoku in Edge", "msedge.exe"), "solve")

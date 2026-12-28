@@ -1,5 +1,21 @@
 # Open Computer Use measurements
 
+## Windows development branch - Hard Sudoku deductions
+
+Run `python -B -m benchmarks.editor_navigation_lab launch/fresh-msedge launch/fresh-chrome`.
+The synthetic voice test used disposable profiles, simulated foreground
+input and offline sheets. The private desktop initially exposed no UIA
+document in Edge and Chrome also stopped at the page check. The test
+launcher now disables backgrounding of occluded puzzle windows. This
+flag does not change browser settings or the production launcher.
+
+Edge filled 55 cells on a seeded hard grid. Its plan used 51 singles,
+one locked digit, one naked pair and two search-backed moves. The solver
+still verifies uniqueness before writing. Chrome filled 51 cells on a
+random regular grid. An independent reader checked all clues, rows,
+columns and boxes, then checked that undo restored each original board.
+Neither trial used a model. These results cover the offline sheet only.
+
 ## Windows 0.161.0 - Installed checks
 
 The [Windows installer](SHA256SUMS-0.161.0.txt) passed fresh install,

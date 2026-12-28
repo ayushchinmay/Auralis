@@ -1086,7 +1086,9 @@ def exercise_start(name, home, job, task):
                 # On the last launch, substitute a different legitimate offline
                 # board. A matching browser and page template cannot authorize it.
                 page = sheet(SECOND) if len(children) == 2 else args[-1]
-                command = [exe, *flags[key][:-1], private, page]
+                # Chromium can suspend the UIA document on a hidden desktop
+                # after loading the offline sheet. Only the lab sets this flag.
+                command = [exe, *flags[key][:-1], "--disable-backgrounding-occluded-windows", private, page]
             else:
                 check(len(children) < len(apps) and len(args) == 1, "duplicate or arguments")
                 key = apps[len(children)]
