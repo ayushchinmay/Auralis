@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.174.0/Open-Computer-Use-0.174.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.175.0/Open-Computer-Use-0.175.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.174.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.175.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,7 +23,13 @@ work without a language model.
 
 ## Features
 
-**New in 0.174.0** · Pick a supported Windows desktop app and say
+**New in 0.175.0** · The cursor lifts as it moves and settles on the target.
+You can also choose between two saved routines based on free RAM, VRAM
+or disk space. Try **If free RAM exceeds 8 GB, run routine Morning setup,
+otherwise run routine Sound setup**. Review both paths before running.
+Replay checks the available capacity again.
+
+**Find a tab by its controls** · Pick a supported Windows desktop app and say
 **Open the tab where Mute is checked**. The cursor checks the current tab
 first, then looks through the others in order. It leaves the first match
 open without changing any checkbox. Replay checks the live states again.
@@ -195,12 +201,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.174.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.175.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.174.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.175.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then

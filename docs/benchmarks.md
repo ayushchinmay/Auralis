@@ -1,5 +1,19 @@
 # Open Computer Use measurements
 
+## Windows 0.175.0 installer
+
+In the installed Windows routine trial, synthetic speech produced a
+two-routine preview. No app started before approval. At a simulated
+8 GB of free RAM, the assistant checked Chrome's microphone default
+and opened VS Code Search. Replaying with 9 GB free opened Chrome
+Downloads and VS Code Search instead. The trial used disposable app
+profiles and made zero model calls. It tested route selection, not
+the accuracy of the Windows memory counter or microphone recognition
+in a noisy room.
+
+A temporary profile upgraded from 0.174.0 and retained its saved routine,
+settings, sample note and recoverable prior version through uninstall.
+
 ## Windows 0.174.0 installer
 
 The installed assistant opened Graphics and its Renderer tab in 2584 ms
