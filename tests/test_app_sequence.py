@@ -301,6 +301,41 @@ class AppSequenceTests(TestCase):
                         "Open Chrome to investigate missing downloads then submit", "Open VS Code to save my edits"):
             self.assertFalse(app_sequence.parse(invalid+" then select BoardRev.pdf in Documents", ai=True), invalid)
 
+    def test_model_only_receives_app_clauses_and_cannot_pick_a_file(self):
+        text = ("Open Chrome to see where my downloaded items land then start VS Code to inspect "
+                "files with pending Git edits then select BoardRev.pdf in Documents")
+        router = Mock()
+        session = self.work.session
+        session.model_call.side_effect = lambda fn, **kwargs: fn()
+        session._infer.side_effect = lambda fn: fn(router)
+        finish = Mock(return_value="verified")
+        with patch.object(explorer, "reserve_last", return_value=nullcontext(finish)) as reserve:
+            self.assertEqual(self.send(text, workspace=True).outcome, "abstain")
+            self.assertEqual(self.send(text, workspace=True, ai=True, automatic=True, startup=True).outcome,
+                             "abstain")
+            session.config["safety"]["max_batch"] = 5
+            with self.assertRaisesRegex(ProbeError, "sequence_limit"):
+                self.send(text, workspace=True, ai=True)
+            session.model_call.assert_not_called()
+            session.config["safety"]["max_batch"] = 8
+            for invalid in (("downloadprefs", "BoardRev.pdf"), ("tasks", "scm"), ("downloadprefs",)):
+                router.choose_views.return_value = invalid
+                self.assertEqual(self.send(text, workspace=True, ai=True).outcome, "abstain")
+            reserve.assert_not_called()
+            self.assertFalse(self.focus)
+            router.choose_views.reset_mock()
+            router.choose_views.return_value = ("downloadprefs", "scm")
+            result = self.send(text, workspace=True, ai=True)
+            self.assertEqual(result.outcome, "opened")
+            self.assertEqual(self.focus, ["chrome", "code"])
+            router.choose_views.assert_called_once()
+            self.assertNotIn("boardrev", str(router.choose_views.call_args).lower())
+            self.assertNotIn("documents", str(router.choose_views.call_args).lower())
+            self.assertEqual(reserve.call_args.args[0].name, "BoardRev.pdf")
+            finish.assert_called_once()
+            self.assertFalse(self.work.plan_memory.last or self.work.app_replay)
+            self.assertNotIn("BoardRev", result.detail)
+
     def test_file_preflight_budget_permissions_and_no_private_replay(self):
         text = 'Open Downloads in Chrome then find the newest PDF matching "Invoice" in Downloads'
         finish = Mock(return_value="verified")

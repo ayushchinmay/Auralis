@@ -1,5 +1,18 @@
 # Open Computer Use measurements
 
+## Windows development build · Local planning with file selection
+
+A single local Qwen 3.5 4B call chose Chrome download settings and
+VS Code Source Control on a private desktop. The test checked both
+windows and asserted that only the two app descriptions reached the
+view chooser. The selected synthetic PDF went through a simulated
+Explorer handoff. The test used disposable profiles and simulated focus.
+It did not exercise the interactive Explorer shell.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab launch/sequence-file-ai
+```
+
 ## Windows 0.157.0 · Installer and interruption
 
 The [Windows x64 installer](SHA256SUMS-0.157.0.txt) upgraded a temporary

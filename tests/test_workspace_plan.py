@@ -106,6 +106,23 @@ class WorkspacePlanTests(TestCase):
                 ("Please open KiCad PCB Editor to check the number of vias.", (("pcbnew", "stats"),))):
             self.assertEqual(tuple(r for step in plans.parse(text) for r in step.routes()), expected)
 
+    def test_inferred_file_requests_never_rearm_or_accept_a_modal(self):
+        tool = "Open VS Code to inspect files with pending Git edits"
+        tail = " then select BoardRev.pdf in Documents"
+        plan = plans.parse(tool + tail)
+        self.assertEqual(plan[-1].file_goal.name, "BoardRev.pdf")
+        self.assertFalse(plans.hands_free(plan, True))
+        self.assertFalse(plans.hands_free(plan, False))
+        memory = plans.PlanMemory()
+        memory.remember(plan, "Open VS Code then Open Source Control")
+        self.assertFalse(memory.last or memory.prefill(plan))
+        for text in ("Help me inspect files with pending Git edits" + tail,
+                     tool + " then open Word to check page margins" + tail,
+                     tool + " then open Edge to check tab CPU usage" + tail,
+                     tool + tail + " then launch Chrome", tool + tail + tail,
+                     tool + " then select Passwords.pdf in Documents"):
+            self.assertFalse(plans.parse(text), text)
+
     def test_launch_never_infers_an_app_or_executes_a_partial_prefix(self):
         for text in ("Open Chrome to check Git changes", "Start Chrome to review Git changes in VS Code",
                      "Open Chrome to check tab memory usage and open VS Code to review Git changes",

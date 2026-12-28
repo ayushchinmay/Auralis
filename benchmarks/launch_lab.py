@@ -67,7 +67,7 @@ INSPECTIONS = {
     "sequence-downloads": ("Open Chrome to troubleshoot missing downloads", ("chrome",), ("downloads", "downloadprefs")),
     "sequence-extensions": ("Open VS Code to troubleshoot extensions", ("code",), ("addons", "output")),
 }
-SEQUENCES = (*DESIGN, *INSPECTIONS, "sequence-files", "sequence", "sequence-return", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
+SEQUENCES = (*DESIGN, *INSPECTIONS, "sequence-files", "sequence-file-ai", "sequence", "sequence-return", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
              "sequence-routines", "sequence-plan", "sequence-purpose-launch", "sequence-purpose-ai")
 
 
@@ -570,6 +570,58 @@ def launch_by_purpose(panel, children, requested, run, desk, wait):
     return dict(voice=True, startup=True, replay=True, reused=True, task_manager=True)
 
 
+def inferred_file(panel, children, requested, run, desk, wait, home):
+    """Real local router and two private apps. Never contact the interactive Explorer shell."""
+    from skyfall import explorer, goal_views
+
+    folder = home / "synthetic-documents"
+    folder.mkdir()
+    pdf = folder / "BoardRev.pdf"
+    with pdf.open("xb") as out:
+        out.write(b"fixture")
+    wait()
+    panel.text.set("Open Chrome to see where my downloaded items land then start VS Code to inspect "
+                   "files with pending Git edits then select BoardRev.pdf in Documents")
+    panel.preview()
+    check(panel.navigation_action() == "Run plan" and panel.open_button.cget("state") == "disabled"
+          and pdf.name not in panel.detail.cget("text"), "AI/file preview")
+    panel.checkbox.invoke()
+    wait()
+    panel.launch_toggle.invoke()
+    panel.auto_toggle.invoke()
+    choose = goal_views._choose
+
+    def route(router, questions):
+        check([p.phrase for p in questions] == ["where my downloaded items land", "files with pending git edits"],
+              "non-tool clause in inference")
+        return choose(router, questions)
+
+    def intercept(log, directory, selected, stop, boundary, verify):
+        check(directory == folder and selected == pdf and len(children) == len(requested) == 2 and
+              boundary == (70, requested[1]), "file handoff")
+        verify()
+        return "verified"
+
+    with (patch.object(explorer, "_folder", return_value=folder) as lookup,
+          patch.object(launch, "_shell_pid", return_value=1024),
+          patch.object(explorer, "_launch", side_effect=intercept) as handoff,
+          patch.object(goal_views, "_choose", side_effect=route) as calls):
+        with patch.object(panel.root, "focus_get", return_value=panel.entry):
+            panel.enter(None)
+        check(not panel.busy and not panel.automatic_action() and not children and not lookup.called
+              and not calls.called, "automatic AI/file action")
+        panel.open_button.invoke()
+        wait()
+        check(panel.summary.cget("text") == "Verified 3 apps" and calls.call_count == handoff.call_count == 1,
+              "file plan " + panel.detail.cget("text"))
+        check(dict(lab.windows(desk, children[0].pid))[requested[0]].startswith("Settings"), "browser view")
+        check_code(requested[1], children[1].pid, "scm")
+        check(not panel.work.app_replay and not panel.work.plan_memory.last and
+              "boardrev" not in str(run.events).lower() and str(folder) not in str(run.events), "file retained")
+    return dict(verified=["downloadprefs", "scm"], model=panel.session.router.row["selected_model"],
+                calls=calls.call_count, shell_mocked=True, replay=False)
+
+
 def file_sequence(panel, children, requested, run, desk, wait, home):
     """Use a real private Chrome. Substitute the folder, shell PID and final Explorer handoff."""
     from skyfall import explorer
@@ -1052,6 +1104,8 @@ def exercise_start(name, home, job, task):
                     return fresh_puzzle(panel, app, children, requested, run, wait, generated)
                 return named_puzzle(panel, app, children, requested, run, wait,
                                     lambda: owned(desk, job, images[0]))
+            if task == "sequence-file-ai":
+                return inferred_file(panel, children, requested, run, desk, wait, home)
             if task == "sequence-files":
                 return file_sequence(panel, children, requested, run, desk, wait, home)
             if task == "sequence-routines":

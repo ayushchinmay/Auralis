@@ -258,6 +258,11 @@ downloads then select the newest PDF in Downloads". This visits download
 history and download settings before selecting the file in the Windows
 Downloads folder. A custom Chrome download location may differ.
 
+You can also type "Open VS Code to inspect files with pending Git edits
+then select BoardRev.pdf in Documents". With local AI enabled, choose
+**Run plan**. The model picks an editor view. Explorer uses your literal
+file request, which stays out of the prompt.
+
 **Open Windows apps together.** Try “Open Paint and Notepad” with no
 window picked. These two preview entries require the Microsoft Store
 x64 versions in the default location. The agent can start or switch to

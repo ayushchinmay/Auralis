@@ -4,7 +4,7 @@ from hashlib import sha256
 import json
 import re
 
-from . import app_sequence, goal_views, launch, navigation, view_phrases
+from . import app_sequence, explorer_goals, goal_views, launch, navigation, view_phrases
 from .advice import SENSITIVE
 
 # Never guess a browser or a profile. An unscoped description must uniquely
@@ -147,6 +147,29 @@ def parse(text):
     """Compute a preview without inference, desktop access or file I/O."""
     if type(text) is not str or not text.isascii() or not text.isprintable() or len(text) > 240:
         return ()
+    if tail := explorer_goals.sequence_file(text):
+        # Split literal file input before normalizing the app clauses. The
+        # Explorer step has no purposes and never enters a model prompt.
+        prefix, goal = tail
+        if not prefix or "switch back" in prefix.lower():
+            return ()
+        tools = _tools(prefix)
+        if not file_plan(tools):
+            return ()
+        return (*tools, app_sequence.Step("explorer", explicit=True, file_goal=goal))
+    return _tools(text)
+
+
+def file_plan(tools):
+    """Exact commands use app_sequence. Inference needs explicit, nonmodal app groups."""
+    return (1 <= len(tools) <= 3 and
+            all(s.workspace and s.explicit and s.purposes and not s.file_goal and not s.returning
+                and not s.tab_metric and s.app != "explorer" and not any(map(_terminal, s.purposes))
+                for s in tools) and
+            any(not p.exact for s in tools for p in s.purposes))
+
+
+def _tools(text):
     raw = re.sub(r"[.?!]$", "", " ".join(text.lower().split()))
     question = re.fullmatch(
         r"(?:please )?which (?:(chrome|edge) tab|tab) (?:uses|is using) the most (memory|ram|cpu)(?: in (chrome|edge))?", raw)

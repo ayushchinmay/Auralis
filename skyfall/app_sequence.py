@@ -360,25 +360,34 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
     if not steps:
         raise ProbeError("named_changed")
     file_goal = steps[-1].file_goal
+    tools = steps[:-1] if file_goal else steps
     if any(s.file_goal for s in steps):
+        from .workspace_plan import file_plan
+        inferred = file_plan(tools)
         if (not file_goal or len(steps) < 2 or explicit is not True or type(file_goal) is not explorer_goals.Goal
                 or steps[-1] != Step("explorer", explicit=True, file_goal=file_goal)
-                or any(s.app == "explorer" or s.file_goal or s.purposes or s.returning or s.workspace
-                       or (s.command and not s.routes()) for s in steps[:-1])):
+                or (not inferred and any(s.app == "explorer" or s.file_goal or s.purposes or s.returning
+                                         or s.workspace or (s.command and not s.routes()) for s in tools))):
             raise ProbeError("named_changed")
+        if inferred and (automatic is not False or ai is not True):
+            return Review("navigation", "Review the plan", "Enable local AI and run this plan manually.", "abstain")
         if automatic and startup is not True:
             return Review("navigation", "Review the sequence", "Allow startup or run the sequence manually.", "abstain")
-    if any(step.purposes for step in steps):
+    if any(step.purposes for step in tools):
         if ai is not True:
             raise ProbeError("named_changed")
-        for step in steps:
+        for step in tools:
             if not step.purposes or any(p.app != step.app for p in step.purposes):
                 raise ProbeError("named_changed")
             if step.explicit and not (step.workspace and explicit is True):
                 raise ProbeError("named_changed")
-        batch = goal_views.resolve(work.session, tuple(s.purposes for s in steps), boundary, stop)
+        if file_goal and sum(p.minimum for s in tools for p in s.purposes) + 1 > limit:
+            raise ProbeError("sequence_limit")
+        batch = goal_views.resolve(work.session, tuple(s.purposes for s in tools), boundary, stop)
         if not batch:
             return Review("navigation", "No clear plan", "Try naming each view. No apps were opened.", "abstain")
+        if file_goal:
+            batch = (*batch, ((), False))
     for index, step in enumerate(steps):
         if stop.is_set():
             raise ProbeError("tabs_cancelled")

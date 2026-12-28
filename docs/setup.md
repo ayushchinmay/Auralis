@@ -777,16 +777,25 @@ to prepare for code review then open
 Chrome to check where downloads go then select BoardRev.pdf in Documents".
 This uses all eight default actions, leaving no budget to start either
 app. Use the exact filename of a trusted local file. The preview lists the
-views and folder, and omits the filename. Questions requiring an AI
-choice, a separate dialog or a tab measurement cannot precede a file
-selection in this workflow.
+views and folder, and omits the filename. Separate dialogs and tab
+measurements must end their own request.
 
 Use up to three supported app groups with fixed commands before Explorer.
 Review the preview and choose **Open apps**. Hands-free execution also
 requires **Start apps if needed**. If the file is missing or ambiguous,
 the sequence stops before the first app opens. If the match changes later,
 the app stops before selection and leaves the earlier windows in place.
-These sequences use no model and cannot be saved or replayed.
+These fixed sequences use no model and cannot be saved or replayed.
+
+For unfamiliar wording, enable local AI and name each app with an
+explicit launch verb. Try "Open Chrome to see where my downloaded
+items land then start VS Code to inspect files with pending Git edits
+then select BoardRev.pdf in Documents". Review the possible views and
+choose **Run plan**. This requires a manual click even with automatic
+navigation enabled. The model receives only the app descriptions and
+permitted views. The final file clause stays outside the model request.
+The app checks the selected routes, budget and file before starting any
+program. It does not save this plan for replay.
 
 **Open apps** permits startup for the apps you explicitly ask to start
 or open. **Run tools** uses running programs. To allow a tool request
