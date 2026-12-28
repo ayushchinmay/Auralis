@@ -101,6 +101,8 @@ def generate(client, request, *, max_ms=None):
 
 
 class Ollama:
+    private_cuda = None
+    restart_cuda = None
     memory_source = staticmethod(vram_monitor)
 
     def __init__(self, settings):

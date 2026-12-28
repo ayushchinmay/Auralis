@@ -1,5 +1,6 @@
 """A bounded, dry-run navigation router for a three-button page viewer."""
 
+from collections import deque
 from contextlib import contextmanager, nullcontext
 import json
 import time
@@ -162,10 +163,15 @@ def router_session(client, config, lock_dir, emit, stop, *, source=None):
     with admitted(client, lock_dir, source) as client:
         installed = client.models("tags")
         policy = config["roles"]["reflex_router"]
-        for rank, tag in enumerate(policy["candidates"], 1):
+        pending = deque((rank, tag, False) for rank, tag in enumerate(policy["candidates"], 1))
+        restarted = False
+        while pending:
+            rank, tag, retry = pending.popleft()
             check_model_stop()
             stop.check()
             row = probe_row("reflex_router", tag, rank, policy)
+            if retry:
+                row["cuda_restart"] = True
             if tag not in installed:
                 emit(row)
                 continue
@@ -191,6 +197,20 @@ def router_session(client, config, lock_dir, emit, stop, *, source=None):
                     emit(row)
                     raise
             emit(row)
+            # No user prompt has been sent. A CPU-only cold load after CUDA
+            # selection can indicate failed discovery. A partial spill instead
+            # calls for the next smaller candidate, never a server restart.
+            if (not restarted and source is not None and row["status"] == "spill"
+                    and row["vram_spill"] is True and row.get("vram_bytes") == 0
+                    and row["schema_ok"] is True and row["probe_ms"] is None
+                    and row.get("evicted") is True and client.restart_cuda is not None):
+                check_model_stop()
+                stop.check()
+                client = client.restart_cuda()
+                restarted = True
+                # Keep the initial inventory and digest. A changed tag must
+                # fail the normal identity check before any new generation.
+                pending.appendleft((rank, tag, True))
     raise ProbeError("no_router")
 
 

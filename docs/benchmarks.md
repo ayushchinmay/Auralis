@@ -1,5 +1,38 @@
 # Open Computer Use measurements
 
+## Windows source build · Private CUDA recovery
+
+During 0.155.0 testing, Ollama once reported zero GPU bytes on both
+eligible router candidates. A later run admitted Qwen 3.5 4B on the GPU.
+The cause of the initial CPU-only load is unknown. In development,
+a retry with the same CUDA 13 runtime also returned zero GPU bytes
+once. A separate trace showed CPU-only discovery on one CUDA 13
+start and full GPU residency on the following CUDA 12 start. These
+observations do not establish that one runtime is generally faster
+or more reliable.
+
+The [recovery lab](../benchmarks/windows_router_recovery.py) explicitly
+requested CPU execution only for the initial synthetic probe. It checked
+that the first private server had no models loaded and exited before the
+replacement started. The final test used CUDA 13 first and automatically
+selected CUDA 12 on recovery. It admitted the same Qwen 3.5 4B
+candidate at 2,048 tokens, with all 3,071,289,588 resident bytes on the
+GPU. The first cold probe took 3.79 seconds and eviction took 188 ms.
+The second cold probe took 3.29 seconds. These measurements exclude
+server startup. The warm JSON probe took 130.8 ms.
+Only one post-admission request ran. Both servers reported an empty
+model list before shutdown. No desktop action was requested.
+
+A separate VS Code run using normal discovery admitted the first
+candidate without recovery. The cold probe took 4.25 seconds and the
+warm probe took 137.5 ms. Source Control and Problems opened in order
+and both verified again on replay without another model decision.
+
+To reproduce on the Windows lab branch, leave port 11434 unused, close
+other GPU workloads and run `python -B -m benchmarks.windows_router_recovery`.
+The lab requires an installed candidate and compatible CUDA runtime.
+It skips downloads and refuses to use an existing Ollama service.
+
 ## Windows 0.155.0 · Control selection
 
 The [installer](SHA256SUMS-0.155.0.txt) answered the same

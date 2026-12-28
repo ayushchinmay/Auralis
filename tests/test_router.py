@@ -1,4 +1,4 @@
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 import http.client
 from pathlib import Path
 import socket
@@ -7,7 +7,8 @@ from threading import Thread
 import unittest
 from unittest.mock import patch
 
-from skyfall.audit import Run, packet, timings
+from skyfall import local
+from skyfall.audit import Run, packet, public_row, timings
 from skyfall.config import load_config
 from skyfall.ollama import ModelStop, Ollama, ProbeError, probe_lock
 from skyfall.router import CASES, VIEWER, benchmark, decode_target, router_session
@@ -125,6 +126,104 @@ class RouterTests(unittest.TestCase):
         self.assertEqual([e["status"] for e in self.events], ["spill", "ok"])
         self.assertEqual([b["model"] for op, b in self.client.calls
                           if op == "generate" and not b["keep_alive"]], [first, second])
+
+    @contextmanager
+    def private_retry(self, replacement, *, offline=True, emit=None, auto=True):
+        order = []
+        primary = self.client
+        primary.private_cuda = "cuda_v13" if auto else None
+
+        @contextmanager
+        def start(settings, executable, *, retry_after=None):
+            if retry_after:
+                self.assertEqual(retry_after, "cuda_v13")
+                self.assertEqual(order, ["start", "stop"])
+                self.assertFalse(primary.running)
+                with self.assertRaisesRegex(ProbeError, "probe_busy"), probe_lock(self.root):
+                    self.fail("released the model lock")
+            order.append("restart" if retry_after else "start")
+            try:
+                yield replacement if retry_after else primary
+            finally:
+                order.append("close" if retry_after else "stop")
+
+        self.order = order
+        with (patch.object(local, "private_server", start), patch.object(local, "offline", return_value=offline),
+              router_session(None, self.config, self.root, emit or self.events.append, self.stop,
+                             source=local._owned_client(self.config["ollama"], self.root/"ollama.exe")) as router):
+            yield router
+
+    def test_cpu_only_cuda_probe_rechecks_same_candidate_once(self):
+        first = self.config["roles"]["reflex_router"]["candidates"][0]
+        self.client.spill.add(first)
+        fresh = ViewerClient(self.config)
+        with self.private_retry(fresh) as router:
+            self.assertEqual(self.order, ["start", "stop", "restart"])
+            self.assertIs(router.client, fresh)
+            self.assertEqual(router.row["selected_model"], first)
+            self.assertEqual(router.propose("next", VIEWER)[0].target, "next")
+        self.assertEqual(self.order[-1], "close")
+        self.assertFalse(fresh.running or self.client.running)
+        failed, passed = self.events
+        self.assertTrue(failed["evicted"] and failed["vram_spill"])
+        self.assertTrue(public_row(passed)["cuda_restart"])
+        self.assertEqual([row["rank"] for row in self.events], [1, 1])
+        self.assertIn("restarting its private CUDA server", packet(self.events))
+        self.assertEqual([body["prompt"] for op, body in self.client.calls if op == "generate"],
+                         ['Return exactly {"ok":true} as JSON.', ''])
+
+    def test_second_cpu_load_resumes_candidate_order(self):
+        first, second, _ = self.config["roles"]["reflex_router"]["candidates"]
+        fresh = ViewerClient(self.config)
+        self.client.spill.add(first)
+        fresh.spill.add(first)
+        with self.private_retry(fresh) as router:
+            self.assertEqual(router.row["candidate"], second)
+        self.assertEqual([row["rank"] for row in self.events], [1, 1, 2])
+        self.assertEqual(self.order.count("restart"), 1)
+        self.assertNotIn("cuda_restart", self.events[-1])
+
+    def test_no_restart_when_cuda_disabled_or_partial_or_invalid_json(self):
+        first, second, _ = self.config["roles"]["reflex_router"]["candidates"]
+        for reason in ("disabled", "partial", "schema"):
+            self.client = ViewerClient(self.config)
+            self.client.spill.add(first)
+            original = self.client.call
+            def call(endpoint, body=None):
+                response = original(endpoint, body)
+                if reason == "partial" and first in self.client.running:
+                    self.client.running[first]["size_vram"] = 1024
+                return response
+            self.client.call = call
+            if reason == "schema":
+                self.client.bad_json.add(first)
+            with self.subTest(reason=reason), self.private_retry(None, auto=reason != "disabled") as router:
+                self.assertEqual(router.row["candidate"], second)
+            self.assertEqual(self.order, ["start", "stop"])
+
+    def test_private_restart_fails_closed_if_daemon_appears_or_digest_changes(self):
+        self.client.spill.add(self.config["roles"]["reflex_router"]["candidates"][0])
+        fresh = ViewerClient(self.config)
+        fresh.digest = "b"*64
+        with self.assertRaisesRegex(ProbeError, "daemon_busy"), self.private_retry(fresh, offline=False):
+            self.fail("started a competing server")
+        self.assertEqual(self.order, ["start", "stop"])
+        with self.assertRaisesRegex(ProbeError, "model_changed"), self.private_retry(fresh):
+            self.fail("accepted a different model")
+        self.assertFalse(any(op == "generate" for op, _ in fresh.calls))
+
+    def test_cancellation_and_uncertain_eviction_block_restart(self):
+        self.client.spill.add(self.config["roles"]["reflex_router"]["candidates"][0])
+        with ModelStop() as job:
+            with (self.assertRaisesRegex(ProbeError, "control_cancelled"),
+                  self.private_retry(None, emit=lambda row: job.stop())):
+                self.fail("cancelled request retried")
+            self.assertEqual(self.order, ["start", "stop"])
+        self.client.stuck = True
+        self.client.settings["eviction_timeout_s"] = .05
+        with self.assertRaisesRegex(ProbeError, "eviction_failed"), self.private_retry(None):
+            self.fail("retried with a resident model")
+        self.assertEqual(self.order, ["start", "stop"])
 
     def test_missing_router_never_pulls(self):
         self.client.tags.clear()

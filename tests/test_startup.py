@@ -161,6 +161,25 @@ class StartupTests(unittest.TestCase):
             inspect.side_effect = OSError()
             self.assertEqual(startup.backend(self.exe, {}, True), (None, None))
 
+    def test_recovery_prefers_compatible_alternate_and_respects_overrides(self):
+        self.install(13)
+        self.install(12)
+        with (patch.object(startup, "os", SimpleNamespace(name="nt")),
+              patch.object(startup, "_device") as inspect):
+            inspect.return_value = startup.Device(13050, (8, 6), 3000)
+            self.assertEqual(startup.backend(self.exe, {}, True, previous="cuda_v13"), ("cuda_v12", 3000))
+            self.assertEqual(startup.backend(self.exe, {}, True, previous="cuda_v12"), ("cuda_v13", 3000))
+            self.assertEqual(startup.backend(self.exe, {"CUDA_VISIBLE_DEVICES": "0"}, True,
+                                             previous="cuda_v13"), (None, None))
+            inspect.return_value = startup.Device(13050, (10, 0), 3000)
+            self.assertEqual(startup.backend(self.exe, {}, True, previous="cuda_v13"), ("cuda_v13", 3000))
+        with (patch.object(local, "backend", return_value=(None, None)),
+              patch("skyfall.local.subprocess.Popen") as spawn,
+              self.assertRaisesRegex(ProbeError, "vram_unavailable")):
+            with local.private_server(self.settings, self.exe, retry_after="cuda_v13"):
+                self.fail("started without CUDA")
+        spawn.assert_not_called()
+
     def test_preserve_every_user_override_and_non_windows(self):
         self.install(13)
         with patch.object(startup, "_device") as inspect:

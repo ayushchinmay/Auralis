@@ -894,6 +894,12 @@ submit your request or grant access to the screen or app labels.
   select a compatible installed CUDA runtime for its own private process.
   Set it to `false` or omit it for Ollama's normal discovery. This does
   not change an existing server, driver or system settings.
+- **Windows source build after 0.155.0** · If the private server loads a
+  router entirely on the CPU despite CUDA selection, the app verifies
+  eviction and restarts its own server once. It prefers another installed
+  CUDA runtime if compatible and checks the same model again before
+  sending a user request. This can add a cold start.
+  The recovery path never repeats a desktop action.
 
 ### Find a video frame
 

@@ -1,6 +1,6 @@
 """On-demand, process-local Ollama startup for the Windows panel."""
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import errno
 import os
 from pathlib import Path
@@ -21,10 +21,13 @@ def offline(port):
 
 
 @contextmanager
-def private_server(settings, executable):
+def private_server(settings, executable, *, retry_after=None):
     """Use a private loopback port and stop only the process we spawned."""
-    library, free = backend(executable, os.environ, settings.get("windows_auto_cuda", False))
+    library, free = backend(executable, os.environ, settings.get("windows_auto_cuda", False),
+                            previous=retry_after)
     check_model_stop()
+    if retry_after is not None and (not library or free is None):
+        raise ProbeError("vram_unavailable")
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -62,6 +65,7 @@ def private_server(settings, executable):
             check_model_stop()
             if child.poll() is None and time.monotonic() < deadline and isinstance(ready.get("version"), str):
                 client = Ollama(dict(settings, url=url))
+                client.private_cuda = library if free is not None else None
                 client.free_vram = free
                 client.telemetry_seen = free is not None
                 yield client
@@ -91,5 +95,31 @@ def panel_client(settings):
     if not local.is_absolute() or not exe.is_file():
         raise ProbeError("unavailable")
     check_model_stop()
-    with private_server(settings, exe) as private:
+    with _owned_client(settings, exe) as private:
         yield private
+
+
+@contextmanager
+def _owned_client(settings, exe):
+    """Only the owner may replace a private process, under the original admission lock."""
+    with ExitStack() as servers:
+        private = servers.enter_context(private_server(settings, exe))
+
+        def restart():
+            check_model_stop()
+            if private.restart_cuda is not restart or private.models("ps"):
+                raise ProbeError("daemon_busy")
+            private.restart_cuda = None
+            servers.close()  # Wait for the old process before measuring free memory again.
+            check_model_stop()
+            if not offline(11434):
+                raise ProbeError("daemon_busy")
+            check_model_stop()
+            return servers.enter_context(private_server(settings, exe, retry_after=private.private_cuda))
+
+        if private.private_cuda in ("cuda_v13", "cuda_v12"):
+            private.restart_cuda = restart
+        try:
+            yield private
+        finally:
+            private.restart_cuda = None
