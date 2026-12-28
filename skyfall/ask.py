@@ -759,7 +759,7 @@ class Workspace:
                                         spare=spare - int(launched), request=command)
                 if result.outcome in ("opened", "present") and not stop.is_set():
                     from .app_sequence import Step, replay_command
-                    self.app_replay = replay_command((Step(app, explicit=bool(explicit)),), (prepared,))
+                    self.app_replay = replay_command((Step(app, command, explicit=bool(explicit)),), (prepared,))
                     self.tool_context = (prior.after_success(pid, handle, goals, prepared[0]) if prior
                                          else ToolContext(app, pid, handle).record_views(prepared[0]))
                 return result

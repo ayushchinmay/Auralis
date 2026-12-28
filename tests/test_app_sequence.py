@@ -134,7 +134,7 @@ class AppSequenceTests(TestCase):
         self.windows[app] = (100 + len(self.opened), 40 + len(self.opened))
         return (*self.windows[app], 9)
 
-    def navigate(self, prepared, pid, hwnd, verify, boundary, stop, focus, *, spare, confirm=True):
+    def navigate(self, prepared, pid, hwnd, verify, boundary, stop, focus, *, spare, confirm=True, request=None):
         self.assertFalse(confirm)
         with self.guard(boundary, stop) as guard:
             verify(stop)
@@ -142,7 +142,8 @@ class AppSequenceTests(TestCase):
             guard.check()
             self.tools.append(prepared[0])
             self.spare.append(spare)
-        return Review("navigation", "ok", "", "opened")
+        detail = "Microphone Block" if app_sequence.navigation.device_report(request, prepared[0]) else ""
+        return Review("navigation", "ok", detail, "opened")
 
     def send(self, text, *, progress=None, ai=False, explicit=False, startup=False, observe=None,
              workspace=False, automatic=False, reading="Measured visible tabs", conditional=False):
@@ -171,6 +172,53 @@ class AppSequenceTests(TestCase):
             return self.work.navigate_sequence(text, boundary=self.initial, stop=self.stop, progress=progress,
                                                ai=ai, allow_start=startup, explicit=explicit,
                                                workspace=workspace, automatic=automatic)
+
+    def test_device_report_survives_sequence_and_replay_without_saving_the_answer(self):
+        from skyfall.routines import from_command
+        command = "Check microphone permissions in Chrome then Open Search in VS Code"
+        result = self.send(command)
+        self.assertIn("Microphone Block", result.detail)
+        self.assertEqual(self.work.app_replay, command)
+        routine = from_command("Sound setup", self.work.app_replay)
+        self.assertEqual(routine.command(), command)
+        self.assertIn("Read Microphone default", routine.describe())
+        self.assertNotIn("Block", str(routine.steps))
+        self.assertIn("Read the Microphone default", app_sequence.parse(command)[0].describe(False))
+        self.focused = self.initial
+        plain = self.send("Open microphone settings in Chrome then Open Search in VS Code")
+        self.assertNotIn("Microphone Block", plain.detail)
+        self.assertNotIn("Check", self.work.app_replay)
+        self.work.session.model_call.assert_not_called()
+
+    def test_saved_check_samples_the_current_default_on_every_replay(self):
+        from skyfall.routines import from_command
+        from skyfall.navigation import plan
+        routine = from_command("Sound check", "Read my microphone permissions in Chrome")
+        samples = iter(("block", "ask"))
+
+        def read(*args, defaults, **kwargs):
+            self.assertEqual(defaults, {})
+            defaults["micprefs"] = next(samples)
+            return ["present"]
+
+        with patch("skyfall.navigation.navigate_many", side_effect=read) as reader:
+            for value in ("Block", "Ask"):
+                command = routine.command()
+                prepared = (plan(command, "chrome.exe"), False)
+                result = self.work._navigate(prepared, 100, 20, Mock(), self.initial, self.stop,
+                                             request=command, confirm=False)
+                self.assertIn("Microphone " + value, result.detail)
+                self.assertNotIn("Camera", result.detail)
+            self.assertEqual(reader.call_count, 2)
+
+    def test_device_routine_ids_have_no_authority_in_other_apps_or_mixed_pages(self):
+        for app, keys in (("msedge", ("checkmic",)), ("code", ("checkcamera",)),
+                          ("chrome", ("checkcamera", "downloads")), ("chrome", ("checkmic", "checkcamera"))):
+            with self.assertRaises(ValueError):
+                app_sequence.fixed_command(((app, False, keys),))
+        for text in ("Check camera permissions in Chrome", "Open Chrome then Check microphone permissions"):
+            steps = app_sequence.fixed_steps(text)
+            self.assertEqual(app_sequence.fixed_command(steps), text)
 
     def test_capacity_gate_rechecks_before_replay_and_never_launches_browser(self):
         from skyfall import system_status as status

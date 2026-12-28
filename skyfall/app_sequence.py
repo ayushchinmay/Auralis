@@ -14,6 +14,17 @@ from .ollama import ProbeError
 _METRIC_NAMES = {"cpu": "CPU", "memory": "memory", "both": "CPU and memory"}
 
 
+# Routine-only IDs preserve the read intent without persisting a device
+# state. Native navigation still receives the existing fixed page IDs.
+DEVICE_CHECKS = {"checkcamera": "Camera", "checkmic": "Microphone"}
+
+
+def _stored_keys(command, routes):
+    if routes and routes == navigation.single_device(command):
+        return ("checkcamera" if routes[0][1] == "cameraprefs" else "checkmic",)
+    return tuple(key for _, key in routes)
+
+
 @dataclass(frozen=True, repr=False)
 class Step:
     app: str
@@ -52,6 +63,8 @@ class Step:
             text += " → " + goal_views.describe(self.purposes)
         elif self.command:
             routes = self.routes()
+            if note := navigation.device_preview(self.command, routes):
+                return text + " - " + note
             text += " → " + (" → ".join(navigation.LABELS[key] for _, key in routes) or "Local AI picks one view")
         if self.tab_metric:
             text += " \u2192 Compare visible tab " + _METRIC_NAMES[self.tab_metric]
@@ -202,7 +215,7 @@ def fixed_steps(command):
         routes = step.routes()
         if (step.file_goal or step.purposes or (step.command and not routes) or any(owner != step.app for owner, _ in routes)):
             raise ValueError("Unsupported routine step")
-        result.append((step.app, step.explicit, tuple(key for _, key in routes)))
+        result.append((step.app, step.explicit, _stored_keys(step.command, routes)))
     if not result:
         raise ValueError("Name a supported app and its views")
     return tuple(result)
@@ -235,12 +248,18 @@ def fixed_command(steps):
         app, explicit, keys = step
         if (type(app) is not str or app not in launch.CATALOG or app in apps or type(explicit) is not bool
                 or type(keys) is not tuple or len(keys) > 4 or not (explicit or keys)
-                or any(type(key) is not str or key not in navigation.LABELS for key in keys)):
+                or any(type(key) is not str or (key not in navigation.LABELS and key not in DEVICE_CHECKS) for key in keys)):
             raise ValueError("Invalid app or destination")
         apps.add(app)
         title = launch.CATALOG[app].title
         if explicit:
             clauses.append("Open " + title)
+        if any(key in DEVICE_CHECKS for key in keys):
+            if app != "chrome" or len(keys) != 1:
+                raise ValueError("Invalid Chrome device check")
+            suffix = "" if explicit else " in Chrome"
+            clauses.append("Check " + DEVICE_CHECKS[keys[0]].lower() + " permissions" + suffix)
+            continue
         for index, key in enumerate(keys):
             scope = index == (len(keys)-1 if len(steps) == 1 else 0)
             suffix = " in " + title if not explicit and scope else ""
@@ -271,7 +290,7 @@ def replay_command(steps, prepared):
             return None
         if any(owner != step.app for owner, _ in routes):
             return None
-        entries.append((step.app, step.explicit, tuple(key for _, key in routes)))
+        entries.append((step.app, step.explicit, _stored_keys(step.command, routes)))
     try:
         command = fixed_command(tuple(entries))
     except ValueError:
@@ -496,13 +515,14 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
             elif option[0]:
                 # Spend spare View menu actions at most once, even if VS Code is revisited.
                 reply = work._navigate(option, pid, handle, verify, current, stop, activate,
-                                       spare=spare if step.app == "code" else 0, confirm=False)
+                                       spare=spare if step.app == "code" else 0, confirm=False, request=step.command)
                 if step.app == "code":
                     spare = 0
                 if reply.outcome not in ("opened", "present"):
                     return Review("navigation", f"Stopped at {title}", reply.detail, reply.outcome)
                 title += " → " + " → ".join(navigation.LABELS[key] for _, key in option[0])
-                if tuple(option[0]) == (("audacity", "audtiming"),):
+                if (tuple(option[0]) == (("audacity", "audtiming"),) or
+                        navigation.device_report(step.command, option[0])):
                     title += "\n" + reply.detail
             else:
                 with DispatchGuard(current, stop, target_focus=handle) as guard:

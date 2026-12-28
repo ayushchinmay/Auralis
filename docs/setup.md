@@ -2180,8 +2180,16 @@ the default denies access. Individual sites can have exceptions. This
 does not identify active recording or read site names. Use **Open camera
 settings** to navigate without requesting a reading.
 
-In Windows 0.166.0, keep one regular English
-Chrome window open. In **Ask**, type or say "Check camera and microphone
+On the development branch, you can include a check in a routine.
+With Chrome and VS Code running, type **Check microphone permissions in
+Chrome then open Search in VS Code** in Ask. Review the two steps and
+choose **Run tools**. The panel keeps the reading alongside the verified
+destinations. Save the completed sequence in **Routines** to check again
+on each run. The routine stores the device check and the Search view.
+Each replay reads the current default. Older routines saved as plain
+navigation still only open the page. Save a new check to request a reading.
+
+For both devices, keep one regular English Chrome window open. In **Ask**, type or say "Check camera and microphone
 permissions in Chrome". Choose **Open** to run the check. Automatic navigation
 uses the same session permission as other browser tools. The check reserves
 eight actions, including the route back through Site settings. Start Chrome

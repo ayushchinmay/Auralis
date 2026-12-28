@@ -243,10 +243,34 @@ def routine_trial(panel, children, requested, run, desk, wait, data):
                 wait(fresh)
                 check(fresh.summary.cget("text") == "Routine changed" and not fresh.routine_enabled(item)
                       and not requested and actions() == stopped, "stale approval reused")
+                # A device check must survive another app taking focus and
+                # a routine round trip. Count fresh reads, including on a page
+                # already open, without touching either permission control.
+                command = "Check microphone permissions in Chrome then Open Search in VS Code"
+                fresh.text.set(command)
+                fresh.preview()
+                check("Microphone default" in fresh.detail.cget("text") and not requested, "device preview")
+                fresh.open_button.invoke()
+                wait(fresh)
+                check(fresh.work.app_replay == command and "Microphone Block" in fresh.detail.cget("text")
+                      and len(requested) == 2, "missing device result " + fresh.summary.cget("text"))
+                requested.clear()
+                other.save(from_command("Sound setup", fresh.work.app_replay), other.read(), approved=True)
+                fresh.text.set("Run routine Sound setup")
+                fresh.preview()
+                check("Read Microphone default" in fresh.detail.cget("text") and not requested, "lost check")
+                fresh.open_button.invoke()
+                wait(fresh)
+                check("Microphone Block" in fresh.detail.cget("text") and len(requested) == 2
+                      and actions() == stopped + ["micprefs", "find"] * 2, "device routine replay")
+                saved = [json.loads(path.read_bytes()) for path in other.path.glob("*.json")]
+                check("Microphone Block" not in str(run.events) and
+                      any(row["steps"] == [["chrome", False, ["checkmic"]], ["code", False, ["find"]]]
+                          for row in saved) and "block" not in str(saved).lower(), "private reading persisted")
                 check(not inference.called and session.router is None and panel.session.router is None,
                       "unexpected routine inference")
                 check(name.casefold() not in str(run.events).casefold(), "routine name in run log")
-                return dict(saved=True, reloaded=True, voice=True, conditional=True, permission_checked=True, stale_blocked=True,
+                return dict(saved=True, reloaded=True, voice=True, device_check=True, conditional=True, permission_checked=True, stale_blocked=True,
                             cold_ms=times[0], present_ms=times[1], replay_ms=times[2],
                             starts=len(children), calls=inference.call_count, verified=actions(),
                             stopped_after="downloads")
@@ -1129,6 +1153,12 @@ def exercise_start(name, home, job, task):
         profiles = {"code": home/"code", "pcbnew": home}
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     flags = {key: profile_flags(key, path, name, hidden_bar=task == "sequence-recover") for key, path in profiles.items()}
+    if task == "sequence-routines":
+        default = profiles["chrome"] / "blank" / "Default"
+        default.mkdir()
+        with (default / "Preferences").open("x", encoding="utf8") as output:
+            json.dump({"profile": {"default_content_setting_values": {"media_stream_mic": 2}}}, output)
+        flags["chrome"].insert(0, "--disable-backgrounding-occluded-windows")
     if task == "sequence-tabs-ai":
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     if task in ("sequence-memory", "sequence-edge-memory", "sequence-tabs-ai", "sequence-review"):
