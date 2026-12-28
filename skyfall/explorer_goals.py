@@ -20,6 +20,9 @@ EXTENSIONS = MappingProxyType({
     "zip": (".zip",),
     "drawing": (".dwg", ".dxf", ".kicad_pcb", ".kicad_sch"),
     "project": (".flp", ".als", ".rpp", ".kicad_pro", ".f3d"),
+    "design": (".psd", ".ai"),
+    "creative project": (".prproj", ".aep", ".blend"),
+    "ltspice symbol": (".asy",),
 })
 _SUFFIXES = frozenset(ext for group in EXTENSIONS.values() for ext in group)
 # Narrow categories only. This table cannot make another extension eligible.
@@ -29,6 +32,8 @@ FORMATS = MappingProxyType({
     "fusion 360 project": ".f3d", "excel workbook": ".xlsx", "word document": ".docx",
     "powerpoint presentation": ".pptx", "csv": ".csv", "wav": ".wav", "mp3": ".mp3",
     "png": ".png", "mp4": ".mp4",
+    "photoshop document": ".psd", "illustrator document": ".ai", "premiere pro project": ".prproj",
+    "after effects project": ".aep", "blender project": ".blend",
 })
 
 
@@ -92,10 +97,12 @@ class Goal:
     kind: str = ""
     name: str = ""
     fragment: str = ""
+    day: str = ""
 
     def __post_init__(self):
         if (any(type(x) is not str for x in (self.folder, self.order, self.kind, self.name, self.fragment))
-                or self.folder not in FOLDERS):
+                or self.folder not in FOLDERS or type(self.day) is not str
+                or self.day not in ("", "today", "yesterday") or (self.day and self.order not in RANKS)):
             raise ValueError("Invalid known folder")
         if self.order == "folder":
             valid = not self.kind and not self.name and not self.fragment
@@ -129,7 +136,10 @@ _RANKED = re.compile(r"(?:(?:the|my) )?(" + "|".join(_ORDERS) + r") ([a-z0-9 ]+?
 _KINDS = {"p d f": "pdf", "photo": "image", "picture": "image", "music": "audio", "zip archive": "zip",
           "f l studio project": "fl studio project", "flp": "fl studio project",
           "excel spreadsheet": "excel workbook", "powerpoint": "powerpoint presentation",
-          "ableton live set": "ableton project", "kicad pcb": "kicad board"}
+          "ableton live set": "ableton project", "kicad pcb": "kicad board",
+          "photoshop": "photoshop document", "illustrator": "illustrator document",
+          "premiere project": "premiere pro project", "lt spice symbol": "ltspice symbol"}
+_DAY = re.compile(r"(.+) (?:from|modified) (today|yesterday)", re.I)
 
 
 _SCREENSHOT = re.compile(_SHOW + r"(?:(?:the|my) )?(last|" + "|".join(_ORDERS)
@@ -146,8 +156,11 @@ def request(text) -> Goal | None:
     # Plain "Open Downloads" may refer to a browser. Require an explicit folder or Explorer scope.
     if folder := _FOLDER.fullmatch(phrase):
         return Goal(folder[1].lower()) if folder[2] or folder[3] else None
+    day = ""
+    if dated := _DAY.fullmatch(phrase):
+        phrase, day = dated[1], dated[2].lower()
     if shot := _SCREENSHOT.fullmatch(phrase):
-        return Goal("screenshots", _ORDERS.get(shot[1].lower(), "newest"), "image")
+        return Goal("screenshots", _ORDERS.get(shot[1].lower(), "newest"), "image", day=day)
     fragment = ""
     if trailing := _FILTER.fullmatch(phrase):
         phrase, fragment = trailing[1], trailing[3] or trailing[5]
@@ -159,15 +172,19 @@ def request(text) -> Goal | None:
     item, folder = match[1], match[3].lower()
     if match[2].lower() == "on" and folder != "desktop":
         return None
-    if not fragment and safe_name(item):
+    if not fragment and not day and safe_name(item):
         return Goal(folder, "exact", name=item)
+    if dated := _DAY.fullmatch(item):
+        if day:
+            return None
+        item, day = dated[1], dated[2].lower()
     if filtered := _FILTER.fullmatch(item):
         if fragment:
             return None
         item, fragment = filtered[1], filtered[3] or filtered[5]
         if not safe_fragment(fragment):
             return None
-    if fragment:
+    if fragment and not day:
         category = re.sub(r"^(?:the|my|a|an) ", "", item.lower()).removesuffix(" file")
         kind = _KINDS.get(category, category)
         if kind in _TYPES:
@@ -175,7 +192,7 @@ def request(text) -> Goal | None:
     if ranked := _RANKED.fullmatch(item.lower()):
         kind = _KINDS.get(ranked[2], ranked[2])
         if kind in _TYPES:
-            return Goal(folder, _ORDERS[ranked[1]], kind, fragment=fragment)
+            return Goal(folder, _ORDERS[ranked[1]], kind, fragment=fragment, day=day)
     return None
 
 
@@ -226,6 +243,10 @@ def vocabulary() -> dict[str, str]:
     return {
         **prompts,
         **{words + " in documents": text + " in Documents" for words, text in prompts.items()},
+        "show me my latest screenshot from yesterday": "Show me my latest screenshot from yesterday",
+        "select the newest p d f in downloads from today": "Select the newest PDF in Downloads from today",
+        "find my latest photoshop document in pictures": "Find my latest Photoshop document in Pictures",
+        "find my latest blender project in documents": "Find my latest Blender project in Documents",
         "show me my second newest screenshot": "Show me my second newest screenshot",
         "select the second largest video in videos": "Select the second largest video in Videos",
         "show me my latest screenshot": "Show me my latest screenshot",

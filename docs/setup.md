@@ -79,6 +79,20 @@ folder. Explorer may display thumbnails, previews and other filenames.
 | Select Report.pdf in Documents | Type a single filename |
 | Select the oldest project on my Desktop | Type a category and order |
 
+**On the Windows development branch**, type or say **Show me my latest
+screenshot from yesterday** or **Select the newest PDF in Downloads from
+today**. The assistant uses the local calendar date of the last modification,
+including for files downloaded earlier. It checks the date before ranking
+and stops if there is no match. To combine filters, type
+`Find the largest Photoshop file matching "Banner" in Pictures from today`.
+
+Two more spoken requests are **Find my latest Photoshop document in
+Pictures** and **Find my latest Blender project in Documents**. Type
+**Illustrator document**, **Premiere Pro project**, **After Effects project**
+or **LTspice symbol** as the file type in a ranked search. The assistant
+matches .psd, .blend, .ai, .prproj, .aep and .asy by extension. It skips
+.asc files because that extension can also contain exported keys.
+
 **Folder choice in Windows 0.153.0**
 
 Say “Show me my latest PDF” or “Find my latest FL Studio project”,

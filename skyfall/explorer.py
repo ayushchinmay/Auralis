@@ -2,6 +2,7 @@
 from base64 import b64encode
 from contextlib import ExitStack, contextmanager
 import ctypes as c
+from datetime import date, timedelta
 import os
 from pathlib import Path
 import stat
@@ -45,6 +46,8 @@ def preview(goal, automatic):
     if goal.fragment:
         what += " with the quoted text in its filename"
     by = " by modified time" if goal.order.endswith(("newest", "oldest")) else ""
+    if goal.day:
+        by = f" modified {goal.day} (local time)"
     return f"Select {what}{by} in {place}. Explorer may show previews. {how}"
 
 
@@ -103,6 +106,9 @@ def _select(folder, goal, stop):
     if goal.order == "folder":
         return None
     position, metric = RANKS.get(goal.order, (1, goal.order))
+    # Recompute on the final scan so a midnight rollover invalidates a stale
+    # selection. Local calendar days can be shorter or longer than 24 hours.
+    day = date.today() - timedelta(days=int(goal.day == "yesterday")) if goal.day else None
     # Keep one extra neighbor to detect ties on either side of the requested file.
     ranked = []
     with os.scandir(folder) as entries:
@@ -126,6 +132,12 @@ def _select(folder, goal, stop):
             if stamp is None or len(str(path)) >= 260:
                 continue
             _, _, size, modified = stamp
+            if day:
+                try:
+                    if date.fromtimestamp(modified // 1_000_000_000) != day:
+                        continue
+                except (OverflowError, OSError, ValueError):
+                    continue
             rank = {"exact": 0, "matching": 0, "newest": modified, "oldest": -modified,
                     "largest": size, "smallest": -size}[metric]
             if len(ranked) <= position or rank > ranked[-1][0]:

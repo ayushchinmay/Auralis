@@ -41,6 +41,27 @@ class ExplorerGoalTests(TestCase):
         for kind in EXTENSIONS:
             self.assertEqual(request(f"Select the oldest {kind} in Documents"), Goal("documents", "oldest", kind))
 
+    def test_day_filters_are_ranked_only_and_keep_their_scope(self):
+        target = Goal("downloads", "newest", "pdf", day="yesterday")
+        for phrase in ("Find the latest PDF in Downloads from yesterday",
+                       "Find the newest PDF modified yesterday in Downloads",
+                       explorer_goals.with_folder("Show me my latest PDF from yesterday", "downloads")):
+            self.assertEqual(request(phrase), target)
+        self.assertEqual(request('Find the largest Photoshop file matching "Banner" in Pictures from today'),
+                         Goal("pictures", "largest", "photoshop document", fragment="Banner", day="today"))
+        self.assertEqual(request("Show me my second newest screenshot from yesterday"),
+                         Goal("screenshots", "second newest", "image", day="yesterday"))
+        for invalid in ("Select Demo.pdf in Downloads from today", "Open my latest screenshot from yesterday",
+                        "Find the newest PDF from yesterday in Downloads from today",
+                        "Select a PDF matching 'test' in Documents from yesterday",
+                        "Find the newest PDF in Downloads from today then open it"):
+            self.assertIsNone(request(invalid))
+        for day in ("last month", None, "TODAY"):
+            with self.assertRaises(ValueError):
+                Goal("documents", "newest", "pdf", day=day)
+        with self.assertRaises(ValueError):
+            Goal("documents", day="today")
+
     def test_screenshot_and_copy_names_are_single_files(self):
         for words in ("Show me my latest screenshot", "Where is my last screen shot?",
                       "Select the most recent screenshot in File Explorer"):
@@ -168,6 +189,11 @@ class ExplorerGoalTests(TestCase):
         self.assertEqual(request('Find an Excel workbook matching "Sales" in Documents'),
                          Goal("documents", "matching", "excel workbook", fragment="Sales"))
         self.assertIsNone(request("Find the latest Word macro in Documents"))
+        self.assertEqual(request("Find the newest LTspice symbol in Documents"),
+                         Goal("documents", "newest", "ltspice symbol"))
+        self.assertFalse(safe_name("Export.asc"))
+        self.assertFalse(safe_name("Scene.blend", "project"))
+        self.assertFalse(safe_name("Poster.psd", "drawing"))
 
     def test_ordinal_selection_preserves_folder_and_quoted_filter(self):
         text = 'Find the third most recent PDF matching "Draft"'
@@ -184,7 +210,7 @@ class ExplorerGoalTests(TestCase):
     def test_closed_voice_commands_fit_without_overriding_existing_grammar(self):
         aliases = tuple(chr(97 + i) * 32 for i in range(12))
         commands = vocabulary()
-        self.assertEqual(len(commands), 23)
+        self.assertEqual(len(commands), 27)
         self.assertIn("open my downloads folder", commands)
         self.assertIn("select the newest p d f in downloads", commands)
         self.assertIn("select the largest video in videos", commands)

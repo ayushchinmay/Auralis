@@ -1,5 +1,6 @@
 """Selection, Windows sharing and the one-shot handshake. No live navigation."""
 from contextlib import nullcontext
+from datetime import date, datetime, timedelta
 from io import BytesIO
 import os
 from pathlib import Path
@@ -47,6 +48,21 @@ class SelectionTests(TestCase):
             self.assertEqual(explorer._select(self.folder, exact, self.stop)[0], self.b.name)
             with patch.object(explorer.os, "scandir", side_effect=AssertionError("folder enumeration")):
                 self.assertIsNone(explorer._select(self.folder, Goal("desktop"), self.stop))
+
+    def test_local_midnight_filters_before_ranking_and_never_falls_back(self):
+        midnight = int(datetime(2025, 1, 1).timestamp())
+        os.utime(self.a, (midnight - 1, midnight - 1))
+        os.utime(self.b, (midnight, midnight))
+        with (patch.object(explorer, "date", wraps=date) as clock,
+              patch.object(Path, "open", side_effect=AssertionError("file contents"))):
+            clock.today.return_value = date(2025, 1, 1)
+            for day, winner in (("today", self.b), ("yesterday", self.a)):
+                goal = Goal("documents", "largest", "pdf", day=day)
+                self.assertEqual(explorer._select(self.folder, goal, self.stop)[0], winner.name)
+                self.assertIn("modified " + day, explorer.preview(goal, False))
+            clock.today.return_value += timedelta(days=2)
+            with self.assertRaisesRegex(ProbeError, "missing"):
+                explorer._select(self.folder, goal, self.stop)
 
     def test_second_and_third_rank_after_filtering_and_ties_on_either_side(self):
         def pick(words):

@@ -1,6 +1,7 @@
 """Exercise Explorer requests with disposable files and no Windows shell handoff."""
 
 from contextlib import closing, nullcontext
+from datetime import date, timedelta
 import os
 from pathlib import Path
 from threading import Event
@@ -61,11 +62,19 @@ TITLES = {
 }
 
 
-def recognize(run):
+DATED_SPEECH = (
+    ("show me my latest screenshot from yesterday", "screenshots", "newest", "image"),
+    ("select the newest p d f in downloads from today", "downloads", "newest", "pdf"),
+    ("find my latest blender project in documents", "documents", "newest", "blender project"),
+    ("find my latest photoshop document in pictures", "pictures", "newest", "photoshop document"),
+)
+
+
+def recognize(run, commands):
     drafts = []
     with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
         speech_only(engine)
-        for words, folder, order, kind in SPEECH:
+        for words, folder, order, kind in commands:
             pcm = synthesize(speaker, words, "Zira")
             draft = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
                                Event(), ask=True, browser="named")
@@ -74,19 +83,20 @@ def recognize(run):
                 check(explorer_goals.needs_folder(text), "expected a folder prompt for " + kind)
                 folder = "documents"
                 text = explorer_goals.with_folder(text, folder)
-            check(text and explorer_goals.request(text) == explorer_goals.Goal(folder, order, kind, ""),
+            day = words.split()[-1] if words.endswith(("from today", "from yesterday")) else ""
+            check(text and explorer_goals.request(text) == explorer_goals.Goal(folder, order, kind, day=day),
                   "Explorer speech mismatch "+order)
             drafts.append(draft)
     return drafts
 
 
 def exercise_explorer(name, home, job, task):
-    check(os.name == "nt" and branch().startswith("lab/") and job and task == "navigation", "Windows Explorer lab only")
+    check(os.name == "nt" and branch().startswith("lab/") and job and task in ("navigation", "dated"), "Windows Explorer lab only")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir())
           and home.parent.parent == Path("artifacts/runs").resolve(), "blank lab directory required")
-    folders = {key: home/("lab-"+key) for key in ("downloads", "documents", "videos", "screenshots", "camera roll")}
+    folders = {key: home/("lab-"+key) for key in ("downloads", "documents", "videos", "screenshots", "camera roll", "pictures")}
     for folder in folders.values():
         folder.mkdir()
     fingerprints = {}
@@ -134,8 +144,20 @@ def exercise_explorer(name, home, job, task):
     config["ollama"].update(auto_pull=False, panel_inventory=False)
     prepare_only(run, folders["downloads"], newest)
     prepare_only(run, folders["screenshots"], shot)
+    commands = SPEECH
+    if task == "dated":
+        commands += DATED_SPEECH
+        blend = create("documents", "Scene.blend", 20, base)
+        create("documents", "Newer scene.aep", 20, base+90)
+        create("documents", "Scene.blend.exe", 20, base+120)
+        poster = create("pictures", "Demo poster.psd", 25, base)
+        create("pictures", "Other poster.ai", 30, base+60)
+        symbol = create("documents", "Amplifier.asy", 34, base)
+        prepare_only(run, folders["documents"], blend)
+        prepare_only(run, folders["documents"], symbol)
+        stamp(previous, base - 86400)
     (folder_voice, pdf_voice, video_voice, shot_voice, previous_voice, smaller_voice,
-     shots, camera, picture, pdf_prompt, studio_prompt, studio_scoped) = recognize(run)
+     shots, camera, picture, pdf_prompt, studio_prompt, studio_scoped, *extra) = recognize(run, commands)
     waiting, stale = Event(), Event()
     pending = None
     statuses = []
@@ -326,6 +348,18 @@ def exercise_explorer(name, home, job, task):
             submit("videos", smaller, "verified", lambda: panel.voice_draft(smaller_voice))
             submit("camera roll", None, "verified", lambda: panel.voice_draft(camera))
             submit("camera roll", photo, "verified", lambda: panel.voice_draft(picture))
+            if extra:
+                yesterday, today, blender, photoshop = extra
+                with patch.object(explorer, "date", wraps=date) as clock:
+                    clock.today.return_value = date.fromtimestamp(base)
+                    submit("screenshots", previous, "verified", lambda: panel.voice_draft(yesterday))
+                    submit("downloads", newest, "verified", lambda: panel.voice_draft(today))
+                    submit("documents", blend, "verified", lambda: panel.voice_draft(blender))
+                    submit("pictures", poster, "verified", lambda: panel.voice_draft(photoshop))
+                    panel.text.set("Find the newest LTspice symbol in Documents")
+                    submit("documents", symbol, "verified", enter)
+                    clock.today.return_value += timedelta(days=3)
+                    submit("downloads", None, "missing", lambda: panel.voice_draft(today))
             panel.text.set('Find the latest PDF matching "invoice" in Downloads')
             submit("downloads", invoice, "verified", enter)
             panel.text.set('Find a PDF in Downloads with "Invoice" in its name')
@@ -364,5 +398,5 @@ def exercise_explorer(name, home, job, task):
                *(p.name for p in fingerprints)]
     audit = audit.casefold()
     check(not any(value.casefold() in audit for value in private), "private data in Explorer audit")
-    return dict(voice_follow_up=True, folder_choice=True, app_format=True, native_prepare=True, native_launch_mocked=True, speech=len(SPEECH), preview=True, model_calls=0, stale_blocked=True,
+    return dict(voice_follow_up=True, folder_choice=True, app_format=True, native_prepare=True, native_launch_mocked=True, speech=len(commands), preview=True, model_calls=0, stale_blocked=True,
                 files_unchanged=True, audit_redacted=True, statuses=statuses)
