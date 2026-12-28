@@ -639,7 +639,9 @@ class Workspace:
         from . import page_intent, tree_goals, tree_navigation
         self.discard()
         self.tree_replay = ""
-        goal = tree_goals.request(text, self.check.image_name() if self.check else None)
+        image = self.check.image_name() if self.check else None
+        goal = tree_goals.request(text, image)
+        via_menu = tree_goals.menu_body(text, image) is not None
         inferred = isinstance(goal, page_intent.Purpose)
         if inferred:
             if ai is not True:
@@ -650,11 +652,12 @@ class Workspace:
         if not goal:
             return Review("navigation", "Check the path", "Try “Open settings tree Display > Colors”.", "abstain")
         self._drop_adapter()
-        state = tree_navigation.navigate(self, goal, boundary, stop, progress)
+        options = {"via_menu": True} if via_menu else {}
+        state = tree_navigation.navigate(self, goal, boundary, stop, progress, **options)
         self.session.run.emit(dict(event="tree_navigation", status=state))
         title, detail = tree_navigation.OUTCOMES[state]
         if state in ("present", "opened") and not stop.is_set():
-            self.tree_replay = goal.command()
+            self.tree_replay = tree_goals.menu_command(goal) if via_menu else goal.command()
             if inferred:
                 detail = f"Local AI chose {goal.labels[0].title()}. Replay uses the same topic without AI."
         return Review("navigation", title, detail, state, inferred)

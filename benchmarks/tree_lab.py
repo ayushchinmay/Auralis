@@ -86,12 +86,15 @@ def fixture(desk, name, home, job, *, mode):
 
 def exercise_tree(name, home, job, task):
     check(os.name == "nt" and branch().startswith("lab/") and
-          task in ("navigation", "discover", "intent", "sheets", "documents", "sheet-intent", "ring"),
+          task in ("navigation", "discover", "intent", "sheets", "documents", "sheet-intent", "ring",
+                   "menu-pages", "menu-ai", "menu-wrong", "menu-stop", "menu-toggle", "menu-duplicate", "menu-collision",
+                   "menu-bar", "menu-bar-duplicate", "menu-stale"),
           "Windows tree lab only")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     run, config = Run(), load_config(Path("config.yaml"))
-    ai = task in ("intent", "sheet-intent")
+    ai = task in ("intent", "sheet-intent", "menu-ai")
+    menu = task.startswith("menu-")
     mode = {"intent": "discover", "sheet-intent": "sheets", "ring": "sheets"}.get(task, task)
     config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     focus, results, layers = [], [], set()
@@ -99,13 +102,20 @@ def exercise_tree(name, home, job, task):
     with (fixture(desk, name, home, job, mode=mode) as (pid, hwnd, state),
           closing(Session(config, run)) as session, closing(Panel(tk.Tk(), session, start_in_ask=True)) as panel):
         root = panel.root
-        if task == "ring":
+        if task == "ring" or menu:
             root.geometry("+740+12")
         root.update()
         origin = root.winfo_id()
 
+        def target_window():
+            if menu and not desktop.enabled(hwnd):
+                popup = desktop.owner(hwnd, 6)
+                if popup and popup != hwnd and desktop.visible(popup) and desktop.enabled(popup):
+                    return popup
+            return hwnd
+
         def activate(target):
-            check(target == hwnd and not focus and state(), "unexpected foreground transfer")
+            check(target == target_window() and not focus and state(), "unexpected foreground transfer")
             focus.append(target)
             return True
 
@@ -411,9 +421,81 @@ def exercise_tree(name, home, job, task):
             verify(16, previous[1] + 3, mask | 1)
             check(calls.call_count == 1, "layout change reran inference")
 
+        def menu_pages():
+            text = "Open preferences and find the buffer size"
+            panel.text.set(text)
+            panel.preview()
+            enter()
+            check(not focus and not panel.busy, "preview acted")
+            verify(1, 0, 0)
+            with patch.dict(config["safety"], max_batch=2):
+                navigate(text, "budget")
+                check(not focus, "insufficient budget moved focus")
+            if task in ("menu-stop", "menu-stale"):
+                stop, steps = ApprovalStop(), []
+                def interrupt(index, total, label):
+                    steps.append(label)
+                    if label != "Opening Preferences":
+                        return
+                    if task == "menu-stop":
+                        stop.set()
+                        return
+                    lab.isolated(desk, name)
+                    (home/"rename.flag").touch(exist_ok=False)
+                    until = time.monotonic()+3
+                    while not (home/"renamed.flag").is_file():
+                        check(time.monotonic() < until, "fixture menu unchanged")
+                        time.sleep(.02)
+                review = panel.work.navigate_tree(text, boundary=(70,origin), stop=stop, progress=interrupt)
+                expected = "interrupted" if task == "menu-stop" else "changed"
+                check(review.outcome == expected and len(steps) == 2 and state() == (1,0,0,0,0,0,0),
+                      f"stop failed {review.outcome} {steps} {state()}")
+                results.append(review.outcome)
+                return
+            if task in ("menu-duplicate", "menu-toggle", "menu-collision", "menu-bar-duplicate"):
+                navigate(text, "changed" if task == "menu-toggle" else "ambiguous")
+                check(state() == (1,0,0,0,0,0,0) and not panel.work.tree_replay, "unsafe command")
+                return
+            if task == "menu-wrong":
+                navigate(text, "interrupted")
+                check(state() == (1,0,0,0,0,0,0) and not panel.work.tree_replay, "wrong modal accepted")
+                return
+            panel.auto_toggle.invoke()
+            if ai:
+                words = "open preferences to reduce audio latency"
+                with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
+                    speech_only(engine)
+                    pcm = synthesize(speaker, words, "Zira")
+                    voice = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
+                                       Event(), ask=True, browser="desktop-tabs")
+                check(voice.text and voice.text.lower() == words, "menu speech mismatch")
+                panel.voice_draft(voice)
+                check(not panel.busy and not focus and not calls.called, "unapproved inference")
+                panel.ai.set(True)
+                panel.change_ai()
+                navigate(voice.text, "opened", draft=voice)
+                panel.ai.set(False)
+                panel.change_ai()
+                wait()
+            else:
+                navigate(text, "opened", mode="enter")
+            popup = target_window()
+            check(popup != hwnd and state() == (32,2,1,1,0,1,0), "wrong modal page")
+            replay = panel.work.tree_replay
+            check(replay and replay.lower() == "open preferences and find buffer size", "wrong replay")
+            navigate(replay, "present")
+            check(focus == [popup] and state() == (32,2,1,1,0,1,0), "repeated action")
+            navigate("Open settings and find audio devices", "opened")
+            check(target_window() == popup and state() == (31,3,1,2,0,1,0), "owned window changed")
+            if ai:
+                relocate()
+                navigate(replay, "opened")
+                check(target_window() == popup and state() == (6,4,2,2,0,1,0)
+                      and calls.call_count == 1 and session.router is None, "moved setting not found offline")
+
         desktop.activate = activate
         with (patch.object(named_window, "Desktop", return_value=desktop),
-              patch("skyfall.interruption.input_reader", return_value=lambda: (70, focus[-1] if focus else origin)),
+              patch("skyfall.interruption.input_reader", return_value=lambda: (70, target_window() if focus else origin)),
               patch.object(session, "model_call", wraps=session.model_call) as calls):
             if not ai:
                 calls.side_effect = AssertionError("unexpected model")
@@ -421,7 +503,9 @@ def exercise_tree(name, home, job, task):
             panel.attach(pid, hwnd)
             wait()
             check(panel.target_image == "treefixture.exe" and not panel.auto_open.get(), "unexpected pick")
-            if task == "ring":
+            if menu:
+                menu_pages()
+            elif task == "ring":
                 ring()
             elif task == "sheet-intent":
                 sheet_intent()
@@ -443,6 +527,11 @@ def exercise_tree(name, home, job, task):
             wait()
             check(not panel.auto_open.get() and not panel.work.tree_replay, "navigation permission survived detach")
     run.finish(False)
+    if menu:
+        return dict(statuses=results, selections=selections, decoy_actions=actions, model_calls=calls.call_count,
+                    speech=ai, relocated=ai, reused=task in ("menu-pages", "menu-ai", "menu-bar"),
+                    probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
+                            for row in run.events if row.get("selected_model") and "probe_ms" in row])
     if mode in ("sheets", "documents"):
         return dict(statuses=results, selections=selections, lazy_loads=loaded, decoy_actions=actions,
                     speech=task in ("sheet-intent", "sheets"), model_calls=calls.call_count, ring_positions=len(layers),

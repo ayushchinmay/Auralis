@@ -103,7 +103,10 @@ def vocabulary(image) -> dict[str, str]:
                "Where do I switch from inches to millimeters",
                "How do I remap shortcuts for tools", "Where can I change the font size"]
     if image.lower() not in ("pcbnew.exe", "eeschema.exe"):
-        phrases.extend(("Where can I change the audio device", "Where can I adjust the buffer size",
+        phrases.extend(("Open preferences and find the buffer size", "Open preferences to reduce audio latency",
+                        "Open settings and find keyboard shortcuts", "Open preferences and find audio devices",
+                        "Open settings and find the language", "Open preferences and find the sample rate",
+                        "Where can I change the audio device", "Where can I adjust the buffer size",
                         "Where is the buffer size in settings", "Open audio devices in preferences",
                         "Where is the sample rate in settings", "Show me where to adjust the sample rate",
                         "Where can I reduce audio latency", "Where can I choose a microphone",

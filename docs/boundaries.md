@@ -1487,11 +1487,35 @@ responses. The app cannot undo network requests.
 
 ## Windows settings trees
 
-Use only a trusted settings window. The picked process must belong to
+Use only a trusted application. The picked process must belong to
 the same user, remain alive and run without elevation. A PID alone
 cannot authorize navigation. Browser, shell, credential and security
 application name filters are additional exclusions. A name filter cannot
 prove that an application is safe or that a tree is a settings tree.
+
+An explicit “Open preferences and find …” or “Open settings to …”
+request can start from a picked main window. Ordinary page searches
+keep their original scope. Only settings topics enter optional model
+selection. The model cannot open a menu or specify a native command.
+
+For a standard Windows menu, read the live Edit, Tools and Settings
+headings and their direct commands. Accept one plain enabled Preferences,
+Settings or Options command. Reject a duplicate identifier anywhere in
+the inspected menu tree, checked entries, owner-drawn items and menus
+that dispatch by position. Stop on a size or depth limit. Check the
+menu handles, positions, identifier, names and visible heading again
+after each approval. Send one WM_COMMAND to the picked main window.
+In a window without a native menu, UI Automation can instead invoke one
+direct, visible, non-toggle toolbar button. A similarly named button in
+the document body is ineligible. No keys or coordinates are sent.
+
+Before any page selection, require a matching caption and an enabled
+modal owned by the disabled main window, on its original thread and in
+the same process. Recheck these conditions for each move. A different
+foreground window or new physical input cancels the remaining steps.
+The app may supply misleading labels or change a command after the last
+check. An already dispatched command can finish after cancellation. Do
+not retry automatically, dismiss an unexpected window or confirm changes.
 
 An exact path checks only the requested levels. Each step must match
 a unique label and stable ancestor identities. The helper refuses

@@ -311,6 +311,11 @@ static partial class TreeNav
         string line = Console.ReadLine();
         Require(line != null && line.Length <= 340);
         var fields = line.Split(' ');
+        if (fields.Length == 2 && fields[0] == "menu") {
+            Require(!kicad && owner == IntPtr.Zero && Regex.IsMatch(fields[1],@"\A[3-8]\z"));
+            remaining = int.Parse(fields[1]);
+            return OpenPreferences();
+        }
         Require(fields.Length >= 3 && fields.Length <= 7 &&
                 (fields[0] == "tree" || (fields[0] == "discover" && fields.Length <= 6)) &&
                 Regex.IsMatch(fields[1],@"\A[1-8]\z"));

@@ -23,7 +23,7 @@ from .session import Session
 from .settings_pages import request as settings_request
 from .explorer_goals import request as explorer_request
 from .tabs import Strip
-from .tree_goals import eligible as tree_eligible, request as tree_request
+from .tree_goals import eligible as tree_eligible, menu_body, request as tree_request
 from .voice import listen
 from .views import Settings, label as view_label, meaning
 
@@ -1083,6 +1083,15 @@ class Panel(RoutinePanel):
         if not _tree_window(self) or goal is None:
             self.message("Pick a settings window", "Pick a trusted app with a visible settings tree or settings tabs.")
             return
+        if menu_body(self.text.get(), self.target_image):
+            self.detail.configure(height=0)
+            if isinstance(goal, PagePurpose) and not self.ai.get():
+                self.message("Name the page", "Enable local AI or try “Open preferences and find the buffer size”.")
+                return
+            topic = "a topic chosen by local AI" if isinstance(goal, PagePurpose) else goal.preview
+            self.message("Open app settings", "Open Preferences, Settings or Options from a menu or toolbar. "
+                         f"Find {topic} in the dialog. The app may remember your selection.")
+            return
         if isinstance(goal, PagePurpose):
             self.detail.configure(height=0)
             if self.ai.get() is not True:
@@ -1642,7 +1651,7 @@ class Panel(RoutinePanel):
                 elif self.navigation_action() in TAB_ACTIONS:
                     self.preview_explore()
                 elif _tree_window(self):
-                    self.message("Window connected", "Try “Open the Playback tab” or “Find the Units page in settings”. "
+                    self.message("Window connected", "Try “Open the Playback tab” or “Open preferences and find the buffer size”. "
                                  "Use a trusted app. The selected page may load content.")
                 else:
                     self.message("Window connected", "Try “Open the Playback tab” or “Open the tab with the Monitor button”. "

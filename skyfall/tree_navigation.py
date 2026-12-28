@@ -14,7 +14,7 @@ from .windows import compiled_helper, helper_process
 
 
 OUTCOMES = {
-    "opened": ("Page selected", "Verified the selection in the picked window."),
+    "opened": ("Page selected", "Verified the requested settings page."),
     "present": ("Already selected", "Verified the requested settings page is selected."),
     "returned_missing": ("Page not found", "Checked the related tabs and returned to the starting category."),
     "returned_ambiguous": ("Several matches", "Returned to the starting category without choosing a page."),
@@ -23,7 +23,8 @@ OUTCOMES = {
     "ambiguous": ("Several matches", "Specify the parent, for example “Open the Colors page under Display”."),
     "limit": ("Move limit reached", "Expanded categories stay open. Check the path before continuing."),
     "changed": ("Settings layout changed", "Check the selected page. No more moves will run."),
-    "budget": ("Move limit", "Opening KiCad Preferences and selecting a page requires at least three steps."),
+    "budget": ("Move limit", "Opening preferences and selecting a page requires at least three steps."),
+    "menu_missing": ("No settings command", "Open the app’s settings dialog and pick that window to continue."),
     "unavailable": ("Settings unavailable", "Use a trusted window with one settings tree or a labeled settings tab strip."),
     "interrupted": ("Stopped", "Check the last category. No more moves will run."),
     "uncertain": ("Check the selection", "A move may have taken effect. Nothing will be retried automatically."),
@@ -63,7 +64,7 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
                     (line == "returned_limit" and moves != limit) or
                     (visiting and line in ("present", "missing", "ambiguous", "limit"))):
                 raise ProbeError("tabs_unverified")
-            if (line == "budget" or (line == "opened" and not selected) or (line == "present" and selected)
+            if (line in ("budget", "menu_missing") or (line == "opened" and not selected) or (line == "present" and selected)
                     or (line == "limit" and moves < limit - int(discovering))):
                 raise ProbeError("tabs_unverified")
             return line
@@ -94,7 +95,7 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
         moves += 1
 
 
-def navigate(work, goal, boundary, stop, progress):
+def navigate(work, goal, boundary, stop, progress, *, via_menu=False):
     if (os.name != "nt" or not boundary or stop is None or work.writable is not True
             or type(work.pid) is not int or work.pid <= 0 or type(work.handle) is not int or work.handle <= 0):
         raise ProbeError("tabs_window")
@@ -105,6 +106,9 @@ def navigate(work, goal, boundary, stop, progress):
     image = lease.image_name()
     if not tree_goals.eligible(image):
         raise ProbeError("tabs_window")
+    if via_menu and (via_menu is not True or type(goal) is not page_goals.Search or
+                     tree_goals.request(tree_goals.menu_command(goal), image) != goal):
+        raise ProbeError("tabs_invalid_request")
     limit = min(8, work.session.config["safety"]["max_batch"])
 
     def verify_workspace(_):
@@ -114,7 +118,7 @@ def navigate(work, goal, boundary, stop, progress):
             raise ProbeError("tabs_stale")
 
     return _navigate(work.session.run, image.lower()[:-4], pid, handle, lease, goal, limit, boundary,
-                     stop, verify_workspace, None, progress)
+                     stop, verify_workspace, None, progress, via_menu=via_menu)
 
 
 def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, focus):
@@ -130,12 +134,18 @@ def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, foc
         return _navigate(run, app, pid, handle, lease, goal, page.cost, boundary, stop, verify, focus, None)
 
 
-def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_source, focus, progress):
+def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_source, focus, progress,
+              *, via_menu=False):
     desktop = named_window.Desktop()
     kicad = app in ("pcbnew", "eeschema")
     with ExitStack() as stack:
         extra = ()
-        if kicad:
+        if via_menu:
+            from .menu_preferences import MenuGuard
+            monitor = MenuGuard(boundary, stop, desktop, pid, handle)
+            if monitor.destination == handle and limit < 3:
+                return "budget"
+        elif kicad:
             from .preference_window import PreferencesGuard
             path = stack.enter_context(launch.executable(app, desktop))
             if Path(lease.image_path() or "") != path:
@@ -147,6 +157,8 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
         else:
             monitor = DispatchGuard(boundary, stop, target_focus=handle)
         guard = stack.enter_context(monitor)
+        in_dialog = via_menu and guard.destination != handle
+        opening_settings = via_menu and not in_dialog
 
         def verify():
             guard.check()
@@ -156,11 +168,13 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
             verify_source(None if opening else stop)
             if kicad and guard.destination != guard.editor and not guard.valid(guard.destination):
                 raise ProbeError("tabs_stale")
+            if in_dialog:
+                guard.check_dialog()
             guard.check()
 
         program = stack.enter_context(compiled_helper(run, "TreeNav"))
         verify()
-        picked = guard.destination if kicad else handle
+        picked = guard.destination if kicad or via_menu else handle
         if focus is None:
             named_window.focus_window(desktop, picked, stop, guard)
         else:
@@ -171,7 +185,17 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
         if guard.boundary[1] != picked:
             raise ProbeError("named_focus")
         try:
-            if kicad and guard.needs_menu:
+            if via_menu:
+                if picked == handle:
+                    status, limit = guard.enter(program, run, limit, verify, progress)
+                    if status:
+                        return status
+                    picked = guard.destination
+                in_dialog = True
+                verify()
+                if guard.boundary[1] != picked or picked == handle:
+                    raise ProbeError("named_focus")
+            elif kicad and guard.needs_menu:
                 status, limit = guard.enter_preferences(run, app, limit, verify)
                 if status:
                     return status
@@ -184,6 +208,6 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                 result = exchange(child, receive, goal, limit, verify, stop, progress, allow_tabs=not kicad)
                 receive(cancelled=stop, eof=True)
             verify()
-            return result
+            return "opened" if opening_settings and result == "present" else result
         except (ProbeError, OSError, TimeoutExpired):
             return "interrupted" if stop.is_set() else "uncertain"

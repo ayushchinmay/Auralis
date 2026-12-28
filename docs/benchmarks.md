@@ -1,5 +1,48 @@
 # Open Computer Use measurements
 
+## Opening settings from an app window in 0.117.0
+
+A disposable Windows app exposed a native menu in one layout and a
+WPF toolbar in another. The installed panel started from the picked
+main window. Under both layouts it opened the owned Preferences dialog,
+selected Audio, waited for a second strip of tabs and selected Audio
+Buffer Size. A repeat left the selection unchanged. The next request
+switched to Audio Devices in the same dialog. These fixed requests used
+no model. A separate button named Preferences in the main content was
+never pressed.
+
+| Challenge | Observed result |
+| --- | --- |
+| Preview, or a two-step budget | No focus transfer or dialog |
+| Two commands, duplicate command ID, a checked item or two toolbar buttons | No invocation |
+| Preferences renamed to Save As with the same ID at final approval | Layout change detected before dispatch |
+| Stop at final approval | No command delivered |
+| Unexpected dialog caption | No page selection in the unexpected window |
+
+The lab also played synthesized English speech through the Windows
+recognizer. “Open preferences to reduce audio latency” resulted in
+one local model call to `qwen3.5:4b`. The app opened the buffer-size page. After the
+model was released, the fixture renamed that page and moved the setting
+to a slider under Hardware. Replay found the slider without changing
+its value. No decoy, edit or password control was used.
+
+The router admission probe took 136 ms and the cold model load took
+4.23 seconds. No VRAM spill was reported. Neither timing measures the
+full voice or navigation request.
+
+These tests used real menus and UI Automation controls on inactive
+desktops with simulated foreground transfer and input history. They
+cover supported control layouts in a test app. They do not establish
+support for a particular workstation or third-party custom menu.
+Upgrade from 0.116.0, recovery, restart and uninstall retained a routine,
+saved settings and a synthetic note. Reproduce on a Windows lab branch
+with both local installers and an available local router model.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed undefined
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Named KiCad pages in 0.116.0
 
 The installed Windows app started in Ask with no window selected.

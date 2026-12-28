@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.116.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.117.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.116.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.117.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -52,10 +52,11 @@ window blank and try “Where can I change colors in KiCad PCB Editor?”
 Choose **Open** or enable opening on Enter or voice. The cursor opens
 Preferences and verifies Colors under PCB Editor. Try “Open grid settings
 in KiCad PCB Editor” to switch pages within that same dialog.
-In another trusted app, pick its settings dialog and try “Where is the
-buffer size in settings?” The cursor can navigate a tree or switch to
-Audio and check the tabs inside. With local AI enabled, try “Where can
-I reduce audio latency?” **Replay** checks the current layout again
+For another trusted app, pick its main window. Try “Open preferences
+and find the buffer size” or, with local AI enabled, “Open preferences
+to reduce audio latency”. On supported Windows menus and toolbars the
+cursor opens the dialog, checks the app owns it and navigates to the
+page. **Replay** checks the current layout again
 without another model call. See [settings navigation](docs/setup.md#open-a-nested-settings-page).
 
 **Run a sequence across apps.** Try “Open Chrome then open Downloads

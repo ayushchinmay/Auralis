@@ -68,9 +68,32 @@ _KICAD = {"pcbnew.exe": "pcb editor", "eeschema.exe": "schematic editor"}
 _PAGES = {"colors": "colors", "color settings": "colors", "color preferences": "colors",
           "colour settings": "colors", "display options": "display options"}
 
+_MENU = re.compile(r"(?:please )?open (?:the )?(?:app )?(?:settings|preferences|options) "
+                   r"(?:(?:and|then) (?:find|show me|open) (?:the )?(.+)|to (.+))")
+
+
+def menu_body(text, image):
+    """A picked window and an explicit request to open its settings are both required."""
+    if (not eligible(image) or image.lower() in _KICAD or type(text) is not str or not text.isascii()
+            or not text.isprintable() or len(text) > 180):
+        return None
+    match = _MENU.fullmatch(re.sub(r"[.?!]$", "", " ".join(text.lower().split())))
+    if not match:
+        return None
+    if match[2]:
+        return "where can i " + match[2]
+    return "find " + match[1] + " in settings"
+
+
+def menu_command(goal):
+    title = goal.labels[0].title() + (" page" if len(goal.labels) == 1 else "")
+    return "Open preferences and find " + title
+
 
 def request(text, image=None):
     from . import page_goals
+    if body := menu_body(text, image):
+        return page_goals.request(body, image)
     return _path(text, image) or page_goals.request(text, image)
 
 

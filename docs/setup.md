@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.116.0
+# Install Open Computer Use 0.117.0
 
 ## Find a file in Explorer
 
@@ -155,7 +155,36 @@ Preferences itself. It uses the editor you picked to disambiguate pages
 that occur in both sections. The dialog stays open. No setting is
 changed by the cursor and it never presses OK.
 
-For other desktop apps, first open the settings dialog.
+### Start from another app’s main window
+
+In **Ask → Pick window**, select the main window of a trusted desktop
+app. Type “Open preferences and find the buffer size”. Check **Preview**,
+then choose **Open page**. To act on speech or Enter, enable **Open tabs
+or settings pages on Enter or voice** for this connection.
+
+| Try saying | What the cursor looks for |
+| --- | --- |
+| “Open settings and find keyboard shortcuts” | Hotkeys or a keyboard bindings page |
+| “Open preferences and find audio devices” | A page or selector for sound devices |
+| “Open preferences and find the sample rate” | The sample rate page or control |
+| “Open preferences to reduce audio latency” | A topic selected by local AI, such as buffer size |
+
+For exact titles, type “Open preferences and find the Channels page”.
+Only an explicit request to open settings authorizes the menu or toolbar
+step. The app needs a standard Windows **Tools**, **Edit** or **Settings**
+menu with one **Preferences**, **Options** or **Settings** command, or
+an accessible toolbar button with that name in a window without a native
+menu. This is experimental. Custom popup menus, inline settings and
+dialogs in another process are unsupported.
+
+The cursor waits for a matching English dialog owned by the main
+window. It can reuse that dialog and leaves it open. It reserves two
+steps for finding and opening the dialog and needs at least one more
+for the page. If the settings command is unavailable, open the dialog
+yourself, pick it, and ask “Where is the buffer size in settings?”
+
+### Search inside the dialog
+
 The cursor looks at accessible pages and can expand a few relevant
 categories. A question about a topic can match equivalent names such
 as Units or Measurement units. Duplicate matches stop the search.
@@ -929,8 +958,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.116.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.116.0.txt)
+1. Get **Open-Computer-Use-0.117.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.117.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
