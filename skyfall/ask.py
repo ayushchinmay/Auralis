@@ -663,7 +663,7 @@ class Workspace:
         if verified or partial:
             self.plan_memory.forget(steps)
         result = execute(self, verified or partial or steps, boundary, stop, ai=False if verified else ai,
-                         startup=allow_start, explicit=explicit, progress=progress)
+                         startup=allow_start, explicit=explicit, progress=progress, automatic=automatic)
         if workspace and result.outcome == "opened" and self.app_replay and not stop.is_set():
             self.plan_memory.remember(steps, self.app_replay)
         return result

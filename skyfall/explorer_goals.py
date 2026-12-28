@@ -150,6 +150,21 @@ def request(text) -> Goal | None:
     return None
 
 
+def sequence_file(text):
+    """Keep the literal final clause intact. A nonterminal file request blocks the entire plan."""
+    if type(text) is not str or len(text) > 240 or not text.isascii() or not text.isprintable():
+        return None
+    text = text.strip()
+    start = 0
+    for match in re.finditer(r",? +(?:and +)?then +| +and +", text, re.I):
+        if goal := request(text[start:match.start()]):
+            return "", goal
+        prefix_end, start = match.span()
+    if start and (goal := request(text[start:])):
+        return text[:prefix_end], goal
+    return None
+
+
 def vocabulary() -> dict[str, str]:
     """Never place a user's filenames in the speech grammar."""
     return {

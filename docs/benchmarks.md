@@ -1,5 +1,15 @@
 # Open Computer Use measurements
 
+## Windows source build · Chrome history to File Explorer
+
+On a private Windows desktop, Windows speech recognition transcribed
+synthetic speech requesting Chrome Downloads followed by the newest PDF
+in Downloads. Offline Chrome reached its history page. The test intercepted
+the Explorer handoff and checked the selection against synthetic files.
+It also verified that a missing file blocked startup, a change in the
+newest file blocked selection, and stopping after Chrome prevented dispatch.
+The test did not exercise a live Explorer window or measure latency.
+
 ## Windows source build · Explorer filename searches
 
 In a private Windows desktop test, seven synthesized commands produced

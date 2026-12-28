@@ -52,11 +52,11 @@ def outcome(goal, state):
     if state == "verified":
         if goal.order == "folder":
             return "Folder confirmed", f"{goal.folder.title()} is open in File Explorer."
-        return "File selected", f"One file selected in {goal.folder.title()}. I didn’t open the file."
+        return "File selected", f"One file selected in {goal.folder.title()}. I didnâ€™t open the file."
     if state == "accepted":
-        return "Check File Explorer", "Windows accepted the request. I couldn’t confirm the result."
+        return "Check File Explorer", "Windows accepted the request. I couldnâ€™t confirm the result."
     if state == "uncertain":
-        return "Check File Explorer", "The folder may have opened. I won’t retry automatically."
+        return "Check File Explorer", "The folder may have opened. I wonâ€™t retry automatically."
     if state == "cancelled":
         return "Stopped", "Cancelled before the Explorer handoff."
     if state == "changed":
@@ -66,8 +66,8 @@ def outcome(goal, state):
     if state == "too_many":
         return "Folder too large", f"I stopped after {_LIMIT:,} entries. Use File Explorer to narrow the search."
     if state == "missing":
-        return "File unavailable", "No eligible local file matched in this folder. Subfolders aren’t searched."
-    return "File unavailable", "I couldn’t safely access the local folder or start File Explorer."
+        return "File unavailable", "No eligible local file matched in this folder. Subfolders arenâ€™t searched."
+    return "File unavailable", "I couldnâ€™t safely access the local folder or start File Explorer."
 
 
 def _folder(key):
@@ -181,6 +181,87 @@ def _launch(run, folder, selected, stop, boundary, verify):
         raise
 
 
+@contextmanager
+def reserve(goal, stop, guard):
+    """Pin a metadata-only choice across preceding actions without reading its contents."""
+    goal.__post_init__()
+    with ExitStack() as locks:
+        guard.check()
+        folder = _folder(goal.folder)
+        if ".{" in str(folder):
+            raise ProbeError("unavailable")
+        pinned = locks.enter_context(Folder(folder))
+        if folder.lstat().st_file_attributes & _EXCLUDE:
+            raise ProbeError("unavailable")
+        guard.check()
+        selection = _select(folder, goal, stop)
+        selected = folder / selection[0] if selection else None
+        if selected:
+            locks.enter_context(_pin(selected, selection[1]))
+        guard.check()
+
+        def recheck():
+            try:
+                pinned.verify()
+                if str(_folder(goal.folder)) != str(folder) or _select(folder, goal, stop) != selection:
+                    raise ProbeError("changed")
+            except (OSError, ProbeError):
+                raise ProbeError("changed") from None
+
+        def send(run, boundary, caller, monitor, active):
+            def verify():
+                recheck()
+                caller()
+                active.check()
+                # The helper checks foreground and input again before the OS handoff.
+                monitor.close()
+
+            active.check()
+            return _launch(run, folder, selected, stop, boundary, verify)
+
+        yield send
+
+
+def failure(exc, stop):
+    if stop.is_set():
+        return "cancelled"
+    if isinstance(exc, ProbeError) and str(exc) in ("missing", "ambiguous", "changed", "too_many"):
+        return str(exc)
+    return "unavailable"
+
+
+@contextmanager
+def reserve_last(goal, boundary, stop):
+    """Preflight Explorer before any other app gets focus. The final source must be a verified app."""
+    with ExitStack() as leases:
+        with DispatchGuard(boundary, stop) as guard:
+            panel = leases.enter_context(target.caller(boundary[1]))
+            panel()
+            desktop = named_window.Desktop()
+            image = leases.enter_context(launch.executable("explorer", desktop))
+            shell = launch._shell_pid(desktop, image)
+            send = leases.enter_context(reserve(goal, stop, guard))
+            guard.check()
+
+        def finish(run, current, previous):
+            if not previous or current != (boundary[0], previous[1]):
+                raise ProbeError("named_focus")
+
+            def source():
+                panel()
+                previous[2](stop)
+                if launch._shell_pid(desktop, image) != shell:
+                    raise ProbeError("named_changed")
+
+            with ExitStack() as monitor:
+                active = monitor.enter_context(DispatchGuard(current, stop))
+                source()
+                active.check()
+                return send(run, current, source, monitor, active)
+
+        yield finish
+
+
 def navigate(run, goal, stop, boundary):
     if (os.name != "nt" or type(goal) is not Goal or type(boundary) is not tuple or len(boundary) != 2
             or type(boundary[0]) is not int or not 0 <= boundary[0] < 2**32
@@ -189,40 +270,10 @@ def navigate(run, goal, stop, boundary):
     if stop.is_set():
         return "cancelled"
     try:
-        goal.__post_init__()
-        with (target.caller(boundary[1]) as caller, ExitStack() as monitor, ExitStack() as locks):
+        with (target.caller(boundary[1]) as caller, ExitStack() as monitor):
             guard = monitor.enter_context(DispatchGuard(boundary, stop))
             caller()
-            folder = _folder(goal.folder)
-            if ".{" in str(folder):
-                return "unavailable"
-            pinned = locks.enter_context(Folder(folder))
-            if folder.lstat().st_file_attributes & _EXCLUDE:
-                return "unavailable"
-            guard.check()
-            selection = _select(folder, goal, stop)
-            selected = folder / selection[0] if selection else None
-            if selected:
-                locks.enter_context(_pin(selected, selection[1]))
-
-            def verify():
-                try:
-                    pinned.verify()
-                    if str(_folder(goal.folder)) != str(folder) or _select(folder, goal, stop) != selection:
-                        raise ProbeError("changed")
-                except (OSError, ProbeError):
-                    raise ProbeError("changed") from None
-                caller()
-                guard.check()
-                # The one approved action is expected to move focus. The
-                # helper checks focus and input again at the OS boundary.
-                monitor.close()
-
-            guard.check()
-            return _launch(run, folder, selected, stop, boundary, verify)
+            with reserve(goal, stop, guard) as send:
+                return send(run, boundary, caller, monitor, guard)
     except (OSError, ValueError, ProbeError, TimeoutExpired) as exc:
-        if stop.is_set():
-            return "cancelled"
-        if isinstance(exc, ProbeError) and str(exc) in ("missing", "ambiguous", "changed", "too_many"):
-            return str(exc)
-        return "unavailable"
+        return failure(exc, stop)

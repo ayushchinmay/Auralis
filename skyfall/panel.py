@@ -982,6 +982,8 @@ class Panel(RoutinePanel):
             detail.append("Enable local AI for unfamiliar phrases or name each view.")
         elif plan and not (self.auto_open.get() and workspace_plan.hands_free(steps, startup)):
             detail.append("Choose Run plan to open these tools.")
+        if steps and steps[-1].file_goal:
+            detail.append("Explorer may show previews. No file will be opened or saved for replay.")
         if startup or any(s.explicit for s in steps):
             detail.append("Starting apps can restore work or use the network.")
         self.detail.configure(height=max(3, sum(1 + len(line)//45 for line in detail)))

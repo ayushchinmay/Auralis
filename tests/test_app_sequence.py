@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from skyfall import app_sequence, launch, named_window, websites
+from skyfall import app_sequence, explorer, launch, named_window, websites
 from skyfall.ask import Workspace, Review
 from skyfall.interruption import ApprovalStop
 from skyfall.ollama import ProbeError
@@ -162,6 +162,76 @@ class AppSequenceTests(TestCase):
             return self.work.navigate_sequence(text, boundary=self.initial, stop=self.stop, progress=progress,
                                                ai=ai, allow_start=startup, explicit=explicit,
                                                workspace=workspace, automatic=automatic)
+
+    def test_file_scope_is_terminal_and_not_a_browser_setting_or_saved_routine(self):
+        text = "Open Chrome then open Downloads then open my Downloads folder"
+        steps = app_sequence.parse(text, ai=True)
+        self.assertEqual([s.app for s in steps], ["chrome", "explorer"])
+        self.assertEqual(steps[0].routes(), (("chrome", "downloads"),))
+        self.assertEqual(steps[-1].file_goal, explorer.Goal("downloads"))
+        self.assertIsNone(launch.request(text))
+        with self.assertRaises(ValueError):
+            app_sequence.fixed_steps(text)
+        text = "Open Search in VS Code then open Downloads in Chrome then select BoardRev.pdf in Documents"
+        steps = app_sequence.parse(text)
+        self.assertEqual(steps[-1].file_goal.name, "BoardRev.pdf")
+        self.assertNotIn("BoardRev", steps[-1].describe(True))
+        self.assertNotIn("BoardRev", repr(steps))
+        for invalid in ("Open Chrome then open my Downloads folder then open VS Code",
+                        "Open Chrome then show me my latest screenshot then switch back to Chrome",
+                        "Open Chrome then select My  Notes.pdf in Documents",
+                        "Open Chrome then open my Downloads folder then show my latest screenshot",
+                        "Open Task Manager in Chrome then select the newest PDF in Downloads",
+                        "Open File Explorer then open my Downloads folder",
+                        "Open Chrome then select Passwords.pdf in Documents",
+                        "Open Word, Chrome, Paint, Excel then show me my latest screenshot",
+                        "Open Chrome then select Draft.pdf in Documents then send it"):
+            self.assertFalse(app_sequence.parse(invalid, ai=True), invalid)
+
+    def test_file_preflight_budget_permissions_and_no_private_replay(self):
+        text = 'Open Downloads in Chrome then find the newest PDF matching "Invoice" in Downloads'
+        finish = Mock(return_value="verified")
+        with patch.object(explorer, "reserve_last", return_value=nullcontext(finish)) as reserve:
+            self.assertEqual(self.send(text, explicit=True, automatic=True).outcome, "abstain")
+            self.work.session.config["safety"]["max_batch"] = 2
+            with self.assertRaisesRegex(ProbeError, "sequence_limit"):
+                self.send(text, explicit=True)
+            reserve.assert_not_called()
+            self.assertFalse(self.focus)
+            self.work.session.config["safety"]["max_batch"] = 3
+            reserve.side_effect = ProbeError("ambiguous")
+            self.assertEqual(self.send(text, explicit=True).outcome, "ambiguous")
+            self.assertFalse(self.focus)
+            reserve.side_effect = None
+            reply = self.send(text, ai=True, explicit=True)
+            self.assertEqual(reply.outcome, "opened")
+            self.assertEqual(self.focus, ["chrome"])
+            self.assertEqual(finish.call_args.args[1], (123, 20))
+            self.assertEqual(finish.call_args.args[2][:2], self.windows["chrome"])
+            self.assertEqual(reserve.call_args.args[0].fragment, "Invoice")
+            self.assertNotIn("Invoice", reply.detail)
+            self.assertIsNone(self.work.app_replay)
+            self.work.session.model_call.assert_not_called()
+            self.focused = self.initial
+            finish.return_value = "accepted"
+            self.assertEqual(self.send(text, explicit=True).outcome, "accepted")
+            self.assertIsNone(self.work.app_replay)
+
+    def test_file_handoff_rechecks_source_and_shell_before_sending(self):
+        text = "Open Chrome then show me my latest screenshot"
+        send = Mock(return_value="verified")
+        with (patch.object(explorer, "reserve", return_value=nullcontext(send)),
+              patch.object(explorer, "DispatchGuard", self.guard),
+              patch.object(launch, "_shell_pid", side_effect=(500, 501, 502))):
+            self.assertNotEqual(self.send(text, explicit=True).outcome, "opened")
+            send.assert_not_called()
+            self.focused = self.initial
+
+            def replace(index, count, title):
+                if title == "File Explorer":
+                    self.windows["chrome"] = (101, 42)
+            self.assertNotEqual(self.send(text, explicit=True, progress=replace).outcome, "opened")
+            send.assert_not_called()
 
     def test_return_reuses_lease_and_does_not_repeat_an_action_or_launch(self):
         self.windows.clear()

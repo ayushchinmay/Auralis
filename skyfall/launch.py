@@ -48,6 +48,9 @@ def request(text):
     """An explicit app verb may include a supported, same-app menu sequence."""
     if type(text) is not str or not text.isascii() or not text.isprintable() or len(text) > 240:
         return None
+    from .explorer_goals import sequence_file
+    if sequence_file(text):
+        return None
     text = " ".join(text.lower().split())
     command, *tail = re.split(r",? (?:and then|then|and) ", text, maxsplit=1)
     match = re.fullmatch(r"(?:please )?(?:start|launch|open|bring up) ([a-z ]+?)[.!]?", command)

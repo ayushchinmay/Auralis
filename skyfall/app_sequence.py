@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 
 from . import editors, goal_views, launch, named_window, navigation, target
+from . import explorer_goals
 from .interruption import DispatchGuard
 from .ollama import ProbeError
 
@@ -18,6 +19,7 @@ class Step:
     purposes: tuple = ()
     workspace: bool = False
     returning: bool = False
+    file_goal: explorer_goals.Goal | None = None
 
     def routes(self):
         if self.purposes and all(p.exact for p in self.purposes):
@@ -25,6 +27,11 @@ class Step:
         return navigation.plan(self.command, self.app + ".exe") if self.command else ()
 
     def describe(self, startup):
+        if self.file_goal:
+            goal = self.file_goal
+            what = ("Open folder" if goal.order == "folder" else "Select named file" if goal.name else
+                    f"Select {goal.order} {goal.kind}" + (" by filename" if goal.fragment else ""))
+            return f"File Explorer → {goal.folder.title()} → {what}"
         if self.returning:
             return "Switch back to " + launch.CATALOG[self.app].title
         text = ("Open " if startup or self.explicit else "Use running ") + launch.CATALOG[self.app].title
@@ -60,6 +67,20 @@ def parse(text, *, ai=False):
     if (type(text) is not str or not text.isprintable() or len(text) > 240 or
             not any(token in text.lower() for token in (" then ", " and ", ", "))):
         return ()
+    if tail := explorer_goals.sequence_file(text):
+        prefix, goal = tail
+        if not prefix or "switch back" in prefix.lower():
+            return ()
+        if explicit := launch.request(prefix):
+            groups = (Step(*explicit, explicit=True),)
+        elif app := navigation.named_app(prefix, ai=False):
+            groups = (Step(app, prefix),)
+        else:
+            groups = parse(prefix, ai=False)
+        if (not 1 <= len(groups) <= 3 or any(s.app == "explorer" or s.purposes or s.file_goal for s in groups)
+                or not _can_continue(groups[-1].app, groups[-1].routes())):
+            return ()
+        return (*groups, Step("explorer", explicit=True, file_goal=goal))
     text = " ".join(text.lower().replace("’", "'").split())
     if not text.isascii() or launch.request(text) or navigation.named_app(text, ai=ai):
         return ()
@@ -129,6 +150,8 @@ def fixed_steps(command):
     """Use the same whole-request grammar as named Ask, with no inference fallback."""
     if type(command) is not str or not 1 <= len(command) <= 240 or not command.isprintable():
         raise ValueError("Invalid routine request")
+    if explorer_goals.sequence_file(command):
+        raise ValueError("File requests cannot be saved in routines")
     if explicit := launch.request(command):
         steps = (Step(*explicit, explicit=True),)
     elif app := navigation.named_app(command, ai=False):
@@ -138,7 +161,7 @@ def fixed_steps(command):
     result = []
     for step in steps:
         routes = step.routes()
-        if (step.purposes or (step.command and not routes) or any(owner != step.app for owner, _ in routes)):
+        if (step.file_goal or step.purposes or (step.command and not routes) or any(owner != step.app for owner, _ in routes)):
             raise ValueError("Unsupported routine step")
         result.append((step.app, step.explicit, tuple(key for _, key in routes)))
     if not result:
@@ -192,6 +215,8 @@ def replay_command(steps, prepared):
     """Reduce verified actions to catalog IDs. Never save partial or cross-app routes."""
     entries = []
     for step, (routes, _) in zip(steps, prepared, strict=True):
+        if step.file_goal:
+            return None
         if any(owner != step.app for owner, _ in routes):
             return None
         entries.append((step.app, step.explicit, tuple(key for _, key in routes)))
@@ -276,13 +301,24 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
         yield acquire, limit - budget
 
 
-def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress):
+def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, automatic=False):
     from .ask import Review
 
     limit = work.session.config["safety"]["max_batch"]
     prepared = []
     budget = 0
     batch = ()
+    if not steps:
+        raise ProbeError("named_changed")
+    file_goal = steps[-1].file_goal
+    if any(s.file_goal for s in steps):
+        if (not file_goal or len(steps) < 2 or explicit is not True or type(file_goal) is not explorer_goals.Goal
+                or steps[-1] != Step("explorer", explicit=True, file_goal=file_goal)
+                or any(s.app == "explorer" or s.file_goal or s.purposes or s.returning or s.workspace
+                       or (s.command and not s.routes()) for s in steps[:-1])):
+            raise ProbeError("named_changed")
+        if automatic and startup is not True:
+            return Review("navigation", "Review the sequence", "Allow startup or run the sequence manually.", "abstain")
     if any(step.purposes for step in steps):
         if ai is not True:
             raise ProbeError("named_changed")
@@ -313,8 +349,20 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress):
 
     current, previous = boundary, None
     complete = []
-    with destinations(steps, prepared, boundary, stop, startup=startup, explicit=explicit, limit=limit) as (acquire, spare):
-        for step, option in zip(steps, prepared, strict=True):
+    app_count = len(steps) - int(file_goal is not None)
+    with (ExitStack() as leases,
+          destinations(steps[:app_count], prepared[:app_count], boundary, stop, startup=startup,
+                       explicit=explicit, limit=limit - int(file_goal is not None)) as (acquire, spare)):
+        if file_goal:
+            from . import explorer
+            try:
+                finish = leases.enter_context(explorer.reserve_last(file_goal, boundary, stop))
+            except (OSError, ValueError, ProbeError) as exc:
+                state = explorer.failure(exc, stop)
+                work.session.run.emit(dict(event="explorer_navigation", status=state))
+                title, detail = explorer.outcome(file_goal, state)
+                return Review("navigation", title, detail + " No apps were opened.", state)
+        for step, option in zip(steps[:app_count], prepared[:app_count], strict=True):
             title = launch.CATALOG[step.app].title
             if progress:
                 progress(len(complete), len(steps), title)
@@ -343,7 +391,19 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress):
                 return Review("navigation", f"Stopped after {len(complete)} of {len(steps)} " +
                               ("steps" if steps[-1].returning else "apps"),
                               "\n".join(complete), "interrupted")
-    if not stop.is_set():
+        if file_goal:
+            if progress:
+                progress(len(complete), len(steps), "File Explorer")
+            try:
+                state = finish(work.session.run, current, previous)
+            except (OSError, ValueError, ProbeError, explorer.TimeoutExpired) as exc:
+                state = explorer.failure(exc, stop)
+            work.session.run.emit(dict(event="explorer_navigation", status=state))
+            title, detail = explorer.outcome(file_goal, state)
+            if state != "verified":
+                return Review("navigation", title, "\n".join([*complete, detail]), state)
+            complete.append("File Explorer → " + detail)
+    if not stop.is_set() and not file_goal:
         work.app_replay = replay_command(steps, prepared)
     count = len({step.app for step in steps})
     title = "Verified 1 app" if count == 1 else f"Verified {count} apps"

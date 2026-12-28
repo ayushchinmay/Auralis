@@ -193,6 +193,12 @@ VS Code then open Task Manager in Chrome” and choose **Run tools**.
 **Replay apps** previews the last verified sequence without another
 model call. See [multi-app requests and permissions](docs/setup.md#use-several-apps-in-one-request).
 
+**Finish in File Explorer (source build after 0.151.0).** Try “Open Chrome
+then open Downloads then select the newest PDF in Downloads”. Chrome shows
+its download history first. Explorer selects the PDF without opening it.
+The app checks the file before starting Chrome and again before selection.
+File sequences are excluded from replay.
+
 **Open Windows apps together.** Try “Open Paint and Notepad” with no
 window picked. These two preview entries require the Microsoft Store
 x64 versions in the default location. The agent can start or switch to

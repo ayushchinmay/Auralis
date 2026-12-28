@@ -55,7 +55,7 @@ def profile_flags(app, home, name, *, hidden_bar=False):
 
 
 DESIGN = ("sequence-design", "sequence-design-voice")
-SEQUENCES = (*DESIGN, "sequence", "sequence-return", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
+SEQUENCES = (*DESIGN, "sequence-files", "sequence", "sequence-return", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
              "sequence-routines", "sequence-plan", "sequence-purpose-launch", "sequence-purpose-ai")
 
 
@@ -476,6 +476,85 @@ def launch_by_purpose(panel, children, requested, run, desk, wait):
     return dict(voice=True, startup=True, replay=True, reused=True, task_manager=True)
 
 
+def file_sequence(panel, children, requested, run, desk, wait, home):
+    """Use a real private Chrome. Substitute the folder, shell PID and final Explorer handoff."""
+    from skyfall import explorer
+    folder = home / "test-downloads"
+    folder.mkdir()
+    older = folder / "Invoice May.pdf"
+    newest = folder / "Invoice June (2).pdf"
+    words = "open downloads in chrome then select the newest p d f in downloads"
+    with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+        audio = synthesize(sample, words, "Zira")
+        draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                           Event(), ask=True, browser="named")
+    check(draft.text == "Open Downloads in Chrome then select the newest PDF in Downloads", "speech mismatch")
+    received = []
+
+    def intercept(log, directory, selected, stop, boundary, verify):
+        check(directory == folder and selected == newest and boundary == (70, requested[-1]), "wrong handoff")
+        check(dict(lab.windows(desk, children[0].pid))[requested[-1]].startswith("Download history"),
+              "wrong Chrome page")
+        verify()
+        received.append(selected)
+        return "verified"
+
+    with (patch.object(explorer, "_folder", return_value=folder) as lookup,
+          patch.object(launch, "_shell_pid", return_value=1024),
+          patch.object(explorer, "_launch", side_effect=intercept) as handoff,
+          patch.object(Session, "model_call", side_effect=AssertionError("unexpected inference"))):
+        panel.auto_toggle.invoke()
+        panel.voice_draft(draft)
+        wait()
+        check(not panel.automatic_action() and not children and not lookup.called and
+              "File Explorer" in panel.detail.cget("text"), "preview or startup permission")
+        panel.launch_toggle.invoke()
+        panel.voice_draft(draft)
+        wait()
+        check(not children and not requested and not handoff.called and
+              panel.summary.cget("text") == "File unavailable", "missing file allowed startup " + panel.detail.cget("text"))
+        for i, path in enumerate((older, newest)):
+            with path.open("xb") as stream:
+                stream.write(b"synthetic")
+            os.utime(path, (1700000000+i, 1700000000+i))
+        panel.voice_draft(draft)
+        wait()
+        check(len(children) == len(requested) == 1 and received == [newest] and
+              panel.summary.cget("text") == "Verified 2 apps", "mixed navigation " + panel.detail.cget("text"))
+        check(not panel.work.app_replay and not panel.work.pid and not panel.work.check, "private replay")
+        requested.clear()
+        original = run.emit
+
+        def rerank(row):
+            original(row)
+            if row["event"] == "browser_navigation":
+                os.utime(older, (1700000002, 1700000002))
+
+        with patch.object(run, "emit", side_effect=rerank):
+            panel.voice_draft(draft)
+            wait()
+        check(panel.summary.cget("text") == "Folder changed" and received == [newest],
+              "stale file selected " + panel.detail.cget("text"))
+        os.utime(older, (1700000000, 1700000000))
+        requested.clear()
+        calls_before_stop = handoff.call_count
+
+        def interrupt(row):
+            original(row)
+            if row["event"] == "browser_navigation":
+                panel.stop.set()
+
+        with patch.object(run, "emit", side_effect=interrupt):
+            panel.text.set('Open Downloads in Chrome then find the newest PDF matching "Invoice" in Downloads')
+            panel.open_button.invoke()
+            wait()
+        check(panel.stop.is_set() and handoff.call_count == calls_before_stop and len(children) == 1 and not panel.work.app_replay,
+              "Explorer dispatch after stop")
+        check("Invoice" not in str(run.events) and str(folder) not in str(run.events), "file logged")
+    return dict(chrome_downloads=True, speech=True, preview=True, preflight=True, shell_mocked=True,
+                stale_blocked=True, interrupted=True, replay=False)
+
+
 def sequence(panel, task, children, requested, run, desk, wait):
     """Cold start two different apps, then reuse them in reverse order."""
     wait()
@@ -815,6 +894,8 @@ def exercise_start(name, home, job, task):
                     return fresh_puzzle(panel, app, children, requested, run, wait, generated)
                 return named_puzzle(panel, app, children, requested, run, wait,
                                     lambda: owned(desk, job, images[0]))
+            if task == "sequence-files":
+                return file_sequence(panel, children, requested, run, desk, wait, home)
             if task == "sequence-routines":
                 return routine_trial(panel, children, requested, run, desk, wait, home/"routine-data")
             if task in SEQUENCES:

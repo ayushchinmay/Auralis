@@ -691,6 +691,19 @@ order shown in the preview. Try these examples.
 | Open Explorer in VS Code then open Task Manager in Chrome | Use both running programs and finish at the browser task list |
 | Open Downloads in Chrome then where can I change the keys for commands in VS Code? | With local AI enabled, choose an editor view before the first action |
 
+In source builds after 0.151.0, finish a request with a [folder or file
+selection](#find-a-file-in-explorer). Try “Open Chrome then open Downloads
+then open my Downloads folder”. The first Downloads is Chrome history.
+The second is your Windows folder. To select a file instead, replace the
+last step with “select the newest PDF in Downloads”.
+
+Use up to three supported app groups with fixed commands before Explorer.
+Review the preview and choose **Open apps**. Hands-free execution also
+requires **Start apps if needed**. If the file is missing or ambiguous,
+the sequence stops before the first app opens. If the match changes later,
+the app stops before selection and leaves the earlier windows in place.
+These sequences use no model and cannot be saved or replayed.
+
 **Open apps** permits startup for the apps you explicitly ask to start
 or open. **Run tools** uses running programs. To allow a tool request
 to start a missing program, enable **Start apps if needed**. The preview

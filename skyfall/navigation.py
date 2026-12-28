@@ -154,6 +154,9 @@ def named_app(text, *, ai=False):
     parts = re.split(r",? (?:and )?then ", " ".join(text.lower().replace("’", "'").split()))
     if len(parts) > 4:
         return None
+    from .explorer_goals import sequence_file
+    if sequence_file(text):
+        return None
     from .goal_views import split_scope
     scoped = {app for part in parts if (app := split_scope(part.rstrip("?.!"))[0])}
     if len(scoped) == 1:
