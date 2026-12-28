@@ -110,6 +110,7 @@ class Purpose:
     phrase: str
     choices: tuple  # pairs of fixed destination ID and explanatory text
     exact: str = ""
+    permission_read: bool = False
 
     @property
     def minimum(self):
@@ -227,6 +228,16 @@ def groups(text, *, picked=None):
             return ()
         group = result.setdefault(current, [])
         routes = nav.plan(part, current+".exe")
+        # A permission report occupies its own Chrome step. Never fold a
+        # requested read into an ordinary page visit when another app needs AI.
+        if group and group[0].permission_read:
+            return ()
+        if routes and current == "chrome" and nav.device_report(part, routes):
+            if group:
+                return ()
+            group.extend(Purpose(current, "", ((key, nav.LABELS[key]),), key, permission_read=True)
+                         for _, key in routes)
+            continue
         if len(routes) == 1:
             key = routes[0][1]
             group.append(Purpose(current, "", ((key, nav.LABELS[key]),), key))
@@ -318,7 +329,10 @@ def resolve(session, plans, boundary, stop, verify=None):
     limit = session.config["safety"]["max_batch"]
     items = [p for group in plans for p in group]
     questions = tuple(p for p in items if not p.exact)
-    if not 1 <= len(questions) <= len(items) <= 4 or sum(p.minimum for p in items) > limit:
+    minimum = sum(nav.cost(tuple((p.app, p.exact) for p in group))
+                  if group and all(p.exact for p in group) else sum(p.minimum for p in group)
+                  for group in plans)
+    if not 1 <= len(questions) <= len(items) <= 4 or minimum > limit:
         raise ProbeError("sequence_limit")
     with DispatchGuard(boundary, stop) as guard:
         guard.check()

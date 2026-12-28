@@ -1,5 +1,15 @@
 # Open Computer Use measurements
 
+## Local AI and Chrome permission checks
+
+In the isolated Windows source trial, the local router selected
+`qwen3.5:4b` and made one inference to match pending Git edits to VS Code
+Source Control. The disposable Chrome profile had its microphone default
+set to Block. The panel read that default, opened Source Control and
+verified both destinations again with AI disabled on replay. No model
+download was enabled. This was a functional test with synthetic profiles.
+Run with `python -B -m benchmarks.editor_navigation_lab launch/sequence-permission-ai`.
+
 ## Chrome permission checks before an app switch
 
 In the Windows source trial with disposable Chrome and VS Code profiles,

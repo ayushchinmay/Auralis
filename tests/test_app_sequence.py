@@ -64,6 +64,7 @@ class AppSequenceTests(TestCase):
             words["open search in vs code and open task manager in chrome"])], ["code", "chrome"])
         self.assertNotIn("open chrome and vs code", vocabulary(False, ask=True, browser="chrome.exe"))
         panel = Mock()
+        panel.app_steps.return_value = ()
         for action in ("Open apps", "Run tools"):
             panel.navigation_action.return_value = action
             for auto in (True, False):
@@ -173,6 +174,72 @@ class AppSequenceTests(TestCase):
             return self.work.navigate_sequence(text, boundary=self.initial, stop=self.stop, progress=progress,
                                                ai=ai, allow_start=startup, explicit=explicit,
                                                workspace=workspace, automatic=automatic)
+
+    def test_local_choice_keeps_read_preview_result_and_exact_replay(self):
+        router = Mock()
+        router.choose.return_value = ("scm", False)
+        self.work.session.model_call.side_effect = lambda compute, check: compute()
+        self.work.session._infer.side_effect = lambda route: route(router)
+        self.default = "block"
+        for devices in ("microphone", "camera and microphone"):
+            self.focused = self.initial
+            self.work.session.config["safety"]["max_batch"] = 9
+            prefix = f"Check {devices} permissions in Chrome then "
+            text = prefix + "show me files with pending Git edits in VS Code"
+            steps = app_sequence.parse(text, ai=True)
+            self.assertIn("default", steps[0].describe(False))
+            result = self.send(text, ai=True)
+            self.assertIn("Microphone Block", result.detail)
+            self.assertEqual(self.work.app_replay, prefix + "Open Source Control in VS Code")
+            self.assertNotIn("microphone", str(router.choose.call_args).lower())
+        self.assertEqual(router.choose.call_count, 2)
+
+    def test_skipped_inferred_view_never_becomes_an_approved_replay(self):
+        self.work.session.model_call.side_effect = lambda compute, check: compute()
+        self.work.session._infer.return_value = ("scm",)
+        self.default = "ask"
+        text = "Check microphone permissions in Chrome then if blocked show me files with pending Git edits in VS Code"
+        self.assertIn("Skipped", self.send(text, ai=True).detail)
+        self.assertEqual(self.focus, ["chrome"])
+        self.assertIsNone(self.work.app_replay)
+
+    def test_paired_read_must_fit_before_inference(self):
+        text = "Check camera and microphone permissions in Chrome then show me files with pending Git edits in VS Code"
+        with self.assertRaisesRegex(ProbeError, "sequence_limit"):
+            self.send(text, ai=True)
+        self.work.session.model_call.assert_not_called()
+        self.assertFalse(self.focus or self.opened)
+
+    def test_conditional_ai_is_manual_and_replay_is_fixed_but_resamples(self):
+        router = Mock()
+        self.work.session.model_call.side_effect = lambda compute, check: compute()
+        self.work.session._infer.side_effect = lambda route: route(router)
+        text = "Check microphone permissions in Chrome then if blocked show me files with pending Git edits in VS Code"
+        self.assertFalse(app_sequence.parse(text))
+        panel = Mock()
+        panel.navigation_action.return_value = "Run tools"
+        panel.app_steps.return_value = app_sequence.parse(text, ai=True)
+        panel.auto_open.get.return_value = True
+        self.assertFalse(Panel.automatic_action(panel))
+        self.assertEqual(self.send(text, ai=True, automatic=True).outcome, "abstain")
+        self.work.session.model_call.assert_not_called()
+        for key in ("abstain", "micprefs", "terminal"):
+            router.choose.return_value = (key, False)
+            self.assertEqual(self.send(text, ai=True).outcome, "abstain")
+            self.assertFalse(self.focus or self.opened or self.work.app_replay)
+        router.choose.return_value = ("scm", False)
+        self.default = "block"
+        self.assertEqual(self.send(text, ai=True).outcome, "opened")
+        self.assertEqual(self.focus, ["chrome", "code"])
+        self.assertNotIn("microphone", str(router.choose.call_args).lower())
+        self.assertNotIn("block", str(router.choose.call_args).lower())
+        self.assertEqual(self.work.app_replay,
+                         "check microphone permissions in chrome then if blocked open source control in vs code")
+        self.focused = self.initial
+        self.default = "ask"
+        self.assertIn("Skipped", self.send(self.work.app_replay).detail)
+        self.assertEqual(self.focus, ["chrome", "code", "chrome"])
+        self.assertEqual(router.choose.call_count, 4)
 
     def test_permission_gate_resamples_and_never_replays_a_bare_view(self):
         command = "Check microphone permissions in Chrome then if blocked open Search in VS Code"

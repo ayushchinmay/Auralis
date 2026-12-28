@@ -1067,6 +1067,8 @@ class Panel(RoutinePanel):
         action = self.navigation_action()
         if action == "Open with AI" and continuing(self.text.get()):
             return False
+        if action == "Run tools" and any(s.when and s.purposes for s in self.app_steps()):
+            return False
         if action == "Run check":
             goal = system_status.conditional(self.text.get())
             return self.auto_open.get() is True and (goal.kind == "ram" or self.allow_start.get() is True)
@@ -1129,6 +1131,8 @@ class Panel(RoutinePanel):
         plan = bool(steps and steps[0].workspace)
         if workspace_plan.repeat_request(self.text.get()):
             detail.append("Say “Run my plan” or press Enter to repeat these steps without local AI.")
+        elif any(s.when and s.purposes for s in steps):
+            detail.append("Choose Run tools to resolve the view locally before checking Chrome.")
         elif verified:
             detail.append("Run plan rechecks these views without local AI.")
         elif partial and all(p.exact for s in partial for p in s.purposes):

@@ -2341,6 +2341,16 @@ This checks the Chrome default only. An unreadable default stops the
 sequence. **Replay apps** checks the condition again. These conditional
 requests cannot be saved as routines.
 
+With **Use local AI for unfamiliar phrases** enabled, try **Check microphone
+permissions in Chrome then if blocked show me files with pending Git edits
+in VS Code**. Start with both programs running. Choose **Run tools** to
+let the local model match the second description to a supported view.
+The model makes that choice before Chrome is checked and never receives
+the permission reading. The assistant checks Chrome even if the page was
+already open. If the default matches and the second view is verified,
+**Replay apps** can repeat the conditional request with AI turned off.
+A skipped inferred view is never saved for replay.
+
 In Windows 0.170.0, try **Check location permissions in
 Chrome** or **Check notification permissions in Chrome** in a regular
 English Chrome window. Each command reads one browser default. It does

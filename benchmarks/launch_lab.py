@@ -69,7 +69,50 @@ INSPECTIONS = {
     "sequence-extensions": ("Open VS Code to troubleshoot extensions", ("code",), ("addons", "output")),
 }
 SEQUENCES = (*DESIGN, *INSPECTIONS, "sequence-guide", "sequence-files", "sequence-file-ai", "sequence", "sequence-return", "sequence-return-view", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
-             "sequence-routines", "sequence-plan", "sequence-purpose-launch", "sequence-purpose-ai")
+             "sequence-permission-ai", "sequence-routines", "sequence-plan", "sequence-purpose-launch", "sequence-purpose-ai")
+
+
+def permission_plan(panel, children, requested, run, wait):
+    """Run an inferred conditional view and repeat with the model disabled."""
+    panel.text.set("Open Chrome and VS Code")
+    panel.open_button.invoke()
+    wait()
+    check(len(children) == len(requested) == 2, "initial app launch")
+    chrome, code = requested
+    requested.clear()
+    panel.checkbox.invoke()
+    wait()
+    panel.auto_toggle.invoke()
+    text = "Check microphone permissions in Chrome then if blocked show me files with pending Git edits in VS Code"
+    with patch.object(panel.session, "model_call", wraps=panel.session.model_call) as inference:
+        panel.text.set(text)
+        panel.preview()
+        detail = panel.detail.cget("text")
+        check(panel.navigation_action() == "Run tools" and not panel.automatic_action()
+              and "Only if" in detail and "Microphone default" in detail
+              and not inference.called and not requested, "conditional preview")
+        panel.open_button.invoke()
+        wait()
+        check(requested == [chrome, code] and inference.call_count == 1 and
+              "Microphone Block" in panel.detail.cget("text"), "conditional result " + panel.detail.cget("text"))
+        model = panel.session.router.row["selected_model"]
+        check_code(code, children[1].pid, "scm")
+        requested.clear()
+        panel.checkbox.invoke()
+        wait()
+        panel.replay.invoke()
+        check(panel.text.get() == "check microphone permissions in chrome then if blocked open source control in vs code"
+              and not requested, "condition lost")
+        panel.open_button.invoke()
+        wait()
+        actions = [e["action"] for e in run.events if e["event"] in ("browser_navigation", "editor_navigation")
+                   and e["status"] in ("present", "opened")]
+        check(requested == [chrome, code] and actions == ["micprefs", "scm"] * 2 and inference.call_count == 1
+              and "Microphone Block" in panel.detail.cget("text"), "wrong offline replay")
+        check_code(code, children[1].pid, "scm")
+        check("Microphone Block" not in str(run.events) and "pending git edits" not in str(run.events).lower(),
+              "private reading in audit")
+        return dict(model=model, calls=inference.call_count, verified=actions, replay_without_model=True)
 
 
 def routine_trial(panel, children, requested, run, desk, wait, data):
@@ -1190,13 +1233,13 @@ def exercise_start(name, home, job, task):
         profiles = {"code": home/"code", "pcbnew": home}
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     flags = {key: profile_flags(key, path, name, hidden_bar=task == "sequence-recover") for key, path in profiles.items()}
-    if task == "sequence-routines":
+    if task in ("sequence-routines", "sequence-permission-ai"):
         default = profiles["chrome"] / "blank" / "Default"
         default.mkdir()
         with (default / "Preferences").open("x", encoding="utf8") as output:
             json.dump({"profile": {"default_content_setting_values": {"media_stream_mic": 2}}}, output)
         flags["chrome"].insert(0, "--disable-backgrounding-occluded-windows")
-    if task == "sequence-tabs-ai":
+    if task in ("sequence-tabs-ai", "sequence-permission-ai"):
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     if task in ("sequence-memory", "sequence-edge-memory", "sequence-tabs-ai", "sequence-review"):
         flags[apps[-1]].extend(["data:text/html,<title>SampleA</title>", "data:text/html,<title>SampleB</title>"])
@@ -1402,6 +1445,8 @@ def exercise_start(name, home, job, task):
                 return inferred_file(panel, children, requested, run, desk, wait, home)
             if task == "sequence-files":
                 return file_sequence(panel, children, requested, run, desk, wait, home)
+            if task == "sequence-permission-ai":
+                return permission_plan(panel, children, requested, run, wait)
             if task == "sequence-routines":
                 return routine_trial(panel, children, requested, run, desk, wait, home/"routine-data")
             if task in SEQUENCES:

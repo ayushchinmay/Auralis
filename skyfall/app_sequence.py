@@ -62,6 +62,8 @@ class Step:
             for item in self.purposes:
                 allowed = " / ".join(navigation.LABELS[key] for key, _ in item.choices)
                 text += " → " + (allowed if item.exact else "Local AI · " + allowed)
+        elif self.purposes and self.purposes[0].permission_read:
+            return text + " - " + navigation.device_preview(self.command, self.routes())
         elif self.purposes:
             text += " → " + goal_views.describe(self.purposes)
         elif self.command:
@@ -101,6 +103,14 @@ def _return_view(app, key):
     return False
 
 
+def _group_step(group):
+    command = ""
+    if group[0].permission_read:
+        names = " and ".join(navigation.PERMISSION_NAMES[p.exact].lower() for p in group)
+        command = f"Check {names} permissions in Chrome"
+    return Step(group[0].app, command, purposes=group)
+
+
 def parse(text, *, ai=False):
     """Each group names its app. Only a validated same-app route may omit a repeated name."""
     if (type(text) is not str or not text.isprintable() or len(text) > 240 or
@@ -111,14 +121,23 @@ def parse(text, *, ai=False):
         # or let an extra clause turn it into an unconditional sequence.
         match = re.fullmatch(
             r"(check (?:camera|microphone|location|notification) permissions in chrome),? "
-            r"then if (blocked|set to ask) (open [a-z0-9 ]+?)[.!]?", text.lower(), re.ASCII)
+            r"then if (blocked|set to ask) ([a-z0-9 ]+?)[?.!]?", text.lower(), re.ASCII)
         if not match or " then " in match[3]:
             return ()
+        when = "block" if match[2] == "blocked" else "ask"
+        if not match[3].startswith("open "):
+            if ai is not True:
+                return ()
+            plans = goal_views.groups(match[1] + " then " + match[3])
+            if (len(plans) != 2 or not plans[0][0].permission_read or len(plans[1]) != 1
+                    or plans[1][0].exact):
+                return ()
+            return _group_step(plans[0]), Step(plans[1][0].app, match[3], purposes=plans[1], when=when)
         app = navigation.named_app(match[3], ai=False)
         if not app or app == "chrome":
             return ()
         first = Step("chrome", match[1])
-        second = Step(app, match[3], when="block" if match[2] == "blocked" else "ask")
+        second = Step(app, match[3], when=when)
         if not navigation.device_report(first.command, first.routes()) or len(second.routes()) != 1:
             return ()
         return first, second
@@ -169,7 +188,7 @@ def parse(text, *, ai=False):
                 return ()
         return (*steps, visit)
     if ai is True and len(plans := goal_views.groups(text)) >= 2:
-        return tuple(Step(group[0].app, purposes=group) for group in plans)
+        return tuple(_group_step(group) for group in plans)
     steps = _app_list(text) or []
     if not steps:
         parts = re.split(r",? (?:and then |then |and (?=(?:open|start|launch|bring up) ))", text)
@@ -302,13 +321,26 @@ def _conditional_command(steps):
         return None
     condition = "blocked" if steps[1].when == "block" else "set to ask"
     text = f"{steps[0].command} then if {condition} {steps[1].command}"
-    return text if parse(text) == tuple(steps) else None
+    return text if parse(text, ai=bool(steps[1].purposes)) == tuple(steps) else None
 
 
 def replay_command(steps, prepared):
     """Reduce verified actions to catalog IDs. Never save partial or cross-app routes."""
     if any(s.when for s in steps):
-        return _conditional_command(steps) if prepared == [(s.routes(), False) for s in steps] else None
+        if not _conditional_command(steps) or len(prepared) != 2 or prepared[0] != (steps[0].routes(), False):
+            return None
+        second = steps[1]
+        if not second.purposes:
+            return _conditional_command(steps) if prepared[1] == (second.routes(), False) else None
+        routes, inferred = prepared[1]
+        if not inferred or not goal_views.valid_routes(second.purposes, routes):
+            return None
+        # Replay re-reads Chrome, never the model's input or a past answer.
+        command = "open " + navigation.LABELS[routes[0][1]] + " in " + launch.CATALOG[second.app].title
+        fixed = Step(second.app, command.lower(), when=second.when)
+        if fixed.routes() != routes:
+            return None
+        return _conditional_command((Step("chrome", steps[0].command.lower()), fixed))
     if len(steps) == len(prepared) == 1 and steps[0].tab_metric:
         step = steps[0]
         if (step.app in ("chrome", "msedge") and step.tab_metric in _METRIC_NAMES
@@ -471,7 +503,11 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
     if conditional:
         if not _conditional_command(steps):
             raise ProbeError("named_changed")
-        ai = False
+        if steps[1].purposes:
+            if automatic is not False or ai is not True:
+                return Review("navigation", "Review the condition", "Run this request manually with local AI.", "abstain")
+        else:
+            ai = False
     file_goal = steps[-1].file_goal
     tools = steps[:-1] if file_goal else steps
     if any(s.file_goal for s in steps):
@@ -508,7 +544,10 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                   if step.command else ((), False))
         if isinstance(option, Review):
             return option
-        if conditional and option != (step.routes(), False):
+        if conditional and step.when and step.purposes:
+            if option[1] is not True or not goal_views.valid_routes(step.purposes, option[0]):
+                raise ProbeError("named_changed")
+        elif conditional and option != (step.routes(), False):
             raise ProbeError("named_changed")
         routes, _ = option
         if (step.command or step.purposes) and (not routes or any(app != step.app for app, _ in routes)):
@@ -571,7 +610,8 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                         return Review("navigation", "Could not verify Chrome default",
                                       "The second app was skipped.", "uncertain")
                     if reply.permission_default != steps[1].when:
-                        work.app_replay = replay_command(steps, prepared)
+                        if not steps[1].purposes:
+                            work.app_replay = replay_command(steps, prepared)
                         return Review("navigation", "Condition not met",
                                       title + "\nSkipped " + launch.CATALOG[steps[1].app].title + ".", "opened")
             else:
