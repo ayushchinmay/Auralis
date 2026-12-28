@@ -433,8 +433,7 @@ static partial class TreeNav
             Require(groups.All(group => group.Length <= 4));
             controlNames = groups.Select(group => group.Select(Label).ToArray()).ToArray();
             if (readAudio) {
-                Require(controlNames[0].SequenceEqual(new[]{"sample rate","sampling rate","sampling frequency","audio sample rate"}) &&
-                        controlNames[1].SequenceEqual(new[]{"buffer size","buffer length","audio buffer size","audio buffer length"}));
+                Require(controlNames[0].SequenceEqual(RateLabels) && controlNames[1].SequenceEqual(BufferLabels));
             }
             var names = controlNames.SelectMany(group => group).ToArray();
             Require(names.Distinct().Count() == names.Length && !names.Any(s => SensitiveBranch.IsMatch(s)));

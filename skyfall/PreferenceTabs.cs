@@ -279,13 +279,26 @@ static partial class TreeNav
     static bool readAudio;
     static string[][] controlNames;
     static bool Pair { get { return controlOnly && wanted.Length == 2; } }
+    static readonly string[] RateLabels = {"sample rate","sampling rate","sampling frequency","audio sample rate"};
+    static readonly string[] BufferLabels = {"buffer size","buffer length","audio buffer size","audio buffer length"};
+    static string[][] evidenceNames;
+
+    // Page titles and passive controls use different vocabularies. Expand only
+    // fixed topics, never a literal page, and keep the original route order.
+    static string[] TopicCaptions()
+    {
+        if (wanted.Length < 2) return wanted;
+        if (wanted[0] == "sample rate") return wanted.Union(RateLabels).ToArray();
+        if (wanted[0] == "buffer size") return wanted.Union(BufferLabels).ToArray();
+        return wanted;
+    }
 
     static string CaptionMatch(string name, out int index)
     {
         index = -1;
         if (String.IsNullOrEmpty(name) || name.Length > 64) return null;
-        for (int i = 0; i < wanted.Length; ++i) {
-            var variants = controlOnly ? controlNames[i] : new[] { wanted[i] };
+        for (int i = 0; i < evidenceNames.Length; ++i) {
+            var variants = evidenceNames[i];
             for (int j = 0; j < variants.Length; ++j) {
                 if (!name.StartsWith(variants[j],StringComparison.OrdinalIgnoreCase)) continue;
                 var suffix = name.Substring(variants[j].Length);
@@ -332,7 +345,7 @@ static partial class TreeNav
             return new string[0];
         // Keep the exact matched variant in the proof so a caption change
         // invalidates an earlier observation even within an equivalent group.
-        var variants = controlOnly ? controlNames.SelectMany(group => group).ToArray() : wanted;
+        var variants = evidenceNames.SelectMany(group => group).ToArray();
         var names = variants.Select(s => (Condition)new PropertyCondition(
             AutomationElement.NameProperty,s,PropertyConditionFlags.IgnoreCase)).ToArray();
         Condition condition = names.Length == 1 ? names[0] : new OrCondition(names);
@@ -358,11 +371,11 @@ static partial class TreeNav
                 string proof;
                 if (type == ControlType.Slider)
                     proof = SliderEvidence(parent,children,child,out index);
-                else if (controlOnly && names.Length > 1) {
+                else if (names.Length > 1) {
                     if (child.FindFirst(TreeScope.Element,condition) == null) continue;
                     int variant = Array.FindIndex(names,n => child.FindFirst(TreeScope.Element,n) != null);
                     Require(variant >= 0,"changed");
-                    index = variant < controlNames[0].Length ? 0 : 1;
+                    index = variant < evidenceNames[0].Length ? 0 : 1;
                     proof = "exact" + variant;
                 } else proof = child.FindFirst(TreeScope.Element,condition) == null ? null : "exact";
                 if (proof == null) continue;
@@ -686,6 +699,7 @@ static partial class TreeNav
 
     static string DiscoverTabs()
     {
+        evidenceNames = controlOnly ? controlNames : new[] { TopicCaptions() };
         var start = ReadLayout();
         var state = start;
         bool limited = false;

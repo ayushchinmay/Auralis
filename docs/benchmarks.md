@@ -1,5 +1,18 @@
 # Open Computer Use measurements
 
+## Windows lab - Spoken audio settings
+
+In a disposable WPF fixture, synthesized speech asking where to reduce
+audio latency led to Audio > Playback and the Audio buffer length slider.
+One local qwen3.5:4b call selected the topic. The panel took 14.58 s
+including startup (3.32 s model load, 137 ms probe, no reported spill).
+Replay with AI off took 1.79 s on the open page. The sample rate request
+found Sampling frequency there without changing tabs. With competing
+buffer controls, the app returned to the starting page without saving a
+route. Neither fixture recorded a decoy action.
+
+Reproduce with `python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-topic-ai tree/sidebar-routing-topic-duplicate`.
+
 ## Windows development branch - Equivalent setting labels
 
 A disposable WPF settings window exposed **Audio buffer length** on

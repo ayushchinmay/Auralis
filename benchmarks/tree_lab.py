@@ -103,6 +103,7 @@ def exercise_tree(name, home, job, task):
                    "sidebar-toggle", "sidebar-multiple", "sidebar-wrong", "sidebar-stalled", "menu-sidebar-ai",
                    "sidebar-stale", "sidebar-stop", "menu-uia-sidebar-routing", "sidebar-routing-missing",
                    "sidebar-routing-duplicate", "sidebar-routing-budget", "sidebar-routing-stop", "sidebar-routing-stale",
+                   "sidebar-routing-topic-ai", "sidebar-routing-topic-duplicate",
                    "sidebar-routing-replay", "sidebar-routing-control-replay", "sidebar-routing-control-aliases-replay",
                    "sidebar-routing-control", "sidebar-routing-control-duplicate",
                    "sidebar-routing-control-tree", "sidebar-routing-control-tree-duplicate",
@@ -122,10 +123,12 @@ def exercise_tree(name, home, job, task):
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     run, config = Run(), load_config(Path("config.yaml"))
-    ai = task in ("intent", "sheet-intent", "menu-ai", "menu-sidebar-ai")
+    ai = task in ("intent", "sheet-intent", "menu-ai", "menu-sidebar-ai", "sidebar-routing-topic-ai")
     menu = task.startswith("menu-")
     mode = {"menu-dialog": "menu-pages", "menu-uia-dialog": "menu-uia", "menu-dialog-wrong": "menu-wrong",
             "intent": "discover", "sheet-intent": "sheets", "ring": "sheets",
+            "sidebar-routing-topic-ai": "sidebar-routing-control-pair-aliases-read",
+            "sidebar-routing-topic-duplicate": "sidebar-routing-control-pair-aliases-duplicate",
             "menu-sidebar-ai": "menu-uia-sidebar", "handoff": "standalone"}.get(task, task)
     if natural_pair and menu:
         mode += "-aliases-read"
@@ -256,6 +259,24 @@ def exercise_tree(name, home, job, task):
                 time.sleep(.03)
 
         def audio_routing():
+            if task == "sidebar-routing-topic-duplicate":
+                navigate("Where is the buffer size?", "returned_ambiguous")
+                check(state() == (1,4,2,2,0,1,0) and not panel.work.tree_replay and
+                      not panel.work.page_categories, "ambiguous alias matched")
+                return
+            if task == "sidebar-routing-topic-ai":
+                spoken_latency()
+                replay = panel.work.tree_replay
+                check("buffer size" in replay.lower() and state() == (34,2,1,1,0,1,0) and
+                      calls.call_count == 1, "wrong latency topic or changed value")
+                panel.ai.set(False)
+                panel.change_ai()
+                wait()
+                check(session.router is None and not session.models.failed.is_set(), "release failed")
+                verify_rings(replay, 1)
+                navigate("Where is the sample rate?", "present")
+                check(state() == (34,2,1,1,0,1,0), "unnecessary move on the verified page")
+                return
             text = "Where do I choose the audio output"
             if task.endswith(("-tree-toggle", "-tree-wrong", "-tree-values")):
                 navigate("Find the playback offset setting in preferences",
@@ -501,7 +522,7 @@ def exercise_tree(name, home, job, task):
                 check(state() == (1,4,2,2,0,1,0), "missing two-level restoration")
             check(not panel.work.tree_replay and not panel.work.page_categories, "failed route saved")
 
-        def sheet_intent():
+        def spoken_latency():
             words = "where can i reduce audio latency"
             with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
                 speech_only(engine)
@@ -515,6 +536,9 @@ def exercise_tree(name, home, job, task):
             panel.ai.set(True)
             panel.change_ai()
             navigate(voice.text, "opened", draft=voice)
+
+        def sheet_intent():
+            spoken_latency()
             check(state() == (32, 2, 1, 1, 0, 1, 0) and calls.call_count == 1, "incorrect audio page")
             panel.ai.set(False)
             panel.change_ai()
@@ -1132,7 +1156,7 @@ def exercise_tree(name, home, job, task):
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
     if mode in ("sheets", "documents", "standalone") or mode.startswith("sidebar"):
         return dict(statuses=results, selections=selections, lazy_loads=loaded, decoy_actions=actions, panel_ms=durations,
-                    helper_ms=traces, selection_ms=transitions, **stop_metrics, speech=task in ("sheet-intent", "sheets"),
+                    helper_ms=traces, selection_ms=transitions, **stop_metrics, speech=task in ("sheet-intent", "sheets", "sidebar-routing-topic-ai"),
                     model_calls=calls.call_count, ring_positions=len(layers),
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])

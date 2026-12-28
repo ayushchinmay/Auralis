@@ -632,7 +632,9 @@ For less familiar questions, turn on **Use local AI for unfamiliar
 phrases**. Try “Where do I switch from inches to millimeters?” or
 “Where can I reduce audio latency?” The
 local model picks one topic before the cursor moves. The app checks
-for a matching page and stops if it cannot find one. The first request
+for a matching page. For example, a buffer size request can find an
+**Audio buffer length** slider. If two controls match on the same
+page, the search stops without choosing one. The first request
 may have to load a model. Basic page requests work with AI off.
 
 With AI still enabled, ask the same question again to reuse the topic.
