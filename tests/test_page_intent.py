@@ -49,6 +49,52 @@ class PageIntentTests(TestCase):
         self.work.close()
         self.assertFalse(self.work.tree_replay or self.work.can_replay)
 
+    def test_followup_question_requires_dialog_and_replays_only_inside_it(self):
+        text = "Now where do I switch from inches to millimeters?"
+        self.model.choose.return_value = "units", 70
+        self.assertEqual(self.ask(text).outcome, "dialog_missing")
+        self.work.settings_dialog = object()
+        self.assertEqual(self.ask(text, ai=False).outcome, "abstain")
+        self.session.model_call.assert_not_called()
+        self.navigate.assert_not_called()
+        self.assertEqual(self.ask(text).outcome, "dialog_missing")
+        self.session.model_call.assert_not_called()
+        self.work.settings_dialog = object()
+        with patch.object(tree_navigation, "dialog_available", return_value=True):
+            self.assertTrue(self.ask(text).inferred)
+        self.assertEqual(self.navigate.call_args.kwargs, {"continuing": True})
+        self.assertEqual(self.work.tree_replay, "Now find units")
+        self.assertFalse(self.ask(text).inferred)
+        self.assertFalse(self.ask(self.work.tree_replay, ai=False).inferred)
+        self.assertEqual(self.navigate.call_args.kwargs, {"continuing": True})
+        self.session.model_call.assert_called_once()
+        self.assertTrue(self.ask().inferred)
+        self.assertEqual(self.session.model_call.call_count, 2)
+
+    def test_dialog_replaced_during_model_call_aborts_without_navigation(self):
+        self.work.settings_dialog = object()
+
+        def replace_dialog(*args):
+            self.work.settings_dialog = object()
+            return "units", 70
+
+        self.model.choose.side_effect = replace_dialog
+        with patch.object(tree_navigation, "dialog_available", return_value=True), self.assertRaisesRegex(ProbeError, "tabs_stale"):
+            self.ask("Now where do I switch from inches to millimeters?")
+        self.navigate.assert_not_called()
+        self.assertFalse(self.work.tree_replay or self.work.page_meanings)
+
+    def test_followup_questions_preserve_app_and_command_boundaries(self):
+        for image in (None, "chrome.exe", "audacity.exe", "pcbnew.exe", "pwsh.exe"):
+            self.assertIsNone(tree_goals.request("Now where is the buffer size?", image))
+        for phrase in ("Now where can I change the buffer size and save?",
+                       "Now where can I open preferences?", "Now how do I change my password?",
+                       "Now where can I select my headphones in Chrome?", "Now how do I restart Windows?"):
+            self.assertIsNone(tree_goals.request(phrase, "fixture.exe"), phrase)
+        for topic in page_intent._DESCRIPTIONS:
+            replay = tree_goals.request("Now find " + topic, "fixture.exe")
+            self.assertEqual(replay, page_goals.Search(page_goals._TOPICS[topic]))
+
     def test_no_inference_permission_no_execution(self):
         for value in (False, 1, None):
             self.assertEqual(self.ask(ai=value).outcome, "abstain")

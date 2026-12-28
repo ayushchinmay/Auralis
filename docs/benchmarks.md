@@ -1,5 +1,27 @@
 # Open Computer Use measurements
 
+## Settings questions inside an open dialog
+
+The source [Windows fixture](../benchmarks/tree_lab.py) ran on a private
+desktop with synthetic speech. After opening a WPF preferences dialog
+and navigating to Audio Devices, the panel recognized a question about
+adjusting buffering for recordings. One Qwen 3.5 4B call chose Buffer Size.
+With a 2,048-token context the probe reported 3,071,289,588 resident GPU
+bytes and no spill. The helper verified the page in the same popup.
+
+| Step | Panel time in one run |
+| --- | ---: |
+| First question including cold inference | 11.34 s |
+| Repeat on the selected page after releasing the model | 1.06 s |
+| Return to Audio Devices with AI off | 3.74 s |
+| Replay Buffer Size from Audio Devices with AI off | 3.32 s |
+
+Times start at panel dispatch after speech recognition. This single run
+does not isolate the effect of batching UI Automation properties. A separate
+fixture closed the popup twice. Both follow-ups stopped without reopening
+it. The paired slider fixture also stopped on simulated input. All three
+fixtures reported zero decoy actions.
+
 ## Windows 0.171.0 installer
 
 The [Windows x64 build](SHA256SUMS-0.171.0.txt) passed fresh installation,

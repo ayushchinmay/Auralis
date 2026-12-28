@@ -559,9 +559,21 @@ Preview leaves the app alone.
 “Now” limits the search to the last verified dialog. The cursor checks its
 owner, process, thread, window handle and caption again. It will not open
 a menu to replace a closed dialog. If the search fails or you disconnect,
-start again with “Open preferences and find …”. These follow-ups use
-the local accessibility tree and require no model. They apply to the
-general menu workflow above, excluding app-specific KiCad and Audacity routes.
+start again with “Open preferences and find …”. The examples above use
+the local accessibility tree and require no model. These follow-ups apply
+to the general menu workflow, excluding app-specific KiCad and Audacity routes.
+
+Development builds also accept questions such as **Now where is the sample
+rate?** and **Now where are the keyboard shortcuts?** For less familiar
+wording, enable **Use local AI for unfamiliar phrases** and try **Now where
+can I adjust buffering for audio recordings?** The model receives the
+question and a short list of topics. It can choose a topic or decline.
+The assistant checks the dialog before inference and again before navigating.
+It selects a page or points to a control without changing its value.
+
+After a verified answer, replay uses the topic directly, even with AI off.
+For example, **Now find buffer size** searches the same dialog again.
+Closing the dialog prevents the replay from opening a replacement.
 
 For a familiar topic, the cursor can also remember which category
 contained the answer. For example, if Buffer Size was under Hardware,

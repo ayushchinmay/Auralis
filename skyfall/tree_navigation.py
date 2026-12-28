@@ -214,6 +214,18 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
         moves += 1
 
 
+def dialog_available(work, boundary, stop):
+    """Reject a closed or replaced popup before loading a model. Dispatch rechecks it."""
+    from .menu_preferences import DialogRef, MenuGuard
+    previous = work.settings_dialog
+    if (type(previous) is not DialogRef or not boundary or stop is None or work.writable is not True
+            or previous.lease is not work.check or previous.pid != work.pid or previous.editor != work.handle):
+        return False
+    work._verify(stop)
+    monitor = MenuGuard(boundary, stop, named_window.Desktop(), work.pid, work.handle)
+    return previous.matches(monitor, work.check)
+
+
 def navigate(work, goal, boundary, stop, progress, *, via_menu=False, continuing=False):
     if (os.name != "nt" or not boundary or stop is None or work.writable is not True
             or type(work.pid) is not int or work.pid <= 0 or type(work.handle) is not int or work.handle <= 0):

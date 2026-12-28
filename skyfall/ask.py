@@ -866,14 +866,14 @@ class Workspace:
                 self.windows_meanings.pop(next(iter(self.windows_meanings)))
         return Review("navigation", *settings_navigation.outcome(page, state), state, inferred)
 
-    def known_page(self, purpose, via_menu):
+    def known_page(self, purpose, via_menu, *, continuing=False):
         """Reuse only a topic, never an action, control identifier or page position."""
         from .page_intent import Purpose, question
         from .page_goals import Search, _TOPICS
         if (type(purpose) is not Purpose or not self.writable or self.check is None or
                 question("where can i " + purpose.phrase) != purpose):
             return None
-        record = self.page_meanings.get(purpose.key(via_menu))
+        record = self.page_meanings.get(purpose.key(via_menu, continuing=continuing))
         if (record and record.lease is self.check and record.pid == self.pid and record.handle == self.handle
                 and record.topic in purpose.choices):
             return Search(_TOPICS[record.topic])
@@ -890,14 +890,20 @@ class Workspace:
         purpose = goal if isinstance(goal, page_intent.Purpose) else None
         remembered = None
         if purpose:
+            previous = self.settings_dialog if continuing else None
             if ai is not True:
                 return Review("navigation", "Name the page", "Try “Find the Units page in settings”.", "abstain")
-            remembered = self.known_page(purpose, via_menu)
+            remembered = self.known_page(purpose, via_menu, continuing=continuing)
             # Consume before dispatch. Only a new verified selection may
             # restore the entry, including on interruption or provider loss.
-            key = purpose.key(via_menu)
+            key = purpose.key(via_menu, continuing=continuing)
             self.page_meanings.pop(key, None)
+            if continuing and not remembered and not tree_navigation.dialog_available(self, boundary, stop):
+                self.settings_dialog = None
+                return Review("navigation", *tree_navigation.OUTCOMES["dialog_missing"], "dialog_missing")
             goal = remembered or page_intent.resolve(self, purpose, boundary, stop)
+            if continuing and self.settings_dialog is not previous:
+                raise ProbeError("tabs_stale")
             if not goal:
                 return Review("navigation", "Unclear page", "Name one page in the settings window.", "abstain")
         if not goal:
@@ -914,7 +920,10 @@ class Workspace:
         self.session.run.emit(dict(event="tree_navigation", status=state))
         title, detail = tree_navigation.OUTCOMES[state]
         if state in ("present", "opened") and not stop.is_set():
-            self.tree_replay = text if continuing else tree_goals.menu_command(goal) if via_menu else goal.command()
+            if continuing:
+                self.tree_replay = "Now find " + goal.labels[0] if purpose else text
+            else:
+                self.tree_replay = tree_goals.menu_command(goal) if via_menu else goal.command()
             if isinstance(goal, tree_goals.Dialog):
                 title = "Preferences opened" if state == "opened" else "Preferences already open"
                 detail = "No values changed. Try “Now find audio devices”."

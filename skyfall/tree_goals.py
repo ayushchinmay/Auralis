@@ -121,16 +121,18 @@ def is_continuation(text):
 
 
 def _continuation(text, image):
-    """A follow-up cannot open a menu or ask the model to guess a destination."""
-    from .page_goals import Search
-    if not eligible(image) or image.lower() in _KICAD:
+    """A follow-up can search only the previously verified dialog."""
+    from . import page_goals
+    if not eligible(image) or image.lower() in _KICAD or image.lower() == "audacity.exe":
         return None
-    match = re.fullmatch(r"now (?:open|show(?: me)?|find|go to) (?:the )?(.+)",
-                         " ".join(text.lower().split()))
+    phrase = " ".join(text.lower().split())[4:]
+    if phrase.startswith(("where ", "how ")):
+        return page_goals.request(phrase, image)
+    match = re.fullmatch(r"(?:open|show(?: me)?|find|go to) (?:the )?(.+)", phrase)
     if match:
         body = menu_body("Open preferences and find " + match[1], image)
         goal = _destination(body, image) if body else None
-        if type(goal) in (Goal, Search):
+        if type(goal) in (Goal, page_goals.Search):
             return goal
 
 

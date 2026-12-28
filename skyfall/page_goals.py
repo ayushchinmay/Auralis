@@ -210,7 +210,12 @@ def vocabulary(image) -> dict[str, str]:
                 pair = " and ".join(labels)
                 phrases.extend((f"Where are my {pair}", f"Find both {pair} settings in preferences",
                                 f"Open preferences and find both {pair} settings"))
-            phrases.extend(("Read sample rate and buffer size in preferences",
+            phrases.extend(("Now where can I adjust buffering for audio recordings",
+                            "Now where do I switch from inches to millimeters",
+                            "Now where is the buffer size", "Now where is the sample rate",
+                            "Now where are the keyboard shortcuts", "Now where are the audio devices",
+                            "Now where can I reduce audio latency",
+                            "Read sample rate and buffer size in preferences",
                             "Open preferences and read sample rate and buffer size",
                             "Find the playback offset setting in preferences",
                             "Open preferences and find the playback offset setting",

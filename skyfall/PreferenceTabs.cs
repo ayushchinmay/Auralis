@@ -177,6 +177,16 @@ static partial class TreeNav
         }
     }
 
+    // Fetch roles in the enumeration call instead of a cross-process query
+    // per child. Keep names and values out of the cache, including for edits.
+    static AutomationElementCollection ChildrenWithRoles(AutomationElement parent)
+    {
+        var request = new CacheRequest { TreeScope = TreeScope.Element };
+        request.Add(AutomationElement.ControlTypeProperty);
+        using (request.Activate())
+            return parent.FindAll(TreeScope.Children,Automation.ControlViewCondition);
+    }
+
     // Never descend into the controls of an unselected page, an edit,
     // a document, an embedded window or a second navigation system.
     static Sheet FindSheet(AutomationElement parent, bool outer)
@@ -188,11 +198,11 @@ static partial class TreeNav
         while (queue.Count != 0) {
             Check();
             var container = queue.Dequeue();
-            var children = container.FindAll(TreeScope.Children,Automation.ControlViewCondition);
+            var children = ChildrenWithRoles(container);
             capacity -= children.Count;
             Require(capacity >= 0);
             foreach (AutomationElement item in children) {
-                var role = item.Current.ControlType;
+                var role = item.Cached.ControlType;
                 if (role == ControlType.Tree || (role == ControlType.List &&
                         item.FindFirst(TreeScope.Element,Sheets.Sidebar) != null)) {
                     if (role == ControlType.Tree)
@@ -400,11 +410,11 @@ static partial class TreeNav
         while (queue.Count > 0) {
             Check();
             var parent = queue.Dequeue();
-            var children = parent.FindAll(TreeScope.Children,Automation.ControlViewCondition);
+            var children = ChildrenWithRoles(parent);
             capacity -= children.Count;
             Require(capacity >= 0);
             foreach (AutomationElement child in children) {
-                var type = child.Current.ControlType;
+                var type = child.Cached.ControlType;
                 // A visible progress indicator can coexist with stale selectors.
                 // Never inspect its label, percentage or current value.
                 if (type == ControlType.ProgressBar && child.Current.ProcessId == app.Id &&

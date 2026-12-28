@@ -943,7 +943,7 @@ class Panel(RoutinePanel):
             prompt("review")
             self.message("Review what I heard", "Check or edit the request before continuing. No action has run.")
             return
-        if continuing(draft.text) and not self.named_app():
+        if continuing(draft.text) and not self.named_app() and not tree_request(draft.text, self.target_image):
             prompt("scope")
             return self.preview_request()
         if workspace_plan.follow_metric(draft.text) and not self.app_steps():
@@ -1184,6 +1184,8 @@ class Panel(RoutinePanel):
         from .websites import request as website
         if os.name == "nt" and self.ask_mode.get():
             if continuing(self.text.get()):
+                if tree_request(self.text.get(), self.target_image):
+                    return "Open page" if _tree_window(self) else None
                 if not self.named_app():
                     return None
                 if next_tool(self.work.tool_context, self.text.get()):
@@ -1451,6 +1453,12 @@ class Panel(RoutinePanel):
             if self.work.settings_dialog is None:
                 self.message("No active dialog", "Try “Open preferences and find the buffer size” first.")
                 return
+            if isinstance(goal, PagePurpose):
+                if self.ai.get() is not True:
+                    return self.message("Name the page", "Enable local AI or try Now find audio devices.")
+                known = self.work.known_page(goal, False, continuing=True)
+                topic = known.preview if known else "a topic chosen by local AI"
+                return self.message("Continue in preferences", f"Find {topic} in this dialog only. No menus will open.")
             target = goal.preview if isinstance(goal, Search) else " → ".join(n.title() for n in goal.labels)
             self.message("Continue in preferences", f"Find {target} in the same dialog. No menus will open.")
             return
@@ -1780,7 +1788,7 @@ class Panel(RoutinePanel):
         if action == "Open page":
             goal = tree_request(text, self.target_image)
             inferred = isinstance(goal, PagePurpose) and not self.work.known_page(
-                goal, bool(menu_body(text, self.target_image)))
+                goal, bool(menu_body(text, self.target_image)), continuing=is_continuation(text))
             self.message("Choosing a page with local AI…" if inferred else "Finding the settings page…",
                          "Move the mouse or press Esc to stop.")
             self.dispatch(lambda: self.work.navigate_tree(
@@ -2665,7 +2673,7 @@ class Panel(RoutinePanel):
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
-        if continuing(text) and not self.named_app():
+        if continuing(text) and not self.named_app() and not tree_request(text, self.target_image):
             if check := permission_followup(text):
                 return self.message("Check Chrome permissions", f'Try "{check} in Chrome". Follow up within two minutes.')
             if text.lower() == PREVIOUS_VIEW.lower():

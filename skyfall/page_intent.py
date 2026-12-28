@@ -59,10 +59,10 @@ class Purpose:
     phrase: str
     choices: tuple[str, ...]
 
-    def key(self, via_menu):
+    def key(self, via_menu, *, continuing=False):
         # Session-only. Keep neither free-form user phrases nor any UI text.
         from hashlib import sha256
-        return bool(via_menu), sha256(self.phrase.encode("ascii")).digest()
+        return bool(via_menu), bool(continuing), sha256(self.phrase.encode("ascii")).digest()
 
 
 def question(body):

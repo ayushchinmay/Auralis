@@ -92,7 +92,7 @@ def exercise_tree(name, home, job, task):
     check(os.name == "nt" and branch().startswith("lab/") and
           task in ("navigation", "discover", "stalled", "intent", "sheets", "documents", "sheet-intent", "ring", "standalone",
                    "menu-nested", "menu-nested-disabled", "menu-nested-duplicate", "menu-nested-stale",
-                   "menu-dialog", "menu-uia-dialog", "menu-dialog-wrong",
+                   "menu-dialog", "menu-dialog-ai", "menu-uia-dialog", "menu-dialog-wrong",
                    "menu-pages", "menu-path", "menu-ai", "menu-wrong", "menu-stop", "menu-toggle", "menu-duplicate", "menu-collision",
                    "menu-bar", "menu-bar-duplicate", "menu-stale", "menu-uia", "menu-uia-stop",
                    "menu-uia-deep", "menu-uia-deep-stop", "menu-uia-deep-stale", "menu-uia-deep-duplicate",
@@ -132,10 +132,10 @@ def exercise_tree(name, home, job, task):
     lab.isolated(desk, name)
     run, config = Run(), load_config(Path("config.yaml"))
     voice_load = task == "sidebar-routing-topic-voice"
-    ai = voice_load or task in ("intent", "sheet-intent", "menu-ai", "menu-sidebar-ai", "sidebar-routing-topic-ai",
+    ai = voice_load or task in ("intent", "sheet-intent", "menu-ai", "menu-dialog-ai", "menu-sidebar-ai", "sidebar-routing-topic-ai",
                                "sidebar-routing-selector-ai")
     menu = task.startswith("menu-")
-    mode = {"menu-dialog": "menu-pages", "menu-uia-dialog": "menu-uia", "menu-dialog-wrong": "menu-wrong",
+    mode = {"menu-dialog-ai": "menu-pages", "menu-dialog": "menu-pages", "menu-uia-dialog": "menu-uia", "menu-dialog-wrong": "menu-wrong",
             "intent": "discover", "sheet-intent": "sheets", "ring": "sheets",
             "sidebar-routing-selector-ai": "sidebar-routing-control-pair-aliases-selector",
             "sidebar-routing-selector-offline": "sidebar-routing-control-pair-aliases-selector",
@@ -883,7 +883,7 @@ def exercise_tree(name, home, job, task):
             check(calls.call_count == 1, "layout change reran inference")
 
         def menu_pages():
-            if task in ("menu-dialog", "menu-uia-dialog", "menu-dialog-wrong"):
+            if task in ("menu-dialog", "menu-dialog-ai", "menu-uia-dialog", "menu-dialog-wrong"):
                 text = "Where are the app settings?"
                 panel.text.set(text)
                 panel.preview()
@@ -903,6 +903,33 @@ def exercise_tree(name, home, job, task):
                 check(target_window() == popup and state() == initial, "dialog reopened")
                 navigate("Now find audio devices", "opened")
                 check(target_window() == popup and state()[0] == 31, "follow-up left dialog")
+                if task == "menu-dialog-ai":
+                    words = "now where can i adjust buffering for audio recordings"
+                    with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
+                        speech_only(engine)
+                        pcm = synthesize(speaker, words, "Zira")
+                        follow = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
+                                            Event(), ask=True, browser="desktop-tabs")
+                    check(follow.text.lower() == words and not follow.review_only, "dialog follow-up speech")
+                    panel.ai.set(True)
+                    panel.change_ai()
+                    panel.text.set(follow.text)
+                    panel.preview()
+                    wait()
+                    check(not calls.called and state()[0] == 31, "preview acted")
+                    navigate(follow.text, "opened", draft=follow)
+                    check(target_window() == popup and state()[0] == 32 and focus == [popup], "wrong AI destination")
+                    replay = panel.work.tree_replay
+                    check(replay == "Now find buffer size", "lost dialog scope")
+                    session.release_model()
+                    navigate(follow.text, "present")
+                    panel.ai.set(False)
+                    panel.change_ai()
+                    wait()
+                    navigate("Now where are the audio devices?", "opened", mode="enter")
+                    check(target_window() == popup and state()[0] == 31, "offline follow-up failed")
+                    navigate(replay, "opened")
+                    check(target_window() == popup and state()[0] == 32, "offline replay failed")
                 return
             natural = task.endswith("-natural") or task in ("menu-uia-voice", "menu-uia-sidebar")
             text = "Where is the buffer size" if natural else "Open preferences and find the buffer size"
@@ -1265,7 +1292,7 @@ def exercise_tree(name, home, job, task):
         return dict(statuses=results, selections=selections, decoy_actions=actions, model_calls=calls.call_count,
                     panel_ms=durations, helper_ms=traces, selection_ms=transitions, **stop_metrics,
                     speech=ai or task in ("menu-uia-sidebar-routing-control-pair-aliases-read", "menu-uia-sidebar-routing-control-pair", "menu-pages", "menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
-                    relocated=ai, reused="present" in results,
+                    relocated=ai and task != "menu-dialog-ai", reused="present" in results,
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
     if mode in ("sheets", "documents", "standalone") or mode.startswith("sidebar"):
