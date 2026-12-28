@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.112.0
+# Install Open Computer Use 0.113.0
 
 ## Find a file in Explorer
 
@@ -440,12 +440,18 @@ The app checks each selection before continuing. KiCad opens a single
 destination.
 
 VS Code can keep its Activity Bar hidden or at the top or bottom.
-When the requested sidebar tab is missing, the cursor can open the
-same view through **View**. Keep the menu bar visible for this path.
-It costs one extra action for each missing tab. The cursor reserves
+If a sidebar tab is missing, the cursor can use **View**. If a narrow
+window or a compact menu hides **View**, it first opens **More** or
+**Application Menu**. Try “Open Keyboard Shortcuts in VS Code” to
+follow the nested **File → Preferences** path. You can leave the
+window at its current size.
+
+Going through **View** for a missing sidebar tab costs one extra
+action. Opening the compact menu costs one more. The cursor reserves
 the actions for later steps and app launches first. If there is no
-room for the extra action, it stops. Try a shorter request or restore
-the Activity Bar. Repeating an already verified view leaves it open.
+room for the extra steps, try a shorter request. It can verify
+Problems and Output even when **Additional Views** replaces their
+tabs. Asking again leaves an already verified panel open.
 
 Direct requests work offline. With **Use local AI for unfamiliar phrases**
 enabled, type “Where can I change the keys for commands in VS Code?”
@@ -454,7 +460,7 @@ fixed list of destinations. It can select a view or abstain. It may choose the
 wrong one. Do not include private information.
 
 Use English menus and standard installation paths. For VS Code menu
-commands use the default custom title bar and keep the menu visible.
+commands use the default custom title bar with a regular or compact menu.
 KiCad support targets the standalone 10.0 editors. VS Code menu matching
 accepts common remapped shortcuts, including Ctrl+Alt+F9. The View menu
 route to Run and Debug requires its default Ctrl+Shift+D label. No
@@ -862,8 +868,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.112.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.112.0.txt)
+1. Get **Open-Computer-Use-0.113.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.113.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

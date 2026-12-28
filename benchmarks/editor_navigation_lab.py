@@ -96,6 +96,8 @@ def main():
                 result = exercise_start(name, home, job, task)
             elif app in ("code", "native", "custom"):
                 layout = task.removeprefix("layout-") if task.startswith("layout-") else None
+                if task == "layout-stop":
+                    layout = "compact"
                 if app == "code" and (task == "options" or task.startswith("options-")):
                     layout = "options-baseline" if task == "options-baseline" else "options"
                 result = code_menu_lab.measure(name, home, "nested" if app == "code" else app, exercise=run, layout=layout)
@@ -109,7 +111,7 @@ def main():
         return
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.112.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.113.0") if "--installed" in sys.argv else None
         for arg in sys.argv[1:]:
             if arg != "--installed":
                 app, _, task = arg.partition("/")
@@ -134,10 +136,22 @@ $titles=@()
 $debug=$false
 $find=$false
 $source=$false
+$additional=$false
+$problemActions=$false
+$filter=$false
+$outputActions=$false
+$outputView=$false
 foreach($node in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Automation]::ControlViewCondition)){
     $c=$node.Current
     if($c.ProcessId -ne PID_VALUE -or $c.IsPassword -or $c.IsOffscreen){continue}
     $type=$c.ControlType.ProgrammaticName.Split('.')[-1]
+    if($type -eq 'Pane' -and $c.ClassName.Split(' ') -contains 'monaco-workbench' -and
+       $c.ClassName.Split(' ') -contains 'nopanel'){"nopanel"}
+    if($type -eq 'TabItem' -and $c.Name -ceq 'Additional Views'){$additional=$true}
+    if($type -eq 'ToolBar' -and $c.Name -ceq 'Problems actions'){$problemActions=$true}
+    if($type -eq 'Edit' -and $c.Name -ceq 'Filter Problems'){$filter=$true}
+    if($type -eq 'ToolBar' -and $c.Name -ceq 'Output actions'){$outputActions=$true}
+    if($type -eq 'Document' -and $c.ClassName.Split(' ') -contains 'output-view'){$outputView=$true}
     if($type -eq 'Text' -and !$c.ClassName){$titles+=$c.Name}
     if($type -eq 'Button' -and $c.Name -ceq 'Run and Debug'){$debug=$true}
     if($type -eq 'Edit' -and $c.Name.StartsWith('Search: Type Search Term')){$find=$true}
@@ -164,6 +178,8 @@ foreach($node in $root.FindAll([System.Windows.Automation.TreeScope]::Descendant
     }
 }
 if($settings -and $search){"codeprefs"}
+if($additional -and $problemActions -and $filter){"problems"}
+if($additional -and $outputActions -and $outputView){"output"}
 if(HIDDEN_VALUE){
     if($debug -and 'Run And Debug: Run' -cin $titles){"header-debug"}
     if($find -and 'Search' -cin $titles){"header-find"}
@@ -226,7 +242,8 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
             lab.isolated(desk, name)
             if program == "code":
                 from skyfall.editors import SIDEBAR
-                check_code(hwnd, pid, rows[-1], hidden=task == "layout-hidden" and rows[-1] in SIDEBAR)
+                check_code(hwnd, pid, rows[-1], hidden=task in ("layout-hidden", "layout-narrow")
+                           and rows[-1] in SIDEBAR)
             else:
                 titles = [t for h, t in lab.windows(desk, pid) if h != hwnd]
                 check(len(titles) == 1 and titles[0].endswith(DIALOGS[rows[-1]]), "wrong dialog")
@@ -297,6 +314,63 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                         request("Open Search then Problems")
                         check([r["status"] for r in events()] == ["layout"], "unverified alternative")
                         return dict(stopped="layout")
+                    if task == "layout-stop":
+                        # Simulate physical input at the second click-through
+                        # pointer (View) on this inactive desktop. Do not change
+                        # OS input or substitute the native cancellation event.
+                        seen = set()
+                        flags = 0x80000 | 0x08000000 | 0x20
+
+                        @lab.visit
+                        def observe(window, _):
+                            if (lab.user.IsWindowVisible(window)
+                                    and lab.user.GetWindowLongW(window, -20) & flags == flags):
+                                seen.add(window)
+                            return True
+
+                        def sample():
+                            lab.isolated(desk, name)
+                            check(lab.user.EnumDesktopWindows(desk, observe, 0), "layer check")
+                            return (101, hwnd) if len(seen) >= 2 else boundary
+
+                        config["safety"]["max_batch"] = 2
+                        request("Open Problems")
+                        check([r["status"] for r in events()] == ["budget"], "missing preflight")
+                        config["safety"]["max_batch"] = 8
+                        check_code(hwnd, pid, "nopanel")
+                        check(sample() == boundary and not seen, "other overlays")
+                        with patch("skyfall.interruption.input_reader", return_value=sample):
+                            request("Open Problems then Output")
+                        check(panel.stop.is_set() and len(seen) == 2 and len(events()) == 2 and
+                              events()[1]["action"] == "problems" and events()[1]["status"] == "submenu",
+                              "missed stop "+str((len(seen),events())))
+                        check_code(hwnd, pid, "nopanel")
+                        check(not panel.work.app_replay and not session.router, "unverified replay")
+                        return dict(stopped="submenu", layers=len(seen), panel_opened=False)
+                    if task in ("layout-narrow", "layout-compact"):
+                        narrow = task.startswith("layout-narrow")
+                        config["safety"]["max_batch"] = 2
+                        request("Open Search" if narrow else "Open Problems")
+                        check([r["status"] for r in events()] == ["budget"], "unexpected actions "+str(events()))
+                        rows.append("budget")
+                        config["safety"]["max_batch"] = 8
+                        request("Open Search")
+                        result(["find"])
+                        request("Open Problems")
+                        result(["problems"])
+                        request("Open Problems")
+                        result(["problems"])
+                        check(events()[-1]["status"] == "present", "reopened panel")
+                        request("Open Output")
+                        result(["output"])
+                        request("Open Output then Keyboard Shortcuts")
+                        result(["output","bindings"])
+                        check(events()[-2]["status"] == "present", "output toggled")
+                        via = [r["action"] for r in events() if r.get("via") == "overflow"]
+                        expected = ["find","problems","output","bindings"] if narrow else ["problems","bindings"]
+                        check(via == expected, "overflow "+str(via))
+                        check(not session.router, "model call")
+                        return dict(verified=rows[1:], via_overflow=via, budget_checked=True, no_toggle=True)
                     if task == "layout-remap":
                         request("Open Problems then Output then Keyboard Shortcuts")
                         result(["problems", "output", "bindings"])

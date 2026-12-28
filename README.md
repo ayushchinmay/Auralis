@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.112.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.113.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.112.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.113.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -79,10 +79,11 @@ work with local AI off. For other wording, enable **Use local AI for
 unfamiliar phrases**. See
 [planning by voice or text](docs/setup.md#describe-what-you-need).
 
-**Use VS Code with the Activity Bar hidden.** Try “Open Problems then
-Output then Search in VS Code”. The cursor selects visible tabs directly
-and can use the View menu when the sidebar buttons are hidden. It checks
-the result after each step and leaves your layout preferences alone.
+**Use VS Code in a narrow window.** Try “Open Problems in VS Code” or
+“Open Keyboard Shortcuts in VS Code”. The cursor can follow **More**
+or **Application Menu** when the normal menu is folded. It prefers
+visible tabs, verifies the result and leaves your window size and
+layout settings alone.
 
 **Change a VS Code display setting.** Use **Ask → Pick window**, then try
 “Hide the minimap in VS Code”, “Show breadcrumbs” or “Hide sticky scroll”.

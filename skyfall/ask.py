@@ -790,8 +790,8 @@ class Workspace:
             return Review("navigation", label, ("Local AI chose this destination. " if question else "") + detail, state)
         from .editors import OFFICE
         if routes[0][0] == "code" and state in ("layout", "budget"):
-            reason = ("The View menu needs one extra action. Try this view on its own."
-                      if state == "budget" else "Make the Activity Bar or View menu visible and try again.")
+            reason = ("This layout needs more menu steps. Try opening this view on its own."
+                      if state == "budget" else "Show the Activity Bar or application menu and try again.")
             return Review("navigation", "Stopped at "+label, reason, state)
         if routes[0][0] in OFFICE and state == "section":
             return Review("navigation", "Ribbon unavailable", "Could not verify " + label +

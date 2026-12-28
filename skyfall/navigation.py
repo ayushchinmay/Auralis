@@ -242,12 +242,18 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
             args = [program, str(pid), str(handle), app, action, guard.signal.key]
             if index:
                 args.append(routes[index-1][1])
-            # The direct tab costs one action. Permit opening View only
-            # with a second action left after reserving all later steps.
-            alternate = app == "code" and action in editors.SIDEBAR and type(spare) is int and spare > 0
-            if alternate:
+            # Sidebar routes normally cost one selection. View and an overflow
+            # menu each need another action. Reserve all later steps first.
+            extra = spare if app == "code" and type(spare) is int else 0
+            sidebar = action in editors.SIDEBAR
+            alternate = sidebar and extra > 0
+            overflow_cost = 1 + int(sidebar)
+            overflow = extra >= overflow_cost
+            if overflow:
+                args.append("allow-overflow")
+            elif alternate:
                 args.append("allow-view")
-            via_menu = False
+            via_menu = None
             try:
                 result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                         stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW, timeout=10)
@@ -255,9 +261,13 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                 state = "timeout"
             else:
                 state = result.stdout.strip().decode("ascii", "replace")
-                if alternate and result.returncode == 0 and state == "opened-menu":
+                if overflow and result.returncode == 0 and state == "opened-overflow":
+                    spare -= overflow_cost
+                    via_menu = "overflow"
+                    state = "opened"
+                elif alternate and result.returncode == 0 and state == "opened-menu":
                     spare -= 1
-                    via_menu = True
+                    via_menu = "view"
                     state = "opened"
                 if result.returncode == 0 and state in ("opened", "present"):
                     verify(None)
@@ -267,7 +277,7 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
             # Record each verified step even if input cancels the rest of the batch.
             event = dict(event="editor_navigation", editor=app) if editor else dict(event="browser_navigation", browser=app)
             if via_menu:
-                event["via"] = "view"
+                event["via"] = via_menu
             run.emit(dict(event, action=action, status=state))
             results.append(state)
             if state not in ("opened", "present"):

@@ -157,6 +157,43 @@ static partial class EditorNav
             (Has(n,"monaco-modal-editor-block") || Has(n,"quick-input-widget")));
     }
 
+    // A narrow panel can replace all tab labels with Additional Views.
+    // Require one row of adjacent switcher, view actions and panel controls
+    // plus a separate view-specific control. Never read output or filter text.
+    static bool FoldedPanel(AutomationElement work, string key)
+    {
+        string title = key == "problems" ? "Problems" : "Output";
+        var actions = Children(work,ControlType.ToolBar,title+" actions")
+            .SingleOrDefault(n => Visible(n) && Has(n,"actions-container"));
+        if (actions == null) return false;
+        var walker = TreeWalker.ControlViewWalker;
+        var tabs = walker.GetPreviousSibling(actions);
+        var tools = walker.GetNextSibling(actions);
+        if (tabs == null || tools == null || !Visible(tabs) || !Visible(tools) ||
+            tabs.Current.ControlType != ControlType.Tab || tabs.Current.Name != "Active View Switcher" ||
+            !Has(tabs,"actions-container") || tools.Current.ControlType != ControlType.ToolBar ||
+            !Has(tools,"actions-container") || !Has(tools,"highlight-toggled")) return false;
+        var visible = Children(tabs,ControlType.TabItem).Where(Visible).ToArray();
+        if (visible.Length != 1 || visible[0].Current.Name != "Additional Views" ||
+            !Has(visible[0],"action-item") || !Has(visible[0],"icon") ||
+            !Children(tools,ControlType.Button).Any(n => Visible(n) && Has(n,"codicon-panel-close"))) return false;
+        var left = tabs.Current.BoundingRectangle;
+        var center = actions.Current.BoundingRectangle;
+        var right = tools.Current.BoundingRectangle;
+        var frame = work.Current.BoundingRectangle;
+        if (new[] {left,center,right}.Any(r => r.IsEmpty || r.Width <= 0 || r.Height <= 0 ||
+                !frame.Contains(r) || Math.Abs(r.Top-center.Top) > 2 || Math.Abs(r.Height-center.Height) > 2) ||
+            Math.Abs(left.Right-center.Left) > 16 || Math.Abs(center.Right-right.Left) > 16) return false;
+        var content = key == "problems" ?
+            Children(work,ControlType.Edit,"Filter Problems").SingleOrDefault(n => Visible(n) && Has(n,"input")) :
+            Children(work,ControlType.Document).SingleOrDefault(n => Visible(n) &&
+                Has(n,"pane-body") && Has(n,"output-view"));
+        if (content == null) return false;
+        var box = content.Current.BoundingRectangle;
+        return !box.IsEmpty && box.Width > 0 && box.Height > 0 && frame.Contains(box) &&
+            box.Top >= center.Bottom-2 && box.Left >= left.Left-16 && box.Right <= right.Right+16;
+    }
+
     static bool At(AutomationElement work, string key)
     {
         var modal = Modal(work);
@@ -173,8 +210,11 @@ static partial class EditorNav
                 n.Current.Name.StartsWith(expected, StringComparison.Ordinal));
         }
         if (modal != null) return false;
-        if (key == "problems" || key == "output")
-            return !Has(work, "nopanel") && Selected(Tab(work, key == "output" ? "Output" : "Problems", false));
+        if (key == "problems" || key == "output") {
+            if (Has(work,"nopanel")) return false;
+            var tab = Tab(work,key == "output" ? "Output" : "Problems",false);
+            return tab != null ? Selected(tab) : FoldedPanel(work,key);
+        }
         if (Has(work,"nosidebar")) return false;
         var item = Tab(work, Activity[key], true);
         return item != null ? Selected(item) : Header(work,key);
@@ -228,6 +268,15 @@ static partial class EditorNav
             text.StartsWith(label, StringComparison.Ordinal) && Binding.IsMatch(text.Substring(label.Length)));
     }
 
+    // VS Code publishes the popup before it will accept another action.
+    // Use that interval to locate the next item, then recheck its identity.
+    static void WaitForMenu(long ready)
+    {
+        long remaining = ready - timer.ElapsedMilliseconds;
+        if (remaining > 0) Require(!cancel.WaitOne((int)remaining));
+        Check();
+    }
+
     static void StillOn(AutomationElement work, string previous)
     {
         Check();
@@ -236,55 +285,84 @@ static partial class EditorNav
                 (previous == null || At(fresh,previous)));
     }
 
-    static void Menu(AutomationElement work, string action, string previous)
+    static string Menu(AutomationElement work, string action, string previous, bool allowOverflow)
     {
         bool fallback = Activity.ContainsKey(action);
         bool debug = action == "debug";
         var path = fallback ? new[] {"View", debug ? "Run" : Activity[action]} : CodePaths[action];
         stage = "layout";
-        var bar = Children(work, ControlType.MenuBar).Single(n => Visible(n) && Has(n, "menubar"));
-        var top = Children(bar, ControlType.MenuItem).Single(n => Visible(n) && Item(n,path[0],"menubar-menu-button"));
-        stage = "menu";
-        Require(!Children(bar,ControlType.MenuItem).Any(n => Popup(n) != null));
-        StillOn(work,previous);
-        Expand(top,path[0],"menubar-menu-button");
-        var menu = WaitFor(() => Popup(top), 1400);
-        // VS Code publishes its menu tree before it accepts an item action.
-        // Keep the pointer and Stop live while the popup finishes opening.
-        Require(!cancel.WaitOne(230));
-        if (path.Length == 3) {
-            stage = "submenu";
-            string branch = path[1];
-            var sub = WaitFor(() => Children(menu,ControlType.MenuItem).SingleOrDefault(
-                n => Item(n,branch,"monaco-submenu-item")), 1200);
-            Require(Popup(menu) == null && Automation.Compare(menu,Popup(top)));
-            Expand(sub,branch,"monaco-submenu-item");
-            var parent = menu;
-            menu = WaitFor(() => Popup(parent), 1400);
-            Require(!cancel.WaitOne(230));
+        Func<AutomationElement> liveBar = () => Children(work,ControlType.MenuBar)
+            .Single(n => Visible(n) && Has(n,"menubar"));
+        var bar = liveBar();
+        Func<string,AutomationElement> button = label => Children(bar,ControlType.MenuItem,label)
+            .SingleOrDefault(n => Visible(n) && Item(n,label,"menubar-menu-button"));
+        var top = button(path[0]);
+        bool folded = top == null;
+        bool compact = Has(bar,"compact");
+        string opener = folded ? (compact ? "Application Menu" : "More") : path[0];
+        if (folded) {
+            top = button(opener);
+            Require(top != null && (!compact || Has(bar,"overflow-menu-only")));
+            if (!allowOverflow) return "budget";
         }
+        // Track every live popup and the item that opened it. Nested VS Code
+        // menus are children of their parent menu, not of the invoking item.
+        var branches = path.Take(path.Length-1).Skip(folded ? 0 : 1).ToArray();
+        var triggers = new List<AutomationElement>();
+        var popups = new List<AutomationElement>();
+        Func<AutomationElement,string,AutomationElement> branch = (parent,label) =>
+            Children(parent,ControlType.MenuItem,label).SingleOrDefault(n => Item(n,label,"monaco-submenu-item"));
+        Action validate = () => {
+            StillOn(work,previous);
+            Require(Automation.Compare(bar,liveBar()) && Has(bar,"compact") == compact &&
+                Automation.Compare(top,button(opener)) && (!folded || button(path[0]) == null));
+            Require(!Children(bar,ControlType.MenuItem).Any(n => !Automation.Compare(n,top) && Popup(n) != null));
+            for (int i = 0; i < popups.Count; ++i) {
+                var parent = i == 0 ? top : popups[i-1];
+                Require(Automation.Compare(popups[i],Popup(parent)));
+                if (i > 0) Require(Automation.Compare(triggers[i-1],branch(parent,branches[i-1])));
+            }
+            Require(Popup(popups.Count == 0 ? top : popups.Last()) == null);
+        };
+        stage = "menu";
+        validate();
+        Expand(top,opener,"menubar-menu-button");
+        popups.Add(WaitFor(() => Popup(top), 1400));
+        long ready = timer.ElapsedMilliseconds + 230;
+        foreach (var name in branches) {
+            stage = "submenu";
+            var parent = popups.Last();
+            var sub = WaitFor(() => branch(parent,name), 1200);
+            WaitForMenu(ready);
+            validate();
+            Require(Automation.Compare(sub,branch(parent,name)));
+            Expand(sub,name,"monaco-submenu-item");
+            triggers.Add(sub);
+            popups.Add(WaitFor(() => Popup(parent), 1400));
+            ready = timer.ElapsedMilliseconds + 230;
+        }
+        var menu = popups.Last();
         string target = path.Last();
         Func<AutomationElement> find = () => Children(menu,ControlType.MenuItem)
             .SingleOrDefault(n => Leaf(n,target));
         var leaf = WaitFor(find, 1200);
+        WaitForMenu(ready);
         string original = leaf.Current.Name;
         // Only the stock sidebar navigation command under View can open
         // Run and Debug. Never use a remapped Run command or press a key.
         if (debug) Require(path[0] == "View" && original == "Run Ctrl+Shift+D");
         var invoke = DefaultAction(leaf);
         PointAt(Bounds(leaf),debug ? Activity[action] : target.TrimEnd('.'));
-        StillOn(work,previous);
-        var live = Popup(top);
-        if (path.Length == 3) live = Popup(live);
-        Require(live != null && Automation.Compare(menu,live) && Visible(top) &&
-                Item(top,path[0],"menubar-menu-button") && Automation.Compare(leaf,find()) &&
+        validate();
+        Require(Automation.Compare(leaf,find()) &&
                 Item(leaf,original,"action-menu-item") && !Has(leaf,"monaco-submenu-item"));
         if (fallback) Require(Tab(work,Activity[action],true) == null && !At(work,action));
         Check();
         invoke.DoDefaultAction();
+        return folded ? "opened-overflow" : fallback ? "opened-menu" : "opened";
     }
 
-    static string Code(string action, string previous, bool alternate)
+    static string Code(string action, string previous, bool alternate, bool overflow)
     {
         Require(Activity.ContainsKey(action) || CodePaths.ContainsKey(action));
         stage = "window";
@@ -301,7 +379,7 @@ static partial class EditorNav
         bool panel = action == "problems" || action == "output";
         string title = sidebar ? Activity[action] : CodePaths[action].Last();
         var item = sidebar || (panel && !Has(work, "nopanel")) ? Tab(work,title,sidebar) : null;
-        bool recovered = false;
+        string result = "opened";
         if (item != null) {
             Require(!Has(item,"checked"));
             var selection = (SelectionItemPattern)item.GetCurrentPattern(SelectionItemPattern.Pattern);
@@ -312,16 +390,13 @@ static partial class EditorNav
             Check();
             activate.DoDefaultAction();
         } else {
-            if (sidebar) {
-                if (!alternate) return "budget";
-                // A missing tab before dispatch permits a different route.
-                // Never try a second route after issuing a tab selection.
-                recovered = true;
-            }
-            Menu(work,action,previous);
+            // Never try a second route after issuing a tab selection.
+            if (sidebar && !alternate) return "budget";
+            result = Menu(work,action,previous,overflow);
+            if (result == "budget") return result;
         }
         stage = "verify";
         WaitFor(() => At(work,action) ? work : null, 2400);
-        return recovered ? "opened-menu" : "opened";
+        return result;
     }
 }

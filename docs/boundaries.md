@@ -308,6 +308,23 @@ title and adjacent action strip. If its accessible name is stale, require
 aligned bounds and another view-specific control. Never use the title of
 an open file to infer sidebar state.
 
+When a requested top-level menu is absent, resolve a single **More**
+or compact **Application Menu** button in the workbench menu bar.
+Require one additional action before opening it, including when the
+sidebar fallback already costs an extra action. Validate the bar,
+button, intervening items and popups against their live accessibility
+identities at each level. Stop if another branch appears, the source
+view changes or any identity becomes ambiguous. Never resize a user
+window or change visibility settings to expose a control.
+
+When there is no named Problems or Output tab, a narrow panel must
+have an **Additional Views** switcher beside the expected action bar
+and panel controls. Check their alignment and require either the
+Problems filter or the Output document container directly under the
+workbench. Do not read filter values, log lines or diagnostics. A
+missing, differently arranged or stale control can prevent verification.
+These routes do not extend the permission for appearance changes.
+
 Check fixed menu labels separately from the optional keyboard shortcut.
 Only a restricted key or chord suffix is recognized. Never interpret
 it as input. Require the exact built-in View → Run label and Ctrl+Shift+D

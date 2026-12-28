@@ -128,3 +128,40 @@ class EditorNavigation(unittest.TestCase):
             proc.run.side_effect = list(map(reply, ("present", "opened", "opened", "opened")))
             self.assertEqual(send(3), ["present", "opened", "opened", "opened"])
             self.assertNotIn("allow-view", proc.run.call_args.args[0])
+
+    def test_overflow_charges_each_additional_level_and_reserves_other_views(self):
+        routes = plan("Open Search then Problems then Output then Explorer", "code.exe")
+        guard, run = Mock(), Mock()
+        guard.signal.key = "d"*32
+        def answer(state, code=0):
+            return SimpleNamespace(returncode=code, stdout=state.encode("ascii"))
+        with (patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)),
+              patch("skyfall.navigation.compiled_helper", return_value=nullcontext("editor.exe")),
+              patch("skyfall.navigation.subprocess") as proc):
+            def send(spare):
+                return navigate_many(run, 2, 4, routes, (3, 4), ApprovalStop(), Mock(), spare=spare)
+            proc.run.side_effect = [answer("opened-overflow"), answer("opened-overflow"),
+                                    answer("present"), answer("budget")]
+            self.assertEqual(send(3), ["opened","opened","present","budget"])
+            self.assertEqual([c.args[0][6:] for c in proc.run.call_args_list],
+                             [["allow-overflow"], ["find", "allow-overflow"], ["problems"], ["output"]])
+            events = [c.args[0] for c in run.emit.call_args_list]
+            self.assertEqual([r.get("via") for r in events], ["overflow","overflow",None,None])
+            self.assertEqual(public_row(events[0]), {"event":"editor_navigation","status":"verified"})
+            for spare, code in ((0,0), (1,0), (True,0), (3,1)):
+                proc.run.reset_mock()
+                proc.run.side_effect = [answer("opened-overflow", code)]
+                self.assertEqual(send(spare), ["unavailable"])
+                proc.run.assert_called_once()
+
+    def test_overflow_grant_is_only_for_vs_code(self):
+        guard, run = Mock(), Mock()
+        guard.signal.key = "e"*32
+        with (patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)),
+              patch("skyfall.navigation.compiled_helper", return_value=nullcontext("test.exe")),
+              patch("skyfall.navigation.subprocess") as proc):
+            proc.run.return_value = SimpleNamespace(returncode=0, stdout=b"opened-overflow")
+            for route in (("pcbnew","board"),("chrome","tasks")):
+                result = navigate_many(run, 2, 4, (route,), (3,4), ApprovalStop(), Mock(), spare=4)
+                self.assertEqual(result, ["unavailable"])
+                self.assertEqual(proc.run.call_args.args[0][6:], [])

@@ -1,5 +1,34 @@
 # Open Computer Use measurements
 
+## VS Code compact menus in 0.113.0
+
+The installed Windows helper made 21 successful destination checks on
+inactive desktops. Each trial used a disposable English VS Code profile
+with extensions disabled. A separate UI Automation observer checked
+the last destination of each request. No model was needed.
+
+| Layout or event | Result |
+| --- | --- |
+| Window resized to 560 × 650 by the lab with the Activity Bar hidden | Six checks. Search, Problems, Output and Keyboard Shortcuts used More. Repeating Problems and Output left the panel open. |
+| Compact menu with visible Activity Bar | Six checks. Problems and Keyboard Shortcuts used Application Menu. Search and Output used visible tabs. Both repeats were verified in place. |
+| Hidden Activity Bar with a normal menu | Nine checks. Six missing tabs were reached through View. |
+| Two actions available for a three-action path | Stopped before expanding the menu in both compact and narrow profiles. |
+| Input timestamp changed at the second pointer overlay | Stopped in the submenu. The observer confirmed the panel stayed closed. The queued Output request never ran. |
+| Both menu and Activity Bar hidden | Stopped on the unsupported layout. |
+
+The interruption signal used a simulated change to the input clock.
+The overlays, cancellation event, menus and panel controls were real.
+The test did not measure physical input latency or cover third-party
+menu extensions. A separate upgrade from 0.112.0 retained settings,
+a routine, a previous application copy and a test note through restart
+and uninstall. To repeat on the Windows lab branch with both installers,
+run the following.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed code/layout-narrow code/layout-compact code/layout-stop code/layout-hidden code/layout-minimal
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows workspace plans in 0.112.0
 
 The installed app used one routing call for two unfamiliar phrases.

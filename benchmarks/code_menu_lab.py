@@ -243,8 +243,13 @@ def measure(name, home, style, *, exercise=None, layout=None):
         if layout == "options":
             settings["extensions.autoUpdate"] = "off"
     elif layout:
-        check(nested and layout in ("hidden", "top", "bottom", "remap", "minimal"), "unknown layout")
-        if layout == "remap":
+        check(nested and layout in ("hidden", "top", "bottom", "remap", "minimal", "compact", "narrow"), "unknown layout")
+        if layout == "compact":
+            settings["window.menuBarVisibility"] = "compact"
+        elif layout == "narrow":
+            settings["window.newWindowDimensions"] = "default"
+            settings["workbench.activityBar.location"] = "hidden"
+        elif layout == "remap":
             shortcuts = [{"key": "ctrl+alt+f9", "command": "workbench.actions.view.problems"},
                          {"key": "ctrl+alt+f10", "command": "workbench.action.openGlobalKeybindings"}]
             (profile/"User/keybindings.json").write_text(json.dumps(shortcuts), encoding="ascii")
@@ -289,6 +294,11 @@ def measure(name, home, style, *, exercise=None, layout=None):
                 sleep(.1)
             hwnd, = target()
             sleep(1)
+            if layout == "narrow":
+                check(target() == [hwnd], "window changed")
+                lab.user.MoveWindow.argtypes = [c.c_void_p, *([c.c_int]*5)]
+                check(lab.user.MoveWindow(hwnd, 10, 10, 560, 650, True), "narrow window")
+                sleep(.45)
             lab.user.GetMenu.argtypes = [c.c_void_p]
             lab.user.GetMenu.restype = c.c_void_p
             if exercise is not None:
