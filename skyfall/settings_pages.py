@@ -126,6 +126,10 @@ _PURPOSES = {
     "choose where sound plays": "sound",
     "change where sound plays": "sound",
     "adjust volume for individual apps": "mixer",
+    "make one app quieter": "mixer",
+    "change the volume of one app": "mixer",
+    "reduce blue light on my screen": "nightlight",
+    "make my mouse pointer bigger": "pointer",
     "change the volume of individual apps": "mixer",
     "pair bluetooth headphones": "bluetooth",
     "pair a bluetooth device": "bluetooth",
@@ -209,5 +213,7 @@ def vocabulary() -> tuple[str, ...]:
         "open windows wi fi settings", "open windows notifications settings", "open windows taskbar settings",
         "open windows power settings", "open windows startup apps settings", "open windows storage settings",
         "where can i change my screen resolution", "where can i change my desktop background",
+        "where can i make one app quieter in windows", "where can i reduce blue light on my screen",
+        "where can i make my mouse pointer bigger",
         "where can i change my time zone", "where can i make text bigger in windows",
     )

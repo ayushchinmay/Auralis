@@ -81,6 +81,50 @@ class SettingsNavigationTests(TestCase):
         self.assertEqual(self.launch("ready", "verified", ProbeError("native_failed")), "uncertain")
         self.assertIn("Advanced display", nav.outcome(PAGES["advanceddisplay"], "accepted")[1])
 
+    def test_local_page_choice_is_bounded_and_only_verified_pages_are_reused(self):
+        session, router = Mock(run=self.run), Mock()
+        session.model_call.side_effect = lambda compute, check: compute()
+        session._infer.side_effect = lambda route: route(router)
+        work = Workspace(session)
+        text = "Where can I make music quieter for one app in Windows?"
+
+        def ask(ai=True):
+            return work.open_windows_settings(text, ai=ai, stop=self.stop, boundary=self.approval)
+
+        with (patch("skyfall.interruption.DispatchGuard", return_value=nullcontext(self.guard)),
+              patch.object(nav, "_launch", return_value="verified") as launch):
+            self.assertEqual(ask(False).outcome, "abstain")
+            router.choose.assert_not_called()
+            for invalid in ("abstain", "pointer", "ms-settings:sound", None):
+                router.choose.return_value = invalid, 10
+                self.assertEqual(ask().outcome, "abstain")
+            launch.assert_not_called()
+            router.choose.return_value = "mixer", 10
+            self.assertTrue(ask().inferred)
+            self.assertNotIn("ms-settings:", router.choose.call_args.args[0])
+            self.assertNotIn("pointer", router.choose.call_args.args[1])
+            self.assertNotIn(text.lower(), repr(work.windows_meanings))
+            router.choose.reset_mock()
+            launch.return_value = "accepted"
+            self.assertFalse(ask().inferred)
+            router.choose.assert_not_called()
+            self.assertFalse(work.windows_meanings)
+            self.assertTrue(ask().inferred)
+            self.assertEqual(launch.call_count, 3)
+            self.assertTrue(all(call.args[1] is PAGES["mixer"] for call in launch.call_args_list))
+            self.assertFalse(work.windows_meanings)
+
+    def test_input_after_inference_prevents_launch(self):
+        work = Workspace(Mock(run=self.run))
+        work.session.model_call.return_value = "mixer", 5
+        self.guard.check.side_effect = ProbeError("tabs_cancelled")
+        with (patch("skyfall.interruption.DispatchGuard", return_value=nullcontext(self.guard)),
+              patch.object(nav, "_launch") as launch, self.assertRaisesRegex(ProbeError, "tabs_cancelled")):
+            work.open_windows_settings("Where can I make music quieter for one app in Windows?",
+                                       boundary=self.approval, stop=self.stop, ai=True)
+        launch.assert_not_called()
+        self.assertFalse(work.windows_meanings)
+
     def test_request_scope_and_audit(self):
         work = Workspace(SimpleNamespace(run=self.run))
         text = "Where can I change which speakers Windows uses?"

@@ -107,6 +107,9 @@ See [Explorer requests and limits](docs/setup.md#find-a-file-in-explorer).
 Windows?” or “Open Bluetooth settings in Windows”. Choose **Open Settings**
 to open the page. For hands-free use, turn on automatic navigation and
 **Start apps if needed** for this session. Settings stay unchanged.
+In the Windows source build, say “Where can I make one app quieter in
+Windows?” to reach Volume mixer offline. With local AI enabled, type
+“How do I make my screen warmer at night in Windows?” to find Night light.
 See [Windows page requests](docs/setup.md#open-a-windows-settings-page).
 
 **Find two settings on one page.** Pick a trusted desktop

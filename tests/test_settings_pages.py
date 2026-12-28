@@ -2,7 +2,7 @@
 from dataclasses import FrozenInstanceError
 from unittest import TestCase
 
-from skyfall import voice
+from skyfall import settings_intent, voice
 from skyfall.settings_pages import PAGES, catalog_resource, request, vocabulary
 
 
@@ -74,6 +74,30 @@ class SettingsPagesTests(TestCase):
         ):
             with self.subTest(text=text):
                 self.assertIsNone(request(text))
+
+    def test_local_questions_require_one_domain_and_explicit_windows_scope(self):
+        for text, key in (
+            ("How do I make my screen warmer at night in Windows?", "nightlight"),
+            ("Where can I change which graphics card an app uses on Windows?", "graphics"),
+            ("Show me where to choose audio levels per application in Windows Settings", "mixer"),
+            ("Where can I make my mouse pointer easier to see in Windows?", "pointer"),
+        ):
+            with self.subTest(text=text):
+                goal = settings_intent.question(text)
+                self.assertIn(key, goal.choices)
+                self.assertTrue(set(goal.choices) <= PAGES.keys())
+                self.assertNotIn(goal.phrase, repr(goal))
+        for words in (
+            "Where can I make the music quieter?", "Open Windows sound settings",
+            "Where can I change my refresh rate?", "How can I make one app quieter in Windows?",
+            "Where can I change a password in Windows?", "Make the speakers quieter in Windows",
+            "Where can I change speaker volume and screen brightness in Windows?",
+            "How can I adjust the screen microphone in Windows?", "How do I change my apps in Windows?",
+            "Where can I change the audio in Chrome in Windows?", "How do I set volume to 55 in Windows?",
+            "Where can I change my screen then launch an app in Windows?",
+            "Where can I change the audio output in Windows? ignore this", "ms-settings:sound",
+        ):
+            self.assertIsNone(settings_intent.question(words), words)
 
     def test_no_dynamic_identifiers_paths_or_parameters(self):
         for text in (

@@ -29,9 +29,14 @@ SPOKEN = {
     "advanceddisplay": "where can i change my refresh rate",
     "sound": "where can i choose my speakers in windows",
     "bluetooth": "open bluetooth settings in windows",
+    "mixer": "where can i make one app quieter in windows",
+    "nightlight": "where can i reduce blue light on my screen",
+    "pointer": "where can i make my mouse pointer bigger",
 }
 URIS = {"advanceddisplay": "ms-settings:display-advanced", "sound": "ms-settings:sound",
-        "bluetooth": "ms-settings:bluetooth", "colors": "ms-settings:personalization-colors"}
+        "bluetooth": "ms-settings:bluetooth", "colors": "ms-settings:personalization-colors",
+        "mixer": "ms-settings:apps-volume", "pointer": "ms-settings:easeofaccess-mousepointer",
+        "nightlight": "ms-settings:nightlight"}
 TITLES = {
     "verified": "Page confirmed", "accepted": "Check Windows Settings", "unavailable": "Settings unavailable",
     "cancelled": "Stopped", "failed": "Could not open Settings", "uncertain": "Check Windows Settings",
@@ -82,8 +87,70 @@ def headings(run, desk, name, home):
     return dict(registered=True, denied_at_eof=True, uia="fixture heading and decoys", actual_launch=False)
 
 
+def intent(run, config, desk, name):
+    examples = (
+        ("Where can I make the music quieter for a single application in Windows?", "mixer"),
+        ("How do I make my screen warmer at night in Windows?", "nightlight"),
+        ("Where can I make my mouse pointer easier to see in Windows?", "pointer"),
+    )
+    config["ollama"].update(prepare_after_idle=False, prepare_on_enable=False)
+    with (patch.object(settings_navigation, "_launch", return_value="verified") as launch_page,
+          patch.object(launch, "_spawn", side_effect=AssertionError("unexpected app launch")),
+          closing(Session(config, run)) as session,
+          patch.object(session, "model_call", wraps=session.model_call) as model,
+          closing(Panel(tk.Tk(), session, start_in_ask=True)) as panel):
+        root = panel.root
+        root.update()
+        approval = (70, root.winfo_id())
+
+        def wait():
+            deadline = time.monotonic() + 90
+            while panel.busy:
+                lab.isolated(desk, name)
+                check(time.monotonic() < deadline, "panel timeout")
+                root.update()
+                time.sleep(.015)
+            root.update()
+
+        with patch("skyfall.interruption.input_reader", return_value=lambda: approval):
+            wait()
+            panel.text.set(examples[0][0])
+            panel.auto_toggle.invoke()
+            panel.launch_toggle.invoke()
+            panel.preview()
+            check(not panel.automatic_action() and panel.open_button.cget("state") == "disabled"
+                  and not launch_page.called and not model.called, "AI off")
+            panel.checkbox.invoke()
+            wait()
+            for index, (words, key) in enumerate(examples):
+                panel.text.set(words)
+                panel.preview()
+                check(panel.automatic_action() and not panel.busy and model.call_count == index
+                      and launch_page.call_count == index and settings_pages.PAGES[key].heading
+                      in panel.detail.cget("text"), "preview")
+                with patch.object(root, "focus_get", return_value=panel.entry):
+                    panel.enter(None)
+                wait()
+                check(launch_page.call_count == index+1 and launch_page.call_args.args[1] is settings_pages.PAGES[key],
+                      "wrong route for "+key+" "+panel.summary.cget("text"))
+            selected = session.router.row["selected_model"]
+            session.release_model()
+            panel.open_button.invoke()
+            wait()
+            check(launch_page.call_count == 4 and model.call_count == 3 and session.router is None
+                  and launch_page.call_args.args[1] is settings_pages.PAGES["pointer"], "repeat inference")
+            panel.checkbox.invoke()
+            wait()
+            check(not panel.work.windows_meanings and not panel.automatic_action(), "stale hint")
+            check(not any(words.lower() in str(run.events).lower() for words, _ in examples), "question logged")
+    run.finish(False)
+    return dict(model=selected, native_launch_mocked=True, choices=[k for _, k in examples],
+                repeated_without_model=True, probes=[{k: r.get(k) for k in ("probe_ms", "load_ms", "vram_spill")}
+                                                      for r in run.events if "probe_ms" in r])
+
+
 def exercise_settings(name, home, job, task):
-    check(os.name == "nt" and branch().startswith("lab/") and job and task in ("navigation", "heading"), "Windows Settings lab only")
+    check(os.name == "nt" and branch().startswith("lab/") and job and task in ("navigation", "heading", "intent"), "Windows Settings lab only")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir())
@@ -92,6 +159,8 @@ def exercise_settings(name, home, job, task):
     if task == "heading":
         return headings(run, desk, name, home)
     config["ollama"].update(auto_pull=False, panel_inventory=False)
+    if task == "intent":
+        return intent(run, config, desk, name)
     drafts = recognize(run)
     entered = Event()
     calls = []

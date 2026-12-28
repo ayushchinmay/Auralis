@@ -99,8 +99,27 @@ or voice** and **Start apps if needed** together. Both permissions also
 apply to other supported app requests. Choose **Voice → Arm wake phrase**,
 say “Hey cursor”, wait for Listening, then say one of the examples.
 The [built-in list](../skyfall/settings_pages.py) covers 40 specific
-destinations plus Home. Speech accepts 26 phrases. Type other supported
-questions. These routes need no language model or network connection.
+destinations plus Home. The 0.149.0 installer accepts 26 spoken phrases.
+The Windows source build adds three more. All these phrases work offline
+without a model.
+
+| Additional spoken question | Requested page |
+| --- | --- |
+| “Where can I make one app quieter in Windows?” | System → Sound → Volume mixer |
+| “Where can I reduce blue light on my screen?” | System → Display → Night light |
+| “Where can I make my mouse pointer bigger?” | Accessibility → Mouse pointer and touch |
+
+For unfamiliar wording in the source build, turn on **Use local AI for
+unfamiliar phrases** and type a question ending in “in Windows”. Try
+“How do I make my screen warmer at night in Windows?” or “Where can I make
+my mouse pointer easier to see in Windows?” **Preview** lists possible
+pages without running the model. Choose **Open Settings** to continue.
+
+The local router receives the question and a short list of related pages
+for sound, display or pointer settings. It can decline. Only a built-in
+page can open. After Windows confirms a page, repeating the same question
+can reuse its destination without another inference. The app still checks
+the window again. Turning off local AI clears these session hints.
 
 **Page confirmed** means the app saw a matching heading in the foreground
 Settings window. **Check Windows Settings** means the destination remains

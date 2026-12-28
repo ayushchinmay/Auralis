@@ -1,5 +1,24 @@
 # Open Computer Use measurements
 
+## Windows source build · Local Windows Settings questions
+
+In the isolated panel, qwen3.5:4b selected Volume mixer for quieter music
+in a single application, Night light for a warmer screen at night, and
+Mouse pointer and touch for pointer visibility. Its startup probe reported
+3,376 ms loading, 143 ms for the probe and no VRAM spill. Those times
+exclude question routing and OS activation.
+
+The test intercepted the final Windows launch and simulated a verified
+result. After releasing the model the fourth request reused the last
+destination. Disabling AI cleared the hint. Preview made no model calls.
+A separate test with six synthesized speech commands reached the expected
+handoffs without inference. These tests establish page selection and
+authorization only. They do not establish live OS activation.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab settings/intent settings/navigation
+```
+
 ## Windows source build · Printed Sudoku clues
 
 A mixed-font PNG included four printed threes that the reader could

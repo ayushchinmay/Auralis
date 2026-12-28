@@ -124,6 +124,7 @@ class Workspace:
         self.menu_hints = None
         self.settings_dialog = None
         self.page_meanings = {}
+        self.windows_meanings = {}
         self.view_meanings = {}
         self._button_meanings = {}
         self.guide_meanings = {}
@@ -195,6 +196,7 @@ class Workspace:
         self.menu_hints = None
         self.settings_dialog = None
         self.page_meanings.clear()
+        self.windows_meanings.clear()
         self.view_meanings.clear()
         self.guide_meanings.clear()
         self.page_categories.clear()
@@ -727,18 +729,37 @@ class Workspace:
         self.session.run.emit(dict(event="explorer_navigation", status=state))
         return Review("navigation", *explorer.outcome(goal, state), state)
 
-    def open_windows_settings(self, text, *, boundary, stop):
-        from . import settings_navigation, settings_pages
+    def open_windows_settings(self, text, *, boundary, stop, ai=False):
+        from . import settings_navigation, settings_pages, settings_intent
+        from .interruption import DispatchGuard
         if self.pid is not None or self.check is not None:
             raise ProbeError("tabs_window")
         page = settings_pages.request(text)
+        goal = settings_intent.question(text) if page is None and ai is True else None
+        inferred = False
+        if goal:
+            if not boundary or stop is None:
+                raise ProbeError("tabs_window")
+            key = self.windows_meanings.pop(goal.key, None)
+            if key not in goal.choices:
+                inferred = True
+                with DispatchGuard(boundary, stop) as guard:
+                    key = settings_intent.choose(self.session, goal, guard)
+            if self.pid is not None or self.check is not None or stop.is_set():
+                raise ProbeError("tabs_cancelled")
+            if key in goal.choices:
+                page = settings_pages.PAGES[key]
         if page is None:
-            return Review("navigation", "Check the request", "Name one Windows settings page.", "abstain")
+            return Review("navigation", "Check the request", "Name one Windows settings page.", "abstain", inferred)
         self.discard()
         self.app_replay = None
         state = settings_navigation.navigate(self.session.run, page, stop, boundary)
         self.session.run.emit(dict(event="windows_settings", status=state))
-        return Review("navigation", *settings_navigation.outcome(page, state), state)
+        if goal and state == "verified" and not stop.is_set():
+            self.windows_meanings[goal.key] = key
+            if len(self.windows_meanings) > 8:
+                self.windows_meanings.pop(next(iter(self.windows_meanings)))
+        return Review("navigation", *settings_navigation.outcome(page, state), state, inferred)
 
     def known_page(self, purpose, via_menu):
         """Reuse only a topic, never an action, control identifier or page position."""

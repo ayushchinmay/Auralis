@@ -20,7 +20,8 @@ from .probe import inventory
 from .routine_panel import RoutinePanel, routine_request
 from .rule_play import LABELS as RULE_ACTIONS, NEW_GAME, new_game, request as rule_request
 from .session import Session
-from .settings_pages import request as settings_request
+from .settings_pages import PAGES as WINDOWS_PAGES, request as settings_request
+from .settings_intent import question as settings_question
 from .explorer_goals import request as explorer_request
 from .tabs import Strip
 from .tree_goals import eligible as tree_eligible, is_continuation, menu_body, request as tree_request
@@ -874,6 +875,8 @@ class Panel(RoutinePanel):
         action = self.navigation_action()
         if action == "Run plan":
             return self.auto_open.get() is True and workspace_plan.hands_free(self.app_steps(), self.allow_start.get())
+        if action == "Open Settings" and settings_question(self.text.get()) and not self.ai.get():
+            return False
         if action == "Open Settings" or action in EXPLORER_ACTIONS:
             return self.auto_open.get() is True and self.allow_start.get() is True
         if action == "Open page":
@@ -987,7 +990,7 @@ class Panel(RoutinePanel):
                 return "Change VS Code" if _picked_code(self) else None
             named = self.work.pid is None and not self.pid_text.get().strip() and not self.target_image
             picked = self.work.pid and self.pid_text.get().strip() == str(self.work.pid) and self.target_image
-            if named and settings_request(self.text.get()):
+            if named and (settings_request(self.text.get()) or settings_question(self.text.get())):
                 return "Open Settings"
             if named and (file_goal := explorer_request(self.text.get())):
                 return "Open folder" if file_goal.order == "folder" else "Show file"
@@ -1349,6 +1352,10 @@ class Panel(RoutinePanel):
             how = ("Enter or voice can open this page." if self.automatic_action()
                    else "Choose Open Settings to continue.")
             self.message("Windows Settings · Preview", f"{page.path}\n{how} No values will change.")
+        elif goal := settings_question(self.text.get()):
+            pages = ", ".join(WINDOWS_PAGES[key].heading for key in goal.choices)
+            how = ("Choose Open Settings." if self.ai.get() else "Enable local AI or name a page.")
+            self.message("Windows Settings · Preview", f"Possible pages — {pages}.\n{how} No values will change.")
 
     def open_colors(self, dialog):
         if (self.busy or self.closing or self.work.pid is not None or self.target_image
@@ -1371,8 +1378,10 @@ class Panel(RoutinePanel):
                 dialog.win.destroy()
             self.message(result.title, result.detail)
 
-        self.message("Opening Windows Settings…", "Move the mouse or press Esc to stop before launch.")
-        self.dispatch(lambda: self.work.open_windows_settings(text, boundary=boundary, stop=self.stop), done)
+        ai = self.ai.get() if dialog is None else False
+        title = "Finding a Windows page…" if settings_question(text) else "Opening Windows Settings…"
+        self.message(title, "Move the mouse or press Esc to stop before launch.")
+        self.dispatch(lambda: self.work.open_windows_settings(text, boundary=boundary, stop=self.stop, ai=ai), done)
 
     def open_destination(self, *, preview=False, automatic=False):
         if self.busy or self.closing or not (action := self.navigation_action()):
@@ -1389,7 +1398,8 @@ class Panel(RoutinePanel):
                 return self.preview_rules()
         if action == "Open page" and (preview or not _tree_allowed(self) or (automatic and not self.automatic_action())):
             return self.preview_tree()
-        if action == "Open Settings" and (preview or automatic and not self.automatic_action()):
+        if action == "Open Settings" and (preview or (automatic and not self.automatic_action())
+                                          or (not self.ai.get() and settings_question(self.text.get()))):
             return self.preview_settings()
         if action in EXPLORER_ACTIONS and (preview or automatic and not self.automatic_action()):
             return self.preview_explorer()
@@ -1707,6 +1717,8 @@ class Panel(RoutinePanel):
             self.forget_plan_button.pack_forget()
             if action == "Run plan" and not self.ai.get() and self.needs_plan_model():
                 self.open_button.configure(state="disabled")
+        if action == "Open Settings" and not self.ai.get() and settings_question(self.text.get()):
+            self.open_button.configure(state="disabled")
         if action == "Open page" and not _tree_allowed(self):
             self.open_button.configure(state="disabled")
         if action == "Change VS Code" and _code_task(self)[0] == "undo" and not self.work.code_receipt:
@@ -1763,6 +1775,7 @@ class Panel(RoutinePanel):
         self.work.settings_dialog = None
         self.work.clear_tab_hints()
         self.work.page_meanings.clear()
+        self.work.windows_meanings.clear()
         self.work.view_meanings.clear()
         self.work.guide_meanings.clear()
         self.work.page_categories.clear()
@@ -2069,6 +2082,7 @@ class Panel(RoutinePanel):
         if not self.ai.get():
             self.work.clear_tab_hints()
             self.work.page_meanings.clear()
+            self.work.windows_meanings.clear()
             self.work.view_meanings.clear()
             self.work.guide_meanings.clear()
         self.reset()
@@ -2231,6 +2245,7 @@ class Panel(RoutinePanel):
     def forget_hints(self):
         self.work.clear_tab_hints()
         self.work.page_meanings.clear()
+        self.work.windows_meanings.clear()
         self.work.view_meanings.clear()
         self.work.guide_meanings.clear()
         self.dispatch(self.session.forget_hints,
