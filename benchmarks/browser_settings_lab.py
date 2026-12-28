@@ -76,6 +76,13 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
             send("Open settings then delete history", state="abstain")
             send("Open privacy then languages then accessibility", state="abstain")
             check(dict(lab.windows(desk, pid))[hwnd] == initial, "partial dispatch")
+            if app == "Chrome" and os.environ.get("OCU_CONTENT_LINKS") == "1":
+                for topic, key in (("JavaScript", "jsprefs"), ("images", "imageprefs"), ("popups", "popupprefs")):
+                    send("Open " + topic + " settings in Chrome", key)
+                    send("Open " + topic + " settings", key, state="present")
+                check(not session.router, "unexpected inference")
+                run.finish(False)
+                return dict(app=app, verified=actions)
             if app == "Chrome" and os.environ.get("OCU_DEVICES") == "1":
                 text = "Check camera and microphone permissions in Chrome"
                 with patch.object(session, "model_call", side_effect=AssertionError("unexpected model")):
@@ -222,13 +229,17 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
 
 if __name__ == "__main__":
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
-    check(set(sys.argv[1:]) <= {"--installed", "--ai", "--permissions", "--devices"}, "unexpected arguments")
+    check(set(sys.argv[1:]) <= {"--installed", "--ai", "--permissions", "--devices", "--content"}, "unexpected arguments")
     os.environ["OCU_LAB_SETTINGS_AI"] = "1" if "--ai" in sys.argv else "0"
     os.environ["OCU_PERMISSION_TRIAL"] = "1" if "--permissions" in sys.argv else "0"
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
         package = install(Path(tmp)/"private", "0.164.0") if "--installed" in sys.argv else None
+        if "--content" in sys.argv:
+            os.environ["OCU_CONTENT_LINKS"] = "1"
+            print(json.dumps(trial("Chrome", package, paths=3)), flush=True)
+            raise SystemExit(0)
         if "--devices" in sys.argv:
             os.environ["OCU_DEVICES"] = "1"
             print(json.dumps(trial("Chrome", package, paths=3)), flush=True)

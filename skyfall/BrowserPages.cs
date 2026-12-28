@@ -32,6 +32,9 @@ static partial class BrowserNav
             rows.Add("micprefs", new Section("Microphone","content/microphone","media-stream-mic"));
             rows.Add("locationprefs", new Section("Location","content/location","location"));
             rows.Add("notificationprefs", new Section("Notifications","content/notifications","notifications"));
+            rows.Add("jsprefs", new Section("JavaScript","content/javascript","javascript"));
+            rows.Add("imageprefs", new Section("Images","content/images","images"));
+            rows.Add("popupprefs", new Section("Pop-ups and redirects","content/popups","popups"));
             rows.Add("performance", new Section("Performance", "performance"));
             rows.Add("search", new Section("Search engine", "search"));
         }
@@ -202,7 +205,7 @@ static partial class BrowserNav
 
     // Only allow direct navigation links under Chrome's internal Settings
     // main group. Never descend into site lists, device pickers or switches.
-    static AutomationElement PermissionLink(AutomationElement doc, Section section, string backFrom)
+    static AutomationElement PermissionLink(AutomationElement doc, Section section, string backFrom, bool allowHidden = false)
     {
         var main = Children(doc).SingleOrDefault(n => UsableGroup(n) && n.Current.AutomationId == "main");
         if (main == null) return null;
@@ -213,12 +216,14 @@ static partial class BrowserNav
                 !n.Cached.IsPassword && n.Cached.ProcessId == pid && n.Cached.IsEnabled && !n.Cached.IsOffscreen &&
                 n.Current.ClassName == "icon-arrow-back" && n.Current.AutomationId == "closeButton" &&
                 n.Current.Name == backFrom + " subpage back button");
-        var row = rows.SingleOrDefault(n => UsableGroup(n) && n.Current.AutomationId == section.row);
+        var row = rows.SingleOrDefault(n => n.Cached.ControlType == ControlType.Group &&
+            n.Cached.ProcessId == pid && !n.Cached.IsPassword && n.Cached.IsEnabled &&
+            n.Current.AutomationId == section.row);
         if (row == null) return null;
         var link = Children(row).SingleOrDefault(n => n.Cached.ControlType == ControlType.Hyperlink &&
             n.Cached.ProcessId == pid && !n.Cached.IsPassword && n.Cached.IsEnabled &&
-            !n.Cached.IsOffscreen && n.Current.AutomationId == "icon");
-        if (link == null) return null;
+            n.Current.AutomationId == "icon");
+        if (link == null || (!allowHidden && (row.Cached.IsOffscreen || link.Cached.IsOffscreen))) return null;
         string label = link.Current.Name;
         Require(label == section.name || label.StartsWith(section.name + " ",StringComparison.Ordinal));
         return link;
@@ -288,14 +293,24 @@ static partial class BrowserNav
             if (result != "opened" && result != "present") return result;
         }
         stage = "section";
+        bool canScroll = destination == "jsprefs" || destination == "imageprefs" || destination == "popupprefs";
         long until = timer.ElapsedMilliseconds + 1800;
         do {
             Check();
             var doc = VisibleDocument();
             if (doc == null || Windows(true).Count != 0 || DocumentAddress(doc) != Address(parent))
                 return "changed";
-            var link = PermissionLink(doc,section,backFrom);
+            var link = PermissionLink(doc,section,backFrom,canScroll);
             if (link == null) { Thread.Sleep(40); continue; }
+            if (canScroll && link.Cached.IsOffscreen) {
+                canScroll = false;
+                var scroll = (ScrollItemPattern)link.GetCurrentPattern(ScrollItemPattern.Pattern);
+                Require(doc.Current.Name == "Settings - " + Sections()[parent].name &&
+                        DocumentAddress(doc) == Address(parent) && Windows(true).Count == 0);
+                Check();
+                scroll.ScrollIntoView();
+                continue;
+            }
             PointAt(link,section.name);
             stage = "changed";
             var fresh = VisibleDocument();

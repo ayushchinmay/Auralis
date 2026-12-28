@@ -236,6 +236,23 @@ class BrowserNavigation(unittest.TestCase):
         self.assertEqual(cost(plan("Open camera settings then downloads", "chrome.exe")), 8)
         self.assertEqual(cost(plan("Open microphone settings then extensions", "chrome.exe")), 9)
 
+    def test_content_links_reserve_a_scroll_and_never_change_permissions(self):
+        from skyfall.navigation import named_app, preview_path
+        from skyfall.voice import named_commands
+        for topic, key, label in (("javascript", "jsprefs", "JavaScript"), ("image", "imageprefs", "Images"),
+                                  ("pop up", "popupprefs", "Pop-ups and redirects")):
+            text = named_commands()["open " + topic + " settings in chrome"]
+            route = (("chrome", key),)
+            self.assertEqual(named_app(text), "chrome")
+            self.assertEqual(plan(text, "chrome.exe"), route)
+            self.assertEqual(cost(route), 7)
+            self.assertTrue(preview_path("chrome", key).endswith(label))
+            self.assertFalse(plan(text.replace("Chrome", "Edge"), "msedge.exe"))
+            self.assertFalse(plan(text + " then enable it", "chrome.exe"))
+        self.assertEqual(plan("Open pop-ups and redirects in Chrome", "chrome.exe"), (("chrome", "popupprefs"),))
+        for text in ("Allow pop-ups", "Block images in Chrome", "Disable JavaScript"):
+            self.assertFalse(plan(text, "chrome.exe"))
+
     def test_site_questions_are_exact_and_do_not_authorize_changes(self):
         from skyfall.voice import SITE_QUESTIONS
         from skyfall.navigation import named_app

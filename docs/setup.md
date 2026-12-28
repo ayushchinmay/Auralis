@@ -2012,6 +2012,11 @@ If it cannot verify both results, it stops without presenting a partial answer.
 
 ### Open one Chrome permission page
 
+On the Windows development branch, try "Open JavaScript settings in Chrome",
+"Open image settings in Chrome" or "Open pop-ups and redirects in Chrome".
+The assistant can scroll the matching link into view once and verify the
+destination. You decide whether to change any switches on that page.
+
 Try “Open site settings in Chrome” or
 “Where can I manage camera permissions in Chrome?” You can substitute
 microphone, location or notification for camera. The app verifies the

@@ -113,6 +113,8 @@ def destination(app, clause):
         return None
     key, = matches
     if app == "msedge":
+        if key in ("jsprefs", "imageprefs", "popupprefs"):
+            return None
         if key in navigation.PERMISSIONS:
             return "privacy" if key != "locationprefs" and phrase.endswith(" permissions") else None
         if key == "search":

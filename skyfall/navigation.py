@@ -19,6 +19,10 @@ PERMISSIONS = {
     "cameraprefs": ("Camera settings", "camera permissions", "camera permission"),
     "micprefs": ("Microphone settings", "microphone permissions", "mic permissions"),
     "locationprefs": ("Location settings", "location permissions", "location permission"),
+    "jsprefs": ("JavaScript settings", "javascript permissions", "java script settings"),
+    "imageprefs": ("Image settings", "images settings", "image permissions", "images permissions"),
+    "popupprefs": ("Pop-up settings", "popups settings", "popup settings", "pop up settings", "pop ups settings",
+                   "popup permissions", "popups permissions", "pop ups and redirects", "popups and redirects"),
     "notificationprefs": ("Notification settings", "notification permissions", "notifications settings"),
 }
 SECTIONS = {
@@ -62,6 +66,8 @@ def intent(text, image):
     if not isinstance(text, str) or not text.isprintable() or len(text) > 160 or not isinstance(image, str):
         return None
     browser = {"chrome.exe": "chrome", "msedge.exe": "msedge"}.get(image.lower())
+    if browser == "chrome":
+        text = re.sub(r"\bpop-ups?\b", lambda m: m[0].replace("-", " "), text, flags=re.I)
     match = COMMAND.fullmatch(" ".join(text.lower().replace("’", "'").split()))
     if not browser or not match or match["prefix"] and match["suffix"]:
         return None
@@ -318,7 +324,8 @@ def preview_path(app, key):
         return editors.DESTINATIONS[app][key].path
     if key in PERMISSIONS:
         path = "Settings → Privacy and security → Site settings"
-        leaf = "Notifications" if key == "notificationprefs" else LABELS[key].removesuffix(" settings")
+        leaf = {"notificationprefs": "Notifications", "imageprefs": "Images", "popupprefs": "Pop-ups and redirects"}.get(
+            key, LABELS[key].removesuffix(" settings"))
         return path if key == "siteprefs" else path + " → " + leaf
     if key in SECTIONS:
         return "Settings → " + LABELS[key]
@@ -365,6 +372,7 @@ def cost(routes):
         return 8
     return sum(editors.DESTINATIONS[app][key].cost if app in editors.DESTINATIONS
                else 3 if app == "msedge" and key in ("downloads", "favorites")
+               else 7 if key in ("jsprefs", "imageprefs", "popupprefs")
                else 5 if key == "siteprefs" else 6 if key in PERMISSIONS
                else 4 if key in SECTIONS else 3 if key in ("tasks", "extensions", "bookmarks", "history") else 2
                for app, key in routes)
