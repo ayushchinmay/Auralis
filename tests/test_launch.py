@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from skyfall import launch, named_window, web_guides, websites, win_trust
+from skyfall import launch, named_window, web_guides, websites, win_trust, workspace_plan
 from skyfall.ask import Workspace
 from skyfall.audit import public_row
 from skyfall.interruption import ApprovalStop
@@ -45,6 +45,15 @@ class LaunchTests(unittest.TestCase):
                 # A spoken guide chain must require the separate website grant.
                 self.assertIsInstance(websites.request(draft), web_guides.Guide, phrase)
                 self.assertIsNone(launch.request(draft), phrase)
+            elif draft in workspace_plan.LAUNCH_SPOKEN:
+                self.assertIsNone(launch.request(draft), phrase)
+                self.assertIsNone(websites.request(draft), phrase)
+                steps = workspace_plan.parse(draft)
+                self.assertTrue(workspace_plan.hands_free(steps, True), phrase)
+                self.assertFalse(workspace_plan.hands_free(steps, False), phrase)
+                for step in steps:
+                    self.assertTrue(step.routes(), phrase)
+                    self.assertTrue(all(owner == step.app for owner, _ in step.routes()), phrase)
             elif phrase.startswith("open ") and " then " in phrase:
                 app, command = launch.request(draft)
                 self.assertTrue(plan(command, app+".exe"))
