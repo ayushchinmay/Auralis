@@ -27,7 +27,7 @@ def fixture_helper(run, address):
     framework = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319"
     folder = Path(windows.__file__).resolve().parent
     sources = ("BrowserNav", "Guide", "BrowserTabs", "Website", "WebGuide", "SearchResults", "BrowserPages",
-               "ChromeAppearance", "Sudoku", "PassiveValue", "RuleEditor")
+               "DestinationWait", "ChromeAppearance", "Sudoku", "PassiveValue", "RuleEditor")
     with TemporaryDirectory(dir=run.directory) as staging:
         program = Path(staging).resolve() / "BrowserNav.exe"
         pin = program.with_suffix(".cs")

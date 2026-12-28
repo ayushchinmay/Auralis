@@ -1455,6 +1455,11 @@ verified characters. The moon and egg each count as one. The counter
 tracks characters entered. Move the mouse or press Esc to stop.
 A character already sent may appear. Check any partial entry yourself.
 
+On the Windows development branch, the assistant keeps checking for
+about two seconds if the completed opening reveals rules in stages.
+It stops earlier when Rule 10 stabilizes. It never resends the entry
+to try to force the game to advance.
+
 Take over at Rule 10 for human verification and the remaining rules.
 The assistant releases this window after the turn. Keep it dedicated to
 the game and close it when done. No automatic undo is available for this

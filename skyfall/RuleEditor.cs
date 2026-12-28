@@ -295,7 +295,7 @@ static partial class BrowserNav
         }
     }
 
-    static RuleView WriteRule(RuleView before, string previous, string next)
+    static RuleView WriteRule(RuleView before, string previous, string next, bool opening = false)
     {
         Check();
         PointAt(before.field,next == "" ? "Clear puzzle" : "Puzzle opening\nMove mouse to stop");
@@ -314,6 +314,9 @@ static partial class BrowserNav
 
         // A single update can reveal several badges in succession. Wait for
         // a stable high point and never retry an uncertain write.
+        // Completed openings may reveal several intermediate badges hundreds
+        // of milliseconds apart. Keep checking identity and exact contents,
+        // without sending another input or delaying a confirmed Rule 10.
         long start = timer.ElapsedMilliseconds, since = -1;
         int high = before.number;
         while (true) {
@@ -328,8 +331,10 @@ static partial class BrowserNav
             if (since < 0 || after.number != high) {
                 high = after.number;
                 since = now;
-            } else if (now - since >= 200 && (next == "" || high > before.number || now - start >= 2000))
-                return after;
+            } else if (now - since >= 200) {
+                bool advanced = opening ? high == 10 : high > before.number;
+                if (next == "" || advanced || now - start >= 2000) return after;
+            }
             Require(now - start < 3000);
         }
     }
@@ -370,9 +375,10 @@ static partial class BrowserNav
                     return 0;
                 }
                 Require(view.number < 10 && line.StartsWith("set ",StringComparison.Ordinal));
-                string next = GameEntry(line.Substring(4),launched,symbols && writes == 1);
+                string token = line.Substring(4);
+                string next = GameEntry(token,launched,symbols && writes == 1);
                 Require(next != expected);
-                view = WriteRule(view,expected,next);
+                view = WriteRule(view,expected,next,token == Opening || token.Contains("~"));
                 expected = next;
             }
         } catch (Exception) {

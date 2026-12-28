@@ -33,8 +33,32 @@ def exercise_game(name, home, job, task):
     check(home.name == name and home.resolve() == home and home.parent.parent == Path("artifacts/runs").resolve()
           and not any(home.iterdir()), "lab profile required")
     groups = ("group", "decoy", "interrupt", "occupied", "extra", "symbol", "later")
-    check(case in ("", "password", "cancel", *groups), "unknown fixture")
+    delayed = ("staged", "stalled", "late-field")
+    check(case in ("", "password", "cancel", *groups, *delayed), "unknown fixture")
     markup = PAGES["group"] if case in groups else PAGES[""]
+    if case in delayed:
+        # One edit. Reveal the accepted rules more slowly than the old
+        # 200 ms stability check. Only the last badge permits handoff.
+        finish = {"staged": "setTimeout(() => reveal(10), 1350);", "stalled": "",
+                  "late-field": """setTimeout(() => {
+                      const extra = document.createElement("input");
+                      extra.type = "password";
+                      extra.oninput = () => { events += 1000; showCounts(); };
+                      document.body.appendChild(extra);
+                      reveal(10);
+                  }, 1350);"""}[case]
+        markup = markup.replace("""label.textContent = level ? 'Rule ' + level : '';
+        seen.push(level);""", """function reveal(n) {
+            label.textContent = 'Rule ' + n;
+            seen.push(n);
+            showCounts();
+        }
+        if (level === 10) {
+            reveal(3);
+            setTimeout(() => reveal(6), 450);
+            setTimeout(() => reveal(9), 900);
+            """ + finish + """
+        } else reveal(level);""")
     if case in ("decoy", "symbol"):
         # Take focus on the first event of the first supplementary character,
         # including the high surrogate alone if the renderer exposes it.
@@ -79,6 +103,7 @@ def exercise_game(name, home, job, task):
               and all("debugging" not in arg and "no-sandbox" not in arg for arg in args), "unsafe launch")
         offline = ["--host-resolver-rules=MAP * ~NOTFOUND", "--proxy-server=127.0.0.1:1",
                    "--disable-component-update", "--disable-gpu", "--disable-default-apps", "--no-pings",
+                   "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling",
                    "--window-size=1400,900", "--force-renderer-accessibility"]
         env = {k:v for k,v in os.environ.items() if k.upper() in
                ("SYSTEMROOT", "WINDIR", "COMSPEC", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS")}
@@ -162,6 +187,7 @@ def exercise_game(name, home, job, task):
                 root.update()
                 statuses = [e["status"] for e in run.events if e["event"] == "rule_play"]
                 expected = {"": "handoff", "group": "handoff", "cancel": "interrupted",
+                            "staged": "handoff", "stalled": "paused", "late-field": "uncertain",
                             "decoy": "uncertain", "symbol": "uncertain", "interrupt": "uncertain"}.get(case, "editor")
                 check(not model.called and not panel.work.rule_receipt and not panel.work.pid, "unexpected authority")
                 # Chromium may update its outer title after the field event
@@ -173,7 +199,11 @@ def exercise_game(name, home, job, task):
                 mask, = [int(CHECKS.search(t)[1]) for h,t in windows() if h == focus[0]]
                 check(statuses == [expected] and len(focus) == 1 and len(children) == 1,
                       f"status {statuses}, checks {mask}, levels {labels}, events {events}")
-                if case == "group":
+                if case in delayed:
+                    levels = "0-3-6-9" + ("" if case == "stalled" else "-10")
+                    check(labels == levels and mutations == "1" and events == "0" and mask == 31,
+                          "wrong delayed opening or repeated input " + str(visible[0].groups()))
+                elif case == "group":
                     check(len(helper) == 1 and positions and not lab.layers(desk, helper[0]),
                           "missing or stale click-through cursor")
                     check(mask == 31 and labels.endswith("-10") and

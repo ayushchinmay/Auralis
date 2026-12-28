@@ -1939,6 +1939,26 @@ python -B -m benchmarks.editor_navigation_lab --installed tree/sidebar-stale tre
 python -B -m benchmarks.windows_upgrade_lab
 ```
 
+## Delayed puzzle rules on the Windows development branch
+
+An offline form reveals badges 3, 6, 9 and 10 at 450 ms intervals after
+one accessibility edit. The earlier helper paused before the last badge
+in Chrome. The updated helper reached the human handoff in Chrome and
+Edge. Both trials recorded one editor mutation and zero keyboard events.
+The solver used no model calls.
+
+In Chrome, withholding Rule 10 produced a pause at 9. Adding a password
+field alongside Rule 10 invalidated the result. Neither case triggered a
+second edit. A separate rich text trial in Chrome reached the handoff
+after synthetic speech and manual approval. Cancelling the rich text
+trial in Edge stopped input partway through the opening. The tests used
+temporary profiles on a private desktop with network access disabled
+for the fixture. They do not verify the live site or solve the human check.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab game/chrome-staged game/msedge-staged game/chrome-stalled game/chrome-late-field game/chrome-group game/msedge-interrupt
+```
+
 ## Planning the puzzle opening in 0.120.0
 
 The installed Windows panel recognized a synthesized request to open
