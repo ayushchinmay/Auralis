@@ -35,6 +35,10 @@ Open-Computer-Use-undo-*.json
 !/docs/settings-preview.png
 !/docs/cursor-preview.png
 !/docs/app-guide-preview.png
+# Reviewed screenshots from disposable Windows profiles
+!/docs/ask-chrome.png
+!/docs/ask-sudoku.png
+!/docs/settings-overlays.png
 !/docs/guide-motion.gif
 !/docs/cursor-captions.gif
 !/docs/tour-motion.gif

@@ -1,12 +1,63 @@
 # Open Computer Use
 
-Open Computer Use is a local desktop assistant for finding controls, drawing on screen,
-navigating tabs and lists, drafting documents and reviewing photo renames.
-Windows supports native overlays, reviewed navigation and display preferences through UI Automation (UIA).
-Development and release testing currently focus on Windows x64.
-Linux work is on hold.
-See the [menu comparisons and interruption tests](docs/benchmarks.md) and
-[ten everyday tasks on 0.68.0](docs/everyday.md).
+Open Computer Use is a local desktop assistant for **Windows x64**. Type or say
+“Where is the Task Manager in Chrome?” and it can open the menu, select
+Task Manager and check that the window appeared. Built-in tasks like this
+work without a language model.
+
+[Install on Windows](#install-configure-and-maintain-open-computer-use) ·
+[Features](#features) · [Screenshots](#screenshots) · [Settings](#settings) ·
+[Run from source](#run-from-the-repository-root)
+
+## Features
+
+| Try this in Ask | What happens |
+| --- | --- |
+| “Start VS Code then open Search then Problems” | Opens the editor and visits both views in order. |
+| “Select the newest PDF in Downloads” | Selects the file in Explorer and leaves it unopened. |
+| “Where can I choose my speakers in Windows?” | Opens Sound settings and leaves the current device unchanged. |
+| “Where can I reduce audio latency in Audacity?” | Opens **Edit → Preferences → Audio Settings** in a running English Audacity 3 window. |
+| “Open and solve Sudoku in Chrome” | Opens the built-in offline board, fills the blanks and checks every digit. |
+
+For visual help, use **Find controls** to point out a button or **Draw on screen**
+to add text, arrows and circles. Save frequently used text in **Shortcuts**.
+
+## Screenshots
+
+These screenshots come from two Windows runs with disposable Chrome profiles.
+Select either image to see the full-size panel.
+
+| Open a browser tool | Solve an offline puzzle |
+| --- | --- |
+| [![Ask reports that Chrome’s Browser Task Manager is verified open](docs/ask-chrome.png)](docs/ask-chrome.png) | [![Ask reports 51 cells filled and all 81 verified, with Review undo available](docs/ask-sudoku.png)](docs/ask-sudoku.png) |
+| Open Computer Use followed Chrome’s menu and verified the Task Manager window. | It filled 51 cells and checked all 81. **Review undo** lets you restore the starting board. |
+
+**Try it yourself.** In **Ask**, enter “Open Chrome then open Task Manager”.
+Choose **Preview** to check the steps, then use the action button to run them.
+To run supported requests on Enter or voice, check **Open tools, tabs, folders
+or Settings on Enter or voice**. Allow **Start apps if needed** if Chrome is
+closed. Automatic Sudoku entry has its own checkbox. Move the mouse or press
+a key to interrupt navigation.
+
+## Settings
+
+Open **Settings** in the top bar. Choose **Save settings**, then restart
+Open Computer Use to apply your changes.
+
+![Dark Cursor and overlays settings with Standard selected and a preview circling the Print button](docs/settings-overlays.png)
+
+| Settings page | What you can change |
+| --- | --- |
+| **Cursor & overlays** | Preview the guide at Slow, Standard or Fast speed. Choose Instant to skip animation. |
+| **Voice** | Customize “Hey cursor”, adjust the pause after speech and choose between Windows speech and Vosk. The microphone starts off. Use **Voice → Arm wake phrase** in the main panel to listen. |
+| **Connection** | Configure the local Ollama connection for optional AI features. |
+| **Models** | Put your preferred model first for each role. |
+| **Limits & safety** | Adjust memory limits, response timeouts and interruption controls. |
+| **Installation** | Find local AI setup and options for managing your installation. |
+
+For more detail, see the [first-run guide](docs/setup.md),
+[menu and interruption tests](docs/benchmarks.md) and
+[ten everyday tasks on 0.68.0](docs/everyday.md). Linux development is on hold.
 
 ## Install, configure and maintain Open Computer Use
 
@@ -340,7 +391,7 @@ Open **Shortcuts** to save reusable text. Try “Create a shortcut named
 Use **Show text** to replay it offline. Windows also supports placing the
 message on screen through the drawing tools.
 
-![Open Computer Use settings](docs/settings-preview.png)
+[See the six Settings pages](#settings).
 
 ### Local reminders
 
@@ -566,7 +617,7 @@ or Instant to draw the whole hint in one frame. Save and restart. The setting
 only affects visual hints. It leaves your physical cursor, action speed,
 review periods and cancellation controls unchanged.
 
-![Cursor settings and preview](docs/cursor-preview.png)
+[See the cursor preview in Settings](#settings).
 
 Building from this repository? Run `python tools/build_wheel.py` then
 `python tools/build_setup.py` from a trusted checkout with the offline
