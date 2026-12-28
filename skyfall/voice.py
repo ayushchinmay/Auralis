@@ -371,6 +371,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                             not re.fullmatch("[a-zA-Z]+(?: [a-zA-Z]+){0,3}", name)):
                         raise ProbeError("voice_engine")
                     phrases["run routine " + name.lower()] = "Run routine " + name
+                    phrases["if free ram exceeds eight gigabytes run routine " + name.lower()] = (
+                        "If free RAM exceeds 8 GB, run routine " + name)
                 tools = named_commands()
                 phrases.update(tools)
                 for spoken, command in tools.items():

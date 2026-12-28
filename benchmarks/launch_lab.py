@@ -78,11 +78,14 @@ def routine_trial(panel, children, requested, run, desk, wait, data):
 
     name = "Morning setup"
     command = "Open Downloads in Chrome then Open Search in VS Code then Open Problems"
+    from skyfall.system_status import Capacity
     phrase = "Run routine " + name
+    spoken = "if free ram exceeds eight gigabytes run routine " + name.lower()
     expected = ["downloads", "find", "problems"]
     away = ["settings", "explorer", "output"]
     with compiled_helper(run, "SpeechSample") as sample:
         audio = synthesize(sample, phrase.lower(), "Zira")
+        gated_audio = synthesize(sample, spoken, "Zira")
     data.mkdir()
     panel.routine_store = Routines(data)
 
@@ -171,6 +174,9 @@ def routine_trial(panel, children, requested, run, desk, wait, data):
                     draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
                                        Event(), ask=True, browser="named",
                                        routine_names=tuple(item.name for item in fresh.routine_items()))
+                    gated = transcribe(engine, lambda: nullcontext(chunks(gated_audio, False)), False, DEFAULTS,
+                                       Event(), ask=True, browser="named", routine_names=(name,))
+                check(gated.text == "If free RAM exceeds 8 GB, run routine " + name, "conditional speech")
                 check(draft.text == phrase, "routine speech recognition")
                 fresh.voice_draft(draft)
                 check(not fresh.busy and not requested and actions() == expected, "implicit voice approval")
@@ -195,8 +201,18 @@ def routine_trial(panel, children, requested, run, desk, wait, data):
                 requested.clear()
                 fresh.auto_toggle.invoke()
                 begin = time.perf_counter()
-                fresh.voice_draft(draft)
-                verified(fresh, 3, begin)
+                readings = [Capacity("ram", 32*10**9, n*10**9) for n in (9, 8)]
+                with patch("skyfall.system_status.read", side_effect=readings) as sample_ram:
+                    fresh.voice_draft(gated)
+                    verified(fresh, 3, begin)
+                    check(fresh.work.app_replay == gated.text, "lost routine condition")
+                    fresh.replay.invoke()
+                    check(fresh.text.get() == gated.text and sample_ram.call_count == 1
+                          and "8 GB" in fresh.detail.cget("text"), "routine preview lost condition")
+                    fresh.open_button.invoke()
+                    wait(fresh)
+                    check(not requested and not fresh.work.app_replay and sample_ram.call_count == 2
+                          and fresh.summary.cget("text") == "Routine skipped", "routine reused stale reading")
                 results = [r["status"] for r in run.events if r["event"] in ("browser_navigation", "editor_navigation")]
                 check(results[-3:] == ["opened"]*3, "replay did not navigate")
                 check(not fresh.allow_start.get(), "unexpected launch permission")
@@ -230,7 +246,7 @@ def routine_trial(panel, children, requested, run, desk, wait, data):
                 check(not inference.called and session.router is None and panel.session.router is None,
                       "unexpected routine inference")
                 check(name.casefold() not in str(run.events).casefold(), "routine name in run log")
-                return dict(saved=True, reloaded=True, voice=True, permission_checked=True, stale_blocked=True,
+                return dict(saved=True, reloaded=True, voice=True, conditional=True, permission_checked=True, stale_blocked=True,
                             cold_ms=times[0], present_ms=times[1], replay_ms=times[2],
                             starts=len(children), calls=inference.call_count, verified=actions(),
                             stopped_after="downloads")

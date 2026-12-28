@@ -1,5 +1,20 @@
 # Open Computer Use measurements
 
+## Windows development branch · Conditional routines
+
+On a private Windows desktop with disposable Chrome and VS Code profiles,
+synthesized speech requested Morning setup with more than 8 GB of free
+RAM. A synthetic 9 GB reading allowed Chrome Downloads, VS Code Search
+and Problems to open from different views in 5,553 ms after recognition.
+Replay preview did not sample RAM. Running that preview at exactly 8 GB
+requested neither window. A separate stop after Chrome prevented both
+editor steps. Replacing the saved routine invalidated its approval.
+This single run used simulated input and focus and made zero model calls.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab launch/sequence-routines
+```
+
 ## Windows development branch · Conditional checks
 
 On an isolated desktop a synthesized 80 percent RAM request previewed

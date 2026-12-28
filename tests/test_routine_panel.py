@@ -6,7 +6,8 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from skyfall import panel, routine_panel, voice
-from skyfall.ask import Workspace
+from skyfall.ask import Review, Workspace
+from skyfall.system_status import Capacity
 from skyfall.ollama import ProbeError
 from skyfall.routines import from_command
 
@@ -42,13 +43,65 @@ class RoutinePanelTests(TestCase):
         p.text = Value("Run routine Morning setup")
         p.routine_store.read.return_value = 1, (self.item,)
 
+    @patch("skyfall.system_status.read")
+    def test_condition_bound_to_review_and_checked_at_execution(self, read):
+        p = self.p
+        p.text.set("If free disk space exceeds 10 GB, run routine Morning setup")
+        p.enter(None)
+        p.text.set("If free disk space exceeds 10 GiB, run routine Morning setup")
+        p.open_destination()
+        read.assert_not_called()
+        p.work.navigate_sequence.assert_not_called()
+        read.return_value = Capacity("disk", 20 << 30, 10 << 30)
+        p.open_destination()
+        read.assert_called_once_with("disk")
+        p.work.navigate_sequence.assert_not_called()
+        self.assertIsNone(p.work.app_replay)
+
+    @patch("skyfall.system_status.read")
+    def test_missing_wrong_or_interrupted_read_prevents_navigation(self, read):
+        p = self.p
+        p.enable_routine(self.item, True)
+        p.text.set("If free VRAM exceeds 2 GB, run routine Morning setup")
+        for sample in (None, Capacity("ram", 10**10, 10**10), object()):
+            read.return_value = sample
+            p.enter(None)
+            read.assert_called_with("vram")
+            self.assertIsNone(p.work.app_replay)
+        read.side_effect = lambda kind: p.stop.set() or Capacity(kind, 6*10**9, 3*10**9)
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            p.enter(None)
+        p.work.navigate_sequence.assert_not_called()
+
+    @patch("skyfall.system_status.read")
+    def test_single_app_replay_keeps_condition_only_after_verification(self, read):
+        p = self.p
+        item = from_command(self.item.name, "Open Chrome then open downloads")
+        p.routine_store.read.return_value = 1, (item,)
+        p.enable_routine(item, True)
+        p.text.set("If free RAM exceeds 8 GB, run routine Morning setup")
+        p.enter(None)
+        read.assert_not_called()
+        p.allow_start.set(True)
+        read.return_value = Capacity("ram", 10**10, 8*10**9 + 1)
+
+        def navigate(command, **kw):
+            p.work.app_replay = command
+            return Review("navigation", "Result", "", outcome)
+
+        p.work.navigate_named.side_effect = navigate
+        for outcome in ("opened", "abstain"):
+            p.enter(None)
+            self.assertEqual(p.work.app_replay, p.text.get() if outcome == "opened" else None)
+        self.assertEqual(p.work.navigate_named.call_count, 2)
+
     def test_manual_review_is_single_use_and_startup_is_bound(self):
         p = self.p
         p.enter(None)
-        self.assertEqual(p.reviewed_routine, (self.item, False))
+        self.assertEqual(p.reviewed_routine, (self.item, False, None))
         p.allow_start.set(True)
         p.open_destination()
-        self.assertEqual(p.reviewed_routine, (self.item, True))
+        self.assertEqual(p.reviewed_routine, (self.item, True, None))
         p.dispatch.assert_not_called()
         p.open_destination()
         p.open_destination()
@@ -83,7 +136,9 @@ class RoutinePanelTests(TestCase):
     def test_edit_ambiguous_or_connected_request_cannot_fall_through_to_model(self):
         p = self.p
         p.enable_routine(self.item, True)
-        for phrase in ("Run routine Morning", "Run routine Morning setup then open Chrome",
+        for phrase in ("If free RAM exceeds -8 GB, run routine Morning setup",
+                       "If free RAM exceeds 8 GB, run routine Morning setup then open Chrome",
+                       "Run routine Morning", "Run routine Morning setup then open Chrome",
                        "Run routine Morning setup!", "Run routine Morning  setup"):
             p.text.set(phrase)
             p.enter(None)

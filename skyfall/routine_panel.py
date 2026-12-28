@@ -1,14 +1,50 @@
 """Save only successful named navigation. Local records never grant permission to run."""
 
+from dataclasses import dataclass, replace
 import os
 import re
 
+from . import system_status
 from .interruption import input_boundary
 from .ollama import ProbeError
 
 
 def routine_request(text):
-    return type(text) is str and re.match(r"run\s+routine\b", text.strip(), re.I) is not None
+    return type(text) is str and re.search(r"\brun\s+routine\b", text, re.I) is not None
+
+
+_REQUEST = re.compile(
+    r"(?:if free (ram|disk space|vram) (?:exceeds|is above) ([1-9][0-9]{0,3}) (gb|gib),? )?"
+    r"run routine ([a-z]+(?: [a-z]+){0,3})", re.I | re.ASCII)
+
+
+@dataclass(frozen=True)
+class Requirement:
+    kind: str
+    amount: int
+    unit: str
+
+    @property
+    def clause(self):
+        label = "disk space" if self.kind == "disk" else self.kind.upper()
+        return f"If free {label} exceeds {self.amount} {self.unit}"
+
+    def met(self):
+        sample = system_status.read(self.kind)
+        if type(sample) is not system_status.Capacity or sample.kind != self.kind:
+            return None
+        return sample.available > self.amount * (10**9 if self.unit == "GB" else 1 << 30)
+
+
+def parse_request(text):
+    match = _REQUEST.fullmatch(text)
+    if not match or len(match[4]) > 32:
+        return None, None
+    resource, amount, unit, name = match.groups()
+    requirement = None
+    if resource:
+        requirement = Requirement(resource.lower().split()[0], int(amount), "GB" if unit.lower() == "gb" else "GiB")
+    return name.lower(), requirement
 
 
 class RoutinePanel:
@@ -52,17 +88,20 @@ class RoutinePanel:
         return RoutineDialog(self.root, self.routine_store, self.work.app_replay, self.preview_routine,
                              self.enable_routine, self.routine_enabled, startup=self.allow_start.get())
 
-    def preview_routine(self, item):
+    def preview_routine(self, item, requirement=None):
         if self.busy or self.closing or not self.routine_scope():
             return
-        self.text.set("Run routine " + item.name)
+        prefix = requirement.clause + ", run routine " if requirement else "Run routine "
+        self.text.set(prefix + item.name)
         self.entry.focus_set()
         self.entry.icursor("end")
         startup = self.allow_start.get() is True
         lines = item.describe(startup).splitlines()
+        if requirement:
+            lines.insert(0, requirement.clause + ", run once. Otherwise skip all steps.")
         self.detail.configure(height=max(3, sum(1 + len(line)//45 for line in lines)))
         self.message("Review routine", "\n".join(lines))
-        self.reviewed_routine = (item, startup)
+        self.reviewed_routine = (item, startup, requirement)
         self.controls()
 
     def request_routine(self, *, automatic, origin=None):
@@ -73,15 +112,15 @@ class RoutinePanel:
             return self.message("Use Ask without a window", "Disconnect the selected window to run a routine.")
         from .routines import lookup
         text = self.text.get().strip()
-        match = re.fullmatch(r"run routine ([a-z]+(?: [a-z]+){0,3})", text, re.I | re.ASCII)
-        if match:
-            item = self.approved_routines.get(match[1].lower()) if automatic else None
+        name, requirement = parse_request(text)
+        if name:
+            item = self.approved_routines.get(name) if automatic else None
             if (item and self.auto_open.get() is True and
                     (self.allow_start.get() is True or not any(explicit for _, explicit, _ in item.steps))):
                 return self.run_routine(item, automatic=True, origin=origin)
-            item = lookup(self.routine_items(), match[1])
+            item = lookup(self.routine_items(), name)
             if item:
-                return self.preview_routine(item)
+                return self.preview_routine(item, requirement)
         self.reviewed_routine = None
         self.controls()
         self.message("Check the routine", "Choose Routines for saved names and steps. No action ran.")
@@ -92,14 +131,16 @@ class RoutinePanel:
             return
         startup = self.allow_start.get() is True
         explicit = any(flag for _, flag, _ in item.steps)
-        if self.text.get().strip().lower() != "run routine " + item.name.lower():
+        request = self.text.get().strip()
+        name, requirement = parse_request(request)
+        if name != item.name.lower():
             return
         if automatic:
             if (not self.routine_enabled(item) or self.auto_open.get() is not True or
                     (explicit and not startup)):
-                return self.preview_routine(item)
-        elif self.reviewed_routine != (item, startup):
-            return self.preview_routine(item)
+                return self.preview_routine(item, requirement)
+        elif self.reviewed_routine != (item, startup, requirement):
+            return self.preview_routine(item, requirement)
         self.reviewed_routine = None
         try:
             boundary = input_boundary()
@@ -113,7 +154,11 @@ class RoutinePanel:
             self.stop.clear()
         self.message("Checking routine…", "Move the mouse or press Esc to stop.")
 
-        def execute():
+        def check_input():
+            if self.stop.is_set() or input_boundary() != boundary:
+                raise ProbeError("tabs_cancelled")
+
+        def navigate():
             from .routines import lookup
             try:
                 current = lookup(self.routine_store.read()[1], item.name)
@@ -122,14 +167,37 @@ class RoutinePanel:
             if item != current:
                 return None
             command = item.command()
-            if self.stop.is_set() or input_boundary() != boundary:
-                raise ProbeError("tabs_cancelled")
+            check_input()
             if len(item.steps) == 1:
                 return self.work.navigate_named(command, boundary=boundary, stop=self.stop, ai=False,
                                                 allow_start=startup or explicit)
             return self.work.navigate_sequence(
                 command, boundary=boundary, stop=self.stop, ai=False, allow_start=startup, explicit=explicit,
                 progress=lambda done, count, app: self.app_updates.put((done, count, app)))
+
+        def execute():
+            if not requirement:
+                return navigate()
+            from .ask import Review
+            self.work.tool_context = self.work.tab_context = self.work.app_replay = None
+            check_input()
+            met = requirement.met()
+            check_input()
+            if met is None:
+                return Review("navigation", "Routine skipped", "Capacity unavailable. No steps ran.", "abstain")
+            if not met:
+                return Review("navigation", "Routine skipped",
+                              f"Free capacity must exceed {requirement.amount} {requirement.unit}. No steps ran.",
+                              "abstain")
+            # Resolve the saved steps after sampling. Never expose a bare replay on partial completion.
+            try:
+                result = navigate()
+                verified = result and result.outcome == "opened" and self.work.app_replay
+            finally:
+                self.work.tool_context = self.work.tab_context = self.work.app_replay = None
+            if verified and not self.stop.is_set():
+                self.work.app_replay = request
+            return replace(result, detail="Capacity check passed. " + result.detail) if result else None
 
         def done(result):
             if result is None:

@@ -1348,6 +1348,17 @@ Morning setup”. Typing the same command and pressing Enter works too.
 The per-routine permission clears on restart, a mode change or a PID edit.
 Keep voice off if someone else might issue a command.
 
+To check capacity before starting, type **If free RAM exceeds 8 GB, run
+routine Morning setup**. For speech, say “If free RAM exceeds eight
+gigabytes run routine Morning setup”. Typed requests also accept free
+VRAM or free disk space (the Windows drive), whole numbers from 1 to
+9999 and GB or GiB. GB means a billion bytes. GiB means 1,073,741,824 bytes.
+The panel checks once when you run it. Equal, lower or unavailable
+readings skip the whole routine. **Replay apps** keeps the condition and
+checks again when you run the preview. This condition applies to this
+request only. The saved routine itself can still run without it. Leave
+automatic opening off to review speech recognition before execution.
+
 Routines support one to four distinct named apps. Only a complete set of
 verified catalog destinations can be saved. A routine cannot replay
 typed content, websites, searches, picked windows, puzzles or preference
