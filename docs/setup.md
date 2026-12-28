@@ -320,6 +320,12 @@ English words. Only preset phrases are available by voice. The search
 works with local AI off.
 
 Use **setting** for a checkbox, radio button, slider or dropdown.
+In the source build, you can type “Where can I adjust the playback offset setting?”
+A slider caption can include a colon and a unit such as (ms), (Hz),
+(dB), (px) or (%). For an unnamed slider, the app also checks a
+separate caption directly above or to its left when the accessibility
+group contains only that text and slider. It skips crowded groups.
+
 Use **page** for a page title. The exact setting search checks the
 current view and a limited set of related categories and tabs. A matching
 page title alone cannot complete it. The cursor stops at the first view

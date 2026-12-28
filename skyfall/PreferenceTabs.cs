@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows.Automation;
 
 static partial class TreeNav
@@ -260,6 +261,49 @@ static partial class TreeNav
         }
     }
 
+    // A unit can qualify a caption, but a number or an extra instruction
+    // cannot. Keep only the matching public suffix for revalidation.
+    static readonly Regex CaptionUnit = new Regex(
+        @"\A(?: \((?:ms|s|hz|khz|db|px|pt|mm|cm|dpi|fps|%|samples)\))?:?\z",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    static string CaptionMatch(AutomationElement caption)
+    {
+        string name = caption.Current.Name;
+        if (String.IsNullOrEmpty(name) || name.Length > 64) return null;
+        for (int i = 0; i < wanted.Length; ++i) {
+            if (!name.StartsWith(wanted[i],StringComparison.OrdinalIgnoreCase)) continue;
+            var suffix = name.Substring(wanted[i].Length);
+            if (CaptionUnit.IsMatch(suffix)) return i + "|" + suffix;
+        }
+        return null;
+    }
+
+    // Some providers expose a separate caption and an unnamed slider.
+    // Require one isolated two-element row, not just nearby screen text.
+    static string SliderEvidence(AutomationElement parent, AutomationElementCollection siblings,
+                                 AutomationElement slider)
+    {
+        if (slider.Current.Name != "") return CaptionMatch(slider);
+        if (siblings.Count != 2 || parent.Current.ControlType != ControlType.Group ||
+            !Automation.Compare(siblings[1],slider)) return null;
+        var caption = siblings[0];
+        if (caption.Current.ControlType != ControlType.Text || !Safe(caption) ||
+            !DirectChild(parent,caption)) return null;
+        var link = slider.Current.LabeledBy;
+        if (link != null && !Automation.Compare(link,caption)) return null;
+        var text = CaptionMatch(caption);
+        if (text == null) return null;
+        var a = caption.Current.BoundingRectangle;
+        var b = slider.Current.BoundingRectangle;
+        if (a.IsEmpty || b.IsEmpty || a.Width < 2 || a.Height < 2) return null;
+        bool above = a.Bottom <= b.Top && b.Top - a.Bottom <= a.Height &&
+                     a.Left < b.Right && b.Left < a.Right;
+        bool beside = a.Right <= b.Left && b.Left - a.Right <= 2*a.Height &&
+                      a.Top < b.Bottom && b.Top < a.Bottom;
+        return above || beside ? "row|" + Id(caption) + "|" + text : null;
+    }
+
     // A question by purpose may refer to a setting rather than a page
     // title. Only test labels of passive selectors. Never read a value,
     // inspect an edit or match a button that could perform an action.
@@ -287,13 +331,14 @@ static partial class TreeNav
                 if (!group && type != ControlType.Slider && type != ControlType.ComboBox &&
                     type != ControlType.CheckBox && type != ControlType.RadioButton) continue;
                 if (!Safe(child) || !DirectChild(parent,child)) continue;
-                if (group) queue.Enqueue(child);
-                else if (child.FindFirst(TreeScope.Element,condition) != null) {
-                    var r = child.Current.BoundingRectangle;
-                    if (!r.IsEmpty && r.Width > 0 && r.Height > 0) {
-                        result.Add(Id(parent) + "|" + Id(child) + "|" + type.Id);
-                        box = new Rectangle((int)r.X,(int)r.Y,(int)r.Width,(int)r.Height);
-                    }
+                if (group) { queue.Enqueue(child); continue; }
+                string proof = type == ControlType.Slider ? SliderEvidence(parent,children,child) :
+                    child.FindFirst(TreeScope.Element,condition) == null ? null : "exact";
+                if (proof == null) continue;
+                var r = child.Current.BoundingRectangle;
+                if (!r.IsEmpty && r.Width > 0 && r.Height > 0) {
+                    result.Add(Id(parent) + "|" + Id(child) + "|" + type.Id + "|" + proof);
+                    box = new Rectangle((int)r.X,(int)r.Y,(int)r.Width,(int)r.Height);
                 }
             }
         }

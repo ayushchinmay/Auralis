@@ -359,7 +359,19 @@ static class SettingsTabsFixture
                 player.Children.Add(button);
                 AutomationProperties.SetName(protectedEdit,exact ? "Playback offset" : "Audio output");
                 player.Children.Add(protectedEdit);
-                if (mode != "sidebar-routing-missing" && !mode.EndsWith("-replay"))
+                if (mode.Contains("-caption")) {
+                    var level = new Slider { Height = 24, Width = 210, Value = 3 };
+                    level.ValueChanged += delegate { ++changes; window.Title = "changed"; };
+                    var row = new StackPanel();
+                    var caption = new TextBlock { Text = "Playback offset (ms):", Height = 19 };
+                    if (mode.EndsWith("-unit")) AutomationProperties.SetName(level,"Playback offset (ms)");
+                    else if (mode.EndsWith("-extra")) AutomationProperties.SetName(level,"Playback offset (ms) reset");
+                    else row.Children.Add(caption);
+                    row.Children.Add(level);
+                    if (mode.EndsWith("-crowded")) row.Children.Add(new Slider { Height = 22 });
+                    player.Children.Add(new GroupBox { Content = row });
+                    if (mode.EndsWith("-duplicate")) player.Children.Add(output);
+                } else if (mode != "sidebar-routing-missing" && !mode.EndsWith("-replay"))
                     player.Children.Add(output);
                 if (mode == "sidebar-routing-duplicate" || mode == "sidebar-routing-control-duplicate" || mode == "sidebar-routing-control-tree-duplicate") {
                     var other = new Slider { Height = 28, Width = 110 };

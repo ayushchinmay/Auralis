@@ -44,7 +44,7 @@ _ALIASES = {
     "midi device": "midi", "audio buffers": "buffer size",
 }
 _EXACT = re.compile(r"(?:find|open|show(?: me)?|where is) (?:the )?(.+) page")
-_CONTROL = re.compile(r"(?:find|open|show(?: me)?|where is|where can i find) (?:the )?(.+) setting")
+_CONTROL = re.compile(r"(?:find|open|show(?: me)?|where is|where can i find|where (?:can|do) i (?:adjust|change)) (?:the )?(.+) setting")
 _SCOPED_TOPIC = re.compile(
     r"(?:where (?:is|are)|where can i find|take me to|go to|find|open|show(?: me)?) (?:the |my )?(.+)")
 _PURPOSE = re.compile(

@@ -22,6 +22,20 @@ class PageGoalTests(TestCase):
         with self.assertRaises(ValueError):
             Search(page_goals._TOPICS["audio"], control=True)
 
+    def test_adjustment_questions_locate_one_control_without_changing_it(self):
+        for phrase in ("Where can I adjust the playback offset setting?",
+                       "Where do I change playback offset setting in preferences?"):
+            goal = tree_goals.request(phrase, "Mixer.exe")
+            self.assertEqual(goal, Search(("playback offset",), control=True))
+            self.assertEqual(tree_goals.request(goal.command(), "Mixer.exe"), goal)
+            for image in ("chrome.exe", "KeePassXC.exe", "cmd.exe", "audacity.exe"):
+                self.assertIsNone(tree_goals.request(phrase, image))
+        for phrase in ("Change the playback offset setting", "Where do I change the password setting?",
+                       "Where can I adjust the playback offset setting then click Apply?",
+                       "Where can I adjust the offset and balance setting?",
+                       "Where do I change the playback offset setting to 10 ms?"):
+            self.assertIsNone(tree_goals.request(phrase, "Mixer.exe"), phrase)
+
     def test_audio_directions_remain_distinct_in_picked_app_and_speech(self):
         words = voice.vocabulary(False, ask=True, browser="desktop-tabs")
         for direction, role in (("output", "playback"), ("input", "recording")):

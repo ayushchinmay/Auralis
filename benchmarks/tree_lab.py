@@ -100,7 +100,9 @@ def exercise_tree(name, home, job, task):
                    "sidebar-routing-duplicate", "sidebar-routing-budget", "sidebar-routing-stop", "sidebar-routing-stale",
                    "sidebar-routing-replay", "sidebar-routing-control-replay", "sidebar-routing-control", "sidebar-routing-control-duplicate",
                    "sidebar-routing-control-tree", "sidebar-routing-control-tree-duplicate",
-                   "sidebar-routing-control-tree-late",
+                   "sidebar-routing-control-tree-late", "sidebar-routing-control-caption",
+                   "sidebar-routing-control-caption-unit", "sidebar-routing-control-caption-crowded",
+                   "sidebar-routing-control-caption-duplicate", "sidebar-routing-control-caption-extra",
                    "sidebar-routing-control-tree-values", "sidebar-routing-control-tree-toggle",
                    "sidebar-routing-control-tree-wrong", "sidebar-routing-tree", "sidebar-routing-tree-stop",
                    "menu-uia-sidebar-routing-control", "sidebar-routing-control-missing", "handoff"),
@@ -200,6 +202,12 @@ def exercise_tree(name, home, job, task):
                 return
             if "routing-control" in task and not task.endswith("-replay"):
                 text = "Find the playback offset setting in preferences"
+                if "-caption" in task:
+                    text = "Where can I adjust the playback offset setting?"
+                    if task.endswith(("-crowded", "-extra")):
+                        navigate(text, "returned_missing")
+                        check(state() == (1,4,2,2,0,1,0) and not panel.work.tree_replay, "invalid caption accepted")
+                        return
                 if task.endswith(("-duplicate", "-missing")):
                     if task.endswith("-missing"):
                         navigate("Find the playback delay setting in preferences", "returned_missing")

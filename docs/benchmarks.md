@@ -1,5 +1,22 @@
 # Open Computer Use measurements
 
+## Finding sliders from source
+
+On a private Windows desktop, a picked WPF settings window loaded
+Audio and then Playback. “Where can I adjust the playback offset
+setting?” found an unnamed slider below a separate “Playback offset
+(ms):” caption in 7.63 seconds. A slider with its own “Playback offset
+(ms)” name took 7.74 seconds. Repeating the verified searches on the
+active page took 1.65 and 1.63 seconds. These are individual panel
+times including native helper startup with simulated focus. Neither
+route used inference or changed a control.
+
+A duplicate match, extra controls in the caption group or an unexpected
+word after the unit each caused a return to the starting page. Run
+`python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-caption`
+and append `-unit`, `-duplicate`, `-crowded` or `-extra` to the task name
+for each variation.
+
 ## Windows 0.145.0
 
 The [checksum-verified installer](SHA256SUMS-0.145.0.txt) upgraded an
