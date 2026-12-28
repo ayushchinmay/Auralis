@@ -16,8 +16,13 @@ comparison it took 848.8 to 914.6 ms. The overlay disappeared in 6.0 to
 7.6 ms across all six trials. These are software cancellation measurements
 and exclude physical input latency.
 
+With the same installer and an offline profile, Edge opened Downloads
+and History, recognized the repeated History request, and stopped on
+a simulated interruption during the History flyout in a separate trial.
+
 ```powershell
-python -B -m benchmarks.windows_setup_lab undefined
+python -B -m benchmarks.browser_navigation_lab --installed --edge-history
+python -B -m benchmarks.windows_setup_lab 9a0609c769f4901eb594fc253d28633515a37673310cb9f79cf92849544cf9b8
 python -B -m benchmarks.windows_upgrade_lab
 ```
 
