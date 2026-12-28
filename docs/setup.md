@@ -1,9 +1,9 @@
-# Install Open Computer Use 0.156.0
+# Install Open Computer Use 0.157.0
 
 ## Install the Windows preview
 
-1. Get **Open-Computer-Use-0.156.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.156.0.txt)
+1. Get **Open-Computer-Use-0.157.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.157.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -19,7 +19,7 @@ running it. You can skip the tour or reopen it with **Tour**. It stores a
 completion marker in the local profile. No model, microphone or browser is
 needed for the lesson.
 
-**Try the animated pointer in Windows 0.156.0.** With an English Chrome
+**Try the animated pointer in Windows 0.157.0.** With an English Chrome
 window open, type “Where is the Task Manager in Chrome?” in Ask.
 Review the destination and choose **Open**. The on-screen pointer
 follows the menu while your physical mouse stays put. Moving your
@@ -320,7 +320,7 @@ You can also pick a standalone KiCad 10 editor.
 **Preview** shows what the cursor will look for. Choose **Open page**.
 This action navigates to a page. You make any changes yourself.
 
-In the development build, the pointer moves between settings categories
+In Windows 0.157.0, the pointer moves between settings categories
 and tabs. During a search it can show **Checking category** with **Audio**,
 then **Checking tab** with **Playback**. These captions describe a search
 in progress. Wait for the result in Ask. Move the mouse or press a key
@@ -924,12 +924,12 @@ the table reorders. Only visible rows labeled as tabs enter the comparison.
 A shared process can account for more than one tab. The reading does
 not establish which page caused a slowdown.
 
-In 0.156.0, a verified comparison at the end of a request
+In 0.157.0, a verified comparison at the end of a request
 shows the row and memory beside the cursor for up to 4.5 seconds. A tie
 shows the first matching row. The badge uses **Show multi-app progress
 by the cursor** even for a single browser. The process ID stays in **Ask**.
 
-In the development build, try "Which Chrome tab uses the most CPU?"
+In Windows 0.157.0, try "Which Chrome tab uses the most CPU?"
 or "Which tab is using the most CPU in Edge?" To start the browser
 with launch permission, say "Open Chrome to check tab CPU usage".
 Keep the Task, CPU and Process ID columns visible in the English
@@ -940,7 +940,7 @@ reading can be verified, the window stays open for inspection.
 The assistant never ends a process or closes a tab during this check.
 
 You can leave Task Manager open and ask another direct CPU or memory
-question in the development build. Keep one regular browser window
+question in Windows 0.157.0. Keep one regular browser window
 open alongside its Task Manager. Ask verifies both windows and takes a
 fresh reading. Multiple browser windows or profiles can make the choice
 ambiguous. Moving your mouse or pressing a key during the handoff stops
@@ -1308,7 +1308,7 @@ Choose **Puzzle** for a draft, or type one of these requests.
 | Open Sudoku in Edge | Open an offline board and remember its window for your next move |
 | Check my Sudoku | Check entries against the fixed clues and point to the first mistake |
 | Fix and solve Sudoku | Replace incorrect entries and finish the board after a click |
-| Sudoku hint | Explain one move without entering it |
+| Sudoku hint | Point to the cell and explain the suggested digit without entering it |
 | Next Sudoku move | Fill one cell and show why that digit fits |
 | Solve this Sudoku in Chrome | Check the visible puzzle in one running Chrome window and solve it |
 

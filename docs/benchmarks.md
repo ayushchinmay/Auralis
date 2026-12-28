@@ -1,6 +1,41 @@
 # Open Computer Use measurements
 
-## Windows development build · Tab CPU comparison
+## Windows 0.157.0 · Installer and interruption
+
+The [Windows x64 installer](SHA256SUMS-0.157.0.txt) upgraded a temporary
+0.156.0 profile. Preferences and a saved routine survived the update.
+The installed renderer reproduced the [CPU](task-cpu.png) and
+[memory](task-memory.png) examples byte for byte. Uninstall preserved
+the recovery build, settings, routine and a synthetic personal note.
+
+A separate installation trial rejected a modified Python runtime.
+Three simulated UI Automation stalls took 6.4 to 28.5 ms to cancel
+with polling enabled and 850 to 915 ms with polling disabled. With
+polling enabled, the overlay cleared in 6.1 to 7.0 ms. These private
+desktop tests exclude physical input latency.
+
+The installed Chrome and Edge Task Manager requests verified a CPU
+reading and reused the window. Chrome stopped on a simulated input change.
+A VS Code to Chrome sequence used one pointer window and no model.
+In the first browser menu trial the observer sampled only two distinct
+vertical overlay positions before cleanup. The test requires three.
+An unchanged rerun passed eight Chrome and five Edge checks. The
+observer measures window positions, not frame rate.
+
+On the offline practice sheet, the installed app filled 51 cells in
+1.445 seconds in Chrome and 1.402 seconds in Edge. The timer starts
+at dispatch of a recognized voice command and ends when the panel
+finishes. Both browsers left the board unchanged for a hint, stopped
+after eight entries on cancellation and restored the original board.
+These are single runs of the deterministic solver on private desktops.
+
+The packaged sidebar and menu fixtures took 6.75 and 11.26 seconds
+on first use, then 1.07 and 1.10 seconds on repeat. Neither selected
+a decoy. First use remains slow on the inactive desktop. Separate
+Qwen 3.5 4B trials verified four VS Code requests and ten Chrome
+site permission page requests, including repeat destinations.
+
+## Windows 0.157.0 · Tab CPU comparison
 
 The Chrome and Edge fixtures each opened a disposable offline profile
 with a synthetic busy tab and an idle tab. A bounded script ran short
@@ -22,7 +57,7 @@ behavior on an active desktop remains unmeasured.
 python -B -m benchmarks.editor_navigation_lab launch/sequence-cpu launch/sequence-edge-cpu launch/sequence-cpu-stop
 ```
 
-## Windows development build · Settings navigation
+## Windows 0.157.0 · Settings navigation
 
 A temporary trace inside the WPF menu fixture run timed the Windows UI
 Automation calls in the helper. Expansion took 2.32 seconds, invocation
