@@ -1,5 +1,26 @@
 # Open Computer Use measurements
 
+## Windows 0.174.0 installer
+
+The installed assistant opened Graphics and its Renderer tab in 2584 ms
+for the graphics processor question below, with local AI enabled and
+zero model calls. The same question in the 0.173.0 installed fixture
+took 13495 ms and one model call. These are individual observations
+on isolated Windows desktops. Startup and machine load can vary.
+
+The prepared repeat took 1091 ms after waiting for readiness outside
+the timer. Immediate replay of the equivalent direct command took
+1053 ms, so this run did not show a packaged speed advantage from
+preparation. The separate Preferences dialog fixture opened in 1248 ms
+and repeated a Fonts lookup in 305 ms. The sidebar interruption test
+stopped a prepared search before selection. No fixture activated a decoy.
+
+The installed tab fixture passed eight state searches including mixed
+values, replay after a state change and duplicate controls. It also passed
+three two-page comparisons and an interruption between moves. There were
+zero control activations and zero model calls. Run the offscreen checks
+with `python -B -m benchmarks.tab_explore_lab --installed`.
+
 ## Main-window settings discovery in the Windows development build
 
 On an isolated desktop, the source build opened Graphics and its Renderer
