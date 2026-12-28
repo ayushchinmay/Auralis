@@ -1,9 +1,9 @@
-# Install Open Computer Use 0.153.0
+# Install Open Computer Use 0.154.0
 
 ## Install the Windows preview
 
-1. Get **Open-Computer-Use-0.153.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.153.0.txt)
+1. Get **Open-Computer-Use-0.154.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.154.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -883,7 +883,7 @@ changing connections or quitting clears the session matches.
 
 ### Open several views for one goal
 
-In Windows source builds after 0.153.0, use **Ask** with no window
+In Windows 0.154.0, use **Ask** with no window
 selected. Type or say one of these requests. Preview shows the individual
 views in order. Choose **Run plan** to start the named apps if needed.
 

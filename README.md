@@ -1,12 +1,14 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.153.0/Open-Computer-Use-0.153.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.154.0/Open-Computer-Use-0.154.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.153.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.154.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
-Next time, search for **Open Computer Use** in the Windows Start menu.
+Leave **Add a Start menu shortcut for this account** checked to reopen it from
+Windows Search. For updates, go to **Settings → Installation → Open GitHub Releases**.
+Close the panel and choose **Update** in the new installer.
 The first-run tour lets you practice stopping a simulated task before trying a
 real request. Select **Tour** to replay it anytime.
 
@@ -23,6 +25,8 @@ work without a language model.
 
 | Try this in Ask | What happens |
 | --- | --- |
+| “Which Chrome tab uses the most memory?” | Compares visible tabs in Chrome’s English Task Manager and reports the row, memory use and process ID. Edge also works. |
+| “Open VS Code to prepare for code review then open Chrome to check tab RAM usage” | Opens Source Control and Problems, then checks tab memory in Chrome. |
 | “Start VS Code then open Search then Problems” | Opens the editor and visits both views in order. |
 | “Select the newest PDF in Downloads” | Selects the file in Explorer and leaves it unopened. |
 | “Where can I choose my speakers in Windows?” | Opens Sound settings and leaves the current device unchanged. |
@@ -75,12 +79,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.153.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.154.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.153.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.154.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -233,7 +237,7 @@ and reuses open ones. Enable both automatic navigation and **Start apps
 if needed** for hands-free use with recognized commands. See
 [workspace plans](docs/setup.md#open-tools-for-a-workspace).
 
-**Prepare for a code review (source build after 0.153.0).** Say “Open
+**Prepare for a code review (Windows 0.154.0).** Say “Open
 VS Code to prepare for code review then open Chrome to check tab RAM
 usage”. The agent opens Source Control and Problems, then brings up
 Chrome’s Browser Task Manager. Each destination is verified before the

@@ -1,14 +1,36 @@
 # Open Computer Use measurements
 
-## Windows source build · Tab memory
+## Windows 0.154.0
 
-On private Windows desktops, the Chrome and Edge high-memory speech
+The [Windows installer](SHA256SUMS-0.154.0.txt) upgraded private
+0.153.0 and legacy 0.29.0 test installations. The latest upgrade
+retained a saved routine, preferences and a recovery copy. Uninstall
+preserved the test note. The launcher refused to start after a test
+modified the private Python runtime.
+
+On this machine the panel became visible in 1.18 and 1.04 seconds after
+upgrade and 1.16 seconds after reinstall. The first setup window took
+2.24 seconds. Installation itself took about 31 seconds. During three
+simulated UI Automation stalls the interruptible menu reader cancelled
+in 20–27 ms. With interruption polling disabled for comparison, the
+same fixture took 848–920 ms. These timings cover the menu reader alone.
+
+### Tab memory
+
+On private Windows desktops, the installed Chrome and Edge high-memory speech
 scenarios opened Browser Task Manager with two extra offline sample tabs.
 Both produced a comparison with a memory value and process ID. Neither
 sample title appeared in the panel result or run events. The combined
 VS Code and Chrome speech scenario also completed. These checks used
 synthetic voice input and no language model. Ranking and ties were
 tested separately with fixed numeric inputs.
+
+Run the three packaged workflows with the matching installer in
+`artifacts/distributions` on the Windows lab branch.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed launch/sequence-memory launch/sequence-edge-memory launch/sequence-review
+```
 
 ## Windows source build · Inspection workflows
 
