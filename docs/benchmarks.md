@@ -1,5 +1,27 @@
 # Open Computer Use measurements
 
+## Remembering unfamiliar settings in 0.134.0
+
+The installed Windows panel searched a disposable sidebar fixture for
+Playback Offset. The first request from General entered Audio and
+checked Playback before finding the control in Devices. It took three
+selections and 9.50 seconds. After moving to Recording, replay chose
+Devices directly in one selection and 3.57 seconds. The two-move limit
+required reserving one move to return. Without the verified hint there
+was only enough budget to check Playback and return.
+
+After the fixture moved the control, the next search checked Devices
+and then found the control in Playback. It updated the hint. The five
+requests used no model calls or decoy actions. These are single samples
+with different starting views and simulated focus and input.
+
+A separate trace of the full menu route in the preceding build showed
+about two seconds inside each UI Automation action call on the private
+desktop. This change reduces unnecessary selections. The per-action
+delay remains unresolved. The isolated upgrade from 0.133.0 passed
+recovery, restart, preferences, routine retention, uninstall and note
+retention checks.
+
 ## Searching for an unfamiliar setting in 0.133.0
 
 The installed Windows panel recognized synthesized speech requesting

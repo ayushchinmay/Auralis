@@ -1642,6 +1642,13 @@ arbitrary row or change the move budget. Hints stay in memory for the
 current connection, independent of the optional model. Each attempt
 consumes the previous hint and only verified success can refresh it.
 
+An exact setting request can also reuse a verified category and tab.
+Keep at most 32 combined hints for the connection. Use a process-local
+hash of the requested label for exact settings, separate from public
+topics. A collision can affect search order only. The live control must
+still match the complete requested label. Replay separately retains the
+last verified command for display. Disconnect clears both.
+
 Before any page selection, require a matching caption and an enabled
 modal owned by the disabled main window, on its original thread and in
 the same process. Recheck these conditions for each move. A different

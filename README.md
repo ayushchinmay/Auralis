@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.133.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.134.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.133.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.134.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -76,6 +76,8 @@ without another model call. See [settings navigation](docs/setup.md#open-a-neste
 preferences and find the playback offset setting”. Substitute the exact
 control label. The cursor can follow a settings sidebar and nested tabs
 to the matching control without changing its value or calling a model.
+While connected it tries the last verified category and tab first
+when searching again, even for a label outside its built-in guide.
 
 **Run a sequence across apps.** Try “Open Chrome then open Downloads
 then start VS Code then open Search then Problems”. Check the preview

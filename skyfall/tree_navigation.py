@@ -51,6 +51,18 @@ class CategoryHint:
     verified_tab: int = 0
 
 
+def _hint_key(goal):
+    # A collision can only reorder the fixed public categories. No arbitrary
+    # setting names or automation IDs are retained in the route hints.
+    return ("control", hash(goal.labels[0])) if goal.control else goal.labels[0]
+
+
+def _remember(cache, key, hint):
+    cache[key] = (hint.verified, hint.verified_tab)
+    if len(cache) > 32:
+        cache.pop(next(iter(cache)))
+
+
 def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=True, category=None):
     """Exact routes count path depth. Discovery counts individual approved moves."""
     discovering = type(goal) is page_goals.Search
@@ -67,8 +79,8 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
     verify()
     mode = "control" if control else "discover" if discovering else "tree"
     if category is not None:
-        if (not discovering or not allow_tabs or len(labels) < 2 or type(category) is not CategoryHint
-                or type(category.preferred) is not int or not 0 <= category.preferred <= 15
+        if (not nested_ok or type(category) is not CategoryHint
+                or type(category.preferred) is not int or not 0 <= category.preferred <= (6 if control else 15)
                 or type(category.preferred_tab) is not int or not 0 <= category.preferred_tab <= 5
                 or (category.preferred_tab and not category.preferred)):
             raise ProbeError("tabs_invalid_request")
@@ -85,7 +97,7 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
             if category is None or (moves and not (visiting or inside or selected)):
                 raise ProbeError("tabs_unverified")
             line, rank, tab = match[1], int(match[2]), int(match[3] or 0)
-            if tab and selected:
+            if (tab and selected) or (control and rank > 6):
                 raise ProbeError("tabs_unverified")
         if line == "reached":
             # The newly selected category opened on the requested page.
@@ -288,8 +300,9 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                     raise ProbeError("named_focus")
             category = None
             if (workspace is not None and not (kicad or audacity) and
-                    type(goal) is page_goals.Search and len(goal.labels) > 1):
-                outer, inner = workspace.page_categories.pop(goal.labels[0], (0, 0))
+                    type(goal) is page_goals.Search and (goal.control or len(goal.labels) > 1)):
+                key = _hint_key(goal)
+                outer, inner = workspace.page_categories.pop(key, (0, 0))
                 category = CategoryHint(preferred=outer, preferred_tab=inner)
             if channel is not None:
                 verify()
@@ -312,7 +325,7 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
             helpers.close()  # Require a clean helper exit before caching either hint.
             verify()
             if category and category.verified and result in ("opened", "present"):
-                workspace.page_categories[goal.labels[0]] = (category.verified, category.verified_tab)
+                _remember(workspace.page_categories, key, category)
             if workspace is not None and opening_settings and result in ("opened", "present"):
                 # A hint only. Re-read every identity and menu item next time.
                 workspace.preference_heading = guard.heading

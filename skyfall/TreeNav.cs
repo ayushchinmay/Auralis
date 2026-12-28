@@ -345,12 +345,13 @@ static partial class TreeNav
             return "verified";
         }
         var fields = line.Split(' ');
-        if (!kicad && !audacity && fields.Length >= 4 &&
-            Regex.IsMatch(fields[0],@"\Adiscover-(?:0|(?:[1-9]|1[0-5])(?:-[1-5])?)\z")) {
+        if (!kicad && !audacity &&
+            ((fields.Length >= 4 && Regex.IsMatch(fields[0],@"\Adiscover-(?:0|(?:[1-9]|1[0-5])(?:-[1-5])?)\z")) ||
+             (fields.Length == 3 && Regex.IsMatch(fields[0],@"\Acontrol-(?:0|[1-6](?:-[1-5])?)\z")))) {
             var hints = fields[0].Split('-');
             preferredCategory = int.Parse(hints[1]);
             if (hints.Length == 3) preferredTab = int.Parse(hints[2]);
-            fields[0] = "discover";
+            fields[0] = hints[0];
         }
         if ((fields.Length == 2 || fields.Length == 3) && (fields[0] == "menu" || fields[0] == "locate")) {
             Require(pageBudget == 0);

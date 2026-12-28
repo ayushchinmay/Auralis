@@ -312,7 +312,7 @@ static class SettingsTabsFixture
                 AutomationProperties.SetName(device,device == output ? (exact ? "Playback offset" : "Output device") : "Recording device");
             }
             audio = Group(Page("General"), Page("Recording",input), Page("Security"), Page("Playback",player));
-            if (mode == "sidebar-routing-replay") {
+            if (mode.EndsWith("-replay")) {
                 devices.Children.Add(output);
                 audio.Items.Add(Page("Devices",devices));
             }
@@ -323,7 +323,7 @@ static class SettingsTabsFixture
                 player.Children.Add(button);
                 AutomationProperties.SetName(protectedEdit,exact ? "Playback offset" : "Audio output");
                 player.Children.Add(protectedEdit);
-                if (mode != "sidebar-routing-missing" && mode != "sidebar-routing-replay")
+                if (mode != "sidebar-routing-missing" && !mode.EndsWith("-replay"))
                     player.Children.Add(output);
                 if (mode == "sidebar-routing-duplicate" || mode == "sidebar-routing-control-duplicate") {
                     var other = new Slider { Height = 28, Width = 110 };
@@ -345,7 +345,7 @@ static class SettingsTabsFixture
             if (!System.IO.File.Exists(System.IO.Path.Combine(folder,"move.flag"))) return;
             move.Stop();
             if (!isolated()) return;
-            if (mode == "sidebar-routing-replay" && list.SelectedIndex == 2 && audio.SelectedIndex == 1) {
+            if (mode.EndsWith("-replay") && list.SelectedIndex == 2 && audio.SelectedIndex == 1) {
                 devices.Children.Remove(output);
                 player.Children.Add(output);
             } else if (mode == "sidebar-routing-stale" && list.SelectedIndex == 2) {

@@ -216,7 +216,7 @@ def main():
     from benchmarks.installed_menu_lab import install
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab branch required")
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as folder:
-        app, _ = install(Path(folder)/"private", "0.133.0")
+        app, _ = install(Path(folder)/"private", "0.134.0")
         command = ("import sys, pathlib; sys.path[:0]=[sys.argv[1], str(pathlib.Path.cwd())]; "
                    "import skyfall; assert pathlib.Path(skyfall.__file__).resolve().parent == "
                    "pathlib.Path(sys.argv[1]) / 'skyfall'; "

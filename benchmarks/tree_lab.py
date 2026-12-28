@@ -96,7 +96,7 @@ def exercise_tree(name, home, job, task):
                    "sidebar-toggle", "sidebar-multiple", "sidebar-wrong", "sidebar-stalled", "menu-sidebar-ai",
                    "sidebar-stale", "sidebar-stop", "menu-uia-sidebar-routing", "sidebar-routing-missing",
                    "sidebar-routing-duplicate", "sidebar-routing-budget", "sidebar-routing-stop", "sidebar-routing-stale",
-                   "sidebar-routing-replay", "sidebar-routing-control", "sidebar-routing-control-duplicate",
+                   "sidebar-routing-replay", "sidebar-routing-control-replay", "sidebar-routing-control", "sidebar-routing-control-duplicate",
                    "menu-uia-sidebar-routing-control", "sidebar-routing-control-missing", "handoff"),
           "Windows tree lab only")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
@@ -180,7 +180,7 @@ def exercise_tree(name, home, job, task):
 
         def audio_routing():
             text = "Where do I choose the audio output"
-            if "routing-control" in task:
+            if "routing-control" in task and not task.endswith("-replay"):
                 text = "Find the playback offset setting in preferences"
                 if task.endswith(("-duplicate", "-missing")):
                     if task.endswith("-missing"):
@@ -209,11 +209,16 @@ def exercise_tree(name, home, job, task):
                 navigate(panel.work.tree_replay, "present")
                 check(state() == (34,2,1,1,0,1,0), "replayed control changed")
                 return
-            if task == "sidebar-routing-replay":
+            if task in ("sidebar-routing-replay", "sidebar-routing-control-replay"):
+                key = "audio output"
+                outer = 4
+                if "control" in task:
+                    text = "Find the playback offset setting in preferences"
+                    key, outer = ("control", hash("playback offset")), 1
                 navigate(text, "opened")
                 check(state() == (35,3,1,2,0,1,0), "did not find output in Devices")
                 replay = panel.work.tree_replay
-                check(panel.work.page_categories.get("audio output") == (4,3), "missing tab priority")
+                check(panel.work.page_categories.get(key) == (outer,3), "missing tab priority")
                 navigate("Where is the input device?", "opened")
                 check(state() == (32,4,1,3,0,1,0), "wrong input destination")
                 # Playback comes first without a hint. Only enough budget for
@@ -224,7 +229,7 @@ def exercise_tree(name, home, job, task):
                 navigate("Where is the input device?", "opened")
                 relocate()
                 navigate(replay, "opened")
-                check(state() == (34,8,1,7,0,1,0) and panel.work.page_categories.get("audio output") == (4,1),
+                check(state() == (34,8,1,7,0,1,0) and panel.work.page_categories.get(key) == (outer,1),
                       "stale tab priority trusted")
                 return
             if task == "menu-uia-sidebar-routing":
@@ -786,7 +791,7 @@ def exercise_tree(name, home, job, task):
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
     if mode in ("sheets", "documents", "standalone") or mode.startswith("sidebar"):
-        return dict(statuses=results, selections=selections, lazy_loads=loaded, decoy_actions=actions,
+        return dict(statuses=results, selections=selections, lazy_loads=loaded, decoy_actions=actions, panel_ms=durations,
                     speech=task in ("sheet-intent", "sheets"), model_calls=calls.call_count, ring_positions=len(layers),
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])

@@ -215,6 +215,32 @@ class TreeNavigationTests(TestCase):
         with self.assertRaises(ProbeError):
             self.exchange(["present 6"], goal=topic)
 
+    def test_control_hints_can_only_reorder_search(self):
+        goal = tree_goals.request("Find the playback offset setting in preferences")
+        hint = tree_navigation.CategoryHint(1, preferred_tab=3)
+        self.assertEqual(self.exchange(["inspect 1", "reached 1 1"], goal=goal, limit=2, category=hint), "opened")
+        self.assertEqual(self.commands()[0].split()[0], b"control-1-3")
+        self.assertEqual((hint.verified, hint.verified_tab), (1, 1))
+        for line in ("select 1", "expand 1", "present 7", "present 1 6", "reached 1 3"):
+            self.child.stdin = BytesIO()
+            with self.assertRaises(ProbeError):
+                self.exchange([line], goal=goal, category=hint)
+            self.assertNotIn(b"go", self.commands())
+            self.assertEqual((hint.verified, hint.verified_tab), (0, 0))
+        with self.assertRaises(ProbeError):
+            self.exchange([], goal=goal, category=tree_navigation.CategoryHint(7))
+
+    def test_control_hints_are_bounded_and_distinct_from_topics(self):
+        cache = {}
+        hint = tree_navigation.CategoryHint(verified=1, verified_tab=2)
+        for i in range(40):
+            goal = tree_goals.request(f"Find the playback offset {i} setting in preferences")
+            tree_navigation._remember(cache, tree_navigation._hint_key(goal), hint)
+        self.assertEqual(len(cache), 32)
+        self.assertNotIn("playback", repr(cache))
+        goal = tree_goals.request("Find the audio output setting in preferences")
+        self.assertNotEqual(tree_navigation._hint_key(goal), "audio output")
+
     def test_tab_hint_is_a_public_rank_scoped_to_its_category(self):
         topic = tree_goals.request("Where do I choose the audio output?", "mixer.exe")
         hint = tree_navigation.CategoryHint(preferred=4, preferred_tab=3)
