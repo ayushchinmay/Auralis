@@ -11,8 +11,8 @@ using System.Runtime.InteropServices;
 static class SettingsTabsFixture
 {
     // An inactive desktop cannot capture the real mouse. Keep WPF
-    // from immediately closing the submenu during opening. Two-level
-    // cases can hold both popups open. Leaves always use standard peers.
+    // from immediately closing the submenu during opening. Nested
+    // cases can hold all popups open. Leaves always use standard peers.
     sealed class PassiveHeading : MenuItem
     {
         bool opening;
@@ -134,6 +134,7 @@ static class SettingsTabsFixture
                     strip.Items.Add(winTools);
                     content.Children.Add(new System.Windows.Forms.Integration.WindowsFormsHost { Child = strip, Height = 34 });
                 }
+                PassiveHeading outerMenu = null;
                 editMenu.Items.Add(save);
                 tools.Items.Add(reset);
                 if (mode == "menu-uia-late") editMenu.Items.Add(prefs);
@@ -142,6 +143,12 @@ static class SettingsTabsFixture
                     tools.keepOpen = mode != "menu-uia-deep-budget";
                     var branch = new PassiveHeading { Header = "_Options", keepOpen = tools.keepOpen };
                     tools.Items.Add(branch);
+                    outerMenu = branch;
+                    if (mode.StartsWith("menu-uia-deeper",StringComparison.Ordinal)) {
+                        var innerMenu = new PassiveHeading { Header = "_Settings", keepOpen = true };
+                        branch.Items.Add(innerMenu);
+                        branch = innerMenu;
+                    }
                     branch.Items.Add(prefs);
                     if (mode == "menu-uia-deep-duplicate") branch.Items.Add(other);
                 }
@@ -155,7 +162,7 @@ static class SettingsTabsFixture
                     item.Click += delegate { ++actions; report(); };
                 prefs.Click += delegate {
                     if (!isolated() || invoked >= (mode == "menu-uia-late" ? 3 : 1) ||
-                        (mode != "menu-uia" && mode != "menu-uia-deep" && mode != "menu-uia-late" && mode != "menu-uia-voice" &&
+                        (mode != "menu-uia" && mode != "menu-uia-deep" && mode != "menu-uia-deeper" && mode != "menu-uia-late" && mode != "menu-uia-voice" &&
                          mode != "menu-uia-sidebar" && mode != "menu-uia-sidebar-routing" &&
                          mode != "menu-uia-sidebar-routing-control" && mode != "menu-uia-sidebar-routing-control-pair" &&
                          mode != "menu-uia-sidebar-routing-control-pair-aliases-read")) {
@@ -183,13 +190,14 @@ static class SettingsTabsFixture
                     };
                     dismiss.Start();
                 }
-                if (mode == "menu-uia-stale" || mode == "menu-uia-deep-stale") {
+                if (mode == "menu-uia-stale" || mode == "menu-uia-deep-stale" || mode == "menu-uia-deeper-stale") {
                     var rename = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
                     rename.Tick += delegate {
                         var folder = AppDomain.CurrentDomain.BaseDirectory;
                         if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(folder,"rename.flag"))) return;
                         rename.Stop();
-                        prefs.Header = "Save As...";
+                        if (mode == "menu-uia-deeper-stale") outerMenu.Header = "Export";
+                        else prefs.Header = "Save As...";
                         menu.UpdateLayout();
                         System.IO.File.WriteAllText(System.IO.Path.Combine(folder,"renamed.flag"),"");
                     };

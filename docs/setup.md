@@ -547,6 +547,14 @@ If two commands match or the target changes, it stops. Allow at least
 four steps for a submenu, dialog and page, including the first heading.
 A deeper page may need the full eight-step budget.
 
+The Windows development build can follow two distinct WPF submenus.
+For example, **Open preferences and find the buffer size** can follow
+**Tools → Options → Settings → Preferences** and select the page.
+Allow at least five steps for that path. Each submenu must have an exact
+Options, Settings or Preferences label. The cursor rechecks the open
+path before each action. If an earlier menu changes, stop and inspect
+the app before retrying. Menus can remain open after interruption.
+
 Move the mouse or press a key to stop queued navigation. A Windows
 command already sent to the app can still finish. Check the open menu
 or page before retrying. The assistant leaves the app running.

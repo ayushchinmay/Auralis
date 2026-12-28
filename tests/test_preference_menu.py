@@ -164,13 +164,23 @@ class MenuController(TestCase):
         self.assertIsNone(self.guard.command)
         self.assertIsNone(self.guard.heading)
 
+    def test_two_submenus_recheck_progress_and_reserve_page(self):
+        steps = []
+        commands = ["expand tools", "submenu options", "submenu settings", "invoke preferences", "dispatched"]
+        self.assertEqual(self.exchange(commands, limit=5, progress=lambda i, n, s: steps.append(s)), (None, 1))
+        self.assertEqual(steps, ["Opening Tools", "Opening Tools → Options",
+                                 "Opening Tools → Options → Settings", "Opening Preferences"])
+        self.assertEqual(self.guard.heading, "tools")
+
     def test_no_overlapping_repeated_unrelated_or_over_budget_dispatch(self):
         for commands, limit, permitted in (
             (["submenu options"], 6, 0),
             (["inspect tools", "submenu settings"], 6, 1),
             (["expand tools", "submenu reset"], 6, 1),
             (["expand tools", "submenu options"], 3, 1),
-            (["expand tools", "submenu options", "submenu preferences"], 6, 2),
+            (["expand tools", "submenu options", "submenu options"], 6, 2),
+            (["expand tools", "submenu options", "submenu preferences"], 4, 2),
+            (["expand tools", "submenu options", "submenu settings", "submenu preferences"], 8, 3),
             (["expand tools", "expand edit"], 6, 1),
             (["expand tools", "collapse edit"], 6, 1),
             (["expand tools", "missing"], 6, 1),

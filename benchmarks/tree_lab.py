@@ -97,6 +97,7 @@ def exercise_tree(name, home, job, task):
                    "menu-bar", "menu-bar-duplicate", "menu-stale", "menu-uia", "menu-uia-stop",
                    "menu-uia-deep", "menu-uia-deep-stop", "menu-uia-deep-stale", "menu-uia-deep-duplicate",
                    "menu-uia-deep-budget", "menu-uia-busy",
+                   "menu-uia-deeper", "menu-uia-deeper-stop", "menu-uia-deeper-stale",
                    "menu-uia-stale", "menu-uia-toggle", "menu-uia-disabled", "menu-uia-duplicate",
                    "menu-uia-missing", "menu-uia-forms", "menu-uia-late", "menu-uia-voice",
                    "menu-natural", "menu-bar-natural", "menu-uia-sidebar", "sidebar", "sidebar-values",
@@ -978,7 +979,7 @@ def exercise_tree(name, home, job, task):
                     navigate(text, "menu_limit")
                 check(state() == (1,0,0,0,0,0,0) and not panel.work.tree_replay, "nested menu overspent")
                 return
-            if task in ("menu-uia-deep-stop", "menu-uia-deep-stale", "menu-stop", "menu-stale",
+            if task in ("menu-uia-deeper-stop", "menu-uia-deeper-stale", "menu-uia-deep-stop", "menu-uia-deep-stale", "menu-stop", "menu-stale",
                         "menu-nested-stale", "menu-uia-stop", "menu-uia-stale"):
                 focus.clear()
                 stop, steps = ApprovalStop(), []
@@ -997,7 +998,11 @@ def exercise_tree(name, home, job, task):
                         time.sleep(.02)
                 review = panel.work.navigate_tree(text, boundary=(70,origin), stop=stop, progress=interrupt)
                 expected = "interrupted" if task.endswith("-stop") else "changed"
-                if task.startswith("menu-uia-deep"):
+                if task.startswith("menu-uia-deeper"):
+                    check(steps == ["Opening Tools", "Opening Tools → Options",
+                                    "Opening Tools → Options → Settings", "Opening Preferences"],
+                          f"wrong submenu path {steps}")
+                elif task.startswith("menu-uia-deep"):
                     check(steps == ["Opening Tools", "Opening Tools → Options", "Opening Preferences"],
                           f"wrong submenu path {steps}")
                 else:

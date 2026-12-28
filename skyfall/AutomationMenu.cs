@@ -120,7 +120,7 @@ static partial class TreeNav
         throw new TimeoutException();
     }
 
-    static MenuCommand ReadCommand(Heading heading, bool settling = false, IntPtr parentPopup = default(IntPtr))
+    static MenuCommand ReadCommand(Heading heading, MenuCommand[] ancestors, bool settling = false)
     {
         Check();
         Require(heading.expand.Current.ExpandCollapseState == ExpandCollapseState.Expanded,"changed");
@@ -138,12 +138,14 @@ static partial class TreeNav
         IntPtr popup;
         var box = MenuBounds(item,out popup);
         // A child popup can briefly report its parent's surface during animation.
-        if (settling && (popup == window || popup == parentPopup)) return null;
-        Require(popup != window && popup != parentPopup,"changed");
+        if (popup == window || ancestors.Any(a => a.popup == popup)) {
+            if (settling) return null;
+            Require(false,"changed");
+        }
         var result = new MenuCommand { name=command, key=Id(item)+"/"+literal, box=box, popup=popup };
         if (item.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern)) {
             var expand = (ExpandCollapsePattern)pattern;
-            Require(parentPopup == IntPtr.Zero && literal == command &&
+            Require(ancestors.Length < 2 && !ancestors.Any(a => a.name == command) && literal == command &&
                     !item.TryGetCurrentPattern(InvokePattern.Pattern,out pattern),"changed");
             result.branch = new Heading { item=item, expand=expand };
             Check();
@@ -206,13 +208,13 @@ static partial class TreeNav
             if (remaining < 3) return "budget";  // Expand, invoke or close, and reserve one page move.
             var heading = SetHeading(headings,name,true);
             Func<Heading> current = () => CurrentHeading(headings,name);
-            IntPtr parentPopup = IntPtr.Zero;
+            var ancestors = new MenuCommand[0];
             MenuCommand command;
             while (true) {
-                command = ReadCommand(heading,true,parentPopup);
+                command = ReadCommand(heading,ancestors,true);
                 if (command == null) {
                     Require(!stop.WaitOne(200),"interrupted");
-                    command = ReadCommand(current(),false,parentPopup);
+                    command = ReadCommand(current(),ancestors);
                 }
                 if (command == null || command.branch == null) break;
                 if (remaining < 3) {
@@ -220,8 +222,12 @@ static partial class TreeNav
                     return "budget";
                 }
                 var parent = command;
-                parentPopup = parent.popup;
-                current = () => Recheck(parent,ReadCommand(CurrentHeading(headings,name))).branch;
+                // Capture the preceding path so each permission gate revalidates
+                // every ancestor from the menu bar down to this popup.
+                var previous = current;
+                var path = ancestors;
+                current = () => Recheck(parent,ReadCommand(previous(),path)).branch;
+                ancestors = path.Concat(new[] { parent }).ToArray();
                 heading = OpenBranch(parent,current);
             }
             if (command == null) {
@@ -230,7 +236,7 @@ static partial class TreeNav
             }
             Require(PointAt(new Target(command.box,null,false,false),"Open " + command.name));
             PermitMenu("invoke " + command.name);
-            var live = Recheck(command,ReadCommand(current(),false,parentPopup));
+            var live = Recheck(command,ReadCommand(current(),ancestors));
             Check();
             pending = true;
             live.invoke.Invoke();

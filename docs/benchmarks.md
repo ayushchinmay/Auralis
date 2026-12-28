@@ -1,5 +1,20 @@
 # Open Computer Use measurements
 
+## Windows development build with two WPF submenus
+
+On a private desktop, the source build followed Tools, Options, Settings
+and Preferences to the buffer size page in 13.15 seconds. A repeat
+recognized the open page in 1.15 seconds. The audio devices follow-up
+took 1.38 seconds. Cancellation and renaming the outer Options submenu
+before invocation each stopped navigation with zero selections. No trial
+used a model or activated a decoy. These are single observations from a
+WPF fixture that holds popups open on an inactive desktop. Live third-party
+applications and physical interruptions still need separate verification.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab tree/menu-uia-deeper tree/menu-uia-deeper-stop tree/menu-uia-deeper-stale
+```
+
 ## Windows 0.175.0 installer
 
 In the installed Windows routine trial, synthetic speech produced a

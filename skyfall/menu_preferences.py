@@ -145,7 +145,7 @@ class MenuGuard(DispatchGuard):
         hint = " " + self.preferred if self.preferred else ""
         child.stdin.write(f"{mode} {limit}{hint}\n".encode("ascii"))
         child.stdin.flush()
-        checked, expanded, nested, seen = False, None, False, set()
+        checked, expanded, nested, seen = False, None, [], set()
         reserve = 0 if self.audacity else 1
         for moves in range(limit + 1):
             line = receive(cancelled=self.stop)
@@ -177,13 +177,13 @@ class MenuGuard(DispatchGuard):
                 expanded = step[1]
                 seen.add(expanded)
                 caption = "Opening " + expanded.title()
-            elif expanded and not nested and (step := re.fullmatch(r"submenu (settings|preferences|options)", line)):
-                if limit-moves < 3:
+            elif expanded and (step := re.fullmatch(r"submenu (settings|preferences|options)", line)):
+                if limit-moves < 3 or len(nested) >= 2 or step[1] in nested:
                     raise ProbeError("tabs_unverified")
-                nested = True
-                caption = "Opening " + expanded.title() + " → " + step[1].title()
+                nested.append(step[1])
+                caption = "Opening " + " → ".join(part.title() for part in (expanded, *nested))
             elif expanded and line == "collapse " + expanded:
-                nested = False
+                nested.clear()
                 caption = "Closing " + expanded.title()
                 expanded = None
             elif (expanded or checked) and (step := re.fullmatch(r"invoke (settings|preferences|options)", line)):
