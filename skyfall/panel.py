@@ -210,6 +210,7 @@ class Panel(RoutinePanel):
         self.release_job = None
         self.resume_on_insert = False
         self.preparing = None
+        self.voice_preparation = None
         self.inventory_stop = ModelStop()
         self.inventory_results = SimpleQueue()
         self.inventory_note = ""
@@ -842,7 +843,19 @@ class Panel(RoutinePanel):
             return
         self.voice_draft(replace(reply, text=scoped), origin=origin)
 
-    def voice_progress(self):
+    def prepare_voice_model(self):
+        # The recognizer never shares audio or an unfinished phrase with the
+        # router. Only the normal synthetic admission probes run concurrently.
+        if (self.session.config["ollama"].get("prepare_on_voice") is True
+                and self.ai.get() and not self.closing and not self.stop.is_set()
+                and self.voice_open and self.voice_focus is not None and not self.folder_origin
+                and self.voice_preparation is None and self.preparing is None
+                and self.release_job is None and self.session.release_at is None
+                and not self.session.models.busy and not self.session.models.failed.is_set()):
+            self.start_preparation()
+            self.voice_preparation = self.preparing
+
+    def voice_progress(self, *, finished=False):
         try:
             current = input_boundary()
             if self.voice_focus != current[1] or (self.folder_origin and self.folder_origin != current):
@@ -871,6 +884,8 @@ class Panel(RoutinePanel):
                                                  "Or use Desktop, Pictures, Music, Videos,\n"
                                                  "Screenshots, Camera Roll and Saved Pictures.")
             elif stage == "listening":
+                if not finished:
+                    self.prepare_voice_model()
                 example = ("“Where is the task manager in Chrome?”" if self.ask_mode.get() and not self.work.pid else
                            "“Open the tab with the Monitor button”" if _desktop_tabs(self) else
                            "“Where is the preview pane in File Explorer?”" if self.ask_mode.get() else
@@ -2205,7 +2220,7 @@ class Panel(RoutinePanel):
         def poll():
             nonlocal app_status
             if self.voice_focus is not None:
-                self.voice_progress()
+                self.voice_progress(finished=future.done())
             while True:
                 try:
                     app_status = self.app_updates.get_nowait()
@@ -2236,6 +2251,10 @@ class Panel(RoutinePanel):
                 return
             self.busy = False
             if self.voice_focus is not None:
+                preparation, self.voice_preparation = self.voice_preparation, None
+                if preparation is not None and (self.discard_result or future.cancelled()
+                        or future.exception() is not None or not future.result().text):
+                    preparation.cancel()
                 self.hide_voice()
             applied, self.applying = self.applying, False
             if self.closing:
@@ -2285,6 +2304,8 @@ class Panel(RoutinePanel):
 
     def cancel(self, _=None):
         self.resume_on_insert = False
+        if self.voice_preparation is not None:
+            self.voice_preparation.cancel()
         if not self.busy and os.name == "nt" and self.app_choices.winfo_manager():
             self.reset()
             self.entry.focus_set()

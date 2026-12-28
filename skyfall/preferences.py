@@ -284,6 +284,9 @@ class SettingsDialog:
                     "If local AI is on, reload on the next edit after idle release. Uses GPU memory.")
         if os.name == "nt":
             tk.Frame(box, bg=theme.LINE, height=1).pack(fill="x", pady=14)
+            self.toggle(box, "prepare_on_voice", "Prepare AI while I speak",
+                        "With local AI on, load the model when Listening starts, even for direct commands. Uses GPU memory.")
+            tk.Frame(box, bg=theme.LINE, height=1).pack(fill="x", pady=14)
             self.toggle(box, "windows_private_diagnostics", "Start Ollama for diagnostics",
                         "If the default port is offline, start a private server for the check.")
         label(page, "Saving settings never downloads models or starts inference.", 9,

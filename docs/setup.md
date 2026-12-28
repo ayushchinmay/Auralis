@@ -2167,11 +2167,18 @@ The existing capability, memory and response checks still apply when preparing A
 2. On Windows try `circle tab 3`. Open **Draw on screen** to draw
    temporary arrows, doodles or captions. Escape cancels a stroke.
 3. Open **Settings**. In **Connection**, choose the loopback address.
-   Both automatic preparation options start off. **Prepare AI while I type**
+   Automatic preparation is off by default. **Prepare AI while I type**
    starts loading when you enable local AI. **Prepare AI again after idle**
    starts loading on the first insertion or paste in the request box after
    an automatic release. Loading uses GPU memory. Esc stops preparation.
-   Only synthetic checks run until you choose Preview.
+   The Windows development branch also offers **Prepare AI while I speak**.
+   Save and reopen the app, enable local AI and choose Listen once or use
+   your wake phrase. The router can start loading at **Listening** even
+   if you later give a direct command. Waiting for the wake phrase and
+   answering a folder follow-up do not start a load. Only synthetic
+   checks run during preparation. Speech recognition stays on the CPU.
+   Esc cancels an in-progress voice load. A model already admitted can
+   stay resident until the idle timeout or manual release.
    In **Models**, order tags by role. Under **Limits & safety**, set the router
    context, idle time, double-Escape interval and maximum steps.
    Under **Cursor & overlays**, choose Slow, Standard, Fast or Instant.

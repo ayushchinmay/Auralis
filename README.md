@@ -868,10 +868,17 @@ option, also off by default. With local AI on, after an automatic idle
 release the first insertion or paste in the panel request box starts a
 fresh model check. The callback receives only the edit type. It sends
 no request text to Ollama until you choose Preview. Deleting text,
-voice input and shortcuts do not start preparation. Esc cancels the
+voice input and shortcuts do not trigger this option. Esc cancels the
 pending restart or stops preparation. A manual release leaves AI
 unloaded until you ask for it. Early loading can use GPU memory even
 if you end up using a direct command.
+
+On the Windows development branch, **Settings → Connection → Prepare AI
+while I speak** can load the router during a voice command. Save, reopen
+the panel and enable local AI. Preparation starts at **Listening**, never
+while waiting for the wake phrase. It uses synthetic checks only. Speech
+recognition stays on the CPU. Leave this off to avoid GPU use for direct
+commands or speech that the app cannot recognize.
 
 To interrupt preparation, choose **Loading · Stop**. While the private Windows
 server is starting, [the model slot became available](docs/benchmarks.md#stopping-private-ollama-startup)

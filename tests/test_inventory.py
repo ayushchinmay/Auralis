@@ -39,6 +39,68 @@ class InventoryTests(unittest.TestCase):
         panel.start_preparation.side_effect = lambda: Panel.start_preparation(panel)
         return panel
 
+    def test_voice_loading_is_separate_opt_in_with_legacy_default(self):
+        server = self.config["ollama"]
+        self.assertIs(server.pop("prepare_on_voice"), False)
+        validate_config(self.config)
+        for value in ("true", 1, None):
+            server["prepare_on_voice"] = value
+            with self.assertRaisesRegex(ValueError, "prepare_on_voice"):
+                validate_config(self.config)
+
+    def voice_panel(self):
+        panel = self.idle_panel()
+        panel.voice_open, panel.voice_focus = True, 10
+        panel.folder_origin = panel.voice_preparation = None
+        panel.stop.is_set.return_value = False
+        panel.voice_updates = SimpleQueue()
+        panel.prepare_voice_model.side_effect = lambda: Panel.prepare_voice_model(panel)
+        return panel
+
+    @patch("skyfall.panel.input_boundary", return_value=(100, 10))
+    def test_voice_loading_starts_only_during_command_not_wake_or_followup(self, _):
+        panel = self.voice_panel()
+        self.config["ollama"]["prepare_on_voice"] = True
+        for stage in ("armed", "awake", "processing"):
+            panel.voice_updates.put(stage)
+        Panel.voice_progress(panel)
+        panel.voice_updates.put("listening")
+        Panel.voice_progress(panel, finished=True)
+        panel.folder_origin = (100, 10)
+        panel.voice_updates.put("listening")
+        Panel.voice_progress(panel)
+        panel.session.prepare_model.assert_not_called()
+        panel.folder_origin = None
+        for _ in range(2):
+            panel.voice_updates.put("listening")
+            Panel.voice_progress(panel)
+        panel.session.prepare_model.assert_called_once_with(allow_wait=True)
+        panel.busy = True
+        panel.documents = panel.photos = panel.charts = panel.video = panel.review_frame = panel.countdown = None
+        Panel.cancel(panel)
+        panel.voice_preparation.cancel.assert_called_once_with()
+        panel.stop.set.assert_called_once_with()
+
+    def test_voice_preparation_respects_grants_and_exclusive_lease(self):
+        for reason in ("default", "disabled", "resident", "failed", "busy", "stopped", "closing", "release_job"):
+            with self.subTest(reason=reason):
+                panel = self.voice_panel()
+                self.config["ollama"]["prepare_on_voice"] = reason != "default"
+                if reason == "disabled":
+                    panel.ai.get.return_value = False
+                elif reason == "resident":
+                    panel.session.release_at = 10
+                elif reason == "failed":
+                    panel.session.models.failed.is_set.return_value = True
+                elif reason == "busy":
+                    panel.session.models.busy = True
+                elif reason == "stopped":
+                    panel.stop.is_set.return_value = True
+                elif reason != "default":
+                    setattr(panel, reason, True)
+                Panel.prepare_voice_model(panel)
+                panel.session.prepare_model.assert_not_called()
+
     def test_idle_preparation_is_one_insert_only_without_passing_input(self):
         panel = self.idle_panel()
         for action in ("-1", "0"):

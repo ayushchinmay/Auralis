@@ -104,6 +104,7 @@ def exercise_tree(name, home, job, task):
                    "sidebar-stale", "sidebar-stop", "menu-uia-sidebar-routing", "sidebar-routing-missing",
                    "sidebar-routing-duplicate", "sidebar-routing-budget", "sidebar-routing-stop", "sidebar-routing-stale",
                    "sidebar-routing-topic-ai", "sidebar-routing-topic-direct", "sidebar-routing-topic-duplicate",
+                   "sidebar-routing-topic-voice",
                    "sidebar-routing-replay", "sidebar-routing-control-replay", "sidebar-routing-control-aliases-replay",
                    "sidebar-routing-control", "sidebar-routing-control-duplicate",
                    "sidebar-routing-control-tree", "sidebar-routing-control-tree-duplicate",
@@ -123,17 +124,20 @@ def exercise_tree(name, home, job, task):
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     run, config = Run(), load_config(Path("config.yaml"))
-    ai = task in ("intent", "sheet-intent", "menu-ai", "menu-sidebar-ai", "sidebar-routing-topic-ai")
+    voice_load = task == "sidebar-routing-topic-voice"
+    ai = voice_load or task in ("intent", "sheet-intent", "menu-ai", "menu-sidebar-ai", "sidebar-routing-topic-ai")
     menu = task.startswith("menu-")
     mode = {"menu-dialog": "menu-pages", "menu-uia-dialog": "menu-uia", "menu-dialog-wrong": "menu-wrong",
             "intent": "discover", "sheet-intent": "sheets", "ring": "sheets",
             "sidebar-routing-topic-direct": "sidebar-routing-control-pair-aliases-read",
+            "sidebar-routing-topic-voice": "sidebar-routing-control-pair-aliases-read",
             "sidebar-routing-topic-ai": "sidebar-routing-control-pair-aliases-read",
             "sidebar-routing-topic-duplicate": "sidebar-routing-control-pair-aliases-duplicate",
             "menu-sidebar-ai": "menu-uia-sidebar", "handoff": "standalone"}.get(task, task)
     if natural_pair and menu:
         mode += "-aliases-read"
-    config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
+    config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False,
+                            prepare_after_idle=False, prepare_on_voice=voice_load)
     focus, results, layers = [], [], set()
     durations = []
     traces = []
@@ -236,7 +240,10 @@ def exercise_tree(name, home, job, task):
             start = len(run.events)
             started = time.perf_counter()
             traces.append([])
-            if draft is not None:
+            if mode == "recorded":
+                panel.offer_voice()
+                panel.start_voice()
+            elif draft is not None:
                 panel.voice_draft(draft)
             elif mode == "voice":
                 panel.voice_draft(Draft(text, "draft", 800, 20, True))
@@ -265,7 +272,7 @@ def exercise_tree(name, home, job, task):
                 check(state() == (1,4,2,2,0,1,0) and not panel.work.tree_replay and
                       not panel.work.page_categories, "ambiguous alias matched")
                 return
-            if task in ("sidebar-routing-topic-ai", "sidebar-routing-topic-direct"):
+            if voice_load or task in ("sidebar-routing-topic-ai", "sidebar-routing-topic-direct"):
                 spoken_latency()
                 replay = panel.work.tree_replay
                 check("buffer size" in replay.lower(), "latency did not resolve to buffer size")
@@ -531,6 +538,32 @@ def exercise_tree(name, home, job, task):
             with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
                 speech_only(engine)
                 pcm = synthesize(speaker, words, "Zira")
+                if voice_load:
+                    panel.ai.set(True)
+                    panel.change_ai()
+                    panel.auto_toggle.invoke()
+
+                    def recorded(*args, update, stop, browser, **kwargs):
+                        check(browser == "desktop-tabs", "unexpected voice scope")
+                        @contextmanager
+                        def stream():
+                            update("listening")
+                            yield chunks(pcm, True)
+                            check(session.models.preparation is not None and not calls.called and not focus,
+                                  "no preparation overlap or early dispatch")
+                            update("processing")
+                        draft = transcribe(engine, stream, False, DEFAULTS, stop, ask=True, browser=browser)
+                        check(draft.text and draft.text.lower() == words, "latency speech mismatch")
+                        stop_metrics["draft_ms"] = round(1000 * (time.perf_counter() - started))
+                        return draft
+
+                    with patch("skyfall.panel.listen", recorded), patch.object(
+                            session, "prepare_model", wraps=session.prepare_model) as prepare:
+                        navigate(words, "opened", mode="recorded")
+                        prepare.assert_called_once_with(allow_wait=True)
+                    check(sum("selected_model" in row and bool(row["selected_model"])
+                              for row in run.events) == 1, "expected one admission")
+                    return
                 voice = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
                                    Event(), ask=True, browser="desktop-tabs")
             check(voice.text and voice.text.lower() == words, "latency speech mismatch")
@@ -1181,7 +1214,7 @@ def exercise_tree(name, home, job, task):
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
     if mode in ("sheets", "documents", "standalone") or mode.startswith("sidebar"):
         return dict(statuses=results, selections=selections, lazy_loads=loaded, decoy_actions=actions, panel_ms=durations,
-                    helper_ms=traces, selection_ms=transitions, **stop_metrics, speech=task in ("sheet-intent", "sheets", "sidebar-routing-topic-ai", "sidebar-routing-topic-direct"),
+                    helper_ms=traces, selection_ms=transitions, **stop_metrics, speech=voice_load or task in ("sheet-intent", "sheets", "sidebar-routing-topic-ai", "sidebar-routing-topic-direct"),
                     model_calls=calls.call_count, ring_positions=len(layers),
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])

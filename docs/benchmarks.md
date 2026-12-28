@@ -1,5 +1,19 @@
 # Open Computer Use measurements
 
+## Windows lab - Prepare AI during speech
+
+Run `python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-topic-voice`.
+The fixture replaces microphone capture with paced synthetic speech,
+runs CPU recognition and simulates foreground focus on an inactive desktop.
+It checks that preparation starts during speech, before the request
+reaches the model or the panel changes focus. One qwen3.5:4b admission
+reported 3,848 ms load, 134 ms probe and no VRAM spill. One model call
+selected buffer size. Audio > Playback opened with two selections, no
+decoy actions and a successful release. The draft was ready at 3,937 ms
+and the panel finished at 15,610 ms (11,673 ms after recognition).
+This single run includes speech and excludes microphone setup. It does
+not establish a typical speedup or measure wake-word recognition.
+
 ## Windows lab - Direct audio questions
 
 With the same disposable sidebar fixture and synthesized question

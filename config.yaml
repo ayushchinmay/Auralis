@@ -5,6 +5,7 @@
     "windows_private_diagnostics": true,
     "panel_inventory": true,
     "prepare_on_enable": false,
+    "prepare_on_voice": false,
     "prepare_after_idle": false,
     "timeout_s": 120,
     "eviction_timeout_s": 10,
