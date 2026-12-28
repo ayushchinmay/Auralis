@@ -583,6 +583,11 @@ prepare one helper during a pause. It receives no target until the next
 request passes validation. It handles one request or exits after 20 seconds
 of inactivity. Immediate requests can still use the normal launch path.
 
+The development build also prepares a helper after a successful settings
+search in the main window. The next search checks the window, menu and
+live controls again. The helper cannot reuse a prior selection or click
+before the new request.
+
 You can also ask questions such as **Now where is the sample
 rate?** and **Now where are the keyboard shortcuts?** For less familiar
 wording, enable **Use local AI for unfamiliar phrases** and try **Now where

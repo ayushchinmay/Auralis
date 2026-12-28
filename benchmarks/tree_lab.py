@@ -1174,8 +1174,8 @@ def exercise_tree(name, home, job, task):
                 # An already visible settings window may only continue on
                 # that same handle for one search with the original budget.
                 with compiled_helper(run, "TreeNav") as program:
-                    # Standby can accept only a fresh grant to an owned dialog.
-                    # This top-level fixture is deliberately not an owned popup.
+                    # A plain grant is restricted to owned dialogs. A discovery
+                    # grant for this top-level fixture cannot skip the locate step.
                     from skyfall.tree_standby import TreeStandby
                     idle = TreeStandby(run)
                     idle.idle_seconds = .3
@@ -1191,7 +1191,10 @@ def exercise_tree(name, home, job, task):
                         idle.close()
                     signal = StopSignal()
                     try:
-                        for grant in ("menu 2", f"{pid} {hwnd} {signal.key} settings", f"{pid} {hwnd} {signal.key}"):
+                        locate = f"locate {pid} {hwnd} {signal.key}\n"
+                        for grant in ("menu 2", f"{pid} {hwnd} {signal.key} settings", f"{pid} {hwnd} {signal.key}",
+                                      locate + "menu 2", locate + "dialog", locate + "discover 2 Zm9udHM=",
+                                      locate + "tree 2 Zm9udHM="):
                             with helper_process(program, "standby", run=run) as (child, receive):
                                 check(receive() == "ready", "unexpected standby output")
                                 child.stdin.write((grant + "\n").encode("ascii"))
@@ -1234,7 +1237,13 @@ def exercise_tree(name, home, job, task):
                     navigate(text, "opened")
                     check(state() == (33,2,1,1,0,1,0) and "hardware acceleration" in panel.work.tree_replay.lower(),
                           "wrong graphics control or unexpected edit")
+                    idle = panel.work.tree_standby
+                    check(idle and idle.ready.wait(5) and idle.slot, "no prepared settings search")
+                    child = idle.slot[1][0]
+                    check(state() == (33,2,1,1,0,1,0) and panel.work.settings_dialog is None,
+                          "idle helper acted or claimed a dialog")
                     navigate(text, "present")
+                    check(child.poll() == 0 and not traces[-1], "did not consume prepared settings search")
                     if ai:
                         check(not (home/"page_hints").exists() and panel.topic_save.winfo_ismapped(),
                               "missing shortcut offer or unrequested save")
@@ -1326,6 +1335,22 @@ def exercise_tree(name, home, job, task):
                 check(state() == (32,2,1,1,0,1,0), "wrong sidebar page")
                 navigate(panel.work.tree_replay, "present")
                 check(state() == (32,2,1,1,0,1,0), "repeated sidebar selection")
+                idle = panel.work.tree_standby
+                check(idle and idle.ready.wait(5) and idle.slot, "missing prepared stop fixture")
+                prepared = idle.slot[1][0]
+                focus.clear()
+                stop, moves = ApprovalStop(), []
+
+                def interrupt_prepared(index, total, label):
+                    moves.append(index)
+                    stop.set()
+
+                review = panel.work.navigate_tree("Where is the sample rate?", boundary=(70,origin),
+                                                  stop=stop, progress=interrupt_prepared)
+                check(review.outcome == "interrupted" and moves == [1] and prepared.poll() is not None
+                      and not panel.work.tree_replay and panel.work.tree_standby is None
+                      and state() == (32,2,1,1,0,1,0), "prepared search moved after interruption")
+                stop_metrics["prepared_interrupted"] = True
                 navigate("Where is the sample rate?", "opened")
                 check(state() == (6,3,2,1,0,1,0), "wrong sidebar slider")
                 navigate("Where can I change the colors?", "returned_ambiguous")

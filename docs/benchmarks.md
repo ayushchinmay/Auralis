@@ -1,5 +1,23 @@
 # Open Computer Use measurements
 
+## Main-window settings discovery in the Windows development build
+
+On an isolated desktop, the source build opened Graphics and its Renderer
+tab in 3362 ms for "Where can I use my graphics processor to speed up
+rendering?" The next request repeated that question in 965 ms. An immediate
+replay of the equivalent direct command took 1666 ms. Both repeat requests
+verified the same active page without selecting anything. The first repeat
+used a prepared process after the fixture waited for readiness outside the
+timer. The immediate replay launched a fresh process. These are individual
+panel timings, including source-build helper costs, with zero model calls.
+
+In a separate sidebar trial, cancellation at the first selection prompt
+retired the prepared process and left the category unchanged. A fresh
+request then opened the requested page. Run the source fixtures with
+`python -B -m benchmarks.editor_navigation_lab tree/sidebar-graphics tree/sidebar tree/handoff`
+on a Windows lab branch. The tests use synthetic controls and input
+boundaries and do not establish performance against other products.
+
 ## Saved settings topic after reconnect
 
 In the isolated Windows graphics fixture, the source build took 11.176 s

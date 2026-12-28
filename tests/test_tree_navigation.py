@@ -351,6 +351,27 @@ class TreeNavigationTests(TestCase):
             self.assertNotIn("where are the color settings", phrases)
             self.assertEqual("open the colors page under display" in phrases, image == "desktop-tabs")
 
+    def test_unused_helper_retires_on_failure_without_closing_its_replacement(self):
+        work = Mock(handle=41, pid=55, writable=True)
+        work.check.image_name.return_value = "fixture.exe"
+        work.session.config = {"safety": {"max_batch": 5}}
+        idle, replacement = Mock(), Mock()
+        work.tree_standby = idle
+        with (patch.object(tree_navigation, "os", SimpleNamespace(name="nt")),
+              patch.object(tree_navigation, "_navigate", side_effect=ProbeError("tabs_stale")) as run):
+            with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+                tree_navigation.navigate(work, self.goal, (7, 8), self.stop, None)
+            idle.close.assert_called_once()
+            self.assertIsNone(work.tree_standby)
+            work.tree_standby = idle
+            def transfer(*args, **kwargs):
+                work.tree_standby = replacement
+                return "opened"
+            run.side_effect = transfer
+            self.assertEqual(tree_navigation.navigate(work, self.goal, (7, 8), self.stop, None), "opened")
+            self.assertIs(work.tree_standby, replacement)
+            replacement.close.assert_not_called()
+
     def test_window_grant_and_sensitive_app_filter(self):
         work = Mock(handle=41, pid=55, writable=True)
         work.check.image_name.return_value = "explorer.exe"

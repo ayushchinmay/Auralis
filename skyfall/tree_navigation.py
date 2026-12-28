@@ -259,18 +259,16 @@ def navigate(work, goal, boundary, stop, progress, *, via_menu=False, continuing
                 or lease.image_name() != image):
             raise ProbeError("tabs_stale")
 
-    result = _navigate(work.session.run, image.lower()[:-4], pid, handle, lease, None if dialog else goal,
-                       limit, boundary, stop, verify_workspace, None, progress, via_menu=via_menu,
-                       workspace=work, previous=previous)
-    if work.tree_standby is not None and (work.settings_dialog is None or work.tree_standby.retire.is_set()):
-        work.tree_standby.close()
-        work.tree_standby = None
-    if work.settings_dialog is not None and not stop.is_set() and work.tree_standby is None:
-        try:
-            work.tree_standby = TreeStandby(work.session.run).start()
-        except RuntimeError:
-            pass  # Optional preparation must never turn success into a retry.
-    return result
+    # Retire an unused helper even if dispatch fails or takes a different path.
+    pending = work.tree_standby
+    try:
+        return _navigate(work.session.run, image.lower()[:-4], pid, handle, lease, None if dialog else goal,
+                         limit, boundary, stop, verify_workspace, None, progress, via_menu=via_menu,
+                         workspace=work, previous=previous)
+    finally:
+        if pending is not None and pending is work.tree_standby:
+            work.tree_standby = None
+            pending.close()
 
 
 def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, focus, *, timing=None):
@@ -290,6 +288,15 @@ def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, foc
                          timing=timing)
 
 
+def _can_locate(goal):
+    return type(goal) is page_goals.Search and (goal.locate_controls or (not goal.control and len(goal.labels) > 1))
+
+
+def _take_standby(workspace, helpers, program, run, stop):
+    standby, workspace.tree_standby = workspace.tree_standby, None
+    return standby.take(helpers, program, run, stop) if standby is not None else None
+
+
 def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_source, focus, progress,
               *, via_menu=False, workspace=None, previous=None, timing=None):
     desktop = named_window.Desktop()
@@ -297,8 +304,7 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
     audacity = app == "audacity"
     # Only a catalog topic in a picked app can imply entry through an app
     # menu. Literal tree paths, single page names and owned windows stay local.
-    locate = (previous is None and not via_menu and not kicad and not audacity and type(goal) is page_goals.Search
-              and (goal.locate_controls or (not goal.control and len(goal.labels) > 1))
+    locate = (previous is None and not via_menu and not kicad and not audacity and _can_locate(goal)
               and not desktop.owner(handle, 4))
     menu = via_menu or audacity or locate or previous is not None
     explicit_dialog = via_menu is True and workspace is not None and previous is None and not (kicad or audacity)
@@ -370,7 +376,12 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                     if workspace is not None:
                         guard.preferred = workspace.preference_heading
                         workspace.preference_heading = None
-                    if not audacity:
+                    if locate and workspace is not None:
+                        channel = _take_standby(workspace, helpers, program, run, stop)
+                    if channel is not None:
+                        verify()
+                        _send(channel[0], f"locate {pid} {handle} {guard.signal.key}")
+                    elif not audacity:
                         channel = helpers.enter_context(helper_process(
                             program, str(pid), str(handle), guard.signal.key, "settings", run=run))
                     status, left = guard.enter(program, run, limit, verify, progress, locate=locate, channel=channel)
@@ -407,9 +418,7 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                 _send(channel[0], f"bind {picked}")
             else:
                 if in_dialog and workspace is not None and not (audacity or opening_settings):
-                    standby, workspace.tree_standby = workspace.tree_standby, None
-                    if standby is not None:
-                        channel = standby.take(helpers, program, run, stop)
+                    channel = _take_standby(workspace, helpers, program, run, stop)
                 verify()
                 if channel is not None:
                     _send(channel[0], f"{pid} {picked} {guard.signal.key}")
@@ -440,6 +449,12 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
             if workspace is not None and opening_settings and result in ("opened", "present"):
                 # A hint only. Re-read every identity and menu item next time.
                 workspace.preference_heading = guard.heading
+            if (workspace is not None and (locate or workspace.settings_dialog is not None)
+                    and result in ("opened", "present") and not stop.is_set() and workspace.tree_standby is None):
+                try:
+                    workspace.tree_standby = TreeStandby(run).start()
+                except RuntimeError:
+                    pass  # Optional preparation must never turn success into a retry.
             status = "opened" if opening_settings and result == "present" else result
             return AudioReading(status, reading.hz, reading.samples) if reading else status
         except (ProbeError, OSError, TimeoutExpired):

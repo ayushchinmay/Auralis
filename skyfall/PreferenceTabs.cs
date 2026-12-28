@@ -83,7 +83,7 @@ static partial class TreeNav
 
     // Batch structural metadata for this observation only. Never request
     // names or values before validating the role, ownership and ancestry.
-    static AutomationElementCollection Headers(AutomationElement strip, bool sidebar)
+    static AutomationElementCollection Headers(AutomationElement strip, bool sidebar, bool tree = false)
     {
         var cache = new CacheRequest { TreeScope = TreeScope.Element };
         foreach (var property in new[] {
@@ -97,10 +97,13 @@ static partial class TreeNav
         if (sidebar) {
             cache.Add(AutomationElement.IsTogglePatternAvailableProperty);
             cache.Add(AutomationElement.IsInvokePatternAvailableProperty);
-            cache.Add(AutomationElement.IsExpandCollapsePatternAvailableProperty);
+            if (tree) {
+                cache.Add(ExpandCollapsePattern.Pattern);
+                cache.Add(ExpandCollapsePattern.ExpandCollapseStateProperty);
+            } else cache.Add(AutomationElement.IsExpandCollapsePatternAvailableProperty);
         }
         using (cache.Activate())
-            return strip.FindAll(TreeScope.Children,Automation.ControlViewCondition);
+            return strip.FindAll(TreeScope.Children,tree ? Filters.Items : Automation.ControlViewCondition);
     }
 
     static bool Absent(AutomationElement page, AutomationProperty property, AutomationPattern pattern)
@@ -130,17 +133,22 @@ static partial class TreeNav
                          AutomationElement selectedPage, string prefix, int depth)
     {
         Require(depth <= 5);
-        var rows = parent.FindAll(TreeScope.Children,Filters.Items);
+        // Batch only role, safety and selection metadata for this level of
+        // this snapshot. Never request names, text or values in the batch.
+        var rows = Headers(parent,true,true);
         Require(rows.Count > 0 && rows.Count + sheet.pages.Count <= 24);
         foreach (AutomationElement page in rows) {
             Check();
-            Require(sheet.pages.Count < 24 && Safe(page) && DirectChild(parent,page));
-            object pattern;
-            Require(!page.TryGetCurrentPattern(TogglePattern.Pattern,out pattern) &&
-                    !page.TryGetCurrentPattern(InvokePattern.Pattern,out pattern) &&
-                    !page.TryGetCurrentPattern(ValuePattern.Pattern,out pattern));
-            var expand = (ExpandCollapsePattern)page.GetCurrentPattern(ExpandCollapsePattern.Pattern);
-            var state = expand.Current.ExpandCollapseState;
+            var info = page.Cached;
+            Require(sheet.pages.Count < 24 && info.ControlType == ControlType.TreeItem &&
+                    info.ProcessId == app.Id && !info.IsPassword && info.IsEnabled && !info.IsOffscreen &&
+                    Absent(page,AutomationElement.IsTextPatternAvailableProperty,TextPattern.Pattern) &&
+                    Absent(page,AutomationElement.IsTogglePatternAvailableProperty,TogglePattern.Pattern) &&
+                    Absent(page,AutomationElement.IsInvokePatternAvailableProperty,InvokePattern.Pattern) &&
+                    Absent(page,AutomationElement.IsValuePatternAvailableProperty,ValuePattern.Pattern) &&
+                    DirectChild(parent,page));
+            var expand = (ExpandCollapsePattern)page.GetCachedPattern(ExpandCollapsePattern.Pattern);
+            var state = expand.Cached.ExpandCollapseState;
             Require(state != ExpandCollapseState.PartiallyExpanded);
             var parts = page.FindAll(TreeScope.Children,Automation.ControlViewCondition);
             Require(parts.Count <= 28);
@@ -157,10 +165,10 @@ static partial class TreeNav
             string name = page.Current.Name;
             Require(!String.IsNullOrEmpty(name) && name.Length <= 80);
             name = name.ToLowerInvariant();
-            var selector = (SelectionItemPattern)page.GetCurrentPattern(SelectionItemPattern.Pattern);
-            var container = selector.Current.SelectionContainer;
+            var selector = (SelectionItemPattern)page.GetCachedPattern(SelectionItemPattern.Pattern);
+            var container = selector.Cached.SelectionContainer;
             Require(container == null || Automation.Compare(container,tree));
-            bool current = selector.Current.IsSelected;
+            bool current = selector.Cached.IsSelected;
             if (selectedPage != null) Require(current == Automation.Compare(selectedPage,page));
             if (current) {
                 Require(sheet.active == -1 && !SensitiveBranch.IsMatch(name));
