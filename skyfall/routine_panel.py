@@ -15,7 +15,8 @@ def routine_request(text):
 
 _REQUEST = re.compile(
     r"(?:if free (ram|disk space|vram) (?:exceeds|is above) ([1-9][0-9]{0,3}) (gb|gib),? )?"
-    r"run routine ([a-z]+(?: [a-z]+){0,3})", re.I | re.ASCII)
+    r"run routine ([a-z]+(?: [a-z]+){0,3})(?:,? otherwise run routine ([a-z]+(?: [a-z]+){0,3}))?",
+    re.I | re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -37,14 +38,27 @@ class Requirement:
 
 
 def parse_request(text):
-    match = _REQUEST.fullmatch(text)
-    if not match or len(match[4]) > 32:
-        return None, None
-    resource, amount, unit, name = match.groups()
+    match = _REQUEST.fullmatch(text) if type(text) is str and len(text) <= 160 else None
+    if not match:
+        return (), None
+    resource, amount, unit, name, other = match.groups()
+    names = tuple(n.lower() for n in (name, other) if n)
+    if (any(len(n) > 32 for n in names) or
+            (other and (not resource or names[0] == names[1]))):
+        return (), None
     requirement = None
     if resource:
         requirement = Requirement(resource.lower().split()[0], int(amount), "GB" if unit.lower() == "gb" else "GiB")
-    return name.lower(), requirement
+    return names, requirement
+
+
+def _routes(item):
+    # A reviewed pair stays ordered. Never flatten its two sets of steps.
+    return item if type(item) is tuple else (item,)
+
+
+def _explicit(item):
+    return any(flag for _, flag, _ in item.steps)
 
 
 class RoutinePanel:
@@ -92,12 +106,18 @@ class RoutinePanel:
         if self.busy or self.closing or not self.routine_scope():
             return
         prefix = requirement.clause + ", run routine " if requirement else "Run routine "
-        self.text.set(prefix + item.name)
+        routes = _routes(item)
+        self.text.set(prefix + ", otherwise run routine ".join(route.name for route in routes))
         self.entry.focus_set()
         self.entry.icursor("end")
         startup = self.allow_start.get() is True
-        lines = item.describe(startup).splitlines()
-        if requirement:
+        lines = routes[0].describe(startup).splitlines()
+        if len(routes) == 2:
+            lines.insert(0, f"{requirement.clause}: {routes[0].name}")
+            lines.append(f"Otherwise: {routes[1].name}")
+            lines.extend(routes[1].describe(startup).splitlines())
+            lines.append("If capacity is unavailable, skip both.")
+        elif requirement:
             lines.insert(0, requirement.clause + ", run once. Otherwise skip all steps.")
         self.detail.configure(height=max(3, sum(1 + len(line)//45 for line in lines)))
         self.message("Review routine", "\n".join(lines))
@@ -112,32 +132,33 @@ class RoutinePanel:
             return self.message("Use Ask without a window", "Disconnect the selected window to run a routine.")
         from .routines import lookup
         text = self.text.get().strip()
-        name, requirement = parse_request(text)
-        if name:
-            item = self.approved_routines.get(name) if automatic else None
-            if (item and self.auto_open.get() is True and
-                    (self.allow_start.get() is True or not any(explicit for _, explicit, _ in item.steps))):
+        names, requirement = parse_request(text)
+        if names:
+            if automatic and all(name in self.approved_routines for name in names):
+                routes = tuple(self.approved_routines[name] for name in names)
+                item = routes if len(routes) == 2 else routes[0]
                 return self.run_routine(item, automatic=True, origin=origin)
-            item = lookup(self.routine_items(), name)
-            if item:
-                return self.preview_routine(item, requirement)
+            saved = self.routine_items()
+            routes = tuple(lookup(saved, name) for name in names)
+            if all(routes):
+                return self.preview_routine(routes if len(routes) == 2 else routes[0], requirement)
         self.reviewed_routine = None
         self.controls()
         self.message("Check the routine", "Choose Routines for saved names and steps. No action ran.")
 
     def run_routine(self, item, *, automatic, origin=None):
-        """Use a single reviewed route under a fresh foreground and input boundary."""
+        """Run at most one reviewed route under a fresh foreground and input boundary."""
         if self.busy or self.closing or not self.routine_scope() or self.routine_store is None:
             return
         startup = self.allow_start.get() is True
-        explicit = any(flag for _, flag, _ in item.steps)
+        routes = _routes(item)
         request = self.text.get().strip()
-        name, requirement = parse_request(request)
-        if name != item.name.lower():
+        names, requirement = parse_request(request)
+        if names != tuple(route.name.lower() for route in routes):
             return
         if automatic:
-            if (not self.routine_enabled(item) or self.auto_open.get() is not True or
-                    (explicit and not startup)):
+            if (not all(self.routine_enabled(route) for route in routes) or self.auto_open.get() is not True or
+                    (any(map(_explicit, routes)) and not startup)):
                 return self.preview_routine(item, requirement)
         elif self.reviewed_routine != (item, startup, requirement):
             return self.preview_routine(item, requirement)
@@ -158,17 +179,19 @@ class RoutinePanel:
             if self.stop.is_set() or input_boundary() != boundary:
                 raise ProbeError("tabs_cancelled")
 
-        def navigate():
+        def navigate(selected):
             from .routines import lookup
             try:
-                current = lookup(self.routine_store.read()[1], item.name)
+                saved = self.routine_store.read()[1]
+                current = tuple(lookup(saved, name) for name in names)
             except (OSError, ValueError, ProbeError, RecursionError):
                 return None
-            if item != current:
+            if routes != current:
                 return None
-            command = item.command()
+            command = selected.command()
+            explicit = _explicit(selected)
             check_input()
-            if len(item.steps) == 1:
+            if len(selected.steps) == 1:
                 return self.work.navigate_named(command, boundary=boundary, stop=self.stop, ai=False,
                                                 allow_start=startup or explicit)
             return self.work.navigate_sequence(
@@ -177,7 +200,7 @@ class RoutinePanel:
 
         def execute():
             if not requirement:
-                return navigate()
+                return navigate(routes[0])
             from .ask import Review
             self.work.tool_context = self.work.tab_context = self.work.app_replay = None
             check_input()
@@ -185,23 +208,28 @@ class RoutinePanel:
             check_input()
             if met is None:
                 return Review("navigation", "Routine skipped", "Capacity unavailable. No steps ran.", "abstain")
-            if not met:
+            if not met and len(routes) == 1:
                 return Review("navigation", "Routine skipped",
                               f"Free capacity must exceed {requirement.amount} {requirement.unit}. No steps ran.",
                               "abstain")
             # Resolve the saved steps after sampling. Never expose a bare replay on partial completion.
             try:
-                result = navigate()
+                selected = routes[0] if met else routes[1]
+                result = navigate(selected)
                 verified = result and result.outcome == "opened" and self.work.app_replay
             finally:
                 self.work.tool_context = self.work.tab_context = self.work.app_replay = None
             if verified and not self.stop.is_set():
                 self.work.app_replay = request
-            return replace(result, detail="Capacity check passed. " + result.detail) if result else None
+            summary = "Capacity check passed. " if met else "Threshold not exceeded. "
+            if len(routes) == 2:
+                summary += f"Selected {selected.name}. "
+            return replace(result, detail=summary + result.detail) if result else None
 
         def done(result):
             if result is None:
-                self.enable_routine(item, False)
+                for route in routes:
+                    self.enable_routine(route, False)
                 self.message("Routine changed", "Check the saved steps in Routines before trying again.")
             else:
                 self.message(result.title, result.detail)

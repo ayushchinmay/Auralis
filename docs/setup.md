@@ -1500,6 +1500,15 @@ checks again when you run the preview. This condition applies to this
 request only. The saved routine itself can still run without it. Leave
 automatic opening off to review speech recognition before execution.
 
+In the development build, you can also type **If free RAM exceeds 8 GB,
+run routine Morning setup, otherwise run routine Sound setup**. Say
+**If free RAM exceeds eight gigabytes run Morning setup otherwise Sound setup**.
+Review both paths before choosing **Run routine**. Automatic execution
+requires both routines to be enabled and permission to start apps if either
+path needs it. At or below 8 GB the second routine runs. A missing reading,
+an interruption or a failed step never triggers the alternative. **Replay apps**
+checks capacity again. There is no background monitoring.
+
 Routines support one to four distinct named apps. Only a complete set of
 verified catalog destinations can be saved. A routine cannot replay
 typed content, websites, searches, picked windows, puzzles or preference

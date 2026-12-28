@@ -379,6 +379,14 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                     phrases["run routine " + name.lower()] = "Run routine " + name
                     phrases["if free ram exceeds eight gigabytes run routine " + name.lower()] = (
                         "If free RAM exceeds 8 GB, run routine " + name)
+                for primary in routine_names:
+                    for other in routine_names:
+                        if primary.lower() == other.lower() or "otherwise" in (primary + " " + other).lower().split():
+                            continue
+                        spoken = f"if free ram exceeds eight gigabytes run {primary} otherwise {other}".lower()
+                        if len(spoken) <= 80:
+                            phrases[spoken] = (f"If free RAM exceeds 8 GB, run routine {primary}, "
+                                               f"otherwise run routine {other}")
                 tools = named_commands()
                 phrases.update(tools)
                 for spoken, command in tools.items():

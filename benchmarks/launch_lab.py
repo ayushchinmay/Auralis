@@ -86,6 +86,7 @@ def routine_trial(panel, children, requested, run, desk, wait, data):
     with compiled_helper(run, "SpeechSample") as sample:
         audio = synthesize(sample, phrase.lower(), "Zira")
         gated_audio = synthesize(sample, spoken, "Zira")
+        choice_audio = synthesize(sample, "if free ram exceeds eight gigabytes run morning setup otherwise sound setup", "Zira")
     data.mkdir()
     panel.routine_store = Routines(data)
 
@@ -263,6 +264,29 @@ def routine_trial(panel, children, requested, run, desk, wait, data):
                 wait(fresh)
                 check("Microphone Block" in fresh.detail.cget("text") and len(requested) == 2
                       and actions() == stopped + ["micprefs", "find"] * 2, "device routine replay")
+                requested.clear()
+                with compiled_helper(run, "SpeechBridge") as engine:
+                    choice = transcribe(engine, lambda: nullcontext(chunks(choice_audio, False)), False, DEFAULTS,
+                                        Event(), ask=True, browser="named", routine_names=(name, "Sound setup"))
+                check(choice.text == gated.text + ", otherwise run routine Sound setup", "wrong conditional draft")
+                with patch("skyfall.system_status.read", side_effect=[
+                        Capacity("ram", 32*10**9, n*10**9) for n in (8, 9)]) as sample:
+                    fresh.voice_draft(choice)
+                    check(not fresh.busy and not requested and sample.call_count == 0 and
+                          all(word in fresh.detail.cget("text") for word in (name, "Sound setup", "Downloads", "Microphone")),
+                          "missing choice preview or premature dispatch")
+                    fresh.open_button.invoke()
+                    wait(fresh)
+                    check(fresh.work.app_replay == choice.text and len(requested) == 2 and
+                          actions() == stopped + ["micprefs", "find"] * 3, "wrong low capacity branch")
+                    requested.clear()
+                    fresh.replay.invoke()
+                    check(sample.call_count == 1 and fresh.text.get() == choice.text, "lost choice on replay")
+                    fresh.open_button.invoke()
+                    wait(fresh)
+                    check(sample.call_count == 2 and len(requested) == 2 and fresh.work.app_replay == choice.text and
+                          actions() == stopped + ["micprefs", "find"] * 3 + ["downloads", "find"],
+                          "replay did not change branches")
                 saved = [json.loads(path.read_bytes()) for path in other.path.glob("*.json")]
                 check("Microphone Block" not in str(run.events) and
                       any(row["steps"] == [["chrome", False, ["checkmic"]], ["code", False, ["find"]]]
@@ -270,7 +294,7 @@ def routine_trial(panel, children, requested, run, desk, wait, data):
                 check(not inference.called and session.router is None and panel.session.router is None,
                       "unexpected routine inference")
                 check(name.casefold() not in str(run.events).casefold(), "routine name in run log")
-                return dict(saved=True, reloaded=True, voice=True, device_check=True, conditional=True, permission_checked=True, stale_blocked=True,
+                return dict(saved=True, reloaded=True, voice=True, device_check=True, conditional=True, branch_replay=True, permission_checked=True, stale_blocked=True,
                             cold_ms=times[0], present_ms=times[1], replay_ms=times[2],
                             starts=len(children), calls=inference.call_count, verified=actions(),
                             stopped_after="downloads")

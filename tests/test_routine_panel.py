@@ -43,6 +43,95 @@ class RoutinePanelTests(TestCase):
         p.text = Value("Run routine Morning setup")
         p.routine_store.read.return_value = 1, (self.item,)
 
+    def pair(self, *, automatic=True):
+        p = self.p
+        alternative = from_command("Sound setup", "Open Settings in Chrome")
+        p.routine_store.read.return_value = 2, (self.item, alternative)
+        p.enable_routine(self.item, True)
+        if automatic:
+            p.enable_routine(alternative, True)
+        p.text.set("If free RAM exceeds 8 GB, run routine Morning setup, otherwise run routine Sound setup")
+        return alternative
+
+    @patch("skyfall.system_status.read")
+    def test_approval_covers_both_paths_and_sample_only_happens_on_run(self, read):
+        p = self.p
+        other = self.pair(automatic=False)
+        p.enter(None)
+        read.assert_not_called()
+        p.dispatch.assert_not_called()
+        detail = p.message.call_args.args[1]
+        for word in ("8 GB", self.item.name, "Downloads", other.name, "Settings", "unavailable"):
+            self.assertIn(word, detail)
+        p.text.set(p.text.get().replace("8 GB", "8 GiB"))
+        p.open_destination()
+        read.assert_not_called()
+        read.return_value = Capacity("ram", 12 << 30, 8 << 30)
+        p.work.navigate_named.return_value = Review("navigation", "Done", "", "opened")
+        p.open_destination()
+        p.work.navigate_named.assert_called_once_with(other.command(), boundary=(5, 12), stop=p.stop,
+                                                     ai=False, allow_start=False)
+        p.work.navigate_sequence.assert_not_called()
+
+    @patch("skyfall.system_status.read")
+    def test_automatic_choice_resamples_on_replay_and_never_retries_another_branch(self, read):
+        p = self.p
+        other = self.pair()
+        command = p.text.get()
+        def run(text, **options):
+            p.work.app_replay = text
+            return Review("navigation", "Done", "", outcome)
+        p.work.navigate_named.side_effect = p.work.navigate_sequence.side_effect = run
+        read.side_effect = [Capacity("ram", 12*10**9, value) for value in (8*10**9, 8*10**9+1, 0)]
+        outcome = "opened"
+        p.enter(None)
+        self.assertEqual(p.work.app_replay, command)
+        self.assertEqual(p.work.navigate_named.call_args.args[0], other.command())
+        p.enter(None)
+        self.assertEqual(p.work.app_replay, command)
+        self.assertEqual(p.work.navigate_sequence.call_args.args[0], self.item.command())
+        outcome = "abstain"
+        p.enter(None)
+        self.assertIsNone(p.work.app_replay)
+        self.assertEqual(p.work.navigate_named.call_count, 2)
+        self.assertEqual(p.work.navigate_sequence.call_count, 1)
+        self.assertEqual(read.call_count, 3)
+
+    @patch("skyfall.system_status.read")
+    def test_unavailable_capacity_and_stale_unselected_branch_fail_closed(self, read):
+        p = self.p
+        other = self.pair()
+        read.side_effect = [None, Capacity("disk", 100, 0), Capacity("ram", 12*10**9, 9*10**9)]
+        p.enter(None)
+        p.enter(None)
+        p.routine_store.read.return_value = 3, (self.item,)
+        p.enter(None)
+        self.assertFalse(p.routine_enabled(other) or p.routine_enabled(self.item))
+        self.assertIsNone(p.work.app_replay)
+        p.work.navigate_named.assert_not_called()
+        p.work.navigate_sequence.assert_not_called()
+
+    def test_malformed_choice_never_runs(self):
+        p = self.p
+        self.pair()
+        for clause in ("", "If free RAM exceeds 0 GB, ", "If free RAM exceeds 2 MB, "):
+            p.text.set(clause + "run routine Morning setup otherwise run routine Sound setup")
+            p.enter(None)
+        for other in ("Morning setup", "Missing", "Sound setup then open Chrome", "Sound setup otherwise run routine Test"):
+            p.text.set("If free RAM exceeds 8 GB, run routine Morning setup, otherwise run routine " + other)
+            p.enter(None)
+        p.dispatch.assert_not_called()
+
+    def test_choice_speech_aliases_fit_local_grammar(self):
+        names = ("Morning setup", "Sound setup")
+        self.pair()
+        key = "if free ram exceeds eight gigabytes run morning setup otherwise sound setup"
+        for browser in ("named", "puzzle"):
+            words = voice.vocabulary(False, ask=True, browser=browser, routine_names=names)
+            self.assertEqual(words[key], self.p.text.get())
+            largest = tuple("A"*13 + c for c in "abcdefghijkl")
+            self.assertTrue(voice.grammar_frame(voice.vocabulary(False, ask=True, browser=browser, routine_names=largest)))
+
     @patch("skyfall.system_status.read")
     def test_condition_bound_to_review_and_checked_at_execution(self, read):
         p = self.p
