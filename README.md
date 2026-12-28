@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.145.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.146.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.145.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.146.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -47,10 +47,10 @@ to open the page. For hands-free use, turn on automatic navigation and
 **Start apps if needed** for this session. Settings stay unchanged.
 See [Windows page requests](docs/setup.md#open-a-windows-settings-page).
 
-**Find two settings on one page from source.** Pick a trusted desktop
+**Find two settings on one page.** Pick a trusted desktop
 app and ask “Open preferences and find both sample rate and buffer size
 settings”. The cursor navigates to the page, checks for both controls
-and leaves their values unchanged. See [supported phrases and limits](docs/setup.md#find-two-settings-together-from-source).
+and leaves their values unchanged. See [supported phrases and limits](docs/setup.md#find-two-settings-together).
 
 **Find the right tab in a desktop app.** In Ask, choose **Pick window**
 for a trusted program with a single accessible tab strip. Try “Open the
@@ -250,7 +250,7 @@ Choose **Open** once, or enable automatic editor navigation
 for this connection. The cursor checks the result and leaves the tool
 open. [See supported views and dialogs](docs/setup.md#open-editor-tools).
 
-**Import a printed Sudoku (Windows source build after 0.145.0).** In Ask
+**Import a printed Sudoku.** In Ask
 with no window selected, choose **Convert > Sudoku from PNG**. Select a
 tightly cropped, square 9 by 9 board with visible grid lines (local 8-bit
 non-interlaced grayscale or RGB PNG, optional alpha, 225 to 1800 pixels

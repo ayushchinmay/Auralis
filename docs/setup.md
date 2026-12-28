@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.145.0
+# Install Open Computer Use 0.146.0
 
 ## Find a file in Explorer
 
@@ -320,7 +320,7 @@ English words. Only preset phrases are available by voice. The search
 works with local AI off.
 
 Use **setting** for a checkbox, radio button, slider or dropdown.
-In the source build, you can type “Where can I adjust the playback offset setting?”
+You can type “Where can I adjust the playback offset setting?”
 A slider caption can include a colon and a unit such as (ms), (Hz),
 (dB), (px) or (%). For an unnamed slider, the app also checks a
 separate caption directly above or to its left when the accessibility
@@ -332,7 +332,7 @@ page title alone cannot complete it. The cursor stops at the first view
 with one visible match and leaves the value alone. Other views may have
 the same label. A duplicate in the current view stops the search.
 
-### Find two settings together from source
+### Find two settings together
 
 In a picked settings dialog, try “Find both sample rate and buffer size
 settings in preferences”. From a picked main window, use “Open
@@ -997,6 +997,24 @@ Choose **Puzzle** for a draft, or type one of these requests.
 | Next Sudoku move | Fill one cell and show why that digit fits |
 | Solve this Sudoku in Chrome | Check the visible puzzle in one running Chrome window and solve it |
 
+### Read a printed board from a screenshot
+
+1. In Ask, disconnect any selected window. Choose **Convert > Sudoku from PNG**.
+2. Select a local PNG cropped to the grid. Use a straight, nearly square
+   board with nine rows and columns and visible dividers. Use 8-bit grayscale
+   or RGB, optionally with alpha, without interlacing (225 to 1800 pixels
+   per side, up to 8 MiB).
+3. Compare every clue against the preview. Type digits to correct mistakes,
+   use Backspace or 0 for blanks and replace every question mark.
+4. Choose **Solve in Chrome** or **Solve in Edge**. The solver checks for
+   exactly one solution before opening a new private offline board. To
+   restore the clues, choose **Review undo** and confirm on the unchanged board.
+
+Recognition runs locally on the CPU. The image is never edited. The digits
+appear in the browser launch arguments. Only import non-sensitive puzzles.
+
+### Generate a puzzle
+
 For a random board, use “Open a new Sudoku” or “Open a hard Sudoku”.
 Add “and solve” after “Open” to have the cursor finish it too. These
 requests also work by voice with “in Chrome” or “in Edge”. Preview
@@ -1489,16 +1507,16 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.145.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.145.0.txt)
+1. Get **Open-Computer-Use-0.146.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.146.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
    under your account without changing any existing Python installation.
 3. Select **Launch**. Keep the file to launch again or uninstall later.
 
-The EXE includes 13 Windows helpers for controls, browser and editor navigation,
-tabs, display settings, lists, annotations, voice, Settings and File Explorer. Open Computer Use checks their hashes
+The EXE includes 14 Windows helpers for controls, browser and editor navigation,
+tabs, display settings, lists, annotations, voice, Settings, File Explorer and Sudoku image recognition. Open Computer Use checks their hashes
 before use. If a helper is missing or changed, the app refuses to use it.
 Keep the installed files together. First use can take longer while
 Windows starts a new executable. Setup does not open the microphone.

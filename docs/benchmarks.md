@@ -1,5 +1,40 @@
 # Open Computer Use measurements
 
+## Windows 0.146.0
+
+The [checksum-verified installer](SHA256SUMS-0.146.0.txt) upgraded an
+isolated 0.145.0 profile. Preferences and saved routines survived the
+update and restart. The previous build was recoverable. The test also
+checked uninstall and retention of a user-created test note.
+
+The separate installer lab upgraded the legacy 0.29.0 profile, refused
+a locked update and detected altered helper and runtime files. It
+reinstalled with private Python and opened the panel in 1.18 seconds
+on that run. In three simulated stalls, polling detected cancellation
+in 7 to 21 ms versus 843 to 914 ms without polling. This exercise
+does not measure physical input latency across every application.
+
+The installed app read a synthetic printed board in light and dark
+variants. The lab substituted the file selection and checked that an
+invalid entry and Cancel prevented launch. After approval it verified
+all 81 cells in private Chrome and Edge profiles and confirmed that
+Undo restored the clues. These two examples use the same puzzle and
+font. They do not measure accuracy on arbitrary screenshots.
+
+In a WPF fixture the installed app found both requested controls in
+7.87 seconds and displayed two verified positions on replay in 1.74
+seconds. Starting from the menu after synthesized speech recognition
+took 12.15 seconds and replay took 1.69 seconds. Neither path called a
+model or selected a decoy. A simulated interruption after one selection
+prevented the second. These individual trials used inactive Windows
+desktops and simulated focus. They do not establish live cursor speed.
+
+```powershell
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.editor_navigation_lab --installed launch/image-chrome launch/image-msedge
+python -B -m benchmarks.editor_navigation_lab --installed tree/sidebar-routing-control-pair tree/menu-uia-sidebar-routing-control-pair tree/sidebar-routing-control-pair-stop
+```
+
 ## Two settings on the same page from source
 
 A disposable WPF settings dialog initially showed only Playback volume.
