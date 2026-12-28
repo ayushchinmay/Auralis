@@ -1,4 +1,4 @@
-// KiCad's native preferences tree may appear as a generic UIA pane.
+// A native preferences tree may appear as a generic UIA pane.
 // Continue only on an actual SysTreeView32 under the same checked dialog.
 using System;
 using System.Collections.Generic;
@@ -29,6 +29,31 @@ static partial class TreeNav
 
     delegate bool ChildVisitor(IntPtr h, IntPtr argument);
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, ChildVisitor visit, IntPtr argument);
+    [StructLayout(LayoutKind.Sequential)]
+    struct ClientBounds { public int left, top, right, bottom; }
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd, out ClientBounds box);
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hwnd, ref Point point);
+
+    // The MSAA provider and the drawing helper can use different DPI
+    // contexts. Match their client rectangles without assuming a monitor scale.
+    static Rectangle PhysicalRow(IntPtr h, IAccessible acc, Rectangle row)
+    {
+        int x, y, w, height;
+        acc.accLocation(out x,out y,out w,out height,0);
+        var logical = new Rectangle(x,y,w,height);
+        Require(w > 0 && height > 0 && logical.Contains(row));
+        ClientBounds physical;
+        var origin = new Point(0,0);
+        Require(GetClientRect(h,out physical) && ClientToScreen(h,ref origin));
+        double sx = (double)physical.right / w, sy = (double)physical.bottom / height;
+        Require(sx >= .5 && sx <= 4 && Math.Abs(sx-sy) < .025);
+        var box = Rectangle.FromLTRB(origin.X + (int)Math.Round((row.Left-x)*sx),
+            origin.Y + (int)Math.Round((row.Top-y)*sy),origin.X + (int)Math.Round((row.Right-x)*sx),
+            origin.Y + (int)Math.Round((row.Bottom-y)*sy));
+        Require(box.Width > 0 && box.Height > 0 &&
+                WindowFromPoint(new Point(box.Left+box.Width/2,box.Top+box.Height/2)) == h);
+        return box;
+    }
 
     static IntPtr Ancestor(IntPtr h, int levels)
     {
@@ -44,8 +69,10 @@ static partial class TreeNav
     {
         var title = new StringBuilder(64);
         Require(owner != IntPtr.Zero && ClassOf(owner) == "wxWindowNR" && ClassOf(window) == "#32770" &&
-                GetWindowText(window,title,title.Capacity) == 11 && title.ToString() == "Preferences");
-        // Only the signed KiCad modal has this adapter. Enumerating its
+                GetWindowText(window,title,title.Capacity) > 0 && (audacity ?
+                    (title.ToString().StartsWith("Preferences: ",StringComparison.Ordinal) && !IsWindowEnabled(owner)) :
+                    title.ToString() == "Preferences"));
+        // Only signed KiCad and Audacity modals use this adapter. Enumerating
         // HWNDs avoids requesting UIA descendants of the entire shortcuts
         // table every time the selection needs to be checked.
         var trees = new List<IntPtr>();
@@ -62,14 +89,14 @@ static partial class TreeNav
             return trees.Count <= 8;
         },IntPtr.Zero);
         Check();
-        Require(valid && trees.Count > 0 && trees.Count <= 8);
+        Require(valid && trees.Count > 0 && trees.Count <= (audacity ? 1 : 8));
         // The KiCad 10 navigator is three native child levels below
         // Preferences. Toolbar customization creates a second tree in
         // the page body. Never read labels from that nested tree.
         IntPtr match = IntPtr.Zero;
         foreach (IntPtr h in trees) {
             Require(GetAncestor(h,2) == window);
-            if (Ancestor(h,3) != window) continue;
+            if (Ancestor(h,audacity ? 2 : 3) != window) continue;
             Require(match == IntPtr.Zero,"ambiguous");
             match = h;
         }
@@ -142,7 +169,9 @@ static partial class TreeNav
         Require(AccessibleObjectFromWindow(h,0xfffffffc,ref iid,out acc) == 0 &&
                 (int)acc.get_accRole(0) == 35 && acc.accChildCount >= 3 && acc.accChildCount <= 256);
         IntPtr node = Query(h,NextItem,IntPtr.Zero,IntPtr.Zero);
-        foreach (string label in new[] { "Common", "Mouse and Touchpad", "Hotkeys" }) {
+        var roots = audacity ? new[] { "Audio Settings", "Playback", "Recording" } :
+                               new[] { "Common", "Mouse and Touchpad", "Hotkeys" };
+        foreach (string label in roots) {
             Require(node != IntPtr.Zero);
             int id = ClassicId(h,acc,IntPtr.Zero,node);
             Require(acc.get_accName(id) == label,"changed");
@@ -270,8 +299,9 @@ static partial class TreeNav
             int left, top, width, height;
             acc.accLocation(out left,out top,out width,out height,id);
             var box = new Rectangle(left,top,width,height);
-            Require(width > 0 && height > 0 && tree.Current.BoundingRectangle.Contains(
-                left+width/2,top+height/2));
+            Require(width > 0 && height > 0);
+            if (audacity) box = PhysicalRow(h,acc,box);
+            Require(tree.Current.BoundingRectangle.Contains(box.Left+box.Width/2,box.Top+box.Height/2));
             if (level == labels.Length-1) {
                 bool done = current == item;
                 Require(done == ((state & 2) != 0));

@@ -22,8 +22,32 @@ _CAPTIONS = {name: (name.title(), "Application " + name.title(), "Program " + na
              for name in ("settings", "preferences", "options")}
 
 
+def audio_dialog(desktop, editor, pid, popup):
+    from .editors import AUDACITY_CAPTIONS
+    from .preference_window import _class
+    if (not _owned(desktop, editor, pid, popup) or _class(desktop, editor) != "wxWindowNR"
+            or _class(desktop, popup) != "#32770"):
+        return False
+    return _caption(popup) in AUDACITY_CAPTIONS
+
+
+def _owned(d, editor, pid, popup):
+    if (not popup or popup == editor or d.owner(popup, 4) != editor or d.owner(editor, 6) != popup
+            or d.owner(editor, 4) or not d.shown(editor) or not d.shown(popup) or not d.enabled(popup)):
+        return False
+    owner, current = w.DWORD(), w.DWORD()
+    thread = d.identity(editor, c.byref(owner))
+    return bool(thread and d.identity(popup, c.byref(current)) == thread and owner.value == pid and current.value == pid)
+
+
 class MenuGuard(DispatchGuard):
-    def __init__(self, boundary, stop, desktop, pid, editor):
+    def __init__(self, boundary, stop, desktop, pid, editor, *, audacity=False):
+        self.audacity = audacity
+        picked = editor
+        if audacity and desktop.owner(picked, 4):
+            editor = desktop.owner(picked, 4)
+            if not audio_dialog(desktop, editor, pid, picked) or desktop.enabled(editor):
+                raise ProbeError("tabs_window")
         self.desktop, self.pid, self.editor = desktop, pid, editor
         self.command = None
         self.destination = editor
@@ -35,18 +59,14 @@ class MenuGuard(DispatchGuard):
             if not self.command:
                 raise ProbeError("tabs_window")
             self.destination = popup
+        if picked != editor and picked != self.destination:
+            raise ProbeError("tabs_stale")
         super().__init__(boundary, stop, target_focus=self.destination)
 
     def dialog_command(self, popup):
-        d = self.desktop
-        if (not popup or popup == self.editor or d.owner(popup, 4) != self.editor
-                or d.owner(self.editor, 6) != popup or d.owner(self.editor, 4)
-                or not d.shown(self.editor) or not d.shown(popup) or not d.enabled(popup)):
-            return None
-        owner, current = w.DWORD(), w.DWORD()
-        thread = d.identity(self.editor, c.byref(owner))
-        if (not thread or d.identity(popup, c.byref(current)) != thread
-                or owner.value != self.pid or current.value != self.pid):
+        if self.audacity:
+            return "preferences" if audio_dialog(self.desktop, self.editor, self.pid, popup) else None
+        if not _owned(self.desktop, self.editor, self.pid, popup):
             return None
         caption = _caption(popup)
         return next((key for key, names in _CAPTIONS.items() if caption in names), None)
@@ -82,8 +102,9 @@ class MenuGuard(DispatchGuard):
         return "uncertain", 0
 
     def exchange(self, child, receive, limit, verify, progress):
-        """Charge for the checked route and invocation. Keep one move for the page."""
-        if type(limit) is not int or not 3 <= limit <= 8 or self.command or self.destination != self.editor:
+        """Charge for inspection and invocation. Discovery also needs at least one page move."""
+        minimum = 2 if self.audacity else 3
+        if type(limit) is not int or not minimum <= limit <= 8 or self.command or self.destination != self.editor:
             raise ProbeError("tabs_invalid_request")
         verify()
         child.stdin.write(f"menu {limit}\n".encode("ascii"))
@@ -97,6 +118,8 @@ class MenuGuard(DispatchGuard):
                 return line, 0
             if line == "missing" and not moves:
                 return "menu_missing", 0
+            if self.audacity and (moves > 1 or line != ("inspect edit", "invoke preferences")[moves]):
+                raise ProbeError("tabs_unverified")
             if moves == 0 and (step := re.fullmatch(r"inspect (tools|edit|settings|toolbar)", line)):
                 caption = "Checking " + step[1].title()
             elif moves == 1 and (step := re.fullmatch(r"invoke (settings|preferences|options)", line)):

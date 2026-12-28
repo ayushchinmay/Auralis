@@ -116,8 +116,35 @@ def player_tool(title):
     return Destination(title, path, tuple(aliases.split("|")))
 
 
+def audio_page(title, page, *aliases):
+    # Public command names never become command-line arguments or raw UI selectors.
+    return Destination(title, "Edit → Preferences → " + page, aliases, (page.lower().replace(" / ", " "),))
+
+
+AUDACITY = {
+    "audprefs": Destination("Preferences", "Edit → Preferences", ("settings", "preferences dialog")),
+    "auddevice": audio_page("Audio settings", "Audio Settings", "audio preferences", "audio devices",
+                            "audio device settings", "buffer size", "sample rate", "audio latency"),
+    "audplay": audio_page("Playback settings", "Playback", "playback preferences"),
+    "audrecord": audio_page("Recording settings", "Recording", "recording preferences"),
+    "audmidi": audio_page("MIDI devices", "MIDI Devices", "midi settings", "midi preferences"),
+    "audquality": audio_page("Quality settings", "Quality", "quality preferences"),
+    "audinterface": audio_page("Interface settings", "Interface", "interface preferences", "theme settings"),
+    "audtracks": audio_page("Track settings", "Tracks", "tracks preferences"),
+    "audfiles": audio_page("Import export settings", "Import / Export", "export settings", "import settings"),
+    "audfolders": audio_page("Directory settings", "Directories", "directories preferences"),
+    "audeffects": audio_page("Effect settings", "Effects", "effects preferences", "effects settings"),
+    "audkeys": audio_page("Keyboard shortcuts", "Shortcuts", "shortcut settings", "shortcuts", "hotkeys"),
+    "audmodules": audio_page("Module settings", "Modules", "modules preferences"),
+    "audapp": audio_page("Application settings", "Application", "application preferences"),
+}
+AUDACITY_CAPTIONS = frozenset("Preferences: " + page.path.rsplit(" → ", 1)[1]
+                              for page in AUDACITY.values() if page.preference_path)
+
+
 DESTINATIONS = {
     **{app: ribbon_destinations(app) for app in OFFICE},
+    "audacity": AUDACITY,
     "vlc": {
         "vlcprefs": player_tool("Preferences"),
         "vlceffects": player_tool("Effects and Filters"),
@@ -154,9 +181,10 @@ DESTINATIONS = {
     },
 }
 IMAGES = {app + ".exe": app for app in DESTINATIONS}
-DIALOG_APPS = frozenset(("vlc", "pcbnew", "eeschema"))
-NAMES = {"code": "VS Code", "pcbnew": "KiCad PCB Editor", "eeschema": "KiCad Schematic Editor", "vlc": "VLC", **OFFICE}
-APP = (r"(?:visual studio code|vs code|vscode|vlc(?: media player)?|(?:kicad )?(?:schematic|pcb) editor|"
+DIALOG_APPS = frozenset(("vlc", "audacity", "pcbnew", "eeschema"))
+NAMES = {"code": "VS Code", "pcbnew": "KiCad PCB Editor", "eeschema": "KiCad Schematic Editor",
+         "vlc": "VLC", "audacity": "Audacity", **OFFICE}
+APP = (r"(?:visual studio code|vs code|vscode|audacity|vlc(?: media player)?|(?:kicad )?(?:schematic|pcb) editor|"
        r"kicad|(?:microsoft )?(?:word|excel|power ?point))")
 COMMAND = re.compile(
     rf"(?:please )?(?:open|show|go to|take me to|bring up|where(?: is| are|'s)|where can i find) "
@@ -164,6 +192,7 @@ COMMAND = re.compile(
     rf"(?: (?:in|on|for) (?P<suffix>{APP}))?[?.!]?"
 )
 SCOPES = {"code": {"vs code", "visual studio code", "vscode"},
+          "audacity": {"audacity"},
           "vlc": {"vlc", "vlc media player"},
           "pcbnew": {"kicad", "kicad pcb editor", "pcb editor"},
           "eeschema": {"kicad", "kicad schematic editor", "schematic editor"},

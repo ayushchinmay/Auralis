@@ -209,12 +209,12 @@ def cost(routes):
 
 
 def preference_page(routes):
-    """Only a complete, terminal KiCad route can cross into an owned modal."""
+    """Only a complete, terminal preference route can cross into an owned modal."""
     from .ollama import ProbeError
     for app, key in routes:
         entry = editors.DESTINATIONS.get(app, {}).get(key)
-        if entry and entry.preference_path:
-            if len(routes) != 1 or app not in ("pcbnew", "eeschema"):
+        if entry and (entry.preference_path or app == "audacity"):
+            if len(routes) != 1 or app not in ("pcbnew", "eeschema", "audacity"):
                 raise ProbeError("tabs_invalid_request")
             return entry
 

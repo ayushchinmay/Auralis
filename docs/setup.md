@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.117.0
+# Install Open Computer Use 0.118.0
 
 ## Find a file in Explorer
 
@@ -252,13 +252,14 @@ window, edit the PID, change modes or restart.
 | Chrome, Edge, VS Code, KiCad PCB Editor, KiCad Schematic Editor | Start or switch, then navigate to supported tools |
 | Word, Excel, PowerPoint | Start or switch, try [ribbon navigation](#open-an-office-ribbon-menu) in a document window |
 | VLC | Start or switch, then [open a Tools dialog](#open-a-vlc-tool) |
-| OneNote, File Explorer, Audacity | Start or switch only |
+| Audacity | Start or switch, then [open a Preferences page](#open-audacity-preferences) |
+| OneNote, File Explorer | Start or switch only |
 
 Use a trusted installation. The catalog matches specific Windows
 installation paths, publishers, products and window classes. It targets
-Office16 desktop apps, KiCad 10.0, VLC 3 and English Windows. The last
-three rows passed file identity checks on the development machine.
-Startup and window switching for those rows still need isolated application tests.
+Office16 desktop apps, KiCad 10.0, VLC 3, Audacity 3 and English Windows.
+File identity checks and private desktop navigation tests do not establish
+that every program will launch or accept foreground control on your desktop.
 Other versions, languages, custom locations or updated publishers may
 fail the checks.
 
@@ -268,6 +269,36 @@ agent will not dismiss a setup prompt. Startup costs one batch step.
 If an app redirects to a background process, takes over 15 seconds to
 show its window or receives new input, check the app before retrying.
 Stop cancels the next action and leaves a started program running.
+
+## Open Audacity preferences
+
+In **Ask**, leave the PID blank. With a single English Audacity window
+open, try “Where can I reduce audio latency in Audacity?” Choose **Open**.
+The cursor opens **Edit → Preferences** and selects **Audio Settings**.
+Leave it open for your next request. “Open preferences in Audacity”
+alone keeps the current page selected.
+
+| Request | Page |
+| --- | --- |
+| Where can I choose my headphones in Audacity? | Audio Settings |
+| Where can I change the sample rate in Audacity? | Audio Settings |
+| Open MIDI devices in Audacity | MIDI Devices |
+| Open recording settings in Audacity | Recording |
+| Where can I change keyboard shortcuts in Audacity? | Shortcuts |
+
+Other supported pages are Playback, Quality, Interface, Tracks,
+Import / Export, Directories, Effects, Modules and Application.
+For hands-free use enable opening on Enter or voice for this session,
+arm the wake phrase and try “Where can I adjust the buffer size in
+Audacity” after Listening appears. These requests work without a model.
+With local AI enabled, try “In Audacity, show me where to route the sound
+to my headphones”. **Replay** checks the selected page again without inference.
+
+The cursor leaves changes to you. It never starts recording, changes
+devices or applies preferences. A dialog ends a sequence. This path
+targets standard signed installations and was tested with Audacity 3.7.6.
+If another dialog is open, a nested page is selected or a label is
+obscured, close the dialog or select a supported page and retry.
 
 ## Open a VLC tool
 
@@ -316,7 +347,7 @@ involving menus, type the full request. Enter and speech require
 automatic opening to run tools and both switches to start apps.
 
 Use two to four distinct programs from the catalog. Keep each app's
-steps together. Put Task Manager, KiCad or VLC dialogs, Office dropdowns,
+steps together. Put Task Manager, KiCad, Audacity or VLC dialogs, Office dropdowns,
 Quick Open or the command palette last. The default eight-action limit covers the whole
 request, including any required startups. Each program must have one
 verified installation and at most one matching window.
@@ -446,7 +477,7 @@ back a completed named request using the verified view names.
 ## Name a running app
 
 Windows starts in **Ask**. Leave the PID blank and name a running Chrome,
-Edge, Word, Excel, PowerPoint, VS Code, KiCad PCB Editor or KiCad Schematic Editor window. These
+Edge, Word, Excel, PowerPoint, VS Code, Audacity, VLC, KiCad PCB Editor or KiCad Schematic Editor window. These
 commands open tools inside an app. Startup is optional as described above.
 
 1. Type “Open privacy settings in Edge” or “Open Search then Problems in
@@ -506,7 +537,7 @@ menu in place. Press Escape to dismiss an open dropdown.
 
 ## Open editor tools
 
-1. In **Ask → Pick window**, select a trusted VS Code or standalone KiCad
+1. In **Ask → Pick window**, select a trusted VS Code, Audacity or standalone KiCad
    editor window. A typed process ID grants no menu access.
 2. Type a request. **Preview** leaves the editor unchanged. **Open** navigates
    immediately. For repeated requests enable automatic editor navigation.
@@ -521,6 +552,7 @@ menu in place. Press Escape to dismiss an open dropdown.
 | VS Code | Explorer, Search, Source Control, Run and Debug, Extensions, Problems, Output, Command Palette, Quick Open, Settings, Keyboard Shortcuts |
 | KiCad PCB Editor | Board Statistics, Board Setup, 3D Viewer, Design Rules Checker, Hotkey List, Preferences, Page Settings |
 | KiCad Schematic Editor | Electrical Rules Checker, Simulator, Symbol Fields, Bus Syntax Help, Preferences, Page Settings |
+| Audacity | Preferences and [13 top-level pages](#open-audacity-preferences) |
 
 For a sequence in VS Code, type “Open Explorer then Search then Problems”
 or “Open Problems then Output then Search”. Combine up to four views.
@@ -958,8 +990,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.117.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.117.0.txt)
+1. Get **Open-Computer-Use-0.118.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.118.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

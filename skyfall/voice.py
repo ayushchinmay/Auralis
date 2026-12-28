@@ -148,7 +148,13 @@ def purpose_commands():
                     "Show me where downloads go in Chrome then show me local changes in VS Code",
                     "Show me where to use landscape mode in Word",
                     "Show me where to keep the first row visible in Excel",
-                    "Show me where to change slide dimensions in PowerPoint"))
+                    "Show me where to change slide dimensions in PowerPoint",
+                    "Where can I reduce audio latency in Audacity",
+                    "Where can I adjust the buffer size in Audacity",
+                    "Where can I change the sample rate in Audacity",
+                    "Where can I choose my microphone in Audacity",
+                    "Where can I choose my headphones in Audacity",
+                    "Where can I change keyboard shortcuts in Audacity"))
     words = {phrase.lower().replace("powerpoint", "power point"): phrase for phrase in phrases}
     for spoken, editor in (("key cad p c b editor", "PCB Editor"), ("key cad schematic", "Schematic Editor")):
         for goal in ("keyboard shortcuts", "the grid spacing", "colors"):
@@ -333,6 +339,11 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
             if browser in IMAGES:
                 for item in DESTINATIONS[IMAGES[browser]].values():
                     phrases["open " + item.title.lower().replace("3d", "three d")] = "Open " + item.title
+            if browser == "audacity.exe":
+                phrases.update({key.removesuffix(" in audacity"): text.removesuffix(" in Audacity")
+                                for key, text in purpose_commands().items() if key.endswith(" in audacity")})
+                for phrase in ("open preferences and find the buffer size", "open preferences to reduce audio latency"):
+                    phrases[phrase] = phrase.capitalize()
             if browser == "code.exe":
                 from .code_appearance import COMMANDS
                 for phrase in COMMANDS:

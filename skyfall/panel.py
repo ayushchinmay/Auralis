@@ -1671,7 +1671,7 @@ class Panel(RoutinePanel):
             elif self.target_image in EDITOR_IMAGES:
                 app = EDITOR_IMAGES[self.target_image]
                 example = {"code": "Open Search then Problems", "pcbnew": "Open board statistics",
-                           "vlc": "Open track synchronization",
+                           "vlc": "Open track synchronization", "audacity": "Open audio settings",
                            "eeschema": "Open the electrical rules checker", "winword": "Open margins",
                            "excel": "Open conditional formatting", "powerpnt": "Open slide size"}[app]
                 mode = "Enter or voice opens tools." if self.auto_open.get() else "Choose Open to navigate."

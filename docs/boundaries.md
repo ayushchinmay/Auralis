@@ -1592,6 +1592,30 @@ Previous expansions can remain visible. There is no automatic rollback
 of tree navigation. Only the navigation outcome goes to the run log.
 No page label, control value or screenshot goes to a critic packet.
 
+## Audacity preferences on Windows
+
+This route requires one named or explicitly picked editor. The process
+image must match a locked install path with the expected signed product
+and publisher. Only the checked native **Edit → Preferences** command
+can receive both approvals. Opening the dialog costs two steps. A page
+request reserves a third, even when Preferences is already open.
+
+The editor must own the active dialog on the same process and thread.
+The dialog must disable its editor, have a known English page caption
+and expose one noneditable navigation tree at the expected depth.
+The first three category labels must be Audio Settings, Playback and
+Recording. A dialog-only request checks the tree without selecting a row.
+For a page, the overlay maps the accessibility bounds to the tree's
+physical client area and checks the center is unobstructed. Selection
+uses the accessibility item ID. Both the native selection and caption
+must confirm the page. A stop can leave the dialog or a page open.
+
+Voice and typed requests share these checks. The optional local model
+can choose a relevant catalog destination or abstain. It cannot supply a
+menu ID, selector, device name or setting value. Replay resolves the
+destination again. No settings are applied and no project is opened by
+the navigation command. Starting Audacity separately may restore a session.
+
 ## Desktop tab discovery
 
 This Windows Ask action requires a writable connection to an explicitly

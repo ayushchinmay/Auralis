@@ -36,6 +36,14 @@ _CODE = {
     "output": ("output and extension logs", "logs messages output log"),
 }
 _OTHER = {
+    "auddevice": ("audio host, playback and recording device, channels, buffer, latency and sample rate",
+                  "sound latency microphone headphones speakers interface inputs outputs buffer buffers delay device devices sampling rate channels"),
+    "audplay": ("playback behavior and previews", "playback preview previews"),
+    "audrecord": ("recording preferences and overdub", "recording recordings overdub monitoring"),
+    "audmidi": ("MIDI input and output devices", "midi synthesizer"),
+    "audquality": ("conversion and dithering", "conversion quality dithering dither"),
+    "audinterface": ("interface appearance, theme and language", "interface theme colors colours language appearance"),
+    "audkeys": ("assign keyboard shortcuts", "keyboard keys shortcuts hotkeys bindings"),
     "vlcsync": ("timing of audio and subtitles relative to video", "timing delay sync synchronization aligned"),
     "vlccodec": ("audio and video codecs of the current file", "codec codecs encoding decoder"),
     "vlcinfo": ("general information about the current media", "metadata artist album"),
@@ -115,6 +123,10 @@ def live_usage(phrase):
 
 def _options(app, phrase):
     words = set(phrase.split())
+    if app == "audacity" and words.intersection(
+            {"start", "record", "stop", "play", "pause", "capture", "mute", "unmute", "export", "import",
+             "arm", "apply", "monitor", "listen", "delete", "save"}):
+        return ()
     if app in ("pcbnew", "eeschema"):
         other = {"pcb", "board"} if app == "eeschema" else {"schematic", "schematics"}
         if words.intersection(other | {"apply", "confirm", "ok"}):

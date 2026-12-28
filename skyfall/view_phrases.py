@@ -73,6 +73,11 @@ def destination(app, clause):
     """No model, UI strings or live application data enter the matcher."""
     if app == "pcbnew":
         clause = re.sub(r"\b3d\b", "three d", clause.replace("three-dimensional", "three dimensional"))
+    if app == "audacity":
+        # Preserve the picked-window settings grammar using a known page.
+        from .tree_goals import _MENU
+        if request := _MENU.fullmatch(clause):
+            clause = "where can i " + request[2] if request[2] else "show me the " + request[1]
     if app in ("chrome", "msedge"):
         clause = re.sub(r"^(?:please )?where do ((?:(?:my|the) )?(?:downloaded files|downloads)) go$",
                         r"show me where \1 go", clause)

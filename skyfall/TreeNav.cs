@@ -32,7 +32,7 @@ static partial class TreeNav
     static string[] labels, ids;
     static string anchor, selected;
     static int remaining;
-    static bool pending, kicad;
+    static bool pending, kicad, audacity;
     static InkLayer pointer;
     static string failure = "unavailable";
 
@@ -103,7 +103,7 @@ static partial class TreeNav
         // tree itself. Tree items are examined only at the requested depth.
         AutomationElement tree = null;
         var queue = new Queue<AutomationElement>();
-        if (kicad) tree = PreferencesTree(root);
+        if (kicad || audacity) tree = PreferencesTree(root);
         else queue.Enqueue(root);
         int budget = 320;
         while (queue.Count > 0) {
@@ -210,7 +210,8 @@ static partial class TreeNav
     static Target Read(int level)
     {
         var tree = Tree();
-        if (kicad && (wanted != null || tree.Current.ControlType == ControlType.Pane)) return ClassicPage(tree,level);
+        if (audacity || (kicad && (wanted != null || tree.Current.ControlType == ControlType.Pane)))
+            return ClassicPage(tree,level);
         var parent = tree;
         for (int i = 0; i <= level; ++i) {
             Check();
@@ -310,9 +311,14 @@ static partial class TreeNav
         Check();
         string line = Console.ReadLine();
         Require(line != null && line.Length <= 340);
+        if (audacity && line == "dialog") {
+            Tree();
+            Check();
+            return "verified";
+        }
         var fields = line.Split(' ');
         if (fields.Length == 2 && fields[0] == "menu") {
-            Require(!kicad && owner == IntPtr.Zero && Regex.IsMatch(fields[1],@"\A[3-8]\z"));
+            Require(!kicad && !audacity && owner == IntPtr.Zero && Regex.IsMatch(fields[1],@"\A[2-8]\z"));
             remaining = int.Parse(fields[1]);
             return OpenPreferences();
         }
@@ -321,6 +327,10 @@ static partial class TreeNav
                 Regex.IsMatch(fields[1],@"\A[1-8]\z"));
         remaining = int.Parse(fields[1]);
         labels = fields.Skip(2).Select(Label).ToArray();
+        if (audacity) {
+            Require(fields[0] == "tree" && labels.Length == 1 && remaining <= 3);
+            if (labels[0] == "import export") labels[0] = "import / export";
+        }
         if (fields[0] == "discover") return Discover();
         ids = new string[labels.Length];
         return Follow();
@@ -356,7 +366,8 @@ static partial class TreeNav
         string reply;
         try {
             kicad = args.Length == 4 && args[3] == "preferences";
-            Require((args.Length == 3 || kicad) && Regex.IsMatch(args[2],@"\A[a-f0-9]{32}\z"));
+            audacity = args.Length == 4 && args[3] == "audacity";
+            Require((args.Length == 3 || kicad || audacity) && Regex.IsMatch(args[2],@"\A[a-f0-9]{32}\z"));
             Require(SetProcessDpiAwarenessContext(new IntPtr(-4)));
             window = new IntPtr(long.Parse(args[1]));
             owner = GetWindow(window,4);
@@ -368,6 +379,12 @@ static partial class TreeNav
                 Require(app.SessionId == Process.GetCurrentProcess().SessionId);
                 started = app.StartTime.Ticks;
                 reply = Navigate();
+                if (audacity && (reply == "opened" || reply == "present")) {
+                    Check();
+                    var title = new StringBuilder(96);
+                    Require(GetWindowText(window,title,title.Capacity) > 0 && String.Equals(
+                        title.ToString(),"Preferences: " + labels[0],StringComparison.OrdinalIgnoreCase),"changed");
+                }
             }
         } catch (Exception) { reply = pending ? "uncertain" : failure; }
         finally { if (pointer != null) pointer.Dispose(); }

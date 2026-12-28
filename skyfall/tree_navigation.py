@@ -124,11 +124,12 @@ def navigate(work, goal, boundary, stop, progress, *, via_menu=False):
 def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, focus):
     """Reuse the same verified modal handoff without granting a standing connection."""
     from . import editors, target
-    if (os.name != "nt" or not boundary or stop is None or app not in ("pcbnew", "eeschema")
-            or page not in editors.DESTINATIONS[app].values() or not page.preference_path):
+    dialog_only = app == "audacity" and page is editors.AUDACITY["audprefs"]
+    if (os.name != "nt" or not boundary or stop is None or app not in ("pcbnew", "eeschema", "audacity")
+            or page not in editors.DESTINATIONS[app].values() or not (page.preference_path or dialog_only)):
         raise ProbeError("tabs_window")
-    goal = tree_goals.Goal(page.preference_path)
-    if not _valid(goal) or page.cost != len(goal.labels) + 2:
+    goal = None if dialog_only else tree_goals.Goal(page.preference_path)
+    if (not dialog_only and not _valid(goal)) or page.cost != len(page.preference_path) + 2:
         raise ProbeError("tabs_invalid_request")
     with target.bind(pid, handle) as lease:
         return _navigate(run, app, pid, handle, lease, goal, page.cost, boundary, stop, verify, focus, None)
@@ -138,33 +139,40 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
               *, via_menu=False):
     desktop = named_window.Desktop()
     kicad = app in ("pcbnew", "eeschema")
+    audacity = app == "audacity"
+    if goal is None and not (audacity and limit == 2):
+        raise ProbeError("tabs_invalid_request")
     with ExitStack() as stack:
         extra = ()
-        if via_menu:
-            from .menu_preferences import MenuGuard
-            monitor = MenuGuard(boundary, stop, desktop, pid, handle)
-            if monitor.destination == handle and limit < 3:
-                return "budget"
-        elif kicad:
-            from .preference_window import PreferencesGuard
+        if kicad or audacity:
             path = stack.enter_context(launch.executable(app, desktop))
             if Path(lease.image_path() or "") != path:
                 raise ProbeError("named_changed")
+            extra = ("audacity" if audacity else "preferences",)
+        if via_menu or audacity:
+            from .menu_preferences import MenuGuard
+            monitor = MenuGuard(boundary, stop, desktop, pid, handle, audacity=audacity)
+            if monitor.destination == monitor.editor and limit < (2 if goal is None else 3):
+                return "budget"
+        elif kicad:
+            from .preference_window import PreferencesGuard
             monitor = PreferencesGuard(boundary, stop, desktop, pid, handle)
             if monitor.needs_menu and limit <= monitor.menu_cost(app):
                 return "budget"
-            extra = ("preferences",)
         else:
             monitor = DispatchGuard(boundary, stop, target_focus=handle)
         guard = stack.enter_context(monitor)
-        in_dialog = via_menu and guard.destination != handle
-        opening_settings = via_menu and not in_dialog
+        menu = via_menu or audacity
+        in_dialog = menu and guard.destination != guard.editor
+        opening_settings = menu and not in_dialog
 
         def verify():
             guard.check()
             # Opening a modal disables its editor. After that transition
             # retain the original process lease and check the owned dialog.
             opening = kicad and guard.needs_menu and (guard.opening or guard.destination != guard.editor)
+            if audacity and opening_settings and guard.command:
+                opening = True
             verify_source(None if opening else stop)
             if kicad and guard.destination != guard.editor and not guard.valid(guard.destination):
                 raise ProbeError("tabs_stale")
@@ -174,7 +182,7 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
 
         program = stack.enter_context(compiled_helper(run, "TreeNav"))
         verify()
-        picked = guard.destination if kicad or via_menu else handle
+        picked = guard.destination if kicad or menu else handle
         if focus is None:
             named_window.focus_window(desktop, picked, stop, guard)
         else:
@@ -185,15 +193,15 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
         if guard.boundary[1] != picked:
             raise ProbeError("named_focus")
         try:
-            if via_menu:
-                if picked == handle:
+            if menu:
+                if opening_settings:
                     status, limit = guard.enter(program, run, limit, verify, progress)
                     if status:
                         return status
                     picked = guard.destination
                 in_dialog = True
                 verify()
-                if guard.boundary[1] != picked or picked == handle:
+                if guard.boundary[1] != picked or picked == guard.editor:
                     raise ProbeError("named_focus")
             elif kicad and guard.needs_menu:
                 status, limit = guard.enter_preferences(run, app, limit, verify)
@@ -205,7 +213,16 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                     raise ProbeError("named_focus")
             with helper_process(program, str(pid), str(picked), guard.signal.key, *extra,
                                 run=run) as (child, receive):
-                result = exchange(child, receive, goal, limit, verify, stop, progress, allow_tabs=not kicad)
+                if goal is None:
+                    # Inspect the navigator but leave the user's current page intact.
+                    verify()
+                    _send(child, "dialog")
+                    if receive(cancelled=stop) != "verified":
+                        raise ProbeError("tabs_unverified")
+                    result = "present"
+                else:
+                    result = exchange(child, receive, goal, limit, verify, stop, progress,
+                                      allow_tabs=not (kicad or audacity))
                 receive(cancelled=stop, eof=True)
             verify()
             return "opened" if opening_settings and result == "present" else result

@@ -1,5 +1,50 @@
 # Open Computer Use measurements
 
+## Audacity preferences in 0.118.0
+
+The installed Windows panel navigated all 13 top-level pages of an
+English Audacity 3.7.6 Preferences dialog. The lab independently checked
+the caption and the selected native tree item by position after each
+request. Preview and a two-step limit left the editor untouched for a
+three-step page request. A dialog-only request left Application selected.
+
+| Action | Observed time |
+| --- | ---: |
+| Recognized voice draft to verified Audio Settings, including opening Preferences | 1,995 ms |
+| Switching between pages with fixed requests, 13 changes | 505 ms median, 458–685 ms range |
+| Open Preferences alone from the editor in a fresh profile | 1,152 ms |
+| “In Audacity, show me where to route the sound to my headphones” with cold local AI | 8,247 ms |
+| Replay from Playback after releasing the model | 417 ms |
+
+The first profile used zero model calls across 17 requests. The second
+used one interpretation with `qwen3.5:4b`. Its probe reported 137 ms,
+3,903 ms for model loading and no VRAM spill. Timings start at draft
+delivery or Open and end when the panel finishes. They exclude speech
+recognition, preview, app startup and the independent lab assertion.
+The first voice request used synthesized English speech through the
+Windows recognizer. These are observations from two sessions on one
+machine. They do not measure wake-word latency or competing software.
+
+The [lab](../benchmarks/audacity_lab.py) uses a temporary copy of the
+installed signed executable and its libraries with
+[portable settings](https://manual.audacityteam.org/man/portable_audacity.html).
+It omits optional modules, plug-ins and the crash reporter. The harness
+handles the specific missing-reporter warning in that copy only. The
+installation path is redirected to this copy, foreground and input
+history are simulated on an inactive desktop, and menu and tree actions
+are real. No project, recording or device change is required.
+
+The installed generic menu fixture also stopped before dispatch on
+interruption with zero selections. Upgrading from 0.117.0 preserved
+recovery, settings, a routine and a synthetic note through restart and
+uninstall. To reproduce, close Audacity and use a Windows lab branch
+with the installers, a local router model and the test applications.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed audacity/audacity-pages audacity/intent tree/menu-pages tree/menu-stop pcb/discover
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Opening settings from an app window in 0.117.0
 
 A disposable Windows app exposed a native menu in one layout and a
@@ -39,7 +84,7 @@ saved settings and a synthetic note. Reproduce on a Windows lab branch
 with both local installers and an available local router model.
 
 ```powershell
-python -B -m benchmarks.editor_navigation_lab --installed undefined
+python -B -m benchmarks.editor_navigation_lab --installed tree/menu-pages tree/menu-bar tree/menu-ai tree/menu-wrong tree/menu-stop tree/menu-toggle tree/menu-duplicate tree/menu-collision tree/menu-bar-duplicate tree/menu-stale
 python -B -m benchmarks.windows_upgrade_lab
 ```
 

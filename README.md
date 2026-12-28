@@ -10,18 +10,25 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.117.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.118.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.117.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.118.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
 use the Open button to start it or switch to its existing window. Try
 “Open Chrome then open Task Manager” or “Start VS Code then open Search
 then Problems”. App launches accept no filename or custom command line.
+
+**Open an Audacity settings page.** With one English Audacity 3 window
+open, ask “Where can I reduce audio latency in Audacity?” Choose **Open**
+or enable automatic navigation for the session. The cursor opens
+**Edit → Preferences → Audio Settings** and checks the selection.
+Try “Open keyboard shortcuts in Audacity” to switch pages. Both requests
+work offline without a model. See [Audacity preferences](docs/setup.md#open-audacity-preferences).
 
 **Open a VLC tool.** With English VLC 3 running, try “Where can I fix
 subtitle delay in VLC?” Choose **Open** or enable automatic navigation

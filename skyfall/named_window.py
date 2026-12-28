@@ -1,7 +1,7 @@
 """Short-lived identity for one explicitly named, already running Windows app.
 
 Discovery uses window class, ownership and executable identity. Reusing
-KiCad Preferences also checks the owned dialog caption. No document
+Preferences also checks the owned dialog caption. No document
 titles, tab lists, command lines or accessibility trees enter the selector.
 """
 from contextlib import contextmanager
@@ -31,13 +31,13 @@ APPS = {
     "excel": ("XLMAIN", r"Microsoft Office\root\Office16\EXCEL.EXE"),
     "powerpnt": ("PPTFrameClass", r"Microsoft Office\root\Office16\POWERPNT.EXE"),
     "vlc": ("Qt5QWindowIcon", r"VideoLAN\VLC\vlc.exe"),
+    "audacity": (WX, r"Audacity\Audacity.exe"),
 }
 # A match here authorizes window selection only. The menu helpers have
 # separate, smaller sets of applications and actions.
 WINDOWS_APPS = {
     **APPS,
     "onenote": ("Framework::CFrame", r"Microsoft Office\root\Office16\ONENOTE.EXE"),
-    "audacity": (WX, r"Audacity\Audacity.exe"),
     "explorer": ("CabinetWClass", "explorer.exe"),
 }
 
@@ -143,10 +143,12 @@ def _single(desktop, app, paths, stop, *, preferences=False):
     if not found:
         raise ProbeError("named_missing")
     if not desktop.ready(found[1]):
-        # Only a request for a specific KiCad preference may reuse the
+        # Only a request for a specific preference may reuse the
         # disabled editor's existing modal. Keep every other command blocked.
-        if preferences is True and app in ("pcbnew", "eeschema"):
+        if preferences is True and app in ("pcbnew", "eeschema", "audacity"):
             from .preference_window import dialog
+            if app == "audacity":
+                from .menu_preferences import audio_dialog as dialog
             pid, editor, thread = found
             modal = desktop.owner(editor, 6)  # GW_ENABLEDPOPUP
             if (not desktop.enabled(editor) and not desktop.owner(editor, 4) and desktop.shown(editor)

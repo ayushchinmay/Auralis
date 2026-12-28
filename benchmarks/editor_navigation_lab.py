@@ -20,6 +20,7 @@ from skyfall.session import Session
 
 SPEECH = {"stats": "open board statistics", "palette": "open command palette",
           "player-voice": "where are preferences in v l c",
+          "audacity-pages": "where can i reduce audio latency in audacity",
           "erc": "open electrical rules checker", "named-palette": "open command palette in vs code",
           "named-stats": "open board statistics in key cad",
           "named-erc": "open electrical rules checker in key cad schematic"}
@@ -98,6 +99,9 @@ def main():
             elif app == "vlc":
                 from benchmarks.vlc_lab import exercise_vlc
                 result = exercise_vlc(name, home, job, task, audio)
+            elif app == "audacity":
+                from benchmarks.audacity_lab import exercise as exercise_audacity
+                result = exercise_audacity(name, home, job, task, audio)
             elif app in ("code", "native", "custom"):
                 layout = task.removeprefix("layout-") if task.startswith("layout-") else None
                 if task == "layout-stop":
@@ -115,7 +119,7 @@ def main():
         return
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.117.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.118.0") if "--installed" in sys.argv else None
         for arg in sys.argv[1:]:
             if arg != "--installed":
                 app, _, task = arg.partition("/")

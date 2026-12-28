@@ -832,7 +832,7 @@ class Workspace:
                 steps = " → ".join(preview_path(*route) for route in routes)
                 return Review("navigation", "Navigation preview", steps + ". Choose Open to navigate.", "preview")
             if isinstance(program, str) and program.lower() in IMAGES:
-                if routes and (routes[0][0] in OFFICE or routes[0][0] == "vlc" or
+                if routes and (routes[0][0] in OFFICE or routes[0][0] in ("vlc", "audacity") or
                                DESTINATIONS[routes[0][0]][routes[0][1]].preference_path or
                                len(routes) > 1 or not text.lower().startswith("where")):
                     self._verify(stop)

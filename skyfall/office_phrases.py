@@ -1,4 +1,4 @@
-"""Exact, app-scoped descriptions of Office menus and KiCad tools."""
+"""Exact, app-scoped descriptions of Office menus and editor tools."""
 import re
 
 from .editors import DESTINATIONS
@@ -27,6 +27,23 @@ _KICAD = {
     "page": (r"(?:page setup|page settings|sheet size)", _ADJUST + r"(?:sheet|page) size"),
 }
 _ROUTES = {
+    "audacity": {
+        "auddevice": (r"(?:audio (?:device|input|output|interface|settings)|sample rate|buffer (?:size|length)|"
+                      r"audio latency|latency compensation|microphone|headphones|speakers?)",
+                      r"(?:(?:reduce|lower|adjust|change|set|fix) (?:the )?"
+                      r"(?:audio latency|latency|latency compensation|buffer (?:size|length)|audio buffer(?: size)?|"
+                      r"(?:project |default )?sample rate)|"
+                      r"(?:pick|choose|select|set|configure|switch(?: to)?|adjust|change) (?:(?:the|my) )?"
+                      r"(?:microphone|headphones|speakers?|(?:audio|recording|playback|input|output) device|"
+                      r"audio (?:input|output|interface|settings)))"),
+        "audplay": (r"playback (?:settings|preferences)", _ADJUST + r"playback settings"),
+        "audrecord": (r"recording (?:settings|preferences)", _ADJUST + r"recording settings"),
+        "audmidi": (r"midi (?:devices|settings|input|output)", _ADJUST + r"midi (?:devices?|settings|input|output)"),
+        "audquality": (r"quality (?:settings|preferences)", _ADJUST + r"(?:quality settings|dithering)"),
+        "audinterface": (r"(?:interface settings|theme|language)", _ADJUST + r"(?:(?:interface )?(?:theme|language))"),
+        "audkeys": (r"(?:keyboard shortcuts|key bindings|hotkeys|shortcut settings)",
+                    r"(?:edit|remap|set|change|customize) (?:the )?(?:keyboard shortcuts|key bindings|shortcuts|hotkeys)"),
+    },
     "winword": {
         "menuorientation": (_ORIENTATION, _ADJUST + _ORIENTATION + rf"|use {_ORIENTATION}"
                             r"|(?:switch|set the page) to (?:landscape|portrait)"),
