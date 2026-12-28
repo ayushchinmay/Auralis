@@ -1,0 +1,54 @@
+"""Search public, fixed navigation routes without interpreting the search text."""
+from dataclasses import dataclass
+from functools import cache
+
+from . import editors, launch, navigation, settings_pages
+
+
+@dataclass(frozen=True)
+class Tool:
+    app: str
+    key: str
+    title: str
+    path: str
+    command: str
+    keywords: str
+
+
+@cache
+def catalog():
+    groups = []
+    for app, name in navigation.APP_NAMES.items():
+        destinations = editors.DESTINATIONS.get(app)
+        if destinations:
+            keys = destinations.keys()
+        elif app in ("chrome", "msedge"):
+            keys = ("tasks", "downloads", "extensions", "settings",
+                    "bookmarks" if app == "chrome" else "favorites", *navigation.SECTIONS)
+        else:
+            continue
+        tools = []
+        for key in keys:
+            title = navigation.LABELS[key]
+            command = f"Open {title} in {name}"
+            if navigation.fixed_plan(command, app + ".exe") != ((app, key),):
+                continue
+            path = navigation.preview_path(app, key)
+            aliases = destinations[key].aliases if destinations else ()
+            keywords = " ".join((name, title, path, *launch.CATALOG[app].aliases, *aliases))
+            tools.append(Tool(app, key, title, path, command, keywords.casefold()))
+        if tools:
+            groups.append((name, tuple(tools)))
+    pages = []
+    for key, page in settings_pages.PAGES.items():
+        command = f"Open Windows {page.heading} settings"
+        if settings_pages.request(command) == page:
+            pages.append(Tool("windows", key, page.heading, page.path, command, page.path.casefold()))
+    groups.append(("Windows Settings", tuple(pages)))
+    return tuple(groups)
+
+
+def browse(query):
+    terms = query[:120].casefold().split()
+    return [(name, found) for name, rows in catalog()
+            if (found := tuple(row for row in rows if all(t in row.keywords for t in terms)))]

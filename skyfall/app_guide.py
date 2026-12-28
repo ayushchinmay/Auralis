@@ -936,7 +936,7 @@ def search_web(text, approve):
 class GuideDialog:
     """Search shipped defaults without enumerating installed or open apps."""
 
-    def __init__(self, parent, initial="", *, preview_topic=None):
+    def __init__(self, parent, initial="", *, preview_topic=None, open_tool=None, allow_start=False):
         import tkinter as tk
         from tkinter import messagebox, ttk
         from . import theme
@@ -954,7 +954,8 @@ class GuideDialog:
         header = tk.Frame(win, bg=NAV, padx=22, pady=16)
         header.pack(fill="x")
         label(header, "App guide", 17, TEXT, True).pack(side="left")
-        mode = tk.StringVar(master=win, value="Shortcuts")
+        mode = self.mode = tk.StringVar(master=win, value="Shortcuts")
+        self.tool_buttons = {}
         browser = tk.StringVar(master=win, value="chrome")
 
         def segments(parent, variable, choices):
@@ -968,7 +969,8 @@ class GuideDialog:
             return group
 
         if preview_topic:
-            segments(header, mode, (("Shortcuts", "Shortcuts"), ("Docs", "Docs"))).pack(side="right")
+            tabs = ("Shortcuts", "Tools", "Docs") if open_tool else ("Shortcuts", "Docs")
+            segments(header, mode, [(tab, tab) for tab in tabs]).pack(side="right")
         else:
             label(header, "APPS & WEBSITES", 9, ACCENT, True).pack(side="right")
         bar = tk.Frame(win, bg=BASE, padx=20, pady=14)
@@ -1084,7 +1086,42 @@ class GuideDialog:
                         row.pack(anchor="w", pady=(4, 0))
                     option(row, "With " + tool, lambda k=key, e=editor, d=dialog: prepare(k, e, d))
 
+        def show_tools(name, tools):
+            label(detail, name, 15, TEXT, True).pack(anchor="w")
+            hint = ("Open goes directly to Windows Settings." if tools[0].app == "windows"
+                    else "Open can start this app if needed." if allow_start
+                    else "Open uses a running app. Enable app startup in Ask to launch it.")
+            label(detail, hint, 9, MUTED, wraplength=int(380*scale)).pack(anchor="w", pady=(4, 0))
+
+            def choose(tool, preview):
+                win.destroy()
+                if preview:
+                    preview_topic(tool.command)
+                else:
+                    open_tool(tool)
+
+            for tool in tools:
+                tk.Frame(detail, bg=LINE, height=1).pack(fill="x", pady=(10, 7))
+                row = tk.Frame(detail, bg=SURFACE)
+                row.pack(fill="x")
+                buttons = {}
+                for caption in ("Open", "Preview"):
+                    primary = caption == "Open"
+                    button = tk.Button(row, text=caption, cursor="hand2", bd=0, padx=10, pady=6,
+                                       bg=theme.PRIMARY if primary else BASE,
+                                       fg=theme.ON_PRIMARY if primary else ACCENT,
+                                       activebackground=theme.HOVER, activeforeground=TEXT,
+                                       font=(FONT, 10, "bold"),
+                                       command=lambda t=tool, p=not primary: choose(t, p))
+                    button.pack(side="right", padx=3)
+                    buttons[caption] = button
+                self.tool_buttons[tool.app, tool.key] = buttons
+                label(row, tool.title, 10, TEXT, True, wraplength=int(210*scale)).pack(side="left")
+                if tool.path != tool.title:
+                    label(detail, tool.path, 9, MUTED, wraplength=int(375*scale)).pack(anchor="w")
+
         def show(_=None):
+            self.tool_buttons.clear()
             viewport.yview_moveto(0)
             for child in detail.winfo_children():
                 child.destroy()
@@ -1098,6 +1135,8 @@ class GuideDialog:
                 label(detail, hint, 10, MUTED, wraplength=int(350*scale)).pack(anchor="w", pady=8)
                 return
             profile, commands = matches[apps.curselection()[0]]
+            if mode.get() == "Tools":
+                return show_tools(profile, commands)
             if mode.get() == "Docs":
                 return show_docs(profile, commands)
             label(detail, profile.title, 15, TEXT, True).pack(anchor="w")
@@ -1129,7 +1168,11 @@ class GuideDialog:
             if preview_topic:
                 note.configure(text=shortcuts_note)
             docs = mode.get() == "Docs"
-            if docs:
+            if mode.get() == "Tools":
+                from . import guide_tools
+                matches[:] = guide_tools.browse(query.get())
+                count.configure(text=f"{sum(len(rows) for _, rows in matches)} tools")
+            elif docs:
                 from . import guide_topics
                 matches[:] = guide_topics.browse(query.get())
                 count.configure(text=f"{sum(len(rows) for _, rows in matches)} chapters")
@@ -1138,7 +1181,7 @@ class GuideDialog:
                 count.configure(text=f"{len(matches)} of {len(PROFILES)} guides")
             apps.delete(0, "end")
             for profile, _ in matches:
-                apps.insert("end", "  " + (profile if docs else profile.title))
+                apps.insert("end", "  " + (profile if mode.get() != "Shortcuts" else profile.title))
             if matches:
                 apps.selection_set(0)
                 apps.see(0)
@@ -1146,7 +1189,8 @@ class GuideDialog:
 
         def change_mode(*_):
             docs = mode.get() == "Docs"
-            prompt.configure(text="Find a guide or topic" if docs else "Find an app, site or command")
+            prompt.configure(text="Find a tool or setting" if mode.get() == "Tools" else
+                             "Find a guide or topic" if docs else "Find an app, site or command")
             refresh()
             entry.focus_set()
 

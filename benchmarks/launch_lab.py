@@ -67,7 +67,7 @@ INSPECTIONS = {
     "sequence-downloads": ("Open Chrome to troubleshoot missing downloads", ("chrome",), ("downloads", "downloadprefs")),
     "sequence-extensions": ("Open VS Code to troubleshoot extensions", ("code",), ("addons", "output")),
 }
-SEQUENCES = (*DESIGN, *INSPECTIONS, "sequence-files", "sequence-file-ai", "sequence", "sequence-return", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
+SEQUENCES = (*DESIGN, *INSPECTIONS, "sequence-guide", "sequence-files", "sequence-file-ai", "sequence", "sequence-return", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
              "sequence-routines", "sequence-plan", "sequence-purpose-launch", "sequence-purpose-ai")
 
 
@@ -568,6 +568,33 @@ def launch_by_purpose(panel, children, requested, run, desk, wait):
     check("Task Manager - Google Chrome" in dict(lab.windows(desk, children[0].pid)).values(), "missing dialog")
     check(not panel.session.router and not panel.work.pid and not panel.work.check, "unexpected inference or connection")
     return dict(voice=True, startup=True, replay=True, reused=True, task_manager=True)
+
+
+def guide_trial(panel, children, requested, desk, wait):
+    def select(query, app, key, action):
+        guide = panel.open_guide()
+        guide.mode.set("Tools")
+        guide.query.set("unmatched private search")
+        check(not guide.tool_buttons, "stale tools")
+        guide.query.set(query)
+        guide.win.update()
+        guide.tool_buttons[app, key][action].invoke()
+        wait()
+
+    wait()
+    with patch.object(Session, "model_call", side_effect=AssertionError("unexpected inference")):
+        select("chrome downloads", "chrome", "downloads", "Preview")
+        check(not children and not requested and "Chrome" in panel.text.get(), "unsafe preview")
+        if not panel.allow_start.get():
+            panel.launch_toggle.invoke()
+        select("chrome downloads", "chrome", "downloads", "Open")
+        check(len(requested) == 1, "Chrome not activated")
+        check(dict(lab.windows(desk, children[0].pid))[requested[0]].startswith("Download history"), "Chrome page")
+        requested.clear()  # Return foreground to Ask for a second independent click.
+        select("VS Code git", "code", "scm", "Open")
+        check(len(requested) == 1 and len(children) == 2, "Code not activated "+panel.detail.cget("text"))
+        check_code(requested[0], children[1].pid, "scm")
+    return {"tools": 2, "preview": True, "model_calls": 0}
 
 
 def inferred_file(panel, children, requested, run, desk, wait, home):
@@ -1104,6 +1131,8 @@ def exercise_start(name, home, job, task):
                     return fresh_puzzle(panel, app, children, requested, run, wait, generated)
                 return named_puzzle(panel, app, children, requested, run, wait,
                                     lambda: owned(desk, job, images[0]))
+            if task == "sequence-guide":
+                return guide_trial(panel, children, requested, desk, wait)
             if task == "sequence-file-ai":
                 return inferred_file(panel, children, requested, run, desk, wait, home)
             if task == "sequence-files":

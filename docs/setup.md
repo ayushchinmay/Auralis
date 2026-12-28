@@ -1543,6 +1543,15 @@ retrying. The assistant never retries a visit on its own.
 
 ### Find a topic and open its tool
 
+In the Windows development build after 0.157.0, start in **Ask** with no
+window selected. Choose **App guide**, then **Tools**. Type `Chrome downloads`
+to filter the offline list. Choose **Preview** to review the request or
+**Open** to go directly to Download history. Search words only filter
+the list. Open uses the selected entry's built-in command.
+Windows Settings opens directly. For other apps, start the app yourself
+or allow startup in Ask before opening the guide. Move the mouse or press
+Esc to interrupt navigation.
+
 Start in **Ask** with no window picked. Choose **App guide → Docs** to
 search 68 chapters across 11 guides. Filter by app or topic, pick Chrome
 or Edge, then choose **Preview page**. For a paired action, choose a

@@ -545,6 +545,12 @@ including after uninstall.
 
 ### App guide
 
+In the Windows development build, choose **Ask** without a selected window,
+then **App guide → Tools**. Search for `Chrome task manager` or `VS Code git`.
+**Preview** shows the route and **Open** runs it. The 189 destinations include
+Windows Settings pages. Other apps must be running unless you enable app startup
+in Ask. The Tools tab is not included in the 0.157.0 installer.
+
 Search the [120 offline profiles](docs/app-guide.md) for 70 desktop apps and editors
 and 50 websites. These are curated defaults. Use **App guide** beside the
 request field, or choose **Ask** and try `Where is the mixer in FL Studio?`,

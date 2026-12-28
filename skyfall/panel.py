@@ -383,12 +383,31 @@ class Panel(RoutinePanel):
         from .app_guide import GuideDialog
         self.reset()
 
+        def available():
+            return (os.name == "nt" and self.ask_mode.get() and not self.work.pid
+                    and not self.pid_text.get().strip() and not self.target_image
+                    and not self.busy and not self.closing and not self.applying
+                    and not self.drawing and self.countdown is None)
+
         def preview_topic(command):
-            if not self.busy and not self.closing and self.ask_mode.get() and not self.work.pid:
+            if available():
                 self.quick(command)
 
-        named = os.name == "nt" and self.ask_mode.get() and not self.work.pid and not self.pid_text.get().strip()
-        GuideDialog(self.root, initial, preview_topic=preview_topic if named else None)
+        def open_tool(tool):
+            from .guide_tools import catalog
+            if not available() or not any(tool in rows for _, rows in catalog()):
+                return
+            self.text.set(tool.command)
+            expected = "Open Settings" if tool.app == "windows" else "Open"
+            if self.allow_start.get() == allow_start and self.navigation_action() == expected:
+                self.open_destination()
+            else:
+                self.preview()
+
+        named = available()
+        allow_start = self.allow_start.get() if named else False
+        return GuideDialog(self.root, initial, preview_topic=preview_topic if named else None,
+                           open_tool=open_tool if named else None, allow_start=allow_start)
 
     def init_reminders(self, path):
         if path is None:
