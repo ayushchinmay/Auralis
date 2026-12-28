@@ -1,5 +1,38 @@
 # Open Computer Use measurements
 
+## Named KiCad pages in 0.116.0
+
+The installed Windows app started in Ask with no window selected.
+A second process checked the selected item and its parent in the
+real English KiCad 10 Preferences dialog after every request.
+
+| Request | Result |
+| --- | --- |
+| “Where can I change colors” with a named editor | Preview and a three-step budget both left Preferences closed. With permission and four steps available, the app opened Colors under the requested editor. |
+| Fixed requests and repeat in both editors | Verified seven destinations in PCB Editor and nine in Schematic Editor, plus a repeat in each. Each editor reused its dialog. No model calls. |
+| Toolbars followed by Grids | The navigator ignored the separate tree of toolbar commands and verified Grids under the original editor. |
+| “In KiCad PCB Editor, show me where to adjust the spacing between grid lines” | Local `qwen3.5:4b` selected the Grids route. Replay with AI off verified the same selection. One inference across both requests. |
+| Search for Colors in a picked dialog without naming a parent | The app detected duplicate names and left Hotkeys selected. |
+
+On the separate picked-window regression path, a single pass from
+dispatch to panel completion took 1.16 seconds for Hotkeys and 3.00
+seconds for Schematic Editor Colors. Rechecking took 0.37 and 0.31
+seconds respectively. Switching branches to the other Colors page
+took 4.82 seconds. These samples exclude speech recognition and the
+independent observer. They do not measure the named route or a competitor.
+
+The lab used disposable profiles on inactive Windows desktops.
+Zira audio went through the speech recognizer. Foreground transfer
+and the input clock were simulated. The lab did not exercise physical
+input or a live microphone. These checks cover navigation only.
+The upgrade from 0.115.0 preserved the previous build, saved preferences,
+a routine and a synthetic user file through restart and uninstall.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed pcb/named-pages schematic/named-pages pcb/named-page-ai pcb/discover schematic/tree
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Nested settings tabs in 0.115.0
 
 The installed Windows panel received “Where can I reduce audio latency?”

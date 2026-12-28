@@ -208,6 +208,17 @@ def cost(routes):
                for app, key in routes)
 
 
+def preference_page(routes):
+    """Only a complete, terminal KiCad route can cross into an owned modal."""
+    from .ollama import ProbeError
+    for app, key in routes:
+        entry = editors.DESTINATIONS.get(app, {}).get(key)
+        if entry and entry.preference_path:
+            if len(routes) != 1 or app not in ("pcbnew", "eeschema"):
+                raise ProbeError("tabs_invalid_request")
+            return entry
+
+
 @contextmanager
 def checked_image(routes, pid, handle):
     from .ollama import ProbeError
@@ -226,6 +237,12 @@ def checked_image(routes, pid, handle):
 
 def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=None, spare=0):
     """One input boundary across the batch, one new observation per destination."""
+    if page := preference_page(routes):
+        from .tree_navigation import navigate_preference
+        app, action = routes[0]
+        state = navigate_preference(run, app, page, pid, handle, boundary, stop, verify, focus)
+        run.emit(dict(event="editor_navigation", editor=app, action=action, status=state))
+        return [state]
     results = []
     editor = routes[0][0] in editors.DESTINATIONS
     with (DispatchGuard(boundary, stop, target_focus=handle) as guard,

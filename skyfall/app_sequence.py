@@ -5,7 +5,7 @@ from functools import partial
 from pathlib import Path
 import re
 
-from . import goal_views, launch, named_window, navigation, target
+from . import editors, goal_views, launch, named_window, navigation, target
 from .interruption import DispatchGuard
 from .ollama import ProbeError
 
@@ -48,7 +48,7 @@ def _app_list(text):
 
 def _can_continue(app, routes):
     # Separate windows, modal dialogs and transient pickers end a request.
-    return not routes or (app not in ("pcbnew", "eeschema", "vlc") and not routes[-1][1].startswith("menu") and
+    return not routes or (app not in editors.DIALOG_APPS and not routes[-1][1].startswith("menu") and
                           routes[-1][1] not in ("tasks", "palette", "quick"))
 
 
@@ -104,9 +104,9 @@ def parse(text, *, ai=False):
             steps[-1] = Step(previous.app, command, previous.explicit)
     if not 2 <= len(steps) <= 4 or len({s.app for s in steps}) != len(steps):
         return ()
-    # An unresolved description has no routes yet. A player tool is
-    # terminal even before AI picks the dialog. A plain launch is fine.
-    if any((s.app == "vlc" and s.command) or not _can_continue(s.app, s.routes()) for s in steps[:-1]):
+    # Reject a non-final dialog even before AI picks the page. A plain launch is fine.
+    if any((s.app in editors.DIALOG_APPS and s.command) or not _can_continue(s.app, s.routes())
+           for s in steps[:-1]):
         return ()
     return tuple(steps)
 
@@ -198,7 +198,8 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
                 path = leases.enter_context(launch.executable(app, desktop))
                 guard.check()
                 try:
-                    window = leases.enter_context(named_window.select(app, stop, expected_path=path))
+                    options = {"preferences": True} if navigation.preference_page(routes) else {}
+                    window = leases.enter_context(named_window.select(app, stop, expected_path=path, **options))
                 except ProbeError as error:
                     if (str(error) != "named_missing" or
                             not (startup is True or (explicit is True and step.explicit))):

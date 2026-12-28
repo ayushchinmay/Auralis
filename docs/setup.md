@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.115.0
+# Install Open Computer Use 0.116.0
 
 ## Find a file in Explorer
 
@@ -111,7 +111,27 @@ Browsers and supported editors have separate commands.
 
 ## Open a nested settings page
 
-In Windows **Ask**, choose **Pick window**. Select a trusted desktop
+For a standalone English KiCad 10 editor, you can leave the window
+blank in **Ask**. Try “Where can I change colors in KiCad PCB Editor?”
+Choose **Open** or enable automatic opening on Enter or voice. The cursor
+opens Preferences and selects Colors under PCB Editor. Leave the dialog
+open and ask “Where can I change the grid spacing in KiCad PCB Editor?”
+For speech, say “key cad P C B editor” or “key cad schematic”.
+
+Both editors support Colors, Grids, Toolbars, Display Options, Editing
+Options, Hotkeys and Common. The Schematic Editor also supports Field
+Name Templates and Simulator settings. “Open the hotkey list in KiCad
+PCB Editor” displays the list. “Where can I change keyboard shortcuts
+in KiCad PCB Editor?” opens the Hotkeys page for customization.
+The cursor stops on the requested page and leaves the settings alone.
+
+Name exactly one editor with a single visible window. Put the page last
+in a sequence. Allow four steps for a nested page and one more if the
+app needs to start. With local AI enabled, try “In KiCad PCB Editor,
+show me where to adjust the spacing between grid lines”. You can use
+**Replay** or save the verified route as a routine with AI off.
+
+To work in a window you select, choose **Ask → Pick window**. Select a trusted desktop
 app's settings dialog with one visible tree or a labeled strip of
 settings tabs. You can also pick a standalone KiCad 10 editor.
 **Preview** shows what the cursor will look for. Choose **Open page**.
@@ -909,8 +929,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.115.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.115.0.txt)
+1. Get **Open-Computer-Use-0.116.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.116.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

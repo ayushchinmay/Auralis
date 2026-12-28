@@ -187,12 +187,12 @@ def _start_checked(app, desktop, path, boundary, stop, verify_source):
 
 
 @contextmanager
-def acquire(app, boundary, stop, *, allow_start):
+def acquire(app, boundary, stop, *, allow_start, preferences=False):
     """Only an absent window can lead to startup. Never replay a failed action."""
     launched = False
     with ExitStack() as stack:
         try:
-            window = stack.enter_context(named_window.select(app, stop))
+            window = stack.enter_context(named_window.select(app, stop, preferences=preferences))
         except ProbeError as error:
             if str(error) != "named_missing" or allow_start is not True:
                 raise

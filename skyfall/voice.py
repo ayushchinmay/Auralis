@@ -123,7 +123,7 @@ def named_commands():
     for app, entries in DESTINATIONS.items():
         for key, entry in entries.items():
             speech = {"pcbnew": "key cad", "eeschema": "key cad schematic"}.get(app, CATALOG[app].spoken)
-            if app == "pcbnew" and key in SHARED:
+            if app == "pcbnew" and (key in SHARED or entry.preference_path):
                 speech = "key cad p c b editor"
             topic = entry.title.lower().replace("3d", "three d")
             words[f"open {topic} in {speech}"] = f"Open {entry.title} in {NAMES[app]}"
@@ -149,7 +149,11 @@ def purpose_commands():
                     "Show me where to use landscape mode in Word",
                     "Show me where to keep the first row visible in Excel",
                     "Show me where to change slide dimensions in PowerPoint"))
-    return {phrase.lower().replace("powerpoint", "power point"): phrase for phrase in phrases}
+    words = {phrase.lower().replace("powerpoint", "power point"): phrase for phrase in phrases}
+    for spoken, editor in (("key cad p c b editor", "PCB Editor"), ("key cad schematic", "Schematic Editor")):
+        for goal in ("keyboard shortcuts", "the grid spacing", "colors"):
+            words[f"where can i change {goal} in {spoken}"] = f"Where can I change {goal} in KiCad {editor}?"
+    return words
 
 
 WEB_SPOKEN = {"ChatGPT": "chat g p t", "GitHub": "git hub", "GitLab": "git lab",
@@ -373,10 +377,10 @@ def grammar_frame(phrases):
         raise ProbeError("voice_engine")
     payload = "|".join(phrases).encode("ascii")
     if len(payload) > MAX_GRAMMAR_BYTES:
-        # Encode only a leading prefix. Both markers are outside the input
+        # Encode only a leading prefix. The markers are outside the input
         # alphabet. SpeechBridge reconstructs the same phrases in order.
         def compress(word):
-            for prefix, marker in (("where is the ", "~"), ("where are the ", "^")):
+            for prefix, marker in (("where is the ", "~"), ("where are the ", "^"), ("open ", "!")):
                 if word.startswith(prefix):
                     return marker + word[len(prefix):]
             return word

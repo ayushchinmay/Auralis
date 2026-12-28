@@ -43,7 +43,8 @@ class TitleRequest(TestCase):
             wire = voice.grammar_frame(words)
             self.assertLessEqual(len(wire), 72*1024+4)
             decoded = ["where is the " + item[1:] if item.startswith("~") else
-                       "where are the " + item[1:] if item.startswith("^") else item
+                       "where are the " + item[1:] if item.startswith("^") else
+                       "open " + item[1:] if item.startswith("!") else item
                        for item in wire[4:].decode("ascii").split("|")]
             self.assertEqual(decoded, list(words))
             if browser != "named":

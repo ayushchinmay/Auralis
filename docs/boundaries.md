@@ -1537,10 +1537,22 @@ arms one in-memory replay command for the connection. It stores the
 topic or explicit path and never stores a handle, coordinates or a
 permission to act again.
 
+Named requests for a KiCad page identify a single standalone editor.
+The request grants no continuing attachment. Automatic opening is
+off by default. With local AI enabled, the editor name must still
+resolve before inference. Only matching catalog views and abstention
+are offered. A resolved page ends the request. Replay stores the
+fixed destination and verifies the window and page again.
+
 KiCad uses a signed, standard installation and the existing fixed
 Preferences menu command. The focus handoff is limited to the English
 Preferences dialog owned by that editor, on its thread and in its
-process. The helper locates one SysTreeView32 under this dialog.
+process. Only a page request can reuse the disabled editor's active
+Preferences popup during named window selection. Another modal stops
+the request. The helper requires one navigation tree at the expected
+depth, with Common, Mouse and Touchpad, and Hotkeys as its first roots.
+Additional trees must be deeper inside the same page container, as in
+Toolbars. The cursor never selects their entries.
 For discovery it checks up to 256 existing nodes, including materialized
 children of collapsed parents, and refuses editable tree labels.
 It verifies item roles, names,

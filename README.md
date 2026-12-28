@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.115.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.116.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.115.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.116.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -47,9 +47,11 @@ selects the page and leaves the control untouched. You can opt into
 automatic navigation for this connection. See
 [finding a tab by its controls](docs/setup.md#find-a-tab-by-its-controls).
 
-**Find a settings page without knowing the path.** Pick the main KiCad
-PCB or Schematic Editor and ask “Where can I change keyboard shortcuts?”
-Choose **Open page**. The cursor opens Preferences and selects Hotkeys.
+**Find a settings page without knowing the path.** In Ask, leave the
+window blank and try “Where can I change colors in KiCad PCB Editor?”
+Choose **Open** or enable opening on Enter or voice. The cursor opens
+Preferences and verifies Colors under PCB Editor. Try “Open grid settings
+in KiCad PCB Editor” to switch pages within that same dialog.
 In another trusted app, pick its settings dialog and try “Where is the
 buffer size in settings?” The cursor can navigate a tree or switch to
 Audio and check the tabs inside. With local AI enabled, try “Where can

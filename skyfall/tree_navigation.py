@@ -106,8 +106,32 @@ def navigate(work, goal, boundary, stop, progress):
     if not tree_goals.eligible(image):
         raise ProbeError("tabs_window")
     limit = min(8, work.session.config["safety"]["max_batch"])
+
+    def verify_workspace(_):
+        work._verify(stop)
+        if (work.check is not lease or work.pid != pid or work.handle != handle or work.writable is not True
+                or lease.image_name() != image):
+            raise ProbeError("tabs_stale")
+
+    return _navigate(work.session.run, image.lower()[:-4], pid, handle, lease, goal, limit, boundary,
+                     stop, verify_workspace, None, progress)
+
+
+def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, focus):
+    """Reuse the same verified modal handoff without granting a standing connection."""
+    from . import editors, target
+    if (os.name != "nt" or not boundary or stop is None or app not in ("pcbnew", "eeschema")
+            or page not in editors.DESTINATIONS[app].values() or not page.preference_path):
+        raise ProbeError("tabs_window")
+    goal = tree_goals.Goal(page.preference_path)
+    if not _valid(goal) or page.cost != len(goal.labels) + 2:
+        raise ProbeError("tabs_invalid_request")
+    with target.bind(pid, handle) as lease:
+        return _navigate(run, app, pid, handle, lease, goal, page.cost, boundary, stop, verify, focus, None)
+
+
+def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_source, focus, progress):
     desktop = named_window.Desktop()
-    app = image.lower()[:-4]
     kicad = app in ("pcbnew", "eeschema")
     with ExitStack() as stack:
         extra = ()
@@ -126,24 +150,29 @@ def navigate(work, goal, boundary, stop, progress):
 
         def verify():
             guard.check()
-            work._verify(stop)
-            if (work.check is not lease or work.pid != pid or work.handle != handle or work.writable is not True
-                    or lease.image_name() != image):
-                raise ProbeError("tabs_stale")
+            # Opening a modal disables its editor. After that transition
+            # retain the original process lease and check the owned dialog.
+            opening = kicad and guard.needs_menu and (guard.opening or guard.destination != guard.editor)
+            verify_source(None if opening else stop)
             if kicad and guard.destination != guard.editor and not guard.valid(guard.destination):
                 raise ProbeError("tabs_stale")
             guard.check()
 
-        program = stack.enter_context(compiled_helper(work.session.run, "TreeNav"))
+        program = stack.enter_context(compiled_helper(run, "TreeNav"))
         verify()
         picked = guard.destination if kicad else handle
-        named_window.focus_window(desktop, picked, stop, guard)
+        if focus is None:
+            named_window.focus_window(desktop, picked, stop, guard)
+        else:
+            if picked != handle:
+                raise ProbeError("named_changed")
+            focus(guard)
         verify()
         if guard.boundary[1] != picked:
             raise ProbeError("named_focus")
         try:
             if kicad and guard.needs_menu:
-                status, limit = guard.enter_preferences(work.session.run, app, limit, verify)
+                status, limit = guard.enter_preferences(run, app, limit, verify)
                 if status:
                     return status
                 picked = guard.destination
@@ -151,7 +180,7 @@ def navigate(work, goal, boundary, stop, progress):
                 if guard.boundary[1] != picked:
                     raise ProbeError("named_focus")
             with helper_process(program, str(pid), str(picked), guard.signal.key, *extra,
-                                run=work.session.run) as (child, receive):
+                                run=run) as (child, receive):
                 result = exchange(child, receive, goal, limit, verify, stop, progress, allow_tabs=not kicad)
                 receive(cancelled=stop, eof=True)
             verify()

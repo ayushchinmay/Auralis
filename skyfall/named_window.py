@@ -1,6 +1,7 @@
 """Short-lived identity for one explicitly named, already running Windows app.
 
-Discovery uses window class, ownership and executable identity. No window
+Discovery uses window class, ownership and executable identity. Reusing
+KiCad Preferences also checks the owned dialog caption. No document
 titles, tab lists, command lines or accessibility trees enter the selector.
 """
 from contextlib import contextmanager
@@ -112,14 +113,17 @@ class Desktop:
             raise ProbeError("named_unavailable")
         return candidates
 
-    def ready(self, hwnd):
+    def shown(self, hwnd):
         cloaked = w.DWORD()
-        return (self.visible(hwnd) and self.enabled(hwnd) and not self.iconic(hwnd) and
-                not self.owner(hwnd, 4) and self.attribute(hwnd, 14, c.byref(cloaked), c.sizeof(cloaked)) == 0
+        return (self.visible(hwnd) and not self.iconic(hwnd) and
+                self.attribute(hwnd, 14, c.byref(cloaked), c.sizeof(cloaked)) == 0
                 and not cloaked.value)
 
+    def ready(self, hwnd):
+        return self.enabled(hwnd) and not self.owner(hwnd, 4) and self.shown(hwnd)
 
-def _single(desktop, app, paths, stop):
+
+def _single(desktop, app, paths, stop, *, preferences=False):
     found = None
     for candidate in desktop.roots(WINDOWS_APPS[app][0]):
         if stop.is_set():
@@ -139,18 +143,27 @@ def _single(desktop, app, paths, stop):
     if not found:
         raise ProbeError("named_missing")
     if not desktop.ready(found[1]):
+        # Only a request for a specific KiCad preference may reuse the
+        # disabled editor's existing modal. Keep every other command blocked.
+        if preferences is True and app in ("pcbnew", "eeschema"):
+            from .preference_window import dialog
+            pid, editor, thread = found
+            modal = desktop.owner(editor, 6)  # GW_ENABLEDPOPUP
+            if (not desktop.enabled(editor) and not desktop.owner(editor, 4) and desktop.shown(editor)
+                    and dialog(desktop, editor, pid, modal) and desktop.shown(modal)):
+                return pid, modal, thread
         raise ProbeError("named_hidden")
     return found
 
 
 @contextmanager
-def select(app, stop, *, expected_path=None):
+def select(app, stop, *, expected_path=None, preferences=False):
     """Hold the process through interpretation, focus transfer and verification."""
     if os.name != "nt" or app not in WINDOWS_APPS or stop is None or stop.is_set():
         raise ProbeError("tabs_cancelled")
     desktop = Desktop()
     paths = set(_paths(app, desktop.folder))
-    identity = _single(desktop, app, paths, stop)
+    identity = _single(desktop, app, paths, stop, preferences=preferences)
     pid, hwnd, _ = identity
     with bind(pid, hwnd) as check:
         if expected_path is not None:
@@ -165,7 +178,7 @@ def select(app, stop, *, expected_path=None):
             if signal is not None:
                 if signal.is_set():
                     raise ProbeError("tabs_cancelled")
-                if (_single(desktop, app, paths, signal) != identity or
+                if (_single(desktop, app, paths, signal, preferences=preferences) != identity or
                         ntpath.normcase(check.image_path() or "") not in paths):
                     raise ProbeError("named_changed")
 

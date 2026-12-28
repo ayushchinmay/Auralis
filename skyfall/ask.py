@@ -567,7 +567,7 @@ class Workspace:
         """Grant only this request. Never connect the discovered app to other tools."""
         from . import launch
         from .interruption import DispatchGuard
-        from .navigation import cost, named_app
+        from .navigation import cost, named_app, preference_page
         if (os.name != "nt" or self.pid is not None or self.check is not None or
                 boundary is None or stop is None):
             raise ProbeError("tabs_window")
@@ -585,7 +585,8 @@ class Workspace:
             return prepared
         spare = self.session.config["safety"]["max_batch"] - cost(prepared[0])
         fits = spare >= 1
-        with launch.acquire(app, boundary, stop, allow_start=allow_start is True and fits) as (window, launched):
+        options = {"preferences": True} if preference_page(prepared[0]) else {}
+        with launch.acquire(app, boundary, stop, allow_start=allow_start is True and fits, **options) as (window, launched):
             pid, handle, verify, focus = window
             if command:
                 result = self._navigate(prepared, pid, handle, verify, boundary, stop, focus,
@@ -829,6 +830,7 @@ class Workspace:
                 return Review("navigation", "Navigation preview", steps + ". Choose Open to navigate.", "preview")
             if isinstance(program, str) and program.lower() in IMAGES:
                 if routes and (routes[0][0] in OFFICE or routes[0][0] == "vlc" or
+                               DESTINATIONS[routes[0][0]][routes[0][1]].preference_path or
                                len(routes) > 1 or not text.lower().startswith("where")):
                     self._verify(stop)
                     steps = " → ".join(DESTINATIONS[app][key].path for app, key in routes)

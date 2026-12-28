@@ -10,6 +10,7 @@ class Destination:
     title: str
     path: str
     aliases: tuple[str, ...]
+    preference_path: tuple[str, ...] = ()
 
     @property
     def cost(self):
@@ -25,6 +26,35 @@ SHARED = {
     "preferences": Destination("Preferences", "Preferences → Preferences", ("settings",)),
     "page": Destination("Page Settings", "File → Page Settings", ("page setup",)),
 }
+
+
+def kicad_pages(parent):
+    """Keep repeated leaf names anchored to the requested editor."""
+    def page(title, *aliases, common=False, leaf=None):
+        branch = (leaf or title,) if common else (parent, leaf or title)
+        path = " → ".join((SHARED["preferences"].path, *branch))
+        return Destination(title, path, aliases, tuple(label.lower() for label in branch))
+
+    pages = {
+        "prefbindings": page("Hotkey settings", "shortcut settings", "keyboard shortcut settings",
+                             "hotkey preferences", "key bindings", common=True, leaf="Hotkeys"),
+        "prefcommon": page("Common preferences", "common settings", common=True, leaf="Common"),
+        "prefdisplay": page("Display options", "display settings", "display preferences"),
+        "prefcolors": page("Color settings", "colors", "color preferences", "colour settings", "colours",
+                           "color scheme", "color theme", "colour scheme", "colour theme", leaf="Colors"),
+        "prefgrids": page("Grid settings", "grid spacing", "grids", "grid preferences", leaf="Grids"),
+        "prefediting": page("Editing options", "editing settings", "editing preferences"),
+        "preftoolbars": page("Toolbar settings", "toolbar layout", "toolbars", leaf="Toolbars"),
+    }
+    if parent == "Schematic Editor":
+        pages.update({
+            "preffields": page("Field name templates", "field templates"),
+            "prefsimulation": page("Simulator settings", "simulation settings", "simulator preferences",
+                                   leaf="Simulator"),
+        })
+    return pages
+
+
 SIDEBAR = {
     "explorer": Destination("Explorer", "Explorer", ("file explorer", "files sidebar", "explorer view")),
     "find": Destination("Search", "Search", ("search panel", "search view", "find in files")),
@@ -107,6 +137,7 @@ DESTINATIONS = {
     },
     "pcbnew": {
         **SHARED,
+        **kicad_pages("PCB Editor"),
         "board": Destination("Board Setup", "File → Board Setup", ("board settings",)),
         "stats": menu(PCB_MENUS, "Board statistics", "board stats", "show board statistics"),
         "hotkeys": menu(PCB_MENUS, "Hotkey list", "keyboard shortcuts", "hotkeys", "list hotkeys"),
@@ -115,6 +146,7 @@ DESTINATIONS = {
     },
     "eeschema": {
         **SHARED,
+        **kicad_pages("Schematic Editor"),
         "erc": menu(SCHEMATIC_MENUS, "Electrical Rules Checker", "erc", "electrical rule checker"),
         "bus": menu(SCHEMATIC_MENUS, "Bus syntax help", "bus syntax", "show bus syntax help"),
         "fields": menu(SCHEMATIC_MENUS, "Symbol fields", "symbol fields table", "bulk edit symbol fields"),
@@ -122,6 +154,7 @@ DESTINATIONS = {
     },
 }
 IMAGES = {app + ".exe": app for app in DESTINATIONS}
+DIALOG_APPS = frozenset(("vlc", "pcbnew", "eeschema"))
 NAMES = {"code": "VS Code", "pcbnew": "KiCad PCB Editor", "eeschema": "KiCad Schematic Editor", "vlc": "VLC", **OFFICE}
 APP = (r"(?:visual studio code|vs code|vscode|vlc(?: media player)?|(?:kicad )?(?:schematic|pcb) editor|"
        r"kicad|(?:microsoft )?(?:word|excel|power ?point))")
@@ -189,8 +222,8 @@ QUESTION = re.compile(rf"where (?:can|do|would|should) i (?P<goal>[a-z]+(?: [a-z
 
 
 def question(text, app):
-    # VLC descriptions must pass the cue-filtered goal_views parser.
-    if app == "vlc" or type(text) is not str or not text.isprintable() or len(text) > 130:
+    # Descriptions for these apps must pass the cue-filtered goal_views parser.
+    if app in DIALOG_APPS or type(text) is not str or not text.isprintable() or len(text) > 130:
         return None
     match = QUESTION.fullmatch(" ".join(text.lower().split()))
     if not match or match["app"] not in SCOPES[app]:

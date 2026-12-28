@@ -49,7 +49,8 @@ public class ReadTree {
    if((int)tree.get_accRole(id)!=36 || ((int)tree.get_accState(id)&0x20018001)!=0) throw new Exception();
    if(depth==0 && ((int)tree.get_accState(id)&2)==0) throw new Exception();
    var label=tree.get_accName(id);
-   if(Array.IndexOf(new[]{"Schematic Editor","PCB Editor","Colors","Display Options","Hotkeys"},label)<0) throw new Exception();
+   if(Array.IndexOf(new[]{"Schematic Editor","PCB Editor","Colors","Display Options","Hotkeys",
+        "Common","Editing Options","Grids","Toolbars","Simulator","Field Name Templates"},label)<0) throw new Exception();
    Console.WriteLine(label);
    selected=Read(h,0x110a,(IntPtr)3,selected);
   }
@@ -58,8 +59,12 @@ public class ReadTree {
 "@
 $match = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'SysTreeView32')
 $t=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,$match)
-if ($t.Count -ne 1 -or $t[0].Current.ProcessId -ne PID_VALUE -or $t[0].Current.IsPassword) {throw "wrong tree"}
-[ReadTree]::Inspect([IntPtr]$t[0].Current.NativeWindowHandle)
+# Observe the left column independently of the helper's native parent checks.
+$bounds=$root.Current.BoundingRectangle
+$nav=@($t | Where-Object { -not $_.Current.IsOffscreen -and
+ $_.Current.BoundingRectangle.Left -lt $bounds.Left + $bounds.Width * 0.15 })
+if ($nav.Count -ne 1 -or $nav[0].Current.ProcessId -ne PID_VALUE -or $nav[0].Current.IsPassword) {throw "wrong tree"}
+[ReadTree]::Inspect([IntPtr]$nav[0].Current.NativeWindowHandle)
 """
     path = Path(os.environ["WINDIR"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
     response = subprocess.run([path, "-NoProfile", "-NonInteractive", "-Command",
@@ -67,6 +72,106 @@ if ($t.Count -ne 1 -or $t[0].Current.ProcessId -ne PID_VALUE -or $t[0].Current.I
                               capture_output=True, timeout=20, creationflags=subprocess.CREATE_NO_WINDOW)
     check(response.returncode == 0, "preferences observer failed")
     return response.stdout.decode("ascii").splitlines()
+
+
+def exercise_named(desk, name, pid, editor, panel, wait, app, run, *, ai=False):
+    """Start at Ask with no connection. Check the real selection in a separate process."""
+    lab.isolated(desk, name)
+    parent = "PCB Editor" if app == "pcb" else "Schematic Editor"
+    spoken = "key cad p c b editor" if app == "pcb" else "key cad schematic"
+    desktop = named_window.Desktop()
+    origin = panel.root.winfo_id()
+    transfers, checks = [], []
+
+    def modal():
+        lab.isolated(desk, name)
+        choices = [h for h, title in lab.windows(desk, pid) if title == "Preferences"]
+        check(len(choices) <= 1, "extra dialog")
+        return choices[0] if choices else None
+
+    def activate(hwnd):
+        check(not transfers and hwnd == (modal() or editor), "wrong focus")
+        transfers.append(hwnd)
+        return True
+
+    def sample():
+        if not transfers:
+            return 120, origin
+        hwnd = modal()
+        return 120, hwnd if hwnd and desktop.enabled(hwnd) else editor
+
+    def request(command, path, voice=None, *, status="opened", inferred=False):
+        transfers.clear()
+        previous = modal()
+        start = len(run.events)
+        panel.text.set(command)
+        panel.preview()
+        expected = "Open with AI" if inferred else "Open"
+        check(panel.navigation_action() == expected and not panel.busy and not transfers, "preview failed")
+        if voice:
+            panel.voice_draft(voice)
+        else:
+            panel.open_button.invoke()
+        wait()
+        rows = [row["status"] for row in run.events[start:] if row["event"] == "editor_navigation"]
+        dialog = modal()
+        if rows != [status]:
+            current = inspect(desk, name, pid, dialog) if dialog else []
+            raise RuntimeError(f"{command}: {rows} {current} "+panel.summary.cget("text"))
+        check(dialog and (not previous or previous == dialog) and transfers == [previous or editor], "focus changed")
+        check(inspect(desk, name, pid, dialog) == path, "wrong branch "+command)
+        check(not panel.work.pid and not panel.work.check and panel.work.app_replay, "connection or replay")
+        checks.append(path[0])
+
+    desktop.activate = activate
+    with (patch.object(named_window,"Desktop",return_value=desktop),
+          patch("skyfall.interruption.input_reader",return_value=sample),
+          patch.object(panel.session, "model_call", wraps=panel.session.model_call) as calls):
+        if ai:
+            panel.checkbox.invoke()
+            wait()
+            request("In KiCad " + parent + ", show me where to adjust the spacing between grid lines",
+                    ["Grids", parent], inferred=True)
+            model = panel.session.router.row["selected_model"]
+            replay = panel.work.app_replay
+            panel.checkbox.invoke()
+            wait()
+            check(not panel.session.router and calls.call_count == 1, "model still in use")
+            calls.side_effect = AssertionError("unexpected replay inference")
+            request(replay, ["Grids", parent], status="present")
+            check(calls.call_count == 1, "replay inference")
+            panel.text.set("")
+            return dict(editor=app, pages=checks, reused=True, model_calls=1, model=model)
+        calls.side_effect = AssertionError("unexpected model")
+        words = "where can i change colors in " + spoken
+        with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
+            speech_only(engine)
+            audio = synthesize(speaker, words, "Zira")
+            voice = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                               Event(), ask=True, browser="named")
+        suffix = " in KiCad " + parent
+        check(voice.text == "Where can I change colors" + suffix + "?", "wrong speech")
+        panel.voice_draft(voice)
+        check(not panel.busy and not transfers and not modal(), "acted during preview")
+        with patch.dict(panel.session.config["safety"], max_batch=3):
+            panel.open_button.invoke()
+            wait()
+            check(not transfers and not modal() and not panel.work.app_replay, "over budget")
+        panel.auto_toggle.invoke()
+        request(voice.text, ["Colors", parent], voice)
+        request(panel.work.app_replay, ["Colors", parent], status="present")
+        request("Where can I customize the toolbar" + suffix + "?", ["Toolbars", parent])
+        request("Where can I change the grid spacing" + suffix + "?", ["Grids", parent])
+        request("Open editing options" + suffix, ["Editing Options", parent])
+        request("Open display options" + suffix, ["Display Options", parent])
+        if app == "schematic":
+            request("Open field name templates" + suffix, ["Field Name Templates", parent])
+            request("Open simulator settings" + suffix, ["Simulator", parent])
+        request("Where can I change keyboard shortcuts" + suffix + "?", ["Hotkeys"])
+        request("Open common preferences" + suffix, ["Common"])
+        check(not calls.called and not panel.work.ticket and not panel.session.router, "unexpected authority")
+        panel.text.set("")
+    return dict(editor=app, pages=checks, reused=True, over_budget_blocked=True, speech=True, model_calls=0)
 
 
 def exercise_preferences(desk, name, pid, editor, panel, wait, app, run, *, discover=False):

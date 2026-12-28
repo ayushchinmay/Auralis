@@ -30,6 +30,16 @@ static partial class TreeNav
     delegate bool ChildVisitor(IntPtr h, IntPtr argument);
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, ChildVisitor visit, IntPtr argument);
 
+    static IntPtr Ancestor(IntPtr h, int levels)
+    {
+        int pid;
+        for (int n = 0; n < levels; ++n) {
+            Require(h != IntPtr.Zero && GetWindowThreadProcessId(h,out pid) == thread && pid == app.Id);
+            h = GetAncestor(h,1);  // GA_PARENT, never cross an owner boundary
+        }
+        return h;
+    }
+
     static AutomationElement PreferencesTree(AutomationElement root)
     {
         var title = new StringBuilder(64);
@@ -38,8 +48,8 @@ static partial class TreeNav
         // Only the signed KiCad modal has this adapter. Enumerating its
         // HWNDs avoids requesting UIA descendants of the entire shortcuts
         // table every time the selection needs to be checked.
-        IntPtr match = IntPtr.Zero;
-        int count = 0, visited = 0, pid;
+        var trees = new List<IntPtr>();
+        int visited = 0;
         bool valid = true;
         Require(window != IntPtr.Zero && root.Current.ProcessId == app.Id);
         var className = new StringBuilder(128);
@@ -48,12 +58,26 @@ static partial class TreeNav
                 valid = false;
                 return false;
             }
-            if (className.ToString() == "SysTreeView32") { match = h; ++count; }
-            return count < 2;
+            if (className.ToString() == "SysTreeView32") trees.Add(h);
+            return trees.Count <= 8;
         },IntPtr.Zero);
         Check();
-        Require(valid && count == 1,count > 1 ? "ambiguous" : "unavailable");
-        Require(GetWindowThreadProcessId(match,out pid) == thread && pid == app.Id && GetAncestor(match,2) == window);
+        Require(valid && trees.Count > 0 && trees.Count <= 8);
+        // The KiCad 10 navigator is three native child levels below
+        // Preferences. Toolbar customization creates a second tree in
+        // the page body. Never read labels from that nested tree.
+        IntPtr match = IntPtr.Zero;
+        foreach (IntPtr h in trees) {
+            Require(GetAncestor(h,2) == window);
+            if (Ancestor(h,3) != window) continue;
+            Require(match == IntPtr.Zero,"ambiguous");
+            match = h;
+        }
+        Require(match != IntPtr.Zero);
+        foreach (IntPtr h in trees)
+            if (h != match) Require(Ancestor(h,3) == Ancestor(match,1),"ambiguous");
+        CheckClassicStyle(match);
+        CheckNavigationRoots(match);
         var tree = AutomationElement.FromHandle(match);
         var c = tree.Current;
         Require((c.ControlType == ControlType.Pane || c.ControlType == ControlType.Tree) &&
@@ -109,6 +133,21 @@ static partial class TreeNav
                 Query(h,NextItem,(IntPtr)3,node) == parent, "changed");
         Require((int)acc.get_accRole(id) == 36 && ((int)acc.get_accState(id) & 0x20000000) == 0);
         return id;
+    }
+
+    static void CheckNavigationRoots(IntPtr h)
+    {
+        Guid iid = typeof(IAccessible).GUID;
+        IAccessible acc;
+        Require(AccessibleObjectFromWindow(h,0xfffffffc,ref iid,out acc) == 0 &&
+                (int)acc.get_accRole(0) == 35 && acc.accChildCount >= 3 && acc.accChildCount <= 256);
+        IntPtr node = Query(h,NextItem,IntPtr.Zero,IntPtr.Zero);
+        foreach (string label in new[] { "Common", "Mouse and Touchpad", "Hotkeys" }) {
+            Require(node != IntPtr.Zero);
+            int id = ClassicId(h,acc,IntPtr.Zero,node);
+            Require(acc.get_accName(id) == label,"changed");
+            node = Query(h,NextItem,(IntPtr)1,node);
+        }
     }
 
     // TVGN_CHILD and TVGN_NEXT enumerate materialized children even on

@@ -13,6 +13,16 @@ _SLIDE = r"slide (?:size|dimensions|aspect ratio)"
 _ROWS = r"(?:the )?(?:rows|columns|(?:first|top|header) row|first column|(?:column )?headers)"
 _SHAPES = (r"shapes(?: menu| gallery)?", r"(?:add|insert|draw) (?:a shape|shapes)")
 _KICAD = {
+    "prefbindings": (r"(?:hotkey|keyboard shortcut|shortcut) (?:settings|preferences)",
+                     r"(?:change|set|customize|assign|edit|remap) (?:(?:the|my) )?(?:keyboard shortcuts|shortcuts|hotkeys|key bindings)"),
+    "prefcolors": (r"(?:color|colour) (?:scheme|settings|preferences)|colou?rs",
+                   r"(?:change|choose|set|adjust|customize) (?:the )?(?:editor )?colou?r(?:s| scheme| theme)"),
+    "prefgrids": (r"grid (?:spacing|size|settings|preferences)|grids",
+                  r"(?:change|adjust|set|choose|edit) (?:the )?grid(?: spacing| size| settings)?"),
+    "prefdisplay": (r"display (?:options|settings|preferences)", _ADJUST + r"display (?:options|settings)"),
+    "preftoolbars": (r"(?:toolbars?|toolbar layout)", r"(?:change|customize|edit|rearrange) (?:the )?toolbar(?:s| layout)?"),
+    "prefediting": (r"editing (?:options|preferences|settings)", _ADJUST + r"editing (?:options|preferences|settings)"),
+    "prefcommon": (r"common (?:preferences|settings)", _ADJUST + r"common (?:preferences|settings)"),
     "preferences": (r"(?:application|editor) preferences", r"(?:change|adjust) (?:the )?editor preferences"),
     "page": (r"(?:page setup|page settings|sheet size)", _ADJUST + r"(?:sheet|page) size"),
 }
@@ -60,6 +70,8 @@ _ROUTES = {
     },
     "eeschema": {
         **_KICAD,
+        "preffields": (r"field (?:name )?templates", r"(?:edit|change) (?:the )?field (?:name )?templates"),
+        "prefsimulation": (r"simulat(?:ion|or) settings", _ADJUST + r"simulat(?:ion|or) (?:settings|preferences)"),
         "erc": (r"electrical rules? (?:checker|checks|violations)|erc", r"check (?:the )?electrical rules"),
         "bus": (r"bus syntax(?: help)?", r"check (?:the )?bus syntax"),
         "fields": (r"symbol fields(?: table)?", r"edit (?:the )?symbol fields"),

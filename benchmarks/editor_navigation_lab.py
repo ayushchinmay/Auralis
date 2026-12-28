@@ -115,7 +115,7 @@ def main():
         return
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.115.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.116.0") if "--installed" in sys.argv else None
         for arg in sys.argv[1:]:
             if arg != "--installed":
                 app, _, task = arg.partition("/")
@@ -217,6 +217,8 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
     run = Run()
     config = load_config(Path("config.yaml"))
     config["ollama"]["auto_pull"] = False
+    if task == "named-page-ai":
+        config["ollama"].update(panel_inventory=False, prepare_on_enable=False)
     boundary = (100, hwnd)
     rows = []
     model = None
@@ -261,7 +263,8 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                 panel.attach(pid, hwnd)
                 wait()
                 check(panel.target_image == program+".exe", "unverified window")
-            check(not panel.auto_open.get() and not panel.sudoku_toggle.winfo_manager(), "unexpected grant")
+            check(not panel.auto_open.get() and not panel.auto_sudoku.get() and not panel.allow_start.get()
+                  and (named or not panel.sudoku_toggle.winfo_manager()), "unexpected grant")
             panel.text.set("Open settings then run a terminal")
             check(not panel.navigation_action(), "accepted unsafe sequence")
             # A hidden desktop cannot be foreground. Substitute only its input clock.
@@ -269,6 +272,9 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                 if app == "code" and (task == "options" or task.startswith("options-")):
                     from benchmarks.code_appearance_lab import exercise_options
                     options = exercise_options(task, home, desk, name, panel, wait)
+                elif task in ("named-pages", "named-page-ai") and app in ("pcb", "schematic"):
+                    from benchmarks.kicad_tree_lab import exercise_named
+                    options = exercise_named(desk, name, pid, hwnd, panel, wait, app, run, ai=task == "named-page-ai")
                 elif task in ("tree", "discover") and app in ("pcb", "schematic"):
                     from benchmarks.kicad_tree_lab import exercise_preferences
                     options = exercise_preferences(desk, name, pid, hwnd, panel, wait, app, run,

@@ -101,7 +101,8 @@ class PageGoalTests(TestCase):
             grammar = voice.vocabulary(False, ask=True, browser=mode)
             wire = voice.grammar_frame(grammar)[4:].decode("ascii").split("|")
             decoded = [("where is the " + word[1:] if word.startswith("~") else
-                        "where are the " + word[1:] if word.startswith("^") else word) for word in wire]
+                        "where are the " + word[1:] if word.startswith("^") else
+                        "open " + word[1:] if word.startswith("!") else word) for word in wire]
             self.assertEqual(list(grammar), decoded)
             for spoken, text in phrases.items():
                 self.assertEqual(grammar[spoken], text)

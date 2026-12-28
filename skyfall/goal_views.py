@@ -43,11 +43,25 @@ _OTHER = {
     "vlceffects": ("audio equalizer and effects", "equalizer effects filters"),
     "vlcprefs": ("player preferences", "settings preferences"),
     "viewer": ("three dimensional board preview", "render rendering dimensions dimensional three preview"),
+    "preferences": ("general editor preferences", "preferences"),
+    "page": ("page settings and title block", "page paper title"),
+    "board": ("board setup", "setup layers stackup"),
+    "bus": ("bus syntax reference", "bus buses syntax"),
+    "fields": ("table of symbol fields", "symbol symbols fields"),
     "stats": ("board counts for pads, vias and components", "pads vias statistics count counts components footprints"),
     "drc": ("design rule checks and violations", "rules violations clearances design"),
     "erc": ("electrical checks and violations", "electrical connections violations"),
     "simulator": ("circuit simulation", "simulation simulate spice waveforms"),
     "hotkeys": ("list keyboard shortcuts", "hotkeys keys shortcuts keyboard"),
+    "prefbindings": ("assign or remap keyboard shortcuts", "bindings keybindings reassign remap assign"),
+    "prefcommon": ("common editor preferences", "common"),
+    "prefcolors": ("customize the editor color palette", "color colors colour colours palette theme"),
+    "prefdisplay": ("display and visibility options", "display visibility"),
+    "prefgrids": ("configure grid spacing and presets", "grid grids"),
+    "prefediting": ("editing preferences", "editing"),
+    "preftoolbars": ("customize the editor toolbars", "toolbar toolbars"),
+    "preffields": ("templates for field names", "fields templates"),
+    "prefsimulation": ("preferences for the circuit simulator", "simulator"),
     "menuorientation": ("portrait or landscape page orientation", "portrait landscape orientation"),
     "menusize": ("paper dimensions", "paper dimensions size"),
     "menumargins": ("margin space at page edges", "margins margin edges"),
@@ -101,6 +115,10 @@ def live_usage(phrase):
 
 def _options(app, phrase):
     words = set(phrase.split())
+    if app in ("pcbnew", "eeschema"):
+        other = {"pcb", "board"} if app == "eeschema" else {"schematic", "schematics"}
+        if words.intersection(other | {"apply", "confirm", "ok"}):
+            return ()
     if app in ("chrome", "msedge"):
         views = dict(_BROWSER)
         if live_usage(phrase):
@@ -146,8 +164,8 @@ def groups(text):
             return ()
         elif current == "code" and re.fullmatch(r"(?:please )?(?:open|bring up) file explorer", part):
             return ()  # This may name another application.
-        # VLC commands open a separate dialog. No other step may follow it.
-        if "vlc" in result:
+        # These commands open a separate dialog. No other step may follow it.
+        if result.keys() & editors.DIALOG_APPS:
             return ()
         group = result.setdefault(current, [])
         routes = nav.plan(part, current+".exe")
