@@ -939,16 +939,17 @@ views in order. Choose **Run plan** to start the named apps if needed.
 These requests open the tools for inspection. They do not analyze the
 contents of a log, run a build, end processes or change settings. Some
 views share a panel, so the last view can replace the previous one.
-In the Windows development build, say "Open downloads in Edge" to
-visit the full Downloads page. The agent follows the English Edge menu
-through **Downloads**, **More options** and **Open downloads page**.
-It checks the browser-owned flyout and the final internal address.
-This can show download history on screen. The command leaves files
-unopened and history intact.
+In the Windows development build, say "Open favorites in Edge" or
+"Open downloads in Edge". The cursor uses the header button in the
+English Edge flyout. It checks the browser-owned flyout and verifies
+the full page at `edge://favorites/` or `edge://downloads/`. The page
+can show saved sites or download history on screen. The command
+leaves saved links and files unopened.
 
-With one Edge window already open, try "Help me investigate download
-issues in Edge". The full page and download settings use all eight
-default actions. Starting Edge as well would exceed this budget.
+Try "Open Edge to investigate download issues". The full Downloads
+page and download settings use seven actions, leaving one of the eight
+default actions to start Edge if needed. With Edge already running,
+try "Open favorites in Edge then downloads" to visit both pages.
 
 For a tab memory comparison, ask “Which Chrome tab uses the most
 memory?” or “Which tab is using the most RAM in Edge?” Use **Run plan**

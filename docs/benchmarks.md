@@ -1,6 +1,25 @@
 # Open Computer Use measurements
 
-## Windows development build · Edge Downloads
+## Windows development build · Edge Favorites and Downloads
+
+The development build now uses the flyout header for both full pages.
+Two offline Edge trials verified Favorites followed by Downloads,
+then Downloads followed by download settings. Both used disposable
+profiles and no model calls. The first profile included a synthetic
+favorite named Favorites. The test also requested Downloads again
+and verified that the page was already open.
+
+Each sequence had a separate interruption trial. The test changed
+the simulated input tick during the first flyout and checked that
+the original page stayed open. The observer sampled Edge's active
+window on a private desktop. Physical input remains unmeasured.
+
+```powershell
+python -B -m benchmarks.browser_navigation_lab --edge-favorites
+python -B -m benchmarks.browser_navigation_lab --edge-downloads
+```
+
+## Earlier Windows development build · Edge Downloads
 
 An offline Edge trial used a disposable profile on a private desktop.
 The fixture included page buttons named Downloads, More options and

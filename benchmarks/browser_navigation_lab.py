@@ -24,7 +24,7 @@ from skyfall.voice import DEFAULTS, guide_vocabulary, transcribe
 from skyfall.windows import compiled_helper
 
 
-def edge_downloads(desk, name, pid, hwnd, window, interrupt):
+def edge_hubs(desk, name, pid, hwnd, window, mode):
     from skyfall import navigation
     from skyfall.interruption import ApprovalStop
     from skyfall.ollama import ProbeError
@@ -32,9 +32,15 @@ def edge_downloads(desk, name, pid, hwnd, window, interrupt):
     run = Run()
     boundary = (100, hwnd)
     stop = ApprovalStop()
-    step, = parse("Help me investigate download issues in Edge")
-    routes = step.routes()
-    check(routes == (("msedge", "downloads"), ("msedge", "downloadprefs")), "route")
+    interrupt = mode.endswith("stop")
+    favorites = mode.startswith("favorites")
+    if favorites:
+        routes = navigation.plan("Open favorites in Edge then downloads", "msedge.exe")
+        check(routes == (("msedge", "favorites"), ("msedge", "downloads")), "favorites route")
+    else:
+        step, = parse("Help me investigate download issues in Edge")
+        routes = step.routes()
+        check(routes == (("msedge", "downloads"), ("msedge", "downloadprefs")), "route")
 
     def verify(_):
         lab.isolated(desk, name)
@@ -54,7 +60,7 @@ def edge_downloads(desk, name, pid, hwnd, window, interrupt):
             check(tid and c.sizeof(c.c_void_p) == 8, "browser thread")
 
             def sample():
-                if self.download_notice and self.download_notice.is_set():
+                if self.hub_notice and self.hub_notice.is_set():
                     check(lab.user.GetGUIThreadInfo(tid, c.byref(info)), "browser focus")
                     target = info[2] + (info[3] << 32)
                     active_windows.add(target)
@@ -68,7 +74,7 @@ def edge_downloads(desk, name, pid, hwnd, window, interrupt):
 
     with (patch("skyfall.interruption.input_reader", return_value=lambda: boundary),
           patch.object(navigation, "_HubGuard", ObserveHub)):
-        check(navigation.cost(routes) == 8 and window() == [(hwnd, pid)], "preflight")
+        check(navigation.cost(routes) == (6 if favorites else 7) and window() == [(hwnd, pid)], "preflight")
         try:
             states = navigation.navigate_many(run, pid, hwnd, routes, boundary, stop, verify)
         except ProbeError as error:
@@ -80,13 +86,17 @@ def edge_downloads(desk, name, pid, hwnd, window, interrupt):
             return dict(interrupted=True, original_page=True)
         check(not interrupt and states == ["opened", "opened"] and hwnd in active_windows
               and len(active_windows) >= 2, "Edge route " + str(states))
-        check(dict(lab.windows(desk, pid))[hwnd].startswith("Settings"), "download settings")
+        title = "Downloads" if favorites else "Settings"
+        check(dict(lab.windows(desk, pid))[hwnd].startswith(title), "unexpected destination")
+        if favorites:
+            check(navigation.navigate(run, pid, hwnd, routes[-1], boundary, stop, verify) == "present",
+                  "repeat opened another page")
         return dict(verified=states, focus_windows=len(active_windows), model_calls=0)
 
 
 def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, speech_home=None):
-    if app == "Edge" and os.environ.get("OCU_EDGE_DOWNLOADS") in ("open", "stop"):
-        return edge_downloads(desk, name, pid, hwnd, window, os.environ["OCU_EDGE_DOWNLOADS"] == "stop")
+    if app == "Edge" and (mode := os.environ.get("OCU_EDGE_DOWNLOADS")) in ("open", "stop", "favorites", "favorites-stop"):
+        return edge_hubs(desk, name, pid, hwnd, window, mode)
     run = Run()
     rows = []
     with closing(Session(load_config(Path("config.yaml")), run)) as session:
@@ -216,8 +226,8 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
         package = install(Path(tmp)/"private", "0.157.0") if "--installed" in sys.argv else None
-        if "--edge-downloads" in sys.argv:
-            for mode in ("open", "stop"):
+        if "--edge-downloads" in sys.argv or "--edge-favorites" in sys.argv:
+            for mode in (("favorites", "favorites-stop") if "--edge-favorites" in sys.argv else ("open", "stop")):
                 os.environ["OCU_EDGE_DOWNLOADS"] = mode
                 print(json.dumps(trial("Edge", package, paths=2)), flush=True)
         else:

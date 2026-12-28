@@ -1,5 +1,5 @@
 """Verified navigation for one named or picked window. The native helper receives fixed action IDs."""
-from contextlib import closing, contextmanager, nullcontext
+from contextlib import ExitStack, closing, contextmanager, nullcontext
 from pathlib import Path
 from dataclasses import dataclass
 import os
@@ -34,7 +34,7 @@ SECTIONS = {
     "search": ("Search engine", "search engine", "default search engine"),
 }
 LABELS = {"tasks": "Browser Task Manager", "extensions": "Extensions", "settings": "Settings", "tabtitle": "Browser tab",
-          "apptab": "Application tab", "bookmarks": "Bookmark Manager",
+          "apptab": "Application tab", "favorites": "Favorites", "bookmarks": "Bookmark Manager",
           "downloads": "Downloads", "website": "Website", **{key: value[0] for key, value in SECTIONS.items()},
           "videoresult": "Video page", "questionresult": "Question", "webguide": "Documentation",
           **{key: item.title for group in editors.DESTINATIONS.values() for key, item in group.items()}}
@@ -68,6 +68,8 @@ def intent(text, image):
     if app and APPLICATIONS[app] != browser:
         return None
     topic = match["topic"]
+    if browser == "msedge" and topic in ("favorites", "favourites", "favorites manager"):
+        return browser, "favorites"
     if browser == "chrome" and topic in ("bookmarks", "bookmark manager", "bookmarks manager"):
         return browser, "bookmarks"
     if browser == "chrome":
@@ -183,8 +185,8 @@ def named_app(text, *, ai=False):
 
 
 def preview_path(app, key):
-    if app == "msedge" and key == "downloads":
-        return "Downloads → More options → Open downloads page"
+    if app == "msedge" and key in ("downloads", "favorites"):
+        return f"{LABELS[key]} \u2192 Open {LABELS[key]} page"
     if app == "chrome" and key == "bookmarks":
         return "Bookmarks and lists → Open bookmarks manager"
     if app in editors.DESTINATIONS:
@@ -233,7 +235,7 @@ def select_section(router, question):
 
 def cost(routes):
     return sum(editors.DESTINATIONS[app][key].cost if app in editors.DESTINATIONS
-               else 4 if app == "msedge" and key == "downloads"
+               else 3 if app == "msedge" and key in ("downloads", "favorites")
                else 5 if key == "siteprefs" else 6 if key in PERMISSIONS
                else 4 if key in SECTIONS else 3 if key in ("tasks", "extensions", "bookmarks") else 2
                for app, key in routes)
@@ -333,15 +335,15 @@ def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric):
 
 
 class _HubGuard(DispatchGuard):
-    """Permit only the selected Edge window's transient Downloads UI on unchanged input."""
+    """Permit only the selected Edge window's transient Downloads or Favorites UI on unchanged input."""
 
     def __init__(self, boundary, stop, handle, pid):
         super().__init__(boundary, stop, target_focus=handle)
         self.browser, self.pid = handle, pid
-        self.download_notice = None
-        self.hub = self.menu = None
+        self.hub_notice = None
+        self.hub = None
 
-    def _owner_pair(self, hwnd):
+    def _hub_owner(self, hwnd):
         import ctypes as c
         from ctypes import wintypes as w
         from .named_window import Desktop, CHROMIUM
@@ -351,7 +353,6 @@ class _HubGuard(DispatchGuard):
         if not thread or owner.value != self.pid:
             return None
         name = c.create_unicode_buffer(80)
-        child = None
         for depth in range(2):
             if (not hwnd or desktop.identity(hwnd, c.byref(owner)) != thread or owner.value != self.pid
                     or not desktop.visible(hwnd) or not desktop.window_class(hwnd, name, len(name))):
@@ -367,37 +368,32 @@ class _HubGuard(DispatchGuard):
                 continue
             if name.value != CHROMIUM:
                 return None
-            parent = desktop.owner(hwnd, 4)
-            if parent == self.browser:
-                return hwnd, child
-            child, hwnd = hwnd, parent
+            return hwnd if desktop.owner(hwnd, 4) == self.browser else None
         return None
 
     def _allows_focus(self, hwnd):
         if super()._allows_focus(hwnd):
             return True
-        if not self.download_notice or not hwnd or hwnd == self.boundary[1] or not self.download_notice.is_set():
+        if not self.hub_notice or not hwnd or hwnd == self.boundary[1] or not self.hub_notice.is_set():
             return False
         if hwnd == self.browser:
             return self.hub is not None
-        pair = self._owner_pair(hwnd)
-        if not pair or self.hub not in (None, pair[0]) or (pair[1] and self.menu not in (None, pair[1])):
+        hub = self._hub_owner(hwnd)
+        if not hub or self.hub not in (None, hub):
             return False
-        self.hub = pair[0]
-        self.menu = pair[1] or self.menu
+        self.hub = hub
         return True
 
-    def download_result(self, reply):
+    def hub_result(self, reply):
         self.check()
         with self.lock:
-            notice, self.download_notice = self.download_notice, None
+            notice, self.hub_notice = self.hub_notice, None
             if not notice.is_set():
                 return "verify" if reply.startswith("opened") else reply
-            match = re.fullmatch(r"opened ([1-9][0-9]{0,18}) ([1-9][0-9]{0,18})", reply)
+            match = re.fullmatch(r"opened ([1-9][0-9]{0,18})", reply)
             if match and self.boundary[1] == self.browser:
-                hub, menu = map(int, match.groups())
-                if (len({hub, menu, self.browser}) == 3 and self.hub in (None, hub)
-                        and self.menu in (None, menu)):
+                hub = int(match[1])
+                if hub != self.browser and self.hub in (None, hub):
                     return "opened"
             return "verify"
 
@@ -483,15 +479,15 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
     editor = routes[0][0] in editors.DESTINATIONS
     video = tuple(routes) == (("vlc", "vlcvideo"),)
     task = routes[-1] in (("chrome", "tasks"), ("msedge", "tasks"))
-    downloads = ("msedge", "downloads") in routes
+    hubs = {("msedge", "downloads"), ("msedge", "favorites")}.intersection(routes)
     if any(key == "tasks" for _, key in routes[:-1]):
         from .ollama import ProbeError
         raise ProbeError("tabs_invalid_request")
     from .annotations import pointer_batch, pointer_stream
     with (closing(DispatchNotice()) if task else nullcontext() as dispatched,
-          closing(DispatchNotice()) if downloads else nullcontext() as hub_notice,
+          ExitStack() as notices,
           (_TaskGuard(boundary, stop, handle, pid, dispatched) if task else
-           _HubGuard(boundary, stop, handle, pid) if downloads else
+           _HubGuard(boundary, stop, handle, pid) if hubs else
            _VlcVideoGuard(boundary, stop, handle, pid) if video else
            DispatchGuard(boundary, stop, target_focus=handle)) as guard,
           pointer_batch(run, stop, len(routes)),
@@ -526,10 +522,13 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
             env = dict(os.environ, OCU_GUIDE_MOTION=getattr(run, "motion", "standard"))
             env.pop("OCU_POINTER_STREAM", None)
             env.pop("OCU_TASK_DISPATCH", None)
-            env.pop("OCU_DOWNLOAD_DISPATCH", None)
-            if (app, action) == ("msedge", "downloads"):
-                guard.download_notice = hub_notice
-                env["OCU_DOWNLOAD_DISPATCH"] = hub_notice.key
+            env.pop("OCU_HUB_DISPATCH", None)
+            if (app, action) in hubs:
+                notice = notices.enter_context(closing(DispatchNotice()))
+                with guard.lock:
+                    guard.hub = None
+                    guard.hub_notice = notice
+                env["OCU_HUB_DISPATCH"] = notice.key
             if task and index == len(routes) - 1:
                 env["OCU_TASK_DISPATCH"] = dispatched.key
             if stream is not None:
@@ -542,8 +541,8 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                 state = "timeout"
             else:
                 state = result.stdout.strip().decode("ascii", "replace")
-                if (app, action) == ("msedge", "downloads") and result.returncode == 0:
-                    state = guard.download_result(state)
+                if (app, action) in hubs and result.returncode == 0:
+                    state = guard.hub_result(state)
                 if task and index == len(routes) - 1 and result.returncode == 0:
                     state = guard.result(state)
                 if overflow and result.returncode == 0 and state == "opened-overflow":

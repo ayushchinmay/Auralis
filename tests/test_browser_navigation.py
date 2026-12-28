@@ -39,36 +39,53 @@ class BrowserNavigation(unittest.TestCase):
         for phrase in (named_commands()["open downloads in edge"], "Where are my downloads in Microsoft Edge?"):
             self.assertEqual(named_app(phrase), "msedge")
             self.assertEqual(plan(phrase, "msedge.exe"), route)
-        self.assertEqual(cost(route), 4)
-        self.assertEqual(preview_path(*route[0]), "Downloads → More options → Open downloads page")
+        self.assertEqual(cost(route), 3)
+        self.assertEqual(preview_path(*route[0]), "Downloads → Open Downloads page")
         for command in ("Clear all download history", "Open downloads then clear", "Open downloads then run",
                         "Open downloads then delete the files", "Open downloads and show in toolbar"):
             self.assertFalse(plan(command, "msedge.exe"))
 
-    def test_edge_hub_focus_requires_unchanged_tick_and_the_exact_native_pair(self):
+    def test_edge_favorites_page_is_scoped_and_round_trips(self):
+        from skyfall.navigation import named_app, preview_path
+        from skyfall.voice import named_commands
+        from skyfall.routines import from_command
+        route = (("msedge", "favorites"),)
+        for command in ("Where are my favorites in Edge?", "Open Microsoft Edge favourites",
+                        named_commands()["open favorites in edge"]):
+            self.assertEqual(named_app(command), "msedge")
+            self.assertEqual(plan(command, "msedge.exe"), route)
+            self.assertFalse(plan(command, "chrome.exe"))
+            self.assertEqual(from_command("My sites", command).command(), "Open Favorites in Edge")
+        self.assertEqual(preview_path(*route[0]), "Favorites → Open Favorites page")
+        self.assertEqual(cost(plan("Open favorites then downloads", "msedge.exe")), 6)
+        for command in ("Open favorite", "Open favorites bar", "Open favorites then delete",
+                        "Open the first favorite", "Open favorites then add a folder"):
+            self.assertFalse(plan(command, "msedge.exe"))
+
+    def test_edge_hub_focus_requires_unchanged_tick_and_the_exact_native_window(self):
         from skyfall.navigation import _HubGuard
         for sample, sent in (((100, 9), False), ((101, 9), True), ((100, 7), True)):
             guard = _HubGuard((100, 5), ApprovalStop(), 5, 13)
             guard.signal = Mock()
             guard.sample = Mock(return_value=sample)
-            guard.download_notice = Mock()
-            guard.download_notice.is_set.return_value = sent
-            guard._owner_pair = Mock(return_value=None)
+            guard.hub_notice = Mock()
+            guard.hub_notice.is_set.return_value = sent
+            guard._hub_owner = Mock(return_value=None)
             with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
                 guard.check()
             if not sent or sample[0] != 100:
-                guard._owner_pair.assert_not_called()
+                guard._hub_owner.assert_not_called()
             guard.signal.set.assert_called_once()
-        for reply, status in (("opened 9 10", "opened"), ("opened 10 9", "verify"),
+        for reply, status in (("opened 9", "opened"), ("opened 10", "verify"),
                               ("opened 9 11", "verify"), ("present", "verify")):
             guard = _HubGuard((100, 5), ApprovalStop(), 5, 13)
             guard.signal = Mock()
-            guard.download_notice = Mock()
-            guard._owner_pair = Mock(side_effect=[(9, None), (9, 10), (9, None)])
+            guard.hub_notice = Mock()
+            guard._hub_owner = Mock(return_value=9)
             guard.sample = Mock(side_effect=[(100, h) for h in (9, 10, 9, 5, 9)])
             for _ in range(3):
                 guard.check()
-            self.assertEqual(guard.download_result(reply), status)
+            self.assertEqual(guard.hub_result(reply), status)
             with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
                 guard.check()
 

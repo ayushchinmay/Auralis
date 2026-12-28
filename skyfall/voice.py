@@ -131,7 +131,7 @@ def named_commands():
             topic = entry.title.lower().replace("3d", "three d")
             words[f"open {topic} in {speech}"] = f"Open {entry.title} in {NAMES[app]}"
     for app, label in (("chrome", "Chrome"), ("msedge", "Edge")):
-        for topic in ("task manager", "settings", "downloads", "extensions", "bookmark manager", "bookmarks",
+        for topic in ("task manager", "settings", "downloads", "extensions", "favorites", "bookmark manager", "bookmarks",
                       "privacy settings", "appearance settings", "download settings", "site settings",
                       "camera settings", "microphone settings", "location settings", "notification settings"):
             if intent("Open " + topic, app + ".exe"):
@@ -477,7 +477,7 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                         phrases["open " + topic] = "Open " + topic
                         question = f"where are the {topic} in {app}"
                         phrases[question] = question.capitalize() + "?"
-                for topic in ("task manager", "extensions", "browser settings", "downloads", "bookmark manager", "bookmarks"):
+                for topic in ("task manager", "extensions", "browser settings", "downloads", "favorites", "bookmark manager", "bookmarks"):
                     if intent("Open " + topic, browser):
                         phrases["open " + topic] = "Open " + topic
     return phrases

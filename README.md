@@ -481,10 +481,11 @@ Try “Open privacy settings then languages” or “Open download settings”.
 The cursor follows the browser menu and Settings navigation, checks the
 destination and leaves the section open. Navigation leaves preferences unchanged.
 It also opens Extensions and Settings in both browsers and Downloads in Chrome.
-In the Windows development build, ask "Where are my downloads in Edge?"
-The cursor opens the Downloads flyout, chooses **More options** and
-**Open downloads page**, then verifies the full page. This leaves the
-files unopened.
+In the Windows development build, ask "Where are my favorites in Edge?"
+or "Open downloads in Edge". The cursor uses the full-page button in
+the flyout header, verifies the internal page and leaves saved links
+and files unopened. To visit both, try "Open favorites in Edge then
+downloads".
 Ask “Where are my bookmarks in Chrome?” to open Bookmark Manager.
 Saved links stay unopened.
 

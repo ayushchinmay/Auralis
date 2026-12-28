@@ -41,6 +41,7 @@ static partial class BrowserNav
     static string Address(string page)
     {
         string scheme = edge ? "edge://" : "chrome://";
+        if (edge && page == "favorites") return "edge://favorites/";
         if (page == "extensions" || page == "downloads" || (!edge && page == "bookmarks")) return scheme + page + "/";
         return scheme + "settings/" + (page == "settings" ? (edge ? "profiles" : "") : Sections()[page].path);
     }
