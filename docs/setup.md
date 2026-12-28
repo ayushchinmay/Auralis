@@ -1,4 +1,44 @@
-# Install Open Computer Use 0.148.0
+# Install Open Computer Use 0.149.0
+
+## Install the Windows preview
+
+1. Get **Open-Computer-Use-0.149.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.149.0.txt)
+   and keep Windows protections enabled.
+2. Double-click the file and choose **Install**. Setup includes private Python
+   3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
+   under your account without changing any existing Python installation.
+3. Select **Launch**. Keep the file to launch again or uninstall later.
+
+If you already use Open Computer Use, close the panel and choose
+**Update** in the new installer. Setup keeps the previous application
+for recovery. Saved routines with a “switch back” step require 0.148.0
+or newer. Older versions may refuse to load the routine library if it
+contains one of those steps.
+
+The EXE includes 14 Windows helpers for controls, browser and editor navigation,
+tabs, display settings, lists, annotations, voice, Settings, File Explorer and Sudoku image recognition. Open Computer Use checks their hashes
+before use. If a helper is missing or changed, the app refuses to use it.
+Keep the installed files together. First use can take longer while
+Windows starts a new executable. Setup does not open the microphone.
+For offline voice, use the Windows US English desktop recognizer and
+allow microphone access for desktop apps. Choose **Ask → Voice → Listen once**
+and ask “Where is the preview pane in File Explorer?” Review the draft
+and select **Preview**. A connection to File Explorer is optional for
+the built-in guide.
+
+The optional paused video viewer uses Windows Media Foundation with H.264
+support. It may be unavailable on Windows N editions.
+
+## Try your first task
+
+With Chrome already open, type “Where is the Browser task manager in
+Google Chrome?” in **Ask**. Choose **Preview**, then **Open in Chrome**.
+Look for **Verified open**. Move the mouse or press a key to interrupt
+navigation. This task works without a microphone or model download.
+
+[Voice requests](#ask-for-a-tool-by-describing-the-task) ·
+[Find a file](#find-a-file-in-explorer) · [VLC tools](#open-a-vlc-tool)
 
 ## Find a file in Explorer
 
@@ -256,7 +296,7 @@ If the path changes before dispatch, it stops.
 With WPF it can open Tools, Edit, Settings or File, close a menu with
 no match and try another. Each opened or closed heading costs one step.
 
-In the Windows source build, “Open preferences and find the buffer size”
+In the Windows preview, “Open preferences and find the buffer size”
 can also follow **Tools → Options → Preferences** before looking for
 the page. The assistant can expand one submenu named Options, Settings
 or Preferences. It checks the menu path again before opening the dialog.
@@ -332,7 +372,7 @@ A slider caption can include a colon and a unit such as (ms), (Hz),
 separate caption directly above or to its left when the accessibility
 group contains only that text and slider. It skips crowded groups.
 
-In the Windows source build, Preview lists equivalent labels for eight
+In the Windows preview, Preview lists equivalent labels for eight
 common settings. For example, “Find both sample rate and buffer size
 settings in preferences” can locate **Sampling frequency (kHz)** and
 **Audio buffer length**. Other groups cover input devices, output devices,
@@ -577,7 +617,7 @@ agent leaves the dialog open for you. It does not change playback,
 read media tags or save settings. A different language, customized menu,
 advanced preferences layout or floating window can prevent verification.
 
-In the Windows source build, say “Open video effects in VLC” or type
+In the Windows preview, say “Open video effects in VLC” or type
 “Open video filters in VLC”. The cursor opens **Tools → Effects and Filters**,
 selects **Video Effects** and checks the selected tab. It can use an
 existing Adjustments and Effects dialog on Audio Effects or Synchronization.
@@ -682,7 +722,7 @@ views. Local AI can choose a view for each unfamiliar phrase or decline.
 It can pick the wrong view. Use **Replay apps** to see the exact
 verified steps or save them as a routine for later.
 
-The Windows source build also accepts inspection requests for a named
+The Windows preview also accepts inspection requests for a named
 Audacity, VLC, Word, Excel, PowerPoint, KiCad PCB Editor or KiCad
 Schematic Editor. Use an English interface. The preview lists the tools
 the model may choose. Put dialogs and dropdowns last.
@@ -1597,36 +1637,6 @@ Choose **Verify files** to recheck the installed pack offline. If it fails,
 turn off **Use Vosk for English commands**, save and restart. Updates and
 uninstall keep the files in the app's data folder under `models`.
 
-### Install the Windows preview
-
-1. Get **Open-Computer-Use-0.148.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.148.0.txt)
-   and keep Windows protections enabled.
-2. Double-click the file and choose **Install**. Setup includes private Python
-   3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
-   under your account without changing any existing Python installation.
-3. Select **Launch**. Keep the file to launch again or uninstall later.
-
-If you already use Open Computer Use, close the panel and choose
-**Update** in the new installer. Setup keeps the previous application
-for recovery. Saved routines with a “switch back” step require 0.148.0
-or newer. Older versions may refuse to load the routine library if it
-contains one of those steps.
-
-The EXE includes 14 Windows helpers for controls, browser and editor navigation,
-tabs, display settings, lists, annotations, voice, Settings, File Explorer and Sudoku image recognition. Open Computer Use checks their hashes
-before use. If a helper is missing or changed, the app refuses to use it.
-Keep the installed files together. First use can take longer while
-Windows starts a new executable. Setup does not open the microphone.
-For offline voice, use the Windows US English desktop recognizer and
-allow microphone access for desktop apps. Choose **Ask → Voice → Listen once**
-and ask “Where is the preview pane in File Explorer?” Review the draft
-and select **Preview**. A connection to File Explorer is optional for
-the built-in guide.
-
-The optional paused video viewer uses Windows Media Foundation with H.264
-support. It may be unavailable on Windows N editions.
-
 ## Debian and Ubuntu desktops
 
 Open **open-computer-use_0.83.1_all.deb** with your graphical package installer.
@@ -1745,7 +1755,7 @@ requires a fresh activation. Linux users can type the same request.
 
 ### Ask for a tool by describing the task
 
-In the Windows source build, leave the window picker empty, open the
+In the Windows preview, leave the window picker empty, open the
 target app and choose **Voice → Listen once** in Ask. Try a question
 from the table. The local English recognizer supports these forms
 without a language model. Check the draft before enabling automatic

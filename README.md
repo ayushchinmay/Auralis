@@ -22,7 +22,7 @@ work without a language model.
 For visual help, use **Find controls** to point out a button or **Draw on screen**
 to add text, arrows and circles. Save frequently used text in **Shortcuts**.
 
-In the Windows source build, try [voice requests](docs/setup.md#ask-for-a-tool-by-describing-the-task)
+In the Windows preview, try [voice requests](docs/setup.md#ask-for-a-tool-by-describing-the-task)
 such as “Show me my uncommitted changes in Visual Studio Code” or
 “Where can I fix subtitle delay in VLC?” Both work without a language model.
 
@@ -65,12 +65,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.148.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.149.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.148.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.149.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -93,7 +93,7 @@ work offline without a model. See [Audacity preferences](docs/setup.md#open-auda
 **Open a VLC tool.** With English VLC 3 running, try “Where can I fix
 subtitle delay in VLC?” Choose **Open** or enable automatic navigation
 for the session. The cursor opens Track Synchronization and checks the
-selected tab. It leaves timing unchanged. In the Windows source build,
+selected tab. It leaves timing unchanged. In the Windows preview,
 say “Open video effects in VLC” to open the Video Effects tab in that
 same dialog. See [VLC tools](docs/setup.md#open-a-vlc-tool).
 
@@ -112,7 +112,7 @@ See [Windows page requests](docs/setup.md#open-a-windows-settings-page).
 **Find two settings on one page.** Pick a trusted desktop
 app and ask “Open preferences and find both sample rate and buffer size
 settings”. The cursor navigates to the page, checks for both controls
-and leaves their values unchanged. In the Windows source build it also
+and leaves their values unchanged. In the Windows preview it also
 recognizes equivalent labels such as “sampling frequency” and “audio
 buffer length”. See [supported phrases and limits](docs/setup.md#find-two-settings-together).
 
@@ -144,7 +144,7 @@ in KiCad PCB Editor” to switch pages within that same dialog.
 For another trusted app, pick its main window. Try “Where is the buffer
 size?” or, with local AI enabled, “Where can I reduce audio latency?”
 The cursor can open settings through native Windows menus, WPF menus
-or an accessible toolbar. The Windows source build can also follow
+or an accessible toolbar. The Windows preview can also follow
 **Tools → Options → Preferences** in a WPF app. It checks the app owns
 the dialog and follows trees, tabs or labeled settings sidebars. Try “Where do I choose the
 audio output?” The cursor can visit Audio, open Playback and find the
@@ -193,7 +193,7 @@ and reuses open ones. Enable both automatic navigation and **Start apps
 if needed** for hands-free use with recognized commands. See
 [workspace plans](docs/setup.md#open-tools-for-a-workspace).
 
-**Review code and hardware together.** In the Windows source build,
+**Review code and hardware together.** In the Windows preview,
 try “Help me review Git changes and check the number of pads”.
 **Run plan** opens Source Control in VS Code and Board Statistics in
 KiCad PCB Editor. For [other ways to describe the task](docs/setup.md#open-tools-for-a-workspace),

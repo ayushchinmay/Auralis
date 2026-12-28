@@ -1,5 +1,34 @@
 # Open Computer Use measurements
 
+## Windows 0.149.0
+
+The [Windows installer](SHA256SUMS-0.149.0.txt) upgraded a temporary
+0.148.0 profile and retained the prior app for recovery. Settings, a
+saved routine and a synthetic note survived restart and uninstall.
+A separate legacy upgrade test refused a locked update and detected
+changes to a helper and the private runtime. Reinstallation took 28.02 s
+and the panel appeared in 1.17 s. Three simulated interruptions during
+a stalled menu read reported cancellation in 6.7–26.0 ms with polling
+and 834–970 ms without it. These observations exclude physical input delay.
+
+| Installed task | Observed result |
+| --- | --- |
+| Ask for Task Manager in Chrome and Edge | Preview left the browser unchanged. With automatic navigation enabled, each browser opened one Task Manager and recognized it on repeat. Extensions, Settings and Privacy also opened. |
+| Review Git changes and count pads | The panel waited for **Run plan**. VS Code opened Source Control and KiCad PCB Editor opened Board Statistics with zero model calls. |
+| Open VLC Video Effects | The bundled helper refused a portable executable. The isolated test host then exercised the packaged navigation code and verified the selected tab. |
+| Find buffer size through Tools → Options → Preferences | First page 14.39 s, repeat 0.60 s, follow-up 3.34 s. Cancellation and a renamed target stopped navigation with zero selections. |
+
+These tests used disposable profiles, inactive desktops, simulated
+foreground and input checks, and synthesized speech. The WPF fixture
+held its two popups open. Each panel time is one observation.
+
+```powershell
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.windows_setup_lab f297f94d31927ea5b26217c83a110b28b655d14e03fe6ef64f83c4f81da07f58
+python -B -m benchmarks.browser_navigation_lab --installed
+python -B -m benchmarks.editor_navigation_lab --installed tree/menu-uia-deep tree/menu-uia-deep-stop tree/menu-uia-deep-stale vlc/video-voice launch/sequence-design-voice
+```
+
 ## Windows source build · Nested WPF menus
 
 The isolated WPF fixture exposes **Tools → Options → Preferences** beside
