@@ -1,5 +1,14 @@
 # Open Computer Use
 
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.150.0/Open-Computer-Use-0.150.0-Windows-x64-Setup.exe)
+
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.150.0) ·
+Unsigned Windows preview. Keep Windows protections enabled.
+
+Double-click the installer, choose **Install**, then **Launch**. Python is included.
+The first-run tour lets you practice stopping a simulated task before trying a
+real request. Select **Tour** to replay it anytime.
+
 Open Computer Use is a local desktop assistant for **Windows x64**. Type or say
 “Where is the Task Manager in Chrome?” and it can follow Chrome’s menus, open
 Task Manager and check that the window appeared. Built-in tasks like this work
