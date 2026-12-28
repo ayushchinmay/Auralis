@@ -1,10 +1,12 @@
 """One foreground voice request. The only output is an editable, unapproved draft."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 import os
+from pathlib import Path
 import re
 import subprocess
+import sys
 from threading import Event, Thread
 import time
 
@@ -379,6 +381,7 @@ class Draft:
     audio_ms: int
     finish_ms: float
     streaming: bool
+    review_only: bool = False
 
 
 def grammar_frame(phrases):
@@ -410,17 +413,49 @@ def decode(reply, phrases, minimum):
     return tuple(phrases.values())[int(match[1])] if int(match[2]) >= minimum else None
 
 
+def decode_natural(reply, phrases, minimum, ask, confirm=None):
+    """Only a confident, exact entry in the current grammar can use automatic actions."""
+    from .advice import REVIEW, SENSITIVE
+    if reply == b"abstain":
+        return None, False
+    match = re.fullmatch(rb"match (100|[1-9]?[0-9]) ([a-z]+(?:'[a-z]+)?(?: [a-z]+(?:'[a-z]+)?){0,23})", reply)
+    if not match or len(match[2]) > 140:
+        raise ProbeError("voice_engine")
+    score, text = int(match[1]), match[2].decode("ascii")
+    if text in phrases and ask and confirm and 50 <= score < max(minimum, 90):
+        # Independently decode the whole utterance against the full Windows
+        # grammar. Never suggest the candidate to that engine or substitute
+        # its answer when the commands differ.
+        if confirm() == phrases[text]:
+            return phrases[text], False
+    if score < minimum:
+        return None, False
+    if text in phrases:
+        return phrases[text], score < 90
+    # No dictation mode. Admit short navigation questions into the Ask field only.
+    if (not ask or not re.match(r"(?:where|how|find|open|show|go to|switch to|take me to) ", text)
+            or SENSITIVE.search(text) or any(re.search(pattern, text) for _, pattern in REVIEW)
+            or re.search(r"\b(?:approve|confirm|apply|run|execute|install|uninstall|type|paste|enter)\b", text)):
+        return None, False
+    return re.sub(r"\bi\b", "I", text.capitalize()), True
+
+
 def check(stop):
     if stop.is_set():
         raise ProbeError("voice_cancelled")
 
 
 @contextmanager
-def child(program, args, stop, seconds):
+def child(program, args, stop, seconds, *, isolated=False):
     """Watch the private pipe in both directions, including a stalled read or write."""
     check(stop)
+    options = {}
+    if isolated:
+        root = os.environ["SystemRoot"]
+        options.update(cwd=Path(program).parent, env=dict(SystemRoot=root, WINDIR=root,
+                       PATH=str(Path(root) / "System32"), OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1"))
     with subprocess.Popen([program, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW) as proc:
+                          stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW, **options) as proc:
         done = Event()
         deadline = time.monotonic() + seconds
 
@@ -466,27 +501,55 @@ def microphone(program, focus, stop, update):
             update("processing")
 
 
-def transcribe(program, source, finder, settings, stop, *, ask=False, browser=None, routine_names=()):
+def transcribe(program, source, finder, settings, stop, *, ask=False, browser=None, routine_names=(), pack_base=None,
+               run=None):
     """Feed the same frames to the endpoint and local recognizer while capture is active."""
     phrases = vocabulary(finder, ask=ask, browser=browser, routine_names=routine_names)
     detector = Endpoint(silence_ms=settings["silence_ms"])
     detected = Event()
-    header = grammar_frame(phrases)
-    with child(program, (), stop, 16) as proc:
+    natural = settings.get("vosk") is True
+    replay = [] if natural and ask and not finder and run is not None else None
+
+    def confirm():
         check(stop)
         try:
-            proc.stdin.write(header)
-            proc.stdin.flush()
-        except OSError:
+            with compiled_helper(run, "SpeechBridge") as bridge:
+                return transcribe(bridge, lambda: nullcontext(iter(replay)), finder, dict(settings, vosk=False),
+                                  stop, ask=ask, browser=browser, routine_names=routine_names).text
+        except (ProbeError, OSError, subprocess.SubprocessError):
             check(stop)
-            raise ProbeError("voice_engine") from None
+            return None
+
+    if natural:
+        if os.name != "nt" or sys.maxsize <= 2**32 or not isinstance(pack_base, Path) or not pack_base.is_absolute():
+            raise ProbeError("voice_pack")
+        args = ("-I", "-B", "-S", Path(__file__).resolve().with_name("speech_worker.py"), pack_base)
+        python = Path(sys.executable)
+        if python.name.lower() == "pythonw.exe":
+            python = python.with_name("python.exe")
+        engine = child(python, args, stop, 16, isolated=True)
+    else:
+        header = grammar_frame(phrases)
+        engine = child(program, (), stop, 16)
+    with engine as proc:
+        check(stop)
+        if not natural:
+            try:
+                proc.stdin.write(header)
+                proc.stdin.flush()
+            except OSError:
+                check(stop)
+                raise ProbeError("voice_engine") from None
         if proc.stdout.readline(64).strip() != b"ready":
             check(stop)
-            raise ProbeError("voice_engine")
+            raise ProbeError("voice_pack" if natural else "voice_engine")
         reply = []
 
         def read():
-            for line in proc.stdout:
+            for line in iter(lambda: proc.stdout.readline(192), b""):
+                if len(line) == 192 or len(reply) >= 1:
+                    reply.append(b"invalid")
+                    return
                 if line.strip() == b"speech":
                     detected.set()
                 else:
@@ -502,6 +565,8 @@ def transcribe(program, source, finder, settings, stop, *, ask=False, browser=No
                     if len(frame) != detector.size:
                         raise ProbeError("voice_device")
                     end = detector.feed(frame)
+                    if replay is not None:
+                        replay.append(frame)
                     proc.stdin.write(frame)
                     proc.stdin.flush()
                     if end is not None:
@@ -519,10 +584,18 @@ def transcribe(program, source, finder, settings, stop, *, ask=False, browser=No
             check(stop)
             if reader.is_alive() or len(reply) != 1:
                 raise ProbeError("voice_engine")
-            text = decode(reply[0], phrases, settings["min_confidence"]) if detector.state == "end" else None
+            text, review = None, False
+            if detector.state == "end":
+                if natural:
+                    text, review = decode_natural(reply[0], phrases, settings["min_confidence"], ask and not finder,
+                                                  confirm if replay is not None else None)
+                else:
+                    text = decode(reply[0], phrases, settings["min_confidence"])
             outcome = ("draft" if text else "abstain") if detector.state == "end" else detector.state
-            return Draft(text, outcome, detector.elapsed, round((time.perf_counter()-ended)*1000, 3), streaming)
+            return Draft(text, outcome, detector.elapsed, round((time.perf_counter()-ended)*1000, 3), streaming, review)
         finally:
+            if replay is not None:
+                replay.clear()
             if proc.poll() is None:
                 proc.kill()
             reader.join(timeout=1)
@@ -557,14 +630,22 @@ def listen(run, config, *, approved=False, focus, finder, stop, update, wake=Fal
         raise ProbeError("voice_cancelled")
     check(stop)
     try:
-        with compiled_helper(run, "SpeechBridge") as engine, compiled_helper(run, "VoiceInput") as device:
+        natural = settings.get("vosk") is True
+        pack_base = None
+        if natural:
+            path = getattr(run, "preferences", None)
+            if not isinstance(path, Path) or path.name != "config.local.yaml":
+                raise ProbeError("voice_pack")
+            pack_base = path.parent
+        bridge = nullcontext() if natural else compiled_helper(run, "SpeechBridge")
+        with bridge as engine, compiled_helper(run, "VoiceInput") as device:
             if wake:
                 with compiled_helper(run, "WakeBridge") as program:
                     if not await_wake(program, settings.get("wake_phrase", DEFAULTS["wake_phrase"]), focus, stop, update):
                         return Draft(None, "timeout", 0, 0, False)
                 check(stop)
             result = transcribe(engine, lambda: microphone(device, focus, stop, update), finder, settings, stop,
-                                ask=ask, browser=browser, routine_names=routine_names)
+                                ask=ask, browser=browser, routine_names=routine_names, pack_base=pack_base, run=run)
         check(stop)
     except (OSError, subprocess.SubprocessError, ProbeError) as error:
         if stop.is_set() or str(error) == "voice_cancelled":

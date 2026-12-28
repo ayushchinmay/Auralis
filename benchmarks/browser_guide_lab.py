@@ -189,6 +189,10 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
                     from benchmarks.browser_settings_lab import exercise
                 elif paths == 2:
                     from benchmarks.browser_navigation_lab import exercise
+                elif paths == 8:
+                    from functools import partial
+                    from benchmarks.browser_navigation_lab import exercise
+                    exercise = partial(exercise, speech_home=home)
                 else:
                     from benchmarks.browser_paths_lab import exercise
                 report = exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window)
@@ -326,7 +330,7 @@ def main():
     if len(sys.argv) == 5:
         home = Path(sys.argv[2])
         try:
-            check(sys.argv[4] in tuple(map(str, (*range(19), 20, 21, 22))), "unknown lab mode")
+            check(sys.argv[4] in tuple(map(str, (*range(19), 20, 21, 22, 24))), "unknown lab mode")
             mode = int(sys.argv[4])
             observe(sys.argv[1], home, sys.argv[3], bool(mode % 2), 2 <= mode < 6, 4 <= mode < 6,
                     6 <= mode < 8, 8 <= mode < 10, max(0, (mode-8)//2))

@@ -1201,7 +1201,7 @@ stop during an unverified write, may prevent restoration.
 
 ## Voice assumptions and permissions
 
-- Assume a trusted, installed US English Windows desktop recognizer, the
+- Default voice assumes a trusted, installed US English Windows desktop recognizer, the
   64-bit .NET Framework and a default input device supporting mono 16 kHz
   PCM. Do not install voices, start an always-on listener or change system
   audio and privacy settings. No model pulls or network services are needed.
@@ -1210,7 +1210,8 @@ stop during an unverified write, may prevent restoration.
   wait. A recording or another speaker could trigger a draft. The panel
   must retain focus. The microphone stays closed on startup. Give a visible listening
   indication, allow cancellation and drop late results. A command becomes
-  editable text only. A user must preview and review it before acting.
+  an editable draft. Existing session permissions can authorize automatic
+  actions for known commands. New phrasing always requires review.
 - The user controls the room, recording consent and the default device.
   Background speech, noise and playback can trigger or confuse recognition.
   Avoid secrets. A constrained grammar can mistake unrelated speech for a
@@ -1233,12 +1234,42 @@ The helper checks the foreground owner before opening, while copying frames
 and on a watchdog thread. It closes on parent pipe loss, cancellation or its
 time limit. It can capture up to eight additional buffered frames. The
 recognizer takes PCM through [a private input stream](https://learn.microsoft.com/en-us/dotnet/api/system.speech.recognition.speechrecognitionengine.setinputtoaudiostream?view=netframework-4.8.1).
-Only the built-in command index and confidence can become a draft. Multiple
+The Windows recognizer returns a built-in command index and confidence. Multiple
 finals, a rejection or low confidence withhold it. The default confidence
 threshold is 65 out of 100. The optional `voice` section of `config.yaml`
 permits a silence interval of 320–1,200 ms in steps of 20, and a confidence
 threshold from 50 through 100. Waiting over 520 ms disables the early
 steady-noise cutoff. CPU execution and one-shot activation are fixed.
+
+### Optional Vosk pack
+
+The download button contacts two fixed HTTPS destinations directly.
+It rejects redirects and checks archive length and SHA-256 for the
+[Windows wheel](https://pypi.org/project/vosk/0.3.45/#files) and
+[model archive](https://huggingface.co/localstack/vosk-models/blob/main/vosk-model-small-en-us-0.15.zip).
+Only pinned model files and four DLLs are extracted. A complete new pack
+is published together. The installer never replaces an existing pack.
+Data survives removal of the app. Treat the Windows account, installation,
+upstream binaries and local storage as trusted. Hashes detect changes
+relative to this build and cannot prove upstream code safe.
+
+Each turn starts a separate CPU worker. It checks file hashes and rejects
+links or unexpected files before signaling readiness. The worker holds
+read locks on Windows and uses the [native recognizer](https://github.com/alphacep/vosk-api/blob/master/src/vosk_api.h).
+The process runs with the user's privileges. The pipe accepts up to 350
+frames. A single segment can produce up to 24 English words and 140
+characters. Unknown navigation questions in Ask must pass the confidence
+and text filters and go to the review field. The filter can miss private
+information and the recognizer can mishear unrelated speech.
+
+Known commands need a minimum word score of 90 and the configured
+threshold for automatic handling by Vosk alone. For uncertain exact
+matches scoring at least 50 in Ask, the Windows engine can independently
+recognize the same buffered frames against the full current grammar.
+It must meet the configured threshold and return the same command.
+Disagreement never substitutes a different action. The app discards the
+buffer at the end of the turn. The optional check adds latency, uses no
+second microphone turn and leaves all action permissions in place.
 
 ## Filter and search assumptions
 

@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.121.0
+# Install Open Computer Use 0.122.0
 
 ## Find a file in Explorer
 
@@ -1028,8 +1028,31 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.121.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.121.0.txt)
+### Optional offline English recognition
+
+Windows speech is the default. To try more natural requests in **Ask**
+on Windows x64, open **Settings → Voice → Download English · 55 MB**.
+That button fetches the [Vosk runtime](https://pypi.org/project/vosk/0.3.45/#files)
+and [small US English model](https://alphacephei.com/vosk/models) from
+PyPI and Alpha Cephei. Allow about 220 MB of free space for setup.
+The app verifies the files and enables **Use Vosk for English commands**.
+Choose **Save settings**, then close and reopen the app.
+
+Use **Voice → Listen once**, wait for **Listening** and say “Open downloads”
+in a connected Chrome window. Check the draft in preview mode.
+New phrasing such as “Where do I choose the audio output?” requires
+review. Avoid speaking secrets. The optional pack does not require
+Ollama, an administrator account, a Python installation or a GPU.
+The wake phrase and optional second check use Windows US English speech.
+
+Choose **Verify files** to recheck the installed pack offline. If it fails,
+turn off **Use Vosk for English commands**, save and restart. Updates and
+uninstall keep the files in the app's data folder under `models`.
+
+### Install the Windows preview
+
+1. Get **Open-Computer-Use-0.122.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.122.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

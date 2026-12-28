@@ -157,6 +157,7 @@ ERRORS = {
     "native_build_failed": "Check the local .NET Framework installation.",
     "native_timeout": "The local helper timed out. Reconnect before retrying.",
     "voice_engine": "The offline Windows US English recognizer is unavailable. You can still type.",
+    "voice_pack": "Open Settings → Voice to verify the English pack or switch back to Windows speech.",
     "voice_cancelled": "The voice request was discarded. Keep Open Computer Use in focus while speaking.",
     "voice_device": "Check the default microphone and Windows permission for desktop apps.",
     "view_window": "Choose a visible, trusted window with display checkboxes.",
@@ -658,7 +659,8 @@ class Panel(RoutinePanel):
         self.voice_start.configure(state="normal")
         self.voice_wake.configure(state="normal")
         self.voice_back.focus_set()
-        self.voice_title.configure(text="One voice request", fg=theme.ACCENT)
+        natural = self.session.config.get("voice", {}).get("vosk") is True
+        self.voice_title.configure(text="One voice request · Vosk" if natural else "One voice request", fg=theme.ACCENT)
         phrase = self.session.config.get("voice", {}).get("wake_phrase", "Hey cursor")
         self.voice_detail.configure(text=f'Listen once for 7 seconds or wait up to 2 minutes for “{phrase}” first. '
                                          'Local microphone only. No audio saved. Stay in this window.')
@@ -768,6 +770,9 @@ class Panel(RoutinePanel):
         self.text.set(draft.text)
         self.entry.focus_set()
         self.entry.icursor("end")
+        if getattr(draft, "review_only", False) is True:
+            self.message("Review what I heard", "Check or edit the request before continuing. No action has run.")
+            return
         if routine_request(draft.text):
             return self.request_routine(automatic=True)
         if rule_request(draft.text) or new_game(draft.text):

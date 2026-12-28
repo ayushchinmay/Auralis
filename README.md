@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.121.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.122.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.121.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.122.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -900,9 +900,21 @@ the selected window, a recognized browser tool opens immediately. Speech
 can be misheard. Keep the switch off if you want to review the transcript.
 Voice cannot enable the switch or approve other desktop actions.
 
-The optional recognizer uses the installed Windows US English desktop speech
-engine on the CPU. It supports a fixed command vocabulary, including tab
-numbers one through ten. The default input device must support 16 kHz mono
+Windows US English desktop speech is the default. It supports a fixed
+command vocabulary, including tab numbers one through ten. For more
+natural navigation questions in Ask, choose **Settings → Voice → Download
+English · 55 MB**. Save settings and restart. This optional Vosk pack
+runs locally on the CPU. Switch it off to return to Windows speech.
+The wake phrase still uses Windows speech.
+
+Try “Where do I choose the audio output?” New wording appears for
+review, even when automatic navigation is enabled. Check the draft
+before proceeding. A recognized question can still be outside the
+app's navigation capabilities. Known commands can use existing
+permissions. For uncertain matches in Ask, the app can check the
+same audio with Windows speech without reopening the microphone.
+
+The default input device must support 16 kHz mono
 PCM, and Windows must allow microphone access for desktop apps. There is
 no continuous listener. The command window ends after three seconds without speech or
 seven seconds total. Open Computer Use stores no microphone recording or transcript in
@@ -1431,6 +1443,7 @@ See the [measured results and limitations](docs/benchmarks.md).
 │   ├── finder.py, grounding.py, phrasing.py, meaning.py, ControlBridge.cs, ControlFixture.cs
 │   ├── filtering.py, FilterBridge.cs, SearchFixture.cs
 │   ├── voice.py, endpoint.py, VoiceInput.cs, SpeechBridge.cs, WakeBridge.cs
+│   ├── speech_pack.py, speech_worker.py
 │   ├── SpeechSample.cs, VoiceFixture.cs
 │   ├── ReactionLab.cs, InkDemo.cs
 │   ├── advice.py, interruption.py, vision.py, CanvasCrop.cs, VisionFixture.cs

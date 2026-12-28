@@ -3,6 +3,7 @@ from copy import deepcopy
 import json
 from math import cos, sin, tau
 import os
+import sys
 from time import monotonic
 import tkinter as tk
 from tkinter import ttk
@@ -132,7 +133,7 @@ class SettingsDialog:
         logo.create_polygon(11, 21, 31, 4, 15, 17, fill=theme.NAV)
         label(brand, "Open\nComputer Use", 11, theme.TEXT, True).pack(side="left")
         label(sidebar, "SETTINGS", 8, "#9bb3c6", True).pack(anchor="w", padx=12, pady=(0, 10))
-        label(sidebar, "Version 0.121.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
+        label(sidebar, "Version 0.122.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
         label(sidebar, "Desktop agent", 10, theme.TEXT, True).pack(side="bottom", anchor="w", padx=12, pady=4)
         main = tk.Frame(win, bg=theme.BASE)
         main.pack(fill="both", expand=True)
@@ -171,7 +172,7 @@ class SettingsDialog:
                 ("Connection", "Choose how to connect to Ollama on this computer.", self.connection),
                 ("Models", "Put your preferred local model first in each list.", self.models),
                 ("Cursor & overlays", "Choose how quickly the guide draws a hint.", self.overlays),
-                ("Voice", "Choose a wake phrase and how long to pause after speaking on Windows.", self.voice),
+                ("Voice", "Choose a local recognizer, wake phrase and pause length.", self.voice),
                 ("Limits & safety", "Adjust response time, memory use and interruption controls.", self.limits),
                 ("Installation", "Set up local AI and manage this copy of Open Computer Use.", self.installation)):
             page = self.pages[title] = tk.Frame(self.body, bg=theme.BASE)
@@ -266,6 +267,7 @@ class SettingsDialog:
             item = label(row, text, 10 if bold else 9, theme.TEXT if bold else theme.MUTED, bold, wraplength=int(390*self.scale))
             item.pack(anchor="w", pady=(0, 3))
             item.bind("<Button-1>", lambda _: check.invoke())
+        return check
 
     def connection(self, page):
         box = card(page, theme.SURFACE, theme.LINE)
@@ -416,6 +418,8 @@ class SettingsDialog:
               9, theme.MUTED, wraplength=int(450*self.scale)).pack(anchor="w")
 
     def voice(self, page):
+        if os.name == "nt" and sys.maxsize > 2**32:
+            self.speech_options(card(page, theme.SURFACE, theme.LINE))
         box = card(page, theme.SURFACE, theme.LINE)
         self.entry(box, "voice", "wake_phrase", "Wake phrase", "2–4 English words")
         label(box, "Use letters and single spaces. For example, Hey cursor or Hello studio.",
@@ -429,11 +433,101 @@ class SettingsDialog:
                                "Choose Voice, then Arm wake phrase. Stay in the panel and say the phrase. "
                                "Wait for Listening, then say one command. Press Esc to cancel."),
                               ("Local recognition",
-                               "Windows listens on the CPU for up to two minutes. A command creates an editable "
-                               "draft. In Ask you can allow browser tools to open on voice. No audio is saved.")):
+                               "Windows listens for the wake phrase for up to two minutes. Both command engines "
+                               "use the CPU. Only known commands can run automatically. No audio is saved.")):
             box = card(page, theme.SURFACE, theme.LINE)
             label(box, heading, 10, theme.ACCENT, True).pack(anchor="w")
             label(box, text, 9, theme.MUTED, wraplength=int(435*self.scale)).pack(anchor="w", pady=(7, 0))
+
+    def speech_options(self, box):
+        from queue import SimpleQueue
+        from threading import Event, Thread
+        from . import speech_pack
+
+        toggle = self.toggle(box, "vosk", "Use Vosk for English commands",
+                             "Off uses Windows speech. Vosk also accepts short navigation questions "
+                             "in Ask for you to review.", "voice")
+        if not self.path:
+            return
+        base = self.path.parent
+        try:
+            installed = os.path.lexists(speech_pack.location(base))
+        except (OSError, ValueError):
+            label(box, "Voice pack folder unavailable.", 9, theme.ERROR).pack(anchor="w")
+            return
+        choice = self.fields["voice", "vosk"]
+        if not installed and not choice.get():
+            toggle.configure(state="disabled")
+        row = tk.Frame(box, bg=theme.SURFACE)
+        row.pack(fill="x", pady=(10, 0))
+        button = tk.Button(row, text="Verify files" if installed else "Download English · 55 MB",
+                           font=(FONT, 9, "bold"), relief="flat", padx=10, pady=6, cursor="hand2",
+                           bg=theme.PRIMARY, fg=theme.ON_PRIMARY, activebackground=theme.ACCENT,
+                           activeforeground=theme.ON_PRIMARY, disabledforeground=theme.ON_PRIMARY)
+        button.pack(side="left", padx=(0, 12))
+        note = label(row, "English pack found" if installed else "From PyPI and Alpha Cephei. Works offline after setup.",
+                     9, theme.MUTED, wraplength=int(210*self.scale))
+        note.pack(side="left", fill="x", expand=True)
+        cancel = Event()
+        self.win.bind("<Destroy>", lambda e: cancel.set() if e.widget == self.win else None, add="+")
+
+        def start():
+            download = not installed
+            updates = SimpleQueue()
+            cancel.clear()
+            self.save_button.configure(state="disabled")
+            toggle.configure(state="disabled")
+            button.configure(text="Cancel", command=cancel.set)
+            note.configure(text="Connecting…" if download else "Verifying files…", fg=theme.MUTED)
+
+            def fetch():
+                try:
+                    if download:
+                        speech_pack.install(base, cancel, updates.put)
+                    else:
+                        with speech_pack.verified(speech_pack.location(base)):
+                            pass
+                except Exception:
+                    updates.put("error")
+                else:
+                    updates.put("ok")
+
+            received = 0
+
+            def poll():
+                nonlocal received, installed
+                while not updates.empty():
+                    item = updates.get_nowait()
+                    if isinstance(item, int):
+                        received += item
+                        note.configure(text=f"{received/1e6:.1f} MB received")
+                        continue
+                    ready = item == "ok"
+                    self.save_button.configure(state="normal")
+                    if ready or not download or choice.get():
+                        toggle.configure(state="normal")
+                    button.configure(text="Verify files" if ready or not download else "Download English · 55 MB",
+                                     command=start)
+                    if ready:
+                        installed = True
+                        if download:
+                            choice.set(True)
+                        note.configure(text="Ready. Save settings and restart." if download else "Files verified.",
+                                       fg=theme.ACCENT)
+                    elif cancel.is_set():
+                        note.configure(text="Cancelled.")
+                    else:
+                        note.configure(text="Download failed. Check your connection." if download else
+                                       "Verification failed. Use Windows speech.", fg=theme.ERROR)
+                    return
+                if cancel.is_set():
+                    note.configure(text="Cancelling…")
+                self.win.after(100, poll)
+
+            Thread(target=fetch, name="voice-pack", daemon=True).start()
+            self.win.after(100, poll)
+
+        button.configure(command=start)
 
     def limits(self, page):
         for pair in ((("reflex_router", "num_ctx", "Context", "512–4096 tokens"),

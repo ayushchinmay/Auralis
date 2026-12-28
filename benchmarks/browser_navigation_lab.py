@@ -23,7 +23,7 @@ from skyfall.voice import DEFAULTS, guide_vocabulary, transcribe
 from skyfall.windows import compiled_helper
 
 
-def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
+def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, speech_home=None):
     run = Run()
     rows = []
     with closing(Session(load_config(Path("config.yaml")), run)) as session:
@@ -47,9 +47,13 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
             with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
                 speech_only(engine)
                 audio = synthesize(sample, phrase, "Zira")
-                draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
-                                   ask=True, browser="named")
-                check(draft.text == prompt, "task manager recognition")
+                if speech_home is not None:
+                    from benchmarks.vosk_lab import settings_turn
+                    draft = settings_turn(root, session, speech_home, audio)
+                else:
+                    draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
+                                       ask=True, browser="named")
+                check(draft.text == prompt and not draft.review_only, "task manager recognition")
                 audio = synthesize(sample, "open privacy settings", "Zira")
                 privacy = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
                                      ask=True, browser="chrome.exe" if app == "Chrome" else "msedge.exe")
@@ -114,6 +118,6 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.121.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.122.0") if "--installed" in sys.argv else None
         for app in ("Chrome", "Edge"):
             print(json.dumps(trial(app, package, paths=2)), flush=True)

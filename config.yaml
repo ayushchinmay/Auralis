@@ -46,6 +46,7 @@
     "device": "cpu",
     "activation": "once",
     "wake_phrase": "Hey cursor",
+    "vosk": false,
     "silence_ms": 520,
     "min_confidence": 65
   },

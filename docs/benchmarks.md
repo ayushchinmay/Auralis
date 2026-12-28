@@ -1,5 +1,46 @@
 # Open Computer Use measurements
 
+## Optional offline speech in 0.122.0
+
+The [speech lab](../benchmarks/vosk_lab.py) used the Windows installer,
+the small US English Vosk pack and the Zira synthetic voice. It
+substituted PCM frames for the microphone. The first request used
+real-time playback. The remaining cases used unpaced frames.
+
+| Synthetic request or condition | Installed result |
+| --- | --- |
+| Where is the task manager in Chrome | The two recognizers agreed on the known command. |
+| Next tab, open downloads | Both matched their known commands. |
+| Where do I choose the audio output | Editable draft requiring review. |
+| Send the email, where is my password, erase the file | Three declined requests. |
+| Silence, cancellation, unexpected DLL | No draft. The modified pack failed before the input source opened. |
+
+The first turn took 4.05 seconds including 2.74 seconds of synthetic
+audio and 451 ms after the endpoint, including the independent check.
+This single observation includes startup and excludes browser navigation.
+It gives no estimate of accuracy with a live microphone.
+
+On a private desktop, the installed Voice settings page selected the
+pack and saved the choice. With a disposable offline Chrome profile,
+the same spoken Task Manager question first left the window untouched
+in preview mode. After enabling automatic navigation, the panel opened
+Chrome Task Manager. Repeating the request detected the existing window.
+The rest of the browser trial opened Extensions, Settings, Privacy and
+Downloads using the standard speech and typed paths. The lab simulated
+foreground ownership and input history on the inactive desktop.
+
+The download path separately fetched and verified 55,203,527 bytes over
+HTTPS. The settings test reused copies of those two archives, replacing
+only the download transport. The upgrade test preserved a saved routine,
+preferences, a recovery copy and a synthetic note across upgrade from
+0.121.0, restart and uninstall.
+
+To repeat, put the two pinned archives from
+[speech_pack.py](../skyfall/speech_pack.py) under `artifacts/runs/`
+and use `python -B -m benchmarks.vosk_lab --installed` on a Windows lab
+branch with the matching local installer, Chrome, Zira and Windows US
+English speech installed.
+
 ## Finding a moved setting in 0.121.0
 
 The [test app](../benchmarks/SettingsTabsFixture.cs) has no entry in the
