@@ -122,6 +122,23 @@ internal static class InkDemo
     {
         MenuMotion(false);
         MenuMotion(true);
+        using (var file = File.Open("result.gif", FileMode.CreateNew))
+        using (var frame = new Bitmap(Bounds.Width, Bounds.Height)) {
+            foreach (var mark in new[] {
+                Annotations.ResultMark("Browser Task Manager", true, Bounds, 1.6f),
+                Annotations.ResultMark("48000 44100 100", true, Bounds, 1.6f, false, true)
+            }) {
+                var area = InkLayer.DrawingBounds(mark, Bounds, 1.6f);
+                for (int n = 0; n <= 15; n++) {
+                    using (var g = Graphics.FromImage(frame)) {
+                        g.Clear(Color.FromArgb(33, 37, 46));
+                        mark.Paint(g, area, 1.6f, n / 15.0);
+                    }
+                    AddFrame(file, frame, (ushort)(n == 15 ? mark.ReadMs / 10 : 2));
+                }
+            }
+            file.WriteByte(59);
+        }
         var blue = Color.FromArgb(30, 112, 252);
         var strokes = new[] {
             new Ink("ring", blue, "Step 1 of 3\nOpen the timeline", new Point(206, 100), new Point(332, 161))

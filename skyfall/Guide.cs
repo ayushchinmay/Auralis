@@ -17,6 +17,8 @@ internal sealed class Ink
     public Color Color;
     public Point[] Path;
     public bool Follow;
+    internal bool Verified;
+    internal int ReadMs { get { return Math.Max(2200, Math.Min(4600, 900 + 60 * Caption.Length)); } }
     public Rectangle Target;
     public static double DurationScale(string mode)
     {
@@ -147,7 +149,7 @@ internal sealed class Ink
     }
 
     public static void Pill(Graphics g, string text, PointF anchor, Rectangle bounds, Color ink, float scale,
-                            Rectangle target = default(Rectangle), double visibility = 1)
+                            Rectangle target = default(Rectangle), double visibility = 1, double check = -1)
     {
         if (visibility <= 0 || String.IsNullOrWhiteSpace(text)) return;
         visibility = Math.Min(1, visibility);
@@ -177,8 +179,20 @@ internal sealed class Ink
                 g.FillPath(bg, p);
                 g.DrawPath(edge, p);
             }
-            using (var dot = new SolidBrush(System.Drawing.Color.FromArgb((int)(ink.A * visibility), ink)))
-                g.FillEllipse(dot, x + 13 * scale, y + 14 * scale, scale * 8, scale * 8);
+            if (check < 0) {
+                using (var dot = new SolidBrush(System.Drawing.Color.FromArgb((int)(ink.A * visibility), ink)))
+                    g.FillEllipse(dot, x + 13 * scale, y + 14 * scale, scale * 8, scale * 8);
+            } else if (check > 0) {
+                using (var pen = new Pen(System.Drawing.Color.FromArgb((int)(ink.A * visibility), ink), 2.3f * scale)
+                    { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                using (var mark = new GraphicsPath()) {
+                    mark.AddLines(new[] { new PointF(x + 11 * scale, y + 18 * scale),
+                                          new PointF(x + 15 * scale, y + 22 * scale),
+                                          new PointF(x + 23 * scale, y + 13 * scale) });
+                    Trace(mark, check);
+                    g.DrawPath(pen, mark);
+                }
+            }
             using (var title = new SolidBrush(System.Drawing.Color.FromArgb((int)(255 * visibility), 255, 255, 255)))
                 g.DrawString(lines[0], font, title,
                 new RectangleF(x + 29 * scale, y, width - 40 * scale, 36 * scale), fmt);
@@ -309,7 +323,10 @@ internal sealed class Ink
                     cursor.Top + cursor.Height / 2 < tip.Y);
         }
         if (Tool == "text") tip = new PointF(tip.X - 26 * scale, tip.Y - 29 * scale);
-        if (pointer && progress > (Follow ? .92 : .67)) Pill(g, Caption, tip, screen, Color, scale, Target);
+        if (pointer && Verified)
+            Pill(g, Caption, last, screen, Color, scale, Target, Ease((progress - .25) / .45),
+                 Ease((progress - .48) / .52));
+        else if (pointer && progress > (Follow ? .92 : .67)) Pill(g, Caption, tip, screen, Color, scale, Target);
         return tip;
     }
 }
@@ -470,9 +487,11 @@ internal class InkLayer : Form
         double duration = ink.MotionMs * speed;
         bool animated = duration > 0 && (ink.Follow || ink.Tool == "ring" || ink.Tool == "point") &&
             bounds.Width * bounds.Height < 900000;
+        // Count reading time from the first complete frame, independent of motion speed.
+        long expires = lifetime;
         Action update = delegate {
             long ms = clock.ElapsedMilliseconds;
-            if (ms >= lifetime || !valid()) { tick.Dispose(); layer.Close(); return; }
+            if (ms >= expires || !valid()) { tick.Dispose(); layer.Close(); return; }
             if (follow != null)
             {
                 var next = follow();
@@ -490,12 +509,13 @@ internal class InkLayer : Form
                 }
             }
             double progress = animated ? Math.Min(1, ms / duration) : 1;
-            bool fading = speed > 0 && ms > lifetime - 220;
+            bool fading = speed > 0 && ms > expires - 220;
             if (layer.Finished && !fading) return;
-            byte opacity = fading ? (byte)(255 * (lifetime - ms) / 220) : (byte)255;
+            byte opacity = fading ? (byte)(255 * (expires - ms) / 220) : (byte)255;
             layer.Render(g => ink.Paint(g, bounds, scale, progress), opacity);
             if (!layer.Finished && progress >= 1)
             {
+                if (ink.Verified) expires = clock.ElapsedMilliseconds + ink.ReadMs + (speed > 0 ? 220 : 0);
                 layer.Finished = true;
                 if (layer.FinishedDrawing != null) layer.FinishedDrawing();
             }

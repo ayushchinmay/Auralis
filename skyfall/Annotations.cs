@@ -163,8 +163,8 @@ internal sealed class Annotations : ApplicationContext
         practice = null;
     }
 
-    static InkLayer Confirmation(string label, bool opened, Rectangle area, float scale, Func<bool> valid,
-                                 bool devices = false, bool timing = false)
+    internal static Ink ResultMark(string label, bool opened, Rectangle area, float scale,
+                                   bool devices = false, bool timing = false)
     {
         var at = new Point(area.Left + (int)(34 * scale), area.Bottom - (int)(135 * scale));
         var detail = label == "Browser tab" ? (opened ? "Selected" : "Already selected") :
@@ -176,7 +176,8 @@ internal sealed class Annotations : ApplicationContext
             if (values.Take(2).Any(v => Int32.Parse(v) < 8000 || Int32.Parse(v) > 768000))
                 throw new InvalidOperationException();
             label = "Buffer length   " + values[2] + " ms";
-            detail = "Project " + values[0] + " Hz   /   Default " + values[1] + " Hz";
+            detail = String.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "Project {0:N0} Hz   /   Default {1:N0} Hz", Int32.Parse(values[0]), Int32.Parse(values[1]));
         } else if (devices) {
             var states = label.Split(' ');
             if (states.Length != 2 || states.Any(s => s != "ask" && s != "block"))
@@ -184,8 +185,14 @@ internal sealed class Annotations : ApplicationContext
             label = "Chrome defaults";
             detail = "Camera " + states[0] + "   /   Microphone " + states[1];
         }
-        var ink = new Ink("point", Color.FromArgb(59, 220, 166), label + "\n" + detail, at);
-        return InkLayer.Present(ink, area, scale, (devices || timing) ? 3200 : 1750, valid, true);
+        return new Ink("point", Color.FromArgb(59, 220, 166), label + "\n" + detail, at) { Verified = true };
+    }
+
+    static InkLayer Confirmation(string label, bool opened, Rectangle area, float scale, Func<bool> valid,
+                                 bool devices = false, bool timing = false)
+    {
+        var ink = ResultMark(label, opened, area, scale, devices, timing);
+        return InkLayer.Present(ink, area, scale, ink.ReadMs, valid, true);
     }
 
     bool Confirm(string command)
@@ -954,6 +961,24 @@ internal sealed class Annotations : ApplicationContext
             using (var test = new Annotations(0))
             {
                 bool keep = true;
+                var brief = ResultMark("Task Manager", true, area, 1);
+                var longer = ResultMark("48000 44100 100", true, area, 1, false, true);
+                if (!brief.Verified || !longer.Verified || brief.ReadMs != 2200 ||
+                    longer.ReadMs <= brief.ReadMs || longer.ReadMs > 4600) return 41;
+                using (var result = Confirmation("Task Manager", true, area, 1, () => keep)) {
+                    var wait = System.Diagnostics.Stopwatch.StartNew();
+                    while (!result.IsDisposed && !result.Finished && wait.ElapsedMilliseconds < 1500) {
+                        Application.DoEvents();
+                        Thread.Sleep(5);
+                    }
+                    if (result.IsDisposed || !result.Finished) return 42;
+                    wait.Restart();
+                    while (!result.IsDisposed && wait.ElapsedMilliseconds < brief.ReadMs + 1000) {
+                        Application.DoEvents();
+                        Thread.Sleep(5);
+                    }
+                    if (!result.IsDisposed || wait.ElapsedMilliseconds < brief.ReadMs - 40) return 43;
+                }
                 using (var timing = Confirmation("48000 44100 100", true, area, 1, () => keep, false, true)) {
                     if (!IsWindowVisible(timing.Handle) ||
                         SendMessage(timing.Handle, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() != -1) return 40;

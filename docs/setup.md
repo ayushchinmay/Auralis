@@ -1164,8 +1164,11 @@ explicit even with AI enabled. For KiCad tools shared by both editors,
 name the editor, for example “Open preferences in KiCad PCB Editor”.
 
 The Windows installer build can show a brief click-through confirmation
-on the verified foreground window. It disappears when input or focus
-changes. The panel retains the result. An action already delivered can
+on the verified foreground window. On the Windows lab branch, a mint
+checkmark appears beside the result. The caption stays still as the
+pointer lands. Once fully drawn, it stays readable for 2.2 to 4.6 seconds
+depending on text length. Instant mode skips animation and keeps the same
+reading time. Input, focus changes or moving the window dismiss it early. The panel retains the result. An action already delivered can
 finish after you interrupt. Check the current window before retrying.
 
 For individual Chrome or Edge tool requests, you can leave the browser's

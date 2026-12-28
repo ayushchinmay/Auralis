@@ -46,6 +46,7 @@ def main():
             subprocess.run([program], cwd=run.directory, stdin=subprocess.DEVNULL, capture_output=True,
                            timeout=45, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
         print("Animated demo", run.directory / "guide.gif")
+        print("Result captions", run.directory / "result.gif")
         print("Menu motion", run.directory / "menu-motion.gif")
         print("Mid-flight turn", run.directory / "menu-redirect.gif")
     run.emit(dict(event="ink", status="ok"))
