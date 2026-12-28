@@ -141,6 +141,9 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
     if paths == 4:
         from benchmarks.sudoku_lab import address
         args.remove("--force-renderer-accessibility")
+        # Keep the board visible and rendering on the inactive lab desktop.
+        args[-2] = "--window-size=1300,940"
+        args.insert(1, "--disable-backgrounding-occluded-windows")
         ready = "Sudoku | Open Computer Use"
         args[-1] = address(compact)
     if paths in (5, 6, 7, 9):

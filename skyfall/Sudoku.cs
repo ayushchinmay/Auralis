@@ -109,6 +109,19 @@ static partial class BrowserNav
 
     static string CellText(char c) { return c == '0' ? "" : c.ToString(); }
 
+    static string Reason(char kind)
+    {
+        switch (kind) {
+            case 'X': return "Correct entry";
+            case 'S': return "Only digit";
+            case 'R': return "Only in row";
+            case 'C': return "Only in column";
+            case 'B': return "Only in box";
+            case 'U': return "Unique solution";
+            default: throw new InvalidOperationException();
+        }
+    }
+
     static void ReportClues(Grid grid)
     {
         var clues = grid.digits.Select((digit, i) => grid.cells[i].Cached.ClassName == "s0" ? digit : '0');
@@ -124,7 +137,7 @@ static partial class BrowserNav
         string request = Console.ReadLine();
         if (request == "stop") return 0;
         bool mark = request != "verify";
-        if (mark) Require(Regex.IsMatch(request, @"\A(?:hint|review) [0-9]{2}\z"));
+        if (mark) Require(Regex.IsMatch(request, @"\A(?:hint [0-9]{2} [1-9][SRCBU]|review [0-9]{2})\z"));
         for (int pass = 0; pass < (mark ? 2 : 1); ++pass) {
             Check();
             var visible = VisibleDocument();
@@ -137,8 +150,18 @@ static partial class BrowserNav
                 Require(index < 81 && fresh.cells[index].Cached.ClassName == "d0" &&
                         (fresh.digits[index] == '0') == hint);
                 Check();
-                PointAt(fresh.cells[index], hint ? "Next move" : "Check this cell");
-                Require(!cancel.WaitOne(850));
+                string caption = "Check this cell";
+                if (hint) {
+                    string move = request.Split(' ')[2];
+                    caption = "Try " + move[0] + " \u00b7 " + Reason(move[1]);
+                }
+                PointAt(fresh.cells[index], caption);
+                // Hold only an explicit read-only hint. Keep checking the target and cancellation.
+                long until = timer.ElapsedMilliseconds + (hint ? 2300 : 850);
+                while (timer.ElapsedMilliseconds < until) {
+                    Require(!cancel.WaitOne(50));
+                    Check();
+                }
             }
         }
         Check();
@@ -240,14 +263,7 @@ static partial class BrowserNav
                 for (int i = 0; i < order.Length; ++i) {
                     order[i] = Int32.Parse(plan.Substring(3*i, 2));
                     Require(order[i] < 81 && (grid.digits[order[i]] != '0') == (plan[3*i+2] == 'X'));
-                    switch (plan[3*i+2]) {
-                        case 'X': reasons[i] = "Correct entry"; break;
-                        case 'S': reasons[i] = "Only digit"; break;
-                        case 'R': reasons[i] = "Only in row"; break;
-                        case 'C': reasons[i] = "Only in column"; break;
-                        case 'B': reasons[i] = "Only in box"; break;
-                        default: reasons[i] = "Unique solution"; break;
-                    }
+                    reasons[i] = Reason(plan[3*i+2]);
                 }
                 Require(order.OrderBy(i => i).SequenceEqual(changes));
                 changes = order;

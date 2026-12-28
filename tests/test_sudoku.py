@@ -237,7 +237,7 @@ class SudokuTests(TestCase):
             self.assertEqual(rest.before, wrong)
 
     def test_hint_and_preview(self):
-        for task, preview, status, command in (("hint", False, "hint", b"hint 40"),
+        for task, preview, status, command in (("hint", False, "hint", b"hint 40 5S"),
                                                ("hint", True, "hint", b"verify"),
                                                ("check", False, "checked", b"verify")):
             proc = self.helper("clues "+PRACTICE+"\nverified")

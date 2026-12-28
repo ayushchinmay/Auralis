@@ -428,7 +428,9 @@ a hard Sudoku in Edge”. Each generated puzzle has one verified solution.
 **Review undo**
 lets you restore the starting entries, even after stopping and resuming
 on an unchanged board. Try “Next Sudoku move” for a single explained
-move. “Sudoku hint” explains a move without filling it. “Check my Sudoku”
+move. “Sudoku hint” points to a cell for about two seconds and shows the digit
+and reason beside the cursor (for example, **Try 5 · Only digit**). It leaves
+the board unchanged. “Check my Sudoku”
 points out the first wrong entry without changing it. To correct mistakes
 and finish the board, ask “Fix and solve Sudoku” and click **Fix and solve**.
 Undo brings back the original entries, including mistakes.

@@ -319,11 +319,11 @@ def inspect_board(proc, task, grid, receipt, preview, check):
         elif "0" not in grid:
             status = "complete"
         elif task == "hint":
-            i, _ = next_move(grid)
+            i, kind = next_move(grid)
             step = grid[:i] + answer[i] + grid[i+1:]
             status = "hint"
             report = Inspection("Sudoku hint", explain_step(Receipt("", grid, step)) + " No changes made.", i)
-            command = f"hint {i:02d}"
+            command = f"hint {i:02d} {answer[i]}{kind}"
         else:
             status = "checked"
             report = Inspection("No mistakes found", f"{grid.count('0')} empty cells remain. No changes made.")
