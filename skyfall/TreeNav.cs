@@ -366,6 +366,9 @@ static partial class TreeNav
         app.Refresh();
         Require(app.StartTime.Ticks == started && !pending && menuMoves < limit);
         Check();
+        // Locating an existing preferences surface made no changes. An
+        // unsupported first snapshot is unavailable, not a stale selection.
+        if (same) failure = "unavailable";
         return Navigate(limit - menuMoves);
     }
 

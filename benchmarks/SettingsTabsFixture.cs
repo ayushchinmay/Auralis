@@ -467,6 +467,8 @@ static class SettingsTabsFixture
         move.Start();
         var titles = new[] { "General","Display","Audio","Fonts","Security","Hardware" };
         if (routing) titles[5] = "Appearance";
+        bool dedicated = mode.Contains("-dedicated-");
+        if (dedicated) titles[5] = mode.EndsWith("-input") ? "Recording" : "Playback";
         bool direct = mode.EndsWith("-pair-direct");
         bool partialPage = mode.EndsWith("-pair-partial");
         if (direct || partialPage) titles[5] = "Playback";
@@ -537,6 +539,13 @@ static class SettingsTabsFixture
         // Swap the complete pair between the dedicated Playback page
         // and the related Audio tab. A section title alone is not proof.
         var playback = new StackPanel();
+        if (dedicated) {
+            var choice = new ComboBox { Width = 180, Height = 24 };
+            AutomationProperties.SetName(choice,mode.EndsWith("-input") ? "Recording device" :
+                mode.EndsWith("-miss") ? "Other" : "Playback device");
+            choice.DropDownOpened += delegate { ++changes; report(); };
+            playback.Children.Add(choice);
+        }
         if (direct || partialPage) {
             foreach (string label in new[] { "Playback volume", "Playback offset" }) {
                 if (partialPage && label == "Playback offset") continue;
@@ -551,7 +560,7 @@ static class SettingsTabsFixture
             pane.Header = mode.EndsWith("-wrong") ? "Unrelated" : titles[n];
             AutomationProperties.SetName(pane,(string)pane.Header);
             pane.Content = new object[] { start, display, audio, null, Group(Page("MIDI")), slider }[n];
-            if ((direct || partialPage) && n == 5) pane.Content = playback;
+            if ((direct || partialPage || dedicated) && n == 5) pane.Content = playback;
             report();
         };
         show();

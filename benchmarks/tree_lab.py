@@ -108,6 +108,8 @@ def exercise_tree(name, home, job, task):
                    "sidebar-routing-replay", "sidebar-routing-control-replay", "sidebar-routing-control-aliases-replay",
                    "sidebar-routing-control", "sidebar-routing-control-duplicate",
                    "sidebar-routing-control-tree", "sidebar-routing-control-tree-duplicate",
+                   "sidebar-routing-dedicated-input", "sidebar-routing-dedicated-output",
+                   "sidebar-routing-dedicated-miss", "sidebar-routing-control-dedicated-output",
                    "sidebar-routing-control-loading", "sidebar-routing-control-loading-stuck",
                    "sidebar-routing-control-tree-late", "sidebar-routing-control-caption",
                    "sidebar-routing-control-caption-unit", "sidebar-routing-control-caption-crowded",
@@ -268,6 +270,17 @@ def exercise_tree(name, home, job, task):
                 time.sleep(.03)
 
         def audio_routing():
+            if "-dedicated-" in task:
+                text = ("Find the output device setting in preferences" if "-control-" in task else
+                        "Where is the input device?" if task.endswith("-input") else "Where is the output device?")
+                miss = task.endswith("-miss")
+                with patch.dict(config["safety"], max_batch=5 if miss else 2):
+                    navigate(text, "opened")
+                expected = (34,3,2,1,0,1,0) if miss else (6,1,1,0,0,0,0)
+                check(state() == expected, "wrong device section or unnecessary detour")
+                navigate(panel.work.tree_replay, "present")
+                check(state() == expected, "repeated device selection")
+                return
             if task == "sidebar-routing-topic-duplicate":
                 navigate("Where is the buffer size?", "returned_ambiguous")
                 check(state() == (1,4,2,2,0,1,0) and not panel.work.tree_replay and

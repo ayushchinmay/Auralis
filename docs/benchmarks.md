@@ -1,5 +1,26 @@
 # Open Computer Use measurements
 
+## Windows development branch - Audio device navigation
+
+On a private WPF desktop, each of three requests for input or output
+devices reached the correct dedicated section in one selection with
+a two-move budget. Repeating each request verified the selector with
+no additional selection. When Playback lacked the requested selector,
+the helper continued to Audio and its Playback tab in three total
+selections. No dropdown opened and no model ran.
+
+A diagnostic on the delayed control fixture attributed 2,013 and
+2,012 ms to the two Windows selection calls. The helper batches
+structural header properties for each observation and checks the
+target again before selection. The delayed case still took 8.27 s
+from source. Dedicated sections took 5.23 to 5.42 s and the fallback
+took 10.23 s. These are single fixture runs with simulated focus,
+including source compilation. They do not establish a live speedup.
+
+`python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-dedicated-input tree/sidebar-routing-dedicated-output tree/sidebar-routing-control-dedicated-output tree/sidebar-routing-dedicated-miss`
+
+`python -B -m benchmarks.editor_navigation_lab tree/sidebar-toggle tree/sidebar-multiple tree/sidebar-routing-stale tree/sidebar-stop tree/sidebar-routing-control-loading`
+
 ## Windows development branch - Loading settings panes
 
 Run `python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-loading tree/sidebar-routing-control-loading-stuck`.

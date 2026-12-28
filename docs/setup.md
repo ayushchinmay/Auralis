@@ -673,6 +673,12 @@ audio input to check Recording instead. The dropdown stays closed.
 These requests work with local AI off. The app must expose recognizable
 English labels through Windows accessibility.
 
+On the Windows development branch, the cursor tries a dedicated
+**Playback** or **Recording** section first for output or input devices
+when it has no previously verified route. It verifies the requested
+selector before confirming success. If the section lacks that selector,
+it can continue to Audio within the remaining move limit.
+
 The cursor can check a short list of related tabs within a category.
 It reserves a move for each level it may need to restore. With too few
 moves it can stop before checking a tab. On a miss, duplicate match or

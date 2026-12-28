@@ -81,13 +81,41 @@ static partial class TreeNav
         sheet.contentKey = Id(content);
     }
 
+    // Batch structural metadata for this observation only. Never request
+    // names or values before validating the role, ownership and ancestry.
+    static AutomationElementCollection Headers(AutomationElement strip, bool sidebar)
+    {
+        var cache = new CacheRequest { TreeScope = TreeScope.Element };
+        foreach (var property in new[] {
+            AutomationElement.ControlTypeProperty, AutomationElement.ProcessIdProperty,
+            AutomationElement.IsEnabledProperty, AutomationElement.IsOffscreenProperty,
+            AutomationElement.IsPasswordProperty, AutomationElement.IsValuePatternAvailableProperty,
+            AutomationElement.IsTextPatternAvailableProperty, SelectionItemPattern.IsSelectedProperty,
+            SelectionItemPattern.SelectionContainerProperty
+        }) cache.Add(property);
+        cache.Add(SelectionItemPattern.Pattern);
+        if (sidebar) {
+            cache.Add(AutomationElement.IsTogglePatternAvailableProperty);
+            cache.Add(AutomationElement.IsInvokePatternAvailableProperty);
+            cache.Add(AutomationElement.IsExpandCollapsePatternAvailableProperty);
+        }
+        using (cache.Activate())
+            return strip.FindAll(TreeScope.Children,Automation.ControlViewCondition);
+    }
+
+    static bool Absent(AutomationElement page, AutomationProperty property, AutomationPattern pattern)
+    {
+        object available = page.GetCachedPropertyValue(property,true);
+        if (available != AutomationElement.NotSupported) return Object.Equals(available,false);
+        object ignored;
+        return !page.TryGetCurrentPattern(pattern,out ignored);
+    }
+
     static void CheckSidebarRow(AutomationElement page)
     {
-        object pattern;
-        Require(!page.TryGetCurrentPattern(TogglePattern.Pattern,out pattern) &&
-                !page.TryGetCurrentPattern(InvokePattern.Pattern,out pattern) &&
-                !page.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern) &&
-                !page.TryGetCurrentPattern(ValuePattern.Pattern,out pattern));
+        Require(Absent(page,AutomationElement.IsTogglePatternAvailableProperty,TogglePattern.Pattern) &&
+                Absent(page,AutomationElement.IsInvokePatternAvailableProperty,InvokePattern.Pattern) &&
+                Absent(page,AutomationElement.IsExpandCollapsePatternAvailableProperty,ExpandCollapsePattern.Pattern));
         var parts = page.FindAll(TreeScope.Children,Automation.ControlViewCondition);
         Require(parts.Count <= 4);
         foreach (AutomationElement part in parts)
@@ -215,17 +243,23 @@ static partial class TreeNav
             BindSidebar(sheet,host,nested);
             return sheet;
         }
-        var headers = tabs.FindAll(TreeScope.Children,Automation.ControlViewCondition);
+        var headers = Headers(tabs,sheet.sidebar);
         Require(headers.Count > 0 && headers.Count <= 24);
         foreach (AutomationElement page in headers) {
             Check();
-            Require(page.Current.ControlType == (sheet.sidebar ? ControlType.ListItem : ControlType.TabItem) &&
-                    Safe(page) && DirectChild(tabs,page));
+            var info = page.Cached;
+            Require(info.ControlType == (sheet.sidebar ? ControlType.ListItem : ControlType.TabItem) &&
+                    info.ProcessId == app.Id && !info.IsPassword && info.IsEnabled && !info.IsOffscreen &&
+                    Absent(page,AutomationElement.IsTextPatternAvailableProperty,TextPattern.Pattern) &&
+                    DirectChild(tabs,page));
+            if (!Absent(page,AutomationElement.IsValuePatternAvailableProperty,ValuePattern.Pattern)) {
+                Require(!sheet.sidebar && ((ValuePattern)page.GetCurrentPattern(ValuePattern.Pattern)).Current.IsReadOnly);
+            }
             if (sheet.sidebar) CheckSidebarRow(page);
-            var selector = (SelectionItemPattern)page.GetCurrentPattern(SelectionItemPattern.Pattern);
-            var container = selector.Current.SelectionContainer;
+            var selector = (SelectionItemPattern)page.GetCachedPattern(SelectionItemPattern.Pattern);
+            var container = selector.Cached.SelectionContainer;
             Require(container != null && Automation.Compare(container,tabs));
-            bool current = selector.Current.IsSelected;
+            bool current = selector.Cached.IsSelected;
             Require(current == Automation.Compare(selectedPage,page));
             if (current) {
                 Require(sheet.active == -1);
@@ -687,8 +721,20 @@ static partial class TreeNav
     static string[] SearchOrder(string[] allowed, int preferred)
     {
         string hint = preferred > 0 && preferred <= allowed.Length ? allowed[preferred-1] : null;
-        return allowed.OrderBy(name => name == hint ? 0 :
-            controlOnly && wanted.All(label => label.Split(' ', '-').Contains(name)) ? 1 : 2).ToArray();
+        // Output and input devices often have dedicated sections even when
+        // Audio exists too. Require every requested target to agree on the
+        // direction. These are ordering hints, never evidence of a match.
+        string direction = null;
+        if (controlOnly && controlNames.All(group => group.Contains("playback device")))
+            direction = "playback";
+        else if (controlOnly && controlNames.All(group => group.Contains("recording device")))
+            direction = "recording";
+        else if (!controlOnly && wanted.Length > 1) {
+            if (wanted[0] == "audio output") direction = "playback";
+            if (wanted[0] == "audio input") direction = "recording";
+        }
+        return allowed.OrderBy(name => name == hint ? 0 : name == direction ? 1 :
+            controlOnly && wanted.All(label => label.Split(' ', '-').Contains(name)) ? 2 : 3).ToArray();
     }
 
     static string InspectTabs(Layout start, ref Layout state, string[] categories, ref bool limited)
