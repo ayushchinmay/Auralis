@@ -57,6 +57,32 @@ class SettingsPagesTests(TestCase):
         self.assertEqual(PAGES["advanceddisplay"].uri, "ms-settings:display-advanced")
         self.assertEqual(PAGES["advanceddisplay"].path, "System → Display → Advanced display")
 
+    def test_windows_utilities_are_fixed_navigation_requests(self):
+        for words, key, uri in (
+            ("Where can I see my Windows version?", "about", "about"),
+            ("Show me my PC specs", "about", "about"),
+            ("Where can I check how much RAM I have?", "about", "about"),
+            ("Where can I see which version of Windows I have?", "about", "about"),
+            ("Where do I find the Windows troubleshooters?", "troubleshoot", "troubleshoot"),
+            ("Open storage sense", "storagesense", "storagepolicies"),
+            ("Open Windows USB settings", "usb", "usb"),
+            ("Open Windows AutoPlay settings", "autoplay", "autoplay"),
+            ("Where are my network adapters?", "advancednetwork", "network-advancedsettings"),
+            ("Open Windows wired network settings", "ethernet", "network-ethernet"),
+            ("Where can I see which programs are installed?", "installed", "appsfeatures"),
+            ("Open Windows Xbox Game Bar settings", "gamebar", "gaming-gamebar"),
+            ("Open Windows game captures settings", "captures", "gaming-gamedvr"),
+        ):
+            with self.subTest(words=words):
+                self.assertIs(request(words), PAGES[key])
+                self.assertEqual(PAGES[key].uri, "ms-settings:" + uri)
+        for words in ("Uninstall an installed app", "Open installed apps then uninstall Steam",
+                      "Open network adapters and disable Ethernet", "Turn on Storage Sense",
+                      "Open USB settings for Chrome", "Open game captures", "Start recording", "Open Microsoft Store",
+                      "Show my Windows product key", "Open Windows settings for account recovery"):
+            self.assertIsNone(request(words), words)
+            self.assertIsNone(settings_intent.question(words), words)
+
     def test_no_implicit_edits_ambiguous_topics_or_cross_app_requests(self):
         for text in (
             "Open Settings", "Open Windows Magnifier", "Open Windows Terminal",
@@ -77,6 +103,12 @@ class SettingsPagesTests(TestCase):
 
     def test_local_questions_require_one_domain_and_explicit_windows_scope(self):
         for text, key in (
+            ("Where can I see all my network adapters in Windows?", "advancednetwork"),
+            ("Where can I see wired connection properties in Windows?", "ethernet"),
+            ("Where can I check how much free space is left in Windows?", "storage"),
+            ("Where can I manage how often automatic storage cleanup is used in Windows?", "storagesense"),
+            ("Where can I see a list of installed programs in Windows?", "installed"),
+            ("Where can I see my computer hardware specifications in Windows?", "about"),
             ("How do I make my screen warmer at night in Windows?", "nightlight"),
             ("Where can I change which graphics card an app uses on Windows?", "graphics"),
             ("Show me where to choose audio levels per application in Windows Settings", "mixer"),
@@ -88,6 +120,10 @@ class SettingsPagesTests(TestCase):
                 self.assertTrue(set(goal.choices) <= PAGES.keys())
                 self.assertNotIn(goal.phrase, repr(goal))
         for words in (
+            "Where can I see all my network adapters?", "Where can I manage my network passwords in Windows?",
+            "Where do I see my installed programs then uninstall one in Windows?",
+            "Where can I see my installed network adapters and processor in Windows?",
+            "Where can I see my processor volume in Windows?", "Where can I see my wireless disk in Windows?",
             "Where can I make the music quieter?", "Open Windows sound settings",
             "Where can I change my refresh rate?", "How can I make one app quieter in Windows?",
             "Where can I change a password in Windows?", "Make the speakers quieter in Windows",

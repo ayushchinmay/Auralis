@@ -22,6 +22,16 @@ def _page(uri, path):
 
 PAGES = MappingProxyType({
     "home": _page("ms-settings:", "Windows Settings → Home"),
+    "about": _page("ms-settings:about", "System → About"),
+    "troubleshoot": _page("ms-settings:troubleshoot", "System → Troubleshoot"),
+    "storagesense": _page("ms-settings:storagepolicies", "System → Storage → Storage Sense"),
+    "usb": _page("ms-settings:usb", "Bluetooth & devices → USB"),
+    "autoplay": _page("ms-settings:autoplay", "Bluetooth & devices → AutoPlay"),
+    "ethernet": _page("ms-settings:network-ethernet", "Network & internet → Ethernet"),
+    "advancednetwork": _page("ms-settings:network-advancedsettings", "Network & internet → Advanced network settings"),
+    "installed": _page("ms-settings:appsfeatures", "Apps → Installed apps"),
+    "gamebar": _page("ms-settings:gaming-gamebar", "Gaming → Game Bar"),
+    "captures": _page("ms-settings:gaming-gamedvr", "Gaming → Captures"),
     "display": _page("ms-settings:display", "System → Display"),
     "advanceddisplay": _page("ms-settings:display-advanced", "System → Display → Advanced display"),
     "graphics": _page("ms-settings:display-advancedgraphics", "System → Display → Graphics"),
@@ -71,6 +81,16 @@ def catalog_resource() -> bytes:
 
 # Full subjects only. A subject with an app-specific meaning needs an explicit Windows scope.
 _ALIASES = {
+    "about": ("device specifications", "system specifications", "pc specs",
+              "windows version", "windows specifications", "installed ram", "processor model"),
+    "troubleshoot": ("troubleshooting", "troubleshooters"),
+    "usb": ("usb devices", "u s b"),
+    "autoplay": ("auto play",),
+    "ethernet": ("wired network", "wired connection"),
+    "advancednetwork": ("advanced network", "network adapters", "network adapter"),
+    "installed": ("installed applications", "installed programs", "apps and features"),
+    "gamebar": ("xbox game bar",),
+    "captures": ("capture", "game captures", "game recording", "game recordings"),
     "display": ("screen resolution", "display resolution", "display scaling", "screen brightness",
                 "screen orientation", "multiple displays", "monitor layout", "primary monitor", "brightness"),
     "advanceddisplay": ("refresh rate", "screen refresh rate", "monitor refresh rate", "display refresh rate"),
@@ -105,18 +125,36 @@ _ALIASES = {
     "keyboard": ("sticky keys", "filter keys", "on screen keyboard"),
     "cursor": ("text cursor thickness", "text cursor indicator"),
 }
-_UNSCOPED = frozenset({
+_DIRECT = frozenset({
+    "advanced display", "volume mixer", "night light", "startup apps", "default apps",
+    "installed apps", "installed programs", "installed applications", "apps and features",
+    "storage sense", "advanced network", "network adapters", "pc specs", "device specifications",
+})
+_UNSCOPED = _DIRECT | frozenset({
+    "ethernet", "wired network", "installed ram", "troubleshooters",
     "display", "screen resolution", "display resolution", "display scaling", "screen brightness",
-    "screen orientation", "multiple displays", "monitor layout", "primary monitor", "advanced display",
-    "refresh rate", "screen refresh rate", "monitor refresh rate", "display refresh rate", "night light",
-    "sound", "speakers", "default speakers", "speaker", "volume mixer", "volume for each app",
+    "screen orientation", "multiple displays", "monitor layout", "primary monitor",
+    "refresh rate", "screen refresh rate", "monitor refresh rate", "display refresh rate",
+    "sound", "speakers", "default speakers", "speaker", "volume for each app",
     "volume per app", "bluetooth", "bluetooth and devices", "wi-fi", "wi fi", "wifi",
     "printers and scanners", "default printer", "touchpad", "touchpad gestures", "touchpad sensitivity",
     "mouse pointer speed", "mouse pointer size", "mouse pointer color", "power and battery", "power and sleep",
     "screen timeout", "disk space", "snap layouts", "desktop background", "desktop wallpaper",
-    "taskbar", "start menu", "startup apps", "default apps", "time zone", "sticky keys", "filter keys",
+    "taskbar", "start menu", "time zone", "sticky keys", "filter keys",
 })
 _PURPOSES = {
+    "see which apps are installed": "installed",
+    "see which programs are installed": "installed",
+    "check how much ram i have": "about",
+    "see how much ram i have": "about",
+    "see which version of windows i have": "about",
+    "check my windows version": "about",
+    "see my windows version": "about",
+    "check my windows specifications": "about",
+    "find my network adapters": "advancednetwork",
+    "see my network adapters": "advancednetwork",
+    "manage automatic storage cleanup": "storagesense",
+    "find the windows troubleshooters": "troubleshoot",
     "change which speakers windows uses": "sound",
     "choose which speakers windows uses": "sound",
     "choose which speakers my computer uses": "sound",
@@ -152,7 +190,15 @@ def _subjects():
 
 
 _SUBJECTS = _subjects()
-_NAV = re.compile(r"(?:open|show(?: me)?|go to|take me to|where (?:is|are)|help me find) (?:the )?(.+)")
+
+
+def search_terms(key):
+    """Search terms only. The guide always dispatches its fixed command."""
+    return " ".join(("windows settings", PAGES[key].path, *_ALIASES.get(key, ()),
+                     *(phrase for phrase, destination in _PURPOSES.items() if destination == key))).casefold()
+
+
+_NAV = re.compile(r"(?:open|show(?: me)?|go to|take me to|where (?:is|are)|help me find) (?:(?:the|my) )?(.+)")
 _QUESTION = re.compile(r"(?:where (?:can|do|should) i|how (?:can|do) i) (.+)")
 _PURPOSE = re.compile(r"(?:change|adjust|choose|select|set|manage|find|check|see|view|customize|open) (?:the |my )?(.+)")
 _SCOPE = re.compile(r"(.+) (?:in|on) windows( settings)?")
@@ -196,7 +242,7 @@ def request(text) -> Page | None:
     if not prefix and not scope and topic not in _UNSCOPED:
         return None
     if (not question and not subject.endswith(" settings") and not (scope and scope[2])
-            and topic not in ("advanced display", "volume mixer", "night light", "startup apps", "default apps")):
+            and topic not in _DIRECT):
         return None
     return _SUBJECTS.get(topic)
 
@@ -204,6 +250,10 @@ def request(text) -> Page | None:
 def vocabulary() -> tuple[str, ...]:
     """Short public forms shared by the named and puzzle speech contexts."""
     return (
+        "open installed apps", "open storage sense", "open advanced network settings",
+        "open windows ethernet settings", "open windows game bar settings", "open windows capture settings",
+        "open windows auto play settings", "open windows u s b settings",
+        "where can i check how much ram i have", "where can i find the windows troubleshooters",
         "open windows settings", "open volume mixer", "open startup apps", "open default apps",
         "where can i change my refresh rate", "where can i choose my speakers in windows",
         "where can i change which speakers windows uses", "open bluetooth settings in windows",

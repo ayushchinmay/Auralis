@@ -175,9 +175,28 @@ For hands-free navigation, enable **Open tools, tabs, folders or Settings on Ent
 or voice** and **Start apps if needed** together. Both permissions also
 apply to other supported app requests. Choose **Voice → Arm wake phrase**,
 say “Hey cursor”, wait for Listening, then say one of the examples.
-The [built-in list](../skyfall/settings_pages.py) covers 40 specific
-destinations plus Home. The 0.153.0 installer accepts 29 spoken phrases. All these phrases work offline
-without a model.
+The Windows development branch has 51 [Settings destinations](../skyfall/settings_pages.py)
+including Home and 39 built-in spoken phrases. Direct phrases work offline
+without a model. Try the following additions.
+
+| Say or type | Requested page |
+| --- | --- |
+| Open installed apps | Apps / Installed apps |
+| Open storage sense | System / Storage / Storage Sense |
+| Where can I check how much RAM I have? | System / About |
+| Where can I find the Windows troubleshooters? | System / Troubleshoot |
+| Open advanced network settings | Network & internet / Advanced network settings |
+| Open Windows Ethernet settings | Network & internet / Ethernet |
+| Open Windows USB settings | Bluetooth & devices / USB |
+| Open Windows Auto Play settings | Bluetooth & devices / AutoPlay |
+| Open Windows Game Bar settings | Gaming / Game Bar |
+| Open Windows capture settings | Gaming / Captures |
+
+These requests open pages only. About may show device identifiers.
+Installed apps and network pages may show software names or network
+details. Check who can see your screen before opening them. In **App guide
+> Tools**, search for terms such as **PC specs**, **network adapters** or
+**refresh rate** to find the corresponding page.
 
 | Additional spoken question | Requested page |
 | --- | --- |
@@ -192,7 +211,10 @@ my mouse pointer easier to see in Windows?” **Preview** lists possible
 pages without running the model. Choose **Open Settings** to continue.
 
 The local router receives the question and a short list of related pages
-for sound, display or pointer settings. It can decline. Only a built-in
+for sound, display or pointer settings. The Windows development branch
+also supports questions about storage, installed programs, PC specifications
+and networking. Try "Where can I see wired connection properties in Windows?"
+The model can decline. Only a built-in
 page can open. After Windows confirms a page, repeating the same question
 can reuse its destination without another inference. The app still checks
 the window again. Turning off local AI clears these session hints.

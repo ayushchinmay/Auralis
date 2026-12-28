@@ -19,6 +19,21 @@ different all more less much how which what is are can i be when using used use 
 up down than other default main available device devices app apps application applications
 program programs settings options set change adjust make""".split())
 _GROUPS = (
+    ("""disk drive space capacity free storage left remaining taking take takes most largest large
+        installed list software temporary files cleanup automatic automatically often sense how much
+        ram memory processor cpu pc computer specifications specs hardware model version edition build""", {
+        "storage": "free disk space and categories of storage used on drives",
+        "storagesense": "how often Storage Sense performs automatic cleanup of temporary files",
+        "installed": "list of installed software, including app sizes and largest programs",
+        "about": "PC hardware specifications, installed RAM, processor and Windows version or edition",
+    }),
+    ("""network internet local connections connection wired wireless wifi wi fi ethernet adapter
+        adapters status connected list properties speed link hardware details""", {
+        "network": "overview of internet connectivity and network status",
+        "wifi": "wireless Wi-Fi network and connection properties",
+        "ethernet": "wired Ethernet connection and properties",
+        "advancednetwork": "all network adapters and advanced network settings",
+    }),
     ("""sound sounds audio volume louder quieter loud quiet lower higher output input
         levels balance headphones headset speakers speaker microphone mic music plays
         playback recording recorded listen hear listening""", {
@@ -45,7 +60,8 @@ _GROUPS = (
 _DOMAINS = tuple((frozenset(words.split()), choices) for words, choices in _GROUPS)
 _ANCHORS = frozenset("""audio sound sounds volume playback music speakers speaker microphone mic headset
 headphones screen screens monitor monitors display displays graphics gpu refresh brightness blue
-pointer mouse touchpad wheel cursor""".split())
+pointer mouse touchpad wheel cursor storage disk drive space installed software cleanup
+ram processor cpu specifications specs edition network internet wired wireless wifi ethernet adapters""".split())
 
 
 @dataclass(frozen=True, repr=False)

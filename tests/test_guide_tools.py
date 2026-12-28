@@ -37,6 +37,16 @@ class GuideToolTests(unittest.TestCase):
                 expected = "Open Settings" if row.app == "windows" else "Open"
                 self.assertEqual(panel.navigation_action(), expected, row.command)
 
+    def test_windows_terms_only_select_catalog_commands(self):
+        for words, key in (("Windows refresh rate", "advanceddisplay"), ("Windows apps and features", "installed"),
+                           ("Windows PC specs", "about"), ("Windows disk space", "storage"),
+                           ("Windows network adapters", "advancednetwork"), ("Windows mouse pointer speed", "mouse")):
+            tools = [row for _, rows in guide_tools.browse(words) for row in rows if row.app == "windows"]
+            self.assertIn(key, [row.key for row in tools])
+            for tool in tools:
+                self.assertIs(settings_pages.request(tool.command), settings_pages.PAGES[tool.key])
+                self.assertNotIn("settings settings", tool.command.lower())
+
     def test_queries_only_filter_existing_routes(self):
         for words, key in (("VS Code git", "scm"), ("chrome TASK manager", "tasks"),
                            ("chrome history", "history"),

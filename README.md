@@ -616,6 +616,11 @@ then **App guide → Tools**. Search for `Chrome task manager` or `VS Code git`.
 Windows Settings pages. Other apps must be running unless you enable app startup
 in Ask.
 
+The Windows development branch adds ten Settings pages for a total of
+205 destinations. Try **Open installed apps** or **Where are my network
+adapters?** In **App guide** search for **PC specs** or **refresh rate**.
+Device identifiers, network details and app names may appear on screen.
+
 Search the [120 offline profiles](docs/app-guide.md) for 70 desktop apps and editors
 and 50 websites. These are curated defaults. Use **App guide** beside the
 request field, or choose **Ask** and try `Where is the mixer in FL Studio?`,

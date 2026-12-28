@@ -26,6 +26,16 @@ from skyfall.windows import compiled_helper
 
 TYPED = "Where can I change which speakers Windows uses?"
 SPOKEN = {
+    "installed": "open installed apps",
+    "storagesense": "open storage sense",
+    "advancednetwork": "open advanced network settings",
+    "ethernet": "open windows ethernet settings",
+    "gamebar": "open windows game bar settings",
+    "captures": "open windows capture settings",
+    "autoplay": "open windows auto play settings",
+    "usb": "open windows u s b settings",
+    "about": "where can i check how much ram i have",
+    "troubleshoot": "where can i find the windows troubleshooters",
     "advanceddisplay": "where can i change my refresh rate",
     "sound": "where can i choose my speakers in windows",
     "bluetooth": "open bluetooth settings in windows",
@@ -33,7 +43,14 @@ SPOKEN = {
     "nightlight": "where can i reduce blue light on my screen",
     "pointer": "where can i make my mouse pointer bigger",
 }
-URIS = {"advanceddisplay": "ms-settings:display-advanced", "sound": "ms-settings:sound",
+EXTRA = {
+    "installed": "ms-settings:appsfeatures", "storagesense": "ms-settings:storagepolicies",
+    "advancednetwork": "ms-settings:network-advancedsettings", "ethernet": "ms-settings:network-ethernet",
+    "gamebar": "ms-settings:gaming-gamebar", "captures": "ms-settings:gaming-gamedvr",
+    "autoplay": "ms-settings:autoplay", "usb": "ms-settings:usb",
+    "about": "ms-settings:about", "troubleshoot": "ms-settings:troubleshoot",
+}
+URIS = {**EXTRA, "advanceddisplay": "ms-settings:display-advanced", "sound": "ms-settings:sound",
         "bluetooth": "ms-settings:bluetooth", "colors": "ms-settings:personalization-colors",
         "mixer": "ms-settings:apps-volume", "pointer": "ms-settings:easeofaccess-mousepointer",
         "nightlight": "ms-settings:nightlight"}
@@ -52,7 +69,7 @@ def recognize(run):
             audio = synthesize(sample, words, "Zira")
             draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
                                Event(), ask=True, browser="named")
-            check(draft.text and draft.text.lower().rstrip("?.") == words
+            check(draft.text and not draft.review_only and draft.text.lower().rstrip("?.") == words
                   and settings_pages.request(draft.text) == settings_pages.PAGES[key],
                   "speech mismatch "+key)
             drafts[key] = draft
@@ -72,7 +89,8 @@ def headings(run, desk, name, home):
     check(not build.returncode, "fixture compiler "+build.stdout.decode("ascii", "replace")[-116:])
     with compiled_helper(run, "SettingsPage") as helper:
         for uri, expected in (("ms-settings:sound", b"available"), ("ms-settings:other", b"unavailable"),
-                              ("ms-settings:sound?extra", b"unavailable")):
+                              ("ms-settings:sound?extra", b"unavailable"),
+                              *((value, b"available") for value in EXTRA.values())):
             result = subprocess.run([helper, "probe", uri], timeout=8, **options)
             check(not result.returncode and result.stdout.strip() == expected, "registration or catalog mismatch")
         # This pipe cannot carry approval. No application may be activated.
@@ -89,6 +107,12 @@ def headings(run, desk, name, home):
 
 def intent(run, config, desk, name):
     examples = (
+        ("Where can I check how much free space is left in Windows?", "storage"),
+        ("Where can I manage how often automatic storage cleanup is used in Windows?", "storagesense"),
+        ("Where can I see a list of installed programs in Windows?", "installed"),
+        ("Where can I see my computer hardware specifications in Windows?", "about"),
+        ("Where can I see all my network adapters in Windows?", "advancednetwork"),
+        ("Where can I see wired connection properties in Windows?", "ethernet"),
         ("Where can I make the music quieter for a single application in Windows?", "mixer"),
         ("How do I make my screen warmer at night in Windows?", "nightlight"),
         ("Where can I make my mouse pointer easier to see in Windows?", "pointer"),
@@ -137,7 +161,7 @@ def intent(run, config, desk, name):
             session.release_model()
             panel.open_button.invoke()
             wait()
-            check(launch_page.call_count == 4 and model.call_count == 3 and session.router is None
+            check(launch_page.call_count == len(examples)+1 and model.call_count == len(examples) and session.router is None
                   and launch_page.call_args.args[1] is settings_pages.PAGES["pointer"], "repeat inference")
             panel.checkbox.invoke()
             wait()
@@ -283,6 +307,12 @@ def exercise_settings(name, home, job, task):
                 check(not panel.automatic_action(), "one permission enabled automatic startup")
                 toggle.invoke()
 
+            for key, label in (("about", "Device identifiers"), ("installed", "Installed app names"),
+                               ("ethernet", "Network details"), ("advancednetwork", "Network details")):
+                panel.text.set(SPOKEN[key])
+                panel.preview()
+                preview(key)
+                check(label in panel.detail.cget("text"), "missing disclosure")
             panel.text.set(TYPED)
             panel.preview()
             preview("sound")

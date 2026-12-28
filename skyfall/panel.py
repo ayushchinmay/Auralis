@@ -1599,7 +1599,14 @@ class Panel(RoutinePanel):
         if page := settings_request(self.text.get()):
             how = ("Enter or voice can open this page." if self.automatic_action()
                    else "Choose Open Settings to continue.")
-            self.message("Windows Settings · Preview", f"{page.path}\n{how} No values will change.")
+            notice = ""
+            if page == WINDOWS_PAGES["about"]:
+                notice = " Device identifiers may be visible."
+            elif page == WINDOWS_PAGES["installed"]:
+                notice = " Installed app names may be visible."
+            elif page in (WINDOWS_PAGES["ethernet"], WINDOWS_PAGES["advancednetwork"]):
+                notice = " Network details may be visible."
+            self.message("Windows Settings · Preview", f"{page.path}\n{how} No values will change.{notice}")
         elif goal := settings_question(self.text.get()):
             pages = ", ".join(WINDOWS_PAGES[key].heading for key in goal.choices)
             how = ("Choose Open Settings." if self.ai.get() else "Enable local AI or name a page.")

@@ -41,9 +41,9 @@ def catalog():
             groups.append((name, tuple(tools)))
     pages = []
     for key, page in settings_pages.PAGES.items():
-        command = f"Open Windows {page.heading} settings"
+        command = f"Open Windows {page.heading.removesuffix(' settings')} settings"
         if settings_pages.request(command) == page:
-            pages.append(Tool("windows", key, page.heading, page.path, command, page.path.casefold()))
+            pages.append(Tool("windows", key, page.heading, page.path, command, settings_pages.search_terms(key)))
     groups.append(("Windows Settings", tuple(pages)))
     return tuple(groups)
 

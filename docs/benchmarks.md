@@ -25,6 +25,21 @@ the board without inference. Both used isolated Windows desktops.
 Run `python -B -m benchmarks.browser_settings_lab --installed --content --ai`
 and `python -B -m benchmarks.editor_navigation_lab --installed launch/fresh-chain-chrome`.
 
+## Windows development branch - Settings navigation
+
+Run `python -B -m benchmarks.editor_navigation_lab settings/navigation settings/heading settings/intent`.
+The Windows panel routed 16 synthetic English requests to the expected
+handoff without model calls. The native helper checked the registered
+protocol and ten additional [Windows Settings URIs](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings).
+UI Automation heading checks used a private WPF fixture with decoys.
+The lab intercepts dispatch, so it cannot establish that a particular
+Windows build displays the expected page or English heading.
+
+Local qwen3.5:4b chose all nine expected destinations for unfamiliar
+questions, including six about storage, installed programs, PC hardware
+and networking. The last question reused a simulated verified result
+without inference. No real Settings page was opened or preference changed.
+
 ## Windows development branch - Ambiguous Sudoku
 
 Run `python -B -m benchmarks.sudoku_lab --ambiguous`. On an isolated
