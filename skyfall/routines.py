@@ -38,6 +38,9 @@ class Routine:
         self.command()
         lines = []
         for app, explicit, keys in self.steps:
+            if not explicit and not keys:
+                lines.append("Switch back to " + launch.CATALOG[app].title)
+                continue
             verb = "Open " if startup or explicit else "Use running "
             labels = [launch.CATALOG[app].title] + [navigation.LABELS[key] for key in keys]
             lines.append(verb + " → ".join(labels))

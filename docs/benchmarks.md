@@ -1,5 +1,22 @@
 # Open Computer Use measurements
 
+## Returning to an earlier Windows app
+
+Run `python -B -m benchmarks.editor_navigation_lab launch/sequence-return`
+on the Windows lab branch. Synthesized speech using “Visual Studio Code”
+prepared a preview with startup disabled. With startup enabled, the panel
+requested Chrome, VS Code and the original Chrome window in order, with
+two launches. Replay prepared the same request. A typed follow-up opened
+Chrome Downloads and VS Code Search and requested the original Chrome
+window again. Both apps used disposable profiles.
+
+The private desktop simulates foreground and physical input. With normal
+backgrounding, Chrome showed the Downloads title but document verification
+failed and the sequence stopped. This fixture disables backgrounding of
+occluded Chrome windows and mirrors focus requests in the private desktop’s
+window order. The application keeps its normal launch flags and document
+checks. Actual foreground switching still needs a live desktop check.
+
 ## Equivalent setting labels in the Windows source build
 
 In a disposable WPF app the cursor found a Sampling frequency (kHz)

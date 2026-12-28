@@ -17,6 +17,7 @@ class Step:
     explicit: bool = False
     purposes: tuple = ()
     workspace: bool = False
+    returning: bool = False
 
     def routes(self):
         if self.purposes and all(p.exact for p in self.purposes):
@@ -24,6 +25,8 @@ class Step:
         return navigation.plan(self.command, self.app + ".exe") if self.command else ()
 
     def describe(self, startup):
+        if self.returning:
+            return "Switch back to " + launch.CATALOG[self.app].title
         text = ("Open " if startup or self.explicit else "Use running ") + launch.CATALOG[self.app].title
         if self.purposes and self.workspace:
             for item in self.purposes:
@@ -60,6 +63,17 @@ def parse(text, *, ai=False):
     text = " ".join(text.lower().replace("’", "'").split())
     if not text.isascii() or launch.request(text) or navigation.named_app(text, ai=ai):
         return ()
+    if "switch back" in text:
+        match = re.fullmatch(r"(.+?),? then switch back to ([a-z ]+?)[.!]?", text)
+        if not match or "switch back" in match[1]:
+            return ()
+        # A return grants focus only. Resolve all destinations without inference.
+        steps = parse(match[1], ai=False)
+        app = launch.ALIASES.get(match[2])
+        if (not steps or app not in {s.app for s in steps[:-1]}
+                or not _can_continue(steps[-1].app, steps[-1].routes())):
+            return ()
+        return (*steps, Step(app, returning=True))
     if ai is True and len(plans := goal_views.groups(text)) >= 2:
         return tuple(Step(group[0].app, purposes=group) for group in plans)
     steps = _app_list(text) or []
@@ -134,7 +148,17 @@ def fixed_steps(command):
 
 def fixed_command(steps):
     """Only a lossless round trip can become a replay. In particular, preserve explicit launches."""
-    if type(steps) is not tuple or not 1 <= len(steps) <= 4:
+    if type(steps) is not tuple or not 1 <= len(steps) <= 5:
+        raise ValueError("Invalid routine")
+    # An empty, non-launching final visit can only mean a return to a prior window.
+    last = steps[-1]
+    if (len(steps) >= 3 and type(last) is tuple and len(last) == 3 and type(last[0]) is str
+            and last[0] in launch.CATALOG and last[1] is False and type(last[2]) is tuple and not last[2]):
+        command = fixed_command(steps[:-1]) + " then switch back to " + launch.CATALOG[last[0]].title
+        if fixed_steps(command) != steps:
+            raise ValueError("Invalid return destination")
+        return command
+    if len(steps) > 4:
         raise ValueError("Invalid routine")
     apps = set()
     clauses = []
@@ -195,6 +219,13 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
             for step, (routes, _) in zip(steps, prepared, strict=True):
                 guard.check()
                 app = step.app
+                if step.returning:
+                    if app not in targets or routes:
+                        raise ProbeError("named_changed")
+                    budget += 1
+                    if budget > limit:
+                        raise ProbeError("sequence_limit")
+                    continue
                 path = leases.enter_context(launch.executable(app, desktop))
                 guard.check()
                 try:
@@ -214,8 +245,10 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
             panel()
             guard.check()
 
-        def acquire(app, current, previous):
+        def acquire(app, current, previous, *, returning=False):
             entry = targets[app]
+            if returning and entry.window is None:
+                raise ProbeError("named_changed")
 
             def verify_source():
                 panel()
@@ -285,11 +318,11 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress):
             title = launch.CATALOG[step.app].title
             if progress:
                 progress(len(complete), len(steps), title)
-            window, launched, _ = acquire(step.app, current, previous)
+            window, launched, _ = acquire(step.app, current, previous, returning=step.returning)
             pid, handle, verify, focus = window
             activate = partial(focus, previous=previous)
             if option[0]:
-                # Each app appears once. Only VS Code can use the spare View menu actions.
+                # Each app has at most one navigation group. Only VS Code can use the spare View menu actions.
                 reply = work._navigate(option, pid, handle, verify, current, stop, activate,
                                        spare=spare if step.app == "code" else 0)
                 if reply.outcome not in ("opened", "present"):
@@ -304,12 +337,14 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress):
                     if guard.boundary[1] != handle:
                         raise ProbeError("named_focus")
                 work.session.run.emit(dict(event="application", status="opened" if launched else "present"))
-            complete.append(title)
+            complete.append("Returned to " + title if step.returning else title)
             previous, current = window, (boundary[0], handle)
             if stop.is_set() and len(complete) != len(steps):
-                return Review("navigation", f"Stopped after {len(complete)} of {len(steps)} apps",
+                return Review("navigation", f"Stopped after {len(complete)} of {len(steps)} " +
+                              ("steps" if steps[-1].returning else "apps"),
                               "\n".join(complete), "interrupted")
     if not stop.is_set():
         work.app_replay = replay_command(steps, prepared)
-    title = "Verified 1 app" if len(steps) == 1 else f"Verified {len(steps)} apps"
+    count = len({step.app for step in steps})
+    title = "Verified 1 app" if count == 1 else f"Verified {count} apps"
     return Review("navigation", title, "\n".join(complete), "opened")

@@ -36,6 +36,16 @@ class RoutineTests(unittest.TestCase):
                 self.assertEqual(from_command(item.name, item.command()), item)
                 self.assertEqual("use the network" in item.describe(), any(s[1] for s in steps))
 
+    def test_return_round_trip_retains_focus_only(self):
+        text = "Open Chrome and VS Code then switch back to Chrome"
+        item = from_command("Research", text)
+        self.assertEqual(item.command(), text)
+        self.assertIn("Switch back to Chrome", item.describe(startup=True))
+        self.assertEqual(item.steps[-1], ("chrome", False, ()))
+        for app in ("code", "winword"):
+            with self.assertRaises(ValueError):
+                Routine("Bad", item.steps[:-1] + ((app, False, ()),)).command()
+
     def test_invalid_names_and_non_navigation_requests(self):
         for name in (None, "", " one", "one ", "one  two", "one\ntwo", "one two three four five",
                      "Résumé", "private key 1", "A"*33, "My Passwords", "api key", "user@example.org"):

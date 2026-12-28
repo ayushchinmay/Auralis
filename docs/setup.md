@@ -596,6 +596,15 @@ recognizer supports pairs of catalog app names. Use the full name
 involving menus, type the full request. Enter and speech require
 automatic opening to run tools and both switches to start apps.
 
+**Finish in an earlier window.** In Ask, say “Open Chrome and Visual
+Studio Code then switch back to Chrome”. For a sequence that also opens
+specific views, type “Open Downloads in Chrome then open Search in VS Code
+then switch back to Chrome”. This final step costs one action and brings
+the original Chrome window forward. It leaves the selected tabs alone.
+If the window closed or changed identity, the sequence stops. Replay and
+saved routines remember the return instruction and check the windows
+again on each run.
+
 Use two to four distinct programs from the catalog. Keep each app's
 steps together. Put Task Manager, KiCad, Audacity or VLC dialogs, Office dropdowns,
 Quick Open or the command palette last. The default eight-action limit covers the whole

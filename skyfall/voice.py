@@ -359,6 +359,12 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                         for article in ("", "the "):
                             question = f"where {verb} {article}" + spoken.removeprefix("open ")
                             phrases[question] = f"Where {verb} {article}" + command.removeprefix("Open ") + "?"
+                for first, second in (("VS Code", "Chrome"), ("Chrome", "VS Code"), ("VS Code", "Edge"),
+                                      ("Edge", "VS Code"), ("Word", "Excel"), ("Excel", "Word")):
+                    command = f"Open {first} and {second} then switch back to {first}"
+                    phrases[command.lower()] = command
+                    if "VS Code" in command:
+                        phrases[command.lower().replace("vs code", "visual studio code")] = command
                 for first in ("open search in vs code", "open downloads in chrome", "open settings in edge"):
                     for second in ("open task manager in chrome", "open search in vs code", "open settings in edge"):
                         if first.rpartition(" in ")[-1] != second.rpartition(" in ")[-1]:

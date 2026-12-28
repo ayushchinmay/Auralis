@@ -51,6 +51,11 @@ class AppSequenceTests(TestCase):
                 phrase = f"open {first.spoken} and {second.spoken}"
                 self.assertEqual([step.app for step in app_sequence.parse(words[phrase])], [app, other])
         self.assertEqual(words["open chrome and visual studio code"], "Open Chrome and VS Code")
+        returns = [value for phrase, value in words.items() if "switch back to" in phrase]
+        self.assertIn("Open Chrome and VS Code then switch back to Chrome", returns)
+        for command in returns:
+            self.assertTrue(app_sequence.parse(command, ai=True)[-1].returning)
+            self.assertEqual(app_sequence.fixed_command(app_sequence.fixed_steps(command)), command)
         self.assertEqual([step.app for step in app_sequence.parse(
             words["open search in vs code and open task manager in chrome"])], ["code", "chrome"])
         self.assertNotIn("open chrome and vs code", vocabulary(False, ask=True, browser="chrome.exe"))
@@ -157,6 +162,49 @@ class AppSequenceTests(TestCase):
             return self.work.navigate_sequence(text, boundary=self.initial, stop=self.stop, progress=progress,
                                                ai=ai, allow_start=startup, explicit=explicit,
                                                workspace=workspace, automatic=automatic)
+
+    def test_return_reuses_lease_and_does_not_repeat_an_action_or_launch(self):
+        self.windows.clear()
+        text = "Open Chrome then open Downloads then open VS Code then switch back to Chrome"
+        result = self.send(text, explicit=True)
+        self.assertEqual(result.title, "Verified 2 apps")
+        self.assertIn("Returned to Chrome", result.detail)
+        self.assertEqual(self.signed, ["chrome", "code"])
+        self.assertEqual(self.opened, self.signed)
+        self.assertEqual(self.focus, ["chrome", "code", "chrome"])
+        self.assertEqual(self.tools, [(("chrome", "downloads"),)])
+        self.assertEqual(app_sequence.fixed_steps(self.work.app_replay), app_sequence.fixed_steps(text))
+        self.work.session.model_call.assert_not_called()
+
+    def test_refuse_replaced_return_window_even_with_start_permission(self):
+        def replace(done, total, label):
+            if done == 2:
+                self.windows["chrome"] = (777, 999)
+        with self.assertRaisesRegex(ProbeError, "named_changed"):
+            self.send("Open Chrome and VS Code then switch back to Chrome", progress=replace, startup=True)
+        self.assertEqual(self.focus, ["chrome", "code"])
+        self.assertFalse(self.opened or self.work.app_replay)
+
+    def test_return_requires_budget_and_uninterrupted_focus(self):
+        text = "Open Chrome and VS Code then switch back to Chrome"
+        self.work.session.config["safety"]["max_batch"] = 2
+        with self.assertRaisesRegex(ProbeError, "sequence_limit"):
+            self.send(text)
+        self.assertFalse(self.focus)
+        self.work.session.config["safety"]["max_batch"] = 3
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.send(text, progress=lambda done, *_: self.stop.set() if done == 2 else None)
+        self.assertEqual(self.focus, ["chrome", "code"])
+        self.assertIsNone(self.work.app_replay)
+
+    def test_return_is_terminal_and_can_only_focus_a_previous_app(self):
+        for text in ("Open Chrome and VS Code then switch back to VS Code",
+                     "Open Chrome and VS Code then switch back to Word",
+                     "Open Chrome then switch back to Chrome",
+                     "Open VS Code then open Task Manager in Chrome then switch back to VS Code",
+                     "Open Word and Excel then switch back to Word then save",
+                     "Open Word and Excel then switch back to Word then switch back to Excel"):
+            self.assertFalse(app_sequence.parse(text, ai=True), text)
 
     def test_explicit_outcomes_cold_start_and_replay(self):
         text = "Open Chrome to see where downloads go then open VS Code to review Git changes"

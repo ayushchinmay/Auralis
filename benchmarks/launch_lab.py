@@ -53,7 +53,7 @@ def profile_flags(app, home, name, *, hidden_bar=False):
     return flags
 
 
-SEQUENCES = ("sequence", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
+SEQUENCES = ("sequence", "sequence-return", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
              "sequence-routines", "sequence-plan", "sequence-purpose-launch", "sequence-purpose-ai")
 
 
@@ -489,6 +489,35 @@ def sequence(panel, task, children, requested, run, desk, wait):
         return launch_by_purpose(panel, children, requested, run, desk, wait)
     if task in ("sequence-goals", "sequence-recover"):
         return purposes(panel, children, requested, run, desk, wait, recover=task == "sequence-recover")
+    if task == "sequence-return":
+        words = "open chrome and vs code then switch back to chrome"
+        with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+            audio = synthesize(sample, words.replace("vs code", "visual studio code"), "Zira")
+            draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                               Event(), ask=True, browser="named")
+        check(draft.text and draft.text.lower() == words, "unexpected voice draft " + str(draft.text))
+        panel.auto_toggle.invoke()
+        panel.voice_draft(draft)
+        wait()
+        check(not children and not requested and "Switch back to Chrome" in panel.detail.cget("text"),
+              "preview or permission")
+        panel.launch_toggle.invoke()
+        panel.voice_draft(draft)
+        wait()
+        check(len(children) == 2 and len(requested) == 3 and requested[0] == requested[2] != requested[1]
+              and "Returned to Chrome" in panel.detail.cget("text"), "return " + panel.detail.cget("text"))
+        chrome, code, _ = requested
+        requested.clear()
+        panel.replay.invoke()
+        check(panel.text.get().lower() == words and not requested, "replay draft")
+        panel.text.set("Open Downloads in Chrome then open Search in VS Code then switch back to Chrome")
+        panel.open_button.invoke()
+        wait()
+        check(requested == [chrome, code, chrome] and len(children) == 2 and
+              "Returned to Chrome" in panel.detail.cget("text"), "navigation " + panel.detail.cget("text"))
+        check(dict(lab.windows(desk, children[0].pid))[chrome].startswith("Download history"), "wrong page")
+        check_code(code, children[1].pid, "find")
+        return dict(spoken=True, verified=2, starts=len(children), returned=True, replay_preview=True)
     if task == "sequence-voice":
         with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
             audio = synthesize(sample, "open chrome and visual studio code", "Zira")
@@ -609,6 +638,9 @@ def exercise_start(name, home, job, task):
     apps = ("chrome", "code") if task in SEQUENCES else (app,)
     profiles = {key: home/key if task in SEQUENCES else home for key in apps}
     flags = {key: profile_flags(key, path, name, hidden_bar=task == "sequence-recover") for key, path in profiles.items()}
+    if task == "sequence-return":
+        # Chrome cannot actually become foreground on an inactive desktop.
+        flags["chrome"].insert(0, "--disable-backgrounding-occluded-windows")
 
     with ExitStack() as stack, closing(Session(config, run)) as session:
         root = tk.Tk()
@@ -629,6 +661,10 @@ def exercise_start(name, home, job, task):
             lab.isolated(desk, name)
             check(any(h == hwnd and pid == child.pid for child, image in zip(children, images, strict=True)
                       for h,pid,_ in owned(desk, job, image)), "wrong focus request")
+            if task == "sequence-return":
+                # Emulate the foreground z-order change on the private desktop only.
+                lab.user.SetWindowPos.argtypes = [lab.w.HWND, lab.w.HWND, *([lab.c.c_int]*4), lab.w.UINT]
+                check(lab.user.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0013), "private z-order")
             requested.append(hwnd)
             return True
 

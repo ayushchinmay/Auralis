@@ -74,6 +74,11 @@ use the Open button to start it or switch to its existing window. Try
 “Open Chrome then open Task Manager” or “Start VS Code then open Search
 then Problems”. App launches accept no filename or custom command line.
 
+**Switch back after opening apps.** In the Windows source build, try
+“Open Chrome and Visual Studio Code then switch back to Chrome”.
+The final step returns to the same Chrome window. It never launches
+a replacement if that window closes.
+
 **Open an Audacity settings page.** With one English Audacity 3 window
 open, ask “Where can I reduce audio latency in Audacity?” Choose **Open**
 or enable automatic navigation for the session. The cursor opens
