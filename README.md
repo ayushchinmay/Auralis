@@ -1,11 +1,14 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.150.0/Open-Computer-Use-0.150.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.151.0/Open-Computer-Use-0.151.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.150.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.151.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
+Leave **Add a Start menu shortcut for this account** checked to reopen it from
+Windows Search. For updates, go to **Settings → Installation → Open GitHub Releases**.
+
 The first-run tour lets you practice stopping a simulated task before trying a
 real request. Select **Tour** to replay it anytime.
 
@@ -59,7 +62,7 @@ to apply changes.
 
 | Settings page | What you can change |
 | --- | --- |
-| **Voice** | Change “Hey cursor”, adjust the pause after speech and choose Windows speech or Vosk. The microphone starts off. Use **Voice → Arm wake phrase** in the main panel to listen. |
+| **Voice** | Change “Hey cursor”, adjust the pause after speech and choose Windows speech or Vosk. The microphone starts off. Use **Voice → Arm wake phrase** in the main panel to listen. Moving the mouse pauses automatic execution so you can review the request. |
 | **Connection** | Configure the local Ollama connection for optional AI features. |
 | **Models** | Set your preferred models for routing, visual recognition and planning. |
 | **Limits & safety** | Adjust memory limits, timeouts and interruption controls. |
