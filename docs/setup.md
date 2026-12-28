@@ -1,9 +1,9 @@
-# Install Open Computer Use 0.152.0
+# Install Open Computer Use 0.153.0
 
 ## Install the Windows preview
 
-1. Get **Open-Computer-Use-0.152.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.152.0.txt)
+1. Get **Open-Computer-Use-0.153.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.153.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -65,7 +65,7 @@ folder. Explorer may display thumbnails, previews and other filenames.
 | Select Report.pdf in Documents | Type a single filename |
 | Select the oldest project on my Desktop | Type a category and order |
 
-**Folder choice in source builds after 0.152.0**
+**Folder choice in Windows 0.153.0**
 
 Say “Show me my latest PDF” or “Find my latest FL Studio project”,
 “Find my latest Word document”, “Find my latest Excel workbook” or
@@ -104,7 +104,7 @@ narrow the search to one extension. Newest means most recently modified.
 | Excel workbook, Word document, PowerPoint presentation | .xlsx, .docx, .pptx |
 | CSV, WAV, MP3, PNG, MP4 | .csv, .wav, .mp3, .png, .mp4 |
 
-**Windows 0.152.0** also supports these requests.
+**Windows 0.153.0** also supports these requests.
 
 | Request | How to use it |
 | --- | --- |
@@ -169,7 +169,7 @@ or voice** and **Start apps if needed** together. Both permissions also
 apply to other supported app requests. Choose **Voice → Arm wake phrase**,
 say “Hey cursor”, wait for Listening, then say one of the examples.
 The [built-in list](../skyfall/settings_pages.py) covers 40 specific
-destinations plus Home. The 0.152.0 installer accepts 29 spoken phrases. All these phrases work offline
+destinations plus Home. The 0.153.0 installer accepts 29 spoken phrases. All these phrases work offline
 without a model.
 
 | Additional spoken question | Requested page |
@@ -729,7 +729,7 @@ order shown in the preview. Try these examples.
 | Open Explorer in VS Code then open Task Manager in Chrome | Use both running programs and finish at the browser task list |
 | Open Downloads in Chrome then where can I change the keys for commands in VS Code? | With local AI enabled, choose an editor view before the first action |
 
-**Cursor progress in source builds after 0.152.0**
+**Cursor progress in Windows 0.153.0**
 
 After the initial checks, a small badge beside the cursor shows the
 current app and step number. **Sequence verified** means all steps were
@@ -744,7 +744,7 @@ finish before the badge appears. The display does not control cancellation.
 Disable **Show multi-app progress by the cursor** in **Settings → Cursor &
 overlays**, save and restart to hide it.
 
-In 0.152.0, finish a request with a [folder or file
+In 0.153.0, finish a request with a [folder or file
 selection](#find-a-file-in-explorer). Try “Open Chrome then open Downloads
 then open my Downloads folder”. The first Downloads is Chrome history.
 The second is your Windows folder. To select a file instead, replace the

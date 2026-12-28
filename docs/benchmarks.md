@@ -1,6 +1,15 @@
 # Open Computer Use measurements
 
-## Windows source build · Multi-app progress
+## Windows 0.153.0
+
+The [installer](SHA256SUMS-0.153.0.txt) upgraded a disposable 0.152.0
+profile. It kept preferences, a saved routine and a recovery copy.
+The test switched off both cursor badges, saved settings, restarted
+and verified both switches. Uninstall preserved the synthetic note
+and routine. The packaged renderer produced the exact two PNGs linked
+below on the test machine.
+
+### Multi-app progress
 
 The offscreen Windows test drew [four states](task-progress.png), verified
 click-through hit testing and checked that each layer closed when its
@@ -11,7 +20,7 @@ Separate sequence tests distinguished verified and unconfirmed Explorer
 handoffs. The private Chrome stop test confirmed that the second app
 did not start. These checks do not measure live input-to-display latency.
 
-## Windows source build · Cursor prompt for folder replies
+### Cursor prompt for folder replies
 
 The native Windows renderer produced the [three microphone states](voice-prompts.png)
 on a synthetic background. The offscreen test checked normal and folder
@@ -21,7 +30,7 @@ tests through, kept keyboard focus elsewhere and closed when stopped.
 The speech fixture checked that the second turn requested the folder
 prompt. Live microphone and physical multi-monitor behavior were not tested.
 
-## Windows source build · Spoken folder reply
+### Spoken folder reply
 
 On a private desktop, the test fed synthetic speech into the Windows
 recognizer in place of microphone input. With the extra listening window
@@ -31,7 +40,7 @@ intercepted. The next request used the default setting and stopped at
 the folder buttons after one recording, without looking up a directory.
 The run used no model. It did not test live microphone quality.
 
-## Windows source build · Folder choice and project formats
+### Folder choice and project formats
 
 In a private Windows desktop run, the speech recognizer transcribed ten
 synthetic Explorer commands. With hands-free permissions on, an incomplete
@@ -43,7 +52,8 @@ still reached Downloads. The tests intercepted Explorer launches, used
 temporary files and made no model calls.
 
 ```powershell
-python -B -m benchmarks.editor_navigation_lab explorer/navigation launch/sequence-files
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.editor_navigation_lab --installed explorer/navigation launch/sequence-files launch/sequence-stop
 ```
 
 ## Windows 0.152.0

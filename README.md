@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.152.0/Open-Computer-Use-0.152.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.153.0/Open-Computer-Use-0.153.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.152.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.153.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -75,12 +75,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.152.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.153.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.152.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.153.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -117,7 +117,7 @@ On Windows, say “Show me my latest screenshot” or type
 without an order, choose **Newest**, **Oldest**, **Largest** or **Smallest**.
 See [Explorer requests and limits](docs/setup.md#find-a-file-in-explorer).
 
-**Find a project by app (source build after 0.152.0).** Say “Find my latest
+**Find a project by app.** Say “Find my latest
 FL Studio project” and choose a folder, or add “in Documents” to the request.
 The search considers only FLP files. A newer Ableton project won't take
 its place. The same pattern works for Excel, Word and PowerPoint.
@@ -201,7 +201,7 @@ VS Code then open Task Manager in Chrome” and choose **Run tools**.
 **Replay apps** previews the last verified sequence without another
 model call. See [multi-app requests and permissions](docs/setup.md#use-several-apps-in-one-request).
 
-**Follow a multi-app request (source build after 0.152.0).** A click-through
+**Follow a multi-app request.** A click-through
 badge beside the cursor shows the app and step number. Move the mouse or
 press a key to interrupt. If you see **Check the result**, look in **Ask**
 before trying again. Toggle this under **Settings → Cursor & overlays**.
@@ -1111,7 +1111,7 @@ pass through the badge. Turn it off in **Settings → Voice**. Choose
 ![Windows cursor prompts for the wake phrase, a spoken command and a folder answer](docs/voice-prompts.png)
 
 The Windows renderer produced these examples with simulated audio levels.
-The **Which folder?** prompt is available in source builds after 0.152.0.
+The **Which folder?** prompt is available in Windows 0.153.0.
 It appears when the microphone is ready for an optional folder answer.
 Say “in Documents” or another supported location. Press Esc to stop.
 
