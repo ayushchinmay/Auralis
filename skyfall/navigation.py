@@ -369,24 +369,34 @@ def usage_summary(data, metric="memory"):
     return TabReading(row, value, pid, len(rows), sum(v == value for _, v, _ in rows) > 1, metric, missing)
 
 
-def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric):
+def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric, focus=None):
     from .interruption import input_boundary
     if stop.is_set() or app not in ("chrome", "msedge") or metric not in ("cpu", "memory", "both"):
         return None
-    current = input_boundary()
+    existing = focus is not None
+    current = boundary if existing else input_boundary()
     if current[0] != boundary[0]:
         return None
-    with DispatchGuard(current, stop) as guard, compiled_helper(run, "BrowserNav") as program:
-        verify(None)
+    with (DispatchGuard(current, stop, target_focus=handle if existing else None) as guard,
+          compiled_helper(run, "BrowserNav") as program):
+        if existing:
+            verify(stop)
+            guard.check()
+            focus(guard)
+            guard.check()
+            if guard.boundary[1] != handle:
+                return None
+        verify(stop if existing else None)
         guard.check()
+        mode = ("existing" if existing else "tab") + metric
         try:
-            result = subprocess.run([program, str(pid), str(handle), app, "tab" + metric,
-                                     guard.signal.key, str(current[1])], stdin=subprocess.DEVNULL,
+            result = subprocess.run([program, str(pid), str(handle), app, mode,
+                                     guard.signal.key, str(guard.boundary[1])], stdin=subprocess.DEVNULL,
                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                     creationflags=subprocess.CREATE_NO_WINDOW, timeout=4 if metric == "memory" else 6)
         except subprocess.TimeoutExpired:
             return None
-        verify(None)
+        verify(stop if existing else None)
         guard.check()
         return usage_summary(result.stdout.rstrip(b"\r\n"), metric) if result.returncode == 0 else None
 

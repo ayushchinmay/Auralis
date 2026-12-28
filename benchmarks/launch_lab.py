@@ -1108,6 +1108,7 @@ def exercise_start(name, home, job, task):
         desktop.activate = activate
         stack.enter_context(patch.object(named_window, "Desktop", return_value=desktop))
         task_focus = []
+        interrupted_read = Event()
 
         def sample_input():
             # No physical activation on an inactive desktop. Simulate Windows
@@ -1118,7 +1119,7 @@ def exercise_start(name, home, job, task):
                     if caption == title:
                         if not task_focus:
                             task_focus.append(hwnd)
-                        return (71 if task == "sequence-cpu-stop" else 70), hwnd
+                        return (71 if task == "sequence-cpu-stop" or interrupted_read.is_set() else 70), hwnd
             return 70, requested[-1] if requested else origin
 
         stack.enter_context(patch("skyfall.interruption.input_reader", return_value=sample_input))
@@ -1163,8 +1164,10 @@ def exercise_start(name, home, job, task):
                     requested.clear()
                     browser = "Chrome" if apps[0] == "chrome" else "Edge"
                     panel.text.set(f"Which {browser} tab uses the most memory?")
+                    started = time.perf_counter()
                     panel.open_button.invoke()
                     wait()
+                    result["memory_ms"] = round(1000 * (time.perf_counter() - started))
                     check(len(children) == 1 and requested == task_focus and
                           "MiB" in panel.detail.cget("text") and "PID" in panel.detail.cget("text"),
                           "repeat lookup failed " + panel.detail.cget("text")[-110:])
@@ -1175,14 +1178,38 @@ def exercise_start(name, home, job, task):
                     check(panel.allow_start.get(), "missing startup permission")
                     panel.launch_toggle.invoke()
                     with patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")):
+                        started = time.perf_counter()
                         panel.voice_draft(combined_draft)
                         wait()
+                        result["combined_ms"] = round(1000 * (time.perf_counter() - started))
                     detail = panel.detail.cget("text")
                     check(len(children) == 1 and requested == task_focus and detail.count("PID") == 2
                           and "% CPU" in detail and "MiB" in detail, "combined lookup failed " + detail[-160:])
                     check("SampleBusy" not in detail + str(run.events) and "SampleIdle" not in detail + str(run.events),
                           "tab name escaped combined lookup")
                     result["combined"] = True
+                    requested.clear()
+                    commands = []
+
+                    class InterruptRead(subprocess.Popen):
+                        def __init__(self, args, *extra, **options):
+                            super().__init__(args, *extra, **options)
+                            if isinstance(args, list) and args[4:5] in (["taskpair"], ["tasks"], ["existingboth"]):
+                                commands.append(args[4])
+                                # Simulate a physical input after the read process
+                                # starts. No real input is sent to either desktop.
+                                if args[4] == "existingboth":
+                                    interrupted_read.set()
+
+                    panel.text.set(combined_draft.text)
+                    with patch.object(subprocess, "Popen", InterruptRead):
+                        panel.open_button.invoke()
+                        wait()
+                    detail = panel.detail.cget("text")
+                    check(interrupted_read.is_set() and commands == ["taskpair", "existingboth"]
+                          and len(children) == 1 and requested == task_focus and "% CPU" not in detail
+                          and "MiB" not in detail and "PID" not in detail, "reuse interruption " + str(commands))
+                    result["reuse_interrupted"] = True
                 if task == "sequence-stop":
                     check(len(renderers) == 1 and senders == ["chrome"] and len(surfaces) == 1,
                           "missing pointer before stop")

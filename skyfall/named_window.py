@@ -6,6 +6,7 @@ pair check returns only the position of a verified native Task Manager.
 """
 from contextlib import contextmanager
 from functools import partial
+from typing import Callable, NamedTuple
 import ctypes as c
 from ctypes import wintypes as w
 import ntpath
@@ -211,6 +212,14 @@ def select(app, stop, *, expected_path=None, preferences=False):
         yield pid, hwnd, verify, partial(focus_window, desktop, hwnd, stop)
 
 
+class TaskManagerWindow(NamedTuple):
+    """Only issued for the native Task Manager in a verified two-window lease."""
+    pid: int
+    handle: int
+    verify: Callable
+    focus: Callable
+
+
 @contextmanager
 def select_browser_pair(app, boundary, stop, run, routes, *, expected_path=None):
     """An existing native Task Manager can look like a second browser root."""
@@ -260,7 +269,8 @@ def select_browser_pair(app, boundary, stop, run, routes, *, expected_path=None)
             verify(stop)
         tasks = len(routes) == 1 and routes[0][1] == "tasks"
         hwnd = first if (reply == b"first") == tasks else second
-        yield pid, hwnd, verify, partial(focus_window, desktop, hwnd, stop)
+        window = pid, hwnd, verify, partial(focus_window, desktop, hwnd, stop)
+        yield TaskManagerWindow(*window) if tasks else window
 
 
 def focus_window(desktop, hwnd, stop, guard, *, previous=None):

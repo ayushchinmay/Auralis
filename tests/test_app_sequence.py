@@ -437,6 +437,18 @@ class AppSequenceTests(TestCase):
             pair.assert_not_called()
         self.assertFalse(self.focus or self.opened or self.tools)
 
+    def test_classified_task_manager_reads_without_a_second_menu_request(self):
+        self.errors["chrome"] = "named_ambiguous"
+        for reading, status in (("Measured", "opened"), (None, "uncertain")):
+            window = named_window.TaskManagerWindow(100, 22, Mock(), Mock())
+            with patch.object(named_window, "select_browser_pair", return_value=nullcontext(window)):
+                answer = self.send("Which Chrome tabs use the most CPU and memory?", workspace=True, reading=reading)
+            self.assertEqual(answer.outcome, status)
+            self.assertEqual(self.read_memory.call_count, 1)
+            self.assertEqual(self.read_memory.call_args.args[1:4], (100, 22, "chrome"))
+            self.assertIs(self.read_memory.call_args.kwargs["focus"].func, window.focus)
+            self.assertFalse(self.tools or self.opened)
+
     def test_compare_memory_only_for_specific_requests(self):
         answer = self.send("Which Chrome tab uses the most memory?", workspace=True)
         self.assertIn("Measured visible tabs", answer.detail)

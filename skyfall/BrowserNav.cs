@@ -228,9 +228,10 @@ static partial class BrowserNav
         int budget = 48;
         while (queue.Count > 0) {
             var parent = queue.Dequeue();
-            foreach (AutomationElement node in parent.FindAll(TreeScope.Children, Automation.ControlViewCondition)) {
+            Check();
+            foreach (AutomationElement node in Children(parent)) {
                 if (--budget == 0) return null;
-                var c = node.Current;
+                var c = node.Cached;
                 if (c.ProcessId != pid || c.IsPassword) continue;
                 switch (c.ClassName) {
                     case "RootView": case "NonClientView": case "NativeFrameView":
@@ -245,10 +246,12 @@ static partial class BrowserNav
 
     static AutomationElement[] Cells(AutomationElement row)
     {
-        var cells = row.FindAll(TreeScope.Children, Automation.ControlViewCondition).Cast<AutomationElement>().ToArray();
+        // Cache structural properties only. Read names selectively after
+        // checking the owning process, password flag and cell type.
+        var cells = Children(row);
         Require(cells.Length > 0 && cells.Length <= 32);
         foreach (var cell in cells) {
-            var info = cell.Current;
+            var info = cell.Cached;
             Require(info.ProcessId == pid && !info.IsPassword && info.ControlType == ControlType.DataItem);
         }
         return cells;
@@ -260,13 +263,13 @@ static partial class BrowserNav
             new PropertyCondition(AutomationElement.ClassNameProperty, "TableView")).Cast<AutomationElement>().Single();
         var info = grid.Current;
         Require(info.ProcessId == pid && !info.IsPassword && !info.IsOffscreen && info.ControlType == ControlType.DataGrid);
-        var rows = grid.FindAll(TreeScope.Children, Automation.ControlViewCondition);
-        Require(rows.Count > 0 && rows.Count <= 512);
+        var rows = Children(grid);
+        Require(rows.Length > 0 && rows.Length <= 512);
         int task = -1, metric = -1, memory = -1, process = -1, width = 0, visible = 0;
         var samples = new List<string>();
-        for (int i = 0; i < rows.Count; ++i) {
+        for (int i = 0; i < rows.Length; ++i) {
             Check();
-            var row = rows[i].Current;
+            var row = rows[i].Cached;
             Require(row.ProcessId == pid && !row.IsPassword && row.ControlType == ControlType.DataItem);
             if (i > 0 && row.IsOffscreen) continue;
             var cells = Cells(rows[i]);
@@ -306,18 +309,20 @@ static partial class BrowserNav
     }
     static string TabUsage(IntPtr foreground, string mode)
     {
-        bool cpu = mode != "tabmemory";
+        bool cpu = mode != "tabmemory" && mode != "existingmemory";
         timeLimit = cpu ? 4600 : 3200;
         Check();
         var h = Windows(false).Concat(new[]{root}).Single(TaskWindow);
-        Require(foreground == root || foreground == h);
+        if (mode.StartsWith("existing", StringComparison.Ordinal))
+            Require(h == root && foreground == root);
+        else Require(foreground == root || foreground == h);
         string previous = "";
         while (true) {
             Check();
             Require(BrowserWindow(h));
             var view = TaskView(h);
             Require(view != null);
-            string sample = MeasureTabs(view, cpu, mode == "tabboth");
+            string sample = MeasureTabs(view, cpu, mode == "tabboth" || mode == "existingboth");
             Check();
             if (sample.Length > 0 && sample == previous && TaskWindow(h)) return sample;
             previous = sample;
@@ -491,7 +496,8 @@ static partial class BrowserNav
                 String.Equals(image, Path.Combine(Environment.GetFolderPath(folder), relative), StringComparison.OrdinalIgnoreCase)));
             using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize))
             using (pointer = new NavigationPointer(cancel, args[4])) {
-                if ((args[3] == "tabmemory" || args[3] == "tabcpu" || args[3] == "tabboth") && args.Length == 6) {
+                if (args.Length == 6 && (args[3] == "tabmemory" || args[3] == "tabcpu" || args[3] == "tabboth" ||
+                    args[3] == "existingmemory" || args[3] == "existingcpu" || args[3] == "existingboth")) {
                     Console.WriteLine(TabUsage(new IntPtr(long.Parse(args[5])), args[3]));
                     return 0;
                 }

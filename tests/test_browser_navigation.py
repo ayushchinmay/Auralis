@@ -13,6 +13,36 @@ from skyfall.voice import grammar_frame, guide_vocabulary, vocabulary
 
 
 class BrowserNavigation(unittest.TestCase):
+    def test_reused_task_window_must_retain_focus_and_identity_through_read(self):
+        from skyfall.navigation import tab_usage
+        stop, verify = ApprovalStop(), Mock()
+        guard = SimpleNamespace(boundary=(12, 2), check=Mock(), signal=SimpleNamespace(key="key"))
+
+        def read(focus):
+            return tab_usage(None, 42, 6, "chrome", (12, 2), stop, verify, metric="both", focus=focus)
+
+        def activate(active):
+            active.boundary = (12, 6)
+
+        with (patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)) as monitor,
+              patch("skyfall.navigation.compiled_helper", return_value=nullcontext("program")),
+              patch("skyfall.navigation.subprocess.CREATE_NO_WINDOW", 0, create=True),
+              patch("skyfall.navigation.subprocess.run", return_value=SimpleNamespace(
+                  returncode=0, stdout=b"1,60,8192,42")) as helper):
+            self.assertIsNone(read(lambda active: None))
+            helper.assert_not_called()
+            result = read(activate)
+            self.assertEqual(result.cpu.value, 60)
+            monitor.assert_called_with((12, 2), stop, target_focus=6)
+            self.assertEqual(helper.call_args.args[0], ["program", "42", "6", "chrome", "existingboth", "key", "6"])
+            verify.side_effect = [None, None, ProbeError("named_changed")]
+            with self.assertRaisesRegex(ProbeError, "named_changed"):
+                read(activate)
+            self.assertTrue(all(args[0] is stop for args, _ in verify.call_args_list))
+            stop.set()
+            self.assertIsNone(read(activate))
+            self.assertEqual(helper.call_count, 2)
+
     def test_bookmark_manager_has_a_chrome_only_reviewable_route(self):
         from skyfall.navigation import named_app, preview_path
         from skyfall.routines import from_command

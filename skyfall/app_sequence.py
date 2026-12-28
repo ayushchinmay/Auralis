@@ -433,7 +433,14 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
             window, launched, _ = acquire(step.app, current, previous, returning=step.returning)
             pid, handle, verify, focus = window
             activate = partial(focus, previous=previous)
-            if option[0]:
+            existing = (isinstance(window, named_window.TaskManagerWindow)
+                        and step.tab_metric in _METRIC_NAMES and step.app in ("chrome", "msedge")
+                        and tuple(option[0]) == ((step.app, "tasks"),))
+            if existing:
+                # Already classified while both windows were pinned. Focus
+                # and revalidate inside the read, with no menu action.
+                title += " → " + navigation.LABELS["tasks"]
+            elif option[0]:
                 # Each app has at most one navigation group. Only VS Code can use the spare View menu actions.
                 reply = work._navigate(option, pid, handle, verify, current, stop, activate,
                                        spare=spare if step.app == "code" else 0, confirm=False)
@@ -451,10 +458,14 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                 work.session.run.emit(dict(event="application", status="opened" if launched else "present"))
             if step.tab_metric and option[0] and option[0][-1] == (step.app, "tasks"):
                 answer = navigation.tab_usage(work.session.run, pid, handle, step.app, current, stop, verify,
-                                              metric=step.tab_metric)
+                                              metric=step.tab_metric, focus=activate if existing else None)
+                if existing:
+                    work.session.run.emit(dict(event="browser_navigation", browser=step.app, action="tasks",
+                                               status="present" if answer else "verify"))
                 if not answer:
                     metric = _METRIC_NAMES[step.tab_metric]
-                    return Review("navigation", title, f"Task Manager opened. Could not verify visible tab {metric}.",
+                    prefix = "" if existing else "Task Manager opened. "
+                    return Review("navigation", title, f"{prefix}Could not verify visible tab {metric}.",
                                   "uncertain")
                 title += "\n" + str(answer)
                 if len(complete) + 1 == len(steps) and isinstance(answer, (navigation.TabReading, navigation.TabComparison)):

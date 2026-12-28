@@ -171,6 +171,35 @@ a decoy. First use remains slow on the inactive desktop. Separate
 Qwen 3.5 4B trials verified four VS Code requests and ten Chrome
 site permission page requests, including repeat destinations.
 
+## Windows development build - Repeat tab comparisons
+
+With a native Task Manager already open, the agent classifies both windows,
+then focuses and reads the classified Task Manager under one input guard.
+It skips the separate navigation helper. Each table scan fetches structural
+UI Automation properties in batches and reads selected names only after
+checking process, control type and password flags.
+
+| Running browser | Memory before | Memory after | CPU and memory before | CPU and memory after |
+| --- | ---: | ---: | ---: | ---: |
+| Chrome | 3,797 ms | 2,747 ms | 3,913 ms | 2,576 ms |
+| Edge | 3,811 ms | 2,694 ms | 3,818 ms | 2,661 ms |
+
+One observation per cell on private Windows desktops, using the source
+build at 9752496 with the timing hooks and the revised implementation.
+The lab times the memory button invocation or delivery of an already
+transcribed combined request until the panel finishes. It excludes speech
+recognition and browser startup. Each run used a fresh offline profile
+and simulated foreground changes. These numbers do not measure a typical
+installed launch or establish an advantage over another product.
+
+A second run measured 2,689 and 2,648 ms in Chrome and 2,509 and
+2,699 ms in Edge respectively. A subsequent request in each browser
+simulated physical input just after the read helper started. Each test
+observed one pair check and one read, no menu dispatch and no displayed
+reading. The separate Chrome stop at initial focus transfer also passed.
+
+To reproduce the current path, use the CPU fixture command below.
+
 ## Windows 0.157.0 · Tab CPU comparison
 
 The Chrome and Edge fixtures each opened a disposable offline profile
