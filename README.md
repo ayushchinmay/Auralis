@@ -1,13 +1,14 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.166.0/Open-Computer-Use-0.166.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.167.0/Open-Computer-Use-0.167.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.166.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.167.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
 Leave **Add a Start menu shortcut for this account** checked to reopen it from
 Windows Search. For updates, go to **Settings → Installation → Open GitHub Releases**.
+Close the app, run the new installer and choose **Update**.
 
 The first-run tour lets you practice stopping a simulated task before trying a
 real request. Select **Tour** to replay it anytime.
@@ -25,7 +26,19 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.166.0** · Ask **How much video memory is free?** on a PC
+**New in 0.167.0** · Ask **Which Chrome tabs are hogging RAM?** to
+compare visible tabs in Chrome’s English Task Manager. Edge works too.
+After a multi-app task, **Replay apps** previews the same comparison.
+Choose **Run plan** to collect a fresh reading.
+
+On the offline practice board, **Fix Sudoku mistakes** shows how many
+entries need correcting. Click **Fix mistakes** to keep playing with
+the blanks untouched. **Undo Sudoku** restores your original entries.
+
+The cursor also waits for slow settings pages and looks for dedicated
+playback and recording sections when finding audio controls.
+
+**Windows 0.166.0** · Ask **How much video memory is free?** on a PC
 with one supported NVIDIA GPU. Free and total VRAM appear beside the
 cursor, and Ask estimates how much is available for local AI. RAM and
 Windows drive space also work without a model.
