@@ -46,7 +46,7 @@ def read(path, load):
         return load(folder)
 
 
-def append(path, load, reviewed, item, record):
+def append(path, load, reviewed, item, record, *, expected=None):
     payload = json.dumps(record, ensure_ascii=False).encode("utf8")
     if len(payload) > 1024:
         raise ValueError("Record too large")
@@ -67,6 +67,8 @@ def append(path, load, reviewed, item, record):
         if folder.directory is not None:
             os.fsync(folder.directory)
         result = load(folder)
-        if result[0] != reviewed[0] + 1 or item not in result[1]:
+        # Archiving removes the item from the active list. Verify the entire resulting list instead.
+        matched = item in result[1] if expected is None else result[1] == expected
+        if result[0] != reviewed[0] + 1 or not matched:
             raise ValueError("Unverified write")
         return result

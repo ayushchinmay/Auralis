@@ -26,6 +26,7 @@ class ExplorePanelTests(TestCase):
         self.enterContext(patch.object(panel, "os", SimpleNamespace(name="nt")))
         self.boundary = self.enterContext(patch.object(panel, "input_boundary", return_value=(17, 33)))
         p = self.p = panel.Panel.__new__(panel.Panel)
+        p.approved_routines, p.routine_button = {}, Mock()
         p.work = Mock(pid=18, handle=24, writable=True, tab_replay="", app_replay=None,
                       can_undo=False, can_replay=False, hint_result="")
         p.session = Mock(config={"safety": {"max_batch": 5}}, guiding=False)

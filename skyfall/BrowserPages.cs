@@ -62,12 +62,13 @@ static partial class BrowserNav
             return parent.FindAll(TreeScope.Children, Automation.ControlViewCondition).Cast<AutomationElement>().ToArray();
     }
 
-    static AutomationElement VisibleDocument()
+    static AutomationElement VisibleDocument(AutomationElement start = null, bool internalCheck = false)
     {
         var queue = new Queue<AutomationElement>();
-        queue.Enqueue(AutomationElement.FromHandle(root));
+        var window = start ?? AutomationElement.FromHandle(root);
+        queue.Enqueue(window);
         int limit = 350;
-        AutomationElement found = null;
+        AutomationElement found = null, detached = null;
         while (queue.Count != 0) {
             Check();
             var parent = queue.Dequeue();
@@ -77,20 +78,39 @@ static partial class BrowserNav
                 if (c.ProcessId != pid || c.IsPassword || c.IsOffscreen) continue;
                 var type = c.ControlType;
                 if (type == ControlType.Document) {
+                    if (internalCheck && !edge && parent == window) {
+                        if (detached != null) return null;
+                        detached = node;
+                        continue;
+                    }
                     if (found != null) return null;
                     found = node;
                 } else if (type == ControlType.Pane || type == ControlType.Custom ||
                            type == ControlType.Group || type == ControlType.Window) queue.Enqueue(node);
             }
         }
-        return found;
+        if (detached == null || found == null) return found;
+        // Chrome can retain the old internal document as a direct child of
+        // the HWND when reactivating a tab. For read-only page verification
+        // require a single document under the native browser frame and a
+        // matching selected tab. Never choose between two mounted documents.
+        var address = DocumentAddress(detached);
+        if (address != Address("downloads") && address != Address("extensions") &&
+            CurrentSettings(detached) == null) return null;
+        var mounted = VisibleDocument(BrowserView());
+        if (mounted == null || !Automation.Compare(mounted, found) || Automation.Compare(detached, found))
+            return null;
+        var strip = ReadStrip();
+        if (WithoutMemoryUsage(strip.labels[strip.selected]) != mounted.Current.Name ||
+            Windows(true).Count != 0) return null;
+        return mounted;
     }
 
     static bool AtPage(string page)
     {
         if (Windows(true).Count != 0) return false;
         try {
-            var doc = VisibleDocument();
+            var doc = VisibleDocument(internalCheck: true);
             if (doc == null || DocumentAddress(doc) != Address(page)) return false;
             // Chrome changes the document address before it has finished
             // replacing the previous page and closing the navigation drawer.

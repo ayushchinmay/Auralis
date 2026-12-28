@@ -31,7 +31,7 @@ static partial class BrowserNav
         return child;
     }
 
-    static AutomationElement Strip()
+    static AutomationElement BrowserView()
     {
         // Follow the native frame down to its tab strip. Descendant queries can
         // mistake ARIA tablists in pages, iframes or sidebars for real tabs.
@@ -39,7 +39,12 @@ static partial class BrowserNav
         node = Part(node, ControlType.Pane, "BrowserRootView");
         node = Part(node, ControlType.Pane, "NonClientView");
         node = Part(node, ControlType.Pane, edge ? "EdgeBrowserFrameViewWin" : "BrowserFrameViewWin");
-        node = Part(node, ControlType.Pane, "BrowserView");
+        return Part(node, ControlType.Pane, "BrowserView");
+    }
+
+    static AutomationElement Strip()
+    {
+        var node = BrowserView();
         node = edge ? Part(node, ControlType.Tab, "EdgeTabStripRegionView") :
             Part(node, ControlType.Pane, "HorizontalTabStripRegionViewOld", "HorizontalTabStripRegionView");
         node = Part(node, ControlType.Pane, edge ? "EdgeTabStrip" : "TabStrip");
@@ -51,11 +56,15 @@ static partial class BrowserNav
         return String.Join(",", node.GetRuntimeId());
     }
 
-    // Edge can append a live memory counter to an inactive tab's UIA name
-    // as selection changes. Exclude that exact suffix from matching and undo.
+    // Chromium can append a memory counter to a reactivated tab's UIA name.
+    static string WithoutMemoryUsage(string name)
+    {
+        return Regex.Replace(name, @" - Memory usage - [0-9]{1,4}(?:[.,][0-9]{1,2})? [KMG]B\z", "");
+    }
+
     static string TabLabel(string name)
     {
-        return edge ? Regex.Replace(name, @" - Memory usage - [0-9]{1,4}(?:[.,][0-9]{1,2})? [KMG]B\z", "") : name;
+        return edge ? WithoutMemoryUsage(name) : name;
     }
 
     static TabView ReadStrip()

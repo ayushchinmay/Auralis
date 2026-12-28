@@ -218,7 +218,7 @@ def title_commands(browser):
             "Switch to " + site + " tab" + suffix for suffix in suffixes for site in sites}
 
 
-def vocabulary(finder, *, ask=False, browser=None):
+def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
     """Keys are spoken forms. Values are ordinary panel requests, never action JSON."""
     continuing = browser == "puzzle"
     if continuing:
@@ -251,6 +251,15 @@ def vocabulary(finder, *, ask=False, browser=None):
                 # An unscoped menu lookup requires a connected window. Use
                 # that space for explicit, closed-vocabulary app requests.
                 from .launch import CATALOG
+                # The recognizer gets the local alias only. The panel resolves
+                # the draft against the current records and session permissions.
+                if type(routine_names) is not tuple or len(routine_names) > 12:
+                    raise ProbeError("voice_engine")
+                for name in routine_names:
+                    if (type(name) is not str or len(name) > 32 or
+                            not re.fullmatch("[a-zA-Z]+(?: [a-zA-Z]+){0,3}", name)):
+                        raise ProbeError("voice_engine")
+                    phrases["run routine " + name.lower()] = "Run routine " + name
                 tools = named_commands()
                 phrases.update(tools)
                 phrases.update(purpose_commands())
@@ -415,9 +424,9 @@ def microphone(program, focus, stop, update):
             update("processing")
 
 
-def transcribe(program, source, finder, settings, stop, *, ask=False, browser=None):
+def transcribe(program, source, finder, settings, stop, *, ask=False, browser=None, routine_names=()):
     """Feed the same frames to the endpoint and local recognizer while capture is active."""
-    phrases = vocabulary(finder, ask=ask, browser=browser)
+    phrases = vocabulary(finder, ask=ask, browser=browser, routine_names=routine_names)
     detector = Endpoint(silence_ms=settings["silence_ms"])
     detected = Event()
     header = grammar_frame(phrases)
@@ -498,7 +507,8 @@ def await_wake(program, phrase, focus, stop, update):
         return True
 
 
-def listen(run, config, *, approved=False, focus, finder, stop, update, wake=False, ask=False, browser=None):
+def listen(run, config, *, approved=False, focus, finder, stop, update, wake=False, ask=False, browser=None,
+           routine_names=()):
     settings = config.get("voice", DEFAULTS)
     if (approved is not True or settings["activation"] != "once" or settings["device"] != "cpu"
             or type(focus) is not int or not 0 < focus < 2**63):
@@ -512,7 +522,7 @@ def listen(run, config, *, approved=False, focus, finder, stop, update, wake=Fal
                         return Draft(None, "timeout", 0, 0, False)
                 check(stop)
             result = transcribe(engine, lambda: microphone(device, focus, stop, update), finder, settings, stop,
-                                ask=ask, browser=browser)
+                                ask=ask, browser=browser, routine_names=routine_names)
         check(stop)
     except (OSError, subprocess.SubprocessError, ProbeError) as error:
         if stop.is_set() or str(error) == "voice_cancelled":

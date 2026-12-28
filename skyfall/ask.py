@@ -536,14 +536,9 @@ class Workspace:
             if command:
                 result = self._navigate(prepared, pid, handle, verify, boundary, stop, focus,
                                         spare=spare - int(launched))
-                from .navigation import fixed_plan
-                if (result.outcome in ("opened", "present") and not stop.is_set() and
-                        (prepared[1] or not fixed_plan(command, app+".exe"))):
-                    from .navigation import LABELS, plan
-                    replay = " then ".join("Open " + LABELS[key] for _, key in prepared[0])
-                    replay += " in " + launch.CATALOG[app].title
-                    if named_app(replay) == app and plan(replay, app+".exe") == prepared[0]:
-                        self.app_replay = replay
+                if result.outcome in ("opened", "present") and not stop.is_set():
+                    from .app_sequence import Step, replay_command
+                    self.app_replay = replay_command((Step(app, explicit=bool(explicit)),), (prepared,))
                 return result
             with DispatchGuard(boundary, stop, target_focus=handle) as guard:
                 verify(stop)
@@ -554,6 +549,8 @@ class Workspace:
                     raise ProbeError("named_focus")
             state = "opened" if launched else "present"
             self.session.run.emit(dict(event="application", status=state))
+            if not stop.is_set():
+                self.app_replay = "Open " + launch.CATALOG[app].title
             return Review("navigation", launch.CATALOG[app].title,
                           "Started and verified." if launched else "Switched to the open window.", state)
 
@@ -668,6 +665,10 @@ class Workspace:
         from .navigation import LABELS, navigate_many
         routes, question = prepared
         states = navigate_many(self.session.run, pid, handle, routes, boundary, stop, verify, focus=focus, spare=spare)
+        if (not states or len(states) > len(routes) or
+                (states[-1] in ("opened", "present") and
+                 (len(states) != len(routes) or any(s not in ("opened", "present") for s in states)))):
+            raise ProbeError("named_changed")
         label, state = LABELS[routes[len(states)-1][1]], states[-1]
         if state in ("opened", "present"):
             # The named app may cover the panel. Show a passive, self-expiring

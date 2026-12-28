@@ -104,22 +104,70 @@ def parse(text, *, ai=False):
     return tuple(steps)
 
 
-def replay_command(steps, prepared):
-    """Retain only fixed app and tool names. Reparse without a model before offering Replay."""
+def fixed_steps(command):
+    """Use the same whole-request grammar as named Ask, with no inference fallback."""
+    if type(command) is not str or not 1 <= len(command) <= 240 or not command.isprintable():
+        raise ValueError("Invalid routine request")
+    if explicit := launch.request(command):
+        steps = (Step(*explicit, explicit=True),)
+    elif app := navigation.named_app(command, ai=False):
+        steps = (Step(app, command),)
+    else:
+        steps = parse(command, ai=False)
+    result = []
+    for step in steps:
+        routes = step.routes()
+        if (step.purposes or (step.command and not routes) or any(owner != step.app for owner, _ in routes)):
+            raise ValueError("Unsupported routine step")
+        result.append((step.app, step.explicit, tuple(key for _, key in routes)))
+    if not result:
+        raise ValueError("Name a supported app and its views")
+    return tuple(result)
+
+
+def fixed_command(steps):
+    """Only a lossless round trip can become a replay. In particular, preserve explicit launches."""
+    if type(steps) is not tuple or not 1 <= len(steps) <= 4:
+        raise ValueError("Invalid routine")
+    apps = set()
     clauses = []
-    for step, (routes, _) in zip(steps, prepared, strict=True):
-        name = launch.CATALOG[step.app].title
-        if step.explicit:
-            clauses.append("Open " + name)
-        for i, (_, key) in enumerate(routes):
-            suffix = " in " + name if not step.explicit and not i else ""
+    for step in steps:
+        if type(step) is not tuple or len(step) != 3:
+            raise ValueError("Invalid routine step")
+        app, explicit, keys = step
+        if (type(app) is not str or app not in launch.CATALOG or app in apps or type(explicit) is not bool
+                or type(keys) is not tuple or len(keys) > 4 or not (explicit or keys)
+                or any(type(key) is not str or key not in navigation.LABELS for key in keys)):
+            raise ValueError("Invalid app or destination")
+        apps.add(app)
+        title = launch.CATALOG[app].title
+        if explicit:
+            clauses.append("Open " + title)
+        for index, key in enumerate(keys):
+            scope = index == (len(keys)-1 if len(steps) == 1 else 0)
+            suffix = " in " + title if not explicit and scope else ""
             clauses.append("Open " + navigation.LABELS[key] + suffix)
-    command = " then ".join(clauses)
-    again = parse(command)
-    if len(again) == len(steps) and all(
-            (new.app, new.explicit, new.routes()) == (old.app, old.explicit, option[0])
-            for new, old, option in zip(again, steps, prepared, strict=True)):
-        return command
+    # Keep a pure app list distinct from a view (e.g. File Explorer after VS Code).
+    if len(apps) > 1 and all(not keys for _, _, keys in steps):
+        command = "Open " + " and ".join(launch.CATALOG[app].title for app, _, _ in steps)
+    else:
+        command = " then ".join(clauses)
+    if fixed_steps(command) != steps:
+        raise ValueError("Routine no longer matches its routes")
+    return command
+
+
+def replay_command(steps, prepared):
+    """Reduce verified actions to catalog IDs. Never save partial or cross-app routes."""
+    entries = []
+    for step, (routes, _) in zip(steps, prepared, strict=True):
+        if any(owner != step.app for owner, _ in routes):
+            return None
+        entries.append((step.app, step.explicit, tuple(key for _, key in routes)))
+    try:
+        return fixed_command(tuple(entries))
+    except ValueError:
+        return None
 
 
 @dataclass

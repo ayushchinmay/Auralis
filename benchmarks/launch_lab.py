@@ -53,7 +53,172 @@ def profile_flags(app, home, name, *, hidden_bar=False):
     return flags
 
 
-SEQUENCES = ("sequence", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover")
+SEQUENCES = ("sequence", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
+             "sequence-routines")
+
+
+def routine_trial(panel, children, requested, run, desk, wait, data):
+    """Save a verified sequence, then reopen it with a separate panel, session and store."""
+    from skyfall.routines import Routines, from_command
+
+    name = "Morning setup"
+    command = "Open Downloads in Chrome then Open Search in VS Code then Open Problems"
+    phrase = "Run routine " + name
+    expected = ["downloads", "find", "problems"]
+    away = ["settings", "explorer", "output"]
+    with compiled_helper(run, "SpeechSample") as sample:
+        audio = synthesize(sample, phrase.lower(), "Zira")
+    data.mkdir()
+    panel.routine_store = Routines(data)
+
+    def actions():
+        rows = [r for r in run.events if r["event"] in ("browser_navigation", "editor_navigation")]
+        check(all(r["status"] in ("present", "opened") for r in rows), "unverified navigation " + str(rows[-1:]))
+        return [r["action"] for r in rows]
+
+    times = []
+
+    def verified(current, count, begin):
+        wait(current)
+        times.append(round(1000 * (time.perf_counter() - begin)))
+        planned = expected * count if count < 3 else expected * 2 + away + expected
+        check(len(children) == len(requested) == 2 and actions() == planned,
+              f"routine pass {count} {actions()} {current.summary.cget('text')}")
+        check(not current.work.pid and not current.work.check, "routine retained a window lease")
+        chrome, code = requested
+        check(dict(lab.windows(desk, children[0].pid))[chrome].startswith("Download history"), "wrong Chrome page")
+        check_code(code, children[1].pid, "find")
+        check_code(code, children[1].pid, "problems")
+        requested.clear()  # The next independent approval comes from the panel.
+
+    def arm(dialog):
+        check(dialog.listbox.size() == 1, "missing saved sequence")
+        dialog.listbox.selection_set(0)
+        dialog.select()
+        detail = dialog.detail.get("1.0", "end")
+        check(all(label in detail for label in ("Downloads", "Search", "Problems")), "missing routine steps")
+        check(not dialog.voice.get(), "automatic permission survived a new session")
+        dialog.voice_toggle.invoke()
+        check(dialog.voice.get(), "routine approval unavailable")
+        dialog.close()
+
+    with patch.object(Session, "model_call", side_effect=RuntimeError("unexpected inference")) as inference:
+        wait()
+        panel.text.set(command)
+        panel.preview()
+        check(not children and not requested and not panel.allow_start.get()
+              and panel.navigation_action() == "Run tools", "unexpected startup permission")
+        panel.open_button.invoke()
+        wait()
+        check(not children and not requested and not actions() and not panel.work.app_replay, "implicit startup")
+        panel.launch_toggle.invoke()
+        begin = time.perf_counter()
+        panel.open_button.invoke()
+        verified(panel, 1, begin)
+        check(panel.work.app_replay == command, "missing verified replay")
+        dialog = panel.open_routines()
+        dialog.name.set(name)
+        wait()
+        button = dialog.save_button
+        check(button.winfo_viewable() and button.winfo_width() >= button.winfo_reqwidth()
+              and button.winfo_height() >= button.winfo_reqheight(), "save button clipped")
+        dialog.save_button.invoke()
+        arm(dialog)
+        check(not requested and actions() == expected, "saving executed the routine")
+
+        with (closing(Session(panel.session.config, run)) as session,
+              closing(Panel(tk.Toplevel(panel.root), session, start_in_ask=True)) as fresh):
+            fresh.routine_store = Routines(data)
+            wait(fresh)
+            origin = fresh.root.winfo_id()
+            check(fresh.routine_store.read() == (1, (from_command(name, command),)), "saved plan changed")
+            check(not fresh.work.app_replay and not fresh.auto_open.get() and not fresh.allow_start.get(),
+                  "new panel retained permissions")
+            # Use the same isolated input clock with the new panel's own HWND.
+            with patch("skyfall.interruption.input_reader", return_value=lambda:
+                       (70, requested[-1] if requested else origin)):
+                library = fresh.open_routines()
+                wait(fresh)
+                check(not library.voice.get() and library.listbox.get(0) == name, "missing routine in new panel")
+                library.preview_button.invoke()
+                check(fresh.text.get() == phrase and not requested and not fresh.busy, "routine preview ran")
+                fresh.text.set(phrase)
+                fresh.preview()
+                check(not fresh.busy and not requested and fresh.navigation_action() == "Run routine"
+                      and all(label in fresh.detail.cget("text") for label in ("Downloads", "Search", "Problems")),
+                      "incomplete routine preview")
+                fresh.auto_toggle.invoke()
+                with patch.object(fresh.root, "focus_get", return_value=fresh.entry):
+                    fresh.enter(None)
+                check(not fresh.automatic_action() and not fresh.busy and not requested, "implicit Enter approval")
+
+                with compiled_helper(run, "SpeechBridge") as engine:
+                    draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                       Event(), ask=True, browser="named",
+                                       routine_names=tuple(item.name for item in fresh.routine_items()))
+                check(draft.text == phrase, "routine speech recognition")
+                fresh.voice_draft(draft)
+                check(not fresh.busy and not requested and actions() == expected, "implicit voice approval")
+                begin = time.perf_counter()
+                fresh.open_button.invoke()
+                verified(fresh, 2, begin)
+
+                fresh.auto_toggle.invoke()
+                arm(fresh.open_routines())
+                fresh.voice_draft(draft)
+                check(not fresh.auto_open.get() and not fresh.busy and not requested and actions() == expected*2,
+                      "routine approval bypassed general permission")
+                # Move all three views elsewhere. This replay must navigate, even
+                # though the previously saved destinations were all present.
+                fresh.text.set("Open Settings in Chrome then Open Explorer in VS Code then Open Output")
+                fresh.open_button.invoke()
+                wait(fresh)
+                check(actions() == expected*2 + away and len(requested) == 2, "preparing different views")
+                check(dict(lab.windows(desk, children[0].pid))[requested[0]].startswith("Settings"), "wrong page")
+                check_code(requested[1], children[1].pid, "explorer")
+                check_code(requested[1], children[1].pid, "output")
+                requested.clear()
+                fresh.auto_toggle.invoke()
+                begin = time.perf_counter()
+                fresh.voice_draft(draft)
+                verified(fresh, 3, begin)
+                results = [r["status"] for r in run.events if r["event"] in ("browser_navigation", "editor_navigation")]
+                check(results[-3:] == ["opened"]*3, "replay did not navigate")
+                check(not fresh.allow_start.get(), "unexpected launch permission")
+
+                emit = run.emit
+
+                def stop_after_chrome(row):
+                    emit(row)
+                    if row["event"] == "browser_navigation":
+                        fresh.stop.set()
+
+                with patch.object(run, "emit", side_effect=stop_after_chrome):
+                    fresh.voice_draft(draft)
+                    wait(fresh)
+                stopped = expected*2 + away + expected + ["downloads"]
+                check(fresh.stop.is_set() and len(requested) == 1 and len(children) == 2
+                      and actions() == stopped, "routine continued after cancellation")
+                # Simulate another panel replacing the saved steps under the same alias.
+                # This append-only fixture history lives inside the disposable lab directory.
+                requested.clear()
+                other = Routines(data)
+                snapshot = other.read()
+                item, = snapshot[1]
+                updated = other.archive(item, snapshot, approved=True)
+                other.save(from_command(name, "Open Downloads in Chrome then Open Search in VS Code"),
+                           updated, approved=True)
+                fresh.voice_draft(draft)
+                wait(fresh)
+                check(fresh.summary.cget("text") == "Routine changed" and not fresh.routine_enabled(item)
+                      and not requested and actions() == stopped, "stale approval reused")
+                check(not inference.called and session.router is None and panel.session.router is None,
+                      "unexpected routine inference")
+                check(name.casefold() not in str(run.events).casefold(), "routine name in run log")
+                return dict(saved=True, reloaded=True, voice=True, permission_checked=True, stale_blocked=True,
+                            cold_ms=times[0], present_ms=times[1], replay_ms=times[2],
+                            starts=len(children), calls=inference.call_count, verified=actions(),
+                            stopped_after="downloads")
 
 
 def purposes(panel, children, requested, run, desk, wait, *, recover):
@@ -255,9 +420,9 @@ def exercise_start(name, home, job, task):
         root.update()
         origin = root.winfo_id()
 
-        def wait():
+        def wait(target=panel):
             until = time.monotonic()+65
-            while panel.busy:
+            while target.busy:
                 lab.isolated(desk, name)
                 check(time.monotonic() < until, "app timeout")
                 root.update()
@@ -330,6 +495,8 @@ def exercise_start(name, home, job, task):
                     DEVNULL=subprocess.DEVNULL, Popen=private_launch, CREATE_NO_WINDOW=subprocess.CREATE_NO_WINDOW)))
                 return named_puzzle(panel, app, children, requested, run, wait,
                                     lambda: owned(desk, job, images[0]))
+            if task == "sequence-routines":
+                return routine_trial(panel, children, requested, run, desk, wait, home/"routine-data")
             if task in SEQUENCES:
                 return sequence(panel, task, children, requested, run, desk, wait)
             panel.shortcuts[0].invoke()

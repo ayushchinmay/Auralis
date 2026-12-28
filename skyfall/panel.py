@@ -16,6 +16,7 @@ from .finder import LabelReview, eligible_label
 from .interruption import ApprovalStop, input_boundary
 from .ollama import ModelStop, Ollama, ProbeError
 from .probe import inventory
+from .routine_panel import RoutinePanel, routine_request
 from .session import Session
 from .tabs import Strip
 from .voice import listen
@@ -176,7 +177,7 @@ def scan_inventory(config, stop, results):
             results.put(None)
 
 
-class Panel:
+class Panel(RoutinePanel):
     def __init__(self, root, session, *, start_in_ask=False):
         self.root, self.session = root, session
         self.work = Workspace(session)
@@ -202,6 +203,8 @@ class Panel:
         self.allow_start = tk.BooleanVar(value=False)
         self.auto_sites = tk.BooleanVar(value=False)
         self.reviewed_search = None
+        self.reviewed_routine = self.routine_store = None
+        self.approved_routines = {}
         self.auto_sudoku = tk.BooleanVar(value=False)
         self.target_image = None
         self.find_mode = tk.BooleanVar(value=False)
@@ -369,7 +372,9 @@ class Panel:
             if data / "config.local.yaml" != path:
                 return
             safe(data.parent / ".owner")
+            from .routines import Routines
             from .text_shortcuts import Shortcuts
+            self.routine_store = Routines(data)
             self.shortcut_store = Shortcuts(data)
             self.reminder_store = Reminders(data)
             self.update_due(self.reminder_store.read()[1])
@@ -470,6 +475,8 @@ class Panel:
         self.pid = tk.Entry(row, width=7, textvariable=self.pid_text, bg=theme.BASE, relief="flat", fg=theme.TEXT, insertbackground=theme.TEXT, disabledbackground=theme.SURFACE, font=(FONT, 11))
         self.pid.pack(side="left", ipady=6)
         self.button(row, "Connect", self.connect, theme.BASE, theme.ACCENT, x=8).pack(side="left", padx=(4, 0))
+        if os.name == "nt":
+            self.routine_button = self.button(row, "Routines", self.open_routines, theme.SELECTED, theme.ACCENT, x=9)
         self.button(row, "Practice", self.practice, theme.SURFACE, theme.MUTED, x=6).pack(side="right")
         modes = tk.Frame(card, bg=theme.SURFACE)
         modes.pack(fill="x", pady=(9, 0))
@@ -671,6 +678,7 @@ class Panel:
             browser = None
         elif _desktop_tabs(self):
             browser = "desktop-tabs"
+        routine_names = tuple(item.name for item in self.routine_items()) if browser in ("named", "puzzle") else ()
         self.voice_back.focus_set()
         self.voice_start.configure(state="disabled")
         self.voice_wake.configure(state="disabled")
@@ -681,7 +689,7 @@ class Panel:
         self.busy = False
         self.dispatch(lambda: listen(self.session.run, self.session.config, approved=True, focus=focus,
                                      finder=find, stop=self.stop, update=self.voice_updates.put, wake=wake, ask=ask,
-                                     browser=browser),
+                                     browser=browser, routine_names=routine_names),
                       self.voice_draft, cancellable=True)
 
     def voice_progress(self):
@@ -733,6 +741,8 @@ class Panel:
         self.text.set(draft.text)
         self.entry.focus_set()
         self.entry.icursor("end")
+        if routine_request(draft.text):
+            return self.request_routine(automatic=True)
         if _code_task(self):
             return self.preview_code()
         if self.automatic_action() is True:
@@ -801,6 +811,8 @@ class Panel:
 
     def enter(self, _):
         if not self.drawing and self.root.focus_get() == self.entry:
+            if self.ask_mode.get() and routine_request(self.text.get()):
+                return self.request_routine(automatic=True)
             if self.automatic_action():
                 self.open_destination(automatic=True)
             else:
@@ -851,6 +863,8 @@ class Panel:
         from .tab_titles import request as by_title
         from .websites import request as website
         if os.name == "nt" and self.ask_mode.get():
+            if routine_request(self.text.get()):
+                return "Run routine" if self.reviewed_routine and self.routine_scope() else None
             if _code_task(self):
                 return "Change VS Code" if _picked_code(self) else None
             named = self.work.pid is None and not self.pid_text.get().strip() and not self.target_image
@@ -1039,6 +1053,10 @@ class Panel:
     def open_destination(self, *, preview=False, automatic=False):
         if self.busy or self.closing or not (action := self.navigation_action()):
             return
+        if action == "Run routine":
+            if preview or automatic:
+                return self.request_routine(automatic=automatic and not preview)
+            return self.run_routine(self.reviewed_routine[0], automatic=False)
         if action == "Change VS Code":
             task = _code_task(self)
             if (preview or automatic or not task or not _picked_code(self)
@@ -1231,11 +1249,17 @@ class Panel:
     def message(self, title, text):
         self.site_fallback.pack_forget()
         self.reviewed_search = None
+        self.reviewed_routine = None
         self.summary.configure(text=title)
         self.detail.configure(text=text)
 
     def controls(self):
         state = "disabled" if self.busy else "normal"
+        if os.name == "nt":
+            if self.routine_scope():
+                self.routine_button.pack(side="left", padx=(8, 0))
+            else:
+                self.routine_button.pack_forget()
         if os.name == "nt" and self.ask_mode.get():
             if self.work.pid is None and not self.pid_text.get().strip():
                 choices = ("Apps ▴" if self.app_choices.winfo_manager() else "Apps ▾", "Browser", "Editor", "Puzzle")
@@ -1326,6 +1350,7 @@ class Panel:
         self.model_controls()
 
     def pid_changed(self, *_):
+        self.clear_routine_permissions()
         self.work.title_receipt = None
         self.work.code_receipt = None
         self.work.tab_replay = ""
@@ -1339,6 +1364,7 @@ class Panel:
             self.reset()
 
     def reset(self):
+        self.reviewed_routine = None
         if os.name == "nt" and self.app_choices.winfo_manager():
             self.app_choices.pack_forget()
             self.note.pack(fill="x", before=self.checkbox.master)
@@ -1364,7 +1390,9 @@ class Panel:
                     self.sudoku_toggle.pack(anchor="w", before=self.note)
                 how = ("Enter or voice brings a single matching window forward and opens the tool."
                        if self.auto_open.get() else "Choose Open to bring one matching window forward. Enter previews.")
-                if _code_task(self):
+                if routine_request(self.text.get()):
+                    self.message("Run a routine", "Use Preview to inspect the steps or Routines to manage saved names.")
+                elif _code_task(self):
                     self.preview_code()
                 elif self.navigation_action() in PUZZLE_ACTIONS:
                     self.describe_puzzle()
@@ -1693,6 +1721,7 @@ class Panel:
         self.mode_changed()
 
     def mode_changed(self, *, initial=False):
+        self.clear_routine_permissions()
         self.work.sudoku_receipt = self.work.sudoku_target = None
         self.work.app_replay = None
         find = self.find_mode.get()
@@ -1768,6 +1797,8 @@ class Panel:
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        if routine_request(text):
+            return self.request_routine(automatic=False)
         if _code_task(self):
             return self.preview_code()
         if self.navigation_action() in TAB_ACTIONS:

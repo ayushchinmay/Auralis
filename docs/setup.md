@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.104.0
+# Install Open Computer Use 0.105.0
 
 ## Find a tab by its controls
 
@@ -112,6 +112,43 @@ views already opened stay open. Check them before retrying.
 keeps only fixed app and view names for replay in this session. Replay
 checks permissions and windows again and skips inference. A change of
 mode, window or PID clears it.
+
+## Save and run a routine
+
+1. Open **Ask** in the installed Windows app. Leave the PID blank.
+   With Chrome and VS Code running, try “Open Downloads in Chrome then
+   open Search in VS Code then open Problems”. Select **Run tools**.
+2. After the app verifies both windows and all three destinations,
+   choose **Routines** next to **Connect**. Review the steps, enter
+   “Morning setup” and select **Save routine**. Saving runs nothing.
+3. Later, even after restarting, select the routine and choose **Preview
+   in Ask**. You can also type “Run routine Morning setup” and choose
+   **Preview**. Check the app names, destinations and startup warning,
+   then choose **Run routine**.
+
+For hands-free use, select the saved routine, review all its steps and
+enable **Allow voice and Enter this session**. Close the dialog and
+enable **Open tools or switch tabs by title in named apps on Enter or
+voice**. If the routine explicitly opens an app or a tool needs to start
+a closed app, also enable **Start apps if needed**. Use **Voice → Arm
+wake phrase**, say “Hey cursor”, wait for Listening and say “Run routine
+Morning setup”. Typing the same command and pressing Enter works too.
+The per-routine permission clears on restart, a mode change or a PID edit.
+Keep voice off if someone else might issue a command.
+
+Routines support one to four distinct named apps. Only a complete set of
+verified catalog destinations can be saved. A routine cannot replay
+typed content, websites, searches, picked windows, puzzles or preference
+changes. Replay checks current permissions, app identity, the action limit
+and visible results again. Move the mouse or press Esc to stop. Earlier
+steps can leave apps and views open.
+
+Use a public name of one to four English words with up to 32 letters and
+spaces. Choose distinct names that sound different. Up to 12 can be
+active. **Archive** removes one from the active list and frees its name.
+Names and steps stay in plain text in the local profile under
+`data/routines`, including archived entries. The history holds up to
+1,024 saves and archives. Uninstall keeps the profile.
 
 ## Describe what you need
 
@@ -612,8 +649,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.104.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.104.0.txt)
+1. Get **Open-Computer-Use-0.105.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.105.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

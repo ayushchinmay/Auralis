@@ -1,5 +1,46 @@
 # Open Computer Use measurements
 
+## Saved Windows routines in 0.105.0
+
+The installed Windows build opened Downloads in Chrome and Search and
+Problems in VS Code. The lab saved the verified steps under “Morning
+setup” and reopened the saved record in a new Ask panel and session.
+The installed recognizer accepted a synthesized Zira sample saying
+“Run routine Morning setup”. The routine took no model calls.
+
+| Trial | Time from panel dispatch through verification |
+| --- | ---: |
+| Initial request with both apps closed and startup enabled | 7.681 s |
+| Manually confirmed replay with all three destinations already visible | 0.903 s |
+| Authorized voice replay after moving to Settings, Explorer and Output | 3.494 s |
+
+Each time is one observation. The clock starts at the Open button or the
+recognized voice draft and stops when the panel finishes. It excludes
+speech recognition, the independent observer and installer startup. The
+lab used disposable profiles on an inactive Windows desktop. A simulated
+input clock and foreground handle kept the test away from the live
+desktop. No competitor was run in this trial.
+
+With either automatic navigation or the specific routine permission off,
+speech only showed a preview. During a separate replay, cancellation
+after Chrome prevented the editor steps. Replacing the stored sequence
+under the same name also stopped replay before any app action.
+
+The first trial starting on different pages exposed a Chrome accessibility
+issue. Chrome reported both the previous Settings page and the current
+Downloads page as visible. The old page hung directly from the window.
+The fixed verifier checked the document inside the native browser frame,
+selected tab and internal address. It issued no second menu command.
+
+An isolated installer upgrade from 0.104.0 to 0.105.0 retained a
+synthetic routine. Two successive launches displayed it with automatic
+execution off, including after the first launch enabled it. Uninstall
+preserved the routine, settings, a test note and the previous release's
+recovery copy.
+
+Reproduce with `python -B -m benchmarks.editor_navigation_lab --installed launch/sequence-routines`
+on a Windows lab branch with the matching installer.
+
 ## Reversible settings in VS Code in 0.104.0
 
 The installed Windows agent used the View → Appearance menu in a real

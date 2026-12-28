@@ -43,6 +43,37 @@ Refuse unexpected process handoffs, timeouts and extra windows. Never
 retry a launch automatically. Stop leaves a started program running
 to preserve work.
 
+## Saved app routines
+
+The installed Windows Ask panel offers a save only for a completed
+named app or tool route that parses again with identical destinations
+and startup scope. Local records contain the alias, save or archive
+operation, application IDs, explicit-open flags and ordered tool IDs.
+They never contain a process ID, window handle, screen contents,
+recognized request, model response or permission. A label is public
+to anyone with access to this Windows profile and is passed to the
+local speech grammar. Keep secrets out of names.
+
+Treat records as untrusted input. Reject unrecognized fields, route
+changes, duplicates and broken history. An alias can only select the
+entire fixed sequence. Explicit confirmation covers the displayed
+sequence and the current startup setting. Enter or speech can skip
+confirmation only for an identical in-memory approval and the
+corresponding navigation and startup permissions. Recheck the record
+and input boundary before dispatch. On replay, bypass model selection
+and acquire fresh native leases using the normal named request path.
+The app validates content and file identity but does not authenticate
+the local history against an attacker with the same Windows account.
+
+When checking an internal Chrome page, UI Automation may expose an
+older document directly under the window alongside the active page.
+Ignore that extra document only if its address is a recognized internal
+page, there is exactly one document under the browser frame, and the
+native selected tab agrees with it. The expected internal address is
+still required. The check handles Chrome's trailing memory counter.
+Two documents in the frame remain ambiguous. Web interactions and
+preference changes retain the single-document requirement.
+
 ## Persistent Chrome appearance changes
 
 Allow one explicit, confirmed preference in a picked Windows Chrome
