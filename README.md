@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.174.0/Open-Computer-Use-0.174.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.175.0/Open-Computer-Use-0.175.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.174.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.175.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -26,7 +26,13 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.174.0** · Pick a supported Windows desktop app and say
+**New in 0.175.0** · The cursor lifts as it moves and settles on the target.
+You can also choose between two saved routines based on free RAM, VRAM
+or disk space. Try **If free RAM exceeds 8 GB, run routine Morning setup,
+otherwise run routine Sound setup**. Review both paths before running.
+Replay checks the available capacity again.
+
+**Find a tab by its controls** · Pick a supported Windows desktop app and say
 **Open the tab where Mute is checked**. The cursor checks the current tab
 first, then looks through the others in order. It leaves the first match
 open without changing any checkbox. Replay checks the live states again.
@@ -66,7 +72,7 @@ stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.174.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.175.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
