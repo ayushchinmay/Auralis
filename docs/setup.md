@@ -790,6 +790,14 @@ even if the model is still busy. Moving the mouse, typing or switching focus
 hides it. **Instant** keeps the dots, progress ring and listening meter still.
 The microphone indicator has its own switch in Voice.
 
+On the Windows development branch, **Show task progress by the cursor**
+also covers [voice review prompts](voice-review.png). After listening,
+a small bubble can point you back to Ask for review, an unclear command,
+or a missing app. Select **Open with AI** or **Reuse views** in the panel
+when prompted. The bubble never displays the transcript or accepts
+clicks. It disappears after 3.5 seconds or sooner if you move the mouse,
+press a key or switch windows. Dismissing it does not approve a request.
+
 Disable **Show task progress by the cursor** (formerly **Show multi-app progress by the cursor**) in **Settings → Cursor &
 overlays**, save and restart to hide it.
 

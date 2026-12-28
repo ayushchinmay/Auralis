@@ -1232,6 +1232,12 @@ The **Which folder?** prompt is available in Windows 0.153.0.
 It appears when the microphone is ready for an optional folder answer.
 Say “in Documents” or another supported location. Press Esc to stop.
 
+**After you speak** (Windows development branch), the cursor can show a
+short prompt when Ask needs your attention. The panel holds the request
+and the buttons. The bubble is click-through and uses fixed text.
+
+![Native voice prompts for review, local AI approval, saved views and unclear speech](docs/voice-review.png)
+
 Change the phrase under **Settings → Voice**, save and restart. Use two to four
 English words of 2–16 letters each, up to 36 characters including spaces.
 Each activation is good for one draft.

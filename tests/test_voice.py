@@ -83,6 +83,20 @@ class EndpointTests(unittest.TestCase):
 
 
 class VoiceTests(unittest.TestCase):
+    def test_cursor_prompt_wire_refuses_arbitrary_speech_or_window_data(self):
+        from skyfall.annotations import TaskBadge
+        badge = TaskBadge(None)
+        with patch.object(badge, "_queue") as queue:
+            for invalid in (None, (), (1, 0), (True, 2), (2**32, 2), (1, 2**63), (1, "title")):
+                badge.voice_prompt(invalid, "review")
+            for invalid in ("review private", "private", "verified", "review\ndismiss", None):
+                badge.voice_prompt((11, 22), invalid)
+            queue.assert_not_called()
+            for state in ("missed", "review", "scope", "choose", "reuse"):
+                badge.voice_prompt((11, 22), state)
+                queue.assert_called_once_with(f"task 11 1 1 {state} 22")
+                queue.reset_mock()
+
     def test_menu_speech_evidence_keeps_misses_and_wrong_branches(self):
         from benchmarks.compare_branch_speech import REPORT, score
         data = json.loads(REPORT.read_bytes())

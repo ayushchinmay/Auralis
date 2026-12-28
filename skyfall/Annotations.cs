@@ -281,6 +281,11 @@ internal sealed class Annotations : ApplicationContext
         return true;
     }
 
+    static bool VoicePrompt(string state)
+    {
+        return state == "missed" || state == "review" || state == "choose" || state == "reuse" || state == "scope";
+    }
+
     internal static void PaintTask(Graphics g, Rectangle bounds, float scale, int step, int total, string state, string app, int frame = -1)
     {
         g.TranslateTransform(bounds.Left, bounds.Top);
@@ -296,6 +301,34 @@ internal sealed class Annotations : ApplicationContext
         string detail = thinking ? "Using local AI" : running ? "Move the mouse to stop" : verified ?
                         (total == 1 ? "1 step verified" : total + " steps verified") :
                         "Step " + step + " of " + total + "  \u00b7  See Ask";
+        bool prompt = VoicePrompt(state);
+        if (prompt) {
+            accent = Color.FromArgb(148, 200, 255);
+            switch (state) {
+                case "missed":
+                    heading = "No clear command";
+                    detail = "Try again or type in Ask";
+                    accent = Color.FromArgb(255, 185, 134);
+                    break;
+                case "scope":
+                    heading = "Check the request";
+                    detail = "See Ask for the next step";
+                    break;
+                case "choose":
+                    heading = "Review the options";
+                    detail = "Choose Open with AI in Ask";
+                    accent = Color.FromArgb(185, 165, 255);
+                    break;
+                case "reuse":
+                    heading = "Saved views ready";
+                    detail = "Choose Reuse views in Ask";
+                    break;
+                default:
+                    heading = "Review what I heard";
+                    detail = "Check your request in the panel";
+                    break;
+            }
+        }
         if (state == "memory" && !MemoryText(app, out heading, out detail)) return;
         if (state == "both" && !BothText(app, out heading, out detail)) return;
         if (state == "cpu" && !CpuText(app, out heading, out detail)) return;
@@ -311,8 +344,16 @@ internal sealed class Annotations : ApplicationContext
         {
             g.FillPath(bg, body);
             g.DrawPath(border, body);
-            g.DrawEllipse(track, 17, 18, 30, 30);
-            if (thinking) {
+            if (!prompt) g.DrawEllipse(track, 17, 18, 30, 30);
+            if (prompt) {
+                // A speech bubble keeps review prompts distinct from verified results.
+                using (var bubble = VoiceBadge.Round(17, 19, 30, 25, 8)) {
+                    g.FillPath(bg, bubble);
+                    g.DrawPath(line, bubble);
+                }
+                g.DrawLines(line, new[] {new Point(24, 44), new Point(23, 49), new Point(31, 44)});
+                for (int i = 0; i < 3; i++) g.FillEllipse(color, 23 + 7*i, 30, 4, 4);
+            } else if (thinking) {
                 for (int i = 0; i < 3; i++) {
                     float lift = frame < 0 ? 0 : (float)Math.Max(0, Math.Sin((frame - 3*i) * Math.PI / 10));
                     g.FillEllipse(color, 22 + 7*i, 31 - 5*lift, 5, 5);
@@ -357,7 +398,7 @@ internal sealed class Annotations : ApplicationContext
             var timer = new UITimer { Interval = 32 };
             timer.Tick += delegate {
                 long ms = clock.ElapsedMilliseconds;
-                if (!valid() || ms >= (busy ? 10000 : (state == "memory" || state == "cpu" || state == "both") ? 4500 : 2200)) {
+                if (!valid() || ms >= (busy ? 10000 : VoicePrompt(state) ? 3500 : (state == "memory" || state == "cpu" || state == "both") ? 4500 : 2200)) {
                     layer.Close();
                     return;
                 }
@@ -384,9 +425,10 @@ internal sealed class Annotations : ApplicationContext
         if (parts.Length != 6 || !UInt32.TryParse(parts[1], out tick) ||
             !Int32.TryParse(parts[2], out step) || !Int32.TryParse(parts[3], out total) ||
             step < 1 || total < step || total > 16 ||
-            !new[] {"thinking", "running", "verified", "stopped", "check", "memory", "cpu", "both"}.Contains(parts[4]) ||
+            (!VoicePrompt(parts[4]) && !new[] {"thinking", "running", "verified", "stopped", "check", "memory", "cpu", "both"}.Contains(parts[4])) ||
+            (VoicePrompt(parts[4]) && !Owns(window)) ||
             ((parts[4] == "verified" || parts[4] == "memory" || parts[4] == "cpu" || parts[4] == "both") && step != total) ||
-            (parts[4] == "thinking" ? (total != 1 || !Int64.TryParse(parts[5], out expected) ||
+            (parts[4] == "thinking" || VoicePrompt(parts[4]) ? (total != 1 || !Int64.TryParse(parts[5], out expected) ||
                                       expected <= 0 || expected != window.ToInt64()) :
              parts[4] == "both" ? !BothText(parts[5], out heading, out detail) :
              parts[4] == "cpu" ? !CpuText(parts[5], out heading, out detail) :
@@ -592,7 +634,7 @@ internal sealed class Annotations : ApplicationContext
             }
         var bounds = VoiceBadge.Place(area, area.Location, 1, 272, 67);
         if (TaskLayer(bounds, 1, 1, 2, "running", "Chrome", () => false) != null) return false;
-        foreach (string state in new[] {"thinking", "running"}) {
+        foreach (string state in new[] {"thinking", "running", "missed", "review", "choose", "reuse", "scope"}) {
             bool valid = true;
             using (var busy = TaskLayer(bounds, 1, 1, 1, state, "Chrome", () => valid)) {
                 var elapsed = System.Diagnostics.Stopwatch.StartNew();
@@ -646,6 +688,18 @@ internal sealed class Annotations : ApplicationContext
             PaintTask(canvas, new Rectangle(592, 18, 544, 134), 2, 1, 1, "both", "10 175 3 1 1 9 1310720 4 0");
             using (var output = System.IO.File.Open("task-both.png", System.IO.FileMode.CreateNew))
                 preview.Save(output, ImageFormat.Png);
+        }
+        using (var image = new Bitmap(1160, 324))
+        using (var g = Graphics.FromImage(image)) {
+            g.Clear(Color.FromArgb(24, 31, 46));
+            string[] prompts = { "review", "choose", "reuse", "missed" };
+            for (int i = 0; i < prompts.Length; ++i) {
+                g.ResetTransform();
+                PaintTask(g, new Rectangle(24 + (i%2)*568, 18 + (i/2)*154, 544, 134),
+                          2, 1, 1, prompts[i], "12345");
+            }
+            using (var output = System.IO.File.Open("voice-review.png", System.IO.FileMode.CreateNew))
+                image.Save(output, ImageFormat.Png);
         }
         string[] states = { "running", "verified", "check", "stopped" };
         using (var image = new Bitmap(1160, 324))

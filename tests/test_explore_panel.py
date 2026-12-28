@@ -239,6 +239,29 @@ class ExplorePanelTests(TestCase):
         p.work.navigate_named.assert_not_called()
         p.work.visit.assert_not_called()
 
+    def test_voice_review_uses_only_fixed_prompts_and_never_dispatches(self):
+        p = self.p
+        send = p.session.task_badge.voice_prompt
+        origin = (17, 33)
+        for action, expected in (("Open with AI", "choose"), ("Reuse views", "reuse"), ("Open", "review")):
+            with patch.object(p, "navigation_action", return_value=action), patch.object(p, "preview_request"):
+                p.voice_draft(SimpleNamespace(text="Open a view"), origin=origin)
+                send.assert_called_once_with(origin, expected)
+                send.reset_mock()
+        p.voice_draft(SimpleNamespace(text="Private draft", review_only=True), origin=origin)
+        send.assert_called_once_with(origin, "review")
+        send.reset_mock()
+        p.voice_draft(SimpleNamespace(text=None, outcome="empty"), origin=origin)
+        send.assert_called_once_with(origin, "missed")
+        send.reset_mock()
+        p.voice_draft(SimpleNamespace(text="Now open Search"), origin=origin)
+        send.assert_called_once_with(origin, "scope")
+        send.reset_mock()
+        p.session.task_badge = None
+        p.voice_draft(SimpleNamespace(text="Private draft", review_only=True), origin=origin)
+        send.assert_not_called()
+        p.dispatch.assert_not_called()
+
     def test_input_during_speech_or_command_resolution_revokes_automation(self):
         p = self.p
         p.auto_open.set(True)
@@ -253,6 +276,7 @@ class ExplorePanelTests(TestCase):
         self.boundary.side_effect = None
         p.voice_draft(draft, origin=(17, 33))
         p.work.explore_tabs.assert_called_once()
+        p.session.task_badge.voice_prompt.assert_not_called()
 
     def test_focus_loss_or_cancel_at_recognizer_handoff_discards_transcript(self):
         p = self.p

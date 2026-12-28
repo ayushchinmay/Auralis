@@ -34,6 +34,7 @@ Open-Computer-Use-undo-*.json
 # Synthetic vector-rendered example from benchmarks.ink_lab
 !/docs/guide-preview.png
 !/docs/voice-prompts.png
+!/docs/voice-review.png
 !/docs/task-progress.png
 !/docs/task-memory.png
 !/docs/task-cpu.png

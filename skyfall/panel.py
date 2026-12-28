@@ -891,7 +891,14 @@ class Panel(RoutinePanel):
         self.voice_open = False
 
     def voice_draft(self, draft, *, origin=None, follow=False):
+        def prompt(state):
+            if origin is not None and not self.stop.is_set():
+                badge = getattr(self.session, "task_badge", None)
+                if badge:
+                    badge.voice_prompt(origin, state)
+
         if draft.text is None:
+            prompt("missed")
             title = {"empty": "No speech detected", "timeout": "Time limit reached"}.get(
                 draft.outcome, "No clear command")
             self.message(title, "The request is unchanged. Try one short phrase or type a request.")
@@ -915,25 +922,32 @@ class Panel(RoutinePanel):
             self.message("Voice action paused", "Input changed. Review the request before running it. No action has run.")
             return
         if getattr(draft, "review_only", False) is True:
+            prompt("review")
             self.message("Review what I heard", "Check or edit the request before continuing. No action has run.")
             return
         if continuing(draft.text) and not self.named_app():
+            prompt("scope")
             return self.preview_request()
         if workspace_plan.follow_metric(draft.text) and not self.app_steps():
+            prompt("scope")
             return self.message("Name the browser", "Try Which Chrome tab uses the most CPU? Follow-ups last two minutes.")
         if routine_request(draft.text):
             return self.request_routine(automatic=True, origin=origin)
         if rule_request(draft.text) or new_game(draft.text):
+            prompt("review")
             return self.preview_rules()
         if _code_task(self):
+            prompt("review")
             return self.preview_code()
         if self.automatic_action() is True:
             self.open_destination(automatic=True, origin=origin)
             return
-        if (action := self.navigation_action()) == "Open Settings":
-            return self.preview_settings()
+        action = self.navigation_action()
         if action == "Choose folder" and follow is True and origin is not None:
             return self.listen_for_folder(draft.text, origin)
+        prompt({"Open with AI": "choose", "Reuse views": "reuse"}.get(action, "review"))
+        if action == "Open Settings":
+            return self.preview_settings()
         if action in EXPLORER_ACTIONS:
             return self.preview_explorer()
         if tree_request(draft.text, self.target_image):

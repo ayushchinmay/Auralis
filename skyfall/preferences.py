@@ -419,7 +419,7 @@ class SettingsDialog:
 
         if os.name == "nt":
             self.toggle(card(page, theme.SURFACE, theme.LINE), "task_badge", "Show task progress by the cursor",
-                        "See local AI activity, app steps and results. Move the mouse or press a key to dismiss.", "overlay")
+                        "See voice prompts, AI activity, steps and results. Move the mouse or press a key to dismiss.", "overlay")
 
     def voice(self, page):
         if os.name == "nt" and sys.maxsize > 2**32:
