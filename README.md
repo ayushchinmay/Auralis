@@ -10,18 +10,25 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.101.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.102.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.101.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.102.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
 use the Open button to start it or switch to its existing window. Try
 “Open Chrome then open Task Manager” or “Start VS Code then open Search
 then Problems”. No file name or custom command line is accepted.
+
+**Find the right tab in a desktop app.** In Ask, choose **Pick window**
+for a trusted program with a single accessible tab strip. Try “Open the
+Playback tab” or “Open the tab with the Monitor button”. The cursor
+selects the page and leaves the control untouched. You can opt into
+automatic navigation for this connection. See
+[finding a tab by its controls](docs/setup.md#find-a-tab-by-its-controls).
 
 **Run a sequence across apps.** Try “Open Chrome then open Downloads
 then start VS Code then open Search then Problems”. Check the preview

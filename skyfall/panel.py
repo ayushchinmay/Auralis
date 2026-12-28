@@ -30,6 +30,25 @@ MINT = "#c4f5de"
 FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
 PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Undo cells")
 WEB_ACTIONS = ("Open site", "Search web", "Find topic", "Open both")
+TAB_ACTIONS = ("Open tab", "Find in tabs")
+
+
+def _desktop_tabs(panel):
+    """Offer tab exploration only on an existing, writable Pick window connection."""
+    if (os.name != "nt" or panel.ask_mode.get() is not True or not isinstance(panel.target_image, str)
+            or type(panel.work.pid) is not int
+            or panel.work.pid <= 0 or type(panel.work.handle) is not int or panel.work.handle <= 0
+            or panel.work.writable is not True or panel.pid_text.get().strip() != str(panel.work.pid)):
+        return False
+    from .tab_explore import eligible
+    return eligible(panel.target_image)
+
+
+def _desktop_goal(panel):
+    if _desktop_tabs(panel):
+        from .tab_explore import request
+        return request(panel.text.get())
+
 
 ERRORS = {
     "filter_window": "Choose a trusted WPF window with a single local filter and list.",
@@ -604,6 +623,10 @@ class Panel:
         if self.auto_sites.get():
             self.voice_detail.configure(text="Recognized website requests can contact sites immediately. "
                                              "Use public site names. Search terms always need a click.")
+        if _desktop_tabs(self):
+            mode = "The cursor can switch tabs immediately." if self.auto_open.get() else "You can review before moving."
+            self.voice_detail.configure(text=f'After “{phrase}”, wait for Listening. Try “Open the Playback tab”. '
+                                             + mode)
 
     def start_voice(self, *, wake=False):
         if not self.voice_open or self.voice_focus is not None or self.closing:
@@ -618,6 +641,8 @@ class Panel:
         browser = self.target_image if ask else None
         if ask and self.work.pid is None and not self.pid_text.get().strip():
             browser = "puzzle" if self.work.sudoku_target else "named"
+        elif _desktop_tabs(self):
+            browser = "desktop-tabs"
         self.voice_back.focus_set()
         self.voice_start.configure(state="disabled")
         self.voice_wake.configure(state="disabled")
@@ -655,6 +680,7 @@ class Panel:
                 self.voice_detail.configure(text="Wait for Listening before speaking your command.")
             elif stage == "listening":
                 example = ("“Where is the task manager in Chrome?”" if self.ask_mode.get() and not self.work.pid else
+                           "“Open the tab with the Monitor button”" if _desktop_tabs(self) else
                            "“Where is the preview pane in File Explorer?”" if self.ask_mode.get() else
                            "“circle print” or “point to settings”" if self.find_mode.get() else
                            "“next tab” or “circle tab three”")
@@ -687,6 +713,8 @@ class Panel:
         if self.automatic_action() is True:
             self.open_destination(automatic=True)
             return
+        if self.navigation_action() in TAB_ACTIONS:
+            return self.preview_explore()
         if self.navigation_action() in WEB_ACTIONS:
             self.preview_visit()
             return
@@ -755,6 +783,10 @@ class Panel:
 
     def automatic_action(self):
         action = self.navigation_action()
+        if action in TAB_ACTIONS:
+            goal = _desktop_goal(self)
+            return (goal is not None and self.auto_open.get() is True
+                    and (not goal.inferred or self.ai.get() is True))
         return ((self.auto_open.get() and action in ("Open", "Open with AI", "Run tools", "Switch tab"))
                 or (action in ("Open site", "Find topic") and self.auto_sites.get() is True)
                 or (action == "Open both" and self.auto_sites.get() is True and self.auto_open.get() is True)
@@ -798,6 +830,8 @@ class Panel:
             picked = self.work.pid and self.pid_text.get().strip() == str(self.work.pid) and self.target_image
             if named and (board := puzzle(self.text.get(), self.work.sudoku_target)):
                 return board.action
+            if picked and (goal := _desktop_goal(self)):
+                return "Open tab" if goal.role == "tab" else "Find in tabs"
             if (named or picked) and (tab := by_title(self.text.get(), self.target_image)):
                 return "Switch tab" if tab[1] else "Restore tab"
             if (named or picked) and (visit := website(self.text.get(), self.target_image)):
@@ -915,6 +949,26 @@ class Panel:
         self.site_fallback.configure(text=f"Open {SITES[site]} in {browser}", command=visit_instead)
         self.site_fallback.pack(after=self.detail, anchor="w", pady=(0, 8))
 
+    def preview_explore(self):
+        goal = _desktop_goal(self)
+        if not goal:
+            return
+        self.detail.configure(height=0)
+        if goal.inferred and self.ai.get() is not True:
+            self.message("Local AI is off", "Name a tab or control, or enable Use local AI for unfamiliar phrases.")
+            return
+        limit = self.session.config["safety"]["max_batch"]
+        if goal.role == "tab":
+            title = "Open tab"
+            plan = f"Select the tab named “{goal.label}” in the picked window."
+        else:
+            title = "Find in tabs"
+            role = "radio button" if goal.role == "radio" else goal.role
+            target = "a button using local AI" if goal.inferred else f"the “{goal.label}” {role}"
+            plan = (f"Look for {target}. Up to {limit} tab move{'s' if limit != 1 else ''}. "
+                    "If no match is found and the window stays stable, return to the starting tab.")
+        self.message(title, plan + " No buttons will be pressed.")
+
     def preview_tab_switch(self):
         if self.navigation_action() == "Restore tab":
             self.message("Review tab return", "Restore the previous tab only if the window, tabs and selection still match.")
@@ -938,6 +992,11 @@ class Panel:
     def open_destination(self, *, preview=False, automatic=False):
         if self.busy or self.closing or not (action := self.navigation_action()):
             return
+        if action in TAB_ACTIONS:
+            goal = _desktop_goal(self)
+            if (preview or not goal or (goal.inferred and self.ai.get() is not True)
+                    or (automatic and not self.automatic_action())):
+                return self.preview_explore()
         if preview and action == "Change Chrome":
             return self.preview_chrome()
         if action in WEB_ACTIONS and (preview or automatic and not self.automatic_action()):
@@ -959,6 +1018,13 @@ class Panel:
             self.message("Stopped", "Could not monitor input. Try picking the window again.")
             return
         self.stop.clear()
+        if action in TAB_ACTIONS:
+            self.message("Checking tabs…", "Move the mouse or press Esc to stop.")
+            self.dispatch(lambda: self.work.explore_tabs(
+                text, boundary=boundary, stop=self.stop, ai=ai,
+                progress=lambda index, total, label: self.app_updates.put((index - 1, total, label))),
+                lambda result: self.message(result.title, result.detail), cancellable=True)
+            return
         if action in WEB_ACTIONS:
             allow_start = not automatic or self.allow_start.get()
             def progress(step):
@@ -1161,6 +1227,8 @@ class Panel:
                 self.remember.pack(side="right")
         for button in self.buttons:
             button.configure(state=state)
+        if action in TAB_ACTIONS and (goal := _desktop_goal(self)) and goal.inferred and self.ai.get() is not True:
+            self.open_button.configure(state="disabled")
         for widget in (self.entry, self.pid, self.checkbox, self.mode_button, self.ask_button):
             widget.configure(state=state)
         if os.name == "nt":
@@ -1196,6 +1264,7 @@ class Panel:
 
     def pid_changed(self, *_):
         self.work.title_receipt = None
+        self.work.tab_replay = ""
         self.work.sudoku_receipt = self.work.sudoku_target = None
         self.auto_sites.set(False)
         self.work.app_replay = None
@@ -1251,6 +1320,19 @@ class Panel:
                 self.site_toggle.pack_forget()
                 self.sudoku_toggle.pack_forget()
                 self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
+            elif _desktop_tabs(self):
+                if not self.auto_toggle.winfo_manager() and self.note.winfo_manager():
+                    self.auto_toggle.configure(text="Open or explore tabs on Enter or voice")
+                    self.auto_toggle.pack(anchor="w", before=self.note)
+                if self.navigation_action() in TAB_ACTIONS:
+                    self.preview_explore()
+                else:
+                    self.message("Window connected", "Try “Open the Playback tab” or “Open the tab with the Monitor button”. "
+                                 "Use a trusted app with one tab strip.")
+            elif (self.target_image and self.target_image not in EDITOR_IMAGES
+                  and self.target_image not in ("chrome.exe", "msedge.exe")):
+                self.auto_toggle.pack_forget()
+                self.message("Check the window", "Pick a trusted window before exploring its tabs.")
             elif self.navigation_action() in PUZZLE_ACTIONS:
                 self.describe_puzzle()
             elif self.navigation_action() in WEB_ACTIONS:
@@ -1463,6 +1545,11 @@ class Panel:
     def quick(self, text):
         if text == "undo" and self.navigation_action() in PUZZLE_ACTIONS and self.work.sudoku_receipt:
             text = "Undo Sudoku"
+        if text == "replay" and self.ask_mode.get() and self.work.tab_replay:
+            if not _desktop_tabs(self):
+                self.message("Check the window", "Pick the original window and make a new tab request.")
+                return
+            text = self.work.tab_replay
         if text == "replay" and self.ask_mode.get() and self.work.app_replay and not self.pid_text.get().strip():
             text = self.work.app_replay
         if text == "undo" and self.navigation_action() == "Change Chrome":
@@ -1493,6 +1580,8 @@ class Panel:
                         self.shortcuts[0].configure(text="Apps ▴")
                     return
                 examples = ["", "Open privacy settings in Chrome", "Open Search then Problems in VS Code", "Open and solve Sudoku"]
+            elif _desktop_tabs(self):
+                examples[0] = "Open the tab with the Monitor button"
             elif os.name != "nt":
                 examples[2:] = ["Circle tab 2", "Next tab then last tab"]
             self.text.set(examples[index])
@@ -1605,6 +1694,8 @@ class Panel:
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        if self.navigation_action() in TAB_ACTIONS:
+            return self.preview_explore()
         if self.navigation_action() in PUZZLE_ACTIONS:
             return self.open_destination(preview=True)
         if self.navigation_action() in WEB_ACTIONS:
@@ -2040,6 +2131,10 @@ class Panel:
                     if category == "browser":
                         self.site_toggle.pack(anchor="w", before=self.note)
                         self.sudoku_toggle.pack(anchor="w", before=self.note)
+                elif view and self.work.writable is True and pid and handle:
+                    from .tab_explore import eligible
+                    if eligible(view):
+                        self.target_image = view
                 self.strip.pack_forget()
                 self.target.configure(text=f"Process {pid}" if pid else "Open apps" if os.name == "nt" else "No target")
                 self.position.configure(text="Ask")

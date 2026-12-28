@@ -1,4 +1,4 @@
-// A two-step, process-scoped UIA tab selector. No names, text, values, keys or screen pixels.
+// A process-scoped UIA tab selector. Only an explicit seek inspects labels locally.
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -9,7 +9,7 @@ using System.Threading;
 using System.Windows.Automation;
 using System.Windows.Forms;
 
-sealed class TabBridge
+sealed partial class TabBridge
 {
     [StructLayout(LayoutKind.Sequential)]
     struct InputInfo { public uint size, tick; }
@@ -36,9 +36,13 @@ sealed class TabBridge
         public int current;
         public int[][] ids;
         public SelectionItemPattern[] selectors;
+        public string[] headers;
+        public AutomationElement page;
+        public int namedTab;
         public bool SameTabs(View other)
         {
             return ids.Length == other.ids.Length &&
+                (headers == null || (other.headers != null && headers.SequenceEqual(other.headers))) &&
                 ids.Zip(other.ids, (x,y) => x.SequenceEqual(y)).All(equal => equal);
         }
     }
@@ -96,7 +100,7 @@ sealed class TabBridge
         return !item.TryGetCurrentPattern(pattern, out ignored);
     }
 
-    View Read()
+    View Read(bool inspectHeaders = false, string label = null)
     {
         CheckOwner();
         var root = AutomationElement.FromHandle(window);
@@ -106,6 +110,7 @@ sealed class TabBridge
         Require(strips.Count == 1, "ambiguous_strip");
         var strip = strips[0];
         Require(strip.Current.ProcessId == app.Id && strip.Current.IsEnabled, "owner");
+        if (inspectHeaders) CheckStrip(root, strip);
         var selection = (SelectionPattern)strip.GetCurrentPattern(SelectionPattern.Pattern);
         Require(!selection.Current.CanSelectMultiple, "multi_select");
         // Each Read gets a new cache. Batch property transfers across the process boundary
@@ -118,6 +123,11 @@ sealed class TabBridge
         cache.Add(AutomationElement.IsPasswordProperty);
         cache.Add(AutomationElement.IsValuePatternAvailableProperty);
         cache.Add(AutomationElement.IsTextPatternAvailableProperty);
+        if (inspectHeaders)
+        {
+            cache.Add(AutomationElement.IsOffscreenProperty);
+            cache.Add(AutomationElement.BoundingRectangleProperty);
+        }
         cache.Add(SelectionItemPattern.Pattern);
         cache.Add(SelectionItemPattern.IsSelectedProperty);
         cache.Add(SelectionItemPattern.SelectionContainerProperty);
@@ -129,6 +139,7 @@ sealed class TabBridge
         var view = new View {
             ids = new int[items.Count + 1][], selectors = new SelectionItemPattern[items.Count]
         };
+        if (inspectHeaders) view.headers = new string[items.Count];
         view.ids[items.Count] = strip.GetRuntimeId();
         for (int i = 0; i < items.Count; i++)
         {
@@ -144,10 +155,12 @@ sealed class TabBridge
             Require(view.ids[i].Length > 0 && !view.ids.Take(i).Any(id => id.SequenceEqual(view.ids[i])), "identity");
             var selector = (SelectionItemPattern)item.GetCachedPattern(SelectionItemPattern.Pattern);
             Require(selector.Cached.SelectionContainer.GetRuntimeId().SequenceEqual(view.ids[items.Count]), "owner");
+            if (inspectHeaders) InspectHeader(view, item, i, label);
             if (selector.Cached.IsSelected)
             {
                 Require(view.current == 0, "multi_select");
                 view.current = i + 1;
+                if (inspectHeaders) view.page = item;
             }
             view.selectors[i] = selector;
         }
@@ -216,7 +229,8 @@ sealed class TabBridge
         if (command == "validate" || command == "validate undo" || command == "verified")
         {
             var expected = command == "verified" ? verified : pending;
-            var observed = Read();
+            var observed = Read((expected != null && expected.headers != null) ||
+                                (command == "validate undo" && undo != null && undo.headers != null));
             Require(expected != null && expected.SameTabs(observed) && expected.current == observed.current, "stale");
             if (command == "validate undo")
                 Require(undo != null && undo.SameTabs(observed) && undo.current == observed.current, "stale");
@@ -245,6 +259,19 @@ sealed class TabBridge
             foreground = GetForegroundWindow();
             pending = Read();
             Console.WriteLine("view {0} {1}", pending.selectors.Length, pending.current);
+            return;
+        }
+        if (command.StartsWith("seek ", StringComparison.Ordinal))
+        {
+            try { Seek(command); }
+            catch (Exception error)
+            {
+                // Refuse this request without losing a verified stop/undo or
+                // replacing its refusal with a later helper shutdown error.
+                EndWalk();
+                verified = null;
+                Console.WriteLine("error " + ErrorCode(error));
+            }
             return;
         }
         int target;
@@ -339,6 +366,11 @@ sealed class TabBridge
         if (command == "undo")
         {
             Require(undo != null && prior.SameTabs(undo) && prior.current == undo.current, "stale");
+            if (undo.headers != null)
+            {
+                Require(stop != null, "disabled");
+                prior = undo; // Bind the reviewed undo to every original header as well as its ID.
+            }
             target = undoIndex;
         }
         else
@@ -348,16 +380,18 @@ sealed class TabBridge
                     target >= 1 && target <= prior.selectors.Length, "range");
         }
         var age = Stopwatch.StartNew();
-        var fresh = Read();
+        var fresh = Read(prior.headers != null);
         Require(prior.SameTabs(fresh) && fresh.current == prior.current, "stale");
         CheckOwner();
         Require(age.ElapsedMilliseconds < 5000, "cancelled");
         CheckInput(stop);
         if (target != fresh.current) fresh.selectors[target - 1].Select();
+        if (prior.headers != null) CheckInput(stop);
         var timer = Stopwatch.StartNew();
         do
         {
-            var after = Read();
+            var after = Read(prior.headers != null);
+            if (prior.headers != null) CheckInput(stop);
             Require(prior.SameTabs(after), "stale_after");
             if (after.current == target)
             {
@@ -445,6 +479,14 @@ sealed class TabBridge
         }
     }
 
+    static string ErrorCode(Exception error)
+    {
+        string[] known = { "window", "stale", "owner", "ambiguous_strip", "multi_select",
+            "count", "unverified", "protected", "identity", "selection", "disabled",
+            "range", "cancelled", "stale_after", "postcondition", "input_unavailable" };
+        return known.Contains(error.Message) ? error.Message : "provider";
+    }
+
     [MTAThread]
     static int Main(string[] args)
     {
@@ -479,9 +521,20 @@ sealed class TabBridge
                 try { bridge.Respond(command); }
                 catch (InvalidOperationException error)
                 {
+                    // Consume a stale named undo without terminating the pipe.
+                    // Its exact refusal must reach Python even during cleanup.
+                    if (bridge.walkPath == "undo" && bridge.undo != null && bridge.undo.headers != null &&
+                        (error.Message == "stale" || error.Message == "stale_after"))
+                    {
+                        bridge.undo = bridge.verified = null;
+                        bridge.EndWalk();
+                        Console.WriteLine("error " + error.Message);
+                        continue;
+                    }
                     if ((command.StartsWith("validate", StringComparison.Ordinal) || command == "verified")
                             && error.Message == "stale")
                     {
+                        if (command == "validate undo") bridge.undo = null;
                         bridge.EndWalk();
                         Console.WriteLine("changed");
                         continue;
@@ -495,10 +548,7 @@ sealed class TabBridge
         }
         catch (Exception error)
         {
-            string[] known = { "window", "stale", "owner", "ambiguous_strip", "multi_select",
-                "count", "unverified", "protected", "identity", "selection", "disabled",
-                "range", "cancelled", "stale_after", "postcondition", "input_unavailable" };
-            Console.WriteLine("error " + (known.Contains(error.Message) ? error.Message : "provider"));
+            Console.WriteLine("error " + ErrorCode(error));
             return 1;
         }
     }

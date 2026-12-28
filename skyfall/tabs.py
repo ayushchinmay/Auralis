@@ -66,18 +66,20 @@ class WinTabs:
         self.process, self.receive = process, receive
         self.closed = False
 
-    def _ask(self, command):
+    def _ask(self, command, *, cancelled=None):
         if self.closed:
             raise ProbeError("tabs_provider")
         try:
             self.process.stdin.write((command + "\n").encode("ascii"))
             self.process.stdin.flush()
-            line = self.receive()
+            line = self.receive() if cancelled is None else self.receive(cancelled=cancelled)
         except (OSError, ValueError, ProbeError) as error:
             # A late acknowledgement cannot count as the next action. Stop only our own bridge.
             self.closed = True
             if self.process.poll() is None:
                 self.process.kill()
+            if isinstance(error, ProbeError) and str(error) == "control_cancelled":
+                raise ProbeError("tabs_cancelled") from None
             if isinstance(error, ProbeError):
                 raise
             raise ProbeError("tabs_provider") from None

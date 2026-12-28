@@ -1,0 +1,211 @@
+"""Exercise tab discovery and reviewed undo on an owned, nonactivating WPF fixture."""
+
+import argparse
+from contextlib import closing, contextmanager
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from benchmarks.view_lab import check, refuse
+from skyfall import named_window
+from skyfall.ask import Workspace
+from skyfall.audit import Run, branch
+from skyfall.config import load_config
+from skyfall.interruption import ApprovalStop, input_boundary
+from skyfall.session import Session
+from skyfall.windows import bundled_helpers, compiled_helper, helper_process
+
+
+DIRECT = "Open the Playback tab"
+MONITOR = "Open the tab with the Monitor button"
+ZOOM = "Open the tab with the Zoom in button"
+BIGGER = "Open the tab where I can make things bigger"
+
+
+@contextmanager
+def fixture(program, config, run, *, ai=False):
+    with helper_process(program, "fixture") as (app, receive):
+        ready = re.fullmatch(r"ready ([1-9][0-9]{0,18})", receive())
+        check(ready, "fixture placement")
+        handle = int(ready[1])
+
+        def send(command):
+            check(app.poll() is None, "fixture stopped")
+            app.stdin.write((command + "\n").encode("ascii"))
+            app.stdin.flush()
+            response = receive()
+            if command != "state":
+                check(response == "ok", "fixture update")
+                return
+            state = re.fullmatch(r"state ([1-4]) ([0-9]+) 0", response)
+            check(state, "unexpected control activation, edit or foreground change")
+            return int(state[1]), int(state[2])
+
+        def no_focus(desktop, hwnd, stop, guard, **kwargs):
+            # The offscreen process must never receive focus. Keep the actual
+            # tick, foreground window, provider and native cancellation event.
+            check(hwnd == handle and app.poll() is None, "wrong focus target")
+            guard.check()
+
+        with (closing(Session(config, run)) as session, closing(Workspace(session)) as work,
+              patch.object(session, "model_call", wraps=session.model_call) as calls,
+              patch.object(named_window, "focus_window", no_focus)):
+            work.connect(app.pid, handle, writable=True)
+            check(send("state") == (1, 0), "fixture initialization")
+            yield work, send
+            check(calls.call_count == int(ai) and (ai or session.router is None), "unexpected model inference")
+
+
+def explore(work, text, *, stop=None, progress=None, ai=False):
+    return work.explore_tabs(text, boundary=input_boundary(), stop=stop if stop is not None else ApprovalStop(),
+                             ai=ai, progress=progress)
+
+
+def restore(work, send, active, selections):
+    check(work.can_undo, "missing restore")
+    undo = work.preview("undo")
+    check(work.pending is undo and send("state") == (active, selections), "unreviewed restore")
+    check(work.confirm(undo, input_boundary()) == 1 and send("state") == (1, selections + 1),
+          "undo did not return to initial tab")
+
+
+def replay(work, send):
+    active, prior = send("state")
+    check(active == 1 and work.can_replay and work.tab_replay == ZOOM.lower(), "wrong replay label")
+    review = work.preview("replay")
+    check(review.detail == work.tab_replay and work.pending is None and send("state") == (1, prior),
+          "replay changed the tab during preview")
+    send("reorder")
+    check(send("state") == (1, prior), "unexpected tab change while reordering")
+    check(explore(work, work.tab_replay).outcome == "opened" and send("state") == (2, prior + 1),
+          "replay did not follow the control to its new position")
+    check(explore(work, ZOOM).outcome == "present" and send("state") == (2, prior + 1),
+          "changed tabs for an already active target")
+
+
+def routes(work, send):
+    # Selection counts come from WPF's SelectionChanged event, never the UIA observer.
+    with patch.dict(work.session.config["safety"], max_batch=3):
+        check(explore(work, MONITOR).outcome == "limit" and send("state") == (1, 0), "partial exploration")
+    check(explore(work, "Open the tab with the Private button").outcome == "abstain" and
+          send("state") == (1, 0), "private request")
+    for name, outcome in (("Channels", "ambiguous"), ("Missing", "missing"), ("Balance", "missing"),
+                          ("Width", "missing"), ("Dormant", "missing")):
+        _, prior = send("state")
+        reply = explore(work, "Open the tab with the " + name + " button")
+        active, selections = send("state")
+        check(reply.outcome == outcome and active == 1 and selections - prior == 4,
+              "failed to restore after " + name + " " + reply.outcome)
+    for text, target in ((DIRECT, 2), (MONITOR, 3), ("Open the tab with the Mute checkbox", 2),
+                         ("Open the tab with the Landscape radio button", 3), (ZOOM, 4)):
+        _, prior = send("state")
+        reply = explore(work, text)
+        active, selections = send("state")
+        check(reply.outcome == "opened" and active == target and selections - prior == target - 1,
+              f"expected tab {target}, got {active} after {selections - prior} selections ({reply.outcome})")
+        restore(work, send, active, selections)
+    replay(work, send)
+
+
+def semantic(work, send):
+    check(explore(work, BIGGER).outcome == "abstain" and send("state") == (1, 0), "missing AI consent")
+    reply = explore(work, BIGGER, ai=True)
+    check(reply.inferred and reply.outcome == "opened" and send("state") == (4, 3),
+          "could not resolve the intended control")
+    row = work.session.router.row
+    check(row["selected_model"] and row["vram_spill"] is False and row["num_ctx"] == 2048, "model residency")
+    restore(work, send, 4, 3)
+    replay(work, send)
+    return dict(model=row["selected_model"], vram_spill=row["vram_spill"], num_ctx=row["num_ctx"],
+                opened=1, undo=1)
+
+
+def interrupted(work, send):
+    stop = ApprovalStop()
+    before = []
+
+    def progress(index, total, label):
+        before.append(send("state"))
+        if len(before) == 2:
+            stop.set()
+
+    refuse(lambda: explore(work, ZOOM, stop=stop, progress=progress), "tabs_cancelled")
+    check(before == [(1, 0), (2, 1)] and send("state") == before[1],
+          "selection after interruption")
+
+
+def stale(work, send, mutation):
+    def progress(index, total, label):
+        send(mutation)
+
+    refuse(lambda: explore(work, DIRECT, progress=progress), "tabs_stale")
+    check(send("state") == (1, 0), "selected a changed tab")
+
+
+def stale_undo(work, send):
+    check(explore(work, DIRECT).outcome == "opened" and send("state") == (2, 1), "undo setup")
+    undo = work.preview("undo")
+    check(work.pending is undo, "undo not armed")
+    send("rename")
+    refuse(lambda: work.confirm(undo, input_boundary()), "tabs_stale")
+    check(send("state") == (2, 1) and work.pending is None and not work.can_undo, "stale undo accepted")
+
+
+def exercise(*, installed=False, ai=False):
+    check(os.name == "nt" and branch().startswith("lab/"), "Windows lab branch required")
+    check(bundled_helpers() == installed, "unexpected helper source")
+    config, run = load_config(Path("config.yaml")), Run()
+    config["ollama"]["auto_pull"] = False
+    try:
+        with compiled_helper(run, "TabExploreFixture") as program:
+            if ai:
+                with fixture(program, config, run, ai=True) as (work, send):
+                    report = semantic(work, send)
+            else:
+                with fixture(program, config, run) as (work, send):
+                    routes(work, send)
+                with fixture(program, config, run) as (work, send):
+                    interrupted(work, send)
+                for mutation in ("rename", "replace"):
+                    with fixture(program, config, run) as (work, send):
+                        stale(work, send, mutation)
+                with fixture(program, config, run) as (work, send):
+                    stale_undo(work, send)
+                report = dict(opened=5, undo=5, restored=5, stop=True, stale=2, stale_undo=True)
+        check(run.events and not any(term in str(run.events).lower() for term in (
+            "general", "playback", "recording", "advanced", "monitor", "mute", "channels", "zoom in",
+            "private", "balance", "width", "synthetic entry", "dormant", "landscape", "things bigger")),
+              "fixture data in run events")
+        print(json.dumps(dict(installed=installed, replay=True, already_open=True, control_actions=0,
+                              model_calls=int(ai), **report)), flush=True)
+    finally:
+        run.finish(False)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--installed", action="store_true")
+    parser.add_argument("--ai", action="store_true", help="Run the local AI navigation and exact replay trial only.")
+    args = parser.parse_args()
+    if not args.installed:
+        exercise(ai=args.ai)
+        return
+    from benchmarks.installed_menu_lab import install
+    check(os.name == "nt" and branch().startswith("lab/"), "Windows lab branch required")
+    with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as folder:
+        app, _ = install(Path(folder)/"private", "0.102.0")
+        command = ("import sys, pathlib; sys.path[:0]=[sys.argv[1], str(pathlib.Path.cwd())]; "
+                   "import skyfall; assert pathlib.Path(skyfall.__file__).resolve().parent == "
+                   "pathlib.Path(sys.argv[1]) / 'skyfall'; "
+                   f"from benchmarks.tab_explore_lab import exercise; exercise(installed=True, ai={args.ai!r})")
+        subprocess.run([app/"runtime/python.exe", "-I", "-B", "-S", "-c", command, app],
+                       check=True, timeout=120, creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+if __name__ == "__main__":
+    main()

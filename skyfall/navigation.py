@@ -24,6 +24,7 @@ SECTIONS = {
     "search": ("Search engine", "search engine", "default search engine"),
 }
 LABELS = {"tasks": "Browser Task Manager", "extensions": "Extensions", "settings": "Settings", "tabtitle": "Browser tab",
+          "apptab": "Application tab",
           "downloads": "Downloads", "website": "Website", **{key: value[0] for key, value in SECTIONS.items()},
           "videoresult": "Video page", "questionresult": "Question", "webguide": "Documentation",
           **{key: item.title for group in editors.DESTINATIONS.values() for key, item in group.items()}}

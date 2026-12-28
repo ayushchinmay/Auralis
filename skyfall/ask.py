@@ -107,6 +107,7 @@ class Workspace:
         self._view_binding = self._pending_phrase = None
         self.completed = 0
         self.app_replay = None
+        self.tab_replay = ""
         self.sudoku_target = None
         self.sudoku_receipt = None
         self.chrome_receipt = None
@@ -122,6 +123,8 @@ class Workspace:
     def can_replay(self):
         if self.flow:
             return self.flow.can_replay
+        if self.kind == "tabs" and self.tab_replay:
+            return True
         return self.kind in ("tabs", "views") and self.session.last_route is not None
 
     @property
@@ -143,6 +146,7 @@ class Workspace:
         return title, detail.strip()
 
     def _drop_adapter(self):
+        self.tab_replay = ""
         self._view_binding = self._pending_phrase = None
         self.kind = self.pending = self.ticket = self.listing = None
         self.flow = None
@@ -524,6 +528,70 @@ class Workspace:
             return Review("navigation", launch.CATALOG[app].title,
                           "Started and verified." if launched else "Switched to the open window.", state)
 
+    def explore_tabs(self, text, *, boundary, stop, ai=False, progress=None):
+        """Open a named tab or find a page by one accessible control. Never invoke the control."""
+        from . import named_window, tab_explore
+        from .interruption import DispatchGuard
+
+        self.discard()
+        self._verify(stop)
+        if (os.name != "nt" or not self.writable or not self.handle or boundary is None or stop is None
+                or not tab_explore.eligible(self.check.image_name())):
+            raise ProbeError("tabs_window")
+        query = tab_explore.request(text)
+        if not query or (query.inferred and ai is not True):
+            return Review("navigation", "Name a tab or control",
+                          "Try “Open the Playback tab” or “Open the tab with the Monitor button”.", "abstain")
+        start = time.perf_counter_ns()
+        limit = self.session.config["safety"]["max_batch"]
+        with DispatchGuard(boundary, stop) as guard:
+            goal = tab_explore.resolve(self.session, query, guard)
+            if goal is None:
+                return Review("navigation", "No clear label", "Try the exact name of a button.", "abstain")
+            self._verify(stop)
+            self._open(Request("tabs", ""), stop)
+            self.tab_replay = ""
+            self.session.last_route = self.session.verified_view = None
+            self.session.can_undo = False
+            self.completed = self.session.completed = 0
+            try:
+                bridge = self.session.backend
+                origin = bridge.read()
+                guard.check()
+                self._verify(stop)
+                guard.target_focus = self.handle
+                named_window.focus_window(named_window.Desktop(), self.handle, stop, guard)
+                result, view, moves = tab_explore.seek(
+                    bridge, goal, origin, limit, self.handle, guard, self._verify, progress)
+                guard.check()
+            except BaseException as error:
+                # Abandon the private bridge, even if it is waiting on a step acknowledgement.
+                self.kind = None
+                self.session.disconnect(error)
+                raise
+        self.completed = self.session.completed = moves
+        self.session.verified_view = view
+        if result != "found":
+            title = {"missing": "No matching tab", "ambiguous": "Multiple matches", "limit": "Tab limit"}[result]
+            detail = ("The search needs more steps than allowed." if result == "limit" else
+                      "Returned to the starting tab." if moves else "The starting tab is still open.")
+            return Review("navigation", title, detail, result, query.inferred)
+        self.session.can_undo = view != origin
+        self.tab_replay = goal.command()
+        state = "opened" if view != origin else "present"
+        self.session.run.emit(dict(event="tabs", status="verified", tab_ms=elapsed(start)))
+        if bundled_helpers() and not stop.is_set():
+            try:
+                self.session.ink.confirm(self.pid, self.handle, boundary[0], "apptab", state)
+            except (OSError, ProbeError):
+                pass
+        detail = "Verified open." if state == "opened" else "Already open."
+        if goal.role != "tab":
+            detail += " Found “" + goal.label + "” without activating it."
+        if self.session.can_undo:
+            detail += " Review undo to return."
+        return Review("navigation", f"Tab {view.active} of {view.count}", detail, state, query.inferred)
+
     def navigate(self, text, *, boundary, stop, ai=False):
         """Run only a recognized navigation request under a fresh interactive grant."""
         self.discard()
@@ -710,6 +778,10 @@ class Workspace:
                               "Editing cell borders isn’t supported.", "abstain")
             return Review("", "No supported action", "Try a tab, a visual hint or a supported local setting.", "abstain")
         history = request.kind == "history"
+        if self.tab_replay and history and request.text == "replay":
+            return Review("navigation", "Review tab search", self.tab_replay, "preview")
+        if not history and request.kind == "tabs":
+            self.tab_replay = ""
         if history and not (self.can_undo if request.text == "undo" else self.can_replay):
             return Review("", "No matching history", "Use the same connection and task type.", "abstain")
         try:

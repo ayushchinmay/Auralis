@@ -1250,6 +1250,34 @@ on two observations to continue. The browser can still load scripts,
 redirect or initiate a download. Sites control link titles and server
 responses. The app cannot undo network requests.
 
+## Desktop tab discovery
+
+This Windows Ask action requires a writable connection to an explicitly
+picked, trusted main window. A PID alone cannot authorize it. Browser
+and editor routes remain separate. The process-name exclusions are
+incomplete. Use this only with a trusted provider and public labels.
+Enter and speech preview until the user enables automation for the
+connection. Opening a page can itself trigger side effects in the target.
+
+The bridge checks the main window, process start, one strip, ordered UIA
+identities, header fingerprints and selection around each move. A direct
+header must be unique. Control discovery inspects the selected page first,
+then each other page in strip order. On each page the bridge checks the
+role, normalized label and runtime ID twice. It stops at the first page
+with a match. It makes no uniqueness claim across pages. It skips
+editable controls, password fields, menus and document subtrees. A provider
+that loads controls late or exposes them as siblings of the tab can miss.
+Only tab selection is allowed. Each step requires an acknowledgement and
+a fresh input check. The budget must cover an exhaustive search and return.
+After a stop or stale observation the cursor issues no further selections.
+A reviewed undo rechecks all header fingerprints as well as identities.
+
+Tab and control names are compared inside the helper. It returns numbered
+positions and status codes only. The optional model sees a short user
+description. It cannot propose a selection index or receive page data.
+The resolved command stays in memory for replay in this connection.
+Replay searches the current UI again. Raw labels are absent from run logs.
+
 ## Cross-process tab selection by position
 
 Windows resolves the PID to a same-session main window and checks its process

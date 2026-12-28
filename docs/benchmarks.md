@@ -1,5 +1,34 @@
 # Open Computer Use measurements
 
+## Finding tabs in a Windows app in 0.102.0
+
+The installed build worked against an offscreen four-page WPF fixture.
+Windows UI Automation performed the selections. A separate counter in
+the fixture reported the active page, selection changes and any activated
+controls. The lab replaced the foreground handoff so the fixture never
+took focus. It retained the physical input clock and stop event.
+
+| Request or event | Observed result |
+| --- | --- |
+| Playback by header, Monitor button, Mute checkbox, Landscape radio button, Zoom in button | All five selected the expected page. Each reviewed undo returned to General. No model call, button press, toggle or edit. |
+| Duplicate, missing, password, editable and disabled targets | All five searches returned to General. A three-move budget prevented a four-move search from starting. |
+| Stop before the second selection | One selection occurred. No subsequent move or return. |
+| Renamed or replaced header, renamed header after undo preview | All three requests stopped before dispatch. |
+| “Open the tab where I can make things bigger” | With AI off, no move. With AI on, one local interpretation found the page with Zoom in. |
+| Move the matching page from fourth to second after undo | Replay found it in second position without inference. A repeat made no further move. |
+
+The five explicit requests took 138–780 ms each in this single run after
+the bridge had started. The cold AI request took 7.99 s including startup,
+the probe and three selections. Ollama reported a 3.16 s load, a 135 ms
+schema probe and no VRAM spill for `qwen3.5:4b` at 2,048 tokens. Exact
+replay took 375 ms with one selection. These are individual observations
+with different paths. They do not measure real focus transfer, live speech,
+other applications or either competitor.
+
+The installer upgraded 0.101.0 to 0.102.0 in a disposable profile.
+Restart retained preferences. Uninstall preserved the recovery copy,
+settings and a synthetic user note.
+
 ## Opening documentation and an editor together in 0.101.0
 
 The Windows installer ran in a temporary profile. The lab used inactive

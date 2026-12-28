@@ -192,6 +192,17 @@ def topic_commands(browser):
     return {phrase + suffix.lower(): command + suffix for phrase, command in forms.items() for suffix in suffixes}
 
 
+def desktop_tab_commands():
+    """A fixed vocabulary for a picked desktop app. Never pass live labels to speech recognition."""
+    requests = [f"Open the {name} tab" for name in (
+        "General", "Playback", "Recording", "Advanced", "Display", "Audio", "Video", "Settings", "Options")]
+    requests.extend(f"Open the tab with the {name}" for name in (
+        "Monitor button", "Zoom in button", "Channels button", "Mute checkbox", "Preview button", "Search button",
+        "Portrait radio button", "Landscape radio button"))
+    requests.append("Open the tab where I can make things bigger")
+    return {text.lower(): text for text in requests}
+
+
 def title_commands(browser):
     """Only public names go into speech recognition. Never feed it a live tab list."""
     sites = ("YouTube", "Gmail", "Google Drive", "Google Docs", "Google Sheets", "Google Slides",
@@ -281,6 +292,8 @@ def vocabulary(finder, *, ask=False, browser=None):
                 phrases.update(site_commands(browser))
                 phrases.update(documentation_commands(browser))
                 phrases.update(topic_commands(browser))
+            if browser == "desktop-tabs":
+                phrases.update(desktop_tab_commands())
             if browser in IMAGES:
                 for item in DESTINATIONS[IMAGES[browser]].values():
                     phrases["open " + item.title.lower().replace("3d", "three d")] = "Open " + item.title

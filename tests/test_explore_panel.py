@@ -1,0 +1,194 @@
+"""Desktop tab commands use a picked window and a separate, temporary opt-in."""
+from queue import SimpleQueue
+from threading import Event
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+from skyfall import panel, tab_explore, voice
+
+
+class Value:
+    """The StringVar and BooleanVar operations used by the headless controller."""
+
+    def __init__(self, value):
+        self.value = value
+
+    def get(self):
+        return self.value
+
+    def set(self, value):
+        self.value = value
+
+
+class ExplorePanelTests(TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(panel, "os", SimpleNamespace(name="nt")))
+        self.boundary = self.enterContext(patch.object(panel, "input_boundary", return_value=(17, 33)))
+        p = self.p = panel.Panel.__new__(panel.Panel)
+        p.work = Mock(pid=18, handle=24, writable=True, tab_replay="", app_replay=None,
+                      can_undo=False, can_replay=False, hint_result="")
+        p.session = Mock(config={"safety": {"max_batch": 5}}, guiding=False)
+        p.target_image, p.pid_text = "tabexplorefixture.exe", Value("18")
+        p.text = Value("Open the tab with the Monitor button")
+        p.ask_mode = Value(True)
+        p.auto_open, p.auto_sites, p.auto_sudoku, p.allow_start = (Value(False) for _ in range(4))
+        p.ai, p.find_mode, p.view_mode, p.move_mode = (Value(False) for _ in range(4))
+        p.app_updates, p.stop = SimpleQueue(), Event()
+        p.busy = p.closing = p.drawing = False
+        p.plan = p.review_ticket = p.review_hint = None
+        p.message = Mock()
+        p.dispatch = Mock(side_effect=lambda job, done, **options: done(job()))
+        for name in ("entry", "detail", "pid", "auto_toggle", "launch_toggle", "site_toggle", "sudoku_toggle",
+                     "checkbox", "mode_button", "ask_button", "view_button", "crop_button", "caption",
+                     "open_button", "undo", "replay", "apply", "remember", "forget", "model_controls",
+                     "app_choices", "note", "strip", "position", "target"):
+            setattr(p, name, Mock())
+        p.shortcuts, p.swatches = [], []
+        p.buttons = [p.open_button, p.undo, p.replay, p.apply]
+        p.crop_button.winfo_manager.return_value = ""
+        p.app_choices.winfo_manager.return_value = ""
+        p.auto_toggle.winfo_manager.return_value = ""
+
+    def test_only_writable_picked_desktop_window(self):
+        p = self.p
+        self.assertEqual(p.navigation_action(), "Find in tabs")
+        for obj, name, value in ((p.work, "pid", None), (p.work, "handle", 0), (p.work, "writable", False),
+                                 (p, "pid_text", Value("22")), (p, "ask_mode", Value(False)),
+                                 (p, "target_image", None), (p, "target_image", "chrome.exe"),
+                                 (p, "target_image", "msedge.exe"), (p, "target_image", "code.exe"),
+                                 (p, "target_image", "winword.exe")):
+            with self.subTest(name=name, value=value), patch.object(obj, name, value):
+                self.assertFalse(panel._desktop_tabs(p))
+                self.assertNotIn(p.navigation_action(), panel.TAB_ACTIONS)
+        with patch.object(panel.os, "name", "posix"):
+            self.assertFalse(panel._desktop_tabs(p))
+        p.work.explore_tabs.assert_not_called()
+
+    def test_picking_a_new_target_never_carries_a_grant(self):
+        p = self.p
+        p.work.check.image_name.return_value = "TabExploreFixture.exe"
+        p.auto_open.set(True)
+        p.allow_start.set(True)
+        p.attach(18, 24)
+        self.assertEqual(p.target_image, "tabexplorefixture.exe")
+        self.assertFalse(p.auto_open.get() or p.allow_start.get())
+        p.auto_toggle.configure.assert_called_with(text="Open or explore tabs on Enter or voice")
+        p.auto_toggle.pack.assert_called_once()
+        p.work.explore_tabs.assert_not_called()
+        p.auto_open.set(True)
+        p.work.tab_replay = "Open the Playback tab"
+        p.pid_text.set("19")
+        p.pid_changed()
+        self.assertFalse(p.auto_open.get() or p.work.tab_replay)
+        self.assertFalse(panel._desktop_tabs(p))
+        p.auto_toggle.pack_forget.assert_called()
+
+    def test_preview_and_auto_permission_are_separate(self):
+        p = self.p
+        p.auto_sites.set(True)
+        p.allow_start.set(True)
+        p.preview_request()
+        p.open_destination(automatic=True)
+        p.voice_draft(SimpleNamespace(text=p.text.get()))
+        self.assertFalse(p.automatic_action())
+        self.assertEqual(p.message.call_args.args[0], "Find in tabs")
+        for term in ("5 tab moves", "starting tab", "No buttons"):
+            self.assertIn(term, p.message.call_args.args[1])
+        self.boundary.assert_not_called()
+        p.dispatch.assert_not_called()
+        p.text.set("Open the Playback tab")
+        self.assertEqual(p.navigation_action(), "Open tab")
+        p.auto_open.set(True)
+        self.assertTrue(p.automatic_action())
+        p.open_destination(preview=True)
+        p.dispatch.assert_not_called()
+        p.pid_changed()
+        self.assertFalse(p.auto_open.get())
+
+    def test_voice_grant_and_progress(self):
+        p = self.p
+        p.auto_open.set(True)
+
+        def explore(text, *, ai, boundary, stop, progress):
+            self.assertEqual(text, "Open the tab with the Monitor button")
+            self.assertEqual(boundary, (17, 33))
+            self.assertFalse(ai)
+            self.assertIs(stop, p.stop)
+            progress(1, 3, "Checking tabs")
+            return SimpleNamespace(title="Found", detail="Verified")
+
+        p.work.explore_tabs.side_effect = explore
+        p.voice_draft(SimpleNamespace(text=p.text.get()))
+        p.work.explore_tabs.assert_called_once()
+        self.assertEqual(p.app_updates.get_nowait(), (0, 3, "Checking tabs"))
+        p.message.assert_called_with("Found", "Verified")
+        p.work.navigate_named.assert_not_called()
+        p.work.visit.assert_not_called()
+
+    def test_unavailable_input_guard_prevents_dispatch(self):
+        p = self.p
+        self.boundary.side_effect = panel.ProbeError("tabs_input_unavailable")
+        p.open_destination()
+        self.assertEqual(p.message.call_args.args[0], "Stopped")
+        p.dispatch.assert_not_called()
+
+    def test_voice_context_only_for_live_pick(self):
+        p = self.p
+        p.voice_open, p.voice_focus = True, None
+        p.voice_back, p.voice_start, p.voice_wake, p.voice_title, p.voice_detail = (Mock() for _ in range(5))
+        with patch.object(panel, "listen", return_value=SimpleNamespace(text=p.text.get())) as listen:
+            p.start_voice()
+            self.assertEqual(listen.call_args.kwargs["browser"], "desktop-tabs")
+            p.voice_focus = None
+            p.pid_text.set("22")
+            p.start_voice()
+            self.assertNotEqual(listen.call_args.kwargs["browser"], "desktop-tabs")
+        p.work.explore_tabs.assert_not_called()
+
+    def test_unfamiliar_phrasing_also_needs_ai_permission(self):
+        p = self.p
+        p.text.set("Open the tab where I can make things bigger")
+        p.auto_open.set(True)
+        self.assertFalse(p.automatic_action())
+        p.controls()
+        p.open_button.configure.assert_called_with(state="disabled")
+        p.open_destination()
+        self.assertEqual(p.message.call_args.args[0], "Local AI is off")
+        p.dispatch.assert_not_called()
+        p.ai.set(True)
+        self.assertTrue(p.automatic_action())
+        p.open_destination(automatic=True)
+        self.assertIs(p.work.explore_tabs.call_args.kwargs["ai"], True)
+
+    def test_undo_and_replay_remain_reviewed(self):
+        p = self.p
+        p.auto_open.set(True)
+        p.work.can_undo = p.work.can_replay = True
+        p.work.tab_replay = "Open the Playback tab"
+        p.controls()
+        p.undo.configure.assert_called_with(state="normal")
+        self.assertFalse(any(c.kwargs.get("state") == "disabled" for c in p.replay.configure.call_args_list))
+        p.quick("replay")
+        self.assertEqual(p.text.get(), p.work.tab_replay)
+        self.assertEqual(p.message.call_args.args[0], "Open tab")
+        p.dispatch.assert_not_called()
+        with patch.object(p, "preview") as preview:
+            p.quick("undo")
+            preview.assert_called_once()
+            self.assertEqual(p.text.get(), "undo")
+            p.pid_text.set("29")
+            p.quick("replay")
+            preview.assert_called_once()
+        p.work.explore_tabs.assert_not_called()
+
+    def test_voice_catalog_is_static_and_scoped(self):
+        commands = voice.desktop_tab_commands()
+        active = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        self.assertTrue(voice.grammar_frame(active))
+        for phrase, command in commands.items():
+            self.assertEqual(active[phrase], command)
+            self.assertIsNotNone(tab_explore.request(command), command)
+        for context in (None, "named", "puzzle", "code.exe", "chrome.exe", "msedge.exe"):
+            self.assertFalse(commands.keys() & voice.vocabulary(False, ask=True, browser=context).keys())
+        self.assertFalse(commands.keys() & voice.vocabulary(False, browser="desktop-tabs").keys())

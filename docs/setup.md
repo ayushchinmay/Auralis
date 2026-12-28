@@ -1,4 +1,36 @@
-# Install Open Computer Use 0.101.0
+# Install Open Computer Use 0.102.0
+
+## Find a tab by its controls
+
+In **Ask**, choose **Pick window** and select a trusted desktop app.
+Use its main window with one visible, enabled tab strip. Try these
+requests with labels from your app.
+
+| Request | What happens |
+| --- | --- |
+| “Open the Playback tab” | **Open tab** selects the matching header directly. |
+| “Open the tab with the Monitor button” | **Find in tabs** looks for an enabled button with that name. |
+| “Open the tab with the Mute checkbox” | A button called Mute is skipped. The checkbox stays unchanged. |
+| “Open the tab where I can make things bigger” | With **Use local AI for unfamiliar phrases**, the local model can suggest a label such as Zoom in. Only a matching button counts. |
+
+Enter previews by default. Choose the action button or enable **Open or
+explore tabs on Enter or voice** for this connection. Speech supports a
+small fixed vocabulary including these examples. Type other short English
+labels. Picking another window or editing the PID clears automatic permission.
+
+The cursor checks the current page first, then other tabs in order. It
+leaves the first page with a single match open. The app must expose controls
+under the selected tab in Windows UI Automation. A miss or duplicate on a
+page returns you to the starting tab if the window is still stable. The
+default eight-move budget includes this return. If there are too many
+pages, use the header name instead. Switching tabs can load app content.
+Move the mouse or press Esc to stop. After a stop or a change in the UI,
+check the selected page. No automatic return is attempted.
+
+Choose **Review undo** to check the starting tab before returning to it.
+**Replay** previews a fresh search using the verified label. It works
+without a second model call even if the tabs have been rearranged.
+Browsers and supported editors have separate commands.
 
 ## Open an application
 
@@ -542,8 +574,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.101.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.101.0.txt)
+1. Get **Open-Computer-Use-0.102.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.102.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

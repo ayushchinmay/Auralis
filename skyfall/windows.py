@@ -150,10 +150,10 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture", "BrowserNav", "EditorNav",
                     "ReactionLab", "VisionFixture", "InkDemo", "FilterBridge", "SearchFixture",
                     "SpeechBridge", "SpeechSample", "VoiceInput", "VoiceFixture", "ViewBridge", "ViewFixture",
-                    "ViewVisibility", "WakeBridge", "WakeSample"):
+                    "ViewVisibility", "WakeBridge", "WakeSample", "TabExploreFixture"):
         raise ProbeError("native_blocked")
     lab = ("ControlFixture", "ReactionLab", "VisionFixture", "InkDemo", "SearchFixture",
-           "SpeechSample", "VoiceFixture", "ViewFixture", "ViewVisibility", "WakeSample")
+           "SpeechSample", "VoiceFixture", "ViewFixture", "ViewVisibility", "WakeSample", "TabExploreFixture")
     if name in lab and not branch().startswith("lab/"):
         raise ProbeError("native_blocked")
     if os.name != "nt":
@@ -177,11 +177,13 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     source = Path(__file__).with_name(name + ".cs")
     if name in ("SpeechBridge", "SpeechSample", "VoiceFixture", "WakeBridge", "WakeSample"):
         references.append(str(framework / "WPF/System.Speech.dll"))
-    if name in ("TabBridge", "FilterBridge", "SearchFixture", "ViewFixture", "ViewVisibility"):
+    if name in ("TabBridge", "TabExploreFixture", "FilterBridge", "SearchFixture", "ViewFixture", "ViewVisibility"):
         references.extend([str(framework / "WPF/PresentationCore.dll"),
                            str(framework / "WPF/PresentationFramework.dll"), "System.Xaml.dll"])
     ink = ("TabBridge", "Annotations", "ControlBridge", "ViewBridge", "ViewFixture", "ViewVisibility", "BrowserNav", "EditorNav")
     extras = [str(source.with_name("Guide.cs"))] if name in ink else []
+    if name == "TabBridge":
+        extras.append(str(source.with_name("TabExplore.cs")))
     if name == "EditorNav":
         extras.append("/define:EDITOR_NAV")
         extras.extend(str(source.with_name(n)) for n in ("CodeNav.cs", "KiCadNav.cs", "OfficeNav.cs", "PassiveValue.cs"))

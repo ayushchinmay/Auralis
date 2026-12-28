@@ -1,0 +1,254 @@
+// Search a single, explicitly picked tab strip. The only possible UI change
+// is SelectionItem.Select on a revalidated tab after a per-move handshake.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Automation;
+
+sealed partial class TabBridge
+{
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+
+    static string Normalize(string text)
+    {
+        if (String.IsNullOrWhiteSpace(text) || text.Length > 160 || text.Any(Char.IsControl)) return "";
+        string words = Regex.Replace(text.Normalize().Trim(), @"\s+", " ");
+        return Regex.Replace(words, @"(?:\.\.\.|…)\z", "").TrimEnd().ToUpperInvariant();
+    }
+
+    // Retain only fingerprints, never the actual headers, for later undo.
+    static string Fingerprint(string text)
+    {
+        using (var hash = SHA256.Create())
+            return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(text)));
+    }
+
+    static bool Container(ControlType type)
+    {
+        return type == ControlType.Group || type == ControlType.Pane || type == ControlType.Custom;
+    }
+
+    void CheckStrip(AutomationElement root, AutomationElement strip)
+    {
+        Require(IsWindowVisible(window) && IsWindowEnabled(window) && !IsIconic(window), "window");
+        // A tab strip embedded in a document, editable area or menu is not a
+        // settings panel. Check the raw path even for non-control ancestors.
+        var node = strip;
+        for (int depth = 0; node != null && depth < 24; depth++)
+        {
+            var c = node.Current;
+            bool atRoot = Automation.Compare(root, node);
+            object ignored;
+            Require(c.ProcessId == app.Id && c.IsEnabled && !c.IsPassword && !c.IsOffscreen &&
+                    (depth == 0 ? c.ControlType == ControlType.Tab :
+                        Container(c.ControlType) || (atRoot && c.ControlType == ControlType.Window)) &&
+                    !node.TryGetCurrentPattern(ValuePattern.Pattern, out ignored) &&
+                    !node.TryGetCurrentPattern(TextPattern.Pattern, out ignored), "protected");
+            if (atRoot) return;
+            node = TreeWalker.RawViewWalker.GetParent(node);
+        }
+        throw new InvalidOperationException("owner");
+    }
+
+    static bool Visible(AutomationElement node)
+    {
+        var box = node.Cached.BoundingRectangle;
+        return !node.Cached.IsOffscreen && !box.IsEmpty && box.Width > 0 && box.Height > 0;
+    }
+
+    static void InspectHeader(View view, AutomationElement item, int index, string label)
+    {
+        // Read() already checked ownership, type, enabled, password and patterns.
+        Require(Visible(item), "unverified");
+        string header = item.Current.Name;
+        string key = Normalize(header);
+        Require(key != "", "unverified");
+        view.headers[index] = Fingerprint(header);
+        if (key == label) view.namedTab = view.namedTab == 0 ? index + 1 : -1;
+    }
+
+    View Observe(View expected, EventWaitHandle stop, string label = null)
+    {
+        CheckInput(stop);
+        var state = Read(true, label);
+        CheckOwner();
+        CheckInput(stop);
+        Require(expected.SameTabs(state), "stale");
+        return state;
+    }
+
+    // Walk only through allowed, non-editable containers in the selected
+    // TabItem. Never request any name for an edit, document or menu.
+    string[] Matches(View view, ControlType role, string label, EventWaitHandle stop)
+    {
+        CheckInput(stop);
+        var cache = new CacheRequest { TreeScope = TreeScope.Element };
+        foreach (var prop in new[] { AutomationElement.ProcessIdProperty, AutomationElement.IsEnabledProperty,
+            AutomationElement.IsOffscreenProperty, AutomationElement.ControlTypeProperty,
+            AutomationElement.IsPasswordProperty, AutomationElement.BoundingRectangleProperty,
+            AutomationElement.IsValuePatternAvailableProperty, AutomationElement.IsTextPatternAvailableProperty })
+            cache.Add(prop);
+        var queue = new Queue<AutomationElement>();
+        queue.Enqueue(view.page);
+        var matches = new List<string>();
+        int budget = 256;
+        while (queue.Count > 0)
+        {
+            CheckInput(stop);
+            AutomationElementCollection children;
+            using (cache.Activate())
+                children = queue.Dequeue().FindAll(TreeScope.Children, Condition.TrueCondition);
+            budget -= children.Count;
+            Require(budget >= 0, "unverified");
+            foreach (AutomationElement child in children)
+            {
+                CheckInput(stop);
+                var c = child.Cached;
+                Require(c.ProcessId == app.Id, "owner");
+                if ((c.ControlType != role && !Container(c.ControlType)) ||
+                    !c.IsEnabled || !Visible(child) || c.IsPassword ||
+                    !NoPattern(child, AutomationElement.IsValuePatternAvailableProperty, ValuePattern.Pattern) ||
+                    !NoPattern(child, AutomationElement.IsTextPatternAvailableProperty, TextPattern.Pattern)) continue;
+                if (c.ControlType != role) { queue.Enqueue(child); continue; }
+                string name = child.Current.Name;
+                if (Normalize(name) != label) continue;
+                var id = child.GetRuntimeId();
+                Require(id != null && id.Length > 0, "identity");
+                matches.Add(String.Join(",", id) + "|" + Fingerprint(name));
+            }
+        }
+        CheckOwner();
+        CheckInput(stop);
+        return matches.ToArray();
+    }
+
+    string[] InspectPage(View state, ControlType role, string label, EventWaitHandle stop)
+    {
+        var matches = Matches(state, role, label, stop);
+        Require(!stop.WaitOne(55), "cancelled");
+        var fresh = Observe(state, stop);
+        Require(fresh.current == state.current &&
+                matches.SequenceEqual(Matches(fresh, role, label, stop)) &&
+                Observe(state, stop).current == state.current, "stale");
+        return matches;
+    }
+
+    View SeekMove(View state, int destination, int origin, EventWaitHandle stop,
+                  ControlType role, string label, string[] evidence)
+    {
+        CheckInput(stop);
+        Require(destination != state.current && destination >= 1 && destination <= state.selectors.Length, "range");
+        Console.WriteLine("step " + destination);
+        Console.Out.Flush();
+        Require(Console.ReadLine() == "continue", "cancelled");
+        var age = Stopwatch.StartNew();
+        var fresh = Observe(state, stop);
+        Require(fresh.current == state.current, "stale");
+        if (role != ControlType.TabItem)
+        {
+            Require(evidence.SequenceEqual(Matches(fresh, role, label, stop)), "stale");
+            fresh = Observe(state, stop);
+            Require(fresh.current == state.current, "stale");
+        }
+        Require(age.ElapsedMilliseconds < 5000, "cancelled");
+        CheckInput(stop);
+        fresh.selectors[destination - 1].Select();
+        CheckInput(stop);
+        age.Restart();
+        do
+        {
+            var after = Observe(state, stop);
+            if (after.current == destination)
+            {
+                undoIndex = origin;
+                undo = after.current == origin ? null : after;
+                verified = after;
+                return after;
+            }
+            Require(after.current == state.current, "stale_after");
+            Require(!stop.WaitOne(15), "cancelled");
+        } while (age.ElapsedMilliseconds < 750);
+        throw new InvalidOperationException("postcondition");
+    }
+
+    void Seek(string command)
+    {
+        var args = command.Split(' ');
+        Require(canSelect && expectedHandle != IntPtr.Zero && pending != null, "disabled");
+        var prior = pending;
+        pending = verified = completedStart = null;
+        completedPath = null;
+        Require(args.Length == 7, "range");
+        ControlType role;
+        switch (args[1])
+        {
+            case "tab": role = ControlType.TabItem; break;
+            case "button": role = ControlType.Button; break;
+            case "checkbox": role = ControlType.CheckBox; break;
+            case "radio": role = ControlType.RadioButton; break;
+            default: throw new InvalidOperationException("range");
+        }
+        Require(Regex.IsMatch(args[2], @"\A[A-Za-z0-9+/=]{4,64}\z"), "range");
+        var bytes = Convert.FromBase64String(args[2]);
+        string raw = Encoding.ASCII.GetString(bytes);
+        Require(Convert.ToBase64String(bytes) == args[2] && raw.Length >= 2 && raw.Length <= 48 &&
+                Regex.IsMatch(raw, @"\A[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+)*\z"), "range");
+        string label = Normalize(raw);
+        Require(!Regex.IsMatch(label, @"\b(?:PASS(?:WORD|CODE|PHRASE)S?|PIN|2FA|MFA|OTP|CODES?|CREDENTIALS?|" +
+                    @"TOKENS?|SECRETS?|LOGIN|LOG IN|SIGN IN|SECURITY KEY|API KEY|CREDIT CARD|CARD NUMBER)\b"), "protected");
+        int max;
+        long handle;
+        Require(Int32.TryParse(args[3], out max) && max >= 1 && max <= 16, "range");
+        Require(Regex.IsMatch(args[4], @"\A[a-f0-9]{32}\z"), "input_unavailable");
+        Require(UInt32.TryParse(args[5], out lastInput), "input_unavailable");
+        Require(Int64.TryParse(args[6], out handle) && handle > 0, "input_unavailable");
+        foreground = new IntPtr(handle);
+        using (var stop = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4],
+                                                       EventWaitHandleRights.Synchronize))
+        {
+            int origin = prior.current;
+            var state = Observe(prior, stop, label);
+            Require(state.current == origin, "stale");
+            string result;
+            if (role == ControlType.TabItem)
+            {
+                int target = state.namedTab;
+                result = target < 0 ? "ambiguous" : target == 0 ? "missing" : "found";
+                if (target > 0 && target != origin)
+                    state = SeekMove(state, target, origin, stop, role, label, null);
+            }
+            else
+            {
+                var matches = InspectPage(state, role, label, stop);
+                int count = state.selectors.Length;
+                // Reserve the worst case, including the final trip back.
+                if (matches.Length == 0 && count > max) result = "limit";
+                else
+                {
+                    for (int i = 1; i <= count && matches.Length == 0; ++i)
+                    {
+                        if (i == origin) continue;
+                        state = SeekMove(state, i, origin, stop, role, label, matches);
+                        matches = InspectPage(state, role, label, stop);
+                    }
+                    result = matches.Length == 1 ? "found" : matches.Length == 0 ? "missing" : "ambiguous";
+                    if (matches.Length != 1 && state.current != origin)
+                        state = SeekMove(state, origin, origin, stop, role, label, matches);
+                }
+            }
+            Require(Observe(state, stop).current == state.current, "stale_after");
+            CheckInput(stop);
+            verified = state;
+            Console.WriteLine(result + " " + state.current);
+        }
+    }
+}
