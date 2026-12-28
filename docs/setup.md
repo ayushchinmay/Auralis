@@ -1218,6 +1218,9 @@ They never start a browser. If the window changed, name the browser again.
 **Replay apps** after a single Task Manager measurement previews the full
 question, including the metric. It may use a different window after a new
 review. The follow-up window identifiers stay in memory for this session.
+For a multi-step plan ending in a tab comparison, **Replay apps** shows
+the verified views and the requested metric. Choose **Run plan** to take
+a fresh reading. Review any explicit app launches before running it.
 
 In Windows 0.166.0, try **Which Chrome tabs
 use the most CPU and memory?** or name Edge. Start in Ask without a

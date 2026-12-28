@@ -653,6 +653,17 @@ python -B -m benchmarks.browser_navigation_lab
 python -B -m benchmarks.editor_navigation_lab launch/sequence-review launch/sequence-stop
 ```
 
+## Windows development build · Replay a tab comparison
+
+On a private Windows desktop, a synthesized voice request opened Source
+Control and Problems in VS Code and compared visible Chrome tab memory.
+**Replay apps** previewed the same metric. Running it reused both apps,
+checked the already visible editor views and measured memory again.
+The two runs made zero model calls. Both pointer processes exited and
+left no overlay. The test used temporary profiles, synthetic tabs and
+simulated focus. Run `launch/sequence-review` and `launch/sequence-stop`
+from source using the command above.
+
 ## Windows development build · Local planning with file selection
 
 A single local Qwen 3.5 4B call chose Chrome download settings and

@@ -561,6 +561,21 @@ def inspection(panel, children, requested, run, desk, wait, task):
         else:
             check(windows[requested[-1]].startswith("Settings"), "download settings")
     check(panel.work.app_replay and not panel.session.router, "missing verified replay")
+    if task == "sequence-review":
+        check("MiB" in panel.detail.cget("text"), "missing initial measurement")
+        requested.clear()
+        panel.replay.invoke()
+        check(not requested and panel.navigation_action() == "Run plan"
+              and "Compare visible tab memory" in panel.detail.cget("text"), "incomplete replay preview")
+        from skyfall import navigation
+        with patch.object(navigation, "tab_usage", wraps=navigation.tab_usage) as measure, patch.object(
+                panel.session, "model_call", side_effect=AssertionError("unexpected inference")):
+            panel.open_button.invoke()
+            wait()
+        detail = panel.detail.cget("text")
+        check(measure.call_count == 1 and "MiB" in detail and "PID" in detail and len(children) == 2
+              and len(requested) == 2, "missing fresh measurement " + detail[-140:])
+        return dict(speech=True, verified=expected, replay=True, comparisons=2, model_calls=0)
     return dict(speech=True, verified=expected, preview=True, replay=True, model_calls=0)
 
 
@@ -1047,8 +1062,8 @@ def exercise_start(name, home, job, task):
     flags = {key: profile_flags(key, path, name, hidden_bar=task == "sequence-recover") for key, path in profiles.items()}
     if task == "sequence-tabs-ai":
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
-    if task in ("sequence-memory", "sequence-edge-memory", "sequence-tabs-ai"):
-        flags[apps[0]].extend(["data:text/html,<title>SampleA</title>", "data:text/html,<title>SampleB</title>"])
+    if task in ("sequence-memory", "sequence-edge-memory", "sequence-tabs-ai", "sequence-review"):
+        flags[apps[-1]].extend(["data:text/html,<title>SampleA</title>", "data:text/html,<title>SampleB</title>"])
     if task in ("sequence-cpu", "sequence-edge-cpu"):
         # Isolated tab with a bounded CPU pulse. No page resources or network access.
         from base64 import b64encode
@@ -1073,7 +1088,7 @@ def exercise_start(name, home, job, task):
         root.update()
         origin = root.winfo_id()
         renderers, senders = [], []
-        surfaces, locations = set(), {"code": set(), "chrome": set()}
+        surfaces, locations = set(), {}
 
         class ObservePointer(subprocess.Popen):
             def __init__(self, args, *extra, **options):
@@ -1130,13 +1145,13 @@ def exercise_start(name, home, job, task):
                 lab.isolated(desk, name)
                 check(time.monotonic() < until, "app timeout")
                 root.update()
-                if renderers and senders and renderers[0].poll() is None:
-                    owner = renderers[0].pid
+                if renderers and senders and renderers[-1].poll() is None:
+                    owner = renderers[-1].pid
                     positions = lab.layers(desk, owner)
                     if positions:
-                        surfaces.update(h for h, _ in lab.windows(desk, owner)
+                        surfaces.update((owner, h) for h, _ in lab.windows(desk, owner)
                                         if lab.user.GetWindowLongW(h, -20) & 0x8080020 == 0x8080020)
-                        locations[senders[-1]].update(positions)
+                        locations.setdefault((owner, senders[-1]), set()).update(positions)
                 time.sleep(.008 if renderers else .02)
             root.update()
 
@@ -1323,10 +1338,20 @@ def exercise_start(name, home, job, task):
                     check(renderers[0].poll() == 0 and not lab.layers(desk, renderers[0].pid), "stale pointer")
                     result.update(pointer_stopped=True)
                 if task == "sequence-review":
-                    counts = [len(positions) for positions in locations.values()]
-                    check(len(renderers) == 1 and senders == ["code", "code", "chrome"] and len(surfaces) == 1
-                          and min(counts) >= 2, "handoff " + str((len(renderers), senders, len(surfaces), counts)))
-                    check(renderers[0].poll() == 0 and not lab.layers(desk, renderers[0].pid), "pointer leaked")
+                    # Reuse the open Task Manager on replay without another menu animation.
+                    check(len(renderers) == 2 and senders == ["code", "code", "chrome", "code", "code"],
+                          "unexpected pointer sequence " + str(senders))
+                    first, second = (r.pid for r in renderers)
+                    counts = [len(locations.get(key, ())) for key in
+                              ((first, "code"), (first, "chrome"), (second, "code"))]
+                    # Both editor views may already be visible. In that case there
+                    # is no cursor movement to sample on the second run.
+                    editor = [e["status"] for e in run.events if e["event"] == "editor_navigation"]
+                    check(sum(pid == first for pid, _ in surfaces) == 1 and min(counts[:2]) >= 2
+                          and sum(pid == second for pid, _ in surfaces) <= 1
+                          and (counts[2] >= 2 or editor[2:] == ["present", "present"]),
+                          "handoff " + str((len(surfaces), counts, editor)))
+                    check(all(r.poll() == 0 and not lab.layers(desk, r.pid) for r in renderers), "pointer leaked")
                     result.update(pointer_windows=len(surfaces), positions=counts)
                 return result
             panel.shortcuts[0].invoke()

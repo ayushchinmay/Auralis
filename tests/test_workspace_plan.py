@@ -6,6 +6,19 @@ from skyfall.voice import vocabulary
 
 
 class WorkspacePlanTests(TestCase):
+    def test_measurement_replay_preserves_scope_and_views(self):
+        for text in (plans.LAUNCH_SPOKEN[9], "Open Edge to investigate high memory usage",
+                     "Help me review Git changes then check tab CPU and memory usage in Chrome"):
+            steps = plans.parse(text)
+            self.assertTrue(steps and steps[-1].tab_metric, text)
+            replay = app_sequence.replay_command(steps, [(s.routes(), False) for s in steps])
+            self.assertFalse(app_sequence.parse(replay, ai=True))
+            self.assertEqual(plans.parse(replay), steps)
+            self.assertFalse(plans.parse(replay + " then close Chrome"))
+            self.assertFalse(plans.parse(replay.replace("Browser Task Manager", "History")))
+            with self.assertRaises(ValueError):
+                app_sequence.fixed_steps(replay)
+
     def test_compose_only_compatible_verified_parts_and_forget_shared_choices(self):
         memory = plans.PlanMemory()
         left = "inspect files with pending Git edits"

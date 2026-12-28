@@ -273,9 +273,18 @@ def replay_command(steps, prepared):
             return None
         entries.append((step.app, step.explicit, tuple(key for _, key in routes)))
     try:
-        return fixed_command(tuple(entries))
+        command = fixed_command(tuple(entries))
     except ValueError:
         return None
+    if not any(s.tab_metric for s in steps):
+        return command
+    metric = steps[-1].tab_metric
+    if (metric not in _METRIC_NAMES or any(s.tab_metric for s in steps[:-1])
+            or steps[-1].app not in ("chrome", "msedge") or entries[-1][2][-1:] != ("tasks",)
+            or any(not s.workspace or s.returning or s.explicit != steps[0].explicit for s in steps)):
+        return None
+    command += " then compare visible tab " + _METRIC_NAMES[metric]
+    return command if len(command) <= 240 else None
 
 
 @dataclass

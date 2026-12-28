@@ -158,7 +158,33 @@ def parse(text):
         if not file_plan(tools):
             return ()
         return (*tools, app_sequence.Step("explorer", explicit=True, file_goal=goal))
+    if " then compare visible tab " in text.lower():
+        return _measurement_replay(text)
     return _tools(text)
+
+
+def _measurement_replay(text):
+    """Accept only a catalog round trip ending in a browser Task Manager."""
+    prefix, _, label = text.lower().rpartition(" then compare visible tab ")
+    metric = next((key for key, name in app_sequence._METRIC_NAMES.items() if name.lower() == label), "")
+    if not metric:
+        return ()
+    try:
+        entries = app_sequence.fixed_steps(prefix)
+    except ValueError:
+        return ()
+    steps = []
+    for app, explicit, keys in entries:
+        if not keys or any(key not in navigation.LABELS for key in keys):
+            return ()
+        command = " then ".join("Open " + navigation.LABELS[key] for key in keys)
+        step = app_sequence.Step(app, command, explicit=explicit, workspace=True)
+        if step.routes() != tuple((app, key) for key in keys):
+            return ()
+        steps.append(step)
+    steps[-1] = replace(steps[-1], tab_metric=metric)
+    canonical = app_sequence.replay_command(steps, [(s.routes(), False) for s in steps])
+    return tuple(steps) if canonical and canonical.lower() == text.lower() else ()
 
 
 def file_plan(tools):
@@ -415,6 +441,11 @@ class PlanMemory:
                     replay != app_sequence.replay_command(steps, [(route, True)])):
                 return
             entries = ((step.app, step.explicit, ("tasks",)),)
+        elif any(s.tab_metric for s in steps):
+            fixed = parse(replay)
+            if tuple(s.tab_metric for s in fixed) != tuple(s.tab_metric for s in steps):
+                return
+            entries = tuple((s.app, s.explicit, tuple(key for _, key in s.routes())) for s in fixed)
         else:
             try:
                 entries = app_sequence.fixed_steps(replay)

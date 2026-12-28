@@ -553,6 +553,13 @@ class AppSequenceTests(TestCase):
             self.assertEqual(self.focus[-2:], ["code", "chrome"])
             self.assertIn(f"CPU sample {i}", result.detail)
             self.assertEqual(self.read_memory.call_args.kwargs["metric"], "cpu")
+        replay = self.work.app_replay
+        self.assertTrue(replay.endswith("then compare visible tab CPU"))
+        self.focused = self.initial
+        result = self.send(replay, ai=False, workspace=True, reading="CPU sample 2")
+        self.assertEqual(result.outcome, "opened")
+        self.assertIn("CPU sample 2", result.detail)
+        self.read_memory.assert_called_once()
         self.assertEqual(self.work.session.model_call.call_count, 2)
 
     def test_compare_memory_only_for_specific_requests(self):
@@ -659,8 +666,9 @@ class AppSequenceTests(TestCase):
         self.work.session.config["safety"]["max_batch"] = 8
         self.assertEqual(self.send(text, workspace=True, automatic=True, startup=True).outcome, "opened")
         self.assertEqual(self.opened, ["code", "chrome"])
-        self.assertEqual(app_sequence.fixed_steps(self.work.app_replay),
-                         (("code", True, ("scm", "problems")), ("chrome", True, ("tasks",))))
+        from skyfall import workspace_plan
+        self.assertEqual(workspace_plan.parse(self.work.app_replay), workspace_plan.parse(text))
+        self.assertTrue(self.work.app_replay.endswith("then compare visible tab memory"))
         self.work.session.model_call.assert_not_called()
 
     def test_fixed_workflow_plus_inferred_goal_only_sends_the_unfamiliar_part(self):
@@ -728,8 +736,9 @@ class AppSequenceTests(TestCase):
         self.assertEqual(self.focus, ["code", "chrome"])
         self.assertEqual(self.tools, [(("code", "scm"),), (("chrome", "tasks"),)])
         self.assertFalse(self.opened)
-        self.assertEqual(app_sequence.fixed_steps(self.work.app_replay),
-                         (("code", False, ("scm",)), ("chrome", False, ("tasks",))))
+        from skyfall import workspace_plan
+        self.assertEqual(workspace_plan.parse(self.work.app_replay), workspace_plan.parse(text))
+        self.assertTrue(self.work.app_replay.endswith("then compare visible tab memory"))
         self.work.session.model_call.assert_not_called()
 
     def test_mixed_editor_and_media_plan_checks_all_choices_before_focus(self):
