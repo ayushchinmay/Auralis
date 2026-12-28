@@ -20,6 +20,7 @@ static partial class TreeNav
     {
         public string name, key;
         public InvokePattern invoke;
+        public Heading branch;
         public Rectangle box;
         public IntPtr popup;
     }
@@ -119,7 +120,7 @@ static partial class TreeNav
         throw new TimeoutException();
     }
 
-    static MenuCommand ReadCommand(Heading heading, bool settling = false)
+    static MenuCommand ReadCommand(Heading heading, bool settling = false, IntPtr parentPopup = default(IntPtr))
     {
         Check();
         Require(heading.expand.Current.ExpandCollapseState == ExpandCollapseState.Expanded,"changed");
@@ -134,7 +135,20 @@ static partial class TreeNav
         object pattern;
         Require(command != null,"changed");
         Require(MenuItemOf(heading.item,item),"changed");
-        Require(!item.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern),"changed");
+        IntPtr popup;
+        var box = MenuBounds(item,out popup);
+        // A child popup can briefly report its parent's surface during animation.
+        if (settling && (popup == window || popup == parentPopup)) return null;
+        Require(popup != window && popup != parentPopup,"changed");
+        var result = new MenuCommand { name=command, key=Id(item)+"/"+literal, box=box, popup=popup };
+        if (item.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern)) {
+            var expand = (ExpandCollapsePattern)pattern;
+            Require(parentPopup == IntPtr.Zero && literal == command &&
+                    !item.TryGetCurrentPattern(InvokePattern.Pattern,out pattern),"changed");
+            result.branch = new Heading { item=item, expand=expand };
+            Check();
+            return result;
+        }
         // WPF can expose the access-key caption as a child Text peer.
         var children = item.FindAll(TreeScope.Children,Automation.ControlViewCondition);
         Require(children.Count <= 2,"changed");
@@ -145,15 +159,39 @@ static partial class TreeNav
                     !label.TryGetCurrentPattern(TogglePattern.Pattern,out pattern) &&
                     label.FindFirst(TreeScope.Children,Automation.ControlViewCondition) == null,"changed");
         }
-        IntPtr popup;
-        var box = MenuBounds(item,out popup);
-        // The peer can report its final bounds while the popup is still
-        // animating. Wait once before pointing. Never dispatch to the owner.
-        if (settling && popup == window) return null;
-        Require(popup != window,"changed");
-        var action = (InvokePattern)item.GetCurrentPattern(InvokePattern.Pattern);
+        result.invoke = (InvokePattern)item.GetCurrentPattern(InvokePattern.Pattern);
         Check();
-        return new MenuCommand { name=command, key=Id(item)+"/"+literal, invoke=action, box=box, popup=popup };
+        return result;
+    }
+
+    static MenuCommand Recheck(MenuCommand original, MenuCommand live)
+    {
+        Require(live != null && live.key == original.key && live.popup == original.popup &&
+                live.box == original.box && (live.branch == null) == (original.branch == null),"changed");
+        return live;
+    }
+
+    static Heading OpenBranch(MenuCommand command, Func<Heading> current)
+    {
+        Require(command.branch.expand.Current.ExpandCollapseState == ExpandCollapseState.Collapsed,"changed");
+        Require(PointAt(new Target(command.box,null,false,false),"Open " + command.name));
+        PermitMenu("submenu " + command.name);
+        var branch = current();
+        Require(branch.expand.Current.ExpandCollapseState == ExpandCollapseState.Collapsed,"changed");
+        Check();
+        pending = true;
+        branch.expand.Expand();
+        --remaining;
+        long until = age.ElapsedMilliseconds + 950;
+        do {
+            Require(!stop.WaitOne(30),"interrupted");
+            branch = current();
+            if (branch.expand.Current.ExpandCollapseState == ExpandCollapseState.Expanded) {
+                pending = false;
+                return branch;
+            }
+        } while (age.ElapsedMilliseconds < until);
+        throw new TimeoutException();
     }
 
     static string OpenMenuBar(AutomationElement menu, string preferred)
@@ -167,11 +205,24 @@ static partial class TreeNav
             if (!headings.ContainsKey(name)) continue;
             if (remaining < 3) return "budget";  // Expand, invoke or close, and reserve one page move.
             var heading = SetHeading(headings,name,true);
-            var command = ReadCommand(heading,true);
-            if (command == null) {
-                // Lazy submenus get one short settling interval. Never open a second time.
-                Require(!stop.WaitOne(200),"interrupted");
-                command = ReadCommand(CurrentHeading(headings,name));
+            Func<Heading> current = () => CurrentHeading(headings,name);
+            IntPtr parentPopup = IntPtr.Zero;
+            MenuCommand command;
+            while (true) {
+                command = ReadCommand(heading,true,parentPopup);
+                if (command == null) {
+                    Require(!stop.WaitOne(200),"interrupted");
+                    command = ReadCommand(current(),false,parentPopup);
+                }
+                if (command == null || command.branch == null) break;
+                if (remaining < 3) {
+                    SetHeading(headings,name,false);
+                    return "budget";
+                }
+                var parent = command;
+                parentPopup = parent.popup;
+                current = () => Recheck(parent,ReadCommand(CurrentHeading(headings,name))).branch;
+                heading = OpenBranch(parent,current);
             }
             if (command == null) {
                 SetHeading(headings,name,false);
@@ -179,9 +230,7 @@ static partial class TreeNav
             }
             Require(PointAt(new Target(command.box,null,false,false),"Open " + command.name));
             PermitMenu("invoke " + command.name);
-            var live = ReadCommand(CurrentHeading(headings,name));
-            Require(live != null && live.key == command.key && live.popup == command.popup &&
-                    live.box == command.box,"changed");
+            var live = Recheck(command,ReadCommand(current(),false,parentPopup));
             Check();
             pending = true;
             live.invoke.Invoke();

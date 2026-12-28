@@ -11,11 +11,12 @@ using System.Runtime.InteropServices;
 static class SettingsTabsFixture
 {
     // An inactive desktop cannot capture the real mouse. Keep WPF
-    // from immediately closing the submenu in the opening event only.
-    // Subsequent collapse and every leaf use the standard WPF peers.
+    // from immediately closing the submenu during opening. Two-level
+    // cases can hold both popups open. Leaves always use standard peers.
     sealed class PassiveHeading : MenuItem
     {
         bool opening;
+        public bool keepOpen;
         static PassiveHeading()
         {
             IsSubmenuOpenProperty.OverrideMetadata(typeof(PassiveHeading),
@@ -23,7 +24,7 @@ static class SettingsTabsFixture
                     var item = (PassiveHeading)d;
                     if ((bool)value) {
                         item.opening = true;
-                        item.Dispatcher.BeginInvoke(new Action(() => item.opening = false));
+                        item.Dispatcher.BeginInvoke(new Action(() => item.opening = item.keepOpen));
                     }
                     return item.opening || (bool)value;
                 }));
@@ -127,6 +128,14 @@ static class SettingsTabsFixture
                 editMenu.Items.Add(save);
                 tools.Items.Add(reset);
                 if (mode == "menu-uia-late") editMenu.Items.Add(prefs);
+                else if (mode.StartsWith("menu-uia-deep",StringComparison.Ordinal)) {
+                    // The inactive desktop cannot sustain WPF capture across two popups.
+                    tools.keepOpen = mode != "menu-uia-deep-budget";
+                    var branch = new PassiveHeading { Header = "_Options", keepOpen = tools.keepOpen };
+                    tools.Items.Add(branch);
+                    branch.Items.Add(prefs);
+                    if (mode == "menu-uia-deep-duplicate") branch.Items.Add(other);
+                }
                 else if (mode != "menu-uia-missing") tools.Items.Add(prefs);
                 if (mode == "menu-uia-duplicate") tools.Items.Add(other);
                 if (mode == "menu-uia-disabled") prefs.IsEnabled = false;
@@ -137,7 +146,7 @@ static class SettingsTabsFixture
                     item.Click += delegate { ++actions; report(); };
                 prefs.Click += delegate {
                     if (!isolated() || invoked >= (mode == "menu-uia-late" ? 3 : 1) ||
-                        (mode != "menu-uia" && mode != "menu-uia-late" && mode != "menu-uia-voice" &&
+                        (mode != "menu-uia" && mode != "menu-uia-deep" && mode != "menu-uia-late" && mode != "menu-uia-voice" &&
                          mode != "menu-uia-sidebar" && mode != "menu-uia-sidebar-routing" &&
                          mode != "menu-uia-sidebar-routing-control" && mode != "menu-uia-sidebar-routing-control-pair")) {
                         ++actions; report(); return;
@@ -164,7 +173,7 @@ static class SettingsTabsFixture
                     };
                     dismiss.Start();
                 }
-                if (mode == "menu-uia-stale") {
+                if (mode == "menu-uia-stale" || mode == "menu-uia-deep-stale") {
                     var rename = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
                     rename.Tick += delegate {
                         var folder = AppDomain.CurrentDomain.BaseDirectory;

@@ -144,8 +144,9 @@ in KiCad PCB Editor” to switch pages within that same dialog.
 For another trusted app, pick its main window. Try “Where is the buffer
 size?” or, with local AI enabled, “Where can I reduce audio latency?”
 The cursor can open settings through native Windows menus, WPF menus
-or an accessible toolbar. It checks the app owns the dialog and follows
-trees, tabs or labeled settings sidebars. Try “Where do I choose the
+or an accessible toolbar. The Windows source build can also follow
+**Tools → Options → Preferences** in a WPF app. It checks the app owns
+the dialog and follows trees, tabs or labeled settings sidebars. Try “Where do I choose the
 audio output?” The cursor can visit Audio, open Playback and find the
 output selector without changing your device. On repeat requests it
 tries the last verified WPF menu heading, category and related tab

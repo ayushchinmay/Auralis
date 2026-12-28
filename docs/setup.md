@@ -255,8 +255,14 @@ checks that the command is unique and enabled, then invokes it directly.
 If the path changes before dispatch, it stops.
 With WPF it can open Tools, Edit, Settings or File, close a menu with
 no match and try another. Each opened or closed heading costs one step.
-Opening the dialog and selecting a page cost at least three steps in
-total. A deeper route may need the full eight-step budget.
+
+In the Windows source build, “Open preferences and find the buffer size”
+can also follow **Tools → Options → Preferences** before looking for
+the page. The assistant can expand one submenu named Options, Settings
+or Preferences. It checks the menu path again before opening the dialog.
+If two commands match or the target changes, it stops. Allow at least
+four steps for a submenu, dialog and page, including the first heading.
+A deeper page may need the full eight-step budget.
 
 The cursor checks that the original app owns the English dialog and
 leaves it open. After a successful WPF request, the cursor tries the

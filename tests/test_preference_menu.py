@@ -109,6 +109,12 @@ class MenuController(TestCase):
         self.assertEqual(self.guard.command, "preferences")
         self.assertEqual(self.guard.heading, "edit")
 
+    def test_submenu_reserves_a_page_move_and_caches_only_the_heading(self):
+        commands = ["expand file", "submenu preferences", "invoke settings", "dispatched"]
+        self.assertEqual(self.exchange(commands, limit=4), (None, 1))
+        self.assertEqual(self.guard.command, "settings")
+        self.assertEqual(self.guard.heading, "file")
+
     def test_verified_heading_is_only_an_order_hint(self):
         self.guard.preferred = "edit"
         self.assertEqual(self.exchange(["expand tools", "invoke options", "dispatched"], limit=3), (None, 1))
@@ -156,6 +162,11 @@ class MenuController(TestCase):
 
     def test_no_overlapping_repeated_unrelated_or_over_budget_dispatch(self):
         for commands, limit, permitted in (
+            (["submenu options"], 6, 0),
+            (["inspect tools", "submenu settings"], 6, 1),
+            (["expand tools", "submenu reset"], 6, 1),
+            (["expand tools", "submenu options"], 3, 1),
+            (["expand tools", "submenu options", "submenu preferences"], 6, 2),
             (["expand tools", "expand edit"], 6, 1),
             (["expand tools", "collapse edit"], 6, 1),
             (["expand tools", "missing"], 6, 1),

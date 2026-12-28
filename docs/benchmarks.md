@@ -1,5 +1,26 @@
 # Open Computer Use measurements
 
+## Windows source build · Nested WPF menus
+
+The isolated WPF fixture exposes **Tools → Options → Preferences** beside
+a Reset Settings command. Ask opened the owned dialog, found the buffer
+size page, recognized a repeat request and followed up on audio devices.
+One source run took 14.36 s to open the first page, 1.15 s to recognize
+the repeated request and 3.25 s for the follow-up. These are single panel
+timings on the isolated desktop. The fixture recorded no decoy actions
+and the assistant made no model calls.
+A duplicate command, a three-step limit, cancellation before invocation
+and a command renamed to Save As each stopped the request without a selection.
+
+The inactive desktop cannot capture the mouse. The fixture holds both WPF
+popups open during nested navigation. The budget case allows normal collapse.
+These runs test UI Automation and the action guard. Physical input and
+popup behavior in third-party apps still need separate verification.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab tree/menu-uia-deep tree/menu-uia-deep-duplicate tree/menu-uia-deep-budget tree/menu-uia-deep-stop tree/menu-uia-deep-stale tree/menu-uia
+```
+
 ## Windows source build · Spoken requests
 
 With 12 synthetic routine names, Ask accepted 2,523 spoken forms in
