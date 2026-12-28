@@ -358,9 +358,25 @@ def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=Fals
         wait()
         check(requested == [chrome, code] and actions() == expected*2, "fixed replay")
         requested.clear()
+        from skyfall.workspace_plan import PlanMemory
+        combined = hasattr(PlanMemory, "prefill")
+        prefix = expected*2
+        if combined:
+            reordered = ("Open VS Code to inspect files with pending Git edits then open Chrome to see where my downloaded items land"
+                         if explicit else "Help me inspect files with pending Git edits then see where my downloaded items land in Chrome")
+            panel.text.set(reordered)
+            panel.preview()
+            check(panel.summary.cget("text") == "Reusing verified views" and not panel.automatic_action()
+                  and not panel.ai.get() and not requested, "reordered plan must require manual review")
+            panel.open_button.invoke()
+            wait()
+            prefix += expected[::-1]
+            check(requested == [code, chrome] and actions() == prefix and inference.call_count == 1,
+                  "reordered plan inferred or skipped verification")
+            requested.clear()
         panel.text.set(text)
         panel.preview()
-        check(panel.summary.cget("text") == "Verified earlier this session"
+        check(panel.summary.cget("text") == ("Reusing verified views" if combined else "Verified earlier this session")
               and all(item in panel.detail.cget("text") for item in ("Download settings", "Source Control"))
               and panel.open_button.cget("state") == "normal" and not panel.ai.get()
               and not panel.automatic_action() and not requested, "missing verified plan")
@@ -369,7 +385,8 @@ def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=Fals
         check(not panel.busy and not requested, "cached plan ran without review")
         panel.open_button.invoke()
         wait()
-        check(requested == [chrome, code] and actions() == expected*3 and inference.call_count == 1,
+        prefix += expected
+        check(requested == [chrome, code] and actions() == prefix and inference.call_count == 1,
               "repeated request inferred or skipped verification")
         requested.clear()
         panel.forget_plan_button.invoke()
@@ -377,7 +394,7 @@ def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=Fals
               and panel.open_button.cget("state") == "disabled", "forgotten plan still usable")
         panel.voice_draft(draft)
         wait()
-        check(requested == [code] and actions() == expected*3+["scm","problems"], "voice workspace")
+        check(requested == [code] and actions() == prefix+["scm","problems"], "voice workspace")
         check_code(code, children[1].pid, "scm")
         check_code(code, children[1].pid, "problems")
         requested.clear()
@@ -385,13 +402,13 @@ def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=Fals
         with patch.object(panel.root, "focus_get", return_value=panel.entry):
             panel.enter(None)
         wait()
-        check(requested == [code, chrome] and actions() == expected*3+["scm","problems","scm","tasks"],
+        check(requested == [code, chrome] and actions() == prefix+["scm","problems","scm","tasks"],
               "order "+str(actions())+" "+panel.detail.cget("text"))
         check("Task Manager - Google Chrome" in dict(lab.windows(desk, children[0].pid)).values(), "missing dialog")
         check(len(children) == 2 and inference.call_count == 1 and not panel.ai.get() and not panel.allow_start.get()
               and not panel.work.pid and not panel.work.check, "unexpected startup, inference or connection")
         check("pending git edits" not in str(run.events).lower(), "prompt in events")
-        return dict(model=model, calls=inference.call_count, voice=True, replay=True, repeated=True, forgot=True,
+        return dict(model=model, calls=inference.call_count, voice=True, replay=True, repeated=True, reordered=combined, forgot=True,
                     verified=actions())
 
 

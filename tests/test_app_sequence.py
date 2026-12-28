@@ -211,6 +211,45 @@ class AppSequenceTests(TestCase):
                          (("code", False, ("scm",)), ("chrome", False, ("tasks",))))
         self.work.session.model_call.assert_not_called()
 
+    def test_changed_workspace_sends_only_new_descriptions_to_model(self):
+        original = "Help me inspect files with pending Git edits"
+        self.work.session.model_call.return_value = ("scm",)
+        self.assertEqual(self.send(original, workspace=True, ai=True).outcome, "opened")
+        self.focused = self.initial
+        combined = original + " and review unresolved compiler errors"
+        self.assertEqual(self.send(combined, workspace=True).outcome, "abstain")
+        self.assertEqual(self.send(combined, workspace=True, ai=True, automatic=True).outcome, "abstain")
+        router = Mock()
+        router.choose.return_value = "problems", 1
+        self.work.session.model_call.side_effect = lambda compute, check: compute()
+        self.work.session._infer.side_effect = lambda fn: fn(router)
+        self.assertEqual(self.send(combined, workspace=True, ai=True).outcome, "opened")
+        prompt = router.choose.call_args.args[0]
+        self.assertIn("unresolved compiler errors", prompt)
+        self.assertNotIn("pending git edits", prompt)
+        router.choose_views.assert_not_called()
+        self.assertEqual(self.tools[-1], (("code", "scm"), ("code", "problems")))
+        self.focused = self.initial
+        reverse = "Help me review unresolved compiler errors then inspect files with pending Git edits"
+        self.assertEqual(self.send(reverse, workspace=True).outcome, "opened")
+        self.assertEqual(self.tools[-1], (("code", "problems"), ("code", "scm")))
+        self.assertEqual(self.work.session.model_call.call_count, 2)
+
+    def test_mixed_workspace_cannot_execute_cached_prefix_on_abstention_or_duplicate(self):
+        original = "Help me inspect files with pending Git edits"
+        self.work.session.model_call.return_value = ("scm",)
+        self.assertEqual(self.send(original, workspace=True, ai=True).outcome, "opened")
+        self.focused = self.initial
+        duplicate = original + " and review Git changes"
+        self.assertEqual(self.send(duplicate, workspace=True, ai=True).outcome, "abstain")
+        self.work.session.model_call.assert_called_once()
+        self.work.session.model_call.return_value = ("abstain",)
+        combined = original + " and review unresolved compiler errors"
+        self.assertEqual(self.send(combined, workspace=True, ai=True).outcome, "abstain")
+        self.assertEqual(self.send(original, workspace=True).outcome, "abstain")
+        self.assertEqual(self.focus, ["code"])
+        self.assertIsNone(self.work.app_replay)
+
     def test_repeated_workspace_rechecks_permissions_and_drops_failed_route(self):
         text = "Set me up to see where my downloaded items land in Chrome and review files with pending Git edits"
         self.work.session.model_call.return_value = ("downloadprefs", "scm")

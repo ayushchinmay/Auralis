@@ -518,16 +518,20 @@ It can pick the wrong view. Use **Replay apps** to see the exact
 verified steps or save them as a routine for later.
 
 After a successful AI-assisted **Run plan**, try turning local AI off
-and entering the same request again. **Verified earlier this session**
-shows the views that opened last time. Check that those views are what
+and entering “Help me inspect files with pending Git edits then see
+where my downloaded items land in Chrome”. **Reusing verified views**
+shows the same destinations in the new order. Check that those views are what
 you wanted. Choose **Run plan** to check and open them again without
 another model call. Enter and voice still preview these inferred plans.
 The current startup setting and any explicit launch verbs still apply.
 
-Ask keeps up to 16 such matches in memory. Changing the app, goal
-wording or order can require fresh planning. **Forget plan** drops
-the current match and its matching Replay shortcut. It leaves saved
-routines alone. Failed repeats drop the match. Switching modes,
+Ask remembers up to 16 individual descriptions as hashes paired with
+view identifiers in memory. You can reuse a subset or combine them with
+new steps. Only unresolved descriptions go to the local model. Changing
+the app, wording or explicit launch scope can require fresh planning.
+**Forget plan** clears the remembered descriptions used here, including
+matches in other plans, and the matching Replay shortcut. Saved routines
+are independent. Failed repeats drop the reused matches. Switching modes,
 changing connections or quitting clears the session matches.
 
 ## Save and run a routine

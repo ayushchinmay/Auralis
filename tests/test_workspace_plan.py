@@ -6,6 +6,35 @@ from skyfall.voice import vocabulary
 
 
 class WorkspacePlanTests(TestCase):
+    def test_compose_only_compatible_verified_parts_and_forget_shared_choices(self):
+        memory = plans.PlanMemory()
+        left = "inspect files with pending Git edits"
+        right = "see where my downloaded items land in Chrome"
+        code = plans.parse("Help me "+left)
+        browser = plans.parse("Help me "+right)
+        together = plans.parse("Help me "+right+" then "+left)
+        memory.remember(code, "Open Source Control in VS Code")
+        self.assertFalse(memory.lookup(together))
+        chrome, editor = memory.prefill(together)
+        self.assertFalse(chrome.purposes[0].exact)
+        self.assertEqual(editor.purposes[0].exact, "scm")
+        self.assertNotIn("Local AI", editor.describe(False))
+        self.assertFalse(memory.prefill(plans.parse("Open VS Code to "+left)))
+        self.assertFalse(memory.prefill(plans.parse("Help me "+left.replace("pending", "unstaged"))))
+        memory.remember(browser, "Open Download settings in Chrome")
+        self.assertEqual([step.app for step in memory.lookup(together)], ["chrome", "code"])
+        self.assertFalse(memory.lookup(plans.parse("Help me "+left+" and review Git changes")))
+        memory.forget(code)
+        self.assertFalse(memory.lookup(together))
+        self.assertTrue(memory.lookup(browser))
+        self.assertFalse(memory.lookup(code))
+
+    def test_invalid_last_choice_cannot_teach_a_prefix(self):
+        memory = plans.PlanMemory()
+        steps = plans.parse("Help me inspect files with pending Git edits and see where my downloaded items land in Chrome")
+        memory.remember(steps, "Open Source Control in VS Code then Open Downloads in Chrome")
+        self.assertFalse(memory.prefill(steps))
+
     def test_memory_is_bounded_and_keeps_only_matching_view_ids(self):
         memory = plans.PlanMemory()
         prompts = ["Help me review files with pending Git edits " + " ".join(["currently"]*n)

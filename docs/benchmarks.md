@@ -1,5 +1,15 @@
 # Open Computer Use measurements
 
+## Reordering a workspace plan
+
+In a Windows source trial with private Chrome and VS Code profiles,
+`sequence-plan` used one call to the local qwen3.5:4b router to identify
+Download settings and Source Control. After the trial turned local AI off,
+the panel opened the same views in reverse order and then in the original
+order. Both runs required **Run plan** and rechecked the windows. Forgetting
+the plan disabled execution with AI off. This trial simulated foreground
+activation on an isolated desktop. It measured model calls, not elapsed time.
+
 ## Chrome Bookmark Manager in 0.137.0
 
 The Chrome profile in the private Windows desktop trial contained a

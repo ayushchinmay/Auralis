@@ -1,4 +1,5 @@
 """Compose navigation plans. Only an explicit launch clause can name an app to start."""
+from dataclasses import replace
 from hashlib import sha256
 import json
 import re
@@ -155,41 +156,56 @@ class PlanMemory:
         self._routes = {}
 
     @staticmethod
-    def _key(steps):
-        if not steps or not all(s.workspace and s.purposes for s in steps):
-            return None
-        groups = [(s.app, s.explicit, [(p.app, p.phrase, p.exact, p.choices) for p in s.purposes])
-                  for s in steps]
-        return sha256(json.dumps(groups, separators=(",", ":")).encode()).digest()
+    def _key(step, purpose):
+        # Never transfer a choice between apps, launch scopes or different menus.
+        data = (step.app, step.explicit, purpose.phrase, purpose.choices)
+        return sha256(json.dumps(data, separators=(",", ":")).encode()).digest()
 
     def clear(self):
         self._routes.clear()
 
     def forget(self, steps):
-        self._routes.pop(self._key(steps), None)
+        for step in steps:
+            for purpose in step.purposes:
+                if step.workspace and not purpose.exact:
+                    self._routes.pop(self._key(step, purpose), None)
 
-    def lookup(self, steps):
-        keys = self._routes.get(self._key(steps))
-        if keys is None or len(keys) != len(steps):
+    def prefill(self, steps):
+        """Resolve known parts without making an inferred plan eligible for automatic execution."""
+        if not self._routes or not steps or not all(s.workspace and s.purposes for s in steps):
             return ()
         result = []
-        for step, group in zip(steps, keys, strict=True):
-            if len(group) != len(step.purposes):
-                return ()
-            for purpose, key in zip(step.purposes, group, strict=True):
-                if (purpose.app != step.app or key not in dict(purpose.choices)
-                        or key not in navigation.LABELS or purpose.exact and key != purpose.exact):
+        reused = False
+        for step in steps:
+            purposes = []
+            for purpose in step.purposes:
+                if purpose.app != step.app:
                     return ()
+                key = self._routes.get(self._key(step, purpose)) if not purpose.exact else None
+                if key in navigation.LABELS and key in dict(purpose.choices):
+                    purpose = replace(purpose, exact=key, choices=((key, navigation.LABELS[key]),))
+                    reused = True
+                purposes.append(purpose)
+            result.append(replace(step, purposes=tuple(purposes)))
+        return tuple(result) if reused else ()
+
+    def lookup(self, steps):
+        result = []
+        for step in self.prefill(steps):
+            group = tuple(p.exact for p in step.purposes)
+            if not all(group):
+                return ()
             command = " then ".join("Open " + navigation.LABELS[key] for key in group)
             fixed = app_sequence.Step(step.app, command, explicit=step.explicit, workspace=True)
             if fixed.routes() != tuple((step.app, key) for key in group):
                 return ()
             result.append(fixed)
+        if result and not app_sequence.replay_command(result, [(s.routes(), False) for s in result]):
+            return ()
         return tuple(result)
 
     def remember(self, steps, replay):
-        key = self._key(steps)
-        if key is None or not replay:
+        if not steps or not replay or not all(s.workspace and s.purposes for s in steps):
             return
         try:
             entries = app_sequence.fixed_steps(replay)
@@ -197,11 +213,20 @@ class PlanMemory:
             return
         if tuple((app, start) for app, start, _ in entries) != tuple((s.app, s.explicit) for s in steps):
             return
-        self._routes.pop(key, None)
-        self._routes[key] = tuple(group for _, _, group in entries)
-        if not self.lookup(steps):
-            self._routes.pop(key, None)
-        if len(self._routes) > 16:
+        additions = {}
+        for step, (_, _, group) in zip(steps, entries, strict=True):
+            if len(group) != len(step.purposes):
+                return
+            for purpose, key in zip(step.purposes, group, strict=True):
+                if (purpose.app != step.app or key not in dict(purpose.choices)
+                        or key not in navigation.LABELS or purpose.exact and key != purpose.exact):
+                    return
+                if not purpose.exact:
+                    additions[self._key(step, purpose)] = key
+        for digest, key in additions.items():
+            self._routes.pop(digest, None)
+            self._routes[digest] = key
+        while len(self._routes) > 16:
             self._routes.pop(next(iter(self._routes)))
 
 

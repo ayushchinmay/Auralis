@@ -582,10 +582,15 @@ class Workspace:
             raise ProbeError("tabs_window")
         self.app_replay = None
         verified = ()
+        partial = ()
         if workspace:
             from . import workspace_plan
             steps = workspace_plan.parse(text)
             verified = self.plan_memory.lookup(steps)
+            if not verified:
+                partial = self.plan_memory.prefill(steps)
+                if partial and all(p.exact for s in partial for p in s.purposes):
+                    return Review("navigation", "Check the plan", "These views cannot be combined in this order.", "abstain")
             # Check the original inferred plan before substituting fixed routes.
             # A successful past run cannot grant automatic execution.
             if (explicit is not False or (automatic is not False and not workspace_plan.hands_free(steps, allow_start))
@@ -596,9 +601,9 @@ class Workspace:
             steps = parse(text, ai=ai)
         if not steps:
             return Review("navigation", "Check the sequence", "Name one supported app per group.", "abstain")
-        if verified:
+        if verified or partial:
             self.plan_memory.forget(steps)
-        result = execute(self, verified or steps, boundary, stop, ai=False if verified else ai,
+        result = execute(self, verified or partial or steps, boundary, stop, ai=False if verified else ai,
                          startup=allow_start, explicit=explicit, progress=progress)
         if workspace and result.outcome == "opened" and self.app_replay and not stop.is_set():
             self.plan_memory.remember(steps, self.app_replay)

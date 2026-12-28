@@ -111,10 +111,11 @@ and reuses open ones. Enable both automatic navigation and **Start apps
 if needed** for hands-free use with recognized commands. See
 [workspace plans](docs/setup.md#open-tools-for-a-workspace).
 
-**Repeat a verified plan.** Ask the same workspace question again
-in this session. The preview shows the exact views that opened last
-time. Choose **Run plan** to recheck and open them with local AI off,
-or **Forget plan** to discard the match.
+**Reuse verified views.** Repeat a workspace request, swap the order of
+the tasks or combine parts of earlier plans. Ask remembers which views
+opened in this session. Check the preview and choose **Run plan**. Only
+unfamiliar steps need local AI. **Forget plan** clears the remembered
+choices in this request, including those shared with other plans.
 
 **Save a routine.** After opening the tools you want, choose **Routines**
 in Ask, check the steps and save them as “Morning setup”. Next time, type

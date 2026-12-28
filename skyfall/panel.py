@@ -899,10 +899,16 @@ class Panel(RoutinePanel):
         steps = self.app_steps()
         startup = self.allow_start.get()
         verified = self.work.plan_memory.lookup(steps)
-        detail = [s.describe(startup) for s in verified or steps]
+        partial = self.work.plan_memory.prefill(steps) if not verified else ()
+        detail = [s.describe(startup) for s in verified or partial or steps]
         plan = bool(steps and steps[0].workspace)
         if verified:
             detail.append("Run plan rechecks these views without local AI.")
+        elif partial and all(p.exact for s in partial for p in s.purposes):
+            detail.append("These views cannot be combined in this order. Change the request or forget the plan.")
+        elif partial:
+            detail.append("Only unfamiliar steps need local AI." if self.ai.get() else
+                          "Enable local AI for the remaining steps or name each view.")
         elif plan and any(s.purposes for s in steps) and not self.ai.get():
             detail.append("Enable local AI for unfamiliar phrases or name each view.")
         elif plan and not (self.auto_open.get() and workspace_plan.hands_free(steps, startup)):
@@ -912,7 +918,7 @@ class Panel(RoutinePanel):
         self.detail.configure(height=max(3, sum(1 + len(line)//45 for line in detail)))
         title = "Workspace · Preview" if plan else f"{len(steps)} apps · Preview"
         if verified:
-            title = "Verified earlier this session"
+            title = "Reusing verified views"
         self.message(title, "\n".join(detail))
 
     def forget_plan(self):
@@ -920,9 +926,9 @@ class Panel(RoutinePanel):
             return
         steps = self.app_steps()
         verified = self.work.plan_memory.lookup(steps)
-        if verified:
+        if verified or self.work.plan_memory.prefill(steps):
             from .app_sequence import replay_command
-            if self.work.app_replay == replay_command(verified, [(s.routes(), False) for s in verified]):
+            if verified and self.work.app_replay == replay_command(verified, [(s.routes(), False) for s in verified]):
                 self.work.app_replay = None
             self.work.plan_memory.forget(steps)
             self.reset()
@@ -1579,7 +1585,7 @@ class Panel(RoutinePanel):
             button.configure(state=state)
         if action in TAB_ACTIONS and (goal := _desktop_goal(self)) and goal.inferred and self.ai.get() is not True:
             self.open_button.configure(state="disabled")
-        if action == "Run plan" and self.work.plan_memory.lookup(self.app_steps()):
+        if action == "Run plan" and self.work.plan_memory.prefill(self.app_steps()):
             self.forget_plan_button.pack(after=self.detail, anchor="w", pady=(0, 7))
         else:
             self.forget_plan_button.pack_forget()
