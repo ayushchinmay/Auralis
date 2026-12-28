@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.142.0
+# Install Open Computer Use 0.143.0
 
 ## Find a file in Explorer
 
@@ -1154,7 +1154,7 @@ visits. Move the mouse or press Esc to stop pending steps.
 
 ### Find a page without naming the links
 
-In the Windows source preview, give the cursor a topic and it can choose
+On Windows, give the cursor a topic and it can choose
 up to three visible links to reach it. In **Ask**, type one of these
 requests and press Enter to review it. Click **Find page** once.
 
@@ -1172,6 +1172,32 @@ address and title of each page before continuing. A tie between distinct
 destinations stops the search. The final title must contain the topic
 words together. A title match alone cannot establish content quality.
 
+**Ask by purpose.** Enable **Use local AI for unfamiliar phrases** to
+describe the page you need. You can type or say these requests.
+
+- “Open Python docs and find how to repeat a block of code in Chrome”
+- “In the VS Code docs, how do I remap keys in Edge?”
+- “In the FL Studio manual, how do I reduce audio latency in Chrome?”
+
+The last two examples start in an already open guide. For a supported
+documentation host outside the catalog, type a request such as “On
+docs.example.org/manual/, how do I remap keys for commands in Chrome?”
+Replace the example host and path with the section you are reading.
+
+Click **Find page** to proceed. The local model receives a normalized
+question and a short list of public topic descriptions. It can choose
+a topic or decline. It receives no browser addresses, page text or
+link labels. Supported questions cover programming concepts, drawing
+preferences, appearance, input devices and audio. The cursor looks for
+the chosen heading and checks each page using Windows accessibility.
+For instance, it can look under Customization and Keyboard for Keyboard
+shortcuts. It leaves the settings themselves unchanged.
+
+The app remembers up to 16 verified topic choices in memory for the
+current workspace. The same question in the same browser and guide
+can reuse that choice. The cursor checks the active page again. Turning
+local AI off, clearing hints or disconnecting clears the choices.
+
 These requests require a click even with automatic website visits enabled.
 Opening a guide can start the browser. Each hop opens a new tab and
 leaves earlier tabs available. The site sees visits and can redirect the
@@ -1181,7 +1207,7 @@ scroll into view and try again from the current tab.
 
 ### Follow links on another documentation site
 
-In the Windows source preview, start on a public documentation page
+On Windows, start on a public documentation page
 you trust in Chrome or Edge. Type the host and optionally the section
 you want to stay inside. For example, if the selected tab is already
 under `https://docs.example.org/manual/`, type this in **Ask**.
@@ -1366,8 +1392,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.142.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.142.0.txt)
+1. Get **Open-Computer-Use-0.143.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.143.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

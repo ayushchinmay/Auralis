@@ -1,5 +1,25 @@
 # Open Computer Use measurements
 
+## Windows 0.143.0
+
+In a disposable Chrome profile, the installed panel recognized a
+synthesized request to open the Python docs and find how to repeat a
+block of code. It waited for a click, chose Control flow and reached the
+matching page through the tutorial. A typed request to remap keys in
+the selected documentation section reached Keyboard shortcuts through
+Customization and Keyboard. The observer checked all six visits in
+order. Edge passed the same workflow from source.
+
+Each trial used two local Ollama calls with qwen3.5:4b, a 2,048-token
+context and no reported VRAM spill. A repeated keyboard request checked
+the active tab without another model call or visit. Turning AI off
+cleared both remembered choices. The browser pages were synthetic and
+served over loopback on a private desktop with simulated focus and input.
+The trial did not exercise microphone recognition or live websites.
+
+The isolated upgrade from 0.142.0 passed recovery, preferences, routine
+retention, restart, uninstall and synthetic note retention checks.
+
 ## Finding a topic through visible documentation links
 
 The Windows source preview used Chrome and Edge on private desktops.

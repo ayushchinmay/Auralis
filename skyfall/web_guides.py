@@ -43,7 +43,7 @@ _RESERVED = re.compile(r"(?:^|/)(?:login|logout|sign-in|sign-out|signin|signout|
 
 # Typed scopes can only narrow a visit on an already open documentation
 # page. No site discovery, arbitrary URL, port, query or browser startup.
-_SCOPE = re.compile(r"on ([a-z0-9.-]+(?:/[A-Za-z0-9_.-]+)*/?),? ((?:follow|find) .+)", re.I)
+_SCOPE = re.compile(r"on ([a-z0-9.-]+(?:/[A-Za-z0-9_.-]+)*/?),? ((?:follow|find|how|where) .+)", re.I)
 _PROJECT = r"(?!xn--)[a-z][a-z0-9-]{0,46}[a-z0-9]"
 _DOC_HOST = re.compile(rf"(?:docs\.{_PROJECT}\.(?:org|io|dev|com|net)|{_PROJECT}\.readthedocs\.io)")
 _SECTION = re.compile(r"(?:[a-zA-Z0-9][A-Za-z0-9_-]{0,47}|v?[0-9]{1,3}(?:\.[0-9]{1,3}){1,2})")
@@ -144,6 +144,9 @@ def request(command, app):
         if not first:
             return None
         route = tail[first.end():]
+        if route.lower().startswith(("find how to ", "how ", "where ")):
+            from .guide_topics import discovery
+            return discovery(app, site, current, route)
         if topic := re.fullmatch(r"find (.+)", route, re.I):
             if not _valid(topic[1]) or re.search(r"\b(?:find|and|or)\b", topic[1], re.I):
                 return None

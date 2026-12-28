@@ -114,7 +114,7 @@ static partial class BrowserNav
             case "customization": case "customizing": case "interface": case "preferences":
                 return Regex.IsMatch(topic, @"\b(?:keyboard|shortcuts|keybindings|theme|themes|appearance|toolbar)\b") ? 1 : 0;
             case "tutorial": case "tutorials": case "getting started":
-                return Regex.IsMatch(topic, @"\b(?:loops|control flow|functions|basics|first|installation|setup|quickstart)\b") ? 1 : 0;
+                return Regex.IsMatch(topic, @"\b(?:loops|control flow|functions|data structures|modules|classes|exceptions|basics|first|installation|setup|quickstart)\b") ? 1 : 0;
             case "audio": case "sound":
                 return Regex.IsMatch(topic, @"\b(?:latency|playback|recording|buffer|midi|sample rate)\b") ? 1 : 0;
             case "api": case "api reference":

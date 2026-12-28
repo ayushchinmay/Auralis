@@ -258,7 +258,8 @@ def exercise_sites(name, home, job, app):
     topic = app if app in TOPICS else None
     guides = app.startswith("guide-")
     discover = app.startswith("discover-")
-    app = app.removeprefix("discover-")
+    inferred = app.startswith("discover-ai-")
+    app = app.removeprefix("discover-ai-" if inferred else "discover-")
     reuse = app.startswith("reuse-")
     app = topic.rsplit("-", 1)[1] if topic else app.removeprefix("guide-").removeprefix("reuse-")
     check(branch().startswith("lab/") and app in ("chrome", "msedge"), "private browser required")
@@ -417,7 +418,7 @@ def exercise_sites(name, home, job, app):
             return True
 
         def wait(expected=None):
-            deadline = time.monotonic() + (65 if topic else 36)
+            deadline = time.monotonic() + (85 if topic or inferred else 36)
             while panel.busy:
                 lab.isolated(desk, name)
                 check(time.monotonic() < deadline, "timed out")
@@ -500,16 +501,63 @@ def exercise_sites(name, home, job, app):
                 panel.launch_toggle.invoke()
                 panel.auto_toggle.invoke()
 
-                def find(command, expected, maximum):
+                def find(command, expected, maximum, draft=None):
                     requested.clear()
                     before = list(submitted)
-                    panel.text.set(command + " in " + browser)
-                    panel.open_destination(automatic=True)
+                    if draft:
+                        check(draft.text == command + " in " + browser, "wrong voice command")
+                        panel.voice_draft(draft)
+                    else:
+                        panel.text.set(command + " in " + browser)
+                        panel.open_destination(automatic=True)
                     check(not panel.busy and not panel.automatic_action() and before == submitted and
                           panel.open_button.cget("text") == "Find page" and
-                          f"up to {maximum}" in panel.detail.cget("text"), "review missing for " + command)
+                          f"up to {maximum}" in panel.detail.cget("text").lower(), "review missing for " + command)
                     panel.open_button.invoke()
                     wait(expected)
+
+                if inferred:
+                    from skyfall.router import ViewerRouter
+                    calls = []
+                    choose = ViewerRouter.choose
+
+                    def observe_choice(router, prompt, menu):
+                        check(not any(term in prompt.lower() for term in
+                              (authority, "docs.python.org", "://", "reference examples", "functions.html")),
+                              "browser information in prompt")
+                        calls.append(tuple(menu))
+                        return choose(router, prompt, menu)
+
+                    panel.checkbox.invoke()
+                    wait()
+                    keys = "On docs.python.org/3/tutorial/, how do I remap keys for commands"
+                    command = "Open Python docs and find how to repeat a block of code"
+                    with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+                        audio = synthesize(sample, command.lower() + " in " + browser.lower(), "Zira")
+                        draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                           Event(), ask=True, browser="named")
+                    with patch.object(ViewerRouter, "choose", observe_choice):
+                        find(command, "Topic found", 4, draft)
+                        active("Control flow")
+                        find(keys, "Topic found", 3)
+                        active("Keyboard shortcuts")
+                    check(seen == submitted == ["Python guide", "Python tutorial", "Control flow",
+                          "Customization", "Keyboard", "Keyboard shortcuts"], "wrong inferred route")
+                    check(len(calls) == 2 and "control_flow" in calls[0] and
+                          calls[1] == ("hotkeys", "mouse", "abstain"), "model scope")
+                    with patch.object(session, "model_call", side_effect=RuntimeError("unexpected inference")):
+                        find(keys, "Topic found", 3)
+                    check(len(seen) == len(submitted) == 6 and len(panel.work.guide_meanings) == 2,
+                          "wrong replay")
+                    row = session.router.row
+                    check(row["vram_spill"] is False and row["num_ctx"] == 2048, "model residency")
+                    panel.checkbox.invoke()
+                    wait()
+                    check(not panel.work.guide_meanings, "stale AI meanings")
+                    check(not any(term in str(run.events).lower() for term in
+                          ("keyboard shortcuts", "remap keys", "repeat a", authority, "docs.python.org")), "log")
+                    return dict(browser=browser, voice=True, model=row["selected_model"], calls=len(calls),
+                                num_ctx=row["num_ctx"], vram_spill=row["vram_spill"], replay=True)
 
                 find("Open Python docs and find Control flow", "Topic found", 4)
                 active("Control flow")

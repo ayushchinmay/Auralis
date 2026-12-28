@@ -1052,7 +1052,7 @@ class Panel(RoutinePanel):
             self.message("Sudoku", f"Use {target}. Preview checks the clues. A live site can see puzzle edits.")
 
     def preview_visit(self):
-        from .guide_topics import Article, Topic
+        from .guide_topics import Article, Discovery, Topic
         from .launch import CATALOG
         from .web_guides import Guide
         from .websites import KINDS, ORDINALS, SITES, request
@@ -1062,6 +1062,21 @@ class Panel(RoutinePanel):
             self.message("Switch or open in " + browser,
                          f"Select one {task.site} title and check its address. If missing, visit {task.url}\n"
                          "May start the browser. A misleading title may reveal a different page.")
+            return
+        if isinstance(task, Discovery):
+            if self.ai.get() is not True:
+                self.message("Local AI is off", "Enable local AI or use Find with the page title.")
+                return
+            from .web_guides import GUIDES
+            scope = task.site if task.site in GUIDES else "https://" + task.site
+            start = "Current tab" if task.current else "May start the browser"
+            known = self.work.guide_meanings.get(task.key())
+            heading = (f"Recheck {task.guide(known).steps[0]}" if known in task.choices else
+                       "Local AI will choose a topic from your question")
+            self.detail.configure(height=0)
+            self.message(f"Find a page in {browser}", f"{heading} · {scope}\n{start}. Up to {task.count} new tabs. "
+                         "The site can see visits and redirect your browser.")
+            self.reviewed_web_request = task
             return
         if isinstance(task, Topic):
             from .navigation import LABELS
@@ -1729,6 +1744,7 @@ class Panel(RoutinePanel):
         self.work.tree_replay = ""
         self.work.settings_dialog = None
         self.work.page_meanings.clear()
+        self.work.guide_meanings.clear()
         self.work.page_categories.clear()
         self.work.plan_memory.clear()
         self.work.sudoku_receipt = self.work.sudoku_target = None
@@ -2032,6 +2048,7 @@ class Panel(RoutinePanel):
         self.resume_on_insert = False
         if not self.ai.get():
             self.work.page_meanings.clear()
+            self.work.guide_meanings.clear()
         self.reset()
         if self.ai.get():
             if (self.session.config["ollama"].get("prepare_on_enable", False)
@@ -2191,6 +2208,7 @@ class Panel(RoutinePanel):
 
     def forget_hints(self):
         self.work.page_meanings.clear()
+        self.work.guide_meanings.clear()
         self.dispatch(self.session.forget_hints,
                       lambda _: self.message("Hints cleared", "All remembered phrases for this connection were removed."))
 

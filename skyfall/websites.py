@@ -151,10 +151,10 @@ def request(text, image=None):
     command = text[:scope.start()] if scope else text
     if task := guide_topics.request(command, app, picked=image is not None):
         return task
+    if task := web_guides.request(command, app):
+        return task if not question or isinstance(task, guide_topics.Discovery) else None
     if question:
         return None
-    if task := web_guides.request(command, app):
-        return task
     if length > 160:
         return None
     if match := re.fullmatch(r"switch to (?:(?:my|the) )?([a-z0-9 ]+) tab or open it", command.lower()):
@@ -389,19 +389,33 @@ def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search
     visit = request(text, (work.check.image_name() or "") if picked else None)
     if not visit or (visit.query and approved_search is not True):
         raise ProbeError("tabs_window")
-    if isinstance(visit, web_guides.Guide) and (visit.scoped or visit.discover) and approved_links is not True:
+    discovery = visit if isinstance(visit, guide_topics.Discovery) else None
+    if approved_links is not True and (discovery or
+            (isinstance(visit, web_guides.Guide) and (visit.scoped or visit.discover))):
         raise ProbeError("tabs_window")
     if isinstance(visit, guide_topics.Topic):
         return _topic(work, visit, boundary, stop, ai=ai, allow_start=allow_start,
                       allow_tools=allow_tools, progress=progress)
     app = visit.app
     limit = work.session.config["safety"]["max_batch"]
-    guide = isinstance(visit, web_guides.Guide)
+    guide = isinstance(visit, (web_guides.Guide, guide_topics.Discovery))
     if not guide and visit.reuse and allow_tools is not True:
         raise ProbeError("tabs_window")
     steps = visit.count if guide else (2 if visit.follow else 1)
     if limit < steps:
         return "limit"
+    if discovery:
+        from .ask import Review
+        if ai is not True:
+            return Review("navigation", "Local AI is off", "Enable local AI or use Find with the page title.", "abstain")
+        choice = work.guide_meanings.pop(discovery.key(), None)
+        if choice not in discovery.choices:
+            if progress:
+                progress((0, steps, "Choosing a topic locally"))
+            choice = guide_topics.resolve_discovery(discovery, work, boundary, stop)
+        if choice is None:
+            return Review("navigation", "No clear topic", "Try a specific page title. No address was sent.", "abstain")
+        visit = discovery.guide(choice)
     run = work.session.run
     with ExitStack() as stack:
         caller = stack.enter_context(target.caller(boundary[1]))
@@ -426,6 +440,11 @@ def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search
         caller()
         guard = stack.enter_context(DispatchGuard(boundary, stop, target_focus=window[1]))
         result = _observe(run, window, guard, stop, path, visit, progress, work=work)
+        if discovery and result == "topic_reached" and not stop.is_set():
+            guard.check()
+            if len(work.guide_meanings) >= 16:
+                work.guide_meanings.pop(next(iter(work.guide_meanings)))
+            work.guide_meanings[discovery.key()] = choice
         confirmed = result in ("opened", "followed", "guide_opened", "topic_reached", "reused")
         status = "unverified" if result in ("wrong_site", "tab_uncertain") else result
         run.emit(dict(event="browser_navigation", action="website", status="opened" if confirmed else status))

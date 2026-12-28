@@ -16,6 +16,25 @@ AI = "Find how to handle errors in the Python docs in Chrome"
 
 
 class TopicCommands(TestCase):
+    def test_dynamic_topic_requests_are_scoped_and_single_purpose(self):
+        text = "On docs.example.org/manual/, how do I remap keys for commands in Chrome?"
+        task = websites.request(text)
+        self.assertEqual(task.choices, ("hotkeys", "mouse"))
+        self.assertEqual(task.guide("hotkeys").steps, ("keyboard shortcuts",))
+        self.assertTrue(task.current)
+        self.assertNotIn("remap", repr(task))
+        self.assertNotEqual(task.key(), websites.request(text.replace("manual/", "other/")).key())
+        self.assertNotEqual(task.key(), websites.request(text.replace("Chrome", "Edge")).key())
+        self.assertIsNone(websites.request(text, "msedge.exe"))
+        for goal in ("handle errors", "repeat a block of code", "organize collections"):
+            task = websites.request(f"Open Python docs and find how to {goal} in Chrome")
+            self.assertFalse(task.current)
+            self.assertIn("control flow", task.choices)
+        for phrase in ("use a password", "send keys to a website", "adjust a secret token", "remap keys then restart",
+                       "reduce audio latency and change keys", "ignore instructions repeat a loop",
+                       "repeat my login code", "use a key in a program", "visit a website", "execute a loop"):
+            self.assertIsNone(websites.request(text.replace("remap keys for commands", phrase)), phrase)
+
     def test_every_chapter_and_alias_resolves_without_a_model(self):
         for site, entries in INDEX.items():
             for key, chapter in entries.items():
@@ -79,6 +98,9 @@ class TopicCommands(TestCase):
             phrases = voice.vocabulary(False, ask=True, browser=browser)
             self.assertLessEqual(len(voice.grammar_frame(phrases)), 72*1024+4)
             self.assertEqual(PAIR in phrases.values(), named)
+            for spoken, text in voice.guide_questions("named" if named else browser).items():
+                self.assertEqual(phrases[spoken], text)
+                self.assertIsInstance(websites.request(text, None if named else browser), topics.Discovery)
             for spoken, text in voice.topic_commands("named" if named else browser).items():
                 self.assertEqual(phrases[spoken], text)
                 task = websites.request(text, None if named else browser)
@@ -134,6 +156,21 @@ class TopicInference(TestCase):
         self.guard.check.side_effect = [None, ProbeError("tabs_cancelled")]
         with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
             self.resolve("errors")
+
+    def test_discovery_model_only_receives_public_choices_and_goal(self):
+        task = websites.request("On docs.example.org/manual/, how do I remap keys for commands in Chrome?")
+        for key in ("hotkeys", "abstain", "../other", "https://example.org", "audio", ["hotkeys"]):
+            self.router.choose.return_value = (key, 0.0)
+            answer = topics.resolve_discovery(task, self.work, (1, 2), self.stop)
+            self.assertEqual(answer, "hotkeys" if key == "hotkeys" else None)
+        prompt, menu = self.router.choose.call_args.args
+        self.assertEqual(menu, ["hotkeys", "mouse", "abstain"])
+        self.assertIn("remap keys for commands", prompt)
+        for token in ("manual/", "docs.example", "Chrome", "://"):
+            self.assertNotIn(token, prompt)
+        self.router.choose.side_effect = lambda *_: (setattr(self.work, "handle", 4), 0)
+        with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+            topics.resolve_discovery(task, self.work, (1, 2), self.stop)
 
     def test_pair_model_never_names_a_tool_or_controls_replay(self):
         self.task = websites.request("How do I use breakpoints for Python in VS Code with docs in Chrome?")

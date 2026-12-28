@@ -184,6 +184,18 @@ def documentation_commands(browser):
             for suffix in suffixes for key, title in forms.items()}
 
 
+def guide_questions(browser):
+    forms = (
+        ("open python docs and find how to repeat a block of code",
+         "Open Python docs and find how to repeat a block of code"),
+        ("in the vs code docs how do i remap keys", "In the VS Code docs, how do I remap keys"),
+        ("in the f l studio manual how do i reduce audio latency",
+         "In the FL Studio manual, how do I reduce audio latency"),
+    )
+    suffixes = (" in Chrome", " in Edge") if browser == "named" else ("",)
+    return {phrase + suffix.lower(): command + suffix for phrase, command in forms for suffix in suffixes}
+
+
 def topic_commands(browser):
     forms = {
         "find for loops in the python docs": "Find for loops in the Python docs",
@@ -354,6 +366,7 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 phrases.update(site_commands(browser))
                 phrases.update(documentation_commands(browser))
                 phrases.update(topic_commands(browser))
+                phrases.update(guide_questions(browser))
             if browser == "desktop-tabs":
                 phrases.update(desktop_tab_commands())
                 for target in ("audio devices", "the sample rate", "the buffer size", "keyboard shortcuts",

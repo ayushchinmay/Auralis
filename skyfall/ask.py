@@ -112,7 +112,7 @@ class Workspace:
         self.session = session
         self.lease, self.adapters = ExitStack(), ExitStack()
         self.flow = None
-        self.pid = self.kind = self.check = self.pending = self.ticket = self.listing = None
+        self.pid = self.handle = self.kind = self.check = self.pending = self.ticket = self.listing = None
         self.writable = self.restore = False
         self._view_binding = self._pending_phrase = None
         self.completed = 0
@@ -123,6 +123,7 @@ class Workspace:
         self.menu_hints = None
         self.settings_dialog = None
         self.page_meanings = {}
+        self.guide_meanings = {}
         self.page_categories = {}
         self.sudoku_target = None
         self.sudoku_receipt = None
@@ -184,6 +185,7 @@ class Workspace:
         self.menu_hints = None
         self.settings_dialog = None
         self.page_meanings.clear()
+        self.guide_meanings.clear()
         self.page_categories.clear()
         self.sudoku_target = None
         self.sudoku_receipt = None
@@ -191,7 +193,7 @@ class Workspace:
         self.code_receipt = None
         self.rule_receipt = None
         self.title_receipt = None
-        self.pid = self.check = None
+        self.pid = self.handle = self.check = None
         self.writable = False
         try:
             self._drop_adapter()

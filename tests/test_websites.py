@@ -221,6 +221,31 @@ class WebHandoff(TestCase):
         self.assertNotIn("example.org", str(self.work.session.run.emit.call_args_list))
         self.work.session.model_call.assert_not_called()
 
+    def test_inferred_headings_require_approval_and_verified_replay(self):
+        text = "On docs.example.org/manual/, how do I remap keys in Chrome?"
+        with patch.object(websites.guide_topics, "resolve_discovery", return_value=None) as resolve:
+            with self.assertRaisesRegex(ProbeError, "tabs_window"):
+                self.act(text, ai=True)
+            for grant in (False, 1, "yes"):
+                self.assertEqual(self.act(text, approved_links=True, ai=grant), "abstain")
+            resolve.assert_not_called()
+            self.assertEqual(self.act(text, approved_links=True, ai=True), "abstain")
+            self.helper.assert_not_called()
+            self.assertFalse(self.work.guide_meanings)
+            resolve.return_value = "hotkeys"
+            self.receive.side_effect = ["ready", "stable", "candidate keys.html", "stable", "found"]
+            self.assertEqual(self.act(text, approved_links=True, ai=True), "topic_reached")
+            self.assertEqual(self.submit.call_args.args[1].url, "https://docs.example.org/manual/keys.html")
+            self.assertEqual(self.work.guide_meanings, {request(text).key(): "hotkeys"})
+            resolve.reset_mock()
+            self.receive.side_effect = ["ready", "stable", "present"]
+            self.assertEqual(self.act(text, approved_links=True, ai=True), "topic_reached")
+            self.receive.side_effect = ["wrong-guide"]
+            self.assertEqual(self.act(text, approved_links=True, ai=True), "wrong_guide")
+            self.assertFalse(self.work.guide_meanings)
+            resolve.assert_not_called()
+            self.submit.assert_called_once()
+
     def test_discovery_reuses_one_goal_and_requires_final_confirmation(self):
         text = "In the Python docs, find Keyboard shortcuts in Chrome"
         with self.assertRaisesRegex(ProbeError, "tabs_window"):
