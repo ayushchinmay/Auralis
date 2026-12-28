@@ -332,6 +332,30 @@ page title alone cannot complete it. The cursor stops at the first view
 with one visible match and leaves the value alone. Other views may have
 the same label. A duplicate in the current view stops the search.
 
+### Find two settings together from source
+
+In a picked settings dialog, try “Find both sample rate and buffer size
+settings in preferences”. From a picked main window, use “Open
+preferences and find both sample rate and buffer size settings”.
+Preview checks the wording. Choose **Open page** to run it, or enable
+automatic navigation to run it on Enter or a supported voice request.
+
+The cursor checks the selected page first, then related categories and
+tabs within one move limit. It looks for one visible control per label
+on the same page. A page with just one matching control is insufficient.
+It marks the two controls in request order when visible and leaves
+their values untouched. A duplicate on a page stops the search. On a
+miss or duplicate, the cursor attempts to return if the layout is stable.
+Interruption stops further moves, including the return.
+
+Type two different labels of up to six words each. Voice supports the
+example above and three other pairs, “input device and output device”,
+“playback offset and playback volume” and “font size and line spacing”.
+Use a trusted app with accessible settings pages. Neither names nor
+values from the window go to an AI model.
+
+### Reusing settings routes
+
 While connected, the cursor remembers up to 32 verified category and
 tab preferences across exact labels and built-in topics. For example,
 if Playback Offset was under Audio → Devices, it checks Devices first

@@ -1232,6 +1232,10 @@ class Panel(RoutinePanel):
         if isinstance(goal, Search) and goal.control:
             self.detail.configure(height=0)
             where = "Open app preferences and search" if explicit else "Search this settings window"
+            if goal.pair:
+                self.message("Find both settings", f"{where} for {goal.preview} on the same page. "
+                             "The cursor may switch categories and tabs. Both values stay unchanged.")
+                return
             self.message("Find a setting", f"{where} for {goal.preview}. The cursor may switch categories "
                          "and tabs. It leaves the value unchanged.")
             return

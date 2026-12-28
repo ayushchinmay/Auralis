@@ -252,12 +252,18 @@ static partial class TreeNav
     {
         public Sheet top, inner;
         public string[] evidence;
-        public Rectangle box;
+        public Rectangle box, second;
+        public bool Complete {
+            get { return Pair ? evidence.Length == 2 && !box.IsEmpty && !second.IsEmpty : evidence.Length == 1; }
+        }
+        public bool Ambiguous {
+            get { return evidence.Length > 1 && !Complete; }
+        }
 
         public bool Same(Layout other)
         {
             return top.Same(other.top) && (inner == null ? other.inner == null : inner.Same(other.inner)) &&
-                   evidence.SequenceEqual(other.evidence) && box == other.box;
+                   evidence.SequenceEqual(other.evidence) && box == other.box && second == other.second;
         }
     }
 
@@ -267,14 +273,16 @@ static partial class TreeNav
         @"\A(?: \((?:ms|s|hz|khz|db|px|pt|mm|cm|dpi|fps|%|samples)\))?:?\z",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    static string CaptionMatch(AutomationElement caption)
+    static bool Pair { get { return controlOnly && wanted.Length == 2; } }
+
+    static string CaptionMatch(string name, out int index)
     {
-        string name = caption.Current.Name;
+        index = -1;
         if (String.IsNullOrEmpty(name) || name.Length > 64) return null;
         for (int i = 0; i < wanted.Length; ++i) {
             if (!name.StartsWith(wanted[i],StringComparison.OrdinalIgnoreCase)) continue;
             var suffix = name.Substring(wanted[i].Length);
-            if (CaptionUnit.IsMatch(suffix)) return i + "|" + suffix;
+            if (CaptionUnit.IsMatch(suffix)) { index = i; return i + "|" + suffix; }
         }
         return null;
     }
@@ -282,9 +290,11 @@ static partial class TreeNav
     // Some providers expose a separate caption and an unnamed slider.
     // Require one isolated two-element row, not just nearby screen text.
     static string SliderEvidence(AutomationElement parent, AutomationElementCollection siblings,
-                                 AutomationElement slider)
+                                 AutomationElement slider, out int index)
     {
-        if (slider.Current.Name != "") return CaptionMatch(slider);
+        index = -1;
+        string name = slider.Current.Name;
+        if (name != "") return CaptionMatch(name,out index);
         if (siblings.Count != 2 || parent.Current.ControlType != ControlType.Group ||
             !Automation.Compare(siblings[1],slider)) return null;
         var caption = siblings[0];
@@ -292,7 +302,7 @@ static partial class TreeNav
             !DirectChild(parent,caption)) return null;
         var link = slider.Current.LabeledBy;
         if (link != null && !Automation.Compare(link,caption)) return null;
-        var text = CaptionMatch(caption);
+        var text = CaptionMatch(caption.Current.Name,out index);
         if (text == null) return null;
         var a = caption.Current.BoundingRectangle;
         var b = slider.Current.BoundingRectangle;
@@ -307,15 +317,16 @@ static partial class TreeNav
     // A question by purpose may refer to a setting rather than a page
     // title. Only test labels of passive selectors. Never read a value,
     // inspect an edit or match a button that could perform an action.
-    static string[] Evidence(Sheet strip, out Rectangle box)
+    static string[] Evidence(Sheet strip, out Rectangle box, out Rectangle second)
     {
-        box = Rectangle.Empty;
+        box = second = Rectangle.Empty;
         if ((!controlOnly && wanted.Length < 2) || SensitiveBranch.IsMatch(strip.labels[strip.active]))
             return new string[0];
         var names = wanted.Select(s => (Condition)new PropertyCondition(
             AutomationElement.NameProperty,s,PropertyConditionFlags.IgnoreCase)).ToArray();
         Condition condition = names.Length == 1 ? names[0] : new OrCondition(names);
         var result = new List<string>();
+        var seen = new HashSet<string>();
         var queue = new Queue<AutomationElement>();
         queue.Enqueue(strip.content);
         int capacity = 160;
@@ -332,13 +343,23 @@ static partial class TreeNav
                     type != ControlType.CheckBox && type != ControlType.RadioButton) continue;
                 if (!Safe(child) || !DirectChild(parent,child)) continue;
                 if (group) { queue.Enqueue(child); continue; }
-                string proof = type == ControlType.Slider ? SliderEvidence(parent,children,child) :
-                    child.FindFirst(TreeScope.Element,condition) == null ? null : "exact";
+                int index = 0;
+                string proof;
+                if (type == ControlType.Slider)
+                    proof = SliderEvidence(parent,children,child,out index);
+                else if (Pair) {
+                    index = Array.FindIndex(names,n => child.FindFirst(TreeScope.Element,n) != null);
+                    proof = index < 0 ? null : "exact" + index;
+                } else proof = child.FindFirst(TreeScope.Element,condition) == null ? null : "exact";
                 if (proof == null) continue;
                 var r = child.Current.BoundingRectangle;
                 if (!r.IsEmpty && r.Width > 0 && r.Height > 0) {
-                    result.Add(Id(parent) + "|" + Id(child) + "|" + type.Id + "|" + proof);
-                    box = new Rectangle((int)r.X,(int)r.Y,(int)r.Width,(int)r.Height);
+                    var bounds = new Rectangle((int)r.X,(int)r.Y,(int)r.Width,(int)r.Height);
+                    string identity = Id(child);
+                    Require(seen.Add(identity),"changed");
+                    result.Add(Id(parent) + "|" + identity + "|" + type.Id + "|" + proof);
+                    if (Pair && index == 1) second = bounds;
+                    else box = bounds;
                 }
             }
         }
@@ -371,10 +392,10 @@ static partial class TreeNav
     {
         var top = ReadTop();
         var inner = FindSheet(top.content,false);
-        Rectangle box;
-        var evidence = Evidence(inner ?? top,out box);
+        Rectangle box, second;
+        var evidence = Evidence(inner ?? top,out box,out second);
         Check();
-        return new Layout { top = top, inner = inner, evidence = evidence, box = box };
+        return new Layout { top = top, inner = inner, evidence = evidence, box = box, second = second };
     }
 
     static void Pause(int ms)
@@ -422,7 +443,7 @@ static partial class TreeNav
                 // interval on a miss. A result still needs a separate stable read.
                 long settle = age.ElapsedMilliseconds + 300;
                 for (int poll = 0; visiting && poll < 2 &&
-                     (nested ? after.evidence.Length == 0 : after.inner == null); ++poll) {
+                     (nested ? !after.Complete && !after.Ambiguous : after.inner == null); ++poll) {
                     Pause(poll == 0 ? 85 : (int)Math.Max(0,settle - age.ElapsedMilliseconds));
                     after = ReadLayout();
                     Require(prior.top.Same(after.top,nested) && (!nested || strip.Same(after.inner,false)) &&
@@ -468,7 +489,11 @@ static partial class TreeNav
         Require(state.Same(ReadLayout()),"changed");
         // Only draw a reviewed public topic. Leave the value untouched.
         string caption = controlOnly ? "Setting found" : Char.ToUpperInvariant(wanted[0][0]) + wanted[0].Substring(1);
-        if (PointAt(new Target(state.box,null,true,true),caption,"ring")) {
+        if (Pair && PointAt(new Target(state.box,null,true,true),"First setting","ring")) {
+            Pause(300);
+            Require(state.Same(ReadLayout()),"changed");
+        }
+        if (PointAt(new Target(Pair ? state.second : state.box,null,true,true),Pair ? "Second setting" : caption,"ring")) {
             Pause(380);
             Require(state.Same(ReadLayout()),"changed");
         }
@@ -479,7 +504,7 @@ static partial class TreeNav
     // Category and tab moves always come from these fixed public names.
     static string[] ControlCategories()
     {
-        var words = wanted[0].Split(' ', '-');
+        var words = String.Join(" ",wanted).Split(' ', '-');
         if (words.Intersect(new[]{"audio","sound","playback","recording","midi","buffer","latency",
                                   "volume","microphone","sample","output","input"}).Any())
             return new[]{"audio","sound","devices","playback","recording","hardware"};
@@ -496,7 +521,7 @@ static partial class TreeNav
     {
         switch (ControlCategories()[0]) {
             case "audio":
-                if (wanted[0].Split(' ', '-').Intersect(new[]{"microphone","recording","input"}).Any())
+                if (String.Join(" ",wanted).Split(' ', '-').Intersect(new[]{"microphone","recording","input"}).Any())
                     return new[]{"recording","input","devices","hardware","advanced"};
                 return new[]{"playback","output","devices","hardware","advanced"};
             case "input": return new[]{"mouse","keyboard","controls","input","advanced"};
@@ -554,8 +579,8 @@ static partial class TreeNav
             if (!Sheets.Returnable.Contains(origin) || inner.labels.Count(x => x == origin) != 1) break;
             if (remaining <= reserve) { limited = true; break; }
             state = ChangeTab(state,true,index,"inspect");
-            if (state.evidence.Length > 1) { problem = "ambiguous"; break; }
-            if (state.evidence.Length == 1) return FoundControl(state);
+            if (state.Ambiguous) { problem = "ambiguous"; break; }
+            if (state.Complete) return FoundControl(state);
         }
         if (state.inner.active != inner.active) {
             state = ChangeTab(state,true,inner.active,"back");
@@ -597,8 +622,8 @@ static partial class TreeNav
                 if (!nested && after.inner != null) Require(!after.inner.labels.Any(wanted.Contains),"changed");
                 return FoundPage(after,"opened");
             }
-            if (state.evidence.Length > 1) return Miss(start,state,"ambiguous");
-            if (state.evidence.Length == 1) return FoundControl(state);
+            if (state.Ambiguous) return Miss(start,state,"ambiguous");
+            if (state.Complete) return FoundControl(state);
             string result = InspectTabs(start,ref state,categories,ref limited);
             if (result != null) return result;
             int next = -1;

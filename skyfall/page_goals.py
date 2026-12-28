@@ -44,6 +44,8 @@ _ALIASES = {
     "midi device": "midi", "audio buffers": "buffer size",
 }
 _EXACT = re.compile(r"(?:find|open|show(?: me)?|where is) (?:the )?(.+) page")
+_PAIR = re.compile(
+    r"(?:find|show(?: me)?|where are) both (?:the )?(.+?) and (?:the )?(.+) settings")
 _CONTROL = re.compile(r"(?:find|open|show(?: me)?|where is|where can i find|where (?:can|do) i (?:adjust|change)) (?:the )?(.+) setting")
 _SCOPED_TOPIC = re.compile(
     r"(?:where (?:is|are)|where can i find|take me to|go to|find|open|show(?: me)?) (?:the |my )?(.+)")
@@ -68,12 +70,19 @@ class Search:
 
     def __post_init__(self):
         if (type(self.labels) is not tuple or not 1 <= len(self.labels) <= 4 or type(self.control) is not bool
-                or (self.control and len(self.labels) != 1)
+                or (self.control and len(self.labels) > 2)
                 or not all(_label(label) and not _RESERVED.search(label) for label in self.labels)
-                or (len(self.labels) > 1 and self.labels not in _GROUPS)):
+                or (self.control and len(self.labels) == 2 and self.labels[0] == self.labels[1])
+                or (not self.control and len(self.labels) > 1 and self.labels not in _GROUPS)):
             raise ValueError("Invalid settings page search")
 
+    @property
+    def pair(self):
+        return self.control and len(self.labels) == 2
+
     def command(self) -> str:
+        if self.pair:
+            return f"Find both {self.labels[0].title()} and {self.labels[1].title()} settings in preferences"
         if self.control:
             return f"Find the {self.labels[0].title()} setting in preferences"
         if len(self.labels) == 1:
@@ -83,6 +92,8 @@ class Search:
     @property
     def preview(self) -> str:
         names = [label.title().replace("Ui ", "UI ").replace("Midi", "MIDI") for label in self.labels]
+        if self.pair:
+            return " and ".join(names)
         return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
 
 
@@ -97,11 +108,11 @@ def request(text, image=None):
         if image is None:
             return None
         body = phrase
-    if match := _CONTROL.fullmatch(body):
+    if match := _PAIR.fullmatch(body) or _CONTROL.fullmatch(body):
         if image and image.lower() in ("pcbnew.exe", "eeschema.exe", "audacity.exe"):
             return None
         try:
-            return Search((match[1],), control=True)
+            return Search(match.groups(), control=True)
         except ValueError:
             return None
     if scoped and (match := _EXACT.fullmatch(body)):
@@ -130,6 +141,10 @@ def vocabulary(image) -> dict[str, str]:
                "How do I remap shortcuts for tools", "Where can I change the font size"]
     if image.lower() not in ("pcbnew.exe", "eeschema.exe"):
         if image.lower() != "audacity.exe":
+            for pair in ("playback offset and playback volume", "input device and output device",
+                         "sample rate and buffer size", "font size and line spacing"):
+                phrases.extend((f"Find both {pair} settings in preferences",
+                                f"Open preferences and find both {pair} settings"))
             phrases.extend(("Find the playback offset setting in preferences",
                             "Open preferences and find the playback offset setting",
                             "Open preferences and find the scroll speed setting",

@@ -790,7 +790,11 @@ class Workspace:
             if isinstance(goal, page_goals.Search) and goal.control:
                 title = "Setting found"
                 detail = "The requested control is visible. Its value is unchanged."
-            if isinstance(goal, page_goals.Search) and len(goal.labels) > 1 and goal.labels[0] in ("audio output", "audio input"):
+                if goal.pair:
+                    title = "Both settings found"
+                    detail = "Verified both controls on the same page. No values changed."
+            if (isinstance(goal, page_goals.Search) and not goal.control and len(goal.labels) > 1
+                    and goal.labels[0] in ("audio output", "audio input")):
                 title = goal.labels[0].capitalize() + " found"
                 detail = "The cursor left the device selection unchanged."
             if purpose and lease is self.check and goal.labels[0] in purpose.choices:

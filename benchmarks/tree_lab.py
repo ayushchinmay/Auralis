@@ -102,6 +102,8 @@ def exercise_tree(name, home, job, task):
                    "sidebar-routing-control-tree", "sidebar-routing-control-tree-duplicate",
                    "sidebar-routing-control-tree-late", "sidebar-routing-control-caption",
                    "sidebar-routing-control-caption-unit", "sidebar-routing-control-caption-crowded",
+                   "menu-uia-sidebar-routing-control-pair", "sidebar-routing-control-pair-stop",
+                   "sidebar-routing-control-pair", "sidebar-routing-control-pair-split", "sidebar-routing-control-pair-duplicate",
                    "sidebar-routing-control-caption-duplicate", "sidebar-routing-control-caption-extra",
                    "sidebar-routing-control-tree-values", "sidebar-routing-control-tree-toggle",
                    "sidebar-routing-control-tree-wrong", "sidebar-routing-tree", "sidebar-routing-tree-stop",
@@ -199,6 +201,50 @@ def exercise_tree(name, home, job, task):
                 check(state() == (34,2,1,1,0,1,0), "wrong tree topic")
                 navigate(panel.work.tree_replay, "present")
                 check(state() == (34,2,1,1,0,1,0), "topic replay changed tree")
+                return
+            if "control-pair" in task:
+                text = "Find both playback offset and playback volume settings in preferences"
+                draft = None
+                if task.endswith("-stop"):
+                    stop, moves = ApprovalStop(), []
+                    def interrupt_pair(index, total, label):
+                        moves.append(index)
+                        if index == 2:
+                            stop.set()
+                    review = panel.work.navigate_tree(text, boundary=(70,origin), stop=stop, progress=interrupt_pair)
+                    check(moves == [1,2] and review.outcome == "interrupted" and state() == (31,1,1,0,0,1,0)
+                          and not panel.work.tree_replay and not panel.work.page_categories, "pair stop")
+                    results.append(review.outcome)
+                    return
+                if menu:
+                    text = "Open preferences and find both playback offset and playback volume settings"
+                    with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
+                        speech_only(engine)
+                        pcm = synthesize(speaker, text.lower(), "Zira")
+                        draft = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
+                                           Event(), ask=True, browser="desktop-tabs")
+                    check(draft.text == text and not draft.review_only, "pair speech recognition")
+                    panel.voice_draft(draft)
+                else:
+                    panel.text.set(text)
+                    panel.preview()
+                wait()
+                check(not focus and state() == (1,0,0,0,0,0,0), "pair preview moved")
+                panel.auto_toggle.invoke()
+                if task.endswith(("-split", "-duplicate")):
+                    navigate(text, "returned_missing" if task.endswith("-split") else "returned_ambiguous", mode="enter")
+                    check(state() == (1,4,2,2,0,1,0) and not panel.work.tree_replay and
+                          not panel.work.page_categories, "failed pair left an action or route")
+                    return
+                navigate(text, "opened", mode="enter", draft=draft)
+                check(not menu or target_window() != hwnd, "missed preferences")
+                check(panel.summary.cget("text") == "Both settings found" and
+                      state() == (34,2,1,1,0,1,0), "partial page accepted")
+                if menu:
+                    navigate(panel.work.tree_replay, "present")
+                else:
+                    verify_rings(panel.work.tree_replay, 2)
+                check(state() == (34,2,1,1,0,1,0), "pair replay moved")
                 return
             if "routing-control" in task and not task.endswith("-replay"):
                 text = "Find the playback offset setting in preferences"
@@ -407,13 +453,16 @@ def exercise_tree(name, home, job, task):
             results.append(result.outcome)
 
         def ring():
-            # Start with the category selected. No tab movement or other
-            # overlay is expected during the second request.
+            navigate("Find the Hardware page in settings", "opened")
+            check(state() == (6, 1, 1, 0, 0, 0, 0), "hardware not selected")
+            verify_rings("Where is the sample rate in settings?", 1)
+
+        def verify_rings(text, count):
+            # Start with the destination selected, so navigation pointers
+            # cannot be mistaken for a control ring.
             from skyfall import tree_navigation
             from skyfall.windows import helper_process
-            navigate("Find the Hardware page in settings", "opened")
             before = state()
-            check(before == (6, 1, 1, 0, 0, 0, 0), "hardware not selected")
             helper = []
 
             @contextmanager
@@ -430,8 +479,8 @@ def exercise_tree(name, home, job, task):
 
             with (patch.object(tree_navigation, "helper_process", record),
                   patch("skyfall.interruption.input_reader", return_value=sample)):
-                navigate("Where is the sample rate in settings?", "present")
-            check(len(helper) == 1 and len(layers) == 1 and not lab.layers(desk, helper[0]) and state() == before,
+                navigate(text, "present")
+            check(len(helper) == 1 and len(layers) == count and not lab.layers(desk, helper[0]) and state() == before,
                   "missing or stale passive layer " + str((len(helper), len(layers), state())))
 
         def known_path():
@@ -883,7 +932,7 @@ def exercise_tree(name, home, job, task):
             check(not any(s in str(run.events).lower() for s in (
                 "colors", "preferences", "channels", "advanced", "fonts", "units", "fixture text", "millimeters",
                 "buffer size", "audio device", "sample rate", "midi", "synthetic value",
-                "audio output", "output device", "recording device", "playback offset")),
+                "audio output", "output device", "recording device", "playback offset", "playback volume")),
                   "fixture data in audit")
             panel.attach(None)
             wait()
@@ -894,7 +943,7 @@ def exercise_tree(name, home, job, task):
     if menu:
         return dict(statuses=results, selections=selections, decoy_actions=actions, model_calls=calls.call_count,
                     panel_ms=durations,
-                    speech=ai or task in ("menu-pages", "menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
+                    speech=ai or task in ("menu-uia-sidebar-routing-control-pair", "menu-pages", "menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
                     relocated=ai, reused="present" in results,
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])

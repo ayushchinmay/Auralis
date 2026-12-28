@@ -42,6 +42,25 @@ class TreeNavigationTests(TestCase):
         with self.assertRaisesRegex(ProbeError, "tabs_invalid_request"):
             self.exchange([], goal=goal, allow_tabs=False)
 
+    def test_pair_keeps_one_move_budget_and_independent_hint(self):
+        goal = tree_goals.request("Find both playback offset and playback volume settings in preferences")
+        single = tree_goals.request("Find the playback offset setting in preferences")
+        self.assertNotEqual(tree_navigation._hint_key(goal), tree_navigation._hint_key(single))
+        hint = tree_navigation.CategoryHint()
+        self.assertEqual(self.exchange(["visit 1", "inspect 2", "reached 1 1"], goal=goal,
+                                       category=hint, limit=4), "opened")
+        self.assertEqual(self.commands(), [b"pair-0 4 cGxheWJhY2sgb2Zmc2V0 cGxheWJhY2sgdm9sdW1l", b"go", b"go"])
+        self.assertEqual((hint.verified, hint.verified_tab), (1,1))
+        for reply in ("expand 1", "select 1", "invoke 1", "opened", "reached", "present 7"):
+            self.child.stdin = BytesIO()
+            with self.assertRaisesRegex(ProbeError, "tabs_unverified"):
+                self.exchange([reply], goal=goal, category=hint)
+            self.assertNotIn(b"go", self.commands())
+        with self.assertRaisesRegex(ProbeError, "tabs_invalid_request"):
+            self.exchange([], goal=goal, allow_tabs=False)
+        with self.assertRaisesRegex(ProbeError, "tabs_unverified"):
+            self.exchange(["visit 1", "inspect 2"], goal=goal, limit=3)
+
     def test_fresh_acknowledgment_per_action(self):
         progress = []
         state = self.exchange(["expand 2", "select 3", "opened"], progress=lambda *row: progress.append(row))

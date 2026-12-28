@@ -354,7 +354,8 @@ static partial class TreeNav
         var fields = line.Split(' ');
         if (!kicad && !audacity &&
             ((fields.Length >= 4 && Regex.IsMatch(fields[0],@"\Adiscover-(?:0|(?:[1-9]|1[0-5])(?:-[1-5])?)\z")) ||
-             (fields.Length == 3 && Regex.IsMatch(fields[0],@"\Acontrol-(?:0|[1-6](?:-[1-5])?)\z")))) {
+             (fields.Length == 3 && Regex.IsMatch(fields[0],@"\Acontrol-(?:0|[1-6](?:-[1-5])?)\z")) ||
+             (fields.Length == 4 && Regex.IsMatch(fields[0],@"\Apair-(?:0|[1-6](?:-[1-5])?)\z")))) {
             var hints = fields[0].Split('-');
             preferredCategory = int.Parse(hints[1]);
             if (hints.Length == 3) preferredTab = int.Parse(hints[2]);
@@ -372,8 +373,8 @@ static partial class TreeNav
             string status = OpenPreferences(locate,preferred);
             return combined ? Handoff(status,limit,locate) : status;
         }
-        if (fields[0] == "control") {
-            Require(!kicad && !audacity && fields.Length == 3);
+        if (fields[0] == "control" || fields[0] == "pair") {
+            Require(!kicad && !audacity && fields.Length == (fields[0] == "pair" ? 4 : 3));
             controlOnly = true;
             fields[0] = "discover";
         }

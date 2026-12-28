@@ -137,7 +137,7 @@ static partial class TreeNav
         budget = remaining;
         Require(wanted.Distinct().Count() == wanted.Length);
         if (controlOnly) {
-            Require(wanted.Length == 1 && !SensitiveBranch.IsMatch(wanted[0]));
+            Require(wanted.Length <= 2 && !wanted.Any(s => SensitiveBranch.IsMatch(s)));
             // A matching page name is not evidence of a matching control.
             return DiscoverTabs();
         }

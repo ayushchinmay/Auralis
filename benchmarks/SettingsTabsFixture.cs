@@ -139,7 +139,7 @@ static class SettingsTabsFixture
                     if (!isolated() || invoked >= (mode == "menu-uia-late" ? 3 : 1) ||
                         (mode != "menu-uia" && mode != "menu-uia-late" && mode != "menu-uia-voice" &&
                          mode != "menu-uia-sidebar" && mode != "menu-uia-sidebar-routing" &&
-                         mode != "menu-uia-sidebar-routing-control")) {
+                         mode != "menu-uia-sidebar-routing-control" && mode != "menu-uia-sidebar-routing-control-pair")) {
                         ++actions; report(); return;
                     }
                     ++invoked;
@@ -373,7 +373,13 @@ static class SettingsTabsFixture
                     if (mode.EndsWith("-duplicate")) player.Children.Add(output);
                 } else if (mode != "sidebar-routing-missing" && !mode.EndsWith("-replay"))
                     player.Children.Add(output);
-                if (mode == "sidebar-routing-duplicate" || mode == "sidebar-routing-control-duplicate" || mode == "sidebar-routing-control-tree-duplicate") {
+                if (mode.Contains("-pair") && !mode.EndsWith("-split")) {
+                    var volume = new Slider { Height = 24, Width = 180, Value = 4 };
+                    volume.ValueChanged += delegate { ++changes; window.Title = "changed"; };
+                    AutomationProperties.SetName(volume,"Playback volume (dB)");
+                    player.Children.Add(volume);
+                }
+                if (mode.EndsWith("-pair-duplicate") || mode == "sidebar-routing-duplicate" || mode == "sidebar-routing-control-duplicate" || mode == "sidebar-routing-control-tree-duplicate") {
                     var other = new Slider { Height = 28, Width = 110 };
                     AutomationProperties.SetName(other,exact ? "Playback offset" : "Playback device");
                     player.Children.Add(other);
@@ -426,6 +432,12 @@ static class SettingsTabsFixture
         list.SelectedIndex = 0;
         if (mode == "sidebar-multiple") list.SelectionMode = SelectionMode.Multiple;
         var start = new StackPanel();
+        if (mode.Contains("-pair")) {
+            var partial = new Slider { Height = 24, Width = 180, Value = 2 };
+            AutomationProperties.SetName(partial,"Playback volume");
+            partial.ValueChanged += delegate { ++changes; window.Title = "changed"; };
+            start.Children.Add(partial);
+        }
         var decoy = new Button { Content = "Buffer Size" };
         start.Children.Add(decoy);
         var password = new PasswordBox();

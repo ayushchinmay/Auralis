@@ -47,6 +47,11 @@ to open the page. For hands-free use, turn on automatic navigation and
 **Start apps if needed** for this session. Settings stay unchanged.
 See [Windows page requests](docs/setup.md#open-a-windows-settings-page).
 
+**Find two settings on one page from source.** Pick a trusted desktop
+app and ask “Open preferences and find both sample rate and buffer size
+settings”. The cursor navigates to the page, checks for both controls
+and leaves their values unchanged. See [supported phrases and limits](docs/setup.md#find-two-settings-together-from-source).
+
 **Find the right tab in a desktop app.** In Ask, choose **Pick window**
 for a trusted program with a single accessible tab strip. Try “Open the
 Playback tab” or “Open the tab with the Monitor button”. The cursor

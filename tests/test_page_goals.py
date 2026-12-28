@@ -22,6 +22,36 @@ class PageGoalTests(TestCase):
         with self.assertRaises(ValueError):
             Search(page_goals._TOPICS["audio"], control=True)
 
+    def test_pair_requires_two_distinct_plain_settings_on_one_page(self):
+        pair = Search(("playback offset", "playback volume"), control=True)
+        self.assertTrue(pair.pair)
+        self.assertEqual(pair.preview, "Playback Offset and Playback Volume")
+        self.assertEqual(request(pair.command()), pair)
+        self.assertEqual(tree_goals.request(tree_goals.menu_command(pair), "Mixer.exe"), pair)
+        self.assertEqual(tree_goals.request("Now find both playback offset and playback volume settings",
+                                            "Mixer.exe"), pair)
+        self.assertEqual(request("Where are both the playback offset and the playback volume settings?",
+                                 "Mixer.exe"), pair)
+        for image in ("chrome.exe", "audacity.exe", "pcbnew.exe", "Keeper.exe", "cmd.exe"):
+            self.assertIsNone(request(pair.command(), image))
+        for labels in ("offset and offset", "offset and password", "pin and playback volume",
+                       "offset and click apply", "offset or volume", "offset and volume and speed"):
+            self.assertIsNone(request(f"Find both {labels} settings in preferences", "Mixer.exe"))
+        self.assertIsNone(request("Change both playback offset and playback volume settings", "Mixer.exe"))
+        self.assertFalse(Search(page_goals._TOPICS["playback"]).pair)
+
+    def test_spoken_pairs_roundtrip_without_granting_menu_access_to_a_dialog_search(self):
+        grammar = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        pairs = {key: value for key, value in grammar.items()
+                 if key.startswith(("open preferences and find both ", "find both ")) and "settings" in key}
+        self.assertEqual(len(pairs), 8)
+        for words, text in pairs.items():
+            goal = tree_goals.request(text, "Mixer.exe")
+            self.assertTrue(goal.pair)
+            self.assertEqual(bool(tree_goals.menu_body(text, "Mixer.exe")), words.startswith("open preferences"))
+            self.assertEqual(tree_goals.request(goal.command(), "Mixer.exe"), goal)
+            self.assertEqual(tree_goals.request(tree_goals.menu_command(goal), "Mixer.exe"), goal)
+
     def test_adjustment_questions_locate_one_control_without_changing_it(self):
         for phrase in ("Where can I adjust the playback offset setting?",
                        "Where do I change playback offset setting in preferences?"):

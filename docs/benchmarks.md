@@ -1,5 +1,28 @@
 # Open Computer Use measurements
 
+## Two settings on the same page from source
+
+A disposable WPF settings dialog initially showed only Playback volume.
+The cursor selected Audio and Playback, verified Playback offset and
+Playback volume together and left the settings unchanged. The first
+request took 8.00 seconds. Replay took 2.43 seconds without another
+selection. A separate observer saw two passive overlay positions on
+replay and no layer left behind. From the application's main window,
+a synthesized voice command opened Preferences and found the same
+pair in 13.43 seconds after recognition. No model calls were made.
+
+The split and duplicate fixtures each returned to the starting page.
+A simulated stop after Audio prevented the Playback selection. In a
+separate single-slider diagnostic the two UI Automation selection calls
+each took about two seconds with or without the navigation overlay.
+These are individual runs on an inactive desktop with simulated focus.
+No first-request speedup or live desktop latency is established.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-pair tree/menu-uia-sidebar-routing-control-pair
+python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-pair-split tree/sidebar-routing-control-pair-duplicate tree/sidebar-routing-control-pair-stop
+```
+
 ## Finding sliders from source
 
 On a private Windows desktop, a picked WPF settings window loaded
