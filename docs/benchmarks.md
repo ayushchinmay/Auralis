@@ -1,5 +1,41 @@
 # Open Computer Use measurements
 
+## Windows 0.158.0 installed preview
+
+One installed synthetic sidebar trial took 6.740 seconds to reach the
+target and 1.098 seconds to confirm it again. The nested menu variant
+took 11.530 seconds to reach the target and 1.099 seconds to confirm it
+again. Both avoided decoy actions and made zero model calls. These are
+single panel timings for different operations, not average inference
+times. The first navigation remains slow.
+
+The [installer checksum](SHA256SUMS-0.158.0.txt) identifies the tested build.
+The upgrade trial verified recovery from 0.157.0, preferences, saved routines,
+restart and retention of a synthetic note after uninstall. A separate setup
+trial rejected a modified private runtime.
+
+On private Windows desktops, the installed App guide preview left both apps
+closed. Open reached Chrome Download history and VS Code Source Control
+without inference. Unit tests checked dispatch for all 189 entries. Only
+these two Tools buttons were exercised end to end. A file workflow tested
+one local qwen3.5:4b call with a simulated Explorer handoff.
+
+The browser navigation trial verified eight Chrome results and five Edge
+results, including repeat requests. The observer sampled five vertical
+pointer positions in Chrome and six in Edge. Both Edge flyout interruption
+trials kept the original page open. A separate two-app stop trial ended
+the pointer and prevented the second launch. Input timing and foreground
+changes were simulated. These observations do not measure frame rate,
+physical input latency or competitor performance.
+
+```powershell
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.editor_navigation_lab --installed launch/sequence-guide launch/sequence-files launch/sequence-file-ai launch/sequence-review launch/sequence-stop
+python -B -m benchmarks.browser_navigation_lab --installed
+python -B -m benchmarks.browser_navigation_lab --installed --edge-favorites
+python -B -m benchmarks.browser_navigation_lab --installed --edge-downloads
+```
+
 ## Windows development build · Edge Favorites and Downloads
 
 The development build now uses the flyout header for both full pages.

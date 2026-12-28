@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.157.0/Open-Computer-Use-0.157.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.158.0/Open-Computer-Use-0.158.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.157.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.158.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -42,7 +42,7 @@ such as “Show me my uncommitted changes in Visual Studio Code” or
 
 ## Screenshots
 
-**Windows 0.157.0** · A separate pointer glides
+**Windows 0.158.0** · A separate pointer glides
 between menu items and follows supported steps across apps within
 one approved request. Try “Open VS Code to prepare for code review
 then open Chrome to check tab RAM usage”. The pointer can change
@@ -57,13 +57,13 @@ This synthetic menu uses the Windows pointer renderer. Movement is
 slowed four times and each caption pauses for readability. Live actions
 can finish before a caption appears.
 
-In the Windows development build, the pointer turns away from the screen
+In Windows 0.158.0, the pointer turns away from the screen
 edge as it glides. A soft mint glow fades as it reaches the target.
 If a submenu opens early, the [mid-flight turn](docs/menu-redirect.gif)
 continues from the current position, angle and brightness. Instant mode
 skips the glow and motion. Menu commands never wait for the animation.
 
-In the Windows development build, the app prepares a hidden overlay
+In Windows 0.158.0, the app prepares a hidden overlay
 while looking for the first menu item. If several targets arrive before
 the first frame, the pointer starts at the first position and glides to
 the latest one on the same screen. Instant mode skips the glide.
@@ -106,12 +106,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.157.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.158.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.157.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.158.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -245,7 +245,7 @@ the process ID if the rows move.
 
 ![Windows cursor badges for a memory comparison and a tie](docs/task-memory.png)
 
-In Windows 0.157.0, ask "Which Chrome tab uses the most CPU?"
+In Windows 0.158.0, ask "Which Chrome tab uses the most CPU?"
 or "Which Edge tab uses the most CPU?" The cursor compares numeric
 readings for visible tabs and flags unavailable counters. CPU usage
 can change between refreshes.
@@ -260,7 +260,7 @@ its download history first. Explorer selects the PDF without opening it.
 The app checks the file before starting Chrome and again before selection.
 File sequences are excluded from replay.
 
-In the development build, try "Open Chrome to investigate missing
+In Windows 0.158.0, try "Open Chrome to investigate missing
 downloads then select the newest PDF in Downloads". This visits download
 history and download settings before selecting the file in the Windows
 Downloads folder. A custom Chrome download location may differ.
@@ -483,7 +483,7 @@ Try “Open privacy settings then languages” or “Open download settings”.
 The cursor follows the browser menu and Settings navigation, checks the
 destination and leaves the section open. Navigation leaves preferences unchanged.
 It also opens Extensions and Settings in both browsers and Downloads in Chrome.
-In the Windows development build, ask "Where are my favorites in Edge?"
+In Windows 0.158.0, ask "Where are my favorites in Edge?"
 or "Open downloads in Edge". The cursor uses the full-page button in
 the flyout header, verifies the internal page and leaves saved links
 and files unopened. To visit both, try "Open favorites in Edge then
@@ -547,11 +547,11 @@ including after uninstall.
 
 ### App guide
 
-In the Windows development build, choose **Ask** without a selected window,
+In Windows 0.158.0, choose **Ask** without a selected window,
 then **App guide → Tools**. Search for `Chrome task manager` or `VS Code git`.
 **Preview** shows the route and **Open** runs it. The 189 destinations include
 Windows Settings pages. Other apps must be running unless you enable app startup
-in Ask. The Tools tab is not included in the 0.157.0 installer.
+in Ask.
 
 Search the [120 offline profiles](docs/app-guide.md) for 70 desktop apps and editors
 and 50 websites. These are curated defaults. Use **App guide** beside the
@@ -941,7 +941,7 @@ submit your request or grant access to the screen or app labels.
   select a compatible installed CUDA runtime for its own private process.
   Set it to `false` or omit it for Ollama's normal discovery. This does
   not change an existing server, driver or system settings.
-- **Windows 0.157.0** · If the private server loads a
+- **Windows 0.158.0** · If the private server loads a
   router entirely on the CPU despite CUDA selection, the app verifies
   eviction and restarts its own server once. It prefers another installed
   CUDA runtime if compatible and checks the same model again before
