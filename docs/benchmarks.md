@@ -1,5 +1,18 @@
 # Open Computer Use measurements
 
+## Windows development branch - Loading settings panes
+
+Run `python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-loading tree/sidebar-routing-control-loading-stuck`.
+A private WPF preferences window displayed a progress bar before exposing
+a playback offset control after an 830 ms timer. Before the change the
+request returned uncertain. The updated helper selected Audio and Playback
+once each, verified the control and confirmed it again without moving.
+With a permanent progress bar and an already visible matching selector,
+the helper stopped with an uncertain result after the same two moves.
+No route was cached in that case. Neither trial invoked a decoy or used
+a model. The 1.3 second polling deadline does not bound individual UI
+Automation calls or total task duration.
+
 ## Windows 0.166.0 installer
 
 The [unsigned x64 installer](SHA256SUMS-0.166.0.txt) includes the Python

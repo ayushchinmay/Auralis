@@ -374,12 +374,20 @@ static class SettingsTabsFixture
                 devices.Children.Add(output);
                 audio.Items.Add(Page("Devices",devices));
             }
+            bool loading = mode.Contains("-loading");
+            if (loading) {
+                player.Children.Add(new ProgressBar { Height = 16, Width = 160, IsIndeterminate = true });
+                if (mode.EndsWith("-stuck")) player.Children.Add(output);
+            }
             var delay = new DispatcherTimer {
-                Interval = TimeSpan.FromMilliseconds(mode.EndsWith("-late") ? 290 : 125)
+                Interval = TimeSpan.FromMilliseconds(loading ? 830 : mode.EndsWith("-late") ? 290 : 125)
             };
             delay.Tick += delegate {
                 delay.Stop();
-                if (!isolated() || audio.SelectedIndex != 3 || player.Children.Count != 0) return;
+                if (!isolated() || audio.SelectedIndex != 3 || mode.EndsWith("-stuck")) return;
+                if (loading && player.Children.Count == 1 && player.Children[0] is ProgressBar)
+                    player.Children.RemoveAt(0);
+                if (player.Children.Count != 0) return;
                 player.Children.Add(button);
                 AutomationProperties.SetName(protectedEdit,aliases ? "Sample rate" : exact ? "Playback offset" : "Audio output");
                 player.Children.Add(protectedEdit);

@@ -108,6 +108,7 @@ def exercise_tree(name, home, job, task):
                    "sidebar-routing-replay", "sidebar-routing-control-replay", "sidebar-routing-control-aliases-replay",
                    "sidebar-routing-control", "sidebar-routing-control-duplicate",
                    "sidebar-routing-control-tree", "sidebar-routing-control-tree-duplicate",
+                   "sidebar-routing-control-loading", "sidebar-routing-control-loading-stuck",
                    "sidebar-routing-control-tree-late", "sidebar-routing-control-caption",
                    "sidebar-routing-control-caption-unit", "sidebar-routing-control-caption-crowded",
                    "menu-uia-sidebar-routing-control-pair", "sidebar-routing-control-pair-stop",
@@ -412,6 +413,11 @@ def exercise_tree(name, home, job, task):
                 return
             if "routing-control" in task and not task.endswith("-replay"):
                 text = "Find the playback offset setting in preferences"
+                if task.endswith("-loading-stuck"):
+                    navigate(text, "uncertain")
+                    check(state() == (34,2,1,1,0,1,0) and not panel.work.tree_replay and
+                          not panel.work.page_categories, "accepted unfinished content or retried")
+                    return
                 if "-caption" in task:
                     text = "Where can I adjust the playback offset setting?"
                     if task.endswith(("-crowded", "-extra")):

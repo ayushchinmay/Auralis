@@ -680,6 +680,12 @@ move limit it tries to return to the starting view. Interruption or a
 changed layout stops further moves, including any return. **Open page**
 does not grant permission to change a value.
 
+On the Windows development branch, a visible progress bar in the
+searched settings pane can pause control discovery. The assistant
+rechecks the page without selecting the tab again. A persistent progress
+bar, including a meter exposed as one, can prevent verification. If the
+page changes during the wait, check the current selection before retrying.
+
 During the same connection, a verified tab can be tried first next
 time. The cursor checks for the requested control again. If an update
 moved it, the search can continue within the remaining move budget.

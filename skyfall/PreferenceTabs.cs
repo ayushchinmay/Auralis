@@ -254,7 +254,7 @@ static partial class TreeNav
         public string[] evidence;
         public AutomationElement[] sliders;
         public string[] units;
-        public bool confirmed;
+        public bool confirmed, loading;
         public Rectangle box, second;
         public bool Complete {
             get { return Pair ? evidence.Length == 2 && !box.IsEmpty && !second.IsEmpty : evidence.Length == 1; }
@@ -263,10 +263,14 @@ static partial class TreeNav
             get { return evidence.Length > 1 && !Complete; }
         }
 
+        public bool SamePage(Layout other)
+        {
+            return top.Same(other.top) && (inner == null ? other.inner == null : inner.Same(other.inner));
+        }
+
         public bool Same(Layout other)
         {
-            return top.Same(other.top) && (inner == null ? other.inner == null : inner.Same(other.inner)) &&
-                   evidence.SequenceEqual(other.evidence) && box == other.box && second == other.second;
+            return SamePage(other) && evidence.SequenceEqual(other.evidence) && box == other.box && second == other.second;
         }
     }
 
@@ -362,6 +366,13 @@ static partial class TreeNav
             Require(capacity >= 0);
             foreach (AutomationElement child in children) {
                 var type = child.Current.ControlType;
+                // A visible progress indicator can coexist with stale selectors.
+                // Never inspect its label, percentage or current value.
+                if (type == ControlType.ProgressBar && child.Current.ProcessId == app.Id &&
+                        !child.Current.IsOffscreen && !child.Current.IsPassword) {
+                    layout.loading = true;
+                    return new string[0];
+                }
                 bool group = type == ControlType.Pane || type == ControlType.Group || type == ControlType.Custom;
                 if (!group && type != ControlType.Slider && type != ControlType.ComboBox &&
                     type != ControlType.CheckBox && type != ControlType.RadioButton) continue;
@@ -419,7 +430,21 @@ static partial class TreeNav
         return top;
     }
 
-    static Layout ReadLayout()
+    static Layout ReadLayout(long loadDeadline = 0)
+    {
+        var state = Snapshot();
+        // Retry observation only. No extra selection or new move budget.
+        while (state.loading) {
+            Require(age.ElapsedMilliseconds < loadDeadline, "changed");
+            Pause(65);
+            var next = Snapshot();
+            Require(state.SamePage(next), "changed");
+            state = next;
+        }
+        return state;
+    }
+
+    static Layout Snapshot()
     {
         var top = ReadTop();
         var inner = FindSheet(top.content,false);
@@ -477,7 +502,7 @@ static partial class TreeNav
         do {
             Pause(25);
             Layout after;
-            try { after = ReadLayout(); }
+            try { after = ReadLayout(deadline); }
             catch (LoadingPage) {
                 if (nested || !strip.sidebar) throw;
                 continue;
@@ -491,7 +516,7 @@ static partial class TreeNav
                 for (int poll = 0; visiting && poll < 2 &&
                      (nested ? !after.Complete && !after.Ambiguous : after.inner == null); ++poll) {
                     Pause(poll == 0 ? 85 : (int)Math.Max(0,settle - age.ElapsedMilliseconds));
-                    after = ReadLayout();
+                    after = ReadLayout(deadline);
                     Require(prior.top.Same(after.top,nested) && (!nested || strip.Same(after.inner,false)) &&
                             (nested ? after.inner : after.top).active == index);
                 }
@@ -700,7 +725,7 @@ static partial class TreeNav
     static string DiscoverTabs()
     {
         evidenceNames = controlOnly ? controlNames : new[] { TopicCaptions() };
-        var start = ReadLayout();
+        var start = ReadLayout(age.ElapsedMilliseconds + 1300);
         var state = start;
         bool limited = false;
         var visited = new HashSet<int> { start.top.active };
