@@ -238,6 +238,10 @@ VS Code to prepare for code review then open Chrome to check tab RAM
 usage”. The agent opens Source Control and Problems, then brings up
 Chrome’s Browser Task Manager. Each destination is verified before the
 next one runs. The agent does not edit files or change settings.
+With Chrome or Edge already running, ask “Which Chrome tab uses the
+most memory?” or “Which Edge tab uses the most memory?” Ask reports
+the highest visible tab row, its memory use and process ID. Tab names
+stay out of the result and run log.
 See [inspection requests](docs/setup.md#open-several-views-for-one-goal).
 
 **Review code and hardware together.** In the Windows preview,

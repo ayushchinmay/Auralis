@@ -144,7 +144,7 @@ class AppSequenceTests(TestCase):
         return Review("navigation", "ok", "", "opened")
 
     def send(self, text, *, progress=None, ai=False, explicit=False, startup=False, observe=None,
-             workspace=False, automatic=False):
+             workspace=False, automatic=False, reading="Measured visible tabs"):
         with ExitStack() as stack:
             stack.enter_context(patch("skyfall.ask.os", SimpleNamespace(name="nt")))
             stack.enter_context(patch("skyfall.app_sequence.target.caller", return_value=nullcontext(Mock())))
@@ -155,6 +155,8 @@ class AppSequenceTests(TestCase):
             stack.enter_context(patch.object(app_sequence, "DispatchGuard", self.guard))
             stack.enter_context(patch("skyfall.goal_views.DispatchGuard", self.guard))
             stack.enter_context(patch("skyfall.interruption.DispatchGuard", self.guard))
+            self.read_memory = stack.enter_context(patch.object(app_sequence.navigation, "tab_memory",
+                                                                return_value=reading))
             stack.enter_context(patch.object(self.work, "_navigate", self.navigate))
             stack.callback(lambda: self.assertFalse(self.leases))
             if observe is not None:
@@ -325,6 +327,29 @@ class AppSequenceTests(TestCase):
                      "Open Word and Excel then switch back to Word then save",
                      "Open Word and Excel then switch back to Word then switch back to Excel"):
             self.assertFalse(app_sequence.parse(text, ai=True), text)
+
+    def test_compare_memory_only_for_specific_requests(self):
+        answer = self.send("Which Chrome tab uses the most memory?", workspace=True)
+        self.assertIn("Measured visible tabs", answer.detail)
+        self.read_memory.assert_called_once()
+
+    def test_slow_browser_does_not_request_tab_memory(self):
+        self.send("Help me investigate slow browsing in Chrome", workspace=True)
+        self.read_memory.assert_not_called()
+
+    def test_missing_measurement_does_not_claim_success(self):
+        answer = self.send("Which tab is using the most RAM in Chrome?", workspace=True, reading=None)
+        self.assertEqual(answer.outcome, "uncertain")
+        self.assertIsNone(self.work.app_replay)
+
+    def test_memory_report_never_echoes_untrusted_input(self):
+        summary = app_sequence.navigation.memory_summary
+        self.assertEqual(summary(b"1,987,23 4,32768,42"),
+                         "Highest of 2 visible tabs · row 4 · 32.0 MiB · PID 42")
+        self.assertIn("Tied", summary(b"1,987,23 4,987,42"))
+        self.assertIn("Only visible tab", summary(b"5,300,78"))
+        for data in (b"", b"1,512,3 1,300,4", b"2,-,3", b"1,512,3 Tab: secret", b"2,200,0"):
+            self.assertIsNone(summary(data))
 
     def test_expanded_goals_reserve_each_view_and_both_launches(self):
         self.windows.clear()

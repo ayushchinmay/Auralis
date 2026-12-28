@@ -1,5 +1,15 @@
 # Open Computer Use measurements
 
+## Windows source build · Tab memory
+
+On private Windows desktops, the Chrome and Edge high-memory speech
+scenarios opened Browser Task Manager with two extra offline sample tabs.
+Both produced a comparison with a memory value and process ID. Neither
+sample title appeared in the panel result or run events. The combined
+VS Code and Chrome speech scenario also completed. These checks used
+synthetic voice input and no language model. Ranking and ties were
+tested separately with fixed numeric inputs.
+
 ## Windows source build · Inspection workflows
 
 Windows speech recognition transcribed six synthetic requests. Each

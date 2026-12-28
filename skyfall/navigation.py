@@ -263,6 +263,47 @@ def checked_image(routes, pid, handle):
         yield
 
 
+def memory_summary(data):
+    if not data or len(data) > 2800:
+        return None
+    rows = []
+    for item in data.split(b" "):
+        if not re.fullmatch(rb"[1-9][0-9]{0,2},[1-9][0-9]{0,11},[1-9][0-9]{0,9}", item):
+            return None
+        row, kb, pid = map(int, item.split(b","))
+        if row > 100 or (rows and row <= rows[-1][0]) or pid > 0xffffffff:
+            return None
+        rows.append((row, kb, pid))
+    row, kb, pid = max(rows, key=lambda sample: sample[1])
+    label = "Tied for highest" if sum(k == kb for _, k, _ in rows) > 1 else "Highest"
+    if len(rows) == 1:
+        label = "Only visible tab"
+    else:
+        label += f" of {len(rows)} visible tabs"
+    return f"{label} · row {row} · {kb/1024:,.1f} MiB · PID {pid}"
+
+
+def tab_memory(run, pid, handle, app, boundary, stop, verify):
+    from .interruption import input_boundary
+    if stop.is_set() or app not in ("chrome", "msedge"):
+        return None
+    current = input_boundary()
+    if current[0] != boundary[0]:
+        return None
+    with DispatchGuard(current, stop) as guard, compiled_helper(run, "BrowserNav") as program:
+        verify(None)
+        guard.check()
+        try:
+            result = subprocess.run([program, str(pid), str(handle), app, "tabmemory", guard.signal.key, str(current[1])],
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                    creationflags=subprocess.CREATE_NO_WINDOW, timeout=4)
+        except subprocess.TimeoutExpired:
+            return None
+        verify(None)
+        guard.check()
+        return memory_summary(result.stdout.rstrip(b"\r\n")) if result.returncode == 0 else None
+
+
 class _VlcVideoGuard(DispatchGuard):
     """Accept one focus handoff to VLC's owned effects tool on the player thread."""
     def __init__(self, boundary, stop, handle, pid):

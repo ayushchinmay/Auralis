@@ -148,6 +148,10 @@ def parse(text):
     if type(text) is not str or not text.isascii() or not text.isprintable() or len(text) > 240:
         return ()
     raw = re.sub(r"[.?!]$", "", " ".join(text.lower().split()))
+    question = re.fullmatch(
+        r"(?:please )?which (?:(chrome|edge) tab|tab) (?:uses|is using) the most (?:memory|ram)(?: in (chrome|edge))?", raw)
+    if question and bool(question[1]) != bool(question[2]):
+        raw = "help me find memory hungry tabs in " + (question[1] or question[2])
     match = _START.fullmatch(raw)
     explicit = match is None
     body = match[1] if match else raw.removeprefix("please ")
@@ -156,6 +160,7 @@ def parse(text):
     if not 1 <= len(parts) <= 4:
         return ()
     items = []
+    compare = set()
     owner = None
     for part in parts:
         if explicit:
@@ -169,6 +174,8 @@ def parse(text):
         group = _expand(part, owner)
         if not group or len(items) + len(group) > 4:
             return ()
+        if re.search(r"\b(?:memory|ram)\b", part):
+            compare.update(item.app for item in group if item.exact == "tasks")
         items.extend(group)
     if len(set(items)) != len(items):
         return ()
@@ -198,7 +205,7 @@ def parse(text):
             if navigation.plan(command, app+".exe") != tuple((app, item.exact) for item in group):
                 return ()
         step = app_sequence.Step(app, command=command, explicit=explicit,
-                                 purposes=tuple(group) if needs_ai else (), workspace=True)
+                                 purposes=tuple(group) if needs_ai else (), workspace=True, tab_memory=app in compare)
         steps.append(step)
     return tuple(steps)
 
@@ -287,7 +294,7 @@ class PlanMemory:
             if not all(group):
                 return ()
             command = " then ".join("Open " + navigation.LABELS[key] for key in group)
-            fixed = app_sequence.Step(step.app, command, explicit=step.explicit, workspace=True)
+            fixed = replace(step, command=command, purposes=())
             if fixed.routes() != tuple((step.app, key) for key in group):
                 return ()
             result.append(fixed)
@@ -346,6 +353,8 @@ LAUNCH_SPOKEN = (
 
 
 SPOKEN = (
+    "Which Chrome tab uses the most memory",
+    "Which Edge tab uses the most memory",
     "Help me review Git changes and check the number of pads",
     "Help me review my local changes and check for compiler warnings",
     "Help me review my Git changes and see which tabs use the most memory in Chrome",

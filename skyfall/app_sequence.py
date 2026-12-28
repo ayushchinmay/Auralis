@@ -20,6 +20,7 @@ class Step:
     workspace: bool = False
     returning: bool = False
     file_goal: explorer_goals.Goal | None = None
+    tab_memory: bool = False
 
     def routes(self):
         if self.purposes and all(p.exact for p in self.purposes):
@@ -44,7 +45,7 @@ class Step:
         elif self.command:
             routes = self.routes()
             text += " → " + (" → ".join(navigation.LABELS[key] for _, key in routes) or "Local AI picks one view")
-        return text
+        return text + (" → Compare visible tab memory" if self.tab_memory else "")
 
 
 def _app_list(text):
@@ -412,6 +413,11 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                     if guard.boundary[1] != handle:
                         raise ProbeError("named_focus")
                 work.session.run.emit(dict(event="application", status="opened" if launched else "present"))
+            if step.tab_memory and option[0] and option[0][-1] == (step.app, "tasks"):
+                answer = navigation.tab_memory(work.session.run, pid, handle, step.app, current, stop, verify)
+                if not answer:
+                    return Review("navigation", title, "Task Manager opened. Could not verify visible tab memory.", "uncertain")
+                title += "\n" + answer
             complete.append("Returned to " + title if step.returning else title)
             previous, current = window, (boundary[0], handle)
             if stop.is_set() and len(complete) != len(steps):

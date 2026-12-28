@@ -901,6 +901,21 @@ contents of a log, run a build, end processes or change settings. Some
 views share a panel, so the last view can replace the previous one.
 Edge’s download flyout is unsupported.
 
+For a tab memory comparison, ask “Which Chrome tab uses the most
+memory?” or “Which tab is using the most RAM in Edge?” Use **Run plan**
+with the named browser already open. Ask compares two matching readings
+from the English Browser Task Manager. Count visible data rows from one,
+including non-tab rows, and use the process ID to check the result if
+the table reorders. Only visible rows labeled as tabs enter the comparison.
+A shared process can account for more than one tab. The reading does
+not establish which page caused a slowdown.
+
+Keep the Task, Memory (Memory footprint in Chrome) and Process ID
+columns visible. If the readings cannot be verified, Ask leaves the
+window open and reports that the comparison was unavailable. The
+navigation replay command only reopens views. Ask the question again
+for a fresh reading.
+
 For a combined request, try “Open VS Code to prepare for code review
 then open Chrome to check tab RAM usage”. Starting both apps and
 navigating all three views fits the default eight-action limit. With

@@ -480,6 +480,11 @@ def inspection(panel, children, requested, run, desk, wait, task):
         if expected[-1] == "tasks":
             title = "Browser Task Manager" if apps[-1] == "msedge" else "Task Manager - Google Chrome"
             check(title in windows.values(), "task window")
+            if task in ("sequence-memory", "sequence-edge-memory"):
+                detail = panel.detail.cget("text")
+                check("visible tabs" in detail and "MiB" in detail and "PID" in detail, detail[-140:])
+                check("SampleA" not in detail + str(run.events) and "SampleB" not in detail + str(run.events),
+                      "tab name escaped")
         else:
             check(windows[requested[-1]].startswith("Settings"), "download settings")
     check(panel.work.app_replay and not panel.session.router, "missing verified replay")
@@ -844,6 +849,8 @@ def exercise_start(name, home, job, task):
         profiles = {"code": home/"code", "pcbnew": home}
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     flags = {key: profile_flags(key, path, name, hidden_bar=task == "sequence-recover") for key, path in profiles.items()}
+    if task in ("sequence-memory", "sequence-edge-memory"):
+        flags[apps[0]].extend(["data:text/html,<title>SampleA</title>", "data:text/html,<title>SampleB</title>"])
     if task == "sequence-return":
         # Chrome cannot actually become foreground on an inactive desktop.
         flags["chrome"].insert(0, "--disable-backgrounding-occluded-windows")

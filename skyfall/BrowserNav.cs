@@ -195,27 +195,94 @@ static partial class BrowserNav
         int size = GetWindowText(h, s, s.Capacity);
         return size > 0 && size < s.Capacity - 1 ? s.ToString().Replace("\u200b", "") : "";
     }
-    static bool TaskWindow(IntPtr h)
+    static AutomationElement TaskView(IntPtr h)
     {
         if (Title(h) != (edge ? "Browser Task Manager" : "Task Manager - Google Chrome") || IsIconic(h))
-            return false;
+            return null;
         var queue = new Queue<AutomationElement>();
         queue.Enqueue(AutomationElement.FromHandle(h));
         int budget = 48;
         while (queue.Count > 0) {
             var parent = queue.Dequeue();
             foreach (AutomationElement node in parent.FindAll(TreeScope.Children, Automation.ControlViewCondition)) {
-                if (--budget == 0) return false;
+                if (--budget == 0) return null;
                 var c = node.Current;
                 if (c.ProcessId != pid || c.IsPassword) continue;
                 switch (c.ClassName) {
                     case "RootView": case "NonClientView": case "NativeFrameView":
                     case "DialogClientView": case "View": queue.Enqueue(node); break;
-                    case "TaskManagerView": return !c.IsOffscreen;
+                    case "TaskManagerView": return c.IsOffscreen ? null : node;
                 }
             }
         }
-        return false;
+        return null;
+    }
+    static bool TaskWindow(IntPtr h) { return TaskView(h) != null; }
+
+    static AutomationElement[] Cells(AutomationElement row)
+    {
+        var cells = row.FindAll(TreeScope.Children, Automation.ControlViewCondition).Cast<AutomationElement>().ToArray();
+        Require(cells.Length > 0 && cells.Length <= 32);
+        foreach (var cell in cells) {
+            var info = cell.Current;
+            Require(info.ProcessId == pid && !info.IsPassword && info.ControlType == ControlType.DataItem);
+        }
+        return cells;
+    }
+    // Only numeric measurements cross the process boundary. Never send tab names.
+    static string MeasureTabs(AutomationElement view)
+    {
+        var grid = view.FindAll(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.ClassNameProperty, "TableView")).Cast<AutomationElement>().Single();
+        var info = grid.Current;
+        Require(info.ProcessId == pid && !info.IsPassword && !info.IsOffscreen && info.ControlType == ControlType.DataGrid);
+        var rows = grid.FindAll(TreeScope.Children, Automation.ControlViewCondition);
+        Require(rows.Count > 0 && rows.Count <= 512);
+        int task = -1, memory = -1, process = -1, width = 0, visible = 0;
+        var samples = new List<string>();
+        for (int i = 0; i < rows.Count; ++i) {
+            Check();
+            var row = rows[i].Current;
+            Require(row.ProcessId == pid && !row.IsPassword && row.ControlType == ControlType.DataItem);
+            if (i > 0 && row.IsOffscreen) continue;
+            var cells = Cells(rows[i]);
+            if (i == 0) {
+                width = cells.Length;
+                string[] names = cells.Select(c => Regex.Replace(c.Current.Name,
+                    @" (?:unsorted|sorted in (?:ascending|descending) order)\z", "")).ToArray();
+                task = Enumerable.Range(0,width).Single(j => names[j] == "Column Task");
+                memory = Enumerable.Range(0,width).Single(j => names[j] == (edge ? "Column Memory" : "Column Memory footprint"));
+                process = Enumerable.Range(0,width).Single(j => names[j] == "Column Process ID");
+                continue;
+            }
+            Require(cells.Length == width && ++visible <= 100);
+            if (!cells[task].Current.Name.StartsWith("Tab: ", StringComparison.Ordinal)) continue;
+            string kb = cells[memory].Current.Name, id = cells[process].Current.Name;
+            // Chromium may show a placeholder until the first counter refresh.
+            if (!Regex.IsMatch(kb, @"\A[1-9][0-9]{0,2}(?:,[0-9]{3}){0,3}K\z") ||
+                !Regex.IsMatch(id, @"\A[1-9][0-9]{0,9}\z")) return "";
+            samples.Add(visible + "," + kb.TrimEnd('K').Replace(",", "") + "," + id);
+        }
+        return String.Join(" ", samples);
+    }
+    static string TabMemory(IntPtr foreground)
+    {
+        timeLimit = 3200;
+        Check();
+        var h = Windows(false).Concat(new[]{root}).Single(TaskWindow);
+        Require(foreground == root || foreground == h);
+        string previous = "";
+        while (true) {
+            Check();
+            Require(BrowserWindow(h));
+            var view = TaskView(h);
+            Require(view != null);
+            string sample = MeasureTabs(view);
+            Check();
+            if (sample.Length > 0 && sample == previous && TaskWindow(h)) return sample;
+            previous = sample;
+            Require(!cancel.WaitOne(100));
+        }
     }
     // Only classify a normal browser plus its native Task Manager. A web
     // page title, a second profile or two ordinary browsers are insufficient.
@@ -319,6 +386,10 @@ static partial class BrowserNav
                            Environment.SpecialFolder.LocalApplicationData}.Any(folder =>
                 String.Equals(image, Path.Combine(Environment.GetFolderPath(folder), relative), StringComparison.OrdinalIgnoreCase)));
             using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize)) {
+                if (args[3] == "tabmemory" && args.Length == 6) {
+                    Console.WriteLine(TabMemory(new IntPtr(long.Parse(args[5]))));
+                    return 0;
+                }
                 if (args[3] == "taskpair" && args.Length == 6) {
                     Console.WriteLine(TaskPair(new IntPtr(long.Parse(args[5]))));
                     return 0;
