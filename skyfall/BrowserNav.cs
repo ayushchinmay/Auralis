@@ -447,6 +447,7 @@ static partial class BrowserNav
                     Require(taskDispatch == null || (taskDispatch != args[4] &&
                         Regex.IsMatch(taskDispatch, @"\A[a-f0-9]{32}\z")));
                 }
+                pointer.Prepare();
                 Console.WriteLine(Navigate(args[3], args.Length == 6 ? args[5] : null));
             }
             return 0;

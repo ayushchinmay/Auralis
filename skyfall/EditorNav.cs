@@ -101,6 +101,7 @@ static partial class EditorNav
             using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize))
             using (pointer = new NavigationPointer(cancel, args[4])) {
                 Require(!cancel.WaitOne(0));
+                pointer.Prepare();
                 if (app == "code" && args[3] == "codeoption") {
                     Require(args.Length == 5);
                     Console.WriteLine(CodeAppearance());

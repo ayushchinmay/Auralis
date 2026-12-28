@@ -540,8 +540,8 @@ internal sealed class NavigationPointer : IDisposable
     internal bool Running { get { return worker != null && worker.IsAlive; } }
     readonly double speed = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
     Threads.Thread worker;
-    bool closed;
-    Move pending;
+    volatile bool closed;
+    Move pending, origin;
 
     internal sealed class Move
     {
@@ -647,6 +647,19 @@ internal sealed class NavigationPointer : IDisposable
         return true;
     }
 
+    // Create the hidden WinForms surface while the caller locates its first
+    // target. A relayed action already has a separate renderer.
+    internal void Prepare()
+    {
+        if (relay) return;
+        lock (gate) {
+            if (closed || worker != null || cancel.WaitOne(0)) return;
+            worker = new Threads.Thread(Run) { IsBackground = true };
+            worker.SetApartmentState(Threads.ApartmentState.STA);
+            worker.Start();
+        }
+    }
+
     internal void Post(Ink ink, Rectangle screen, float scale, bool temporaryCaption = false)
     {
         if (relay) {
@@ -655,14 +668,13 @@ internal sealed class NavigationPointer : IDisposable
         }
         var next = new Move { Mark = ink, Screen = screen, Scale = scale, TemporaryCaption = temporaryCaption,
                               Bounds = InkLayer.DrawingBounds(ink, screen, scale) };
+        Prepare();
         lock (gate) {
             if (closed || cancel.WaitOne(0)) return;
+            // Coalesce bursts, but retain the starting geometry for a cold
+            // glide. Never queue old labels or replay an obsolete waypoint.
+            if (origin == null) origin = pending;
             pending = next;
-            if (worker == null) {
-                worker = new Threads.Thread(Run) { IsBackground = true };
-                worker.SetApartmentState(Threads.ApartmentState.STA);
-                worker.Start();
-            }
             wake.Set();
         }
     }
@@ -671,6 +683,10 @@ internal sealed class NavigationPointer : IDisposable
     {
         InkLayer layer = null;
         try {
+            if (cancel.WaitOne(0)) return;
+            layer = new InkLayer(new Rectangle(0, 0, 1, 1));
+            if (layer.Handle == IntPtr.Zero) return;
+            bool first = true;
             Move move = null;
             PointF tip = PointF.Empty, start = PointF.Empty;
             double duration = 0, lastMs = 0, frameMs = 0, fraction = 1;
@@ -683,6 +699,11 @@ internal sealed class NavigationPointer : IDisposable
                 lock (gate) {
                     if (closed || cancel.WaitOne(0)) return;
                     if (pending != null) {
+                        if (move == null && origin != null && origin.Screen == pending.Screen) {
+                            move = origin;
+                            tip = origin.End;
+                        }
+                        origin = null;
                         start = tip;
                         duration = move == null || move.Screen != pending.Screen ? 0 : pending.Duration(start, speed);
                         if (moving && clock.Elapsed.TotalMilliseconds - lastMs < 50)
@@ -699,7 +720,7 @@ internal sealed class NavigationPointer : IDisposable
                         caption = false;
                     }
                 }
-                double now = clock.Elapsed.TotalMilliseconds;
+                double now = first ? 0 : clock.Elapsed.TotalMilliseconds;
                 double t = duration == 0 ? 1 : Math.Min(1, now / duration);
                 frameMs = now - lastMs;
                 lastMs = now;
@@ -711,11 +732,14 @@ internal sealed class NavigationPointer : IDisposable
                 int r = (int)Math.Ceiling(42 * move.Scale);
                 var frame = moving || !caption ? Rectangle.Intersect(move.Screen,
                     new Rectangle((int)tip.X-r, (int)tip.Y-r, 2*r, 2*r)) : move.Bounds;
-                bool first = layer == null;
-                if (first) layer = new InkLayer(frame);
                 if (cancel.WaitOne(0)) return;
                 layer.RenderAt(frame, g => move.Draw(g, tip, t, caption));
-                if (first) layer.ShowPassive();
+                if (first) {
+                    // Never block a UIA post on a Windows display call.
+                    if (closed || cancel.WaitOne(0)) return;
+                    layer.ShowPassive();
+                    first = false;
+                }
                 if (Painted != null) Painted(layer.Handle, tip, !moving);
             }
         } catch (Exception) {
@@ -730,7 +754,7 @@ internal sealed class NavigationPointer : IDisposable
         lock (gate) {
             if (closed) return;
             closed = true;
-            pending = null;
+            origin = pending = null;
             wake.Set();
         }
         if (worker == null || worker.Join(80)) wake.Dispose();

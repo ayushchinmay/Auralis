@@ -626,6 +626,36 @@ internal sealed class Annotations : ApplicationContext
         }
     }
 
+    static bool BurstTest(Rectangle area)
+    {
+        using (var stop = new ManualResetEvent(false))
+        using (var arrived = new ManualResetEvent(false))
+        using (var pointer = new NavigationPointer(stop))
+        {
+            var first = Ink.ForControl("point", new Rectangle(area.Left + 20, 65, 60, 24), area, "Menu");
+            var last = Ink.ForControl("point", new Rectangle(area.Right - 85, 135, 60, 24), area, "Action");
+            bool instant = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION")) == 0;
+            int frames = 0;
+            PointF initial = PointF.Empty;
+            IntPtr handle = IntPtr.Zero;
+            pointer.Painted = (h, tip, done) => {
+                if (handle == IntPtr.Zero) {
+                    handle = h;
+                    initial = tip;
+                }
+                if (!done) frames++;
+                if (done && tip == (PointF)last.Path[0]) arrived.Set();
+            };
+            // No waiting between posts. Both can arrive during handle creation.
+            pointer.Post(first, area, 1);
+            pointer.Post(last, area, 1);
+            if (!arrived.WaitOne(2000) || !IsWindowVisible(handle)) return false;
+            if (instant ? frames != 0 : frames == 0 || Math.Abs(initial.X - first.Path[0].X) > 2) return false;
+            stop.Set();
+            return SpinWait.SpinUntil(() => !pointer.Running, 500) && !IsWindowVisible(handle);
+        }
+    }
+
     static bool PointerTest(Rectangle area)
     {
         using (var stop = new ManualResetEvent(false))
@@ -690,6 +720,7 @@ internal sealed class Annotations : ApplicationContext
                 using (var stop = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[1],
                     System.Security.AccessControl.EventWaitHandleRights.Synchronize))
                 using (var pointer = new NavigationPointer(stop)) {
+                    pointer.Prepare();
                     string line;
                     while (!stop.WaitOne(0) && (line = Console.ReadLine()) != null) {
                         if (!pointer.Receive(line)) break;
@@ -702,6 +733,7 @@ internal sealed class Annotations : ApplicationContext
         {
             var area = new Rectangle(SystemInformation.VirtualScreen.Left - 2000, 10, 480, 240);
             if (SystemInformation.VirtualScreen.IntersectsWith(area)) return 23;
+            if (!BurstTest(area)) return 38;
             if (!PointerTest(area)) return 37;
             foreach (int x in new[] { area.Left, area.Right - 90, area.Left + 170 })
                 foreach (int y in new[] { area.Top, area.Bottom - 26, area.Top + 90 })

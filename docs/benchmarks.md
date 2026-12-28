@@ -1,5 +1,26 @@
 # Open Computer Use measurements
 
+## Windows development build · Cursor startup
+
+The offscreen Windows test posts two targets in quick succession.
+Slow, standard and fast modes must start near the first point, draw
+an intermediate frame and reach the second point. Instant mode must
+skip intermediate frames. Cancellation must remove the layer.
+
+In a separate private desktop run, the browser observer sampled three
+distinct vertical overlay positions in Chrome and five in Edge on the
+Task Manager request. All 13 navigation checks passed. A VS Code to
+Chrome sequence used one overlay window with 17 and 18 sampled
+positions. A cancellation trial stopped the pointer before the second
+app launched. These counts depend on scheduling and caption size.
+They cannot establish frame rate or rule out occasional missed frames.
+
+```powershell
+python -B -m benchmarks.ink_lab
+python -B -m benchmarks.browser_navigation_lab
+python -B -m benchmarks.editor_navigation_lab launch/sequence-review launch/sequence-stop
+```
+
 ## Windows development build · Local planning with file selection
 
 A single local Qwen 3.5 4B call chose Chrome download settings and

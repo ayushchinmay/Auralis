@@ -61,6 +61,11 @@ The pointer carries its movement and tilt
 into a [mid-flight turn](docs/menu-redirect.gif) when the submenu opens
 early. The animation never holds up the next menu command.
 
+In the Windows development build, the app prepares a hidden overlay
+while looking for the first menu item. If several targets arrive before
+the first frame, the pointer starts at the first position and glides to
+the latest one on the same screen. Instant mode skips the glide.
+
 
 These screenshots come from two Windows runs with disposable Chrome profiles.
 Select either image to see the full-size panel.

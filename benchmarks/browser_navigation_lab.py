@@ -146,7 +146,7 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, spe
         finally:
             panel.close()
     run.finish(False)
-    return [app, rows]
+    return [app, rows, {"pointer_positions": len(positions)}]
 
 
 if __name__ == "__main__":
