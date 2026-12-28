@@ -396,7 +396,7 @@ static class SettingsTabsFixture
                     if (mode.EndsWith("-duplicate")) player.Children.Add(output);
                 } else if (mode != "sidebar-routing-missing" && !mode.EndsWith("-replay"))
                     player.Children.Add(output);
-                if (mode.Contains("-pair") && !mode.EndsWith("-split")) {
+                if (mode.Contains("-pair") && !mode.EndsWith("-split") && !mode.EndsWith("-pair-direct")) {
                     var volume = new Slider { Height = 24, Width = 180, Value = 4 };
                     volume.ValueChanged += delegate { ++changes; window.Title = "changed"; };
                     AutomationProperties.SetName(volume,aliases ? "Sampling frequency (kHz):" : "Playback volume (dB)");
@@ -446,6 +446,9 @@ static class SettingsTabsFixture
         move.Start();
         var titles = new[] { "General","Display","Audio","Fonts","Security","Hardware" };
         if (routing) titles[5] = "Appearance";
+        bool direct = mode.EndsWith("-pair-direct");
+        bool partialPage = mode.EndsWith("-pair-partial");
+        if (direct || partialPage) titles[5] = "Playback";
         foreach (string name in titles) {
             var item = new ListBoxItem { Content = name };
             AutomationProperties.SetName(item,name);
@@ -510,11 +513,24 @@ static class SettingsTabsFixture
             if (page == 3 && pane.Content == audio) page = 31 + audio.SelectedIndex;
             window.Title = "OCU tree " + String.Join(" ",page,selections,outer,inner,privatePages,loads,changes);
         };
+        // Swap the complete pair between the dedicated Playback page
+        // and the related Audio tab. A section title alone is not proof.
+        var playback = new StackPanel();
+        if (direct || partialPage) {
+            foreach (string label in new[] { "Playback volume", "Playback offset" }) {
+                if (partialPage && label == "Playback offset") continue;
+                var level = new Slider { Height = 24, Width = 190, Value = 5 };
+                AutomationProperties.SetName(level,label);
+                level.ValueChanged += delegate { ++changes; report(); };
+                playback.Children.Add(level);
+            }
+        }
         Action show = delegate {
             int n = list.SelectedIndex;
             pane.Header = mode.EndsWith("-wrong") ? "Unrelated" : titles[n];
             AutomationProperties.SetName(pane,(string)pane.Header);
             pane.Content = new object[] { start, display, audio, null, Group(Page("MIDI")), slider }[n];
+            if ((direct || partialPage) && n == 5) pane.Content = playback;
             report();
         };
         show();

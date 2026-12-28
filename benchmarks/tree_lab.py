@@ -106,7 +106,8 @@ def exercise_tree(name, home, job, task):
                    "sidebar-routing-control-caption-unit", "sidebar-routing-control-caption-crowded",
                    "menu-uia-sidebar-routing-control-pair", "sidebar-routing-control-pair-stop",
                    "sidebar-routing-control-pair-aliases", "sidebar-routing-control-pair-aliases-duplicate",
-                   "sidebar-routing-control-pair", "sidebar-routing-control-pair-split", "sidebar-routing-control-pair-duplicate",
+                   "sidebar-routing-control-pair", "sidebar-routing-control-pair-direct", "sidebar-routing-control-pair-partial",
+                   "sidebar-routing-control-pair-split", "sidebar-routing-control-pair-duplicate",
                    "sidebar-routing-control-caption-duplicate", "sidebar-routing-control-caption-extra",
                    "sidebar-routing-control-tree-values", "sidebar-routing-control-tree-toggle",
                    "sidebar-routing-control-tree-wrong", "sidebar-routing-tree", "sidebar-routing-tree-stop",
@@ -126,6 +127,8 @@ def exercise_tree(name, home, job, task):
     traces = []
     started = 0
     pointer_positions = set()
+    transitions = {}
+    observe_pair = task.endswith(("routing-control-pair", "-pair-direct", "-pair-partial"))
     observer = None
     from skyfall import tree_navigation
     original_helper = tree_navigation.helper_process
@@ -191,8 +194,14 @@ def exercise_tree(name, home, job, task):
                 check(time.monotonic() < deadline, "panel timeout")
                 root.update()
                 process = observer
-                if process is not None and process.poll() is None and task.endswith("routing-control-pair"):
+                if process is not None and process.poll() is None and observe_pair:
                     pointer_positions.update(lab.layers(desk, process.pid))
+                    if len(traces) == 1:
+                        match = TITLE.fullmatch(dict(lab.windows(desk, pid)).get(hwnd, ""))
+                        if match:
+                            count = int(match[1].split()[1])
+                            if count and count not in transitions:
+                                transitions[count] = round(1000 * (time.perf_counter() - started))
                 time.sleep(.015)
             root.update()
 
@@ -287,6 +296,16 @@ def exercise_tree(name, home, job, task):
                           not panel.work.page_categories, "failed pair left an action or route")
                     return
                 navigate(text, "opened", mode="enter", draft=draft)
+                if task.endswith("-pair-partial"):
+                    check(state() == (34,3,2,1,0,1,0), "accepted partial pair or missed verified fallback")
+                    navigate(panel.work.tree_replay, "present")
+                    check(state() == (34,3,2,1,0,1,0), "unexpected fallback replay selection")
+                    return
+                if task.endswith("-pair-direct"):
+                    check(state() == (6,1,1,0,0,0,0), "detour or wrong playback page")
+                    navigate(panel.work.tree_replay, "present")
+                    check(state() == (6,1,1,0,0,0,0), "repeat selection on the playback page")
+                    return
                 if task.endswith("routing-control-pair"):
                     stop_metrics["pointer_positions"] = len(pointer_positions)
                 check(not menu or target_window() != hwnd, "missed preferences")
@@ -1051,14 +1070,14 @@ def exercise_tree(name, home, job, task):
     run.finish(False)
     if menu:
         return dict(statuses=results, selections=selections, decoy_actions=actions, model_calls=calls.call_count,
-                    panel_ms=durations, helper_ms=traces, **stop_metrics,
+                    panel_ms=durations, helper_ms=traces, selection_ms=transitions, **stop_metrics,
                     speech=ai or task in ("menu-uia-sidebar-routing-control-pair", "menu-pages", "menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
                     relocated=ai, reused="present" in results,
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
     if mode in ("sheets", "documents", "standalone") or mode.startswith("sidebar"):
         return dict(statuses=results, selections=selections, lazy_loads=loaded, decoy_actions=actions, panel_ms=durations,
-                    helper_ms=traces, **stop_metrics, speech=task in ("sheet-intent", "sheets"),
+                    helper_ms=traces, selection_ms=transitions, **stop_metrics, speech=task in ("sheet-intent", "sheets"),
                     model_calls=calls.call_count, ring_positions=len(layers),
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])

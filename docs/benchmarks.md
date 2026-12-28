@@ -1,5 +1,36 @@
 # Open Computer Use measurements
 
+## Windows development build after 0.158.0
+
+A synthetic preferences window offered both an Audio category with a
+Playback tab and a dedicated Playback category. Only the dedicated page
+contained both Playback offset and Playback volume. The first source run
+with the old route selected four times and took 12.879 seconds.
+Prioritizing the section named in both controls took one selection and
+5.290 seconds. A repeat took 5.229 seconds. When the dedicated page
+contained just one control, the helper continued to Audio and verified
+both on its Playback tab in 10.254 seconds. Repeating either request
+on the matching page made no further selections. No trial changed a
+value or used a model. These
+timings include source helper preparation on an inactive desktop.
+
+The original nested-menu case without a dedicated page still took
+13.158 seconds from source. The first and second selections became
+visible roughly 2.1 seconds after each authorization request. Batching
+UI Automation metadata and trying a separate focus-disabled COM client
+did not resolve the delay. Neither experiment shipped. This is not a
+general menu latency improvement or a comparison with another product.
+
+The lab records elapsed milliseconds when the fixture first reports each
+selection count. These samples can miss transitions between polls. The
+stop case prevented the second selection, a stale tab was rejected and
+a duplicate control caused a return to the starting category.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-pair-direct tree/sidebar-routing-control-pair-partial
+python -B -m benchmarks.editor_navigation_lab tree/menu-uia-sidebar-routing-control-pair tree/sidebar-routing-control-pair-stop tree/sidebar-routing-control-pair-duplicate tree/sidebar-routing-stale
+```
+
 ## Windows 0.158.0 installed preview
 
 One installed synthetic sidebar trial took 6.740 seconds to reach the

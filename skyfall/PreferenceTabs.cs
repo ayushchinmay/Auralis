@@ -252,6 +252,7 @@ static partial class TreeNav
     {
         public Sheet top, inner;
         public string[] evidence;
+        public bool confirmed;
         public Rectangle box, second;
         public bool Complete {
             get { return Pair ? evidence.Length == 2 && !box.IsEmpty && !second.IsEmpty : evidence.Length == 1; }
@@ -473,6 +474,7 @@ static partial class TreeNav
                 Pause(65);
                 var stable = ReadLayout();
                 Require(after.Same(stable));
+                stable.confirmed = true;
                 pending = false;
                 return stable;
             }
@@ -506,8 +508,13 @@ static partial class TreeNav
 
     static string FoundControl(Layout state)
     {
-        Pause(55);
-        Require(state.Same(ReadLayout()),"changed");
+        // ChangeTab just matched two complete snapshots 65 ms apart.
+        // A request that starts on this page still needs the second read.
+        if (!state.confirmed) {
+            Pause(55);
+            Require(state.Same(ReadLayout()),"changed");
+        }
+        Check();
         // Only draw a reviewed public topic. Leave the value untouched.
         string caption = controlOnly ? "Setting found" : Char.ToUpperInvariant(wanted[0][0]) + wanted[0].Substring(1);
         if (Pair) {
@@ -587,6 +594,16 @@ static partial class TreeNav
         }
     }
 
+    // Prefer a section explicitly named in every requested control. Use
+    // literal labels only, never aliases supplied by the provider. Preserve
+    // the canonical indexes for verified hints and the allowlist for moves.
+    static string[] SearchOrder(string[] allowed, int preferred)
+    {
+        string hint = preferred > 0 && preferred <= allowed.Length ? allowed[preferred-1] : null;
+        return allowed.OrderBy(name => name == hint ? 0 :
+            controlOnly && wanted.All(label => label.Split(' ', '-').Contains(name)) ? 1 : 2).ToArray();
+    }
+
     static string InspectTabs(Layout start, ref Layout state, string[] categories, ref bool limited)
     {
         var inner = state.inner;
@@ -597,12 +614,8 @@ static partial class TreeNav
         // the original category. A failed rollback ends the entire search.
         int reserve = away ? 2 : 1;
         string problem = null;
-        var order = RelatedTabs();
-        if (preferredTab > 0 && preferredTab <= order.Length &&
-            preferredCategory == Array.IndexOf(Categories(),state.top.labels[state.top.active]) + 1) {
-            string first = order[preferredTab-1];
-            order = order.OrderBy(name => name == first ? 0 : 1).ToArray();
-        }
+        int category = Array.IndexOf(Categories(),state.top.labels[state.top.active]) + 1;
+        var order = SearchOrder(RelatedTabs(), preferredCategory == category ? preferredTab : 0);
         foreach (var name in order) {
             int index = inner.labels.IndexOf(name);
             if (index < 0) continue;
@@ -628,11 +641,7 @@ static partial class TreeNav
         var state = start;
         bool limited = false;
         var visited = new HashSet<int> { start.top.active };
-        var categories = Categories();
-        if (preferredCategory > 0 && preferredCategory <= categories.Length) {
-            var preferred = categories[preferredCategory-1];
-            categories = categories.OrderBy(name => name == preferred ? 0 : 1).ToArray();
-        }
+        var categories = SearchOrder(Categories(), preferredCategory);
         for (;;) {
             Check();
             var matches = new List<Tuple<Sheet,int>>();
