@@ -18,6 +18,17 @@ The lab now returns simulated focus to Ask before each request and
 checks each handoff separately. This verifies view selection in an
 empty profile. No individual Git files were examined.
 
+The extended follow-up trial passed three Zira speech samples through
+the Windows recognizer with twelve full-length routine names in the
+grammar. The Git request displayed the candidate views before manual
+approval. The repeated request with Output displayed the verified route
+without inference. After forgetting that route, "Now show me compiler
+warnings" opened Problems automatically with AI still off. The test
+used a private desktop and simulated input, with no microphone capture.
+Unit checks covered grammar encoding and routing for all 49 new
+follow-up phrases. They do not establish recognition accuracy for
+different speakers, noise levels or microphones.
+
 The fixed-route trial opened Search and Problems, followed synthetic
 speech to Extensions and continued to Source Control and Output with
 no model. Both trials used simulated foreground input.

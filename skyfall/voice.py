@@ -145,6 +145,30 @@ SITE_QUESTIONS = (
 )
 
 
+def follow_up_commands():
+    """Speak one goal without repeating the app. The panel still checks window scope."""
+    commands = {}
+    for text in purpose_commands().values():
+        if " then " in text:
+            continue
+        request = text.rsplit(" in ", 1)[0]
+        if request.startswith("Where can I "):
+            topic = "where to " + request.removeprefix("Where can I ")
+        elif request.startswith("Show me "):
+            topic = request.removeprefix("Show me ")
+        elif request.startswith("Which sites "):
+            topic = request.lower()
+        else:
+            continue
+        command = "Now show me " + topic
+        commands[command.lower()] = command
+    for topic in ("the files changed with Git", "the files changed with Git then open Output",
+                  "the keys for commands", "the toolbar themes", "how to reduce battery usage"):
+        command = "Now show me " + topic
+        commands[command.lower()] = command
+    return commands
+
+
 def purpose_commands():
     """Common spoken goals must resolve to complete, verified routes without model access."""
     phrases = []
@@ -345,6 +369,7 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                     phrase = spoken.rsplit(" in ", 1)[0]
                     phrases["now " + phrase] = "Now " + command.rsplit(" in ", 1)[0].replace("Open ", "open ", 1)
                 phrases.update(purpose_commands())
+                phrases.update(follow_up_commands())
                 from .workspace_plan import FOLLOW_UPS, LAUNCH_SPOKEN, REPEAT, SPOKEN
                 phrases.update((phrase.lower(), phrase) for phrase in FOLLOW_UPS)
                 phrases[REPEAT.lower()] = REPEAT
@@ -569,7 +594,7 @@ def decode_natural(reply, phrases, minimum, ask, confirm=None):
     if text in phrases:
         return phrases[text], score < 90
     # No dictation mode. Admit short navigation questions into the Ask field only.
-    if (not ask or not re.match(r"(?:where|how|find|open|show|go to|switch to|take me to) ", text)
+    if (not ask or not re.match(r"(?:where|how|find|open|show|now show me|go to|switch to|take me to) ", text)
             or SENSITIVE.search(text) or any(re.search(pattern, text) for _, pattern in REVIEW)
             or re.search(r"\b(?:approve|confirm|apply|run|execute|install|uninstall|type|paste|enter)\b", text)):
         return None, False

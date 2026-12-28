@@ -1035,7 +1035,7 @@ the app again. The **Now open** command uses built-in routes without a model.
 ### Describe the next view in the same app
 
 On the Windows development branch, start in **Ask** with no picked window.
-Try **Open Search in VS Code**, then type **Now show me the files changed
+Try **Open Search in VS Code**, then type or say **Now show me the files changed
 with Git**. With **Use local AI for unfamiliar phrases** enabled, select
 **Preview** to see the possible views before the model runs. Choose
 **Open with AI** to let the local router select a view and navigate to it.
@@ -1047,13 +1047,17 @@ automatic navigation is enabled. The local router receives the goal words
 and supported view descriptions. It does not receive file contents or the
 window title. Keep private details out of your request. The same two-minute
 limit applies during planning. No app can start through this follow-up.
-Recognized commands such as **Now show me Extensions** still work with
-local AI off and follow your automatic navigation preference.
+For a direct spoken command, try **Now show me compiler warnings** in
+VS Code. With automatic navigation enabled, this opens Problems without
+a model. In Chrome, try **Now show me where downloads go**. Windows
+speech recognition uses a fixed list of phrases. Optional Vosk can
+draft other short descriptions for review. Check what it heard before
+running them.
 
 ### Reuse a verified view without running the model
 
 After the example above, you can switch local AI off. Type **Now open
-Search** and open that view. Then try **Now show me the files changed
+Search** and open that view. Then type or say **Now show me the files changed
 with Git then open Output**. Preview shows Source Control followed by
 Output. Choose **Reuse views** to open both. Enter and voice alone
 cannot run a remembered description.

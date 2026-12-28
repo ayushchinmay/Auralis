@@ -1031,6 +1031,19 @@ def exercise_start(name, home, job, task):
             check(follow_draft.text == "What about memory" and not follow_draft.review_only, "follow speech")
             check(combined_draft.text == phrase and not combined_draft.review_only, "combined speech")
 
+        if task == "follow-ai":
+            follow_drafts = []
+            with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+                for phrase in ("Now show me the files changed with Git",
+                               "Now show me the files changed with Git then open Output",
+                               "Now show me compiler warnings"):
+                    audio = synthesize(sample, phrase.lower(), "Zira")
+                    heard = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                       Event(), ask=True, browser="named",
+                                       routine_names=tuple("A"*31+c for c in "abcdefghijkl"))
+                    check(heard.text == phrase and not heard.review_only, "follow-up recognition "+str(heard.text))
+                    follow_drafts.append(heard)
+
         if task in ("app", "code"):
             with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
                 audio = synthesize(sample, "now open extensions", "Zira")
@@ -1338,12 +1351,16 @@ def exercise_start(name, home, job, task):
                 check(len(children) == 1 and all(h == original for h in requested), "unexpected launch")
             if task == "follow-ai":
                 original = requested[0]
-                panel.text.set("Now show me the files changed with Git")
-                check(not panel.navigation_action(), "AI should be opt-in")
+                panel.voice_draft(follow_drafts[0])
+                check(not panel.navigation_action() and "Enable local AI" in panel.detail.cget("text"),
+                      "AI should be opt-in")
                 panel.checkbox.invoke()
                 wait()
                 panel.auto_toggle.invoke()
-                check(panel.auto_open.get() and panel.navigation_action() == "Open with AI"
+                with patch.object(session, "model_call", side_effect=AssertionError("implicit inference")):
+                    panel.voice_draft(follow_drafts[0])
+                    check("Source Control" in panel.detail.cget("text"), "missing speech choices")
+                check(not panel.busy and panel.auto_open.get() and panel.navigation_action() == "Open with AI"
                       and not panel.automatic_action(), "missing manual review")
                 with patch.object(session, "model_call", side_effect=AssertionError("preview inference")):
                     panel.preview()
@@ -1367,10 +1384,9 @@ def exercise_start(name, home, job, task):
                     check(requested == [original], "wrong search window")
                     check_code(original, pid, "find")
                     requested.clear()
-                    panel.text.set("Now show me the files changed with Git then open Output")
+                    panel.voice_draft(follow_drafts[1])
                     check(panel.navigation_action() == "Reuse views" and not panel.automatic_action(),
                           "missing replay review")
-                    panel.preview()
                     check("Source Control then Output" in panel.detail.cget("text"), "wrong replay preview")
                     panel.open_button.invoke()
                     wait()
@@ -1381,6 +1397,12 @@ def exercise_start(name, home, job, task):
                     check(panel.forget_plan_button.winfo_manager(), "forget unavailable")
                     panel.forget_plan_button.invoke()
                     check(not panel.navigation_action() and not panel.work.tool_context.choices, "replay retained")
+                    requested.clear()
+                    panel.voice_draft(follow_drafts[2])
+                    wait()
+                    check(requested == [original] and len(children) == 1, "wrong automatic speech window")
+                    check_code(original, pid, "problems")
+                    keys.append("problems")
             panel.practice()
             wait()
             check(not panel.allow_start.get() and not panel.auto_open.get(), "start permission survived")

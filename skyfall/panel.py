@@ -918,7 +918,7 @@ class Panel(RoutinePanel):
             self.message("Review what I heard", "Check or edit the request before continuing. No action has run.")
             return
         if continuing(draft.text) and not self.named_app():
-            return self.message("Name the app", "Try Open Search in VS Code. Follow-ups last two minutes.")
+            return self.preview_request()
         if workspace_plan.follow_metric(draft.text) and not self.app_steps():
             return self.message("Name the browser", "Try Which Chrome tab uses the most CPU? Follow-ups last two minutes.")
         if routine_request(draft.text):
@@ -955,7 +955,7 @@ class Panel(RoutinePanel):
         if action in ("Switch tab", "Restore tab"):
             self.preview_tab_switch()
             return
-        if action == "Reuse views":
+        if action == "Reuse views" or (action == "Open with AI" and continuing(draft.text)):
             return self.preview_request()
         if action in ("Open", "Open with AI", "Open app"):
             self.message("Review what I heard", "Choose Open to navigate or Preview to check the request.")

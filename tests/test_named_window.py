@@ -107,6 +107,30 @@ class NamedWindowTests(TestCase):
         self.assertFalse(next_tool(None, command))
         self.assertFalse(next_tool(ToolContext("code", 99, 501, code.created - 121), command))
 
+    def test_spoken_descriptions_need_a_window_and_fit_both_grammars(self):
+        from skyfall.navigation import ToolContext, continuing, next_goals, next_tool
+        from skyfall.voice import decode_natural, follow_up_commands
+        from tests.voice_wire import expand
+        phrases = follow_up_commands()
+        self.assertIn("now show me the files changed with git then open output", phrases)
+        self.assertFalse(phrases.keys() & vocabulary(False, ask=True, browser="code.exe").keys())
+        for browser in ("named", "puzzle"):
+            words = vocabulary(False, ask=True, browser=browser,
+                               routine_names=tuple("A"*31+c for c in "abcdefghijkl"))
+            self.assertEqual(expand(grammar_frame(words)), list(words))
+            for spoken, text in phrases.items():
+                self.assertEqual(words[spoken], text)
+        for text in phrases.values():
+            self.assertTrue(continuing(text))
+            self.assertFalse(next_tool(None, text))
+            self.assertFalse(next_goals(None, text, ai=True))
+            self.assertTrue(any(next_tool(ctx, text) or next_goals(ctx, text, ai=True)
+                                for ctx in (ToolContext(app, 99, 501) for app in APP_NAMES)), text)
+        self.assertEqual(decode_natural(b"match 97 now show me the compiler messages", words, 70, True),
+                         ("Now show me the compiler messages", True))
+        for phrase in (b"now show me passwords", b"now show me how to run commands"):
+            self.assertEqual(decode_natural(b"match 99 "+phrase, words, 70, True), (None, False))
+
     def test_followup_cannot_start_an_app_or_move_to_another_window(self):
         with (self.windows(), patch("skyfall.launch.start") as start,
               patch("skyfall.navigation.navigate_many", return_value=["opened"]) as native):
