@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.147.0
+# Install Open Computer Use 0.148.0
 
 ## Find a file in Explorer
 
@@ -1564,13 +1564,19 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.147.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.147.0.txt)
+1. Get **Open-Computer-Use-0.148.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.148.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
    under your account without changing any existing Python installation.
 3. Select **Launch**. Keep the file to launch again or uninstall later.
+
+If you already use Open Computer Use, close the panel and choose
+**Update** in the new installer. Setup keeps the previous application
+for recovery. Saved routines with a “switch back” step require 0.148.0
+or newer. Older versions may refuse to load the routine library if it
+contains one of those steps.
 
 The EXE includes 14 Windows helpers for controls, browser and editor navigation,
 tabs, display settings, lists, annotations, voice, Settings, File Explorer and Sudoku image recognition. Open Computer Use checks their hashes

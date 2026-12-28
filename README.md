@@ -61,12 +61,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.147.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.148.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.147.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.148.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -74,7 +74,7 @@ use the Open button to start it or switch to its existing window. Try
 “Open Chrome then open Task Manager” or “Start VS Code then open Search
 then Problems”. App launches accept no filename or custom command line.
 
-**Switch back after opening apps.** In the Windows source build, try
+**Switch back after opening apps.** In the Windows app, try
 “Open Chrome and Visual Studio Code then switch back to Chrome”.
 The final step returns to the same Chrome window. It never launches
 a replacement if that window closes.

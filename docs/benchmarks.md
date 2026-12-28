@@ -1,14 +1,28 @@
 # Open Computer Use measurements
 
-## Returning to an earlier Windows app
+## Windows 0.148.0
 
-Run `python -B -m benchmarks.editor_navigation_lab launch/sequence-return`
+The [checksum-verified installer](SHA256SUMS-0.148.0.txt) upgraded a
+temporary 0.147.0 profile, retained the previous app for recovery and
+preserved preferences, a routine and a synthetic note through restart
+and uninstall. The legacy fixture also verified locked update refusal,
+changed helper and runtime detection, removal and reinstall. The fresh
+install took 31.22 seconds and the panel appeared in 1.14 seconds after
+reinstall. Three stalled-menu trials with polling reported cancellation
+in 7.16 to 34.79 ms. These are isolated observations with simulated
+input, not end-to-end measurements on a user's desktop.
+
+### Returning to an earlier Windows app
+
+Run `python -B -m benchmarks.editor_navigation_lab --installed launch/sequence-return`
 on the Windows lab branch. Synthesized speech using “Visual Studio Code”
 prepared a preview with startup disabled. With startup enabled, the panel
 requested Chrome, VS Code and the original Chrome window in order, with
 two launches. Replay prepared the same request. A typed follow-up opened
 Chrome Downloads and VS Code Search and requested the original Chrome
-window again. Both apps used disposable profiles.
+window again. The installed panel saved the route through Routines,
+loaded it from disk and ran it with startup disabled and inference
+forbidden. Both apps used disposable profiles.
 
 The private desktop simulates foreground and physical input. With normal
 backgrounding, Chrome showed the Downloads title but document verification
@@ -17,7 +31,7 @@ occluded Chrome windows and mirrors focus requests in the private desktop’s
 window order. The application keeps its normal launch flags and document
 checks. Actual foreground switching still needs a live desktop check.
 
-## Equivalent setting labels in the Windows source build
+### Equivalent setting labels
 
 In a disposable WPF app the cursor found a Sampling frequency (kHz)
 slider and an Audio buffer length dropdown from a request for sample
@@ -27,11 +41,13 @@ ignored. Replays for both settings and either setting individually added
 no selections. Simulated input cleared the interrupted pair hint and
 kept the two unrelated single-control hints. With another Buffer size
 control present the app reported ambiguity and returned to the starting
-page. Neither fixture recorded a decoy action or model call. These tests
+page. The installed panel took 6.84 seconds on the initial pair and
+1.12 seconds on the first replay. Neither fixture recorded a decoy
+action or model call. These tests
 use inactive Windows desktops with simulated input and focus.
 
 ```powershell
-python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-pair-aliases tree/sidebar-routing-control-pair-aliases-duplicate
+python -B -m benchmarks.editor_navigation_lab --installed tree/sidebar-routing-control-pair-aliases tree/sidebar-routing-control-pair-aliases-duplicate
 ```
 
 ## Windows 0.147.0

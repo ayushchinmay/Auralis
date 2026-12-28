@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import time
 import tkinter as tk
+from tempfile import TemporaryDirectory
 from threading import Event
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -517,7 +518,37 @@ def sequence(panel, task, children, requested, run, desk, wait):
               "Returned to Chrome" in panel.detail.cget("text"), "navigation " + panel.detail.cget("text"))
         check(dict(lab.windows(desk, children[0].pid))[chrome].startswith("Download history"), "wrong page")
         check_code(code, children[1].pid, "find")
-        return dict(spoken=True, verified=2, starts=len(children), returned=True, replay_preview=True)
+        # Save through the actual dialog, then read a new store without retaining session grants.
+        from skyfall.routines import Routines, from_command
+        requested.clear()
+        with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as temporary:
+            data = Path(temporary)
+            panel.routine_store = Routines(data)
+            name = "Research"
+            command = panel.work.app_replay
+            check(command and command.endswith("then switch back to Chrome"), "missing return in replay")
+            library = panel.open_routines()
+            library.name.set(name)
+            wait()
+            library.save_button.invoke()
+            wait()
+            library.close()
+            panel.routine_store = Routines(data)
+            check(panel.routine_store.read() == (1, (from_command(name, command),)), "saved return changed")
+            panel.launch_toggle.invoke()
+            panel.text.set("Run routine " + name)
+            panel.preview()
+            wait()
+            check(not panel.allow_start.get() and not requested and not panel.automatic_action() and
+                  "Switch back to Chrome" in panel.detail.cget("text"), "routine preview or grant")
+            with patch.object(Session, "model_call", side_effect=RuntimeError("unexpected inference")):
+                panel.open_button.invoke()
+                wait()
+            check(requested == [chrome, code, chrome] and len(children) == 2 and
+                  "Returned to Chrome" in panel.detail.cget("text"), "routine " + panel.detail.cget("text"))
+            panel.routine_store = None
+        return dict(spoken=True, verified=2, starts=len(children), returned=True, replay_preview=True,
+                    saved_return=True)
     if task == "sequence-voice":
         with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
             audio = synthesize(sample, "open chrome and visual studio code", "Zira")
