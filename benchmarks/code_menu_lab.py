@@ -243,8 +243,10 @@ def measure(name, home, style, *, exercise=None, layout=None):
         if layout == "options":
             settings["extensions.autoUpdate"] = "off"
     elif layout:
-        check(nested and layout in ("hidden", "top", "bottom", "remap", "minimal", "compact", "narrow"), "unknown layout")
-        if layout == "compact":
+        check(nested and layout in ("hidden", "top", "bottom", "remap", "minimal", "compact", "narrow", "tabs"), "unknown layout")
+        if layout == "tabs":
+            settings["workbench.editor.useModal"] = "off"
+        elif layout == "compact":
             settings["window.menuBarVisibility"] = "compact"
         elif layout == "narrow":
             settings["window.newWindowDimensions"] = "default"
@@ -265,6 +267,12 @@ def measure(name, home, style, *, exercise=None, layout=None):
             "--host-resolver-rules=MAP * ~NOTFOUND", "--proxy-server=127.0.0.1:1"]
     if exercise is not None:
         args.remove("--force-renderer-accessibility")
+    if layout == "tabs":
+        # A selected document with the same name must not count as the built-in editor.
+        decoy = home / "Settings"
+        with decoy.open("xb") as output:
+            output.write(b"Ordinary test document.")
+        args.append(str(decoy))
     if layout in ("options", "options-baseline"):
         args.extend(["--sync", "off", "--locale", "en-US"])
         # An editor-specific action such as Sticky Scroll needs an active document.

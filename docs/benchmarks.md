@@ -1,5 +1,24 @@
 # Open Computer Use measurements
 
+## Windows development branch - VS Code preference tabs
+
+With `workbench.editor.useModal` set to `off`, the old check could open
+Settings but only accepted a dialog as evidence. The new check recognizes
+a single visible editor tab strip, a selected active tab and the matching
+built-in icon. It does not search document text. Split editor groups and
+hidden tabs are outside this check.
+
+On a private desktop the lab opened a disposable file named `Settings`,
+requested Settings, Keyboard Shortcuts and Settings again, and repeated
+each request immediately. All three transitions reported opened and all
+three repeats reported present. An independent observer checked the
+settings search or keybindings control each time. Both default dialog
+cases also passed. These checks used source code and no model.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab code/layout-tabs code/codeprefs code/bindings
+```
+
 ## Windows 0.160.0 - Installed checks
 
 In disposable profiles, the [Windows installer](SHA256SUMS-0.160.0.txt)

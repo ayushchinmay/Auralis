@@ -194,12 +194,33 @@ static partial class EditorNav
             box.Top >= center.Bottom-2 && box.Left >= left.Left-16 && box.Right <= right.Right+16;
     }
 
+    // With workbench.editor.useModal off, the destination lives in the
+    // editor strip. Never inspect editor contents or trust a filename alone.
+    static bool PreferenceTab(AutomationElement work, string expected, string key)
+    {
+        var editor = Children(work, ControlType.Group).SingleOrDefault(n =>
+            Visible(n) && Has(n,"part") && Has(n,"editor") && Has(n,"editor-tabs-multiple"));
+        if (editor == null) return false;
+        var strip = Children(editor, ControlType.Group).Where(n => Visible(n) && Has(n,"title") && Has(n,"tabs"))
+            .SelectMany(n => Children(n, ControlType.Tab))
+            .Where(n => Visible(n) && Has(n,"tabs-container")).Take(2).ToArray();
+        if (strip.Length != 1) return false;
+        var tab = Children(strip[0], ControlType.TabItem, expected).SingleOrDefault(n =>
+            Visible(n) && Has(n,"tab") && Has(n,"active") && Has(n,"selected"));
+        if (tab == null || !((SelectionItemPattern)tab.GetCurrentPattern(SelectionItemPattern.Pattern))
+                .Current.IsSelected) return false;
+        string icon = key == "bindings" ? "codicon-keybindings-editor-label-icon" : "codicon-settings-editor-label-icon";
+        return Children(tab, ControlType.Group, expected).Any(n =>
+            Visible(n) && Has(n,"tab-label") && Has(n,"predefined-file-icon") && Has(n,icon));
+    }
+
     static bool At(AutomationElement work, string key)
     {
         var modal = Modal(work);
         if (key == "bindings" || key == "codeprefs") {
             string expected = key == "bindings" ? "Keyboard Shortcuts" : "Settings";
-            return modal != null && Has(modal, "monaco-modal-editor-block") &&
+            if (modal == null) return PreferenceTab(work, expected, key);
+            return Has(modal, "monaco-modal-editor-block") &&
                 Children(modal, ControlType.Window).Any(n => Visible(n) && Has(n,"modal-editor-part") &&
                     Has(n,"editor") && n.Current.Name == expected);
         }
