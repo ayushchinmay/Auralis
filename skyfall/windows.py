@@ -11,8 +11,9 @@ import stat
 from time import monotonic
 from tempfile import TemporaryDirectory
 from threading import Event, Lock, Thread
+from weakref import WeakKeyDictionary
 
-from .audit import branch
+from .audit import Run, branch
 from .ollama import ProbeError
 
 
@@ -58,6 +59,39 @@ def _installed_helper(name):
         yield str(program)
 
 
+def _read_image(path):
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            or not 0 < info.st_size <= 2**20):
+        return None
+    with path.open("rb") as source:
+        if not os.path.samestat(info, os.fstat(source.fileno())):
+            return None
+        image = source.read(info.st_size + 1)
+    if len(image) == info.st_size and image.startswith(b"MZ"):
+        return image
+
+
+# Source runs only. Keep one image per navigator in RAM until its Run goes away.
+# Bind it to all source files and embedded resources, never to a saved file path.
+_NAVIGATORS = ("BrowserNav", "EditorNav", "TreeNav", "SettingsPage", "FolderNav")
+_navigation_images = WeakKeyDictionary()
+_image_lock = Lock()
+
+
+def _navigation_key(source, extras):
+    digest = sha256()
+    for arg in [str(source), *extras]:
+        if arg.startswith("/define:"):
+            data = arg.encode()
+        else:
+            path = arg.removeprefix("/resource:").rsplit(",", 1)[0] if arg.startswith("/resource:") else arg
+            data = Path(path).read_bytes()
+        digest.update(sha256(data).digest())
+    return digest.digest()
+
+
 class PreparedHelpers:
     """One sequential compiler worker. A missing build always takes the normal path."""
 
@@ -90,17 +124,8 @@ class PreparedHelpers:
                 return
             try:
                 with compiled_helper(self.run, name, fresh=True) as program:
-                    path = Path(program)
-                    info = path.lstat()
-                    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
-                            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-                            or not 0 < info.st_size <= 2**20):
-                        continue
-                    with path.open("rb") as source:
-                        if not os.path.samestat(info, os.fstat(source.fileno())):
-                            continue
-                        image = source.read(info.st_size + 1)
-                    if len(image) != info.st_size or not image.startswith(b"MZ"):
+                    image = _read_image(Path(program))
+                    if image is None:
                         continue
                 with self.lock:
                     if self.cancelled.is_set() or self.stop.is_set():
@@ -111,7 +136,7 @@ class PreparedHelpers:
 
 
 # Compilation for a source install's Prepare AI stays independent of voice.
-BUNDLE_NAMES = PreparedHelpers.names + VOICE_HELPERS + ("BrowserNav", "EditorNav", "TreeNav", "SettingsPage", "FolderNav")
+BUNDLE_NAMES = PreparedHelpers.names + VOICE_HELPERS + _NAVIGATORS
 
 
 def parse_step(line, index, number):
@@ -262,6 +287,16 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
                 routes = program.with_name("ribbon.txt")
                 routes.write_bytes(office_resource())
                 extras.append("/resource:" + str(routes) + ",OfficeRoutes")
+            key = None
+            if name in _NAVIGATORS and not fresh and not bundled_helpers() and isinstance(run, Run):
+                key = _navigation_key(source, extras)
+                with _image_lock:
+                    prior, image = _navigation_images.get(run, {}).get(name, (None, None))
+                if prior == key:
+                    with program.open("xb") as target:
+                        target.write(image)
+                    yield str(program)
+                    return
             args = [str(framework / "csc.exe"), "/nologo", "/target:exe", "/out:" + str(program),
                     *("/r:" + ref for ref in references), str(source), *extras]
             options = dict(stdin=subprocess.DEVNULL, capture_output=True,
@@ -281,6 +316,12 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
                         return
             if subprocess.run(args, timeout=timeout, **options).returncode:
                 raise ProbeError("native_build_failed")
+            if key is not None and key == _navigation_key(source, extras):
+                image = _read_image(program)
+                if image is None:
+                    raise ProbeError("native_build_failed")
+                with _image_lock:
+                    _navigation_images.setdefault(run, {})[name] = (key, image)
             yield str(program)
     except subprocess.TimeoutExpired:
         raise ProbeError("native_timeout") from None

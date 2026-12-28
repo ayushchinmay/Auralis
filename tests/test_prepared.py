@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+from skyfall.audit import Run
 from skyfall.ollama import ProbeError
 from skyfall.session import Session
 from skyfall.windows import BUNDLE_NAMES, PreparedHelpers, compiled_helper, materialize
@@ -46,6 +47,42 @@ class PreparedTests(unittest.TestCase):
         self.assertFalse(self.cache.images)
         with self.assertRaises(ProbeError), materialize(self.run_dir, "ControlFixture", image):
             self.fail()
+
+    @unittest.skipUnless(os.name == "nt", "Windows source navigator cache")
+    def test_navigation_reuses_only_unchanged_source_in_same_run(self):
+        root = self.run_dir.directory / "source, test"
+        root.mkdir()
+        run = Run(root)
+        for name in ("EditorNav", "Guide", "CodeNav", "CodeAppearance", "KiCadNav", "OfficeNav",
+                     "VlcTools", "PassiveValue"):
+            (root / (name + ".cs")).write_text(name)
+
+        def build(args, **kwargs):
+            path = Path(next(arg[5:] for arg in args if arg.startswith("/out:")))
+            path.write_bytes(b"MZ" + str(compiler.call_count).encode())
+            return SimpleNamespace(returncode=0)
+
+        def use(expected, owner=run, **kwargs):
+            with compiled_helper(owner, "EditorNav", **kwargs) as exe:
+                self.assertEqual(Path(exe).read_bytes(), b"MZ" + str(expected).encode())
+                Path(exe).write_bytes(b"modified after build")
+            self.assertFalse(Path(exe).exists())
+
+        with (patch("skyfall.windows.__file__", str(root / "windows.py")),
+              patch("skyfall.windows._BUNDLED", {}),
+              patch("skyfall.editors.office_resource", return_value=b"routes") as routes,
+              patch("skyfall.windows.subprocess.run", side_effect=build) as compiler):
+            use(1)
+            use(1)
+            use(2, fresh=True)
+            use(1)
+            use(3, Run(root))
+            (root / "Guide.cs").write_text("updated")
+            use(4)
+            routes.return_value = b"new routes"
+            use(5)
+            use(5)
+            self.assertEqual(compiler.call_count, 5)
 
     def test_installed_menu_evidence(self):
         import json

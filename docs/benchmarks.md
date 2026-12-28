@@ -17,6 +17,19 @@ passed. These are single panel timings with simulated foreground and
 input checks. They exclude speech and give no competitor or real-app
 latency comparison.
 
+A follow-up trace put about two seconds inside each Windows selection
+call even with the navigation pointer suppressed for diagnosis. With
+the overlay enabled, adaptive page checks and per-run source helper
+reuse, the exact request took 7.50 s and replay took 1.77 s. There is
+no demonstrated first-request speedup. A separate 290 ms delayed
+control was found and replayed. Missing and duplicate matches restored
+the starting view and a simulated stop prevented the next selection.
+
+Source runs reuse compiled navigation helpers in memory. Changes to
+their C# inputs or embedded resources trigger a rebuild. Each request
+still gets a separate helper process and fresh accessibility checks.
+Installed builds already use bundled helpers and bypass this cache.
+
 ## Voice replay of a workspace plan in 0.141.0
 
 The installed Windows panel used one local qwen3.5:4b call to resolve

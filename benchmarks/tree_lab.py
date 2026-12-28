@@ -98,6 +98,7 @@ def exercise_tree(name, home, job, task):
                    "sidebar-routing-duplicate", "sidebar-routing-budget", "sidebar-routing-stop", "sidebar-routing-stale",
                    "sidebar-routing-replay", "sidebar-routing-control-replay", "sidebar-routing-control", "sidebar-routing-control-duplicate",
                    "sidebar-routing-control-tree", "sidebar-routing-control-tree-duplicate",
+                   "sidebar-routing-control-tree-late",
                    "sidebar-routing-control-tree-values", "sidebar-routing-control-tree-toggle",
                    "sidebar-routing-control-tree-wrong", "sidebar-routing-tree", "sidebar-routing-tree-stop",
                    "menu-uia-sidebar-routing-control", "sidebar-routing-control-missing", "handoff"),

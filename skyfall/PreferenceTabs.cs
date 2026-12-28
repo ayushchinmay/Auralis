@@ -358,9 +358,12 @@ static partial class TreeNav
             Require(prior.top.Same(after.top,nested) && (!nested || strip.Same(after.inner,false)));
             var result = nested ? after.inner : after.top;
             if (result.active == index) {
-                // Allow lazy categories to create their tab control.
-                if (visiting && (after.inner == null || (nested && after.evidence.Length == 0))) {
-                    Pause(300);
+                // Poll lazy pages once early, then allow the original settling
+                // interval on a miss. A result still needs a separate stable read.
+                long settle = age.ElapsedMilliseconds + 300;
+                for (int poll = 0; visiting && poll < 2 &&
+                     (nested ? after.evidence.Length == 0 : after.inner == null); ++poll) {
+                    Pause(poll == 0 ? 85 : (int)Math.Max(0,settle - age.ElapsedMilliseconds));
                     after = ReadLayout();
                     Require(prior.top.Same(after.top,nested) && (!nested || strip.Same(after.inner,false)) &&
                             (nested ? after.inner : after.top).active == index);

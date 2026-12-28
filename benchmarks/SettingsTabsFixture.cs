@@ -344,7 +344,9 @@ static class SettingsTabsFixture
                 devices.Children.Add(output);
                 audio.Items.Add(Page("Devices",devices));
             }
-            var delay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(125) };
+            var delay = new DispatcherTimer {
+                Interval = TimeSpan.FromMilliseconds(mode.EndsWith("-late") ? 290 : 125)
+            };
             delay.Tick += delegate {
                 delay.Stop();
                 if (!isolated() || audio.SelectedIndex != 3 || player.Children.Count != 0) return;
