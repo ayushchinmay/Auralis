@@ -157,7 +157,12 @@ class EditorNavigation(unittest.TestCase):
     def test_overflow_grant_is_only_for_vs_code(self):
         guard, run = Mock(), Mock()
         guard.signal.key = "e"*32
+        notice = Mock(key="f"*32)
+        notice.is_set.return_value = False
         with (patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)),
+              patch("skyfall.navigation.DispatchNotice", return_value=notice),
+              patch("skyfall.interruption.input_reader", return_value=lambda: (3, 4)),
+              patch("skyfall.interruption.StopSignal", return_value=guard.signal),
               patch("skyfall.navigation.compiled_helper", return_value=nullcontext("test.exe")),
               patch("skyfall.navigation.subprocess") as proc):
             proc.run.return_value = SimpleNamespace(returncode=0, stdout=b"opened-overflow")
