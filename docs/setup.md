@@ -304,6 +304,10 @@ If two commands match or the target changes, it stops. Allow at least
 four steps for a submenu, dialog and page, including the first heading.
 A deeper page may need the full eight-step budget.
 
+Move the mouse or press a key to stop queued navigation. A Windows
+command already sent to the app can still finish. Check the open menu
+or page before retrying. The assistant leaves the app running.
+
 The cursor checks that the original app owns the English dialog and
 leaves it open. After a successful WPF request, the cursor tries the
 same heading first on the next search. It checks the controls again.

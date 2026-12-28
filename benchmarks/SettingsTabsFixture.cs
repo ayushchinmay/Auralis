@@ -107,6 +107,15 @@ static class SettingsTabsFixture
                 var content = new StackPanel();
                 var menu = new Menu();
                 var tools = new PassiveHeading { Header = "_Tools" };
+                if (mode == "menu-uia-busy") {
+                    tools.SubmenuOpened += delegate {
+                        if (!isolated()) return;
+                        string dir = AppDomain.CurrentDomain.BaseDirectory;
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"busy.flag"),"");
+                        System.Threading.Thread.Sleep(1500);
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(dir,"released.flag"),"");
+                    };
+                }
                 var editMenu = new PassiveHeading { Header = "_Edit" };
                 var reset = new MenuItem { Header = "_Reset Settings" };
                 var save = new MenuItem { Header = "Sa_ve As..." };

@@ -74,6 +74,29 @@ class NativeTests(unittest.TestCase):
                 receive(cancelled=stop)
             get.assert_called_once()
 
+    def test_input_racing_reply_retires_owned_helper_before_wait_even_when_caught(self):
+        self.enterContext(patch("skyfall.windows.subprocess.CREATE_NO_WINDOW", 0, create=True))
+        process = self.enterContext(patch("skyfall.windows.subprocess.Popen")).return_value.__enter__.return_value
+        self.enterContext(patch("skyfall.windows.Thread"))
+        get = self.enterContext(patch("skyfall.windows.Queue")).return_value.get
+        stop = Event()
+
+        def late_reply(*, timeout):
+            stop.set()
+            return "ready"
+
+        get.side_effect = late_reply
+        process.poll.return_value = None
+        process.wait.side_effect = lambda **kw: process.kill.assert_called_once_with()
+        with helper_process("fixture") as (_, receive):
+            with self.assertRaisesRegex(ProbeError, "control_cancelled"):
+                receive(cancelled=stop)
+            with self.assertRaisesRegex(ProbeError, "control_cancelled"):
+                receive()
+        get.assert_called_once()
+        process.kill.assert_called_once_with()
+        process.wait.assert_called_once_with(timeout=5)
+
     def test_no_native_runner_outside_lab(self):
         with patch("skyfall.windows.branch", return_value="main"), patch("skyfall.windows.subprocess.run") as proc:
             with self.assertRaisesRegex(ProbeError, "native_blocked"):

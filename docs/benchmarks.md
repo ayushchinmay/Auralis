@@ -1,5 +1,25 @@
 # Open Computer Use measurements
 
+## Windows source build · Interrupting an in-flight menu action
+
+A disposable WPF app paused for 1.5 seconds inside its Tools menu
+opening handler. The test changed the simulated last-input timestamp
+once the app signaled it was busy. From that observation to the
+controller returning an interrupted result took 1,648 ms before the
+change and 33 ms and 27 ms in two runs after it. The app finished its handler independently.
+No Preferences invocation, selection, replay or model call followed.
+These samples come from an inactive desktop. Physical input detection
+and repaint time are outside this measurement.
+
+A separate timestamp trace put 2,000–2,016 ms between each UI Automation
+action call and the corresponding fixture event. Keeping the overlay on
+a separate thread did not remove that delay, so the experiment was removed.
+The full nested route still took 14.16 s in a source run.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab tree/menu-uia-busy tree/menu-uia-deep-stop tree/menu-uia-deep
+```
+
 ## Windows 0.149.0
 
 The [Windows installer](SHA256SUMS-0.149.0.txt) upgraded a temporary

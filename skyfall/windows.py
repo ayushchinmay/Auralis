@@ -381,15 +381,16 @@ def helper_process(program, *args, run=None):
 
         interrupted = False
 
-        def receive(*, cancelled=None, eof=False):
+        def check_stop(cancelled):
             nonlocal interrupted
+            if interrupted or (cancelled is not None and cancelled.is_set()):
+                interrupted = True
+                raise ProbeError("control_cancelled")
+
+        def receive(*, cancelled=None, eof=False):
             deadline = monotonic() + 10
             while True:
-                if cancelled is not None and cancelled.is_set():
-                    # The finder abandons this pipe and terminates its own reader
-                    # process. A late response must never serve another request.
-                    interrupted = True
-                    raise ProbeError("control_cancelled")
+                check_stop(cancelled)
                 remaining = deadline - monotonic()
                 if remaining <= 0:
                     raise ProbeError("native_timeout")
@@ -398,6 +399,7 @@ def helper_process(program, *args, run=None):
                     break
                 except Empty:
                     continue
+            check_stop(cancelled)  # Input may have arrived alongside the reply.
             if eof and line is not None:
                 raise ProbeError("native_failed")
             if not eof and line is None:
@@ -408,9 +410,14 @@ def helper_process(program, *args, run=None):
         reader.start()
         try:
             yield process, receive
+            # A controller can translate cancellation into a normal return
+            # before its ExitStack unwinds. Skip graceful shutdown in that
+            # case so the finally block immediately retires our helper.
+            if interrupted:
+                return
             if not process.stdin.closed:
                 process.stdin.close()
-            if process.wait(timeout=5) != 0 and not interrupted:
+            if process.wait(timeout=5) != 0:
                 raise ProbeError("native_failed")
         finally:
             if process.poll() is None:

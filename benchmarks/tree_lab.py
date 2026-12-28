@@ -93,7 +93,7 @@ def exercise_tree(name, home, job, task):
                    "menu-pages", "menu-path", "menu-ai", "menu-wrong", "menu-stop", "menu-toggle", "menu-duplicate", "menu-collision",
                    "menu-bar", "menu-bar-duplicate", "menu-stale", "menu-uia", "menu-uia-stop",
                    "menu-uia-deep", "menu-uia-deep-stop", "menu-uia-deep-stale", "menu-uia-deep-duplicate",
-                   "menu-uia-deep-budget",
+                   "menu-uia-deep-budget", "menu-uia-busy",
                    "menu-uia-stale", "menu-uia-toggle", "menu-uia-disabled", "menu-uia-duplicate",
                    "menu-uia-missing", "menu-uia-forms", "menu-uia-late", "menu-uia-voice",
                    "menu-natural", "menu-bar-natural", "menu-uia-sidebar", "sidebar", "sidebar-values",
@@ -123,6 +123,7 @@ def exercise_tree(name, home, job, task):
     config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     focus, results, layers = [], [], set()
     durations = []
+    stop_metrics = {}
     desktop = named_window.Desktop()
     with (fixture(desk, name, home, job, mode=mode) as (pid, hwnd, state),
           closing(Session(config, run)) as session, closing(Panel(tk.Tk(), session, start_in_ask=True)) as panel):
@@ -681,6 +682,32 @@ def exercise_tree(name, home, job, task):
                 navigate(text, "changed" if task.endswith("disabled") else "ambiguous")
                 check(state() == (1,0,0,0,0,0,0) and not panel.work.tree_replay, "unsafe nested command")
                 return
+            if task == "menu-uia-busy":
+                # Change only the simulated last-input clock after WPF confirms
+                # it is inside the first expansion. No live input is sent.
+                focus.clear()
+                stop, steps, fired = ApprovalStop(), [], []
+
+                def sample_busy():
+                    if not fired and (home/"busy.flag").exists():
+                        fired.append(time.perf_counter())
+                    return (71 if fired else 70, target_window() if focus else origin)
+
+                with patch("skyfall.interruption.input_reader", return_value=sample_busy):
+                    review = panel.work.navigate_tree(text, boundary=(70,origin), stop=stop,
+                                                      progress=lambda i, n, label: steps.append(label))
+                check(fired and stop.is_set() and review.outcome == "interrupted", "input not latched")
+                elapsed = round(1000*(time.perf_counter()-fired[0]))
+                check(not (home/"released.flag").exists(), f"waited for stalled provider {elapsed} ms")
+                check(steps == ["Opening Tools"] and not panel.work.tree_replay, "continued after stop")
+                until = time.monotonic()+4
+                while not (home/"released.flag").exists():
+                    check(time.monotonic() < until, "fixture did not recover")
+                    time.sleep(.02)
+                verify(1, 0, 0)
+                results.append(review.outcome)
+                stop_metrics['stop_ms'] = elapsed
+                return
             if task == "menu-uia-deep-budget":
                 with patch.dict(config["safety"], max_batch=3):
                     navigate(text, "menu_limit")
@@ -979,7 +1006,7 @@ def exercise_tree(name, home, job, task):
     run.finish(False)
     if menu:
         return dict(statuses=results, selections=selections, decoy_actions=actions, model_calls=calls.call_count,
-                    panel_ms=durations,
+                    panel_ms=durations, **stop_metrics,
                     speech=ai or task in ("menu-uia-sidebar-routing-control-pair", "menu-pages", "menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
                     relocated=ai, reused="present" in results,
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
