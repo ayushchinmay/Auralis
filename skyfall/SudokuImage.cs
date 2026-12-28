@@ -117,10 +117,10 @@ static class SudokuImage
         }
     }
 
-    static char Recognize(bool[] mask)
+    static string Recognize(bool[] mask)
     {
-        if (mask == null) return '0';
-        if (mask.Length == 0) return '?';
+        if (mask == null) return "0";
+        if (mask.Length == 0) return "?";
         var scores = new double[10];
         foreach (var pair in examples) {
             int common = 0, total = 0;
@@ -132,7 +132,12 @@ static class SudokuImage
         }
         var ranks = Enumerable.Range(1,9).OrderByDescending(i => scores[i]).ToArray();
         double best = scores[ranks[0]];
-        return best >= .58 && best-scores[ranks[1]] >= .065 ? (char)('0'+ranks[0]) : '?';
+        if (best < .58) return "?";
+        string first = ranks[0].ToString();
+        if (best-scores[ranks[1]] >= .065) return first;
+        // Supply two supported readings only when no third digit is close.
+        if (best-scores[ranks[2]] < .065) return "?";
+        return first + ranks[1].ToString();
     }
 
     static void Main()
@@ -147,7 +152,7 @@ static class SudokuImage
             int bg = samples[samples.Count/2];
             int[] cols = Lines(data,true,bg), rows = Lines(data,false,bg);
             Templates();
-            var reply = new char[81];
+            var reply = new string[81];
             for (int i = 0; i < 81; i++) {
                 int r = i/9, c = i%9;
                 var cell = Rectangle.FromLTRB(cols[c],rows[r],cols[c+1],rows[r+1]);
@@ -158,7 +163,7 @@ static class SudokuImage
                 pixels.Sort();
                 reply[i] = Recognize(Glyph(data,cell,pixels[pixels.Count/2]));
             }
-            Console.WriteLine(new string(reply));
+            Console.WriteLine(String.Join(" ",reply));
         } catch (Exception) { Console.WriteLine("unreadable"); }
     }
 }

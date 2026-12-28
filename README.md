@@ -349,6 +349,12 @@ digits with only one possible location. For an existing supported board,
 try “Solve this Sudoku in Edge”. See [voice, custom puzzles and
 permissions](docs/setup.md#solve-a-sudoku).
 
+**Solve a printed Sudoku.** Choose **Convert → Sudoku from PNG** and
+select a cropped board. The Windows source build checks lookalike digits
+against the puzzle rules and highlights inferred clues for review.
+Check them against the image, then choose **Solve in Chrome** or
+**Solve in Edge**. [See image requirements](docs/setup.md#read-a-printed-board-from-a-screenshot).
+
 **Try a changing rule set.** Say “Open and solve the Password Game in
 Chrome” or name Edge. Review the website and choose **Open & solve**.
 The experimental [Password Game opening](docs/setup.md#try-the-password-game-opening)

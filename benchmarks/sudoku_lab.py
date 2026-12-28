@@ -115,7 +115,7 @@ def fresh_puzzle(panel, app, children, requested, run, wait, generated):
     return dict(browser=browser, speech=True, hard=hard, filled=original.count("0"), restored=True, model_calls=0)
 
 
-def image_puzzle(panel, app, children, requested, wait, generated, home):
+def image_puzzle(panel, app, children, requested, wait, generated, home, *, mixed=False):
     from skyfall import sudoku_image
     browser = "Chrome" if app == "chrome" else "Edge"
     path = home/"fixture.png"
@@ -129,6 +129,7 @@ $g.Clear([Drawing.Color]::White)
 $brush = [Drawing.Brushes]::Black
 if($env:DARK_GRID -eq '1') { $g.Clear([Drawing.Color]::Black); $brush = [Drawing.Brushes]::White }
 $f = [Drawing.Font]::new('Arial',31,[Drawing.FontStyle]::Bold,[Drawing.GraphicsUnit]::Pixel)
+$alt = [Drawing.Font]::new('Georgia',25,[Drawing.FontStyle]::Bold,[Drawing.GraphicsUnit]::Pixel)
 $g.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAliasGridFit
 $align = [Drawing.StringFormat]::new()
 $align.Alignment = $align.LineAlignment = [Drawing.StringAlignment]::Center
@@ -141,14 +142,16 @@ for($i=0; $i -le 9; $i++) {
 for($i=0; $i -lt 81; $i++) {
     $d = $env:TEST_BOARD.Substring($i,1)
     if($d -ne '0') {
-        $g.DrawString($d,$f,$brush,[single](27+54*($i%9)),[single](27+54*[Math]::Floor($i/9)),$align)
+        $font = $f
+        if($env:MIXED_GRID -eq '1' -and $i -in 20,27,39,76) { $font = $alt }
+        $g.DrawString($d,$font,$brush,[single](27+54*($i%9)),[single](27+54*[Math]::Floor($i/9)),$align)
     }
 }
 $b.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'fixture.png'),[Drawing.Imaging.ImageFormat]::Png)
 """
     powershell = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
     subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-Command", script], cwd=home,
-                   env=dict(os.environ, DARK_GRID=str(int(app != "chrome")), TEST_BOARD=SECOND),
+                   env=dict(os.environ, DARK_GRID=str(int(app != "chrome")), MIXED_GRID=str(int(mixed)), TEST_BOARD=SECOND),
                    check=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
     wait()
     reviews = []
@@ -165,7 +168,11 @@ $b.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'fixture.png'),[Drawi
             check(len(reviews) == attempt+1 and not children, "image review "+panel.summary.cget("text"))
             review = reviews[-1]
             grid = "".join(cell.get() or "0" for cell in review.cells)
-            check(grid == SECOND, "fixture mismatch "+grid)
+            check(grid == SECOND, "fixture clue mismatch")
+            if mixed:
+                from skyfall import theme
+                highlighted = [i for i, cell in enumerate(review.cells) if cell.cget("bg") == theme.SELECTED]
+                check(highlighted == [20, 27, 39, 76], f"missing inferred clue highlights {highlighted}")
             if not attempt:
                 review.cells[0].insert(0, "?")
                 review.submit(browser)
@@ -186,7 +193,7 @@ $b.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'fixture.png'),[Drawi
     panel.open_button.invoke()
     wait()
     check(observe(target.handle) == SECOND and not panel.work.sudoku_receipt, "image undo "+panel.summary.cget("text"))
-    return dict(browser=browser, scanned=True, restored=True)
+    return dict(browser=browser, scanned=True, restored=True, inferred=len(highlighted) if mixed else 0)
 
 
 def named_puzzle(panel, app, children, requested, run, wait, windows):

@@ -158,10 +158,16 @@ def _coverage():
     return tuple(columns), tuple(eliminate)
 
 
-def _search(grid, check, budget, *, randomize=None):
+def _search(grid, check, budget, *, randomize=None, readings=None):
     columns, eliminate = _coverage()
     live, needed = (1 << 729) - 1, (1 << 324) - 1
     board = list(grid)
+    # A printed clue can have two plausible readings. Restrict just that
+    # square before search so uniqueness covers every combination at once.
+    if readings:
+        for cell, digits in readings.items():
+            allowed = sum(1 << (int(digit) - 1) for digit in digits)
+            live &= ~((0x1ff ^ allowed) << (9 * cell))
     for cell, digit in enumerate(board):
         if digit == "0":
             continue

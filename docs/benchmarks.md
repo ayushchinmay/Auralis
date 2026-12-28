@@ -1,5 +1,23 @@
 # Open Computer Use measurements
 
+## Windows source build · Printed Sudoku clues
+
+A mixed-font PNG included four printed threes that the reader could
+also interpret as eights. Omitting all four leaves multiple solutions.
+Searching both readings together gave one solution. The review panel
+highlighted all four clues and preserved the original blanks. A separate
+dark-background PNG required no inferred clues.
+
+The isolated Chrome and Edge tests checked that cancellation left the
+browser closed, an unresolved question mark blocked submission, and
+the approved board matched an independent answer after solving. Undo
+restored the exact original clues. These two synthetic boards do not
+establish recognition accuracy on arbitrary screenshots or handwriting.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab launch/image-mixed-chrome launch/image-msedge
+```
+
 ## Windows source build · Interrupting an in-flight menu action
 
 A disposable WPF app paused for 1.5 seconds inside its Tools menu

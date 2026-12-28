@@ -663,7 +663,9 @@ def sequence(panel, task, children, requested, run, desk, wait):
 
 def exercise_start(name, home, job, task):
     check(branch().startswith("lab/") and task in ("chrome","msedge","code","app","stop","ai","pcbnew","eeschema",
-                                                "puzzle-chrome", "puzzle-msedge", "fresh-chrome", "fresh-msedge", "image-chrome", "image-msedge", "store-voice", *SEQUENCES), "lab request")
+                                                "puzzle-chrome", "puzzle-msedge", "fresh-chrome", "fresh-msedge",
+                                                "image-chrome", "image-msedge", "image-mixed-chrome",
+                                                "store-voice", *SEQUENCES), "lab request")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir())
@@ -694,7 +696,7 @@ def exercise_start(name, home, job, task):
     fresh = scan or task.startswith("fresh-")
     generated = []
     puzzle = fresh or task.startswith("puzzle-")
-    app = {"app": "chrome", "stop": "chrome", "ai": "code"}.get(task, task.removeprefix("puzzle-").removeprefix("fresh-").removeprefix("image-"))
+    app = task.rsplit("-", 1)[-1] if puzzle else {"app": "chrome", "stop": "chrome", "ai": "code"}.get(task, task)
     kicad = app in ("pcbnew", "eeschema")
     if kicad or task in DESIGN:
         from benchmarks.kicad_lab import observe
@@ -806,7 +808,8 @@ def exercise_start(name, home, job, task):
                     DEVNULL=subprocess.DEVNULL, Popen=private_launch, CREATE_NO_WINDOW=subprocess.CREATE_NO_WINDOW)))
                 if scan:
                     from benchmarks.sudoku_lab import image_puzzle
-                    return image_puzzle(panel, app, children, requested, wait, generated, home)
+                    return image_puzzle(panel, app, children, requested, wait, generated, home,
+                                        mixed=task == "image-mixed-chrome")
                 if fresh:
                     from benchmarks.sudoku_lab import fresh_puzzle
                     return fresh_puzzle(panel, app, children, requested, run, wait, generated)

@@ -22,6 +22,43 @@ PNG = b"\x89PNG\r\n\x1a\n"
 class Board:
     png: bytes
     grid: str
+    inferred: tuple[int, ...] = ()
+
+
+def resolve(png, reply, stop):
+    """Suggest only visually supported clues from a unique completion."""
+    from .sudoku import _search
+    # At most two digits per square, 80 separators and a Windows newline.
+    if stop.is_set() or len(reply) > 2*81 + 80 + 2:
+        return None
+    tokens = reply.strip().split(b" ")
+    if len(tokens) != 81 or any(
+            not re.fullmatch(rb"[0-9?]|[1-9][1-9]", t) or (len(t) == 2 and t[0] == t[1])
+            for t in tokens):
+        return None
+    grid = "".join(t.decode("ascii") if len(t) == 1 else "?" for t in tokens)
+    if grid == "0"*81:
+        return None
+    readings = {i: t.decode("ascii") for i, t in enumerate(tokens) if len(t) == 2}
+    if not readings:
+        return Board(png, grid)
+
+    def check():
+        if stop.is_set():
+            raise InterruptedError
+
+    try:
+        answers, exhausted = _search(grid.replace("?", "0"), check, 20000, readings=readings)
+    except InterruptedError:
+        return None
+    if stop.is_set():
+        return None
+    if exhausted or len(answers) != 1:
+        return Board(png, grid)
+    clues = list(grid)
+    for i in readings:
+        clues[i] = answers[0][i]
+    return Board(png, "".join(clues), tuple(readings))
 
 
 def unpack(data):
@@ -88,10 +125,8 @@ def read(path, run, stop):
                 return
             result = subprocess.run([exe], input=raster, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                     timeout=8, creationflags=subprocess.CREATE_NO_WINDOW)
-        grid = result.stdout.strip()
-        if (not stop.is_set() and result.returncode == 0 and re.fullmatch(rb"[0-9?]{81}", grid)
-                and grid != b"0"*81):
-            return Board(png, grid.decode("ascii"))
+        if result.returncode == 0:
+            return resolve(png, result.stdout, stop)
     except (OSError, ValueError, subprocess.TimeoutExpired, ProbeError, zlib.error):
         return None
 
@@ -148,6 +183,8 @@ class Review:
             cell = tk.Entry(frame, width=2, justify="center", font=("Segoe UI", 14),
                             bg=theme.FIELD, fg=theme.ERROR if ch == "?" else theme.TEXT,
                             insertbackground=theme.ACCENT, relief="flat", exportselection=False)
+            if i in board.inferred:
+                cell.configure(bg=theme.SELECTED, fg=theme.ACCENT)
             cell.grid(row=r, column=c, padx=(3 if c%3 == 0 else 1, 1),
                       pady=(3 if r%3 == 0 else 1, 1), ipady=2)
             cell.insert(0, "" if ch == "0" else ch)
@@ -156,6 +193,9 @@ class Review:
             self.cells.append(cell)
         self.note = tk.Label(window, bg=theme.BASE, fg=theme.MUTED,
                              text="Only the clues go to a new private, offline browser board.")
+        if board.inferred:
+            self.note.configure(text=f"Check the highlighted clues inferred from Sudoku rules ({len(board.inferred)}).",
+                                fg=theme.ACCENT)
         self.note.grid(row=3, columnspan=2, pady=12)
         bar = tk.Frame(window, bg=theme.BASE)
         bar.grid(row=4, columnspan=2, sticky="ew")
@@ -167,7 +207,8 @@ class Review:
         window.update_idletasks()
         theme.titlebar(window)
         window.grab_set()
-        self.cells[max(0, board.grid.find("?"))].focus_set()
+        first = board.inferred[0] if board.inferred else 0
+        self.cells[board.grid.index("?") if "?" in board.grid else first].focus_set()
 
     def key(self, i, event):
         if event.keysym in ("Tab", "Escape"):
@@ -178,7 +219,7 @@ class Review:
             cell.delete(0, "end")
             if re.fullmatch("[1-9]", event.char):
                 cell.insert(0, event.char)
-            cell.configure(fg=theme.ACCENT)
+            cell.configure(fg=theme.ACCENT, bg=theme.FIELD)
             step = 1
         if step:
             self.cells[(i+step)%81].focus_set()

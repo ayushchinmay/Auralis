@@ -1125,6 +1125,12 @@ Choose **Puzzle** for a draft, or type one of these requests.
    exactly one solution before opening a new private offline board. To
    restore the clues, choose **Review undo** and confirm on the unchanged board.
 
+In the Windows source build, a highlighted square means two digits looked
+similar and only one fit a unique solution across the board. Check these
+against the image too. A misread elsewhere can affect the suggestion.
+Weak readings, conflicting clues and searches without a unique result
+leave uncertain digits marked **?**. Blank cells stay blank during review.
+
 Recognition runs locally on the CPU. The image is never edited. The digits
 appear in the browser launch arguments. Only import non-sensitive puzzles.
 
