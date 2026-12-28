@@ -1,5 +1,44 @@
 # Open Computer Use measurements
 
+## Planning the puzzle opening in 0.120.0
+
+The installed Windows panel recognized a synthesized request to open
+and solve the Password Game in Chrome and Edge. After approval, both
+new browser windows reached Rule 10 on an offline form. Each rich text
+group received 31 input events for 29 characters. The two symbols each
+used two UTF-16 units. In Chrome a writable text box reached the same
+state in a single accessibility edit with zero keyboard input events.
+These requests used no model calls.
+
+The [form](../benchmarks/rule_editor_lab.py) checked the opening rules
+and five additional properties of the result. It found a two-letter
+element, a leap year, an atomic sum of 200, one moon symbol and an egg.
+It accepts any of the eight moon symbols. The [unit tests](../tests/test_rule_solver.py)
+separately check the estimate against [2026 phase dates](https://aa.usno.navy.mil/calculated/moon/phases?year=2026)
+and dates between them. Later edits can invalidate the sums.
+
+| Safety check | Installed result |
+| --- | --- |
+| Chrome page shifted focus to a password field | Stopped after the first input and, in another trial, halfway through the first symbol. Zero password-field events in both. |
+| Rule 12 visible alongside an empty Chrome editor | Refused with zero edits. |
+| Stop in Edge during entry | Four input events and no additional events during the follow-up observation. |
+| Picked Chrome text box | The production helper rejected the test URL. The fixture helper verified incremental play, one-edit play, undo and stale-session refusal. |
+
+These tests used disposable profiles, blocked browser networking, a
+helper compiled from installed source for a single pinned fixture and
+simulated foreground and input history on inactive Windows desktops.
+They establish neither live website compatibility nor completion beyond
+the human checkpoint. Updating from 0.119.0, restarting and uninstalling
+preserved a recovery copy, saved routine, preferences and test note.
+
+To repeat on a Windows lab branch with both local installers, run
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed game/chrome-group game/msedge-group game/chrome rules/chrome
+python -B -m benchmarks.editor_navigation_lab --installed game/chrome-decoy game/chrome-symbol game/msedge-interrupt game/chrome-later
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Finding a setting from the main window in 0.119.0
 
 The test desktop app has no entry in the app guide. The panel was

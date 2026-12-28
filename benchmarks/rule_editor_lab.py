@@ -30,7 +30,7 @@ from skyfall.voice import Draft
 HTML = """<!doctype html><meta charset=utf-8>
 <meta http-equiv="Content-Security-Policy"
  content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
-<title>OCU draft 0 0 0</title>
+<title>OCU draft 0 0 0 checks 0</title>
 <style>body{margin:48px;font:18px sans-serif}.ProseMirror{padding:16px;min-height:48px;border:1px solid}</style>
 <div id="draft" role="textbox" class="ProseMirror"
  contenteditable="true" spellcheck="false" autocorrect="off"><p><br></p></div>
@@ -55,7 +55,16 @@ function firstFailure(s) {
     return runs.reduce((n,r)=>n*(factors[r] || 0),1) === 35 ? 10 : 9;
 }
 function showCounts() {
-    document.title = 'OCU draft ' + mutations + ' ' + seen.join('-') + ' ' + events;
+    const text = editor.textContent;
+    const weights = {V:23, I:53, Ar:18, Zn:30};
+    const elements = text.match(/Ar|Zn|V|I/g) || [];
+    const year = Number((text.match(/[0-9]{4}/) || [0])[0]);
+    const moon = Array.from(text).filter(c => c.codePointAt(0) >= 0x1f311 && c.codePointAt(0) <= 0x1f318);
+    const mask = Number(elements.some(e => e.length === 2)) +
+        2 * Number(year > 0 && year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)) +
+        4 * Number(elements.reduce((s,e)=>s+weights[e],0) === 200) +
+        8 * Number(moon.length === 1) + 16 * Number(text.includes(String.fromCodePoint(0x1f95a)));
+    document.title = 'OCU draft ' + mutations + ' ' + seen.join('-') + ' ' + events + ' checks ' + mask;
 }
 editor.addEventListener('input', () => { events++; showCounts(); });
 new MutationObserver(() => {
@@ -78,6 +87,7 @@ PAGES = {
     "multiple": HTML.replace('<div id="label"', '<input><div id="label"'),
 }
 TITLE = re.compile(r"^OCU draft ([0-9]+) ([0-9-]+) ([0-9]+)(?: |$)")
+CHECKS = re.compile(r" checks ([0-9]{1,2})(?: |$)")
 PLAY = "Play the Password Game"
 RESUME = "Continue puzzle opening"
 UNDO = "Undo puzzle opening"
@@ -128,6 +138,7 @@ def browser(desk, name, home, job, app, desktop, address):
                     edits = int(match[1])
                     levels = [int(n) for n in match[2].split("-")]
                     observe.input_events = int(match[3])
+                    observe.checks = int(CHECKS.search(titles[0])[1])
                     if levels == history and edits >= len(levels)-1:
                         return edits
                     check(time.monotonic() < deadline, f"observed mutation count {edits}, labels {levels}")
@@ -239,8 +250,10 @@ def exercise_rules(name, home, job, app):
                 with patch.dict(config["safety"], max_batch=1):
                     confirm(PLAY, "limit", 3)
                 confirm(RESUME, "handoff", 4, 5, 6, 7, 8, 9, 10)
+                check(observe.checks == 7, "missing element or leap year in incremental play")
                 confirm(UNDO, "undone", 0)
                 confirm("Solve the Password Game", "handoff", 10)
+                check(observe.checks == 31, "missing planned symbols in one edit")
                 confirm(UNDO, "undone", 0)
 
                 focus.clear()

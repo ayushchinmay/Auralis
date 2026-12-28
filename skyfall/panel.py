@@ -1124,15 +1124,15 @@ class Panel(RoutinePanel):
             browser = "Chrome" if app == "chrome" else "Edge"
             self.detail.configure(height=0)
             self.message("New game · " + browser,
-                         "Visits neal.fun in a fresh profile. The site sees the public puzzle text. "
-                         "Stops by Rule 10. This window has no automatic undo. Choose Open & solve.")
+                         "Visits neal.fun in a fresh profile. The site sees the entry, including clues for later rules. "
+                         "Stops by Rule 10. No automatic undo. Choose Open & solve.")
             return
         if not _game_browser(self):
             self.message("Pick the game window", "Use Pick window for the game on neal.fun in Chrome or Edge.")
             return
         task = rule_request(self.text.get())
         if task in ("start", "solve"):
-            how = "One edit" if task == "solve" else "Step by step"
+            how = "One edit with a moon and egg" if task == "solve" else "Step by step"
             self.message("Experimental opening", f"{how} in a blank editor on neal.fun. "
                          f"The site sees the text. Stops by Rule 10. Choose {RULE_ACTIONS[task]}.")
         elif not self.work.rule_receipt:

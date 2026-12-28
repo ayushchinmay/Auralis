@@ -1,5 +1,6 @@
 """Bounded opening moves in a single authorized game editor."""
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import re
@@ -21,7 +22,7 @@ COMMANDS = {
 }
 LABELS = {"start": "Play opening", "solve": "Solve opening", "continue": "Continue opening", "undo": "Undo opening"}
 NEW_GAME = "Open & solve"
-READY = re.compile(r"ready ([0-9a-f]{64}) ([0-9]|10)")
+READY = re.compile(r"ready ([0-9a-f]{64}) ([0-9]|10)( symbols)?")
 
 
 def request(text):
@@ -47,11 +48,11 @@ class Receipt:
     rule: int
 
     def valid(self, work):
-        from .rule_solver import candidate
+        from .rule_solver import candidate, complete
         return (self.pid == work.pid and self.handle == work.handle and type(self.rule) is int
                 and 0 <= self.rule <= 10 and type(self.identity) is str
                 and re.fullmatch("[0-9a-f]{64}", self.identity) and type(self.answer) is str
-                and (self.answer == candidate(9) or
+                and (complete(self.answer) or
                      any(candidate(i) == self.answer for i in range(min(10, self.rule + 1)))))
 
 
@@ -68,7 +69,7 @@ def exchange(work, child, receive, task, check, stop, progress, *, launched=Fals
     """A reply certifies the previous edit and supplies the next visible rule.
     Only fixed, program-generated game pieces can travel toward the browser.
     """
-    from .rule_solver import candidate
+    from .rule_solver import candidate, complete, planned
     fresh = task in ("start", "solve")
     prior = work.rule_receipt if not fresh else None
     if task not in LABELS or (not fresh and (type(prior) is not Receipt or not prior.valid(work))):
@@ -101,7 +102,7 @@ def exchange(work, child, receive, task, check, stop, progress, *, launched=Fals
                     work.rule_receipt = None
                 return line
             match = READY.fullmatch(line)
-            if not match or (identity and identity != match[1]):
+            if not match or (identity and (identity != match[1] or match[3])):
                 raise Refused()
             identity, rule = match[1], int(match[2])
             if pending:
@@ -129,14 +130,18 @@ def exchange(work, child, receive, task, check, stop, progress, *, launched=Fals
             if rule == 10:
                 _send(child, "stop")
                 return "handoff"
-            if answer == candidate(9) or (count and rule == last):
+            if complete(answer) or (count and rule == last):
                 _send(child, "stop")
                 return "paused"
             if count >= limit:
                 _send(child, "stop")
                 return "limit"
-            proposal = candidate(9 if task == "solve" else rule)
-            if proposal == answer or not re.fullmatch(r"[A-Za-z0-9!]{1,64}", proposal):
+            if task == "solve":
+                proposal = planned(datetime.now(timezone.utc)) if match[3] else candidate(9)
+            else:
+                proposal = candidate(rule)
+            if proposal == answer or not (complete(proposal) or
+                                          any(proposal == candidate(i) for i in range(9))):
                 _send(child, "stop")
                 return "paused"
             check()

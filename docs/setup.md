@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.119.0
+# Install Open Computer Use 0.120.0
 
 ## Find a file in Explorer
 
@@ -642,6 +642,13 @@ This Windows experiment is limited to the opening of
 form. The live site's current editor and rule labels are unverified. Use
 only a fresh game and never enter a real password.
 
+The solver chooses a leap year that fits the digit sum. It counts the
+elements in the Roman numerals and adds two-letter symbols to reach 200.
+**Solve opening** and **Open & solve** also include an egg and an estimated
+moon phase in supported editors. These prepare for [later game rules](https://dotesports.com/word-games/news/every-password-game-rule-full-list).
+They do not advance past the human check. The game may choose a different
+moon near a phase boundary. Adding text later can change the sums.
+
 **Open and play in one request**
 
 In **Ask** with the PID empty, type or say “Open and solve the Password
@@ -1002,8 +1009,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.119.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.119.0.txt)
+1. Get **Open-Computer-Use-0.120.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.120.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

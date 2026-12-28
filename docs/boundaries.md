@@ -379,6 +379,14 @@ instructions, clipboard, global input injection, submission, OCR, model
 prompt or arbitrary user text participate. The initial entry must be empty,
 allowing an empty paragraph break.
 
+The native helper accepts only exact opening prefixes or the complete
+entry, with an optional phase index from 0 through 7 on the full entry.
+It expands that index to a moon and an egg before the last Roman numeral.
+The estimate uses UTC and a short lunar longitude approximation. It does
+not rely on an external service. The opening plans for later rules without
+reading any human response. A visible Rule 11 through 35 label blocks
+editing even if the field is empty.
+
 **Existing tab.** Pick a writable window. Only a single accessible edit
 box is supported. Solve attempts the whole opening in one edit. Play
 performs up to eight incremental edits, limited by `safety.max_batch`.
@@ -395,10 +403,13 @@ opening. There is no subsequent edit grant or undo receipt.
 
 Only this new window can use a keyboard-focusable ProseMirror group
 with a uniformly editable text range. Compare range endpoints against
-the expected prefix. Send one printable character at a time directly
-to the bound browser window with a synchronous, time-limited Windows
-character message. Verify the result and wait for the controller to
-authorize the next character. The controller cannot supply other text.
+the expected prefix. Send one Unicode character at a time directly
+to the bound browser window with synchronous, time-limited
+[Windows character messages](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-char).
+Between the two UTF-16 units of a symbol, recheck the window, input
+history, focus, document, editor and rule. Verify the exact prefix after
+the full character and wait for authorization to continue. Interruption
+can leave a partial character. The controller cannot supply other text.
 The check and the window message are separate operations. A page can
 change focus in between. Treat the website as an external recipient of
 the entire synthetic entry.

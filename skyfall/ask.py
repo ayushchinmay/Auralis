@@ -488,12 +488,12 @@ class Workspace:
             "stale": ("Game changed", "The page, editor or text no longer matches. No edits were sent."),
             "uncertain": ("Check the game", "An edit may have gone through. No automatic retry."),
             "interrupted": ("Stopped", "No more moves queued. Check the editor before continuing."),
-            "handoff": ("Rule 10 visible", "Take over in the browser for the remaining rules."),
+            "handoff": ("Rule 10 visible", "Take over for human verification and the remaining rules."),
             "undone": ("Editor cleared", "Verified that the game editor is empty. Game progress may remain."),
         }[state]
         if app:
             if state == "handoff":
-                note = "Take over for the remaining rules. This window is now yours. No further input is queued."
+                note = "Take over for human verification and the remaining rules. No further input is queued."
             elif state in ("page", "changed", "editor"):
                 note = "I couldn’t verify the new window or blank editor. No further input is queued."
             elif state == "paused":

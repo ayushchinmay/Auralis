@@ -1,4 +1,5 @@
 """No desktop, microphone, game or browser involved."""
+from datetime import datetime, timezone
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
@@ -57,6 +58,9 @@ class RulePlayTests(TestCase):
         native = Path(play.__file__).with_name("RuleEditor.cs").read_text(encoding="utf8")
         digest = sha256(candidate(9).encode("ascii")).hexdigest()
         self.assertIn(f'const string OpeningDigest = "{digest}";', native)
+        self.assertIn(f'const string Opening = "{candidate(9)}";', native)
+        lengths = sorted({len(candidate(i)) for i in range(10)})
+        self.assertIn("{" + ",".join(map(str, lengths)) + "}.Contains(core.Length)", native)
         parts = [f"part {i}" for i in range(1, len(candidate(9)))]
         self.assertEqual(self.interact([0, *parts, 10], "solve", launched=True), "handoff")
         self.assertEqual(self.commands, ["start", "set "+candidate(9), *(["next"] * len(parts)), "stop"])
@@ -68,6 +72,29 @@ class RulePlayTests(TestCase):
         self.assertNotIn("next", self.commands)
         self.assertEqual(self.interact([0, *parts, 10], "start", launched=True), "uncertain")
         self.assertNotIn("next", self.commands)
+
+    def test_full_plan_uses_only_the_initial_capability_and_undo_keeps_original_phase(self):
+        ready = f"ready {IDENTITY} 0 symbols"
+        plan = f"{candidate(9)}~4"
+        with patch.object(play, "datetime") as clock:
+            clock.now.return_value = datetime(2026, 2, 1, 22, 9, tzinfo=timezone.utc)
+            self.assertEqual(self.interact([ready, 10], "solve"), "handoff")
+            self.assertEqual(self.commands, ["start", "set " + plan, "stop"])
+            self.assertTrue(self.work.rule_receipt.valid(self.work))
+            self.assertEqual(self.interact([10, "cleared"], "undo"), "undone")
+            self.assertEqual(self.commands, [f"resume {IDENTITY} {plan}", "clear"])
+            clock.now.assert_called_once_with(timezone.utc)
+            parts = [f"part {i}" for i in range(1, len(plan))]
+            self.assertEqual(self.interact([ready, *parts, 10], "solve", launched=True), "handoff")
+            self.assertEqual(self.commands, ["start", "set "+plan, *(["next"]*len(parts)), "stop"])
+            self.assertEqual(self.interact([ready, ready], "solve"), "uncertain")
+            self.assertIsNone(self.work.rule_receipt)
+            self.assertEqual(self.interact([ready, 10], "start"), "handoff")
+            self.assertEqual(self.commands, ["start", "set "+candidate(0), "stop"])
+            self.assertEqual(self.interact([ready], "undo"), "changed")
+            self.assertNotIn("clear", self.commands)
+        for suffix in ("~8", "~１２", "~4~7", "~4\n", "\U0001f311"):
+            self.assertFalse(play.Receipt(25,154,IDENTITY,candidate(9)+suffix,10).valid(self.work))
 
     def test_new_window_requires_explicit_verb_browser_and_no_existing_connection(self):
         for text in ("Play the Password Game", "Solve password game in Chrome", "Open and solve the Password Game",

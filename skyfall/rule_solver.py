@@ -1,7 +1,10 @@
 """Bounded local reasoning over synthetic puzzle text. No page content is needed."""
+from calendar import isleap
 from dataclasses import dataclass
-from itertools import product
-from math import prod
+from datetime import datetime, timezone
+from functools import lru_cache
+from itertools import combinations_with_replacement, product
+from math import prod, radians, sin
 import re
 
 
@@ -13,6 +16,11 @@ _NUMERALS = ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"),
              (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I"))
 _MONTHS = tuple("january february march april may june july august september october november december".split())
 _SPONSORS = ("pepsi", "shell", "starbucks")
+_ELEMENTS = {symbol: number for number, symbol in enumerate((
+    "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr "
+    "Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu "
+    "Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg "
+    "Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og").split(), 1)}
 
 
 @dataclass(frozen=True)
@@ -127,15 +135,98 @@ def solve(rules: Constraints, seed: str = "") -> str:
     raise ValueError("No compatible extension within the puzzle limits")
 
 
+def _year(text: str, target: int) -> str:
+    """Use the remaining digit budget for one independent leap year."""
+    remaining = target - sum(int(c) for c in text if c.isdigit())
+    for year in range(2096, 1899, -4):
+        if isleap(year) and sum(map(int, str(year))) == remaining:
+            return str(year)
+    raise ValueError("No leap year fits this digit budget")
+
+
+def atomic_total(text: str) -> int:
+    """Greedily match element symbols, including repeats in uppercase Roman runs."""
+    total = 0
+    i = 0
+    while i < len(text):
+        if i + 1 < len(text) and text[i:i+2] in _ELEMENTS:
+            total += _ELEMENTS[text[i:i+2]]
+            i += 2
+        else:
+            total += _ELEMENTS.get(text[i], 0)
+            i += 1
+    return total
+
+
+def _balance(prefix: str, ending: str, target: int) -> str:
+    """Include a two-letter element without introducing more Roman characters."""
+    choices = [s for s in _ELEMENTS if len(s) == 2 and not _RUNS.search(s) and s[0] not in _ELEMENTS]
+    missing = target - atomic_total(prefix + ending)
+    for count in (1, 2):
+        for parts in combinations_with_replacement(choices, count):
+            if sum(_ELEMENTS[s] for s in parts) != missing:
+                continue
+            extension = "".join(parts)
+            if atomic_total(prefix + extension + ending) == target:
+                return extension
+    raise ValueError("No compatible element combination")
+
+
+def moon_phase(when: datetime) -> int:
+    """Nearest eighth of the lunation from a short solar/lunar longitude series.
+
+    The epoch is J2000.0. Near a boundary a game using a different
+    approximation, time zone or day cutoff can choose a neighboring icon.
+    """
+    if type(when) is not datetime or when.utcoffset() is None:
+        raise ValueError("An absolute time is required")
+    days = (when - datetime(2000, 1, 1, 12, tzinfo=timezone.utc)).total_seconds() / 86400
+    mean = 297.850192 + 12.19074912 * days
+    d = radians(mean)
+    solar = radians(357.529109 + 0.98560028 * days)
+    lunar = radians(134.963396 + 13.06499295 * days)
+    latitude = radians(93.272095 + 13.22935024 * days)
+    angle = (mean + 6.289 * sin(lunar) - 2.101 * sin(solar) + 1.274 * sin(2*d - lunar)
+             + 0.658 * sin(2*d) + 0.214 * sin(2*lunar) - 0.114 * sin(2*latitude))
+    return int((angle % 360 + 22.5) / 45) % 8
+
+
 def candidate(rule: int) -> str:
-    """Build through the observed opening rule. Stop before any external challenge."""
+    """Build through the observed rule while reserving pieces for later constraints."""
     if type(rule) is not int or not 0 <= rule <= 9:
         raise ValueError("Unsupported puzzle rule")
+    return _candidate(rule)
+
+
+@lru_cache(maxsize=10)
+def _candidate(rule: int) -> str:
+    # Only ten fixed synthetic strings, never page data or a time-dependent phase.
     entry = "play"
     for stage in range(rule + 1):
         groups = tuple(group for threshold, group in ((6, _MONTHS), (8, _SPONSORS)) if stage >= threshold)
+        if stage == 5:
+            groups += ((_year(entry, 25),),)
         rules = Constraints(min_length=5, digit=True, uppercase=stage >= 3, punctuation=stage >= 4,
                             digit_sum=25 if stage >= 5 else None, tokens=groups, roman=stage >= 7,
                             roman_product=35 if stage >= 9 else None)
         entry = solve(rules, entry)
+        if stage == 8:
+            # Reserve the atomic cost of the closing Roman factor. Do not
+            # finish that factor until all planned pieces are in place.
+            ending = solve(Constraints(roman_product=35), entry)[len(entry):]
+            entry += _balance(entry, ending, 200)
+            if not satisfies(entry, rules):
+                raise ValueError("Incompatible puzzle plan")
     return entry
+
+
+def planned(when: datetime) -> str:
+    """An ASCII wire token. The native writer expands only two fixed game symbols."""
+    return f"{candidate(9)}~{moon_phase(when)}"
+
+
+def complete(token: str) -> bool:
+    if type(token) is not str:
+        return False
+    base = candidate(9)
+    return token == base or (token.startswith(base) and bool(re.fullmatch(r"~[0-7]", token[len(base):])))

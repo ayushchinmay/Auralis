@@ -12,7 +12,7 @@ from benchmarks import chrome_lab as lab
 from benchmarks.edge_page_lab import owned
 from benchmarks.installed_voice_lab import speech_only
 from benchmarks.linux_lab import check
-from benchmarks.rule_editor_lab import PAGES, TITLE
+from benchmarks.rule_editor_lab import CHECKS, PAGES, TITLE
 from benchmarks.rule_build import fixture_helper
 from benchmarks.voice_lab import chunks, synthesize
 from skyfall import game_browser as game, named_window
@@ -32,13 +32,19 @@ def exercise_game(name, home, job, task):
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and home.parent.parent == Path("artifacts/runs").resolve()
           and not any(home.iterdir()), "lab profile required")
-    check(case in ("", "extra", "password", "cancel", "occupied", "group", "decoy", "interrupt"), "unknown fixture")
-    markup = PAGES["group"] if case in ("group", "decoy", "interrupt", "occupied", "extra") else PAGES[""]
-    if case == "decoy":
-        markup = markup.replace("events++;", """events++;
+    groups = ("group", "decoy", "interrupt", "occupied", "extra", "symbol", "later")
+    check(case in ("", "password", "cancel", *groups), "unknown fixture")
+    markup = PAGES["group"] if case in groups else PAGES[""]
+    if case in ("decoy", "symbol"):
+        # Take focus on the first event of the first supplementary character,
+        # including the high surrogate alone if the renderer exposes it.
+        trigger = 1 if case == "decoy" else len(candidate(8)) + 1
+        markup = markup.replace("events++;", f"""events++; if (events === {trigger}) {{""" + """
         const extra = document.createElement("input"); extra.type="password";
         extra.oninput = () => { events += 1000; showCounts(); };
-        document.body.appendChild(extra); extra.focus();""")
+        document.body.appendChild(extra); extra.focus(); }""")
+    if case == "later":
+        markup = markup.replace('<div id="label"', '<div>Rule 12</div><div id="label"')
     if case == "extra":
         markup = markup.replace('<div id="label"', '<input type="password"><div id="label"')
     if case == "password":
@@ -143,9 +149,7 @@ def exercise_game(name, home, job, task):
                 root.update()
                 statuses = [e["status"] for e in run.events if e["event"] == "rule_play"]
                 expected = {"": "handoff", "group": "handoff", "cancel": "interrupted",
-                            "decoy": "uncertain", "interrupt": "uncertain"}.get(case, "editor")
-                check(statuses == [expected] and len(focus) == 1 and len(children) == 1,
-                      f"status {statuses}, focus {len(focus)}, started {len(children)}")
+                            "decoy": "uncertain", "symbol": "uncertain", "interrupt": "uncertain"}.get(case, "editor")
                 check(not model.called and not panel.work.rule_receipt and not panel.work.pid, "unexpected authority")
                 # Chromium may update its outer title after the field event
                 # has already revoked the controller's permission.
@@ -153,8 +157,16 @@ def exercise_game(name, home, job, task):
                 visible = [TITLE.match(t) for h,t in windows() if h == focus[0]]
                 check(len(visible) == 1 and visible[0], "wrong browser or page")
                 mutations, labels, events = visible[0].groups()
+                mask, = [int(CHECKS.search(t)[1]) for h,t in windows() if h == focus[0]]
+                check(statuses == [expected] and len(focus) == 1 and len(children) == 1,
+                      f"status {statuses}, checks {mask}, levels {labels}, events {events}")
                 if case == "group":
-                    check(labels.endswith("-10") and int(events) == len(candidate(9)), "wrong group answer")
+                    check(mask == 31 and labels.endswith("-10") and
+                          int(events) - len(candidate(9)) in (2, 4),
+                          f"wrong group answer {mask} {labels} {events}")
+                elif case == "symbol":
+                    check(labels.endswith("-9") and int(events) == trigger and mask in (3, 11),
+                          f"continued during a focus change {labels} {events} {mask}")
                 elif case == "decoy":
                     check(labels == "0-1" and events == "1", f"unexpected transition {labels} events {events} mutations {mutations}")
                 elif case == "interrupt":
@@ -165,11 +177,13 @@ def exercise_game(name, home, job, task):
                 else:
                     check((labels, events) == (("0-10", "0") if not case else ("0", "0")),
                           f"bad result {labels}, events {events}")
+                    if not case:
+                        check(mask == 31, "planned symbols missing")
                 check(all(value not in str(run.events) for value in (address, "ProseMirror", candidate(9))),
                       "private data logged")
                 run.finish(False)
                 return dict(browser=app, case=case or "solve", speech=spoken, status=expected,
-                            input_events=int(events), levels=labels, model_calls=0)
+                            input_events=int(events), levels=labels, future_checks=mask.bit_count(), model_calls=0)
     finally:
         if children:
             child = children[0][0]

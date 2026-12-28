@@ -12,7 +12,25 @@ static partial class BrowserNav
     static bool newGame;
     // Cross-checked against the solver in test_rule_play. No text from
     // the page or the request can be supplied to the new-window writer.
-    const string OpeningDigest = "35e25f30381168d66254ec6dd154c128db524e6beb75062b625b84493bfa9039";
+    const string OpeningDigest = "3a9768eefbb5b67a5537f3fcc5cdb4a62f683cbc8deffc55d18bebfc5befe0b8";
+    const string Opening = "play1A!1968mayVpepsiArZnVII";
+
+    // The input language is finite, even for a picked tab. A tilde and
+    // one digit encode the moon and egg as two Unicode scalar values.
+    // Insert both before the final factor so the handoff remains last.
+    static string GameEntry(string token, bool full, bool symbols)
+    {
+        Require(Regex.IsMatch(token,@"\A[A-Za-z0-9!]{1,64}(?:~[0-7])?\z"));
+        var parts = token.Split('~');
+        string core = parts[0];
+        Require(Opening.StartsWith(core,StringComparison.Ordinal) &&
+                new[] {5,6,7,11,14,15,24,27}.Contains(core.Length));
+        if (full || parts.Length == 2) Require(Digest(core) == OpeningDigest);
+        if (parts.Length == 1) return core;
+        Require(symbols);
+        string moon = Char.ConvertFromUtf32(0x1f311 + parts[1][0] - '0');
+        return core.Insert(core.Length-3,moon + Char.ConvertFromUtf32(0x1f95a));
+    }
 
     static bool RuleAddress(string address)
     {
@@ -34,7 +52,7 @@ static partial class BrowserNav
             new PropertyCondition(AutomationElement.IsOffscreenProperty,false),
             new PropertyCondition(AutomationElement.IsEnabledProperty,true),
             new PropertyCondition(AutomationElement.IsPasswordProperty,false),
-            new OrCondition(Enumerable.Range(1,10).SelectMany(n => new[] { "Rule " + n, "Rule #" + n })
+            new OrCondition(Enumerable.Range(1,35).SelectMany(n => new[] { "Rule " + n, "Rule #" + n })
                 .Select(s => (Condition)new PropertyCondition(AutomationElement.NameProperty,s)).ToArray()));
 
         public static readonly Condition Fields = new OrCondition(
@@ -67,6 +85,7 @@ static partial class BrowserNav
             Check();
             if (label.Current.ProcessId != pid || label.Current.IsPassword || !InPage(doc,label)) continue;
             var match = Regex.Match(label.Current.Name,@"\ARule #?([1-9]|10)\z");
+            // A visible later badge makes even a blank editor ineligible.
             Require(match.Success);
             high = Math.Max(high,int.Parse(match.Groups[1].Value));
         }
@@ -204,12 +223,16 @@ static partial class BrowserNav
         Check();
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool IsWindowUnicode(IntPtr window);
+
     // A role-less editor does not expose ValuePattern. Only the separate
     // game process can use this path. Never send to the desktop, a picked
-    // window or a supplied field. Only one fixed synthetic entry is allowed.
+    // window or a supplied field. Only one verified synthetic entry is allowed.
     static void WriteGroup(RuleView before,string next)
     {
-        Require(newGame && before.Matches("") && Digest(next) == OpeningDigest);
+        Require(newGame && before.Matches("") && (Digest(next) == OpeningDigest ||
+                Enumerable.Range(0,8).Any(n => GameEntry(Opening+"~"+n,true,true) == next)));
         GameForeground();
         before.field.SetFocus();
         long focusUntil = timer.ElapsedMilliseconds + 850;
@@ -218,7 +241,10 @@ static partial class BrowserNav
             Require(timer.ElapsedMilliseconds < focusUntil && !cancel.WaitOne(25));
         }
         int high = before.number;
-        for (int i=0; i<next.Length; ++i) {
+        int count = 0;
+        for (int i=0; i<next.Length; ) {
+            int scalar = Char.ConvertToUtf32(next,i);
+            int end = i + (scalar > 0xffff ? 2 : 1);
             var live = ObserveRules(before);
             Require(live.number >= high && live.number < 10 &&
                 live.field.Current.ControlType == ControlType.Group &&
@@ -226,20 +252,32 @@ static partial class BrowserNav
                 !live.field.Current.IsPassword);
             high = live.number;
             GameForeground();
-            // Synchronous WM_CHAR, one printable character, bounded wait.
-            // Neither a timeout nor a delayed event is ever retried.
-            IntPtr result;
-            Require(SendMessageTimeoutW(root,0x102,new IntPtr((int)next[i]),new IntPtr(1),
-                                        0x23,250,out result) != IntPtr.Zero);
+            // A Unicode window receives WM_CHAR in UTF-16 code units.
+            // Recheck the actual editor even between halves of a symbol.
+            // UIA cannot match an unpaired surrogate. Compare exact text
+            // on either side of the scalar, never advance on a partial one.
+            for (int unit=i; unit<end; ++unit) {
+                if (unit != i) {
+                    live = ObserveRules(before);
+                    Require(live.number == high && live.field.Current.ControlType == ControlType.Group &&
+                            live.field.Current.HasKeyboardFocus && !live.field.Current.IsPassword);
+                    GameForeground();
+                }
+                IntPtr result;
+                Require(SendMessageTimeoutW(root,0x102,new IntPtr((int)next[unit]),new IntPtr(1),
+                                            0x23,250,out result) != IntPtr.Zero);
+            }
             long until = timer.ElapsedMilliseconds + 600;
             while (true) {
                 Require(!cancel.WaitOne(20));
                 GameForeground();
-                if (live.Matches(next.Substring(0,i+1))) break;
+                if (live.Matches(next.Substring(0,end))) break;
                 Require(timer.ElapsedMilliseconds < until && live.Matches(next.Substring(0,i)));
             }
-            if (i+1 < next.Length) {
-                Console.WriteLine("part " + (i+1));
+            ++count;
+            i = end;
+            if (i < next.Length) {
+                Console.WriteLine("part " + count);
                 Console.Out.Flush();
                 Require(Console.ReadLine() == "next");
             }
@@ -294,8 +332,8 @@ static partial class BrowserNav
             if (line == null || line == "stop") return 0;
             bool resume = line != "start";
             Require(!launched || !resume);
-            Require(!resume || Regex.IsMatch(line,@"\Aresume [a-f0-9]{64} [A-Za-z0-9!]{1,64}\z"));
-            string expected = resume ? line.Split(' ')[2] : "";
+            Require(!resume || Regex.IsMatch(line,@"\Aresume [a-f0-9]{64} [A-Za-z0-9!]{1,64}(?:~[0-7])?\z"));
+            string expected = resume ? GameEntry(line.Split(' ')[2],false,true) : "";
             var view = FirstView();
             if (resume) {
                 stage = "stale";
@@ -303,10 +341,12 @@ static partial class BrowserNav
             }
             Require(view.Matches(expected));
             stage = "changed";
+            bool symbols = !resume && (view.field.Current.ControlType == ControlType.Edit ||
+                                       (launched && IsWindowUnicode(root)));
             int writes = 0;
             while (true) {
                 Check();
-                Console.WriteLine("ready " + view.identity + " " + view.number);
+                Console.WriteLine("ready " + view.identity + " " + view.number + (symbols && writes == 0 ? " symbols" : ""));
                 Console.Out.Flush();
                 line = Console.ReadLine();
                 if (line == null || line == "stop") return 0;
@@ -318,9 +358,9 @@ static partial class BrowserNav
                     Console.Out.Flush();
                     return 0;
                 }
-                Require(view.number < 10 && Regex.IsMatch(line,@"\Aset [A-Za-z0-9!]{1,64}\z"));
-                string next = line.Substring(4);
-                Require(next != expected && (!launched || Digest(next) == OpeningDigest));
+                Require(view.number < 10 && line.StartsWith("set ",StringComparison.Ordinal));
+                string next = GameEntry(line.Substring(4),launched,symbols && writes == 1);
+                Require(next != expected);
                 view = WriteRule(view,expected,next);
                 expected = next;
             }
