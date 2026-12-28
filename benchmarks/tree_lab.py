@@ -244,6 +244,8 @@ def exercise_tree(name, home, job, task):
                     navigate(panel.work.tree_replay, "present")
                 else:
                     verify_rings(panel.work.tree_replay, 2)
+                    verify_rings(panel.work.tree_replay, 2, interrupt=True)
+                    check(not panel.work.tree_replay and not panel.work.page_categories, "stale interrupted route")
                 check(state() == (34,2,1,1,0,1,0), "pair replay moved")
                 return
             if "routing-control" in task and not task.endswith("-replay"):
@@ -457,13 +459,14 @@ def exercise_tree(name, home, job, task):
             check(state() == (6, 1, 1, 0, 0, 0, 0), "hardware not selected")
             verify_rings("Where is the sample rate in settings?", 1)
 
-        def verify_rings(text, count):
+        def verify_rings(text, count, *, interrupt=False):
             # Start with the destination selected, so navigation pointers
             # cannot be mistaken for a control ring.
             from skyfall import tree_navigation
             from skyfall.windows import helper_process
             before = state()
             helper = []
+            concurrent = set()
 
             @contextmanager
             def record(*args, **kwargs):
@@ -474,12 +477,17 @@ def exercise_tree(name, home, job, task):
             def sample():
                 lab.isolated(desk, name)
                 if helper:
-                    layers.update(lab.layers(desk, helper[0]))
+                    positions = lab.layers(desk, helper[0])
+                    concurrent.add(len(set(positions)))
+                    layers.update(positions)
+                    if interrupt and count in concurrent:
+                        return 71, focus[-1] if focus else origin
                 return 70, focus[-1] if focus else origin
 
             with (patch.object(tree_navigation, "helper_process", record),
                   patch("skyfall.interruption.input_reader", return_value=sample)):
-                navigate(text, "present")
+                navigate(text, "interrupted" if interrupt else "present")
+            check(count in concurrent, "expected simultaneous rings "+str(concurrent))
             check(len(helper) == 1 and len(layers) == count and not lab.layers(desk, helper[0]) and state() == before,
                   "missing or stale passive layer " + str((len(helper), len(layers), state())))
 

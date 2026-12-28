@@ -489,11 +489,23 @@ static partial class TreeNav
         Require(state.Same(ReadLayout()),"changed");
         // Only draw a reviewed public topic. Leave the value untouched.
         string caption = controlOnly ? "Setting found" : Char.ToUpperInvariant(wanted[0][0]) + wanted[0].Substring(1);
-        if (Pair && PointAt(new Target(state.box,null,true,true),"First setting","ring")) {
-            Pause(300);
-            Require(state.Same(ReadLayout()),"changed");
-        }
-        if (PointAt(new Target(Pair ? state.second : state.box,null,true,true),Pair ? "Second setting" : caption,"ring")) {
+        if (Pair) {
+            // Keep both rings visible for the entire dwell. The lower ring
+            // carries the only pointer and its caption avoids both controls.
+            var upper = state.box.Bottom <= state.second.Bottom ? state.box : state.second;
+            var lower = upper == state.box ? state.second : state.box;
+            using (var first = DrawTarget(upper,"","ring",false,Rectangle.Empty))
+            using (var last = DrawTarget(lower,"Both settings","ring",true,upper)) {
+                if (first != null && last != null) {
+                    Check();
+                    ClearPointer();
+                    first.ShowPassive();
+                    last.ShowPassive();
+                    Pause(420);
+                    Require(state.Same(ReadLayout()),"changed");
+                }
+            }
+        } else if (PointAt(new Target(state.box,null,true,true),caption,"ring")) {
             Pause(380);
             Require(state.Same(ReadLayout()),"changed");
         }

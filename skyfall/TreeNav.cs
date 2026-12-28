@@ -257,19 +257,38 @@ static partial class TreeNav
 
     static bool PointAt(Target target, string caption = null, string tool = "point")
     {
-        var box = target.box;
-        if (box.Width <= 0 || box.Height <= 0 || box.Width > 4000 || box.Height > 300) return false;
+        var layer = DrawTarget(target.box,caption ?? (target.selecting ? "Select" : "Expand"),
+                               tool,true,Rectangle.Empty);
+        if (layer == null) return false;
+        ClearPointer();
+        pointer = layer;
+        pointer.ShowPassive();
+        return true;
+    }
+
+    static void ClearPointer()
+    {
+        if (pointer != null) { pointer.Dispose(); pointer = null; }
+    }
+
+    static InkLayer DrawTarget(Rectangle box, string caption, string tool, bool cursor, Rectangle avoid)
+    {
+        if (box.Width <= 0 || box.Height <= 0 || box.Width > 4000 || box.Height > 300) return null;
         var screen = System.Windows.Forms.Screen.FromRectangle(box).Bounds;
         int pid;
         if (!screen.Contains(box) || GetWindowThreadProcessId(WindowFromPoint(
-            new Point(box.Left + box.Width/2,box.Top + box.Height/2)),out pid) == 0 || pid != app.Id) return false;
-        var ink = Ink.ForControl(tool,box,screen,caption ?? (target.selecting ? "Select" : "Expand"));
+            new Point(box.Left + box.Width/2,box.Top + box.Height/2)),out pid) == 0 || pid != app.Id) return null;
+        var ink = Ink.ForControl(tool,box,screen,caption);
         var bounds = InkLayer.DrawingBounds(ink,screen,1f);
-        if (pointer != null) pointer.Dispose();
-        pointer = new InkLayer(bounds);
-        pointer.Render(g => ink.Paint(g,bounds,1f,1));
-        pointer.ShowPassive();
-        return true;
+        if (!avoid.IsEmpty && bounds.IntersectsWith(avoid)) ink.Target = Rectangle.Union(box,avoid);
+        var layer = new InkLayer(bounds);
+        try {
+            layer.Render(g => ink.Paint(g,bounds,1f,1,cursor));
+            return layer;
+        } catch {
+            layer.Dispose();
+            throw;
+        }
     }
 
     static void Move(Target target, int level)
@@ -313,7 +332,7 @@ static partial class TreeNav
     {
         bool same = locate && status == "missing" && menuMoves == 0;
         if (!same && status != "dispatched") return status;
-        if (pointer != null) { pointer.Dispose(); pointer = null; }
+        ClearPointer();
         Console.WriteLine(status);
         Console.Out.Flush();
         var line = Console.ReadLine();

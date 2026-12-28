@@ -343,8 +343,9 @@ automatic navigation to run it on Enter or a supported voice request.
 The cursor checks the selected page first, then related categories and
 tabs within one move limit. It looks for one visible control per label
 on the same page. A page with just one matching control is insufficient.
-It marks the two controls in request order when visible and leaves
-their values untouched. A duplicate on a page stops the search. On a
+The source build shows both rings together with a single cursor when both
+controls are visible. Version 0.146.0 marks them in request order. Both
+versions leave the values untouched. A duplicate on a page stops the search. On a
 miss or duplicate, the cursor attempts to return if the layout is stable.
 Interruption stops further moves, including the return.
 
