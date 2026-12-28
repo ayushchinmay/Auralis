@@ -74,7 +74,14 @@ class LaunchTests(unittest.TestCase):
                 self.assertIsNone(websites.request(draft), phrase)
                 first, second, back = app_sequence.parse(draft)
                 self.assertTrue(first.explicit and second.explicit and first.app != second.app, phrase)
-                self.assertEqual(back, app_sequence.Step(first.app, returning=True), phrase)
+                if " and open " in phrase:
+                    topic = phrase.rsplit(" and open ", 1)[1]
+                    key = {"downloads": "downloads", "search": "find", "problems": "problems",
+                           "source control": "scm", "extensions": "extensions"}[topic]
+                    self.assertEqual(back, app_sequence.Step(first.app, "Open " + topic.title(), returning=True), phrase)
+                    self.assertEqual(back.routes(), ((first.app, key),), phrase)
+                else:
+                    self.assertEqual(back, app_sequence.Step(first.app, returning=True), phrase)
             elif phrase.startswith("open ") and " then " in phrase:
                 app, command = launch.request(draft)
                 self.assertTrue(plan(command, app+".exe"))
