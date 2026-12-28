@@ -145,7 +145,7 @@ class AppSequenceTests(TestCase):
         return Review("navigation", "ok", "", "opened")
 
     def send(self, text, *, progress=None, ai=False, explicit=False, startup=False, observe=None,
-             workspace=False, automatic=False, reading="Measured visible tabs"):
+             workspace=False, automatic=False, reading="Measured visible tabs", conditional=False):
         with ExitStack() as stack:
             stack.enter_context(patch("skyfall.ask.os", SimpleNamespace(name="nt")))
             stack.enter_context(patch("skyfall.app_sequence.target.caller", return_value=nullcontext(Mock())))
@@ -166,9 +166,41 @@ class AppSequenceTests(TestCase):
                 stack.enter_context(patch.object(websites, "_observe", observe))
                 return self.work.visit(text, boundary=self.initial, stop=self.stop, progress=progress,
                                        allow_start=startup, allow_tools=True, ai=ai)
+            if conditional:
+                return self.work.check_capacity(text, boundary=self.initial, stop=self.stop)
             return self.work.navigate_sequence(text, boundary=self.initial, stop=self.stop, progress=progress,
                                                ai=ai, allow_start=startup, explicit=explicit,
                                                workspace=workspace, automatic=automatic)
+
+    def test_capacity_gate_rechecks_before_replay_and_never_launches_browser(self):
+        from skyfall import system_status as status
+        text = "If RAM usage is above 80%, check Chrome tab memory usage"
+        low = status.Capacity("ram", 100, 10)
+        with patch.object(status, "read", side_effect=[low, status.Capacity("ram", 100, 21), None, low]):
+            result = self.send(text, conditional=True)
+            self.assertEqual(result.outcome, "opened")
+            self.assertIn("Measured visible tabs", result.detail)
+            self.assertEqual(self.work.app_replay, text)
+            self.assertFalse(self.work.tab_context or self.work.plan_memory.last)
+            self.focused = self.initial
+            self.assertEqual(self.send(self.work.app_replay, conditional=True).outcome, "skipped")
+            self.assertIsNone(self.work.app_replay)
+            self.assertEqual(self.send(text, conditional=True).outcome, "abstain")
+            self.assertEqual(self.focus, ["chrome"])
+            self.windows.clear()
+            with self.assertRaisesRegex(ProbeError, "named_missing"):
+                self.send(text, conditional=True)
+        self.assertFalse(self.opened or self.work.app_replay)
+        self.work.session.model_call.assert_not_called()
+
+    def test_input_during_capacity_sample_stops_handoff(self):
+        from skyfall import system_status as status
+        def interrupt(kind):
+            self.stop.set()
+            return status.Capacity(kind, 100, 1)
+        with patch.object(status, "read", interrupt), self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.send("If RAM usage is above 80%, check Chrome tab memory usage", conditional=True)
+        self.assertFalse(self.focus or self.opened or self.signed or self.work.app_replay)
 
     def test_cursor_badge_distinguishes_confirmed_unconfirmed_and_cancelled(self):
         badge = self.work.session.task_badge = Mock(spec=TaskBadge)

@@ -163,6 +163,29 @@ Esc before handoff cancels the request. **Check File Explorer** means
 the cursor could not verify the result. Windows may still open the
 folder. Check the foreground window before trying again.
 
+## Check a condition before opening a tool
+
+On the Windows development branch, leave the PID empty in Ask. Try
+**If RAM usage is above 80%, check Chrome tab memory usage**. Preview
+shows the rule without reading memory or opening anything. Choose **Run
+check** to sample Windows once. Above the threshold, the assistant uses
+the running browser’s English Task Manager and compares visible tabs.
+It never starts a browser for this check. Try Edge in place of Chrome.
+
+You can also say **If free disk space is below ten gigabytes open Windows
+Storage settings**. This checks space available to you on the Windows
+drive. It never starts cleanup or deletes files. For hands-free checks,
+enable opening tools on Enter or voice. Opening Storage automatically
+also requires **Start apps if needed**.
+
+Voice supports the 80 percent and 10 GB examples. To customize, type a
+whole percentage from 1 to 99 or a whole number of GB or GiB, for example
+**If available RAM is below 4 GiB, check Edge tab memory usage**.
+GB uses decimal units and GiB uses binary units. Exact equality skips
+the action. A missing reading stops the request. **Replay apps** after
+a verified result keeps the condition and samples again. These checks
+use no model and do not monitor the computer in the background.
+
 ## Check RAM, video memory and disk space in Ask
 
 In Windows 0.166.0, leave the PID empty and press Enter

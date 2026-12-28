@@ -1,5 +1,22 @@
 # Open Computer Use measurements
 
+## Windows development branch · Conditional checks
+
+On an isolated desktop a synthesized 80 percent RAM request previewed
+without reading capacity. With automatic opening enabled, synthetic
+81 percent usage triggered a fresh comparison in the private Chrome
+Task Manager. Replay at exactly 80 percent did not focus the browser.
+One earlier task used Qwen 3.5 4B to open Task Manager. The conditional
+requests ran with AI disabled. The test simulated input and focus.
+
+The Windows Settings lab intercepted the launch before the OS handler.
+It skipped Storage at exactly 10 GB and requested the catalogued Storage
+page one byte below the threshold. Both disk readings were synthetic.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab launch/sequence-tabs-ai settings/navigation
+```
+
 ## Windows development branch · Offline audio latency requests
 
 In a blank portable Audacity 3 session, synthesized speech asked

@@ -50,7 +50,7 @@ EXTRA = {
     "autoplay": "ms-settings:autoplay", "usb": "ms-settings:usb",
     "about": "ms-settings:about", "troubleshoot": "ms-settings:troubleshoot",
 }
-URIS = {**EXTRA, "advanceddisplay": "ms-settings:display-advanced", "sound": "ms-settings:sound",
+URIS = {**EXTRA, "storage": "ms-settings:storagesense", "advanceddisplay": "ms-settings:display-advanced", "sound": "ms-settings:sound",
         "bluetooth": "ms-settings:bluetooth", "colors": "ms-settings:personalization-colors",
         "mixer": "ms-settings:apps-volume", "pointer": "ms-settings:easeofaccess-mousepointer",
         "nightlight": "ms-settings:nightlight"}
@@ -395,6 +395,20 @@ def exercise_settings(name, home, job, task):
             for key in drafts:
                 status = "accepted" if key == "advanceddisplay" else "verified"
                 submit(key, status, lambda: panel.voice_draft(drafts[key]))
+            disk = "If free disk space is below 10 GB, open Windows Storage settings"
+            panel.text.set(disk)
+            with patch.object(system_status, "read", side_effect=[
+                    system_status.Capacity("disk", 100000000000, 10000000000),
+                    system_status.Capacity("disk", 100000000000, 9999999999)]) as read:
+                panel.preview()
+                check(not read.called and panel.navigation_action() == "Run check" and
+                      panel.automatic_action(), "conditional settings preview")
+                enter()
+                wait()
+                check(read.call_count == 1 and panel.summary.cget("text") == "Condition not met",
+                      "Windows Storage opened at equality")
+                submit("storage", "verified", enter)
+                check(read.call_count == 2 and panel.work.app_replay == disk, "storage condition lost")
             panel.text.set(TYPED)
             submit("sound", "unavailable", enter)
             submit("sound", "failed", enter)

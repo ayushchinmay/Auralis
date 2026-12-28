@@ -2,6 +2,7 @@
 import ctypes as c
 from dataclasses import dataclass
 import os
+import re
 
 
 QUESTIONS = {
@@ -20,6 +21,69 @@ QUESTIONS = {
 }
 SPOKEN = tuple(phrase for phrases in QUESTIONS.values() for phrase in phrases[:3])
 _GIB = 1 << 30
+
+# The condition and destination are a closed pair. Never pass an arbitrary
+# trailing clause to another parser, a shell, or a model.
+CHECKS = {
+    "if ram usage is above eighty percent check chrome tab memory usage":
+        "If RAM usage is above 80%, check Chrome tab memory usage",
+    "if ram usage is above eighty percent check edge tab memory usage":
+        "If RAM usage is above 80%, check Edge tab memory usage",
+    "if free disk space is below ten gigabytes open windows storage settings":
+        "If free disk space is below 10 GB, open Windows Storage settings",
+}
+_BROWSER = re.compile(
+    r"if (?:ram usage is above ([1-9][0-9]?)%|(?:free|available) ram is below ([1-9][0-9]{0,2}) (gib|gb)),? "
+    r"check (chrome|edge) tab memory usage")
+_DISK = re.compile(
+    r"if free disk space is below ([1-9][0-9]{0,3}) (gib|gb),? open windows storage settings")
+
+
+@dataclass(frozen=True)
+class Check:
+    kind: str
+    threshold: int
+    unit: str
+    browser: str = ""
+
+    @property
+    def preview(self):
+        where = ("Open Windows Storage settings" if self.kind == "disk" else
+                 f"Use the running {self.browser} browser to compare visible tab memory in Task Manager")
+        condition = ("RAM usage above" if self.unit == "%" else
+                     "Available RAM below" if self.kind == "ram" else "Free Windows drive space below")
+        unit = self.unit if self.unit == "%" else " " + self.unit
+        return f"Check once for {condition} {self.threshold}{unit}. {where} only if true."
+
+    def evaluate(self, sample):
+        if type(sample) is not Capacity or sample.kind != self.kind:
+            return None
+        if self.unit == "%":
+            used = sample.total - sample.available
+            matched = used * 100 > sample.total * self.threshold
+            value = f"{100*used/sample.total:.2f}"
+            if matched and value == f"{self.threshold}.00":
+                value = f"just above {self.threshold}"
+            return matched, f"RAM usage {value}%"
+        scale = _GIB if self.unit == "GiB" else 10**9
+        label = "RAM" if self.kind == "ram" else "Windows drive space"
+        matched = sample.available < self.threshold * scale
+        value = f"{sample.available/scale:.2f}"
+        if matched and value == f"{self.threshold}.00":
+            value = f"just below {self.threshold}"
+        return matched, f"Available {label} {value} {self.unit}"
+
+
+def conditional(text):
+    if type(text) is not str or not 1 <= len(text) <= 140 or not text.isascii() or not text.isprintable():
+        return None
+    phrase = " ".join(text.lower().split()).removeprefix("please ").removesuffix(".")
+    if match := _BROWSER.fullmatch(phrase):
+        percent, free, unit, browser = match.groups()
+        return Check("ram", int(percent or free), "%" if percent else "GiB" if unit == "gib" else "GB",
+                     browser.title())
+    if match := _DISK.fullmatch(phrase):
+        return Check("disk", int(match[1]), "GiB" if match[2] == "gib" else "GB")
 
 
 def request(text):

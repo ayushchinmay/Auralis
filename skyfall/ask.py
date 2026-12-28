@@ -786,6 +786,46 @@ class Workspace:
         self.session.run.emit(dict(event="explorer_navigation", status=state))
         return Review("navigation", *explorer.outcome(goal, state), state)
 
+    def check_capacity(self, text, *, boundary, stop):
+        """Sample once, then use the original input boundary for the entire handoff."""
+        from . import app_sequence, system_status
+        from .interruption import DispatchGuard
+        goal = system_status.conditional(text)
+        if (os.name != "nt" or not goal or self.pid is not None or self.check is not None
+                or not boundary or stop is None):
+            raise ProbeError("tabs_window")
+        self.discard()
+        self.app_replay = self.tab_context = self.tool_context = None
+        with DispatchGuard(boundary, stop) as guard:
+            guard.check()
+            decision = goal.evaluate(system_status.read(goal.kind))
+            guard.check()
+        if decision is None:
+            return Review("navigation", "Reading unavailable", "Nothing opened. Try again.", "abstain")
+        matched, summary = decision
+        if not matched:
+            return Review("navigation", "Condition not met", summary + ". Nothing opened.", "skipped")
+        if stop.is_set() or self.pid is not None or self.check is not None:
+            raise ProbeError("tabs_cancelled")
+        if goal.kind == "disk":
+            result = self.open_windows_settings("Open Windows Storage settings", boundary=boundary, stop=stop)
+            success = result.outcome == "verified"
+        else:
+            app = {"Chrome": "chrome", "Edge": "msedge"}[goal.browser]
+            step = app_sequence.Step(app, "Open Browser Task Manager", workspace=True, tab_metric="memory")
+            if step.routes() != ((app, "tasks"),):
+                raise ProbeError("named_changed")
+            try:
+                result = app_sequence.execute(self, (step,), boundary, stop, ai=False, startup=False,
+                                              explicit=False, progress=None)
+                success = result.outcome == "opened"
+            finally:
+                # Do not save an unconditional route or a follow-up to the browser.
+                self.app_replay = self.tab_context = self.tool_context = None
+        if success and not stop.is_set():
+            self.app_replay = text
+        return Review(result.kind, result.title, summary + ". Condition met.\n" + result.detail, result.outcome)
+
     def open_windows_settings(self, text, *, boundary, stop, ai=False):
         from . import settings_navigation, settings_pages, settings_intent
         from .interruption import DispatchGuard

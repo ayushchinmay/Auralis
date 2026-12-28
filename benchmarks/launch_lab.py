@@ -487,6 +487,13 @@ def inspection(panel, children, requested, run, desk, wait, task):
     from skyfall.navigation import LABELS
     phrase, apps, expected = INSPECTIONS[task]
     if task == "sequence-tabs-ai":
+        from skyfall import system_status
+        words = "if ram usage is above eighty percent check chrome tab memory usage"
+        with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+            audio = synthesize(sample, words, "Zira")
+            draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                               Event(), ask=True, browser="named")
+        check(draft.text == system_status.CHECKS[words] and not draft.review_only, "conditional speech")
         panel.text.set(phrase)
         panel.preview()
         check(panel.navigation_action() == "Run plan" and "Compare visible tab memory" in panel.detail.cget("text")
@@ -514,7 +521,29 @@ def inspection(panel, children, requested, run, desk, wait, task):
                   and "PID" in detail and "MiB" in detail, "failed route reuse "+detail[-140:])
             check("SampleA" not in detail + str(run.events) and "SampleB" not in detail + str(run.events)
                   and "hogging" not in str(run.events).lower(), "private text escaped")
-        return dict(model=model, model_calls=1, verified=expected, comparisons=2, launches=1)
+        requested.clear()
+        panel.auto_toggle.invoke()
+        with patch.object(system_status, "read", side_effect=[
+                system_status.Capacity("ram", 100, 19), system_status.Capacity("ram", 100, 20)]) as sample_ram, patch.object(
+                panel.session, "model_call", side_effect=AssertionError("unexpected inference")):
+            panel.voice_draft(draft)
+            wait()
+            check(not sample_ram.called and not requested and "80%" in panel.detail.cget("text")
+                  and panel.navigation_action() == "Run check", "implicit check")
+            panel.auto_toggle.invoke()
+            panel.voice_draft(draft)
+            wait()
+            detail = panel.detail.cget("text")
+            check(len(requested) == 1 and len(children) == 1 and "81.00%" in detail and "MiB" in detail
+                  and panel.work.app_replay == draft.text, "conditional comparison " + detail[-140:])
+            requested.clear()
+            panel.replay.invoke()
+            check(panel.text.get() == draft.text and sample_ram.call_count == 1, "lost condition on preview")
+            panel.open_button.invoke()
+            wait()
+            check(not requested and sample_ram.call_count == 2 and not panel.work.app_replay
+                  and panel.summary.cget("text") == "Condition not met", "replayed stale reading")
+        return dict(model=model, model_calls=1, verified=expected, comparisons=3, launches=1, conditional=True)
     with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
         audio = synthesize(sample, phrase.lower(), "Zira")
         draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,

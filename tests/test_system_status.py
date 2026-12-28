@@ -9,6 +9,33 @@ GIB = 1 << 30
 
 
 class StatusTests(TestCase):
+    def test_capacity_conditions_are_exact_and_closed(self):
+        words = voice.vocabulary(False, ask=True, browser="named")
+        for phrase, command in status.CHECKS.items():
+            self.assertEqual(words[phrase], command)
+            self.assertTrue(status.conditional(command))
+            self.assertIsNone(status.request(command))
+            for suffix in (" and close tabs", " then delete files", " in Edge", "\n"):
+                self.assertIsNone(status.conditional(command + suffix))
+        ram = status.conditional("If RAM usage is above 80%, check Edge tab memory usage.")
+        self.assertEqual(ram.browser, "Edge")
+        self.assertFalse(ram.evaluate(status.Capacity("ram", 100, 20, 200))[0])
+        self.assertTrue(ram.evaluate(status.Capacity("ram", 100, 19, 200))[0])
+        self.assertIsNone(ram.evaluate(None))
+        self.assertIsNone(ram.evaluate(status.Capacity("disk", 100, 0)))
+        for unit, factor in (("GB", 10**9), ("GiB", GIB)):
+            free = status.conditional(f"If available RAM is below 4 {unit} check Chrome tab memory usage")
+            self.assertFalse(free.evaluate(status.Capacity("ram", 8*GIB, 4*factor))[0])
+            match, summary = free.evaluate(status.Capacity("ram", 8*GIB, 4*factor-1))
+            self.assertTrue(match)
+            self.assertIn("just below 4", summary)
+        for text in ("if ram usage is above 100% check chrome tab memory usage",
+                     "if free ram is below 4 GB open windows storage settings",
+                     "if free disk space is below 10 GB open storage sense",
+                     "if free disk space is below 10 GB open windows storage settings on D:",
+                     "if ram usage is above 80% start Chrome", None):
+            self.assertIsNone(status.conditional(text))
+
     def test_closed_questions_do_not_capture_navigation_or_paths(self):
         for kind, phrases in status.QUESTIONS.items():
             for phrase in phrases:
