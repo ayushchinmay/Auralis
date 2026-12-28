@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 from skyfall.audit import public_row
 from skyfall.ollama import ProbeError
-from skyfall.sudoku import PRACTICE, Receipt, exchange, practice_request, proposal, request, sheet, solve
+from skyfall.sudoku import PRACTICE, Receipt, exchange, explain_step, move_plan, practice_request, proposal, request, sheet, solve
 from skyfall.voice import grammar_frame, vocabulary
 
 
@@ -45,7 +45,7 @@ class SudokuTests(TestCase):
             expected = SOLUTION.translate(table)
             self.assertEqual(solve(grid), ("unique", expected))
             self.assertEqual(proposal("step", KEY, grid, None, lambda: None),
-                             ("unique", expected[:3]+grid[3:]))
+                             ("unique", grid[:40]+expected[40]+grid[41:]))
 
     def test_preserve_user_entries(self):
         partial = SOLUTION[:5] + PRACTICE[5:]
@@ -53,6 +53,42 @@ class SudokuTests(TestCase):
         self.assertEqual(proposal("undo", KEY, SOLUTION, receipt, None), ("restore", partial))
         self.assertEqual(proposal("undo", "other", SOLUTION, receipt, None), ("stale", None))
         self.assertEqual(proposal("undo", KEY, partial, receipt, None), ("stale", None))
+
+    def test_reasons_match_every_intermediate_board(self):
+        puzzle = ("100007090030020008009600500005300900010080002600004000"
+                  "300000010040000007007000300")
+        _, answer = solve(puzzle)
+        moves = move_plan(puzzle, answer)
+        self.assertEqual(moves[0], (65, "C"))
+        self.assertEqual(set(kind for _, kind in moves), set("SRCBU"))
+        board = list(puzzle)
+
+        def houses(i):
+            row, col = divmod(i, 9)
+            start = row//3*27 + col//3*3
+            return (range(row*9, row*9+9), range(col, 81, 9),
+                    [start + r*9 + c for r in range(3) for c in range(3)])
+
+        for i, kind in moves:
+            choices = {j: set("123456789") - {board[k] for group in houses(j) for k in group}
+                       for j in range(81) if board[j] == "0"}
+            digit = answer[i]
+            self.assertIn(digit, choices[i])
+            if kind == "S":
+                self.assertEqual(choices[i], {digit})
+            elif kind == "U":
+                for j, options in choices.items():
+                    self.assertGreater(len(options), 1)
+                    for group in houses(j):
+                        for option in options:
+                            self.assertTrue(any(k != j and option in choices.get(k, ()) for k in group))
+            else:
+                group = houses(i)["RCB".index(kind)]
+                self.assertEqual([j for j in group if digit in choices.get(j, ())], [i])
+            prior = "".join(board)
+            board[i] = digit
+            self.assertIn(f"→ {digit}.", explain_step(Receipt(KEY, prior, "".join(board))))
+        self.assertEqual("".join(board), answer)
 
     def test_exact_intent_only(self):
         self.assertEqual(request("Solve this Sudoku in Edge", "msedge.exe"), "solve")
@@ -118,3 +154,16 @@ class SudokuTests(TestCase):
             self.assertEqual(exchange(self.helper(status), "solve", None, False, Mock())[0], "changed")
         self.assertEqual(public_row(dict(event="sudoku", status="solved", grid=SOLUTION, key=KEY)),
                          dict(event="sudoku", status="verified"))
+
+    def test_resume_keeps_only_same_board_interrupted_edits_in_one_undo(self):
+        proc = self.helper("changed 3")
+        _, _, first = exchange(proc, "solve", None, False, Mock())
+        self.assertTrue(proc.stdin.getvalue().startswith(f"fill {SOLUTION} 40S37S43S".encode()))
+        self.assertTrue(first.unfinished)
+        _, _, second = exchange(self.helper("changed 5", first.after), "solve", first, False, Mock())
+        _, _, final = exchange(self.helper("done 43", second.after), "solve", second, False, Mock())
+        self.assertEqual(final, Receipt(KEY, PRACTICE, SOLUTION))
+        for previous in (Receipt("b"*64, PRACTICE, second.after, True), first,
+                         Receipt(KEY, PRACTICE, second.after)):
+            _, _, separate = exchange(self.helper("done 43", second.after), "solve", previous, False, Mock())
+            self.assertEqual(separate.before, second.after)

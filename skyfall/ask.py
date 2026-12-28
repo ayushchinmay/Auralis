@@ -551,13 +551,22 @@ class Workspace:
             "limit": ("Search limit reached", "Could not verify a unique answer. No edits made."),
             "complete": ("Sudoku already solved", "All rows, columns and boxes are valid."),
             "unique": ("One solution", f"Ready to fill {count} empty cells. No changes yet."),
-            "restore": ("Undo available", f"Ready to clear {count} entries from the last action."),
+            "restore": ("Undo available", f"Ready to clear {count} entries from this solve or move."),
             "undone": ("Restored original entries", f"Removed {count} verified entries."),
             "filled": ("Filled one cell", "Request Undo Sudoku to restore it."),
             "solved": ("Sudoku solved", f"Verified all 81 cells. Filled {count}. Use Undo Sudoku to restore."),
         }
         title, note = detail.get(status, (f"Stopped after {count} verified",
                                          "Check the board. Try Undo Sudoku before continuing."))
+        if status == "filled" and self.sudoku_receipt:
+            from .sudoku import explain_step
+            note = explain_step(self.sudoku_receipt) + " Undo Sudoku restores it."
+        elif status == "solved" and self.sudoku_receipt:
+            total = self.sudoku_receipt.before.count("0")
+            if total > count:
+                note = f"Verified all 81 cells. Filled {count} more. Undo Sudoku restores all {total} entries."
+        elif status == "interrupted" and self.sudoku_receipt and self.sudoku_receipt.unfinished:
+            note = "Ask Solve Sudoku to resume on this unchanged board, or Undo Sudoku to restore it."
         return Review("sudoku", title, note, status)
 
     def navigate_sequence(self, text, *, boundary, stop, ai=False, allow_start=False, explicit=False, progress=None,

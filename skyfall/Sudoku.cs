@@ -168,11 +168,29 @@ static partial class BrowserNav
             string command = Console.ReadLine();
             if (command == null || command == "stop") return 0;
             stage = "changed";
-            Require(Regex.IsMatch(command, @"\A(fill|undo) [0-9]{81}\z"));
+            Require(Regex.IsMatch(command, @"\A(?:fill [0-9]{81} (?:[0-9]{2}[SRCBU]){1,81}|undo [0-9]{81})\z"));
             bool undo = command.StartsWith("undo ", StringComparison.Ordinal);
-            string target = command.Substring(5);
+            string target = command.Substring(5, 81);
             var changes = Enumerable.Range(0, 81).Where(i => grid.digits[i] != target[i]).ToArray();
             Require(changes.Length > 0);
+            string[] reasons = new string[changes.Length];
+            if (!undo) {
+                var plan = command.Substring(87);
+                Require(plan.Length == 3 * changes.Length);
+                var order = new int[changes.Length];
+                for (int i = 0; i < order.Length; ++i) {
+                    order[i] = Int32.Parse(plan.Substring(3*i, 2));
+                    switch (plan[3*i+2]) {
+                        case 'S': reasons[i] = "Only digit"; break;
+                        case 'R': reasons[i] = "Only in row"; break;
+                        case 'C': reasons[i] = "Only in column"; break;
+                        case 'B': reasons[i] = "Only in box"; break;
+                        default: reasons[i] = "Unique solution"; break;
+                    }
+                }
+                Require(order.OrderBy(i => i).SequenceEqual(changes));
+                changes = order;
+            }
             foreach (int index in changes) {
                 Require(grid.cells[index].Cached.ClassName == "d0" &&
                         (undo ? target[index] == '0' : grid.digits[index] == '0'));
@@ -198,7 +216,7 @@ static partial class BrowserNav
                 int stop = Math.Min(completed + batch, changes.Length);
                 while (completed < stop) {
                     int index = changes[completed];
-                    string caption = (undo ? "Undo" : target[index].ToString()) +
+                    string caption = (undo ? "Undo" : target[index] + " · " + reasons[completed]) +
                         "   " + (completed + 1) + "/" + changes.Length;
                     SetDigit(doc, address, current, index, target[index], caption, entries);
                     expected[index] = target[index];

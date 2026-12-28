@@ -74,6 +74,59 @@ def practice_request(text):
 
 
 UNITS = tuple((i // 9, 9 + i % 9, 18 + i // 27 * 3 + i % 9 // 3) for i in range(81))
+HOUSES = tuple(tuple(i for i, groups in enumerate(UNITS) if u in groups) for u in range(27))
+
+
+def next_move(grid):
+    """Rank moves on an already verified unique board. Never infer a digit by guessing."""
+    used = [0] * 27
+    for i, value in enumerate(grid):
+        if value != "0":
+            for unit in UNITS[i]:
+                used[unit] |= 1 << int(value)
+    options = {}
+    for i, value in enumerate(grid):
+        if value != "0":
+            continue
+        row, column, box = UNITS[i]
+        mask = 0x3fe & ~(used[row] | used[column] | used[box])
+        if mask.bit_count() == 1:
+            return i, "S"
+        options[i] = mask
+    for unit, cells in enumerate(HOUSES):
+        seen = repeated = 0
+        for i in cells:
+            mask = options.get(i, 0)
+            repeated |= seen & mask
+            seen |= mask
+        single = seen & ~repeated
+        if single:
+            return next(i for i in cells if options.get(i, 0) & single), "RCB"[unit // 9]
+    # Only use a search-backed move when no immediate deduction is available.
+    return min(options, key=lambda i: options[i].bit_count()), "U"
+
+
+def move_plan(grid, answer):
+    """Recompute candidates after each planned digit, preserving the exact write order for undo."""
+    board = list(grid)
+    moves = []
+    for _ in range(sum(a != b for a, b in zip(grid, answer, strict=True))):
+        i, kind = next_move(board)
+        if answer[i] == "0":
+            raise ValueError("Unexpected Sudoku move")
+        moves.append((i, kind))
+        board[i] = answer[i]
+    return moves
+
+
+def explain_step(receipt):
+    i, kind = next_move(receipt.before)
+    row, col, box = UNITS[i]
+    digit = receipt.after[i]
+    reason = {"S": "No other digit fits this cell.", "R": f"Only place for {digit} in row {row+1}.",
+              "C": f"Only place for {digit} in column {col-8}.", "B": f"Only place for {digit} in box {box-17}.",
+              "U": "Verified by searching for a unique solution."}[kind]
+    return f"Row {row+1}, column {col-8} → {digit}. {reason}"
 
 
 def solve(grid, check=lambda: None, *, budget=150000):
@@ -143,6 +196,7 @@ class Receipt:
     identity: str
     before: str
     after: str
+    unfinished: bool = False
 
 
 def proposal(task, identity, grid, receipt, check):
@@ -156,7 +210,7 @@ def proposal(task, identity, grid, receipt, check):
     if status != "unique":
         return status, None
     if task == "step":
-        i = grid.index("0")
+        i, _ = next_move(grid)
         answer = grid[:i] + answer[i] + grid[i+1:]
     return status, answer
 
@@ -182,10 +236,15 @@ def exchange(proc, task, receipt, preview, check, progress=None, *, accept=None)
         proc.stdin.write(b"stop\n")
         proc.stdin.flush()
         return status, sum(a != b for a, b in zip(grid, answer or grid)), receipt
-    changes = [i for i in range(81) if grid[i] != answer[i]]
+    if task == "undo":
+        changes = [i for i in range(81) if grid[i] != answer[i]]
+        command = f"undo {answer}"
+    else:
+        moves = move_plan(grid, answer)
+        changes = [i for i, _ in moves]
+        command = f"fill {answer} " + "".join(f"{i:02d}{kind}" for i, kind in moves)
     check()
-    command = "undo" if task == "undo" else "fill"
-    proc.stdin.write(f"{command} {answer}\n".encode("ascii"))
+    proc.stdin.write(f"{command}\n".encode("ascii"))
     proc.stdin.flush()
     previous = 0
     while True:
@@ -217,8 +276,11 @@ def exchange(proc, task, receipt, preview, check, progress=None, *, accept=None)
         expected = list(grid)
         for index in changes[:count]:
             expected[index] = answer[index]
-        prior = receipt.before if task == "undo" else grid
-        receipt = None if prior == "".join(expected) else Receipt(identity, prior, "".join(expected))
+        resume = (task == "solve" and receipt and receipt.unfinished and
+                  receipt.identity == identity and receipt.after == grid)
+        prior = receipt.before if task == "undo" or resume else grid
+        unfinished = task == "solve" and count < len(changes)
+        receipt = None if prior == "".join(expected) else Receipt(identity, prior, "".join(expected), unfinished)
     if result[1] != b"done" or count != len(changes) or proc.wait(timeout=3) != 0:
         return "changed", count, receipt
     return {"undo": "undone", "solve": "solved", "step": "filled"}[task], count, receipt

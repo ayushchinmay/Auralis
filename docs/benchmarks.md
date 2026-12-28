@@ -1,5 +1,26 @@
 # Open Computer Use measurements
 
+## Windows Sudoku reasoning and resume in 0.127.0
+
+The installed app solved the offline practice sheet in Chrome and Edge
+on private desktops. Each value is one observation in milliseconds from
+dispatch of an already recognized command until panel completion. These
+exclude speech recognition and the independent board inspection. The
+two suites ran concurrently and simulated foreground and physical input.
+
+| Browser | Picked board, 51 cells | Open new window and solve |
+| --- | ---: | ---: |
+| Chrome | 2298 | 3655 |
+| Edge | 2332 | 3044 |
+
+Both trials of the named command checked the first deduction at row 5,
+column 5. On a second board they stopped after eight edits, resumed and
+restored all 51 in one undo. Both picked-window trials restored a partial
+solve and rejected a sheet modified to include a password field.
+An independent unit test checked each reason against the remaining
+legal digits on a harder puzzle, including moves requiring search
+after exhausting single digits and single positions.
+
 ## Windows tab reuse in 0.126.0
 
 In Chrome and Edge the installed app recognized a synthesized “Switch

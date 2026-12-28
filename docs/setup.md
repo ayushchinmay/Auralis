@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.126.0
+# Install Open Computer Use 0.127.0
 
 ## Find a file in Explorer
 
@@ -738,7 +738,7 @@ Choose **Puzzle** for a draft, or type one of these requests.
 | --- | --- |
 | Open and solve Sudoku in Chrome | Open a new offline board, fill the empty cells and check all 81 digits |
 | Open Sudoku in Edge | Open an offline board and remember its window for your next move |
-| Next Sudoku move | Fill one cell on the last verified board or the picked board |
+| Next Sudoku move | Fill one cell and show why that digit fits |
 | Solve this Sudoku in Chrome | Check the visible puzzle in one running Chrome window and solve it |
 
 **Preview** checks a supplied puzzle without starting a browser.
@@ -758,10 +758,19 @@ After a successful open or move, you can say “Solve Sudoku” without a
 browser name to continue on the same board.
 
 Move the mouse or press Esc to stop. The current digit may finish.
-Choose **Review undo** and then **Undo cells** to remove only the last
-action's verified entries. You can also type “Undo Sudoku”. Undo always
+Ask “Solve Sudoku” again to continue. If the board identity and every
+digit still match the interrupted solve, **Review undo** includes the
+earlier batches too. Choose **Undo cells** to restore the starting
+entries. Each “Next Sudoku move” has its own single-move undo.
+You can also type “Undo Sudoku”. Undo always
 requires a click and checks the whole grid. Refreshing, editing a cell,
 starting another board or changing connections can invalidate undo.
+
+The cursor shows why it chose each square. It first looks for a cell
+with a single legal digit. Next it checks for a digit with just one
+possible location in a row, column or box. If neither applies, it
+uses the verified solution at a cell with the fewest candidates.
+The panel keeps the explanation visible after a single move.
 
 The solver runs on the CPU. It preserves all existing digits, including
 your own entries. Conflicting or ambiguous puzzles and searches that reach
@@ -1090,8 +1099,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.126.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.126.0.txt)
+1. Get **Open-Computer-Use-0.127.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.127.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

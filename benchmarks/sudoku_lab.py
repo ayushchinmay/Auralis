@@ -28,6 +28,7 @@ from skyfall.windows import compiled_helper
 SOLUTION = "534678912672195348198342567859761423426853791713924856961537284287419635345286179"
 SHUFFLE = str.maketrans("123456789", "567891234")
 SECOND = PRACTICE.translate(SHUFFLE)
+FIRST_BATCH = (40, 37, 43, 38, 42, 48, 30, 58, 22, 23, 3, 5, 18, 21, 24, 26)
 
 
 def address(compact):
@@ -107,7 +108,9 @@ def named_puzzle(panel, app, children, requested, run, wait, windows):
     panel.text.set("Next Sudoku move in " + browser)
     panel.open_button.invoke()
     wait()
-    one = SOLUTION[:3] + PRACTICE[3:]
+    one = PRACTICE[:40] + "5" + PRACTICE[41:]
+    check("Row 5, column 5" in panel.detail.cget("text") and "No other digit" in panel.detail.cget("text"),
+          "missing deduction")
     check(observe(target.handle) == one and len(children) == 1 and requested == [target.handle], "named step")
     requested.clear()
     panel.text.set("Open Sudoku " + SECOND + " in " + browser)
@@ -138,11 +141,20 @@ def named_puzzle(panel, app, children, requested, run, wait, windows):
     result = panel.work.sudoku("Solve Sudoku", boundary=(70, panel.root.winfo_id()), stop=stop,
                                progress=lambda count, total: stop.set())
     batch = panel.session.config["safety"]["max_batch"]
-    edited = [i for i, value in enumerate(SECOND) if value == "0"][:batch]
+    edited = FIRST_BATCH[:batch]
     partial = "".join(value if i not in edited else SOLUTION[i].translate(SHUFFLE) for i, value in enumerate(SECOND))
     check(result.outcome == "interrupted" and requested == [other.handle] and observe(other.handle) == partial,
           "named stop prefix")
     requested.clear()
+    panel.text.set("Solve Sudoku")
+    panel.open_button.invoke()
+    wait()
+    check(observe(other.handle) == SOLUTION.translate(SHUFFLE), "resume after stop")
+    check(panel.work.sudoku_receipt.before == SECOND, "original grid lost")
+    requested.clear()
+    panel.undo.invoke()
+    wait()
+    check("51 entries" in panel.detail.cget("text"), "resume undo preview " + panel.summary.cget("text"))
     panel.open_button.invoke()
     wait()
     check(observe(other.handle) == SECOND and observe(target.handle) == one, "named stop undo")
@@ -161,7 +173,8 @@ def named_puzzle(panel, app, children, requested, run, wait, windows):
     check(not panel.work.sudoku_target and not panel.work.sudoku_receipt and not panel.auto_sudoku.get(),
           "stale puzzle")
     return dict(browser=browser, cold_solve_ms=elapsed, speech=True, undo=True, step=True, resumed=True,
-                ambiguous_refused=True, substitute_refused=True, stopped_at=batch, restored=True, verified_cells=102)
+                ambiguous_refused=True, substitute_refused=True, stopped_at=batch, restored=True,
+                resumed_undo=SECOND.count("0"), complete_solves=3)
 
 
 def exercise(desk, name, pid, hwnd, app, compact):
@@ -227,7 +240,7 @@ def exercise(desk, name, pid, hwnd, app, compact):
                                            progress=lambda count, total: stop.set())
                 check(result.outcome == "interrupted", "late cancellation")
                 count = session.config["safety"]["max_batch"]
-                places = [i for i, c in enumerate(PRACTICE) if c == "0"][:count]
+                places = FIRST_BATCH[:count]
                 expected = "".join(SOLUTION[i] if i in places else c for i, c in enumerate(PRACTICE))
                 check(observe(hwnd) == expected, "incorrect interrupted state")
                 panel.open_button.invoke()
@@ -249,7 +262,7 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.126.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.127.0") if "--installed" in sys.argv else None
         for app in ("Chrome", "Edge"):
             for tampered in (False, True):
                 print(json.dumps(trial(app, package, tampered, paths=4)), flush=True)

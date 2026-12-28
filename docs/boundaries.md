@@ -456,7 +456,12 @@ with confidential data. The practice board appears in the browser launch
 argument. No cell values, page address or undo data belong in run logs.
 
 Require one visible 9×9 board, consistent field identities and a unique
-solution. Recheck the UI Automation target immediately before writing a
+solution. The private pipe sends a digit grid and ordered cell indices
+with fixed reason codes. The native helper verifies the indices are an
+exact permutation of the changes. Retain the same order for partial
+undo. Only a new solve request matching the interrupted board identity
+and every recorded digit can extend the original undo. A single move
+starts a new undo record. Recheck the UI Automation target immediately before writing a
 digit through the matching accessibility object. Check each result and
 verify the entire grid between batches. Stop on mismatches without retry.
 While stopping, observe an already-issued write briefly to record a possible
