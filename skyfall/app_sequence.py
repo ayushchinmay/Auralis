@@ -371,6 +371,28 @@ def replay_command(steps, prepared):
     return command if len(command) <= 240 else None
 
 
+class HandoffStopped(ProbeError):
+    """The next destination failed its checks before any launch or focus."""
+    remaining = ""
+
+
+def remaining_command(steps, prepared, done):
+    """Draft only independent, unstarted catalog actions. Never grant replay."""
+    if (not 0 < done < len(steps) or len(prepared) != len(steps)
+            or any(s.when or s.file_goal or s.returning or s.manager or s.tab_metric or s.purposes
+                   for s in steps)):
+        return ""
+    entries = []
+    for step, (routes, inferred) in zip(steps[done:], prepared[done:], strict=True):
+        if inferred or routes != step.routes() or (step.command and not routes):
+            return ""
+        entries.append((step.app, step.explicit, _stored_keys(step.command, routes)))
+    try:
+        return fixed_command(tuple(entries))
+    except ValueError:
+        return ""
+
+
 @dataclass
 class Destination:
     path: Path
@@ -441,11 +463,16 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
                         raise ProbeError("named_focus")
                     previous[2](stop)
 
-            with DispatchGuard(current, stop) as guard:
-                verify_source()
-                if entry.window:
-                    entry.window[2](stop)
-                guard.check()
+            try:
+                with DispatchGuard(current, stop) as guard:
+                    verify_source()
+                    if entry.window:
+                        entry.window[2](stop)
+                    guard.check()
+            except ProbeError as exc:
+                if previous is not None and str(exc) in ("tabs_cancelled", "named_focus", "named_changed"):
+                    raise HandoffStopped(str(exc)) from exc
+                raise
             launched = entry.window is None
             if launched:
                 pid, handle, _ = launch._start_checked(app, desktop, entry.path, current, stop, verify_source)
@@ -581,7 +608,11 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
             title = launch.CATALOG[step.app].title
             if progress:
                 progress(len(complete), len(steps), title)
-            window, launched, _ = acquire(step.app, current, previous, returning=step.returning)
+            try:
+                window, launched, _ = acquire(step.app, current, previous, returning=step.returning)
+            except HandoffStopped as exc:
+                exc.remaining = remaining_command(steps, prepared, len(complete))
+                raise
             pid, handle, verify, focus = window
             activate = partial(focus, previous=previous)
             existing = (isinstance(window, named_window.TaskManagerWindow)
@@ -642,7 +673,8 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
             if stop.is_set() and len(complete) != len(steps):
                 return Review("navigation", f"Stopped after {len(complete)} of {len(steps)} " +
                               ("steps" if steps[-1].returning else "apps"),
-                              "\n".join(complete), "interrupted")
+                              "\n".join(complete), "interrupted",
+                              remaining=remaining_command(steps, prepared, len(complete)))
         if file_goal:
             if progress:
                 progress(len(complete), len(steps), "File Explorer")

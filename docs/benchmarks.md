@@ -1,5 +1,18 @@
 # Open Computer Use measurements
 
+## Windows development build: interrupted app navigation
+
+On an inactive Windows desktop with fresh Chrome and VS Code profiles,
+the fixture signaled a stop after Chrome verified Downloads. It checked
+that VS Code remained closed during review, then approved a new request
+and observed Search followed by Problems. The navigation log contained
+Downloads once. A separate stop-only run checked pointer shutdown.
+The fixture simulates focus and interruption on the private desktop.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab launch/sequence-remaining launch/sequence-stop
+```
+
 ## Windows 0.177.0 installer
 
 In a temporary Windows profile, the new EXE upgraded 0.176.0 and kept the

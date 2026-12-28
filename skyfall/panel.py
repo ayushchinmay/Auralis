@@ -671,6 +671,9 @@ class Panel(RoutinePanel):
             self.button(self.file_options, order.title(), lambda key=order: self.select_match(key),
                         theme.SELECTED, theme.ACCENT, x=8, y=6).pack(side="left", padx=(0, 6))
         self.site_fallback = self.button(note, "", lambda: None, theme.SELECTED, theme.ACCENT, y=6)
+        self.remaining_request = None
+        self.remaining_button = self.button(note, "Review remaining steps", self.stage_remaining,
+                                            theme.SELECTED, theme.ACCENT, y=6)
         self.topic_row = tk.Frame(note, bg=theme.NAV)
         self.topic_save = self.button(self.topic_row, "", self.change_topic, theme.SELECTED, theme.ACCENT, y=5)
         self.topic_save.pack(side="left")
@@ -1398,6 +1401,18 @@ class Panel(RoutinePanel):
             self.message("Open site in " + browser,
                          task.url + "\nUses the browser profile and may start the browser. The site can see this visit.")
 
+    def can_stage_remaining(self, original):
+        return (not self.busy and not self.closing and self.ask_mode.get() and self.work.pid is None
+                and not self.pid_text.get().strip() and self.text.get().strip() == original)
+
+    def stage_remaining(self):
+        # Stage a new preview. No window, input boundary or approval survives.
+        pending, self.remaining_request = self.remaining_request, None
+        self.remaining_button.pack_forget()
+        if pending and self.can_stage_remaining(pending[0]):
+            self.text.set(pending[1])
+            self.preview()
+
     def tab_result(self, reply):
         self.message(reply.title, reply.detail)
         if reply.outcome not in ("closed", "missing"):
@@ -1875,12 +1890,25 @@ class Panel(RoutinePanel):
                     self.detail.configure(height=0)
                     detail += '\nFor two minutes, ask "What about memory?", "What about CPU?" or "Check both again".'
                 self.message(result.title, detail)
+                if result.outcome == "interrupted" and result.remaining and self.can_stage_remaining(text):
+                    self.remaining_request = (text, result.remaining)
+                    self.remaining_button.pack(after=self.detail, anchor="w", pady=(0, 8))
 
-            self.dispatch(lambda: self.work.navigate_sequence(
-                text, boundary=boundary, stop=self.stop, ai=ai, allow_start=startup, explicit=action == "Open apps",
-                workspace=action == "Run plan", automatic=automatic,
-                progress=lambda done, count, app: self.app_updates.put((done, count, app))),
-                show_sequence, cancellable=True)
+            def run_sequence():
+                from .app_sequence import HandoffStopped
+                from .ask import Review
+                try:
+                    return self.work.navigate_sequence(
+                        text, boundary=boundary, stop=self.stop, ai=ai, allow_start=startup, explicit=action == "Open apps",
+                        workspace=action == "Run plan", automatic=automatic,
+                        progress=lambda done, count, app: self.app_updates.put((done, count, app)))
+                except HandoffStopped as exc:
+                    if not exc.remaining:
+                        raise
+                    return Review("navigation", "Stopped between apps", ERRORS[str(exc)], "interrupted",
+                                  remaining=exc.remaining)
+
+            self.dispatch(run_sequence, show_sequence, cancellable=True)
             return
         if action == "Change VS Code":
             self.message("Checking VS Code…", "Move the mouse or press Esc to stop. Check the setting if interrupted.")
@@ -2032,6 +2060,8 @@ class Panel(RoutinePanel):
         self.file_options.pack_forget()
         self.folder_options.pack_forget()
         self.site_fallback.pack_forget()
+        self.remaining_request = None
+        self.remaining_button.pack_forget()
         self.reviewed_web_request = None
         self.reviewed_routine = None
         self.summary.configure(text=title)

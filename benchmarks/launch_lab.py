@@ -68,7 +68,7 @@ INSPECTIONS = {
     "sequence-downloads": ("Open Chrome to troubleshoot missing downloads", ("chrome",), ("downloads", "downloadprefs")),
     "sequence-extensions": ("Open VS Code to troubleshoot extensions", ("code",), ("addons", "output")),
 }
-SEQUENCES = (*DESIGN, *INSPECTIONS, "sequence-guide", "sequence-files", "sequence-file-ai", "sequence", "sequence-return", "sequence-return-view", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
+SEQUENCES = (*DESIGN, *INSPECTIONS, "sequence-guide", "sequence-files", "sequence-file-ai", "sequence", "sequence-return", "sequence-return-view", "sequence-stop", "sequence-remaining", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
              "sequence-permission-ai", "sequence-routines", "sequence-plan", "sequence-purpose-launch", "sequence-purpose-ai")
 
 
@@ -1125,7 +1125,7 @@ def sequence(panel, task, children, requested, run, desk, wait):
 
     def emit(row):
         original(row)
-        if task == "sequence-stop" and row["event"] == "browser_navigation":
+        if task in ("sequence-stop", "sequence-remaining") and row["event"] == "browser_navigation":
             panel.stop.set()
 
     with patch.object(run, "emit", side_effect=emit):
@@ -1136,11 +1136,29 @@ def sequence(panel, task, children, requested, run, desk, wait):
             and e["status"] in ("present", "opened")]
     check(keys and keys[0] == "downloads", "missing first step " + panel.detail.cget("text"))
     check(dict(lab.windows(desk, children[0].pid))[requested[0]].startswith("Download history"), "wrong page")
-    if task == "sequence-stop":
+    if task in ("sequence-stop", "sequence-remaining"):
         check(keys == ["downloads"] and len(children) == len(requested) == 1 and panel.stop.is_set(),
               "second application started after stop")
         check(panel.summary.cget("text") == "Stopped after 1 of 2 apps", "interruption summary")
-        return dict(stopped_after=keys, second_started=False)
+        if task == "sequence-stop":
+            return dict(stopped_after=keys, second_started=False)
+        check(panel.remaining_button.winfo_manager() and panel.remaining_button.cget("text") == "Review remaining steps"
+              and not panel.work.app_replay, "missing review or unsafe replay")
+        panel.remaining_button.invoke()
+        wait()
+        check(panel.text.get() == "Open VS Code then Open Search then Open Problems"
+              and len(children) == len(requested) == 1 and not panel.remaining_button.winfo_manager(),
+              "review repeated Chrome or started the editor")
+        # The click returns focus to the panel on a real desktop.
+        requested.clear()
+        panel.open_button.invoke()
+        wait()
+        completed = [e["action"] for e in run.events if e["event"] in ("browser_navigation", "editor_navigation")
+                     and e["status"] in ("present", "opened")]
+        check(completed == ["downloads", "find", "problems"] and len(children) == 2 and len(requested) == 1,
+              "wrong remaining steps " + str(completed) + panel.detail.cget("text"))
+        check_code(requested[0], children[1].pid, "problems")
+        return dict(stopped_after=keys, second_started_before_approval=False, verified=completed)
     expected = ["downloads", "bindings"] if task == "sequence-ai" else ["downloads", "find", "problems"]
     check(keys == expected and len(children) == len(requested) == 2, "actions "+str(keys)+" "+panel.detail.cget("text"))
     check(panel.summary.cget("text") == "Verified 2 apps", "result")

@@ -1166,6 +1166,19 @@ verified installation and at most one matching window.
 
 If a check fails mid-request, the remaining steps stop. Programs and
 views already opened stay open. Check them before retrying.
+
+**Review remaining steps (Windows development build).** Try "Open Chrome
+then open Downloads then start VS Code then open Search then Problems".
+If input interrupts the handoff after Downloads is verified and before
+VS Code starts, choose **Review remaining steps**. The panel previews
+only the VS Code request. Choose **Open** to run it with fresh window,
+permission and input checks. Editing the request clears this option.
+
+The panel offers this only at a verified boundary between independent
+catalog actions. It skips conditional requests, file selection, returns
+to earlier windows and ambiguous dispatches. An explicit panel cancellation
+discards the result. No partial request becomes a saved routine.
+
 **Replay apps** puts a verified sequence back into the preview. The app
 keeps only fixed app and view names for replay in this session. Replay
 checks permissions and windows again and skips inference. A change of

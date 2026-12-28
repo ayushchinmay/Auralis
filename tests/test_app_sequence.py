@@ -1232,13 +1232,72 @@ class AppSequenceTests(TestCase):
         self.assertEqual(self.spare, [2, 0])
         self.assertEqual(self.opened, ["chrome"])
 
+    def test_stop_between_apps_only_offers_the_unstarted_catalog_steps(self):
+        text = "Open Downloads in Chrome then Open Search in VS Code then Open Problems"
+        original = self.navigate
+
+        def stop_after(*args, **kwargs):
+            result = original(*args, **kwargs)
+            self.stop.set()
+            return result
+
+        self.navigate = stop_after
+        reply = self.send(text)
+        self.assertEqual(reply.outcome, "interrupted")
+        self.assertEqual(reply.remaining, "Open Search then Open Problems in VS Code")
+        self.assertEqual(self.focus, ["chrome"])
+        self.assertIsNone(self.work.app_replay)
+        self.assertFalse(self.leases)
+        self.assertNotIn("Search", repr(reply))
+
+    def test_remaining_draft_rejects_conditions_return_visits_and_inferred_routes(self):
+        for command in ("Check microphone permissions in Chrome then if blocked open Search in VS Code",
+                        "Open Downloads in Chrome then Open Search in VS Code then switch back to Chrome"):
+            steps = app_sequence.parse(command)
+            self.assertTrue(steps)
+            self.assertFalse(app_sequence.remaining_command(steps, [(s.routes(), False) for s in steps], 1))
+        steps = app_sequence.parse("Open Downloads in Chrome then Open Search in VS Code")
+        for invalid in ((steps[1].routes(), True), ((("code", "scm"),), False)):
+            self.assertFalse(app_sequence.remaining_command(steps, [(steps[0].routes(), False), invalid], 1))
+
+    def test_remaining_preview_is_single_use_and_rejects_an_edited_request(self):
+        panel = Mock()
+        panel.busy = panel.closing = False
+        panel.work.pid = None
+        panel.ask_mode.get.return_value = True
+        panel.pid_text.get.return_value = ""
+        panel.can_stage_remaining = lambda original: Panel.can_stage_remaining(panel, original)
+        pending = ("Open Chrome and VS Code", "Open VS Code")
+        panel.remaining_request = pending
+        panel.text.get.return_value = "Open Chrome"
+        Panel.stage_remaining(panel)
+        panel.text.set.assert_not_called()
+        self.assertIsNone(panel.remaining_request)
+        panel.remaining_request = pending
+        panel.text.get.return_value = pending[0]
+        Panel.stage_remaining(panel)
+        Panel.stage_remaining(panel)
+        panel.text.set.assert_called_once_with(pending[1])
+        panel.preview.assert_called_once_with()
+        panel.open_destination.assert_not_called()
+
+    def test_failure_after_launch_attempt_never_offers_a_draft(self):
+        self.windows.pop("code")
+        self.start = Mock(side_effect=ProbeError("named_changed"))
+        with self.assertRaises(ProbeError) as failure:
+            self.send("Open Chrome and VS Code", explicit=True)
+        self.start.assert_called_once()
+        self.assertNotIsInstance(failure.exception, app_sequence.HandoffStopped)
+        self.assertIsNone(self.work.app_replay)
+
     def test_stop_physical_input_or_window_change_cancels_before_handoff(self):
         def interrupt(index, count, name):
             if index:
                 self.focused = (124, self.focused[1])
 
-        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+        with self.assertRaisesRegex(app_sequence.HandoffStopped, "tabs_cancelled") as failure:
             self.send("Open Chrome and VS Code", progress=interrupt)
+        self.assertEqual(failure.exception.remaining, "Open VS Code")
         self.assertEqual(self.focus, ["chrome"])
         self.focused, self.focus = self.initial, []
 

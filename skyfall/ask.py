@@ -27,6 +27,7 @@ class Review:
     outcome: str
     inferred: bool = False
     permission_default: str = field(default="", repr=False, compare=False)
+    remaining: str = field(default="", repr=False, compare=False)
 
 
 @dataclass(frozen=True, repr=False)
