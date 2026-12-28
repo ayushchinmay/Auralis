@@ -1,5 +1,30 @@
 # Open Computer Use measurements
 
+## Windows 0.165.0 installer
+
+The [unsigned x64 build](SHA256SUMS-0.165.0.txt) upgraded an isolated
+0.164.0 installation. Restart and uninstall preserved the saved settings,
+a routine, the previous recovery copy and a synthetic user note.
+
+A separate 0.29.0 upgrade exercised a locked installation, refusal of
+a modified runtime and reinstall without system Python on PATH. The
+panel appeared in 1,210 and 1,096 ms after upgrade and 1,198 ms after
+reinstall. In three simulated UI Automation stalls with polling enabled,
+the overlay disappeared in 5.9 to 6.8 ms and cancellation took 9.3 to
+30.8 ms. The fixture excludes physical input latency.
+
+Run `python -B -m benchmarks.windows_setup_lab 9812fb6aab6219876b23850a03378e5fff699fcec676be8c49dbb0c8746ae174`
+and `python -B -m benchmarks.windows_upgrade_lab` on the Windows lab branch.
+
+The installed build passed six synthesized voice checks for Chrome
+content permissions. It opened JavaScript, Images and Pop-ups, verified
+repeat requests and handled three unfamiliar descriptions with local
+qwen3.5:4b. The offline Sudoku fixture filled 32 blanks and restored
+the board without inference. Both used isolated Windows desktops.
+
+Run `python -B -m benchmarks.browser_settings_lab --installed --content --ai`
+and `python -B -m benchmarks.editor_navigation_lab --installed launch/fresh-chain-chrome`.
+
 ## Windows development branch - Sudoku chain hints
 
 The Chrome offline fixture supplied a fixed 32-blank puzzle through the
