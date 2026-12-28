@@ -142,7 +142,9 @@ class Ollama:
             # A cancellation must never suppress unload or the empty-residency check.
             interrupt = None
             deadline = min(deadline, cleanup)
-            timeout = deadline - time.monotonic()
+            # Subtracting timestamps can round up when both clock samples
+            # land on the same tick. Keep both original caps as upper bounds.
+            timeout = min(timeout, self.settings["eviction_timeout_s"], deadline - time.monotonic())
             if timeout <= 0:
                 raise ProbeError("eviction_timeout")
         # Do not follow redirects, honor proxy variables or resolve arbitrary hostnames.

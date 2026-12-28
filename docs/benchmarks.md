@@ -1,5 +1,16 @@
 # Open Computer Use measurements
 
+## Windows runtime check in 0.96.1
+
+The installed runtime passed 17 browser unit tests and 11 model
+transport tests. Model replies came from paired local sockets.
+The new regression case holds the clock at 1,024 seconds, where adding
+and subtracting 0.2 seconds can slightly exceed the original limit.
+Cleanup now caps the connection timeout at both configured limits and
+the remaining shared budget. The production configuration uses whole
+seconds. The browser code in the two release wheels was identical.
+The browser timings below are from 0.96.0.
+
 ## Search and open in 0.96.0
 
 The Windows installer ran on a private desktop with fresh Chrome

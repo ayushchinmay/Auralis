@@ -188,6 +188,20 @@ class ModelDeadlines(unittest.TestCase):
         self.assertEqual(self.timeouts[2:], sorted(self.timeouts[2:], reverse=True))
         self.assertLessEqual(self.timeouts[2], .2)
 
+    def test_same_clock_tick_never_extends_cleanup_or_request_limit(self):
+        # At 1024 s, (now + .2) - now rounds above .2. Consecutive
+        # monotonic samples can legitimately return the same value.
+        for request_limit, eviction_limit in ((3, .2), (.2, 1)):
+            with self.subTest(request_limit=request_limit), patch("skyfall.ollama.time", wraps=time) as clock:
+                clock.monotonic.return_value = 1024.
+                self.client.settings.update(timeout_s=request_limit, eviction_timeout_s=eviction_limit)
+                self.peer(self.active)
+                self.peer(b'{"models":[]}')
+                self.peer(b'{"models":[]}')
+                with exclusive_turn(self.client, "fixture", {"num_ctx": 2048}, "30s", digest=self.digest):
+                    pass
+                self.assertEqual(self.timeouts[-1], min(request_limit, eviction_limit))
+
     def test_silent_unload_or_stalled_verification_fails_closed(self):
         for phase in ("resident", "inventory", "unload", "verify"):
             with self.subTest(phase=phase):
