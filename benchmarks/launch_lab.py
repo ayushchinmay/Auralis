@@ -54,7 +54,8 @@ def profile_flags(app, home, name, *, hidden_bar=False):
     return flags
 
 
-SEQUENCES = ("sequence", "sequence-return", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
+DESIGN = ("sequence-design", "sequence-design-voice")
+SEQUENCES = (*DESIGN, "sequence", "sequence-return", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
              "sequence-routines", "sequence-plan", "sequence-purpose-launch", "sequence-purpose-ai")
 
 
@@ -490,6 +491,45 @@ def sequence(panel, task, children, requested, run, desk, wait):
         return launch_by_purpose(panel, children, requested, run, desk, wait)
     if task in ("sequence-goals", "sequence-recover"):
         return purposes(panel, children, requested, run, desk, wait, recover=task == "sequence-recover")
+    if task in DESIGN:
+        spoken = task == "sequence-design-voice"
+        panel.auto_toggle.invoke()
+        panel.launch_toggle.invoke()
+        if spoken:
+            words = "help me review git changes and check the number of pads"
+            with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+                audio = synthesize(sample, words, "Zira")
+                draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                   Event(), ask=True, browser="named")
+            check(draft.text and draft.text.lower() == words, "unexpected design draft")
+            panel.voice_draft(draft)
+            wait()
+        else:
+            panel.checkbox.invoke()
+            wait()
+            panel.text.set("Open VS Code to inspect files with pending Git edits "
+                           "then open KiCad PCB Editor to check counts of pads")
+            panel.preview()
+        check(panel.navigation_action() == "Run plan" and not panel.automatic_action()
+              and not children and not requested, "unapproved startup")
+        with patch.object(panel.session, "model_call", wraps=panel.session.model_call) as calls:
+            panel.open_button.invoke()
+            wait()
+            check(calls.call_count == int(not spoken) and panel.summary.cget("text") == "Verified 2 apps",
+                  "design plan " + panel.detail.cget("text"))
+        check(len(children) == len(requested) == 2, "design targets")
+        check_code(requested[0], children[0].pid, "scm")
+        check("Board Statistics" in dict(lab.windows(desk, children[1].pid)).values(), "statistics dialog")
+        expected = ("Open Source Control in VS Code then Open Board statistics in KiCad PCB Editor" if spoken else
+                    "Open VS Code then Open Source Control then Open KiCad PCB Editor then Open Board statistics")
+        check(panel.work.app_replay == expected, "design replay")
+        model = None
+        if not spoken:
+            model = panel.session.router.row["selected_model"]
+            panel.checkbox.invoke()
+            wait()
+        check(panel.session.router is None, "model not released")
+        return dict(model=model, model_calls=calls.call_count, speech=spoken, verified=["scm", "stats"], starts=2)
     if task == "sequence-return":
         words = "open chrome and vs code then switch back to chrome"
         with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
@@ -656,7 +696,7 @@ def exercise_start(name, home, job, task):
     puzzle = fresh or task.startswith("puzzle-")
     app = {"app": "chrome", "stop": "chrome", "ai": "code"}.get(task, task.removeprefix("puzzle-").removeprefix("fresh-").removeprefix("image-"))
     kicad = app in ("pcbnew", "eeschema")
-    if kicad:
+    if kicad or task in DESIGN:
         from benchmarks.kicad_lab import observe
         # Seed a local first-run profile before the cold launch. The product
         # itself never accepts a setup prompt or dismisses any dialogs.
@@ -668,6 +708,10 @@ def exercise_start(name, home, job, task):
     requested, children, images = [], [], []
     apps = ("chrome", "code") if task in SEQUENCES else (app,)
     profiles = {key: home/key if task in SEQUENCES else home for key in apps}
+    if task in DESIGN:
+        apps = ("code", "pcbnew")
+        profiles = {"code": home/"code", "pcbnew": home}
+        config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     flags = {key: profile_flags(key, path, name, hidden_bar=task == "sequence-recover") for key, path in profiles.items()}
     if task == "sequence-return":
         # Chrome cannot actually become foreground on an inactive desktop.
@@ -733,7 +777,7 @@ def exercise_start(name, home, job, task):
             env.update(PATH=str(Path(env["SYSTEMROOT"])/"System32"), TEMP=str(home/"tmp"), TMP=str(home/"tmp"),
                        HOME=str(home), USERPROFILE=str(home), APPDATA=str(home/"roaming"), LOCALAPPDATA=str(home/"local"),
                        HTTPS_PROXY="http://127.0.0.1:1", HTTP_PROXY="http://127.0.0.1:1")
-            if kicad:
+            if key in ("pcbnew", "eeschema"):
                 for key in ("APPDATA","LOCALAPPDATA","TEMP","TMP","USERPROFILE","HOME",
                             "KICAD_CONFIG_HOME","KICAD_DOCUMENTS_HOME","KICAD_CACHE_HOME"):
                     check((home/key).is_dir(), "profile directory")

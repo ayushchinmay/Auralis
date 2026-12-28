@@ -669,6 +669,28 @@ views. Local AI can choose a view for each unfamiliar phrase or decline.
 It can pick the wrong view. Use **Replay apps** to see the exact
 verified steps or save them as a routine for later.
 
+The Windows source build also accepts inspection requests for a named
+Audacity, VLC, Word, Excel, PowerPoint, KiCad PCB Editor or KiCad
+Schematic Editor. Use an English interface. The preview lists the tools
+the model may choose. Put dialogs and dropdowns last.
+
+| Try typing in Ask | Intended destination |
+| --- | --- |
+| Help me check playback devices for my headphones in Audacity | Audio Settings in the running editor |
+| Open VLC to inspect audio timing for subtitles | Track Synchronization |
+| Open Excel to see which rows are visible while scrolling | Freeze Panes menu |
+| Open VS Code to inspect files with pending Git edits then open KiCad PCB Editor to check counts of pads | Source Control, then Board Statistics |
+
+For a fixed route without inference, say “Help me review Git changes
+and check the number of pads”. With VS Code and KiCad PCB Editor already
+open, enable automatic navigation and leave startup off. If the apps
+are closed, enable **Start apps if needed** and choose **Run plan**.
+
+These requests navigate to the tools. You choose any new device, timing
+or spreadsheet setting yourself. An inferred choice requires **Run plan**.
+If a proposed tool falls outside the preview, the entire plan stops
+before opening any app.
+
 After a successful AI-assisted **Run plan**, try turning local AI off
 and entering “Help me inspect files with pending Git edits then see
 where my downloaded items land in Chrome”. **Reusing verified views**

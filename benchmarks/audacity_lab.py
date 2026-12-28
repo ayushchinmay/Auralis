@@ -189,8 +189,8 @@ def trial(task, desk, name, pid, hwnd, desktop, exe, stack, audio):
     from skyfall.voice import DEFAULTS, transcribe
     from skyfall.windows import compiled_helper
 
-    check(task in ("audacity-pages","intent"), "unknown Audacity task")
-    ai = task == "intent"
+    check(task in ("audacity-pages","intent","workspace"), "unknown Audacity task")
+    ai = task in ("intent", "workspace")
     run, config = Run(), load_config(Path("config.yaml"))
     config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     session = stack.enter_context(closing(Session(config,run)))
@@ -225,7 +225,7 @@ def trial(task, desk, name, pid, hwnd, desktop, exe, stack, audio):
         start = len(run.events)
         panel.text.set(text)
         panel.preview()
-        expected = "Open with AI" if infer else "Open"
+        expected = "Run plan" if text.startswith("Help me ") else "Open with AI" if infer else "Open"
         check(panel.navigation_action() == expected and not panel.busy and not focus, "preview "+text)
         began = time.monotonic()
         if draft:
@@ -255,7 +255,25 @@ def trial(task, desk, name, pid, hwnd, desktop, exe, stack, audio):
         if not ai:
             calls.side_effect = AssertionError("unexpected inference")
         check(not panel.auto_open.get() and not panel.allow_start.get() and not panel.work.pid, "unexpected permission")
-        if ai:
+        if task == "workspace":
+            prompt = "Help me check playback devices for my headphones in Audacity"
+            panel.text.set(prompt)
+            panel.preview()
+            check(panel.navigation_action() == "Run plan" and not panel.automatic_action()
+                  and "Audio settings / Playback settings" in panel.detail.cget("text"), "preview choices")
+            panel.checkbox.invoke()
+            wait()
+            panel.auto_toggle.invoke()
+            check(not panel.automatic_action() and not calls.call_count and not focus, "implicit inference")
+            request(prompt, 0, infer=True)
+            replay = panel.work.app_replay
+            check(replay == "Open Audio settings in Audacity", "unexpected plan")
+            panel.checkbox.invoke()
+            wait()
+            check(calls.call_count == 1 and session.router is None, "model not released")
+            request("Open playback settings in Audacity", 1)
+            request(replay, 0)
+        elif ai:
             with patch.dict(config["safety"],max_batch=2):
                 request("Open preferences in Audacity",0)
             request("Open playback settings in Audacity",1)

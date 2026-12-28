@@ -95,7 +95,7 @@ class AppSequenceTests(TestCase):
             self.leases.remove(app)
 
     @contextmanager
-    def select(self, app, stop, *, expected_path):
+    def select(self, app, stop, *, expected_path, preferences=False):
         self.assertEqual(expected_path, Path(app+".exe"))
         if app in self.errors or app not in self.windows:
             raise ProbeError(self.errors.get(app, "named_missing"))
@@ -258,6 +258,23 @@ class AppSequenceTests(TestCase):
         self.assertEqual(app_sequence.fixed_steps(self.work.app_replay),
                          (("code", False, ("scm",)), ("chrome", False, ("tasks",))))
         self.work.session.model_call.assert_not_called()
+
+    def test_mixed_editor_and_media_plan_checks_all_choices_before_focus(self):
+        text = ("Help me check playback devices for my headphones in Audacity "
+                "and review Git changes")
+        self.windows["audacity"] = (102, 40)
+        self.assertEqual(self.send(text, workspace=True, ai=True, automatic=True).outcome, "abstain")
+        self.work.session.model_call.assert_not_called()
+        self.work.session.model_call.return_value = ("audrecord",)
+        self.assertEqual(self.send(text, workspace=True, ai=True).outcome, "abstain")
+        self.assertFalse(self.focus or self.signed)
+        self.work.session.model_call.return_value = ("audplay",)
+        self.assertEqual(self.send(text, workspace=True, ai=True).outcome, "opened")
+        self.assertEqual(self.focus, ["code", "audacity"])
+        self.assertEqual(self.tools, [(("code", "scm"),), (("audacity", "audplay"),)])
+        self.focused = self.initial
+        self.assertEqual(self.send(text, workspace=True).outcome, "opened")
+        self.assertEqual(self.work.session.model_call.call_count, 2)
 
     def test_changed_workspace_sends_only_new_descriptions_to_model(self):
         original = "Help me inspect files with pending Git edits"

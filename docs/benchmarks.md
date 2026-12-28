@@ -1,5 +1,28 @@
 # Open Computer Use measurements
 
+## Windows source build · Workspace requests across apps
+
+With empty profiles and blank projects, a single local qwen3.5:4b
+request selected VS Code Source Control and KiCad PCB Editor Board
+Statistics. The panel started both programs after review. Independent
+checks found Source Control and the Board Statistics dialog. A separate
+run with synthesized Windows speech reached both destinations without
+inference. With automatic startup enabled the unscoped spoken request
+still waited for **Run plan**.
+
+In a portable blank Audacity project the same model chose Audio Settings
+from two candidate pages for a headphone playback request. The panel
+opened the page in 11.08 seconds including cold preparation. With the
+model released, it opened Playback and returned via the verified route
+in 1.08 seconds for the return step. The probe reported no VRAM spill.
+These were individual runs on inactive desktops with simulated focus
+and input. Office and VLC were checked at the planner level only for
+this change.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab audacity/workspace launch/sequence-design-voice launch/sequence-design
+```
+
 ## Windows 0.148.0
 
 The [checksum-verified installer](SHA256SUMS-0.148.0.txt) upgraded a

@@ -166,6 +166,46 @@ class WorkspacePlanTests(TestCase):
         self.assertEqual(self.routes("Help me check for compiler warnings and review local changes"),
                          (("code", "problems"), ("code", "scm")))
 
+    def test_reviewed_tool_plans_are_app_scoped_and_replayable(self):
+        examples = (
+            ("Open Word to review the space at page edges", "winword", "menumargins"),
+            ("Open Excel to see which rows are visible while scrolling", "excel", "menufreezepanes"),
+            ("Open PowerPoint to review the aspect ratio of my slides", "powerpnt", "menuslidesize"),
+            ("Open KiCad PCB Editor to check counts of pads", "pcbnew", "stats"),
+            ("Open KiCad Schematic Editor to check electrical violations", "eeschema", "erc"),
+            ("Open VLC to inspect audio timing for subtitles", "vlc", "vlcsync"),
+            ("Help me check playback devices for my headphones in Audacity", "audacity", "auddevice"),
+        )
+        for prompt, app, key in examples:
+            with self.subTest(prompt=prompt):
+                steps = plans.parse(prompt)
+                step, = steps
+                purpose, = step.purposes
+                self.assertEqual(step.app, app)
+                self.assertFalse(purpose.exact)
+                self.assertIn(key, dict(purpose.choices))
+                self.assertFalse(plans.hands_free(steps, True) or plans.hands_free(steps, False))
+                replay = app_sequence.replay_command(steps, [(((app, key),), True)])
+                self.assertTrue(replay)
+                memory = plans.PlanMemory()
+                memory.remember(steps, replay)
+                fixed, = memory.lookup(steps)
+                self.assertEqual(fixed.routes(), ((app, key),))
+                self.assertEqual(fixed.explicit, prompt.startswith("Open "))
+
+    def test_media_and_editor_plans_refuse_ambiguous_or_unsafe_goals(self):
+        for prompt in ("Help me check playback devices for my headphones",
+                       "Open Audacity to check playback devices and start recording",
+                       "Help me inspect audio timing for subtitles in Excel",
+                       "Open VLC to check audio timing then open Chrome to see where downloads go",
+                       "Help me check playback devices in Audacity and inspect subtitle timing in VLC",
+                       "Open KiCad PCB Editor to check electrical connections",
+                       "Help me review Git changes and check the password in Word",
+                       "Open Excel to inspect duplicate values then delete rows",
+                       "Open Word to review page edges and print the document",
+                       "Open PowerPoint to check slide size in Word"):
+            self.assertFalse(plans.parse(prompt), prompt)
+
     def test_voice_plans_are_exact_and_only_for_unconnected_ask(self):
         named = vocabulary(False, ask=True, browser="named")
         picked = vocabulary(False, ask=True, browser="chrome.exe")

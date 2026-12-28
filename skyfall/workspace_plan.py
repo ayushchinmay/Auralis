@@ -41,6 +41,34 @@ _SAFE_VIEWS = {
 }
 
 
+# Only an explicitly scoped app may use these terms. Keep the wording
+# independent of the desktop and let each app's existing tool catalog
+# provide the only candidate IDs. No verbs for changes or playback.
+_INSPECTION = frozenset("""a an the my our this these of for from to by with on in at per is are
+what which where how much many currently current default settings options preferences
+information details list about available used using while""".split())
+_BOARD = "board pcb pads vias footprints components counts count layers stackup design rules violations clearances"
+_SCHEMATIC = "schematic symbols fields electrical connections violations circuit simulation simulator spice waveforms"
+_KICAD = "editor grid grids spacing colors colours palette display visibility toolbars keyboard shortcuts hotkeys"
+_INSPECTION_TOPICS = {
+    "audacity": """audio input output sound latency delay microphone headphones speakers interface
+                   playback recording monitoring buffer buffers channels sampling sample rate device devices
+                   previews midi synthesizer quality conversion dithering keyboard shortcuts overdub""",
+    "vlc": """audio video subtitle subtitles sound timing delay sync synchronization aligned
+              codec codecs encoding decoder metadata artist album media controls toolbar layout
+              equalizer effects filters movie file""",
+    "winword": """document paper portrait landscape orientation dimensions size page pages margins margin
+                  space edges columns numbering numbers contents headings chapters""",
+    "excel": """sheet worksheet freeze fixed scrolling visible pinned rows columns headers top first
+                cells rules formatting highlight values colors duplicates duplicate repeated""",
+    "powerpnt": """slide slides dimensions size widescreen aspect ratio placeholders layout arrangement
+                   layers overlapping order objects shapes alignment rotation""",
+    "pcbnew": _BOARD + " " + _KICAD,
+    "eeschema": _SCHEMATIC + " " + _KICAD,
+}
+_INSPECTION_TERMS = {app: _INSPECTION.union(topics.split()) for app, topics in _INSPECTION_TOPICS.items()}
+
+
 def _clause(part, owner=None):
     scope, body = goal_views.split_scope(part)
     if owner:
@@ -63,9 +91,12 @@ def _clause(part, owner=None):
         app, key = direct[0]
         return goal_views.Purpose(app, "", ((key, navigation.LABELS[key]),), key)
     words = set(goal.split())
-    if (direct or not 2 <= len(goal.split()) <= 18 or not words <= _TERMS
+    if (direct or not 2 <= len(goal.split()) <= 18 or not words <= _INSPECTION_TERMS.get(scope, _TERMS)
             or navigation.PRIVATE_OR_COMPOUND.search(goal) or goal_views._BLOCK.search(goal)):
         return None
+    if scope in _INSPECTION_TERMS:
+        options = goal_views._options(scope, goal)
+        return goal_views.Purpose(scope, goal, options) if options else None
     app = scope or "code"
     if app not in _SAFE_VIEWS:
         return None
@@ -280,6 +311,7 @@ LAUNCH_SPOKEN = (
 
 
 SPOKEN = (
+    "Help me review Git changes and check the number of pads",
     "Help me review my local changes and check for compiler warnings",
     "Help me review my Git changes and see which tabs use the most memory in Chrome",
     "Help me review my Git changes and see which tabs use the most memory in Edge",

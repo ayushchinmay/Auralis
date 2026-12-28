@@ -186,6 +186,12 @@ and reuses open ones. Enable both automatic navigation and **Start apps
 if needed** for hands-free use with recognized commands. See
 [workspace plans](docs/setup.md#open-tools-for-a-workspace).
 
+**Review code and hardware together.** In the Windows source build,
+try “Help me review Git changes and check the number of pads”.
+**Run plan** opens Source Control in VS Code and Board Statistics in
+KiCad PCB Editor. For [other ways to describe the task](docs/setup.md#open-tools-for-a-workspace),
+local AI can choose from the tools shown in the preview.
+
 **Reuse verified views.** Repeat a workspace request, swap the order of
 the tasks or combine parts of earlier plans. Ask remembers which views
 opened in this session. Check the preview and choose **Run plan**. Only
