@@ -898,6 +898,8 @@ internal sealed class Annotations : ApplicationContext
             if (glide.PulseDuration(0) != 0 || glide.PulseDuration(1) != 160) return false;
             if (glide.WaitPhase(399, 1) >= 0 || glide.WaitPhase(900, 0) >= 0 ||
                 glide.WaitPhase(900, 1) != .5 || glide.WaitPhase(1150, 1.5) != .5) return false;
+            if (glide.Size(0, 1) != 1 || glide.Size(.42, 1) < 1.15f ||
+                glide.Size(.85, 1) >= glide.Size(.42, 1) || glide.Size(1, 1) != 1) return false;
             glide.TemporaryCaption = true;
             if (glide.WaitPhase(900, 1) >= 0) return false;
             glide.TemporaryCaption = false;
@@ -991,7 +993,7 @@ internal sealed class Annotations : ApplicationContext
             if (follow.Refresh(glide) || !follow.Refresh(refresh) || follow.Mark.Caption != "Updated" ||
                 follow.Bounds != refresh.Bounds || follow.Size(0, 1) != glide.Size(1, .32) ||
                 follow.Size(0, 1) >= .9f || follow.Size(.3, 1) <= follow.Size(0, 1) ||
-                follow.Size(.6, 1) != 1) return false;
+                follow.Size(.6, 1) <= 1 || follow.Size(1, 1) != 1) return false;
             var redirected = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
             redirected.ContinueFrom(follow, glide.End, .2);
             if (redirected.Size(0, 1) != follow.Size(.2, 1)) return false;
