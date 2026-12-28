@@ -45,13 +45,96 @@ class ModelDeadlines(unittest.TestCase):
             generate(self.client, request, max_ms=50)
         self.peer(b'{"done":true}')
         self.assertTrue(generate(self.client, request)["done"])
-        self.assertEqual(self.timeouts, [.05, 3])
+        self.assertEqual(len(self.timeouts), 2)
+        self.assertTrue(0 < self.timeouts[0] <= .05)
+        self.assertEqual(self.timeouts[1], 3)
 
     def test_daemon_timeout_is_not_a_candidate_latency_failure(self):
         self.client.settings["timeout_s"] = .05
         self.peer()
         with self.assertRaisesRegex(ProbeError, "unavailable"):
             generate(self.client, {"keep_alive": "30s"}, max_ms=1000)
+
+    def test_cancel_stalled_crop_upload_drops_the_connection_and_allows_next_turn(self):
+        request = {"images": ["x" * 2_000_000], "keep_alive": "30s"}
+        with self.client.turn_connection(), ModelStop() as job:
+            peer = self.connected()
+            self.client._idle.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+            peer.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+            observed = []
+            # Windows can queue an entire multi-MB send even when the
+            # receive window is tiny. Record what was handed to Winsock.
+            offered, accepted = [], []
+            sock = self.client._idle
+
+            class RecordingSocket:
+                def __getattr__(self, key):
+                    return getattr(sock, key)
+
+                def sendall(self, data):
+                    offered.append(len(data))
+                    return sock.sendall(data)
+
+                def send(self, data):
+                    offered.append(len(data))
+                    count = sock.send(data)
+                    accepted.append(count)
+                    return count
+
+            self.client._idle = RecordingSocket()
+
+            def stop_during_upload():
+                with peer.makefile("rb") as stream:
+                    observed.append(stream.readline())
+                    http.client.parse_headers(stream)
+                    observed.append(stream.read(1))
+                    job.stop()
+
+            worker = Thread(target=stop_during_upload)
+            worker.start()
+            start = time.monotonic()
+            with self.assertRaisesRegex(ProbeError, "control_cancelled"):
+                generate(self.client, request)
+            worker.join(1)
+            self.assertLess(time.monotonic() - start, 1)
+            self.assertEqual(observed, [b"POST /api/generate HTTP/1.1\r\n", b"{"])
+            self.assertIsNone(self.client._idle)
+            self.assertLessEqual(max(offered), 65536)
+            self.assertLess(sum(accepted), len(request["images"][0]))
+        with ModelStop():
+            self.peer(b'{"done":true}')
+            self.assertTrue(generate(self.client, {"keep_alive": "30s"})["done"])
+        self.assertEqual(len(self.timeouts), 2)
+
+    def test_large_request_is_complete_once_and_reply_can_outlast_connect_limit(self):
+        import json
+        request = {"images": ["abc" * 100_000], "keep_alive": "30s"}
+        peer = self.peer()
+        received = []
+
+        def respond():
+            with peer.makefile("rb") as stream:
+                stream.readline()
+                headers = http.client.parse_headers(stream)
+                received.append(json.loads(stream.read(int(headers["Content-Length"]))))
+                time.sleep(.32)
+                peer.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 13\r\n\r\n{"done":true}')
+
+        worker = Thread(target=respond)
+        worker.start()
+        with ModelStop():
+            self.assertTrue(generate(self.client, request)["done"])
+        worker.join(1)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(received, [request])
+        self.assertEqual(self.timeouts, [.25])
+
+    def test_expired_budget_prevents_connect_after_serialization(self):
+        with patch("skyfall.ollama.time", wraps=time) as clock:
+            clock.monotonic.side_effect = (1.0, 1.2, 1.2)
+            with self.assertRaisesRegex(ProbeError, "latency_budget"):
+                generate(self.client, {"keep_alive": "30s"}, max_ms=100)
+        self.assertFalse(self.timeouts)
 
     def test_stalled_inventory_can_be_cancelled_mid_response(self):
         for endpoint in ("show", "ps", "tags", "version"):
@@ -100,7 +183,7 @@ class ModelDeadlines(unittest.TestCase):
                 self.assertTrue(self.client.call("ps")["done"])
             worker.join(2)
             self.assertEqual(paths, [b"/api/generate", b"/api/ps"])
-        self.assertEqual(self.timeouts, [3])
+        self.assertEqual(self.timeouts, [.25])
         self.assertIsNone(self.client._idle)
         self.assertEqual(peer.recv(1), b"")
 
@@ -126,7 +209,7 @@ class ModelDeadlines(unittest.TestCase):
                 self.assertEqual(len(sent), 1)
                 self.assertIn(b"fixture", sent[0])
                 self.assertIsNone(self.client._idle)
-        self.assertEqual(self.timeouts, [3, 3])
+        self.assertEqual(self.timeouts, [.25, .25])
 
     def test_unexpected_idle_data_or_eof_never_receives_prompt(self):
         for payload in (b"", b"unexpected"):
@@ -167,7 +250,9 @@ class ModelDeadlines(unittest.TestCase):
         self.assertFalse(worker.is_alive())
         self.peer(b'{"models":[]}')
         self.assertEqual(self.client.models("tags"), {})
-        self.assertEqual(self.timeouts, [.05, 3])
+        self.assertEqual(len(self.timeouts), 2)
+        self.assertTrue(0 < self.timeouts[0] <= .05)
+        self.assertEqual(self.timeouts[1], 3)
 
     def test_cancelled_job_still_unloads_and_checks_residency(self):
         self.peer(self.active)

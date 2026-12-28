@@ -2423,6 +2423,12 @@ The existing capability, memory and response checks still apply when preparing A
    the synthetic checks. Press Esc or choose Stop while waiting to
    cancel before the prompt is sent. A draft still requires review
    before saving.
+
+   On the development branch, Stop also interrupts a pending transfer
+   to a resident Ollama model. A partly sent request is discarded locally
+   and never retried. Bytes already delivered may still reach the daemon.
+   Loading and eviction keep their own cleanup steps. Wait for release
+   to complete before requesting another model.
 5. Connect only to a trusted window. Start with a read-only hint such
    as `circle the Print button`. A Possible match never activates it.
 

@@ -44,6 +44,45 @@ class ModelStop:
         self.cancelled.set()
 
 
+class _TurnConnection(http.client.HTTPConnection):
+    """Send the HTTP parser's byte buffers under one cancellable deadline."""
+
+    def __init__(self, port, timeout, signal, deadline):
+        super().__init__("127.0.0.1", port, timeout=timeout)
+        self.signal = signal
+        self.deadline = deadline
+
+    def send(self, data):
+        # The local client supplies only JSON bytes and standard HTTP headers.
+        # Never retry a partly delivered request, including on a reused socket.
+        view = memoryview(data)
+        if self.signal is not None:
+            self.signal.check()
+        if self.sock is None:
+            # Bound the loopback handshake independently of model runtime.
+            remaining = self.deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError
+            self.timeout = min(self.timeout, remaining, .25) if self.signal is not None else min(self.timeout, remaining)
+            self.connect()
+        sys.audit("http.client.send", self, data)
+        self.sock.setblocking(False)
+        while view:
+            if self.signal is not None:
+                self.signal.check()
+            remaining = self.deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError
+            try:
+                count = self.sock.send(view[:65536])
+            except BlockingIOError:
+                select.select([], [self.sock], [self.sock], min(.010, remaining))
+                continue
+            if not count:
+                raise ConnectionError
+            view = view[count:]
+
+
 class _ResponseInput(io.RawIOBase):
     """Read on the socket's own thread. A peer need not send any bytes for a stop to work."""
     def __init__(self, sock, signal, deadline):
@@ -150,7 +189,10 @@ class Ollama:
             if timeout <= 0:
                 raise ProbeError("eviction_timeout")
         # Do not follow redirects, honor proxy variables or resolve arbitrary hostnames.
-        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
+        if interrupt is not None or limited:
+            connection = _TurnConnection(self.port, timeout, interrupt, deadline)
+        else:
+            connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
         reuse = self._reuse and cleanup is None and endpoint in ("tags", "ps", "generate")
         try:
             if interrupt is not None:
