@@ -1551,7 +1551,15 @@ reserve two digits. A **Locked digit** means all possible positions for
 one digit in a box lie in a single row or column, or the reverse.
 The cursor labels these moves when eliminating candidates leaves a
 single digit. Ask shows the reason. For example, r1c9 means row 1,
-column 9. If neither deduction helps, the solver can use search.
+column 9. The solver can use search when no supported deduction helps.
+
+The Windows development branch also explains **Naked triple** and
+**X-Wing** moves. A triple reserves three digits for three cells in one
+row, column or box. An X-Wing occurs when two rows have exactly the
+same two possible columns for a digit, or vice versa. That digit cannot
+go anywhere else in those columns. Ask shows the cells or lines involved
+when the pattern forces a move. The solver still checks that the whole
+board has exactly one solution before filling it.
 
 Checks and hints use the fixed clues alone to establish a unique solution.
 If a player entry rules out that solution, “Solve Sudoku” stops and

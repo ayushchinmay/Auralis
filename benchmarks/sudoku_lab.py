@@ -65,14 +65,14 @@ $digits
                                    creationflags=subprocess.CREATE_NO_WINDOW).decode("ascii").strip()
 
 
-def fresh_puzzle(panel, app, children, requested, run, wait, generated):
+def fresh_puzzle(panel, app, children, requested, run, wait, generated, *, patterns=False):
     from skyfall import sudoku
     make = sudoku.generate
 
     def track(check, *, hard):
         from random import Random
-        # Reproduce both pair and locked-digit deductions on the hard board.
-        generated.append(make(check, hard=hard, rng=Random(0) if hard else None))
+        # Seed 15 requires a triple and X-Wing in the planned sequence.
+        generated.append(make(check, hard=hard, rng=Random(15 if patterns else 0) if hard else None))
         return generated[-1]
 
     wait()
@@ -102,7 +102,8 @@ def fresh_puzzle(panel, app, children, requested, run, wait, generated):
           all(x in ("0", y) for x, y in zip(original, actual, strict=True)), "changed fixed clue")
     if hard:
         reasons = {k for _, k in sudoku.move_plan(original, actual)}
-        check(original.count("0") >= 52 and {"P", "L"} <= reasons, "missing advanced deductions")
+        required = {"T", "W"} if patterns else {"P", "L"}
+        check(original.count("0") >= 52 and required <= reasons, "missing advanced deductions")
     for i in range(9):
         start = 27*(i//3) + 3*(i%3)
         box = {actual[start+9*r+c] for r in range(3) for c in range(3)}

@@ -2,6 +2,7 @@
 from base64 import b64encode
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import combinations
 from hashlib import sha256
 import re
 import subprocess
@@ -129,6 +130,65 @@ def _elimination(options):
     return None
 
 
+def _forced(options, removals):
+    """Explain a forced cell after one deduction, without changing the board."""
+    for i, removed in removals.items():
+        remaining = options[i] & ~removed
+        if remaining.bit_count() == 1:
+            return i, f"Only {remaining.bit_length() - 1} remains here."
+    # A removal may also leave one position for a digit in a crossing house.
+    for i, removed in removals.items():
+        while removed:
+            bit = removed & -removed
+            removed ^= bit
+            for unit in UNITS[i]:
+                locations = [j for j in HOUSES[unit] if options.get(j, 0) & bit & ~removals.get(j, 0)]
+                if len(locations) == 1:
+                    digit = bit.bit_length() - 1
+                    return locations[0], f"Only one place remains for {digit} in {_house(unit)}."
+    return None
+
+
+def _patterns(options):
+    for unit, cells in enumerate(HOUSES):
+        small = [i for i in cells if 2 <= options.get(i, 0).bit_count() <= 3]
+        for a, b, c in combinations(small, 3):
+            mask = options[a] | options[b] | options[c]
+            if mask.bit_count() != 3:
+                continue
+            removed = {i: options[i] & mask for i in cells
+                       if i not in (a, b, c) and options.get(i, 0) & mask}
+            forced = _forced(options, removed)
+            if forced:
+                i, why = forced
+                digits = ", ".join(str(d) for d in range(1, 10) if mask & (1 << d))
+                return i, "T", (f"{_cell(a)}, {_cell(b)}, {_cell(c)} reserve {digits} in {_house(unit)}. "
+                                + why)
+
+    # An X-Wing places a digit once in each of two parallel lines and
+    # occupies both crossing lines, even though the diagonal is unknown.
+    for axis in (0, 1):
+        for digit in range(1, 10):
+            bit = 1 << digit
+            pairs = {}
+            for base in range(9 * axis, 9 * axis + 9):
+                cross = tuple(UNITS[i][1-axis] for i in HOUSES[base] if options.get(i, 0) & bit)
+                if len(cross) != 2:
+                    continue
+                if cross not in pairs:
+                    pairs[cross] = base
+                    continue
+                other = pairs[cross]
+                removed = {i: bit for line in cross for i in HOUSES[line]
+                           if UNITS[i][axis] not in (base, other) and options.get(i, 0) & bit}
+                forced = _forced(options, removed)
+                if forced:
+                    i, why = forced
+                    return i, "W", (f"For {digit}, {_house(other)} and {_house(base)} must use "
+                                    f"{_house(cross[0])} and {_house(cross[1])}. " + why)
+    return None
+
+
 def _deduction(grid):
     """Rank moves on an already verified unique board."""
     used = [0] * 27
@@ -154,7 +214,8 @@ def _deduction(grid):
         single = seen & ~repeated
         if single:
             return next(i for i in cells if options.get(i, 0) & single), "RCB"[unit // 9], None
-    return _elimination(options) or (min(options, key=lambda i: options[i].bit_count()), "U", None)
+    return (_elimination(options) or _patterns(options)
+            or (min(options, key=lambda i: options[i].bit_count()), "U", None))
 
 
 def next_move(grid):
@@ -312,7 +373,7 @@ def generate(check, *, hard=False, rng=None):
         grid, answer = result
         check()
         if hard:
-            if grid.count("0") >= 52 and any(kind in "PLU" for _, kind in move_plan(grid, answer)):
+            if grid.count("0") >= 52 and any(kind in "PLTWU" for _, kind in move_plan(grid, answer)):
                 return grid
         elif grid.count("0") >= 45:
             return grid

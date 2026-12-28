@@ -67,10 +67,10 @@ class SudokuTests(TestCase):
             self.assertTrue(52 <= hard.count("0") <= 58)
             expected, = completions(hard)
             moves = move_plan(hard, expected)
-            self.assertTrue(any(kind in "PLU" for _, kind in moves))
+            self.assertTrue(any(kind in "PLTWU" for _, kind in moves))
             board = list(hard)
             for i, kind in moves:
-                if kind in "PLU":
+                if kind in "PLTWU":
                     break
                 board[i] = expected[i]
             options = {i: set("123456789") - {board[j] for j in peers[i]}
@@ -149,8 +149,8 @@ class SudokuTests(TestCase):
             self.assertIn(f"→ {digit}.", explain_step(Receipt(KEY, prior, "".join(board))))
         self.assertEqual("".join(board), answer)
 
-    def test_pair_and_locked_digit_hints(self):
-        # Independent fixtures for claiming, a naked pair and pointing.
+    def test_elimination_hints(self):
+        # Exercise both directions of locked digits and X-Wings, plus reserved sets.
         for grid, index, digit, kind, proof in (
             ("907810600001500709006972041300790204002600900009201030274180090003409172190327400",
              74, "5", "L", "In row 8, 8 must fall in box 7."),
@@ -158,6 +158,12 @@ class SudokuTests(TestCase):
              44, "7", "P", "r1c9 and r7c9 reserve 3 and 5 in column 9."),
             ("000064310053007060016000000567002004380079006000050000600780001175040000008021670",
              72, "9", "L", "In box 1, 4 must fall in column 1."),
+            ("074910620006040190891236547049000702765492831000000904900864205600023409402109306",
+             31, "8", "W", "For 8, row 1 and row 2 must use column 6 and column 9. Only one place remains for 8 in row 4."),
+            ("020500000051607203347082500000078105000005604005300072030020458080050020502800009",
+             45, "4", "W", "For 4, column 3 and column 4 must use row 4 and row 8. Only one place remains for 4 in column 1."),
+            ("006000200170028369820006104000600040000010500507009000000092003001030000050860700",
+             54, "7", "T", "r7c2, r7c3, r7c7 reserve 4, 6, 8 in row 7. Only 7 remains here."),
         ):
             with self.subTest(index=index):
                 expected = grid[:index] + digit + grid[index+1:]
@@ -168,6 +174,27 @@ class SudokuTests(TestCase):
                 self.assertEqual((status, report.index, receipt), ("hint", index, None))
                 self.assertIn(proof, report.detail)
                 self.assertEqual(proc.stdin.getvalue(), f"inspect\nhint {index:02d} {digit}{kind}\n".encode())
+
+    def test_extra_candidate_breaks_elimination(self):
+        from skyfall.sudoku import _patterns
+        # Start with unrestricted candidates everywhere except the named cells.
+        all_digits = 0x3fe
+        options = dict.fromkeys(range(81), all_digits)
+        one, two, three, four = (1 << digit for digit in range(1, 5))
+        options.update({0: one | two, 3: two | three, 6: one | three, 8: one | four})
+        self.assertEqual(_patterns(options)[:2], (8, "T"))
+        options[6] |= 1 << 5
+        self.assertIsNone(_patterns(options))
+
+        options = dict.fromkeys(range(81), all_digits)
+        for row in (0, 5):
+            for col in range(9):
+                if col not in (2, 7):
+                    options[9 * row + col] ^= one
+        options[20] = one | four
+        self.assertEqual(_patterns(options)[:2], (20, "W"))
+        options[45] |= one
+        self.assertIsNone(_patterns(options))
 
     def test_exact_intent_only(self):
         self.assertEqual(request("Solve this Sudoku in Edge", "msedge.exe"), "solve")
