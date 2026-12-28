@@ -77,15 +77,26 @@ internal sealed class Ink
         }
     }
 
-    static GraphicsPath Round(float x, float y, float width, float height, float radius)
+    static GraphicsPath Bubble(float x, float y, float width, float height, float radius, float tail)
     {
         var p = new GraphicsPath();
         float d = radius * 2;
         p.AddArc(x, y, d, d, 180, 90);
         p.AddArc(x + width - d, y, d, d, 270, 90);
+        if (tail != 0) {
+            // Draw the right-hand lip in the same contour so the border has no seam.
+            float edge = x + width, mid = y + height / 2, unit = Math.Abs(tail);
+            p.AddBezier(edge, mid - 7 * unit, edge, mid - 3 * unit,
+                        edge + 6 * unit, mid - 2 * unit, edge + 6 * unit, mid);
+            p.AddBezier(edge + 6 * unit, mid, edge + 6 * unit, mid + 2 * unit,
+                        edge, mid + 3 * unit, edge, mid + 7 * unit);
+        }
         p.AddArc(x + width - d, y + height - d, d, d, 0, 90);
         p.AddArc(x, y + height - d, d, d, 90, 90);
         p.CloseFigure();
+        if (tail < 0)
+            using (var mirror = new Matrix(-1, 0, 0, 1, 2 * x + width, 0))
+                p.Transform(mirror);
         return p;
     }
 
@@ -170,9 +181,11 @@ internal sealed class Ink
         if (side != 0) {
             float center = target.Top + (target.Height - height) / 2f;
             float top = Math.Max(safe.Top, Math.Min(center, safe.Bottom - height));
-            float left = side < 0 ? Math.Min(avoid.Left, cursor.Left) - gap - width :
-                                    Math.Max(avoid.Right, cursor.Right) + gap;
-            var beside = new RectangleF(left, top, width, height);
+            float left = Math.Min(avoid.Left, cursor.Left) - gap - width;
+            float right = Math.Max(avoid.Right, cursor.Right) + gap;
+            var beside = new RectangleF(side < 0 ? left : right, top, width, height);
+            if (safe.Contains(beside)) return beside;
+            beside.X = side < 0 ? right : left;
             if (safe.Contains(beside)) return beside;
         }
         foreach (var pos in new[] {
@@ -207,19 +220,24 @@ internal sealed class Ink
             float height = (detail ? 58 : 36) * scale;
             var box = CaptionBounds(anchor, bounds, target, width, height, scale, side);
             if (box.IsEmpty) return;
-            float x = box.Left, y = box.Top + (float)(5 * scale * (1 - visibility));
-            float radius = (detail ? 16 : 18) * scale;
+            // Only point at a row when the bubble actually fits beside it.
+            float mid = box.Top + height / 2;
+            bool aligned = side != 0 && mid >= target.Top && mid <= target.Bottom;
+            float tail = !aligned ? 0 : box.Right < target.Left ? scale : box.Left > target.Right ? -scale : 0;
+            float x = box.Left + (float)(5 * tail * (1 - visibility));
+            float y = box.Top;
+            float radius = Math.Min(width / 2, (detail ? 15 : tail == 0 ? 18 : 11) * scale);
             if (check < 0 && ink.ToArgb() == System.Drawing.Color.FromArgb(30, 112, 252).ToArgb())
                 ink = System.Drawing.Color.FromArgb(105, 238, 202);
             for (int n = 5; n >= 1; n--)
-                using (var p = Round(x - n, y + 3 - n, width + n * 2, height + n * 2, radius + n))
+                using (var p = Bubble(x - n, y + 2 - n, width + n * 2, height + n * 2, radius + n, tail))
                 using (var shadow = new SolidBrush(System.Drawing.Color.FromArgb((int)(12 * visibility), 10, 15, 30)))
                     g.FillPath(shadow, p);
-            using (var p = Round(x, y, width, height, radius))
+            using (var p = Bubble(x, y, width, height, radius, tail))
             using (var bg = new LinearGradientBrush(new RectangleF(x, y - 1, width, height + 2),
-                System.Drawing.Color.FromArgb((int)(245 * visibility), 39, 41, 44),
-                System.Drawing.Color.FromArgb((int)(248 * visibility), 17, 18, 20), 90f))
-            using (var edge = new Pen(System.Drawing.Color.FromArgb((int)(65 * visibility), 255, 255, 255), 1))
+                System.Drawing.Color.FromArgb((int)(242 * visibility), 35, 51, 59),
+                System.Drawing.Color.FromArgb((int)(249 * visibility), 15, 24, 34), 90f))
+            using (var edge = new Pen(System.Drawing.Color.FromArgb((int)(88 * visibility), 153, 240, 222), Math.Max(1, scale * .8f)))
             {
                 g.FillPath(bg, p);
                 g.DrawPath(edge, p);

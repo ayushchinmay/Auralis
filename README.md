@@ -158,7 +158,8 @@ The assistant leaves the physical mouse where you put it.
 
 This synthetic preview shows the Windows development build at one quarter
 speed with pauses at each destination. Watch how **More tools** appears
-beside the menu while the pointer is still moving. The tip stays fixed as the
+beside the menu while the pointer is still moving. The caption points
+at the row and switches sides if it would run off the screen. The tip stays fixed as the
 pointer presses down and releases. Live commands can finish before you see every label.
 
 The pointer turns away from the screen edge as it glides.

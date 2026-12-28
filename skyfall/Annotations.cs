@@ -1085,6 +1085,22 @@ internal sealed class Annotations : ApplicationContext
                     var label = Ink.CaptionBounds(mark.Path[0], crop, row, 150 * zoom, 36 * zoom, zoom, mark.CaptionSide);
                     if (label.IsEmpty || !((RectangleF)crop).Contains(label) ||
                         (side < 0 ? label.Right >= row.Left : label.Left <= row.Right)) return 39;
+                    // A clipped preferred side must still produce an aligned, mirrored lip.
+                    var fallback = Ink.CaptionBounds(mark.Path[0], crop, row, 150 * zoom, 36 * zoom, zoom, -side);
+                    if (fallback != label) return 39;
+                    using (var sample = new Bitmap(crop.Width, crop.Height))
+                    using (var g = Graphics.FromImage(sample)) {
+                        g.TranslateTransform(-crop.Left, -crop.Top);
+                        foreach (double reveal in new[] { .5, 1.0 }) {
+                            g.Clear(Color.Transparent);
+                            Ink.Pill(g, mark.Caption, mark.Path[0], crop, mark.Color, zoom, row, reveal, side: -side);
+                            int edge = (side < 0 ? row.Left : row.Right) - crop.Left;
+                            int mid = (int)(label.Top + label.Height / 2) - crop.Top;
+                            int lip = edge + side * 9 * zoom;
+                            if (sample.GetPixel(lip, mid).A < 100 || sample.GetPixel(lip, mid + 8 * zoom).A > 80 ||
+                                sample.GetPixel(edge - side * zoom, mid).A != 0) return 39;
+                        }
+                    }
                 }
             foreach (int x in new[] { area.Left, area.Right - 90, area.Left + 170 })
                 foreach (int y in new[] { area.Top, area.Bottom - 26, area.Top + 90 })
