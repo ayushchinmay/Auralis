@@ -659,8 +659,28 @@ internal sealed class NavigationPointer : IDisposable
                    - Ink.Ease((fraction - .46) / .54);
         }
 
-        internal void ContinueFrom(Move prior, PointF priorStart, double fraction)
+        float initialSize = 1;
+
+        internal float Size(double fraction, double pulse)
         {
+            if (fraction < 1)
+                return initialSize + (1 - initialSize) * (float)Ink.Ease(fraction / .6);
+            if (pulse < 0 || pulse >= 1) return 1;
+            return 1 - .15f * (float)(Ink.Ease(pulse / .32) - Ink.Ease((pulse - .32) / .68));
+        }
+
+        internal bool Refresh(Move next)
+        {
+            if (Screen != next.Screen || Scale != next.Scale || End != next.End ||
+                TemporaryCaption != next.TemporaryCaption) return false;
+            Mark = next.Mark;
+            Bounds = next.Bounds;
+            return true;
+        }
+
+        internal void ContinueFrom(Move prior, PointF priorStart, double fraction, double pulse = 1)
+        {
+            initialSize = prior.Size(fraction, pulse);
             initialFacing = prior.Facing(priorStart, fraction);
             initialGlow = prior.Glow(fraction);
         }
@@ -727,9 +747,7 @@ internal sealed class NavigationPointer : IDisposable
         {
             // Press into the target and release without moving the hotspot,
             // changing caption metrics or claiming that an action succeeded.
-            float size = 1;
-            if (fraction >= 1 && pulse >= 0 && pulse < 1)
-                size -= .15f * (float)(Ink.Ease(pulse / .32) - Ink.Ease((pulse - .32) / .68));
+            float size = Size(fraction, pulse);
             if (caption && fraction >= 1) {
                 Mark.Paint(g, Bounds, Scale, 1, busy: busy, pointerSize: size);
                 return;
@@ -836,21 +854,25 @@ internal sealed class NavigationPointer : IDisposable
             PointF previous = PointF.Empty;
             var clock = new Stopwatch();
             bool moving = false, caption = true, firstLabel = false, pulsing = false;
-            double pulseMs = 0, busy = -1;
+            double pulseMs = 0, pulse = 1, busy = -1;
             var signals = new Threads.WaitHandle[] { cancel, wake };
             while (Threads.WaitHandle.WaitAny(signals, firstLabel ? 0 : moving ? 10 : pulsing ? 16 : busy >= 0 ? 50 : 200) != 0) {
                 Application.DoEvents();
                 bool repaint = pulsing;
                 lock (gate) {
                     if (closed || cancel.WaitOne(0)) return;
-                    if (pending != null) {
+                    // A label refresh at the same hotspot must not restart the
+                    // flight clock or cut short the landing press.
+                    if (pending != null && (moving || pulsing) && move.Refresh(pending)) {
+                        pending = origin = null;
+                    } else if (pending != null) {
                         if (move == null && origin != null && origin.Screen == pending.Screen) {
                             move = origin;
                             tip = origin.End;
                         }
                         origin = null;
-                        if (moving && move.Screen == pending.Screen)
-                            pending.ContinueFrom(move, start, fraction);
+                        if ((moving || pulsing) && move.Screen == pending.Screen)
+                            pending.ContinueFrom(move, start, fraction, pulse);
                         start = tip;
                         duration = move == null || move.Screen != pending.Screen ? 0 : pending.Duration(start, speed);
                         if (moving && clock.Elapsed.TotalMilliseconds - lastMs < 50)
@@ -893,7 +915,7 @@ internal sealed class NavigationPointer : IDisposable
                 if (cancel.WaitOne(0)) return;
                 if (moving && caption && move.Reveal(tip, t) > 0)
                     frame = Rectangle.Union(frame, move.Bounds);
-                double pulse = moving || pulseMs <= 0 ? 1 : (now - duration) / pulseMs;
+                pulse = moving || pulseMs <= 0 ? 1 : (now - duration) / pulseMs;
                 pulsing = !firstLabel && pulse < 1;
                 busy = moving || firstLabel || !caption ? -1 : move.WaitPhase(now - duration, speed);
                 layer.RenderAt(frame, g => move.Draw(g, start, tip, t, caption && !firstLabel, pulse, busy));

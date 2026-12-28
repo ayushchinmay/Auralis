@@ -979,7 +979,19 @@ internal sealed class Annotations : ApplicationContext
                         }
                 if (diff.IsEmpty || diff.Width > 18 || diff.Height > 18) return false;
             }
+            // A fast submenu can open while the first press is still down.
+            var follow = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
+            follow.ContinueFrom(glide, start, 1, .32);
+            var refresh = new NavigationPointer.Move { Mark = Ink.ForControl("point",
+                new Rectangle(area.Left + 20, 75, 70, 24), area, "Updated"), Screen = area, Scale = 1 };
+            refresh.Bounds = InkLayer.DrawingBounds(refresh.Mark, area, 1);
+            if (follow.Refresh(glide) || !follow.Refresh(refresh) || follow.Mark.Caption != "Updated" ||
+                follow.Bounds != refresh.Bounds || follow.Size(0, 1) != glide.Size(1, .32) ||
+                follow.Size(0, 1) >= .9f || follow.Size(.3, 1) <= follow.Size(0, 1) ||
+                follow.Size(.6, 1) != 1) return false;
             var redirected = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
+            redirected.ContinueFrom(follow, glide.End, .2);
+            if (redirected.Size(0, 1) != follow.Size(.2, 1)) return false;
             redirected.ContinueFrom(glide, corner, .6);
             if (redirected.Facing(start, 0) != glide.Facing(corner, .6) ||
                 redirected.Glow(0) != glide.Glow(.6) || redirected.Facing(start, 1) != 0) return false;
@@ -994,6 +1006,7 @@ internal sealed class Annotations : ApplicationContext
             bool instant = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION")) == 0;
             IntPtr handle = IntPtr.Zero;
             bool valid = true;
+            var update = Ink.ForControl("point", new Rectangle(area.Left + 180, 95, 70, 24), area, "Updated");
             int intermediate = 0, arrivals = 0;
             pointer.Painted = (h, tip, arrived) => {
                 if (handle == IntPtr.Zero) handle = h;
@@ -1002,6 +1015,12 @@ internal sealed class Annotations : ApplicationContext
                 if (!arrived) {
                     intermediate++;
                     if (intermediate == 2) pointer.Post(last, area, 1);
+                    // Keep refreshing the same target every frame. Resetting the
+                    // glide on each post would prevent the final arrival.
+                    if (intermediate > 2) {
+                        Thread.Sleep(6);
+                        pointer.Post(intermediate % 2 == 0 ? last : update, area, 1);
+                    }
                     return;
                 }
                 valid &= tip == (PointF)(arrivals++ == 0 ? left : instant ? right : last).Path[0];
