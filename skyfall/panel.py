@@ -1102,6 +1102,8 @@ class Panel(RoutinePanel):
             target = "a button using local AI" if goal.inferred else f"the “{goal.label}” {role}"
             if goal.question:
                 target += " and read its state on the first matching tab"
+            if goal.desired is not None:
+                target += " and review turning it " + ("on" if goal.desired else "off") + ". Apply is separate"
             plan = (f"Look for {target}. Up to {limit} tab move{'s' if limit != 1 else ''}. "
                     "If no match is found and the window stays stable, return to the starting tab.")
         self.message(title, plan + " No buttons will be pressed.")
@@ -1342,10 +1344,16 @@ class Panel(RoutinePanel):
             return
         if action in TAB_ACTIONS:
             self.message("Checking tabs…", "Move the mouse or press Esc to stop.")
+            def tab_result(result):
+                if result is self.work.pending and result.kind == "views":
+                    self.plan = result
+                    self.message(result.title, result.detail + "\nApply within 30 seconds. Esc cancels.")
+                else:
+                    self.message(result.title, result.detail)
             self.dispatch(lambda: self.work.explore_tabs(
                 text, boundary=boundary, stop=self.stop, ai=ai,
                 progress=lambda index, total, label: self.app_updates.put((index - 1, total, label))),
-                lambda result: self.message(result.title, result.detail), cancellable=True)
+                tab_result, cancellable=True)
             return
         if action in WEB_ACTIONS:
             allow_start = not automatic or self.allow_start.get()

@@ -11,6 +11,17 @@ from skyfall.tabs import Strip, WinTabs
 
 
 class TabRequestTests(TestCase):
+    def test_one_known_display_setting_only(self):
+        for phrase, label, desired in (("turn on gridlines", "gridlines", True),
+                                       ("hide the ruler", "ruler", False),
+                                       ("set word wrap to off", "word wrap", False)):
+            goal = request("Find and " + phrase)
+            self.assertEqual(goal, Goal("checkbox", label, desired=desired))
+            self.assertEqual(request(goal.command()), goal)
+        for phrase in ("enable sync", "disable security", "turn off mute", "turn on gridlines and ruler",
+                       "turn on gridlines then send", "turn on password display", "show a grid"):
+            self.assertIsNone(request("Find and " + phrase))
+
     def test_indicator_inquiry_needs_explicit_search_and_safe_role(self):
         for text, expected in (
                 ("Find out if the Word wrap check box is on?", Goal("checkbox", "word wrap", question="checked")),
@@ -130,6 +141,18 @@ class TabRequestTests(TestCase):
 
 
 class SeekTests(TestCase):
+    def test_only_display_requests_accept_and_require_a_control_identity(self):
+        digest = "a"*43 + "="
+        reply = "found 2 unchecked " + digest
+        with self.assertRaises(ProbeError):
+            self.run_seek(reply)
+        self.goal = request("Find and turn on gridlines")
+        for invalid in ("found 2 unchecked", "found 2 selected " + digest, "step 1 unchecked " + digest):
+            with self.assertRaises(ProbeError):
+                self.run_seek(invalid)
+        self.assertEqual(self.run_seek(reply, "window 35", "view 3 2"),
+                         (("unchecked", digest), self.origin, 0))
+
     def test_indicator_protocol_rejects_missing_wrong_role_and_unsolicited_state(self):
         with self.assertRaises(ProbeError):
             self.run_seek("found 2 checked")

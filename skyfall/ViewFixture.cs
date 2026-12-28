@@ -79,6 +79,17 @@ static class ViewFixture
                         dispatcher.Invoke((Action)delegate {
                             switch (line)
                             {
+                                case "nested":
+                                    root.Children.Remove(boxes[0]);
+                                    tabs.Height = 74;
+                                    ((TabItem)tabs.Items[1]).Content = boxes[0];
+                                    root.UpdateLayout();
+                                    Console.WriteLine(host.Handle.ToInt64());
+                                    return;
+                                case "substitute":
+                                    ((TabItem)tabs.Items[1]).Content = new CheckBox {
+                                        Content = names[0], Height = 24, IsChecked = false };
+                                    break;
                                 case "mixed":
                                     Console.WriteLine("mixed " + (tabs.SelectedIndex + 1) + " " + selections);
                                     return;

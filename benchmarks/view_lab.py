@@ -86,14 +86,14 @@ def fixture(exe):
             app.stdin.write((msg + "\n").encode("ascii"))
             app.stdin.flush()
             reply = read()
-            if msg in ("state", "mixed"):
+            if msg in ("state", "mixed", "nested"):
                 return reply
             check(reply == "ok", "fixture update")
 
         @contextmanager
         def connect(run, pid, handle=0, *, writable=False):
-            check(pid == app.pid and app.poll() is None and not handle, "wrong process")
-            with helper_process(exe, str(pid), "0", "apply" if writable else "preview") as bridge:
+            check(pid == app.pid and app.poll() is None, "wrong process")
+            with helper_process(exe, str(pid), str(handle), "apply" if writable else "preview") as bridge:
                 yield views.ViewSession(*bridge, writable=writable)
 
         # Native VIEW_LAB separately requires the same executable and an offscreen window.
@@ -107,6 +107,50 @@ def verify(send, n, bits=START):
 
 def apply(session):
     session.confirm(session.pending, input_boundary())
+
+
+def nested(exe, config, run):
+    from contextlib import closing
+    from skyfall import named_window
+    from skyfall.ask import Workspace
+    from skyfall.interruption import ApprovalStop
+
+    for mutation in ("none", "during", "after"):
+        with (fixture(exe) as (pid, send), closing(Session(config, run)) as session,
+              closing(Workspace(session)) as work, patch.object(named_window, "focus_window") as focus,
+              patch.object(session, "model_call", side_effect=AssertionError("unexpected inference"))):
+            handle = int(send("nested"))
+            work.connect(pid, handle, writable=True)
+            original = work._open
+
+            def adapter(request, stop):
+                if mutation == "during" and request.kind == "views":
+                    send("substitute")
+                original(request, stop)
+
+            def search():
+                return work.explore_tabs("Find and turn on gridlines", boundary=input_boundary(), stop=ApprovalStop())
+
+            with patch.object(work, "_open", adapter):
+                if mutation == "during":
+                    refuse(search, "view_stale")
+                    check(work.pending is None, "substituted target accepted")
+                    verify(send, 0)
+                    continue
+                review = search()
+            check(focus.call_args.args[1] == handle and send("mixed") == "mixed 2 1" and
+                  review is work.pending and review.kind == "views", "wrong nested preview")
+            verify(send, 0)
+            if mutation == "after":
+                send("substitute")
+                refuse(lambda: work.confirm(review, input_boundary()), "view_stale")
+                verify(send, 0)
+                continue
+            check(work.confirm(review, input_boundary()) == 1, "wrong nested change count")
+            verify(send, 1, "1" + START[1:])
+            check(work.confirm(work.preview("undo"), input_boundary()) == 1, "wrong nested undo")
+            verify(send, 2)
+    print("Nested display change and undo verified. Two same-label substitutions refused.", flush=True)
 
 
 def guards(exe, config, run):
@@ -283,6 +327,7 @@ def main():
     parser.add_argument("--trials", type=int, default=4)
     parser.add_argument("--no-pause", action="store_true", help="omit the optional pause in this fixture only")
     parser.add_argument("--panel", action="store_true")
+    parser.add_argument("--nested", action="store_true")
     parser.add_argument("--visibility", action="store_true", help="check preview on a separate non-input desktop")
     parser.add_argument("--ai", action="store_true", help="run the separate local language cases")
     parser.add_argument("--fresh", action="store_true", help="use a second set of language cases with --ai")
@@ -298,6 +343,8 @@ def main():
         with compiled_helper(run, "ViewFixture") as exe:
             if args.ai:
                 semantic(exe, config, run, FRESH if args.fresh else SEMANTIC)
+            elif args.nested:
+                nested(exe, config, run)
             else:
                 guards(exe, config, run)
                 if args.panel:

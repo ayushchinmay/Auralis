@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.135.0
+# Install Open Computer Use 0.136.0
 
 ## Find a file in Explorer
 
@@ -86,6 +86,8 @@ requests with labels from your app.
 | “Open the tab with the Mute checkbox” | A button called Mute is skipped. The checkbox stays unchanged. |
 | “Find out if the Mute checkbox is checked” | Opens the first matching tab and reports checked, unchecked or partly checked. |
 | “Find out whether the Landscape radio button is selected” | Reads the selection twice and leaves the radio button unchanged. |
+| “Find and turn on gridlines” | Searches tabs for Gridlines or Show gridlines and prepares a change only if it is off. |
+| “Find and turn off word wrap” | Finds Word wrap and offers a separate review when it is on. |
 | “Open the tab where I can make things bigger” | Looks for the Zoom in button. No model is needed. The zoom level stays unchanged. |
 | “Open the tab where I can undo the last change” | Finds Undo without invoking it. |
 
@@ -93,6 +95,14 @@ Enter previews by default. Choose the action button or enable automatic
 tab navigation for this connection. Speech supports a
 small fixed vocabulary including these examples. Type other short English
 labels. Picking another window or editing the PID clears automatic permission.
+
+For a display change, check the tab, marked checkbox and direction before
+choosing **Apply** within 30 seconds. Automatic navigation can open the
+tab and prepare this review. It cannot approve a change. Use a trusted
+app and keep the checkbox uncovered. **Review undo** restores the value
+after a verified change and leaves the tab open. Mixed checkboxes and
+unknown preferences are excluded. An app may save preferences immediately.
+
 With **Use local AI for unfamiliar phrases** enabled, descriptions outside
 the built-in vocabulary can also suggest one button label. Only a matching
 control on the selected page counts.
@@ -1183,8 +1193,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.135.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.135.0.txt)
+1. Get **Open-Computer-Use-0.136.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.136.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

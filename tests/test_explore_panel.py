@@ -22,6 +22,21 @@ class Value:
 
 
 class ExplorePanelTests(TestCase):
+    def test_auto_navigation_only_arms_a_separate_display_review(self):
+        p = self.p
+        p.text.set("Find and turn on gridlines")
+        self.assertEqual(p.navigation_action(), "Find in tabs")
+        p.open_destination(automatic=True)
+        p.work.explore_tabs.assert_not_called()
+        self.assertIn("Apply is separate", p.message.call_args.args[1])
+        p.auto_open.set(True)
+        review = SimpleNamespace(kind="views", title="Review", detail="Gridlines Off → On")
+        p.work.pending = p.work.explore_tabs.return_value = review
+        p.open_destination(automatic=True)
+        self.assertIs(p.plan, review)
+        self.assertIn("Apply within", p.message.call_args.args[1])
+        p.work.confirm.assert_not_called()
+
     def test_indicator_question_uses_explicit_tab_navigation(self):
         p = self.p
         p.text.set("Find out if the Mute checkbox is checked")

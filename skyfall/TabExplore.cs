@@ -141,7 +141,13 @@ sealed partial class TabBridge
                     !NoPattern(child, AutomationElement.IsTextPatternAvailableProperty, TextPattern.Pattern)) continue;
                 if (c.ControlType != role) { queue.Enqueue(child); continue; }
                 string name = child.Current.Name;
-                if (Normalize(name) != label) continue;
+                string normalized = Normalize(name);
+                // The internal prefix cannot be supplied as a literal label.
+                if (label.StartsWith("@", StringComparison.Ordinal))
+                {
+                    if (Regex.Replace(normalized, @"\A(?:SHOW|DISPLAY|ENABLE) ", "") != label.Substring(1)) continue;
+                }
+                else if (normalized != label) continue;
                 var id = child.GetRuntimeId();
                 Require(id != null && id.Length > 0, "identity");
                 matches.Add(String.Join(",", id) + "|" + Fingerprint(name) +
@@ -216,6 +222,7 @@ sealed partial class TabBridge
         switch (args[1])
         {
             case "read-checkbox": role = ControlType.CheckBox; read = true; break;
+            case "display": role = ControlType.CheckBox; read = true; break;
             case "read-radio": role = ControlType.RadioButton; read = true; break;
             case "tab": role = ControlType.TabItem; break;
             case "button": role = ControlType.Button; break;
@@ -231,6 +238,7 @@ sealed partial class TabBridge
         string label = Normalize(raw);
         Require(!Regex.IsMatch(label, @"\b(?:PASS(?:WORD|CODE|PHRASE)S?|PIN|2FA|MFA|OTP|CODES?|CREDENTIALS?|" +
                     @"TOKENS?|SECRETS?|LOGIN|LOG IN|SIGN IN|SECURITY KEY|API KEY|CREDIT CARD|CARD NUMBER)\b"), "protected");
+        if (args[1] == "display") label = "@" + label;
         int max;
         long handle;
         Require(Int32.TryParse(args[3], out max) && max >= 1 && max <= 16, "range");
@@ -273,6 +281,7 @@ sealed partial class TabBridge
                     {
                         indicator = " " + matches[0].Split('|').Last();
                         Require(indicator != " unknown", "unverified");
+                        if (args[1] == "display") indicator += " " + Fingerprint(matches[0].Split('|')[0]);
                     }
                 }
             }

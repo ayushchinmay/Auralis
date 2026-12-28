@@ -1,5 +1,19 @@
 # Open Computer Use measurements
 
+## Cross-tab display settings in 0.136.0
+
+The source and privately installed builds found Show gridlines on the
+second of three tabs, left the value unchanged during review, then
+applied and undid one change. Replacing the checkbox with a new one
+of the same name and state blocked both the handoff to the display
+helper and a separate attempt after review. The final failed view
+event with zero completed steps is the expected refusal.
+
+Run `python -B -m benchmarks.view_lab --nested` on a Windows lab branch.
+This test suppresses foreground activation. The installed trial used
+the packaged tab bridge and the offscreen-only build of the display
+bridge. It does not establish real desktop visibility or app coverage.
+
 ## Compact puzzle opening in 0.135.0
 
 The Chrome source trial and Edge installed trial reached Rule 10

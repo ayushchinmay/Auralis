@@ -377,6 +377,18 @@ sealed class ViewBridge
                 String.Join(" ", items.Select(x => x.key + (x.on ? ":1" : ":0"))));
         }
         else if (line == "clear") { Clear(); Console.WriteLine("cleared"); }
+        else if (args[0] == "bind")
+        {
+            Require(args.Length == 3 && plan != null && next == 0 && plan.Length == 1 &&
+                    plan[0] == args[1] && clock.ElapsedMilliseconds < 30000, "stale");
+            var item = Validate().Single(x => x.key == args[1]);
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            {
+                var bytes = System.Text.Encoding.UTF8.GetBytes(String.Join(",", item.id));
+                Require(Convert.ToBase64String(hash.ComputeHash(bytes)) == args[2], "stale");
+            }
+            Console.WriteLine("bound");
+        }
         else if (line == "validate" || line == "verified")
         {
             Require(snapshot != null, "stale");

@@ -733,6 +733,33 @@ class Workspace:
                           f"Local AI chose {topic.title()}. The same question can reuse this topic.")
         return Review("navigation", title, detail, state, bool(purpose and not remembered))
 
+    def _review_discovered_view(self, goal, reading, view, guard):
+        """Bind one off-page display change to the exact element found by the tab search."""
+        from .views import meaning
+        observed, identity = reading
+        location = f"Tab {view.active} of {view.count}"
+        if observed == "mixed":
+            return Review("navigation", location, "Partly checked. No change prepared.", "abstain")
+        if (observed == "checked") == goal.desired:
+            return Review("navigation", location, f"{goal.label.capitalize()} is already {observed}.", "unchanged")
+        self._open(Request("views", ""), guard.stop)
+        guard.check()
+        self._verify(guard.stop)
+        command = ("show " if goal.desired else "hide ") + goal.label
+        result = self.session.preview(command, False, cancelled=guard.stop)
+        ticket = self.session.pending
+        if result.get("result") != "preview" or ticket is None or len(ticket.changes) != 1:
+            raise ProbeError("view_stale")
+        key, desired = ticket.changes[0]
+        if (meaning(key) != goal.label or desired is not goal.desired or
+                self.session.backend.ask(f"bind {key} {identity}") != "bound"):
+            raise ProbeError("view_stale")
+        self._verify(guard.stop)
+        guard.check()
+        self.pending = Review("views", f"{location} · Review change", ticket.lines()[0], "preview")
+        self.ticket, self.expires = ticket, ticket.expires
+        return self.pending
+
     def explore_tabs(self, text, *, boundary, stop, ai=False, progress=None):
         """Open a named tab or find a page by one accessible control. Never invoke the control."""
         from . import named_window, tab_explore
@@ -769,9 +796,15 @@ class Workspace:
                 result, view, moves = tab_explore.seek(
                     bridge, goal, origin, limit, self.handle, guard, self._verify, progress)
                 guard.check()
+                if goal.desired is not None and isinstance(result, tuple):
+                    self.completed = self.session.completed = moves
+                    self.session.verified_view = view
+                    self.session.can_undo = view != origin
+                    self.session.run.emit(dict(event="tabs", status="verified", tab_ms=elapsed(start)))
+                    return self._review_discovered_view(goal, result, view, guard)
             except BaseException as error:
                 # Abandon the private bridge, even if it is waiting on a step acknowledgement.
-                self.kind = None
+                self.kind = self.pending = self.ticket = None
                 self.session.disconnect(error)
                 raise
         self.completed = self.session.completed = moves

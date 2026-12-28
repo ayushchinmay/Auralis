@@ -84,8 +84,11 @@ class Goal:
     label: str
     inferred: bool = False
     question: str = ""
+    desired: bool | None = None
 
     def command(self):
+        if self.desired is not None:
+            return f"find and turn {'on' if self.desired else 'off'} {self.label}"
         if self.role == "tab":
             return f"open the {self.label} tab"
         role = "radio button" if self.role == "radio" else self.role
@@ -100,6 +103,11 @@ def request(text):
             or not text.isascii() or not text.isprintable() or SENSITIVE.search(text)):
         return None
     phrase = " ".join(text.lower().split()).rstrip(".!?")
+    change = re.fullmatch(r"(?:please )?find and ((?:turn |switch |show |hide |enable |disable |set ).+)", phrase)
+    if change:
+        from .views import parse
+        commands, _ = parse(change[1], 1)
+        return Goal("checkbox", commands[0][0], desired=commands[0][1]) if commands else None
     question = ""
     inquiry = re.fullmatch(r"(?:please )?find out (?:if|whether) (.+? (?:check ?box|radio button)) is "
                            r"(checked|unchecked|on|off|selected|not selected)", phrase)
@@ -152,7 +160,7 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
     if guard.signal is None or not re.fullmatch("[a-f0-9]{32}", guard.signal.key):
         raise ProbeError("tabs_input_unavailable")
     label = b64encode(goal.label.encode("ascii")).decode("ascii")
-    mode = ("read-" if goal.question else "") + goal.role
+    mode = "display" if goal.desired is not None else ("read-" if goal.question else "") + goal.role
     command = f"seek {mode} {label} {limit} {guard.signal.key} {boundary_string(guard.boundary)}"
     direct = goal.role == "tab"
     order = [n for n in range(1, origin.count+1) if n != origin.active]
@@ -163,12 +171,19 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
         guard.check()
         reply = bridge._ask(command, cancelled=guard.stop)
         guard.check()
-        match = re.fullmatch(r"(step|found|missing|ambiguous|limit) ([1-9][0-9]?)(?: ([a-z]+))?", reply)
+        match = re.fullmatch(r"(step|found|missing|ambiguous|limit) ([1-9][0-9]?)"
+                             r"(?: ([a-z]+)(?: ([A-Za-z0-9+/]{43}=))?)?", reply)
         if not match:
             raise ProbeError("tabs_unverified")
         state, destination = match[1], Strip(origin.count, int(match[2]))
         reading = match[3]
-        if goal.question and state == "found":
+        if goal.desired is not None and state == "found":
+            if reading not in ("checked", "unchecked", "mixed") or not match[4]:
+                raise ProbeError("tabs_unverified")
+            reading = (reading, match[4])
+        elif match[4]:
+            raise ProbeError("tabs_unverified")
+        elif goal.question and state == "found":
             allowed = ("checked", "unchecked", "mixed") if goal.role == "checkbox" else ("selected", "unselected")
             if reading not in allowed:
                 raise ProbeError("tabs_unverified")

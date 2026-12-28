@@ -214,6 +214,8 @@ def desktop_tab_commands():
     requests.extend(("Find out if the Mute checkbox is checked",
                      "Find out whether the Landscape radio button is selected",
                      "Find out whether the Portrait radio button is selected"))
+    requests.extend(f"Find and turn {state} {name}" for name in
+                    ("gridlines", "word wrap", "line numbers", "the ruler") for state in ("on", "off"))
     requests.extend("Open the tab where I can " + goal for goal in (
         "make things bigger", "make things smaller", "undo the last change", "refresh the page",
         "open settings", "get help", "print the document", "find text"))
