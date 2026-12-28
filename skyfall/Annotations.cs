@@ -765,6 +765,17 @@ internal sealed class Annotations : ApplicationContext
                 glide.Facing(corner, 1) != 0 || glide.Glow(0) != 0 || glide.Glow(.4) != 1 ||
                 Math.Abs(glide.Glow(1)) > .001) return false;
             glide.Bounds = InkLayer.DrawingBounds(last, area, 1);
+            if (glide.PulseDuration(0) != 0 || glide.PulseDuration(1) != 160) return false;
+            // Probe the top of the expanding ring, away from the cursor body.
+            using (var probe = new Bitmap(64, 64))
+            using (var g = Graphics.FromImage(probe)) {
+                g.TranslateTransform(32 - glide.End.X, 32 - glide.End.Y);
+                foreach (double phase in new[] { 0.0, .5, 1.0 }) {
+                    g.Clear(Color.Transparent);
+                    glide.Draw(g, start, glide.End, 1, false, phase);
+                    if ((probe.GetPixel(32, 14).A > 50) != (phase == .5)) return false;
+                }
+            }
             var near = new PointF(glide.End.X - 32, glide.End.Y);
             if (glide.Reveal(corner, .8) != 0 || glide.Reveal(near, .3) != 0 ||
                 glide.Reveal(near, .55) <= 0 || glide.Reveal(near, .55) >= 1 ||
@@ -823,6 +834,8 @@ internal sealed class Annotations : ApplicationContext
             pointer.Post(right, area, 1);
             if (!drawn.WaitOne(2000) || !valid || arrivals != 2 || (instant ? intermediate != 0 : intermediate < 2))
                 return false;
+            // Landing frames must never announce another arrival.
+            if (drawn.WaitOne(80)) return false;
             stop.Set();
             if (!SpinWait.SpinUntil(() => !pointer.Running, 500) || IsWindowVisible(handle)) return false;
             pointer.Post(right, area, 1);

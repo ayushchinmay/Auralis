@@ -407,9 +407,16 @@ in 16 to 27 ms. Three control runs with polling deliberately disabled took
 
 ## Windows 0.159.0 - Menu captions
 
-The current [menu preview](menu-motion.gif) and [redirect preview](menu-redirect.gif)
+The Windows lab branch adds a blue ring at the pointer tip on arrival.
+It marks focus, not a successful click. The renderer fades the ring over
+160 ms at standard speed, skips it in Instant mode and for tall redraw
+regions, and accepts a new waypoint during the fade. The offscreen test
+samples the ring at three phases and checks that redraws do not signal
+another arrival. Generate fresh previews with the command below to see it.
+
+The earlier [menu preview](menu-motion.gif) and [redirect preview](menu-redirect.gif)
 use synthetic targets. Run `python -B -m benchmarks.ink_lab --motion` on a Windows
-lab branch to reproduce them. The offscreen check compares pixels in the label
+lab branch to render these scenarios. The offscreen check compares pixels in the label
 region before and after landing. It also checks that a distant or newly
 redirected pointer starts with no destination label. These checks do not
 measure how long a live menu remains visible or whether a user could read it.

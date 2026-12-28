@@ -72,11 +72,12 @@ internal static class InkDemo
                     move.Redirect(previous, start, 10, move.Duration(start, 1), tilt);
                 }
                 bool turn = redirect && i == 1;
-                int end = turn ? frames / 2 : frames;
+                int pulseFrames = (int)Math.Ceiling(move.PulseDuration(1) / 10);
+                int end = turn ? frames / 2 : frames + pulseFrames;
                 PointF tip = start;
                 for (int n = 0; n <= end; ++n)
                 {
-                    double t = frames == 0 ? 1 : (double)n / frames;
+                    double t = frames == 0 ? 1 : Math.Min(1, (double)n / frames);
                     previous = tip;
                     tip = move.Position(start, t);
                     tilt = move.Tilt(t);
@@ -103,14 +104,14 @@ internal static class InkDemo
                             g.DrawString("Reading mode", body, muted, 414, 244);
                             g.DrawString(labels[2], body, Brushes.White, 414, 297);
                         }
-                        move.Draw(g, start, tip, t);
+                        move.Draw(g, start, tip, t, true, pulseFrames == 0 ? 1 : (double)(n - frames) / pulseFrames);
                     }
-                    if (!redirect && n == frames) frame.Save("menu-" + i + ".png", ImageFormat.Png);
-                    AddFrame(file, frame, (ushort)(n == frames ? 110 : 4));
+                    if (!redirect && n == end) frame.Save("menu-" + i + ".png", ImageFormat.Png);
+                    AddFrame(file, frame, (ushort)(!turn && n == end ? 110 : 4));
                 }
                 prior = move;
                 priorStart = start;
-                priorFraction = frames == 0 ? 1 : (double)end / frames;
+                priorFraction = frames == 0 ? 1 : Math.Min(1, (double)end / frames);
                 start = tip;
             }
             file.WriteByte(59);

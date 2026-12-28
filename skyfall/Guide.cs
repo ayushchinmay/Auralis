@@ -656,8 +656,26 @@ internal sealed class NavigationPointer : IDisposable
             return Ink.Ease(Math.Min((fraction - .35) / .4, (112 - distance) / 80));
         }
 
-        internal void Draw(Graphics g, PointF start, PointF tip, double fraction, bool caption = true)
+        // A single focus pulse marks the target, independent of action success.
+        internal double PulseDuration(double speed)
         {
+            return Bounds.Height > 360 * Scale ? 0 : 160 * speed;
+        }
+
+        internal void Draw(Graphics g, PointF start, PointF tip, double fraction, bool caption = true,
+                           double pulse = 1)
+        {
+            if (fraction >= 1 && pulse >= 0 && pulse < 1) {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                float radius = (float)(5 + 17 * (1 - Math.Pow(1 - pulse, 2))) * Scale;
+                int alpha = (int)(225 * (1 - Ink.Ease(pulse)));
+                var rect = new RectangleF(tip.X - radius, tip.Y - radius, radius * 2, radius * 2);
+                using (var rim = new Pen(Color.FromArgb(alpha / 2, 13, 44, 81), 4 * Scale))
+                using (var ring = new Pen(Color.FromArgb(alpha, 79, 184, 255), 2 * Scale)) {
+                    g.DrawEllipse(rim, rect);
+                    g.DrawEllipse(ring, rect);
+                }
+            }
             if (caption && fraction >= 1) { Mark.Paint(g, Bounds, Scale, 1); return; }
             g.SmoothingMode = SmoothingMode.AntiAlias;
             if (caption && Reveal(tip, fraction) > 0) {
@@ -779,10 +797,12 @@ internal sealed class NavigationPointer : IDisposable
             double duration = 0, lastMs = 0, frameMs = 0, fraction = 1;
             PointF previous = PointF.Empty;
             var clock = new Stopwatch();
-            bool moving = false, caption = true, firstLabel = false;
+            bool moving = false, caption = true, firstLabel = false, pulsing = false;
+            double pulseMs = 0;
             var signals = new Threads.WaitHandle[] { cancel, wake };
-            while (Threads.WaitHandle.WaitAny(signals, moving || firstLabel ? 10 : 200) != 0) {
+            while (Threads.WaitHandle.WaitAny(signals, moving || firstLabel ? 10 : pulsing ? 16 : 200) != 0) {
                 Application.DoEvents();
+                bool repaint = pulsing;
                 lock (gate) {
                     if (closed || cancel.WaitOne(0)) return;
                     if (pending != null) {
@@ -797,12 +817,15 @@ internal sealed class NavigationPointer : IDisposable
                         duration = move == null || move.Screen != pending.Screen ? 0 : pending.Duration(start, speed);
                         if (moving && clock.Elapsed.TotalMilliseconds - lastMs < 50)
                             pending.Redirect(previous, start, frameMs, duration, move.Tilt(fraction));
+                        repaint = false;
+                        pulseMs = move == null || move.Screen != pending.Screen || duration > 0
+                            ? pending.PulseDuration(speed) : 0;
                         move = pending;
                         pending = null;
                         lastMs = 0;
                         caption = true;
                         clock.Restart();
-                    } else if (!moving && !firstLabel) {
+                    } else if (!moving && !firstLabel && !pulsing) {
                         // Don't leave a previous app's caption on top of the next one during startup.
                         if (move == null || !move.TemporaryCaption || !caption || clock.ElapsedMilliseconds < 600)
                             continue;
@@ -827,14 +850,16 @@ internal sealed class NavigationPointer : IDisposable
                 if (cancel.WaitOne(0)) return;
                 if (moving && caption && move.Reveal(tip, t) > 0)
                     frame = Rectangle.Union(frame, move.Bounds);
-                layer.RenderAt(frame, g => move.Draw(g, start, tip, t, caption && !firstLabel));
+                double pulse = moving || pulseMs <= 0 ? 1 : (now - duration) / pulseMs;
+                pulsing = !firstLabel && pulse < 1;
+                layer.RenderAt(frame, g => move.Draw(g, start, tip, t, caption && !firstLabel, pulse));
                 if (first) {
                     // Never block a UIA post on a Windows display call.
                     if (closed || cancel.WaitOne(0)) return;
                     layer.ShowPassive();
                     first = false;
                 }
-                if (Painted != null && !firstLabel) Painted(layer.Handle, tip, !moving);
+                if (Painted != null && caption && !firstLabel && !repaint) Painted(layer.Handle, tip, !moving);
             }
         } catch (Exception) {
             // A lost display or cancelled request must never retry a UI action.
