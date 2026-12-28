@@ -253,6 +253,11 @@ its download history first. Explorer selects the PDF without opening it.
 The app checks the file before starting Chrome and again before selection.
 File sequences are excluded from replay.
 
+In the development build, try "Open Chrome to investigate missing
+downloads then select the newest PDF in Downloads". This visits download
+history and download settings before selecting the file in the Windows
+Downloads folder. A custom Chrome download location may differ.
+
 **Open Windows apps together.** Try “Open Paint and Notepad” with no
 window picked. These two preview entries require the Microsoft Store
 x64 versions in the default location. The agent can start or switch to

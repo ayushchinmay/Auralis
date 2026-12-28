@@ -582,12 +582,18 @@ def file_sequence(panel, children, requested, run, desk, wait, home):
         audio = synthesize(sample, words, "Zira")
         draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
                            Event(), ask=True, browser="named")
+        audio = synthesize(sample, "open chrome to investigate missing downloads then find newest p d f in downloads", "Zira")
+        workflow = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                              Event(), ask=True, browser="named")
     check(draft.text == "Open Downloads in Chrome then select the newest PDF in Downloads", "speech mismatch")
+    check(workflow.text == "Open Chrome to investigate missing downloads then select the newest PDF in Downloads",
+          "workflow speech mismatch")
     received = []
+    expected_page = "Download history"
 
     def intercept(log, directory, selected, stop, boundary, verify):
         check(directory == folder and selected == newest and boundary == (70, requested[-1]), "wrong handoff")
-        check(dict(lab.windows(desk, children[0].pid))[requested[-1]].startswith("Download history"),
+        check(dict(lab.windows(desk, children[0].pid))[requested[-1]].startswith(expected_page),
               "wrong Chrome page")
         verify()
         received.append(selected)
@@ -617,6 +623,15 @@ def file_sequence(panel, children, requested, run, desk, wait, home):
               panel.summary.cget("text") == "Verified 2 apps", "mixed navigation " + panel.detail.cget("text"))
         check(not panel.work.app_replay and not panel.work.pid and not panel.work.check, "private replay")
         requested.clear()
+        expected_page = "Settings"
+        before = len(run.events)
+        panel.voice_draft(workflow)
+        wait()
+        actions = [row["action"] for row in run.events[before:] if row["event"] == "browser_navigation"]
+        check(actions == ["downloads", "downloadprefs"] and received == [newest, newest] and
+              not panel.work.app_replay and len(children) == 1, "workflow " + str(actions) + panel.detail.cget("text"))
+        requested.clear()
+        expected_page = "Download history"
         original = run.emit
 
         def rerank(row):
@@ -627,8 +642,8 @@ def file_sequence(panel, children, requested, run, desk, wait, home):
         with patch.object(run, "emit", side_effect=rerank):
             panel.voice_draft(draft)
             wait()
-        check(panel.summary.cget("text") == "Folder changed" and received == [newest],
-              "stale file selected " + panel.detail.cget("text"))
+        check(panel.summary.cget("text") == "Folder changed" and received == [newest, newest],
+              "rerank " + str([(r["action"], r["status"]) for r in run.events if r["event"] == "browser_navigation"][-2:]))
         os.utime(older, (1700000000, 1700000000))
         requested.clear()
         calls_before_stop = handoff.call_count
@@ -645,7 +660,7 @@ def file_sequence(panel, children, requested, run, desk, wait, home):
         check(panel.stop.is_set() and handoff.call_count == calls_before_stop and len(children) == 1 and not panel.work.app_replay,
               "Explorer dispatch after stop")
         check("Invoice" not in str(run.events) and str(folder) not in str(run.events), "file logged")
-    return dict(chrome_downloads=True, speech=True, preview=True, preflight=True, shell_mocked=True,
+    return dict(chrome_downloads=True, workflow=True, speech=True, preview=True, preflight=True, shell_mocked=True,
                 stale_blocked=True, interrupted=True, replay=False)
 
 

@@ -274,6 +274,33 @@ class AppSequenceTests(TestCase):
                         "Open Chrome then select Draft.pdf in Documents then send it"):
             self.assertFalse(app_sequence.parse(invalid, ai=True), invalid)
 
+    def test_named_workflows_can_finish_with_a_private_file_selection(self):
+        words = vocabulary(False, ask=True, browser="named")
+        text = words["open chrome to investigate missing downloads then find newest p d f in downloads"]
+        browser, file = app_sequence.parse(text, ai=True)
+        self.assertEqual(browser.routes(), (("chrome", "downloads"), ("chrome", "downloadprefs")))
+        self.assertTrue(browser.explicit and not browser.workspace)
+        self.assertEqual(file.file_goal.kind, "pdf")
+        finish = Mock(return_value="verified")
+        with patch.object(explorer, "reserve_last", return_value=nullcontext(finish)) as reserve:
+            self.assertEqual(self.send(text, explicit=True, automatic=True).outcome, "abstain")
+            reserve.assert_not_called()
+            self.assertEqual(self.send(text, explicit=True, startup=True, automatic=True).outcome, "opened")
+            self.assertEqual(self.tools, [browser.routes()])
+            finish.assert_called_once()
+            self.assertIsNone(self.work.app_replay)
+            self.work.session.model_call.assert_not_called()
+        with self.assertRaises(ValueError):
+            app_sequence.fixed_steps(text)
+        prefix = "Open VS Code to prepare for code review then open Chrome to check where downloads go"
+        steps = app_sequence.parse(prefix+" then select BoardRev.pdf in Documents")
+        self.assertEqual([s.app for s in steps], ["code", "chrome", "explorer"])
+        self.assertEqual(steps[-1].file_goal.name, "BoardRev.pdf")
+        for invalid in ("Help me prepare for code review", "Open Chrome to check tab CPU usage",
+                        "Open Word to check page margins", "Open VS Code to inspect files with pending Git edits",
+                        "Open Chrome to investigate missing downloads then submit", "Open VS Code to save my edits"):
+            self.assertFalse(app_sequence.parse(invalid+" then select BoardRev.pdf in Documents", ai=True), invalid)
+
     def test_file_preflight_budget_permissions_and_no_private_replay(self):
         text = 'Open Downloads in Chrome then find the newest PDF matching "Invoice" in Downloads'
         finish = Mock(return_value="verified")

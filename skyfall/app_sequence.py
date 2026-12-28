@@ -80,6 +80,15 @@ def parse(text, *, ai=False):
             groups = (Step(app, prefix),)
         else:
             groups = parse(prefix, ai=False)
+            if not groups:
+                # Only the app clauses reach the workflow planner. Retain the exact
+                # launch scope and reject inferred, modal or measurement plans.
+                from . import workspace_plan
+                plan = workspace_plan.parse(prefix)
+                if not plan or any(not s.explicit or s.purposes or s.tab_metric or not s.routes()
+                                   or not _can_continue(s.app, s.routes()) for s in plan):
+                    return ()
+                groups = tuple(Step(s.app, s.command, explicit=True) for s in plan)
         if (not 1 <= len(groups) <= 3 or any(s.app == "explorer" or s.purposes or s.file_goal for s in groups)
                 or not _can_continue(groups[-1].app, groups[-1].routes())):
             return ()

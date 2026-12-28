@@ -394,6 +394,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                         phrases[command.lower().replace("vs code", "visual studio code")] = command
                 phrases["open downloads in chrome then select the newest p d f in downloads"] = (
                     "Open Downloads in Chrome then select the newest PDF in Downloads")
+                phrases["open chrome to investigate missing downloads then find newest p d f in downloads"] = (
+                    "Open Chrome to investigate missing downloads then select the newest PDF in Downloads")
                 phrases["open chrome then show me my latest screenshot"] = "Open Chrome then show me my latest screenshot"
                 for first in ("open search in vs code", "open downloads in chrome", "open settings in edge"):
                     for second in ("open task manager in chrome", "open search in vs code", "open settings in edge"):

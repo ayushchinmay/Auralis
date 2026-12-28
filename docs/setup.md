@@ -764,6 +764,23 @@ then open my Downloads folder”. The first Downloads is Chrome history.
 The second is your Windows folder. To select a file instead, replace the
 last step with “select the newest PDF in Downloads”.
 
+The Windows development build also accepts a named workflow before
+Explorer. Try saying "Open Chrome to investigate missing downloads then
+find newest PDF in Downloads". Chrome visits its history and download
+settings. Explorer selects the newest eligible PDF in the Windows
+Downloads folder, which may differ from Chrome's configured location.
+This checks file metadata without reading the PDF or matching it to a
+browser history entry.
+
+With VS Code and Chrome already running, you can type "Open VS Code
+to prepare for code review then open
+Chrome to check where downloads go then select BoardRev.pdf in Documents".
+This uses all eight default actions, leaving no budget to start either
+app. Use the exact filename of a trusted local file. The preview lists the
+views and folder, and omits the filename. Questions requiring an AI
+choice, a separate dialog or a tab measurement cannot precede a file
+selection in this workflow.
+
 Use up to three supported app groups with fixed commands before Explorer.
 Review the preview and choose **Open apps**. Hands-free execution also
 requires **Start apps if needed**. If the file is missing or ambiguous,
