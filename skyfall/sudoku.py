@@ -386,16 +386,25 @@ def _search(grid, check, budget, *, randomize=None, readings=None):
     return answers, nodes > budget
 
 
-def solve(grid, check=lambda: None, *, budget=150000):
-    """Find a unique completion, stopping after two solutions or a bounded search."""
+SEARCH_BUDGET = 150000
+
+
+def _solutions(grid, check, budget=SEARCH_BUDGET):
+    """Retain two witnesses for a read-only explanation, never for filling cells."""
     if type(grid) is not str or not re.fullmatch(r"[0-9]{81}", grid):
-        return "invalid", None
+        return "invalid", ()
     answers, exhausted = _search(grid, check, budget)
     if exhausted:
-        return "limit", None
+        return "limit", ()
     if len(answers) != 1:
-        return ("ambiguous" if answers else "invalid"), None
-    return ("unique" if "0" in grid else "complete"), answers[0]
+        return ("ambiguous" if answers else "invalid"), answers
+    return ("unique" if "0" in grid else "complete"), answers
+
+
+def solve(grid, check=lambda: None, *, budget=SEARCH_BUDGET):
+    """Only expose a solution when the bounded search establishes uniqueness."""
+    status, answers = _solutions(grid, check, budget)
+    return status, answers[0] if len(answers) == 1 else None
 
 
 def _carve(check, rng, blanks):
@@ -449,10 +458,10 @@ class Inspection:
     index: int | None = None
 
 
-def read_clues(proc, grid, check, *, repair=False):
+def read_clues(proc, grid, check, *, mode="inspect"):
     """Trust only the fixed clues when assessing a player's entries."""
     check()
-    proc.stdin.write(b"repair\n" if repair else b"inspect\n")
+    proc.stdin.write({"repair": b"repair\n", "inspect": b"inspect\n", "plan": b"plan\n"}[mode])
     proc.stdin.flush()
     raw = re.fullmatch(rb"clues ([0-9]{81})", proc.stdout.readline(96).strip())
     clues = raw[1].decode("ascii") if raw else ""
@@ -463,24 +472,21 @@ def read_clues(proc, grid, check, *, repair=False):
     return clues
 
 
-def inspect_board(proc, task, grid, receipt, preview, check):
-    clues = read_clues(proc, grid, check)
-    if not clues:
-        return "stale", 0, receipt
-    status, answer = solve(clues, check)
+def inspect_board(proc, task, grid, receipt, preview, check, status, answer):
     report = None
     command = "verify"
-    if answer:
-        mistakes = [i for i, digit in enumerate(grid) if digit not in ("0", answer[i])]
-        if mistakes:
-            i = mistakes[0]
-            status = "mistake"
-            report = Inspection("Check your Sudoku", f"Row {i//9+1}, column {i%9+1} conflicts with the unique "
-                                "solution. No changes made.", i)
-            command = f"review {i:02d}"
-        elif "0" not in grid:
-            status = "complete"
-        elif task == "hint":
+    if status == "ambiguous":
+        i, a, b = answer
+        report = Inspection("Multiple solutions", f"Row {i//9+1}, column {i%9+1} can be {a} or {b} "
+                            "using the fixed clues alone. No changes made.", i)
+        command = f"choice {i:02d} {a}{b}"
+    elif status == "mistake":
+        i = answer
+        report = Inspection("Check your Sudoku", f"Row {i//9+1}, column {i%9+1} conflicts with the unique "
+                            "solution. No changes made.", i)
+        command = f"review {i:02d}"
+    elif status == "unique":
+        if task == "hint":
             move = _deduction(grid)
             i, kind, proof = move
             status = "hint"
@@ -500,20 +506,34 @@ def inspect_board(proc, task, grid, receipt, preview, check):
     return status, report or 0, receipt
 
 
-def proposal(task, identity, grid, receipt, check):
+def proposal(task, identity, grid, receipt, check, *, clues=None):
     if task == "undo":
         if not receipt or identity != receipt.identity or grid != receipt.after:
             return "stale", None
         return "restore", receipt.before
-    if task not in ("step", "solve"):
+    if task not in ("step", "solve", "hint", "check"):
         return "invalid", None
-    status, answer = solve(grid, check)
-    if status != "unique":
+    if not clues or not re.fullmatch(r"[0-9]{81}", clues):
+        return "stale", None
+    status, answers = _solutions(clues, check)
+    if not answers:
         return status, None
+    if status == "ambiguous":
+        first, second = answers
+        # Prefer a blank so that showing alternatives cannot look like an
+        # instruction to replace a player's entry.
+        i = min((i for i in range(81) if first[i] != second[i]), key=lambda i: grid[i] != "0")
+        return "ambiguous", (i, first[i], second[i])
+    answer, = answers
+    for i, digit in enumerate(grid):
+        if digit not in ("0", answer[i]):
+            return "mistake", i
+    if answer == grid:
+        return "complete", None
     if task == "step":
         i, _ = next_move(grid)
         answer = grid[:i] + answer[i] + grid[i+1:]
-    return status, answer
+    return "unique", answer
 
 
 def exchange(proc, task, receipt, preview, check, progress=None, *, accept=None):
@@ -532,10 +552,8 @@ def exchange(proc, task, receipt, preview, check, progress=None, *, accept=None)
         proc.stdin.write(b"stop\n")
         proc.stdin.flush()
         return "opened", 0, None
-    if task in ("check", "hint"):
-        return inspect_board(proc, task, grid, receipt, preview, check)
     if task == "repair":
-        clues = read_clues(proc, grid, check, repair=not preview)
+        clues = read_clues(proc, grid, check, mode="inspect" if preview else "repair")
         if not clues:
             return "stale", 0, receipt
         status, answer = solve(clues, check)
@@ -547,10 +565,19 @@ def exchange(proc, task, receipt, preview, check, progress=None, *, accept=None)
             proc.stdin.flush()
             return "unique", Inspection("Fix and solve", f"Incorrect entries to replace: {errors}. "
                                         f"Empty cells to fill: {grid.count('0')}. No changes yet."), receipt
+    elif task in ("solve", "step", "check", "hint"):
+        # A player's guesses must never supply the missing proof of uniqueness.
+        planning = task in ("solve", "step")
+        clues = read_clues(proc, grid, check, mode="plan" if planning else "inspect")
+        if not clues:
+            return "stale", 0, receipt
+        status, answer = proposal(task, identity, grid, receipt, check, clues=clues)
+        if not planning or status in ("mistake", "ambiguous"):
+            if planning:
+                proc.stdin.write(b"inspect\n")
+            return inspect_board(proc, task, grid, receipt, preview, check, status, answer)
     else:
         status, answer = proposal(task, identity, grid, receipt, check)
-    if task in ("solve", "step") and status == "invalid":
-        return inspect_board(proc, task, grid, receipt, preview, check)
     if answer is None or preview:
         proc.stdin.write(b"stop\n")
         proc.stdin.flush()

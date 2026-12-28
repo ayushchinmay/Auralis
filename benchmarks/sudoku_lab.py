@@ -31,7 +31,14 @@ SECOND = PRACTICE.translate(SHUFFLE)
 FIRST_BATCH = (40, 37, 43, 38, 42, 48, 30, 58, 22, 23, 3, 5, 18, 21, 24, 26)
 
 
+# Removing the given 8 at r3c3 leaves several solutions. Entering the same
+# digit as a player makes the displayed grid identical to PRACTICE.
+AMBIGUOUS = PRACTICE[:20] + "0" + PRACTICE[21:]
+
+
 def address(compact):
+    if os.environ.get("OCU_AMBIGUOUS_SUDOKU") == "1":
+        return sheet(AMBIGUOUS)
     if compact:
         prefix, data = sheet().split(",")
         tampered = b64decode(data).replace(b"<input id=f20", b"<input type=password id=f20")
@@ -353,6 +360,29 @@ def exercise(desk, name, pid, hwnd, app, compact):
             with patch("skyfall.interruption.input_reader", return_value=lambda: boundary):
                 panel.preview()
                 wait()
+                if os.environ.get("OCU_AMBIGUOUS_SUDOKU") == "1":
+                    check(run.events[-1]["status"] == "ambiguous" and observe(hwnd) == AMBIGUOUS, "fixed clues")
+                    lab.isolated(desk, name)
+
+                    def player(task, identity, grid, receipt, guard, *, clues):
+                        check(task == "step" and grid == clues == AMBIGUOUS and not receipt, "unexpected board")
+                        return "unique", PRACTICE
+
+                    # Only seed the synthetic player entry. All tested requests use the real planner.
+                    with patch("skyfall.sudoku.proposal", player), patch("skyfall.sudoku.move_plan", return_value=[(20, "U")]):
+                        panel.work.sudoku("Next Sudoku move", boundary=boundary, stop=ApprovalStop())
+                    check(observe(hwnd) == PRACTICE, "player entry")
+                    saved = panel.work.sudoku_receipt
+                    check(saved and saved.after == PRACTICE, "seed receipt")
+                    for command in ("Solve this Sudoku", "Next Sudoku move"):
+                        for preview in (True, False):
+                            result = panel.work.sudoku(command, boundary=boundary, stop=ApprovalStop(), preview=preview)
+                            check(result.outcome == "ambiguous" and "Row 2, column 2 can be 7 or 8" in result.detail and
+                                  observe(hwnd) == PRACTICE and
+                                  panel.work.sudoku_receipt == saved, "player entry treated as a clue")
+                    panel.work.sudoku("Undo Sudoku", boundary=boundary, stop=ApprovalStop())
+                    check(observe(hwnd) == AMBIGUOUS and not panel.work.sudoku_receipt, "lost undo")
+                    return dict(app=app, refused=4, undo=True)
                 if compact:
                     check(run.events[-1]["status"] == "page", "accepted modified markup")
                     panel.open_button.invoke()
@@ -405,8 +435,8 @@ def exercise(desk, name, pid, hwnd, app, compact):
                 lab.isolated(desk, name)
                 wrong = PRACTICE[:40] + "1" + PRACTICE[41:]
 
-                def seed(task, identity, grid, receipt, guard):
-                    check(task == "step" and grid == PRACTICE and receipt is None, "unexpected fixture")
+                def seed(task, identity, grid, receipt, guard, *, clues):
+                    check(task == "step" and grid == clues == PRACTICE and receipt is None, "unexpected fixture")
                     return "unique", wrong
 
                 with patch("skyfall.sudoku.proposal", seed):
@@ -449,6 +479,10 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
         package = install(Path(tmp)/"private", "0.165.0") if "--installed" in sys.argv else None
+        if "--ambiguous" in sys.argv:
+            os.environ["OCU_AMBIGUOUS_SUDOKU"] = "1"
+            print(json.dumps(trial("Chrome", package, paths=4)), flush=True)
+            raise SystemExit(0)
         for app in ("Chrome", "Edge"):
             for tampered in (False, True):
                 print(json.dumps(trial(app, package, tampered, paths=4)), flush=True)

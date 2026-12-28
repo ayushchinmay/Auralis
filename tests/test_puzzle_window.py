@@ -179,7 +179,7 @@ class BoardWindow(TestCase):
 
     def test_missing_reply_preserves_only_the_verified_prefix(self):
         identity = "d" * 64
-        proc = Mock(stdout=BytesIO(f"ready {identity} {sudoku.PRACTICE}\nbatch 8\n".encode()), stdin=BytesIO())
+        proc = Mock(stdout=BytesIO(f"ready {identity} {sudoku.PRACTICE}\nclues {sudoku.PRACTICE}\nbatch 8\n".encode()), stdin=BytesIO())
         state, count, receipt = sudoku.exchange(proc, "solve", None, False, Mock())
         self.assertEqual((state, count), ("changed", 8))
         self.assertEqual(receipt.after.count("0"), sudoku.PRACTICE.count("0") - 8)

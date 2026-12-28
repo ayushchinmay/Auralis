@@ -103,7 +103,7 @@ class SudokuTests(TestCase):
             grid = PRACTICE.translate(table)
             expected = SOLUTION.translate(table)
             self.assertEqual(solve(grid), ("unique", expected))
-            self.assertEqual(proposal("step", KEY, grid, None, lambda: None),
+            self.assertEqual(proposal("step", KEY, grid, None, lambda: None, clues=grid),
                              ("unique", grid[:40]+expected[40]+grid[41:]))
 
     def test_preserve_user_entries(self):
@@ -188,7 +188,7 @@ class SudokuTests(TestCase):
         ):
             with self.subTest(index=index):
                 expected = grid[:index] + digit + grid[index+1:]
-                self.assertEqual(proposal("step", KEY, grid, None, Mock()), ("unique", expected))
+                self.assertEqual(proposal("step", KEY, grid, None, Mock(), clues=grid), ("unique", expected))
                 self.assertEqual(move_plan(grid, expected), [(index, kind)])
                 proc = self.helper("clues "+grid+"\nverified", grid)
                 status, report, receipt = exchange(proc, "hint", None, False, Mock())
@@ -270,15 +270,44 @@ class SudokuTests(TestCase):
         return Mock(stdout=BytesIO(f"ready {KEY} {grid}\n{status}\n".encode()), stdin=BytesIO(),
                     wait=Mock(return_value=0))
 
+    def planning(self, status="done 51", grid=PRACTICE, clues=PRACTICE):
+        return self.helper(f"clues {clues}\n{status}", grid)
+
+    def test_player_entry_cannot_disambiguate_the_fixed_puzzle(self):
+        clues = PRACTICE[:20] + "0" + PRACTICE[21:]
+        self.assertEqual(solve(clues)[0], "ambiguous")
+        self.assertEqual(solve(PRACTICE)[0], "unique")
+        for task in ("solve", "step"):
+            for preview in (True, False):
+                for grid in (PRACTICE, SOLUTION):
+                    proc = self.planning("verified", grid, clues)
+                    status, report, receipt = exchange(proc, task, None, preview, Mock())
+                    self.assertEqual((status, report.index, receipt), ("ambiguous", 10, None))
+                    self.assertIn("Row 2, column 2 can be 7 or 8", report.detail)
+                    mark = b"verify" if preview else b"choice 10 78"
+                    self.assertEqual(proc.stdin.getvalue(), b"plan\ninspect\n"+mark+b"\n")
+            for mask in ("9"*81, "broken", ""):
+                proc = self.planning(clues=mask)
+                self.assertEqual(exchange(proc, task, None, False, Mock()), ("stale", 0, None))
+                self.assertEqual(proc.stdin.getvalue(), b"plan\nstop\n")
+
+    def test_ambiguous_explanation_requires_an_unchanged_board(self):
+        clues = PRACTICE[:20] + "0" + PRACTICE[21:]
+        for task in ("hint", "check", "step", "solve"):
+            proc = self.planning("changed 0", clues=clues)
+            self.assertEqual(exchange(proc, task, None, False, Mock()), ("stale", 0, None))
+            self.assertNotIn(b"fill", proc.stdin.getvalue())
+
     def test_review_uses_only_clues_and_never_edits(self):
         receipt = object()
         wrong = PRACTICE[:2]+"1"+PRACTICE[3:]
         for task in ("step", "solve", "hint", "check"):
-            proc = self.helper("clues "+PRACTICE+"\nverified", wrong)
+            plan = task in ("step", "solve")
+            proc = self.planning("verified", wrong)
             status, report, saved = exchange(proc, task, receipt, False, Mock())
             self.assertEqual((status, report.index, saved), ("mistake", 2, receipt))
             self.assertIn("Row 1, column 3", report.detail)
-            self.assertEqual(proc.stdin.getvalue(), b"inspect\nreview 02\n")
+            self.assertEqual(proc.stdin.getvalue(), (b"plan\n" if plan else b"") + b"inspect\nreview 02\n")
 
     def test_explicit_repair_and_exact_restore(self):
         from skyfall.puzzle_window import request as named
@@ -319,7 +348,7 @@ class SudokuTests(TestCase):
         self.assertEqual((status, count, partial.after), ("changed", 1, corrected))
         self.assertTrue(partial.repaired and partial.unfinished)
         for task in ("solve", "repair"):
-            proc = self.helper(("clues "+PRACTICE+"\n" if task == "repair" else "")+"done 50", corrected)
+            proc = self.helper("clues "+PRACTICE+"\n"+"done 50", corrected)
             _, count, receipt = exchange(proc, task, partial, False, Mock())
             self.assertEqual((count, receipt.before, receipt.after), (50, wrong, SOLUTION))
             self.assertTrue(receipt.repaired)
@@ -342,22 +371,30 @@ class SudokuTests(TestCase):
         for clues, reply, status in (("0"*81, "verified", "ambiguous"), (PRACTICE, "changed", "stale"),
                                      ("9"*81, "verified", "stale"), ("broken", "", "stale")):
             proc = self.helper("clues "+clues+"\n"+reply)
-            self.assertEqual(exchange(proc, "hint", None, False, Mock()), (status, 0, None))
+            result, report, receipt = exchange(proc, "hint", None, False, Mock())
+            self.assertEqual((result, receipt), (status, None))
+            if status == "ambiguous":
+                self.assertIn("fixed clues", report.detail)
+            else:
+                self.assertEqual(report, 0)
             self.assertNotIn(b"fill", proc.stdin.getvalue())
 
     def test_preview_abstention_and_cancel_send_no_writes(self):
         for grid, preview, state in [(PRACTICE, True, "unique"), ("0"*81, False, "ambiguous"),
                                      (SOLUTION, False, "complete")]:
-            proc = self.helper(grid=grid)
+            proc = self.planning("verified", grid, grid)
             self.assertEqual(exchange(proc, "solve", None, preview, Mock())[0], state)
-            self.assertEqual(proc.stdin.getvalue(), b"stop\n")
+            if state == "ambiguous":
+                self.assertTrue(proc.stdin.getvalue().startswith(b"plan\ninspect\nchoice "))
+            else:
+                self.assertEqual(proc.stdin.getvalue(), b"plan\nstop\n")
         proc = self.helper()
         with self.assertRaises(ProbeError):
             exchange(proc, "solve", None, False, Mock(side_effect=ProbeError("tabs_cancelled")))
         self.assertEqual(proc.stdin.getvalue(), b"")
 
     def test_stop_records_only_verified_prefix(self):
-        proc = self.helper("batch 8\nchanged 8")
+        proc = self.planning("batch 8\nchanged 8")
         cancelled = [False]
 
         def guard():
@@ -377,19 +414,19 @@ class SudokuTests(TestCase):
 
     def test_no_false_completion_or_shared_grid(self):
         for status in ("done 11", "done 52", "changed 51", "batch 8\nbatch 8", "secret", "done 51 extra"):
-            self.assertEqual(exchange(self.helper(status), "solve", None, False, Mock())[0], "changed")
+            self.assertEqual(exchange(self.planning(status), "solve", None, False, Mock())[0], "changed")
         self.assertEqual(public_row(dict(event="sudoku", status="solved", grid=SOLUTION, key=KEY)),
                          dict(event="sudoku", status="verified"))
 
     def test_resume_keeps_only_same_board_interrupted_edits_in_one_undo(self):
-        proc = self.helper("changed 3")
+        proc = self.planning("changed 3")
         _, _, first = exchange(proc, "solve", None, False, Mock())
-        self.assertTrue(proc.stdin.getvalue().startswith(f"fill {SOLUTION} 40S37S43S".encode()))
+        self.assertTrue(proc.stdin.getvalue().startswith(f"plan\nfill {SOLUTION} 40S37S43S".encode()))
         self.assertTrue(first.unfinished)
-        _, _, second = exchange(self.helper("changed 5", first.after), "solve", first, False, Mock())
-        _, _, final = exchange(self.helper("done 43", second.after), "solve", second, False, Mock())
+        _, _, second = exchange(self.planning("changed 5", first.after), "solve", first, False, Mock())
+        _, _, final = exchange(self.planning("done 43", second.after), "solve", second, False, Mock())
         self.assertEqual(final, Receipt(KEY, PRACTICE, SOLUTION))
         for previous in (Receipt("b"*64, PRACTICE, second.after, True), first,
                          Receipt(KEY, PRACTICE, second.after)):
-            _, _, separate = exchange(self.helper("done 43", second.after), "solve", previous, False, Mock())
+            _, _, separate = exchange(self.planning("done 43", second.after), "solve", previous, False, Mock())
             self.assertEqual(separate.before, second.after)

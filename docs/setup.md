@@ -1599,6 +1599,13 @@ ends cannot contain that digit. Ask shows the reasoning and the cursor
 finishes on the forced move. The walkthrough leaves all cells unchanged.
 **Preview** gives the explanation without moving the pointer.
 
+On the Windows development branch, **Solve Sudoku** and **Next Sudoku move**
+also check that the fixed clues alone have one solution. An editable digit
+you typed cannot resolve an ambiguous puzzle for the agent. When it finds
+two solutions, the cursor shows a cell where they differ and two possible
+digits. There may be other possibilities. Preview explains the same
+difference without moving the pointer. Your entries remain unchanged.
+
 Checks and hints use the fixed clues alone to establish a unique solution.
 If a player entry rules out that solution, “Solve Sudoku” stops and
 identifies the first conflict. Preview skips the on-screen marker.

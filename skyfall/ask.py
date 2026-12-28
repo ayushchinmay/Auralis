@@ -590,7 +590,7 @@ class Workspace:
             "page": ("Unsupported page", "Use Open Sudoku or the direct east.websudoku.com board."),
             "grid": ("Board unavailable", "Keep all 81 cells visible. Check the zoom and pencil marks."),
             "stale": ("Board changed", "The window, puzzle and previous entries must still match. No edits made."),
-            "ambiguous": ("Multiple solutions", "No edits made. Check the clues."),
+            "ambiguous": ("Multiple solutions", "The fixed clues allow several solutions. No edits made."),
             "invalid": ("No solution", "Check existing digits for mistakes. No edits made."),
             "limit": ("Search limit reached", "Could not verify a unique answer. No edits made."),
             "complete": ("Sudoku already solved", "All rows, columns and boxes are valid."),

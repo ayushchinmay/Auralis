@@ -25,6 +25,16 @@ the board without inference. Both used isolated Windows desktops.
 Run `python -B -m benchmarks.browser_settings_lab --installed --content --ai`
 and `python -B -m benchmarks.editor_navigation_lab --installed launch/fresh-chain-chrome`.
 
+## Windows development branch - Ambiguous Sudoku
+
+Run `python -B -m benchmarks.sudoku_lab --ambiguous`. On an isolated
+Chrome desktop the fixture removes the given 8 at row 3, column 3 and
+enters it as an editable player digit. The displayed digits now match the
+unique practice grid. The fixed clues still allow multiple solutions.
+Preview and execution for Solve and Next move all identified row 2,
+column 2 as allowing 7 or 8. An independent UI Automation read verified
+all 81 cells after each request. Undo restored the starting board.
+
 ## Windows development branch - Sudoku chain hints
 
 The Chrome offline fixture supplied a fixed 32-blank puzzle through the
