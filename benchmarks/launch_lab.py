@@ -137,12 +137,13 @@ def sequence(panel, task, children, requested, run, desk, wait):
 
 def exercise_start(name, home, job, task):
     check(branch().startswith("lab/") and task in ("chrome","msedge","code","app","stop","ai","pcbnew","eeschema",
-                                                *SEQUENCES), "lab request")
+                                                "puzzle-chrome", "puzzle-msedge", *SEQUENCES), "lab request")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir())
           and home.parent.parent == Path("artifacts/runs").resolve(), "blank lab required")
-    app = {"app": "chrome", "stop": "chrome", "ai": "code"}.get(task, task)
+    puzzle = task.startswith("puzzle-")
+    app = {"app": "chrome", "stop": "chrome", "ai": "code"}.get(task, task.removeprefix("puzzle-"))
     kicad = app in ("pcbnew", "eeschema")
     if kicad:
         from benchmarks.kicad_lab import observe
@@ -182,10 +183,23 @@ def exercise_start(name, home, job, task):
 
         def private_launch(args, **options):
             lab.isolated(desk, name)
-            check(len(children) < len(apps) and args == [options["executable"]] and not options["shell"],
-                  "duplicate or arguments")
+            check(args[0] == options["executable"] and not options["shell"], "unsafe handoff")
             exe = Path(args[0])
-            key = apps[len(children)]
+            if puzzle:
+                from skyfall.sudoku import sheet
+                from benchmarks.sudoku_lab import SECOND
+                private = "--incognito" if app == "chrome" else "--inprivate"
+                check(len(children) < 3 and args[1:] == [private, "--new-window",
+                      sheet(SECOND) if len(children) == 1 else sheet()], "wrong practice arguments")
+                key = app
+                # On the last launch, substitute a different legitimate offline
+                # board. A matching browser and page template cannot authorize it.
+                page = sheet(SECOND) if len(children) == 2 else args[-1]
+                command = [exe, *flags[key][:-1], private, page]
+            else:
+                check(len(children) < len(apps) and len(args) == 1, "duplicate or arguments")
+                key = apps[len(children)]
+                command = [exe, *flags[key]]
             check(exe.stem.lower() == key and exe.is_file() and
                   (key != "code" or not (exe.parent/"data").exists()), "wrong executable")
             home = profiles[key]
@@ -205,7 +219,7 @@ def exercise_start(name, home, job, task):
                 env["PATH"] = str(exe.parent)+";"+env["PATH"]
                 env["PYTHONNOUSERSITE"] = "1"
             with patch.dict(os.environ, env, clear=True):
-                child = stack.enter_context(lab.launch(desk, name, [exe, *flags[key]], home))
+                child = stack.enter_context(lab.launch(desk, name, command, home))
             children.append(child)
             if task == "stop":
                 panel.stop.set()
@@ -219,6 +233,13 @@ def exercise_start(name, home, job, task):
             DEVNULL=subprocess.DEVNULL, Popen=private_launch)))
         try:
             check(not panel.allow_start.get() and panel.launch_toggle.winfo_ismapped(), "initial permission")
+            if puzzle:
+                from skyfall import puzzle_window
+                from benchmarks.sudoku_lab import named_puzzle
+                stack.enter_context(patch.object(puzzle_window, "subprocess", SimpleNamespace(
+                    DEVNULL=subprocess.DEVNULL, Popen=private_launch, CREATE_NO_WINDOW=subprocess.CREATE_NO_WINDOW)))
+                return named_puzzle(panel, app, children, requested, run, wait,
+                                    lambda: owned(desk, job, images[0]))
             if task in SEQUENCES:
                 return sequence(panel, task, children, requested, run, desk, wait)
             panel.shortcuts[0].invoke()
@@ -299,11 +320,11 @@ def exercise_start(name, home, job, task):
         finally:
             panel.close()
             lab.isolated(desk, name)
-            for exe in images:
+            for exe in set(images):
                 for hwnd, _, _ in owned(desk, job, exe):
                     lab.user.PostMessageW(hwnd,0x10,0,0)
                 until = time.monotonic()+4
                 while owned(desk, job, exe) and time.monotonic()<until:
                     time.sleep(.05)
             for child in children:
-                lab.kernel.WaitForSingleObject(child.process, 1500)
+                lab.kernel.WaitForSingleObject(child.process, 15000 if puzzle else 1500)

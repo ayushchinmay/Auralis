@@ -107,6 +107,7 @@ class Workspace:
         self._view_binding = self._pending_phrase = None
         self.completed = 0
         self.app_replay = None
+        self.sudoku_target = None
         self.sudoku_receipt = None
         self.chrome_receipt = None
         self.title_receipt = None
@@ -153,6 +154,7 @@ class Workspace:
 
     def close(self):
         self.app_replay = None
+        self.sudoku_target = None
         self.sudoku_receipt = None
         self.chrome_receipt = None
         self.title_receipt = None
@@ -416,17 +418,31 @@ class Workspace:
         return Review("chrome_appearance", title, note, state)
 
     def sudoku(self, text, *, boundary, stop, preview=False, progress=None):
+        from . import puzzle_window
         from .sudoku import request, run_board
         self.discard()
-        self._verify(stop)
-        task = request(text, (self.check.image_name() or "").lower())
-        if os.name != "nt" or not task:
-            return Review("sudoku", "Unavailable", "Choose a Chrome or Edge puzzle window.", "abstain")
-        status, count = run_board(self, task, boundary, stop, preview=preview, progress=progress)
+        if os.name != "nt":
+            raise ProbeError("tabs_window")
+        if self.pid is None:
+            command = puzzle_window.request(text, self.sudoku_target)
+            if not command:
+                return Review("sudoku", "Unavailable", "Name Chrome or Edge in the puzzle request.", "abstain")
+            status, count = puzzle_window.run(self, command, boundary, stop, preview=preview, progress=progress)
+            if command.grid and status in ("page", "grid", "stale"):
+                return Review("sudoku", "Board not verified", "The new window did not show the expected playable board. "
+                              "Check the puzzle and zoom. No entries made.", status)
+        else:
+            self._verify(stop)
+            task = request(text, (self.check.image_name() or "").lower())
+            if not task:
+                return Review("sudoku", "Unavailable", "Choose a Chrome or Edge puzzle window.", "abstain")
+            status, count = run_board(self, task, boundary, stop, preview=preview, progress=progress)
         detail = {
+            "practice": ("Offline Sudoku", "Open board starts a new browser window. The puzzle appears in process arguments."),
+            "opened": ("Sudoku ready", "Verified the offline board. Ask “Solve Sudoku” or “Next Sudoku move”."),
             "page": ("Unsupported page", "Use Open Sudoku or the direct east.websudoku.com board."),
             "grid": ("Board unavailable", "Keep all 81 cells visible. Check the zoom and pencil marks."),
-            "stale": ("Undo unavailable", "The board must match the last move in this connection."),
+            "stale": ("Board changed", "The window, puzzle and previous entries must still match. No edits made."),
             "ambiguous": ("Multiple solutions", "No edits made. Check the clues."),
             "invalid": ("No solution", "Check existing digits for mistakes. No edits made."),
             "limit": ("Search limit reached", "Could not verify a unique answer. No edits made."),

@@ -80,6 +80,9 @@ static partial class BrowserNav
         grid.tableId = table.GetRuntimeId();
         var digits = new char[81];
         var signature = new StringBuilder(address);
+        using (var browser = System.Diagnostics.Process.GetProcessById(pid))
+            signature.Append("|").Append(pid).Append("|").Append(root.ToInt64()).Append("|")
+                .Append(browser.StartTime.ToUniversalTime().Ticks);
         foreach (var part in new[] {doc, table}) signature.Append("|" + String.Join(",", part.GetRuntimeId()));
         for (int i = 0; i < 81; ++i) {
             var field = edits[i];
@@ -134,7 +137,7 @@ static partial class BrowserNav
         }
     }
 
-    static int Sudoku(int batch)
+    static int Sudoku(int batch, bool newSheet)
     {
         int completed = 0;
         try {
@@ -143,13 +146,19 @@ static partial class BrowserNav
             Require(batch >= 1 && batch <= 16 && Windows(true).Count == 0);
             // A browser that has not seen an accessibility client yet may
             // publish the visible document shortly after the first query.
+            string expectedSheet = newSheet ? Console.ReadLine() : null;
+            if (newSheet) Require(Regex.IsMatch(expectedSheet, @"\A[a-f0-9]{64}\z"));
             AutomationElement doc;
-            while ((doc = VisibleDocument()) == null) {
-                Require(timer.ElapsedMilliseconds < 1400);
+            string address;
+            while (true) {
                 Check();
-                Thread.Sleep(40);
+                doc = VisibleDocument();
+                address = doc == null ? null : DocumentAddress(doc);
+                if (address != null && (!newSheet || (address.Length <= 12000 &&
+                    address.StartsWith("data:text/html;base64,", StringComparison.Ordinal) &&
+                    Digest(address) == expectedSheet))) break;
+                Require(timer.ElapsedMilliseconds < (newSheet ? 4500 : 1400) && !cancel.WaitOne(40));
             }
-            string address = DocumentAddress(doc);
             Require(PuzzlePage(address));
             stage = "grid";
             Grid grid = ReadGrid(doc, address);

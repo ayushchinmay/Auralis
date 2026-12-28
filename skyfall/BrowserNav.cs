@@ -271,9 +271,9 @@ static partial class BrowserNav
                     ChangeSetting();
                     return 0;
                 }
-                if (args[3] == "sudoku" && args.Length == 6) {
+                if ((args[3] == "sudoku" || args[3] == "sheet") && args.Length == 6) {
                     timeLimit = 55000;
-                    return Sudoku(int.Parse(args[5]));
+                    return Sudoku(int.Parse(args[5]), args[3] == "sheet");
                 }
                 Console.WriteLine(Navigate(args[3], args.Length == 6 ? args[5] : null));
             }

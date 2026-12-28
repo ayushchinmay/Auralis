@@ -48,13 +48,17 @@ def drive(root):
                     and b.cget('text') == 'Start apps if needed']
         sites, = [b for b in children(root) if b.winfo_class() == 'Checkbutton'
                   and b.cget('text') == 'Visit known websites on Enter or voice']
+        puzzles, = [b for b in children(root) if b.winfo_class() == 'Checkbutton'
+                    and b.cget('text') == 'Fill Sudoku on Enter or voice']
         assert ask.winfo_ismapped() and root.getboolean(root.getvar(ask.cget('variable')))
         assert automatic.winfo_ismapped() and not root.getboolean(root.getvar(automatic.cget('variable')))
         assert startup.winfo_ismapped() and not root.getboolean(root.getvar(startup.cget('variable')))
         assert sites.winfo_ismapped() and not root.getboolean(root.getvar(sites.cget('variable')))
+        assert puzzles.winfo_ismapped() and not root.getboolean(root.getvar(puzzles.cget('variable')))
         automatic.invoke()  # No command. Next launch must require a new opt-in.
         startup.invoke()
         sites.invoke()
+        puzzles.invoke()
     if mode == 'install':
         press('Install')
         assert (profile/'app/Open Computer Use.pyw').exists()
@@ -234,7 +238,7 @@ with patch.object(tk.Tk,'mainloop',drive), patch('tkinter.messagebox.showerror',
 def main():
     if not branch().startswith("lab/"):
         raise SystemExit("Use a lab branch.")
-    setup = Path("artifacts/distributions/Open-Computer-Use-0.96.1-Setup.pyw").resolve(strict=True)
+    setup = Path("artifacts/distributions/Open-Computer-Use-0.97.0-Setup.pyw").resolve(strict=True)
     with (nullcontext() if os.name == "nt" else private_x11()), TemporaryDirectory() as temp:
         home = Path(temp).resolve()
         env = dict(os.environ, LOCALAPPDATA=str(home), HOME=str(home), USERPROFILE=str(home))
@@ -250,7 +254,7 @@ def main():
 
         check(invoke(setup, "status") == "Not installed" and not root.exists(), "profile")
         invoke("-c", DRIVER, setup, "install", root)
-        check(invoke(setup, "status") == "Installed 0.96.1", "version")
+        check(invoke(setup, "status") == "Installed 0.97.0", "version")
         config = root/"data/config.yaml"
         data = json.loads(config.read_bytes())
         data["ollama"]["panel_inventory"] = False
@@ -273,7 +277,7 @@ def main():
         prior["version"] = "0.28.0"
         record.write_text(json.dumps(prior), encoding="utf8")
         invoke("-c", DRIVER, setup, "update", root)
-        check(invoke(setup, "status") == "Installed 0.96.1", "update")
+        check(invoke(setup, "status") == "Installed 0.97.0", "update")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke("-c", DRIVER, setup, "uninstall", root)
         check(invoke(setup, "status") == "Not installed", "uninstall")

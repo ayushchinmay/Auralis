@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.96.1
+# Install Open Computer Use 0.97.0
 
 ## Open an application
 
@@ -181,24 +181,38 @@ open a view, including source control queries and network requests.
 
 ## Solve a Sudoku
 
-1. In **Ask**, type “Open Sudoku” and choose **Open board**. Open Computer
-   Use requests an Edge InPrivate window with an offline practice board.
-   For your own puzzle, add a space and 81 digits in row order. Use a zero or
-   a dot for each blank. Only use public puzzle data. The browser launch
-   command and local page address contain the starting puzzle.
-2. Use **Pick window** and select the puzzle. Keep the entire grid visible.
-   Type “Solve this Sudoku”. **Preview** checks for a unique solution without
-   editing. **Solve** starts the cursor. To fill just one cell, ask
-   “Next Sudoku move” and click **Fill one**.
-3. For automatic entry, enable **Fill Sudoku on Enter or voice** for this
-   connection. Press Enter or use **Voice → Arm wake phrase**, say “Hey
-   cursor”, wait for Listening and say “Solve this Sudoku”. Automatic entry
-   starts off and resets when you reconnect. The browser menu permission
-   alone cannot approve puzzle edits.
-4. Move the mouse or press Esc to stop. The current digit may finish.
-   “Undo Sudoku” followed by **Undo cells** removes the last action's
-   verified entries only while the same board, window and connection are
-   unchanged. A refresh, user edit or new connection can invalidate undo.
+Start in **Ask** with the PID empty. If you picked an app earlier,
+clear its PID and choose **Connect** to return to named requests.
+Choose **Puzzle** for a draft, or type one of these requests.
+
+| Request | What happens after approval |
+| --- | --- |
+| Open and solve Sudoku in Chrome | Open a new offline board, fill the empty cells and check all 81 digits |
+| Open Sudoku in Edge | Open an offline board and remember its window for your next move |
+| Next Sudoku move | Fill one cell on the last verified board or the picked board |
+| Solve this Sudoku in Chrome | Check the visible puzzle in one running Chrome window and solve it |
+
+**Preview** checks a supplied puzzle without starting a browser.
+**Open and solve** runs the whole task. To try your own public puzzle,
+type “Solve Sudoku” followed by 81 digits in row order, optionally
+followed by “in Chrome”. Use zero or a dot for blanks. Separate the nine
+rows with spaces or slashes if you like. New boards default to Edge.
+The app requests a private window. The starting digits appear in the
+browser command line and in the local page address.
+
+For hands-free use, enable **Fill Sudoku on Enter or voice**. Also enable
+**Start apps if needed** to allow a new board. Choose **Voice → Arm wake
+phrase**, say “Hey cursor”, wait for Listening, then say “Open and solve
+Sudoku in Chrome”. These permissions start off and reset on reconnect.
+If multiple windows match a named request, pick the intended window.
+After a successful open or move, you can say “Solve Sudoku” without a
+browser name to continue on the same board.
+
+Move the mouse or press Esc to stop. The current digit may finish.
+Choose **Review undo** and then **Undo cells** to remove only the last
+action's verified entries. You can also type “Undo Sudoku”. Undo always
+requires a click and checks the whole grid. Refreshing, editing a cell,
+starting another board or changing connections can invalidate undo.
 
 The solver runs on the CPU. It preserves all existing digits, including
 your own entries. Conflicting or ambiguous puzzles and searches that reach
@@ -408,8 +422,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.96.1-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.96.1.txt)
+1. Get **Open-Computer-Use-0.97.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.97.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

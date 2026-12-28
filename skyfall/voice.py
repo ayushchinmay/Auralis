@@ -161,6 +161,9 @@ def title_commands(browser):
 
 def vocabulary(finder, *, ask=False, browser=None):
     """Keys are spoken forms. Values are ordinary panel requests, never action JSON."""
+    continuing = browser == "puzzle"
+    if continuing:
+        browser = "named"
     if finder:
         targets = {word: word for word in OPERATIONS if word != "abstain"}
     else:
@@ -191,6 +194,14 @@ def vocabulary(finder, *, ask=False, browser=None):
                 from .launch import CATALOG
                 tools = named_commands()
                 phrases.update(tools)
+                for name in ("Chrome", "Edge"):
+                    for action in ("Open and solve Sudoku", "Open Sudoku", "Solve Sudoku", "Solve this Sudoku",
+                                   "Next Sudoku move", "Undo Sudoku"):
+                        text = action + " in " + name
+                        phrases[text.lower()] = text
+                if continuing:
+                    phrases.update({"solve sudoku": "Solve Sudoku", "solve this sudoku": "Solve this Sudoku",
+                                    "next sudoku move": "Next Sudoku move", "undo sudoku": "Undo Sudoku"})
                 for app in CATALOG.values():
                     for verb in ("open", "start"):
                         phrases[verb + " " + app.spoken] = "Open " + app.title

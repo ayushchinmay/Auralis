@@ -1,5 +1,44 @@
 # Open Computer Use measurements
 
+## One-command Sudoku in 0.97.0
+
+On Windows x64 the installed panel heard a synthesized Windows Zira
+command to open and solve Sudoku in Chrome or Edge. Both startup and
+puzzle permissions were required before the voice draft could act.
+Each browser used a disposable profile on a private desktop with
+external browsing blocked. The lab simulated foreground transfer.
+Real window selection, signed executable checks, UI Automation reads
+and writes, board recognition, solving and undo remained enabled.
+
+| Installed test | Chrome | Edge |
+| --- | ---: | ---: |
+| Cold start, fill 51 cells and verify | 3,382 ms | 2,914 ms |
+| Fill 51 cells in a picked window | 2,288 ms | 2,291 ms |
+
+Each timing is one observation from the recognized command to the
+panel result. The timer excludes speech recognition and the separate
+observer that compared the entire grid with the expected solution.
+The second board used a different set of starting digits. The cursor
+refused to choose between two windows by browser name and continued
+on the remembered board without touching the first one. A third launch
+substituted a different valid sheet and received no edits.
+
+Both routes stopped at the eight-cell boundary when the fixture
+signalled Stop. Undo restored the exact starting entries. A modified
+sheet containing a password field was rejected. These tests used
+local, script-free puzzles. They do not establish performance on a live
+website, arbitrary puzzle types, physical interruption or other agents.
+
+A separate 0.96.1 to 0.97.0 upgrade preserved settings, recovery files
+and a synthetic note through restart and uninstall. Automatic Sudoku
+permission was off on restart.
+
+```powershell
+python -m benchmarks.editor_navigation_lab --installed launch/puzzle-chrome launch/puzzle-msedge
+python -m benchmarks.sudoku_lab --installed
+python -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows runtime check in 0.96.1
 
 The installed runtime passed 17 browser unit tests and 11 model

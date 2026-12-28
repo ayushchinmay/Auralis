@@ -153,8 +153,25 @@ that a workspace or extension is safe. Use trusted editors and projects.
 
 The browser menu permission does not grant puzzle edits. Require a specific
 action or a separate, per-connection opt-in for Enter and voice. Undo always
-requires its button. The browser must have been picked by window and pass
-the existing process, user, elevation, ownership and executable checks.
+requires its button. Use a picked window, one matching named browser
+window, or a verified board from this session. Named requests require
+an unelevated caller and a signed browser in a standard location.
+The board reference grants no general desktop connection.
+
+Automatic practice startup needs both puzzle and startup permissions.
+An explicit open button permits one new window. Request private browsing
+with the inert offline board. The browser can still load its profile,
+start network activity or apply administrator policies. Compare window
+handles from before and after launch. Require one new ready window
+belonging to the verified browser, even if a running browser received
+the launch. Require the exact requested page digest and the expected
+starting digits before writing. Never adopt an existing window for a new
+board. A stop leaves any newly opened window in place.
+
+To resume, verify the same process, start time, window, document, table,
+cell identities and clue layout. Reject a different board even if it
+uses the same template. Named existing-board requests require a unique
+window unless resuming the previous board or reviewing its undo.
 
 Accept only the pinned script-free data page or the direct HTTPS Web Sudoku
 board on the east host. The user must trust that website and the browser
@@ -168,7 +185,9 @@ solution. Recheck the UI Automation target immediately before writing a
 digit through the matching accessibility object. Check each result and
 verify the entire grid between batches. Stop on mismatches without retry.
 While stopping, observe an already-issued write briefly to record a possible
-undo. Do not clear an entry unless the prior connection, board identity
+undo. A stalled accessibility call may prevent that final check. After
+a short grace period, stop only the owned helper. Do not clear an
+entry unless the prior connection, board identity
 and complete post-action grid still match. An interrupted provider,
 navigation or process exit can leave changes that require manual review.
 

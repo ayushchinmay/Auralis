@@ -4,6 +4,7 @@ Discovery uses window class, ownership and executable identity. No window
 titles, tab lists, command lines or accessibility trees enter the selector.
 """
 from contextlib import contextmanager
+from functools import partial
 import ctypes as c
 from ctypes import wintypes as w
 import ntpath
@@ -168,30 +169,32 @@ def select(app, stop, *, expected_path=None):
                         ntpath.normcase(check.image_path() or "") not in paths):
                     raise ProbeError("named_changed")
 
-        def focus(guard, *, previous=None):
-            guard.check()
-            if guard.boundary[1] == hwnd:
-                return
-            if previous is None:
-                caller = w.DWORD()
-                if (not desktop.identity(guard.boundary[1], c.byref(caller)) or caller.value != os.getpid()):
-                    raise ProbeError("named_focus")
-            else:
-                # A sequence retains the preceding window lease. Never adopt
-                # an unrelated foreground window as the source of the handoff.
-                _, source, verify_previous, _ = previous
-                if guard.boundary[1] != source:
-                    raise ProbeError("named_focus")
-                verify_previous(stop)
-            guard.check()
-            if not desktop.activate(hwnd):
-                raise ProbeError("named_focus")
-            until = time.monotonic() + .45
-            while time.monotonic() < until:
-                guard.check()
-                if guard.boundary[1] == hwnd:
-                    return
-                stop.wait(.01)
-            raise ProbeError("named_focus")
+        yield pid, hwnd, verify, partial(focus_window, desktop, hwnd, stop)
 
-        yield pid, hwnd, verify, focus
+
+def focus_window(desktop, hwnd, stop, guard, *, previous=None):
+    """Hand off focus to the checked window, preserving the physical input clock."""
+    guard.check()
+    if guard.boundary[1] == hwnd:
+        return
+    if previous is None:
+        caller = w.DWORD()
+        if (not desktop.identity(guard.boundary[1], c.byref(caller)) or caller.value != os.getpid()):
+            raise ProbeError("named_focus")
+    else:
+        # A sequence retains the preceding window lease. Never adopt
+        # an unrelated foreground window as the source of the handoff.
+        _, source, verify_previous, _ = previous
+        if guard.boundary[1] != source:
+            raise ProbeError("named_focus")
+        verify_previous(stop)
+    guard.check()
+    if not desktop.activate(hwnd):
+        raise ProbeError("named_focus")
+    until = time.monotonic() + .45
+    while time.monotonic() < until:
+        guard.check()
+        if guard.boundary[1] == hwnd:
+            return
+        stop.wait(.01)
+    raise ProbeError("named_focus")

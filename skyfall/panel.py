@@ -28,6 +28,7 @@ LINE = "#d6dfe6"
 GREEN = "#056451"
 MINT = "#c4f5de"
 FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
+PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Undo cells")
 
 ERRORS = {
     "filter_window": "Choose a trusted WPF window with a single local filter and list.",
@@ -590,7 +591,8 @@ class Panel:
                                                      'Apps may restore sessions or connect to the network.')
         if self.auto_sudoku.get():
             tools = " Browser tools can also open." if self.auto_open.get() else ""
-            self.voice_detail.configure(text=f'After “{phrase}”, wait for Listening. “Solve Sudoku” will fill the board.'
+            example = "Solve Sudoku" if self.work.pid or self.work.sudoku_target else "Solve Sudoku in Chrome"
+            self.voice_detail.configure(text=f'After “{phrase}”, wait for Listening. “{example}” will fill the board.'
                                              + tools + " Audio stays local.")
         if self.auto_sites.get():
             self.voice_detail.configure(text="Recognized website requests can contact sites immediately. "
@@ -608,7 +610,7 @@ class Panel:
         find, ask = self.find_mode.get(), self.ask_mode.get()
         browser = self.target_image if ask else None
         if ask and self.work.pid is None and not self.pid_text.get().strip():
-            browser = "named"
+            browser = "puzzle" if self.work.sudoku_target else "named"
         self.voice_back.focus_set()
         self.voice_start.configure(state="disabled")
         self.voice_wake.configure(state="disabled")
@@ -676,6 +678,9 @@ class Panel:
         if self.navigation_action() in ("Open site", "Search web"):
             self.preview_visit()
             return
+        if self.navigation_action() in PUZZLE_ACTIONS:
+            self.describe_puzzle()
+            return
         if self.navigation_action() in ("Open apps", "Run tools"):
             self.preview_sequence()
             return
@@ -741,6 +746,7 @@ class Panel:
         return ((self.auto_open.get() and action in ("Open", "Open with AI", "Run tools", "Switch tab"))
                 or (action == "Open site" and self.auto_sites.get() is True)
                 or (self.auto_open.get() and self.allow_start.get() and action in ("Open app", "Open apps"))
+                or (self.auto_sudoku.get() and self.allow_start.get() and action in ("Open board", "Open and solve"))
                 or (self.auto_sudoku.get() and action in ("Solve", "Fill one")))
 
     def named_app(self):
@@ -770,18 +776,19 @@ class Panel:
 
     def navigation_action(self):
         from .navigation import plan, navigation_question
-        from .sudoku import practice_request, request
+        from .sudoku import request
+        from .puzzle_window import request as puzzle
         from .tab_titles import request as by_title
         from .websites import request as website
         if os.name == "nt" and self.ask_mode.get():
             named = self.work.pid is None and not self.pid_text.get().strip() and not self.target_image
             picked = self.work.pid and self.pid_text.get().strip() == str(self.work.pid) and self.target_image
+            if named and (board := puzzle(self.text.get(), self.work.sudoku_target)):
+                return board.action
             if (named or picked) and (tab := by_title(self.text.get(), self.target_image)):
                 return "Switch tab" if tab[1] else "Restore tab"
             if (named or picked) and (visit := website(self.text.get(), self.target_image)):
                 return "Search web" if visit.query else "Open site"
-        if os.name == "nt" and self.ask_mode.get() and practice_request(self.text.get()):
-            return "Open board"
         if app := self.named_app():
             from .launch import request as start_request
             if start_request(self.text.get().strip()):
@@ -801,6 +808,22 @@ class Panel:
                 return "Open"
             if self.ai.get() and navigation_question(text, self.target_image):
                 return "Open with AI"
+
+    def describe_puzzle(self):
+        from .launch import CATALOG
+        from .puzzle_window import request
+        task = request(self.text.get(), self.work.sudoku_target) if self.work.pid is None else None
+        if task and task.grid:
+            browser = CATALOG[task.app].title
+            action = " and fill the empty cells" if task.task == "solve" else ""
+            self.message("Offline Sudoku in " + browser, "Open a new private window" + action +
+                         ". The starting digits appear in the browser command line. Preview stays local.")
+        elif self.navigation_action() == "Undo cells":
+            self.message("Review Sudoku undo", "Restore only the last verified entries on the same unchanged board.")
+        else:
+            target = ("the last verified board" if task and task.resume else
+                      "one running " + CATALOG[task.app].title + " window" if task else "the picked window")
+            self.message("Sudoku", f"Use {target}. Preview checks the clues. A live site can see puzzle edits.")
 
     def preview_visit(self):
         from .launch import CATALOG
@@ -882,15 +905,8 @@ class Panel:
         if preview and action in ("Open apps", "Run tools"):
             return self.preview_sequence()
         text, ai = self.text.get().strip(), self.ai.get()
-        if action == "Open board":
-            if preview:
-                self.message("Offline Sudoku", "Choose Open board to start a private Edge window, then Pick window.")
-                return
-            from .sudoku import open_sheet, practice_request
-            grid = practice_request(text)
-            self.dispatch(lambda: open_sheet(grid),
-                          lambda _: self.message("Board requested", "Pick the Edge window, then ask “Solve this Sudoku”."))
-            return
+        if action in PUZZLE_ACTIONS and automatic and not self.automatic_action():
+            return self.describe_puzzle()
         try:
             boundary = input_boundary()
         except ProbeError:
@@ -923,7 +939,7 @@ class Panel:
             self.dispatch(lambda: self.work.chrome_appearance(text, boundary=boundary, stop=self.stop),
                           lambda result: self.message(result.title, result.detail))
             return
-        if action in ("Solve", "Fill one", "Undo cells"):
+        if action in PUZZLE_ACTIONS:
             self.message("Checking Sudoku…" if preview else "Working on Sudoku…",
                          "Move the mouse or press Esc to stop.")
             self.applying = not preview
@@ -1102,7 +1118,10 @@ class Panel:
             self.move_button.configure(state=state)
         if not self.plan:
             self.apply.configure(state="disabled")
-        if action in ("Switch tab", "Restore tab"):
+        if action in PUZZLE_ACTIONS:
+            if not self.work.sudoku_receipt:
+                self.undo.configure(state="disabled")
+        elif action in ("Switch tab", "Restore tab"):
             if not self.work.title_receipt:
                 self.undo.configure(state="disabled")
         elif action == "Change Chrome":
@@ -1122,6 +1141,7 @@ class Panel:
 
     def pid_changed(self, *_):
         self.work.title_receipt = None
+        self.work.sudoku_receipt = self.work.sudoku_target = None
         self.auto_sites.set(False)
         self.work.app_replay = None
         self.auto_open.set(False)
@@ -1153,9 +1173,12 @@ class Panel:
                     self.auto_toggle.pack(anchor="w", before=self.note)
                     self.launch_toggle.pack(anchor="w", before=self.note)
                     self.site_toggle.pack(anchor="w", before=self.note)
+                    self.sudoku_toggle.pack(anchor="w", before=self.note)
                 how = ("Enter or voice brings a single matching window forward and opens the tool."
                        if self.auto_open.get() else "Choose Open to bring one matching window forward. Enter previews.")
-                if self.navigation_action() in ("Open site", "Search web"):
+                if self.navigation_action() in PUZZLE_ACTIONS:
+                    self.describe_puzzle()
+                elif self.navigation_action() in ("Open site", "Search web"):
                     self.preview_visit()
                 elif self.navigation_action() in ("Switch tab", "Restore tab"):
                     self.preview_tab_switch()
@@ -1171,7 +1194,10 @@ class Panel:
                 self.auto_toggle.pack_forget()
                 self.launch_toggle.pack_forget()
                 self.site_toggle.pack_forget()
+                self.sudoku_toggle.pack_forget()
                 self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
+            elif self.navigation_action() in PUZZLE_ACTIONS:
+                self.describe_puzzle()
             elif self.navigation_action() in ("Open site", "Search web"):
                 self.preview_visit()
             elif self.navigation_action() in ("Switch tab", "Restore tab"):
@@ -1279,6 +1305,8 @@ class Panel:
                     index, total, title = app_status
                     self.message(f"Stopped at {title}", f"Verified {index} of {total} apps. " +
                                  ERRORS.get(str(error), "Check the last window before retrying."))
+                elif applied and self.ask_mode.get() and self.navigation_action() in PUZZLE_ACTIONS:
+                    self.message("Sudoku stopped", ERRORS.get(str(error), "Check the board before retrying."))
                 elif applied and self.ask_mode.get():
                     self.message(f"Stopped · {self.work.completed} verified",
                                  "Check the app before retrying. A change may have taken effect. " +
@@ -1378,6 +1406,8 @@ class Panel:
             self.dispatch(self.session.release_model, lambda _: self.reset())
 
     def quick(self, text):
+        if text == "undo" and self.navigation_action() in PUZZLE_ACTIONS and self.work.sudoku_receipt:
+            text = "Undo Sudoku"
         if text == "replay" and self.ask_mode.get() and self.work.app_replay and not self.pid_text.get().strip():
             text = self.work.app_replay
         if text == "undo" and self.navigation_action() == "Change Chrome":
@@ -1407,7 +1437,7 @@ class Panel:
                         self.app_choices.pack(fill="x", before=self.checkbox.master)
                         self.shortcuts[0].configure(text="Apps ▴")
                     return
-                examples = ["", "Open privacy settings in Chrome", "Open Search then Problems in VS Code", "Open Sudoku"]
+                examples = ["", "Open privacy settings in Chrome", "Open Search then Problems in VS Code", "Open and solve Sudoku"]
             elif os.name != "nt":
                 examples[2:] = ["Circle tab 2", "Next tab then last tab"]
             self.text.set(examples[index])
@@ -1445,6 +1475,7 @@ class Panel:
         self.mode_changed()
 
     def mode_changed(self, *, initial=False):
+        self.work.sudoku_receipt = self.work.sudoku_target = None
         self.work.app_replay = None
         find = self.find_mode.get()
         for button in (self.undo, self.replay, self.apply, self.forget, self.remember, self.crop_button, self.names_button):
@@ -1519,6 +1550,8 @@ class Panel:
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        if self.navigation_action() in PUZZLE_ACTIONS:
+            return self.open_destination(preview=True)
         if self.navigation_action() in ("Open site", "Search web"):
             return self.preview_visit()
         if self.navigation_action() in ("Switch tab", "Restore tab"):
@@ -1538,8 +1571,6 @@ class Panel:
             self.message(CATALOG[app].title + " · Preview", scope + CATALOG[app].title +
                          (" → " + steps if steps else "") + ". Choose Open to proceed.")
             return
-        if self.navigation_action() in ("Open board", "Solve", "Fill one", "Undo cells"):
-            return self.open_destination(preview=True)
         if os.name == "nt":
             from .chrome_appearance import request as preference
             if preference(text, "chrome.exe"):
@@ -1548,8 +1579,12 @@ class Panel:
                 self.message("Pick a Chrome window", "Choose Pick window and switch to the Chrome profile you want to change.")
                 return
             from .sudoku import request
+            from .puzzle_window import request as puzzle
+            if puzzle(text):
+                self.message("Open a new board", "Clear the PID and choose Connect to start a new Sudoku session.")
+                return
             if request(text, "chrome.exe") or request(text, "msedge.exe"):
-                self.message("Pick a Sudoku window", "Choose the matching Chrome or Edge board, then ask again.")
+                self.message("Name the browser", "Try “Solve Sudoku in Chrome” or choose Pick window.")
                 return
         from .appearance import TASK as appearance_task, AppearanceDialog
         if match := appearance_task.fullmatch(text):
@@ -1890,6 +1925,9 @@ class Panel:
 
     def connect(self):
         value = self.pid.get().strip()
+        if not value and os.name == "nt" and self.ask_mode.get():
+            self.attach(None)
+            return
         if not value.isascii() or not value.isdigit() or len(value) > 10 or not 0 < int(value) < 2**31:
             self.reset()
             self.message("Enter a valid PID", "Use a process ID from your system task manager.")
@@ -1902,7 +1940,10 @@ class Panel:
         requested = self.named_app() if pid and handle else None
         if pid and handle and self.ask_mode.get():
             from .chrome_appearance import request
+            from .puzzle_window import request as puzzle
             from .tab_titles import request as by_title
+            if (task := puzzle(self.text.get())) and not task.grid and task.task != "undo":
+                requested = task.app
             if (tab := by_title(self.text.get())) and tab[1]:
                 requested = tab[0]
             if request(self.text.get().strip(), "chrome.exe"):

@@ -1,9 +1,11 @@
-"""Local, script-free Sudoku sheet and commands for a picked Windows browser."""
+"""Local, script-free Sudoku sheet and verified browser actions."""
 from base64 import b64encode
 from dataclasses import dataclass
+from hashlib import sha256
 import re
 import subprocess
-from threading import Timer
+from threading import Event, Thread
+from time import monotonic
 
 from .interruption import DispatchGuard
 from .ollama import ProbeError
@@ -65,22 +67,10 @@ def request(text, image):
 
 
 def practice_request(text):
-    if type(text) is str and text.isprintable() and len(text) <= 120:
-        m = re.fullmatch(r"open (?:practice )?sudoku(?: ([0-9.]{81}))?", text.strip().lower())
-        if m:
-            return (m[1] or PRACTICE).replace(".", "0")
-
-
-def open_sheet(grid):
-    from .pages import browser
-    launcher = browser()
-    if not launcher:
-        raise ProbeError("page_browser")
-    try:
-        subprocess.Popen([*launcher, sheet(grid)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
-    except OSError:
-        raise ProbeError("page_browser") from None
+    from .puzzle_window import request as puzzle
+    task = puzzle(text)
+    if task and task.task == "open":
+        return task.grid
 
 
 UNITS = tuple((i // 9, 9 + i % 9, 18 + i // 27 * 3 + i % 9 // 3) for i in range(81))
@@ -171,7 +161,7 @@ def proposal(task, identity, grid, receipt, check):
     return status, answer
 
 
-def exchange(proc, task, receipt, preview, check, progress=None):
+def exchange(proc, task, receipt, preview, check, progress=None, *, accept=None):
     """Only the grid, a session fingerprint and a proposed set of digits cross this pipe."""
     line = proc.stdout.readline(180).strip()
     ready = re.fullmatch(rb"ready ([0-9a-f]{64}) ([0-9]{81})", line)
@@ -179,6 +169,14 @@ def exchange(proc, task, receipt, preview, check, progress=None):
         return "page" if line == b"page 0" else "grid", 0, receipt
     identity, grid = (field.decode("ascii") for field in ready.groups())
     check()
+    if accept is not None and not accept(identity, grid):
+        proc.stdin.write(b"stop\n")
+        proc.stdin.flush()
+        return "stale", 0, receipt
+    if task == "open":
+        proc.stdin.write(b"stop\n")
+        proc.stdin.flush()
+        return "opened", 0, None
     status, answer = proposal(task, identity, grid, receipt, check)
     if answer is None or preview:
         proc.stdin.write(b"stop\n")
@@ -191,7 +189,12 @@ def exchange(proc, task, receipt, preview, check, progress=None):
     proc.stdin.flush()
     previous = 0
     while True:
-        result = re.fullmatch(rb"(done|changed|passive|batch) ([0-9]{1,2})", proc.stdout.readline(40).strip())
+        line = proc.stdout.readline(40)
+        if not line and previous:
+            # The last complete batch is the most we can attest to after
+            # a stalled provider. Undo still requires the exact whole grid.
+            line = f"changed {previous}".encode("ascii")
+        result = re.fullmatch(rb"(done|changed|passive|batch) ([0-9]{1,2})", line.strip())
         if not result or not previous <= int(result[2]) <= len(changes):
             return "changed", 0, None
         if result[1] != b"batch":
@@ -221,37 +224,74 @@ def exchange(proc, task, receipt, preview, check, progress=None):
     return {"undo": "undone", "solve": "solved", "step": "filled"}[task], count, receipt
 
 
+def _watch_helper(proc, stop, finished):
+    """Bound a stalled UIA call even if it cannot poll the native stop event."""
+    deadline = monotonic() + 60
+    while not finished.wait(.025):
+        if stop.is_set():
+            # Allow the 450 ms final cell read to report its verified prefix.
+            if finished.wait(.55):
+                return
+        elif monotonic() < deadline:
+            continue
+        if proc.poll() is None:
+            proc.kill()  # Only BrowserNav, never the browser or its helpers.
+        return
+
+
 def run_board(work, task, boundary, stop, *, preview=False, progress=None):
     work._verify(stop)
     image = (work.check.image_name() or "").lower()
     if (image not in ("chrome.exe", "msedge.exe") or not work.writable or not work.handle
             or boundary is None or task not in ("step", "solve", "undo")):
         raise ProbeError("tabs_window")
+    return run_verified(work, task, boundary, stop, preview, progress,
+                        image[:-4], (work.pid, work.handle, work._verify, None))
+
+
+def run_verified(work, task, boundary, stop, preview, progress, app, window, *, expected_grid=None, accept=None):
+    pid, handle, verify, focus = window
     batch = work.session.config["safety"]["max_batch"]
-    with (DispatchGuard(boundary, stop, target_focus=work.handle) as guard,
+    with (DispatchGuard(boundary, stop, target_focus=handle) as guard,
           compiled_helper(work.session.run, "BrowserNav") as program):
         def check():
             guard.check()
-            work._verify(stop)
+            verify(stop)
+
+        def ready(identity, grid):
+            if expected_grid is not None and grid != expected_grid:
+                return False
+            if accept and not accept(identity, grid):
+                return False
+            if not preview and focus:
+                focus(guard)
+                check()
+            return True
 
         check()
-        args = [program, str(work.pid), str(work.handle), image[:-4], "sudoku", guard.signal.key, str(batch)]
+        mode = "sheet" if expected_grid is not None else "sudoku"
+        args = [program, str(pid), str(handle), app, mode, guard.signal.key, str(batch)]
         with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                               creationflags=subprocess.CREATE_NO_WINDOW) as proc:
-            timer = Timer(60, proc.kill)
-            timer.daemon = True
-            timer.start()
+            finished = Event()
+            watcher = Thread(target=_watch_helper, args=(proc, guard.stop, finished), daemon=True)
+            watcher.start()
             try:
-                state, count, work.sudoku_receipt = exchange(proc, task, work.sudoku_receipt, preview, check, progress)
+                if expected_grid is not None:
+                    digest = sha256(sheet(expected_grid).encode("ascii")).hexdigest()
+                    proc.stdin.write((digest + "\n").encode("ascii"))
+                    proc.stdin.flush()
+                state, count, work.sudoku_receipt = exchange(proc, task, work.sudoku_receipt, preview,
+                                                            check, progress, accept=ready)
             except (OSError, subprocess.SubprocessError):
                 state, count = "changed", 0
             finally:
-                timer.cancel()
-                timer.join()
+                finished.set()
+                watcher.join()
                 if proc.poll() is None:
                     proc.kill()
         work.session.run.emit(dict(event="sudoku", status=state, cells=count, preview=preview))
         if stop.is_set() and state not in ("solved", "undone", "filled"):
             return "interrupted", count
-        work._verify(None)
+        verify(None)
         return state, count

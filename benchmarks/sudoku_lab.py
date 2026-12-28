@@ -26,6 +26,8 @@ from skyfall.voice import DEFAULTS, transcribe
 from skyfall.windows import compiled_helper
 
 SOLUTION = "534678912672195348198342567859761423426853791713924856961537284287419635345286179"
+SHUFFLE = str.maketrans("123456789", "567891234")
+SECOND = PRACTICE.translate(SHUFFLE)
 
 
 def address(compact):
@@ -60,6 +62,106 @@ $digits
     return subprocess.check_output([path, "-NoProfile", "-NonInteractive", "-Command",
                                     script.replace("WINDOW", str(hwnd))], timeout=15,
                                    creationflags=subprocess.CREATE_NO_WINDOW).decode("ascii").strip()
+
+
+def named_puzzle(panel, app, children, requested, run, wait, windows):
+    browser = "Chrome" if app == "chrome" else "Edge"
+    wait()
+    check(panel.sudoku_toggle.winfo_ismapped() and not panel.auto_sudoku.get(), "initial puzzle permission")
+    with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+        audio = synthesize(sample, "open and solve sudoku in " + browser.lower(), "Zira")
+        draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
+                           ask=True, browser="named")
+    check(draft.text == "Open and solve Sudoku in " + browser, "spoken intent")
+    panel.auto_toggle.invoke()
+    panel.launch_toggle.invoke()
+    panel.voice_draft(draft)
+    check(not panel.busy and panel.navigation_action() == "Open and solve", "unexpected start")
+    panel.preview()
+    wait()
+    check(not children and panel.summary.cget("text") == "One solution", "preview launched")
+    panel.launch_toggle.invoke()
+    panel.sudoku_toggle.invoke()
+    panel.voice_draft(draft)
+    check(not panel.busy and not children, "automatic startup")
+    panel.launch_toggle.invoke()
+    start = time.monotonic()
+    panel.voice_draft(draft)
+    wait()
+    elapsed = round(1000 * (time.monotonic()-start))
+    target = panel.work.sudoku_target
+    check(target and panel.summary.cget("text") == "Sudoku solved", "cold "+panel.summary.cget("text")+
+          " "+panel.detail.cget("text"))
+    check(len(children) == 1 and requested == [target.handle] and observe(target.handle) == SOLUTION,
+          "wrong initial board")
+    check(not panel.work.pid and not panel.work.writable and not panel.work.check, "general grant")
+    requested.clear()
+    panel.undo.invoke()
+    wait()
+    check(not requested and panel.summary.cget("text") == "Undo available" and not panel.automatic_action(),
+          "undo must require explicit click")
+    panel.open_button.invoke()
+    wait()
+    check(observe(target.handle) == PRACTICE, "wrong undo")
+    requested.clear()
+    panel.text.set("Next Sudoku move in " + browser)
+    panel.open_button.invoke()
+    wait()
+    one = SOLUTION[:3] + PRACTICE[3:]
+    check(observe(target.handle) == one and len(children) == 1 and requested == [target.handle], "named step")
+    requested.clear()
+    panel.text.set("Open Sudoku " + SECOND + " in " + browser)
+    panel.open_button.invoke()
+    wait()
+    other = panel.work.sudoku_target
+    check(len(children) == 2 and other and other.handle != target.handle and observe(other.handle) == SECOND
+          and panel.summary.cget("text") == "Sudoku ready", "second board "+panel.summary.cget("text")+
+          " "+panel.detail.cget("text"))
+    requested.clear()
+    panel.text.set("Solve Sudoku in " + browser)
+    panel.open_button.invoke()
+    wait()
+    check(not requested and "More than one" in panel.detail.cget("text"), "ambiguous board")
+    panel.text.set("Solve Sudoku")
+    panel.open_button.invoke()
+    wait()
+    check(requested == [other.handle] and observe(other.handle) == SOLUTION.translate(SHUFFLE)
+          and observe(target.handle) == one, "wrong board resumed")
+    requested.clear()
+    panel.undo.invoke()
+    wait()
+    panel.open_button.invoke()
+    wait()
+    check(observe(other.handle) == SECOND, "multi-window undo")
+    requested.clear()
+    stop = ApprovalStop()
+    result = panel.work.sudoku("Solve Sudoku", boundary=(70, panel.root.winfo_id()), stop=stop,
+                               progress=lambda count, total: stop.set())
+    batch = panel.session.config["safety"]["max_batch"]
+    edited = [i for i, value in enumerate(SECOND) if value == "0"][:batch]
+    partial = "".join(value if i not in edited else SOLUTION[i].translate(SHUFFLE) for i, value in enumerate(SECOND))
+    check(result.outcome == "interrupted" and requested == [other.handle] and observe(other.handle) == partial,
+          "named stop prefix")
+    requested.clear()
+    panel.open_button.invoke()
+    wait()
+    check(observe(other.handle) == SECOND and observe(target.handle) == one, "named stop undo")
+    requested.clear()
+    panel.text.set("Open and solve Sudoku in " + browser)
+    panel.open_button.invoke()
+    wait()
+    fresh = [handle for handle, _, _ in windows() if handle not in (other.handle, target.handle)]
+    check(len(children) == 3 and len(fresh) == 1 and not requested and
+          panel.summary.cget("text") == "Board not verified" and panel.work.sudoku_target == other and
+          observe(fresh[0]) == SECOND, "substitute board accepted")
+    check(not panel.session.router and all(grid not in str(run.events) for grid in
+          (SOLUTION, PRACTICE, SECOND, SOLUTION.translate(SHUFFLE))), "puzzle privacy")
+    panel.attach(None)
+    wait()
+    check(not panel.work.sudoku_target and not panel.work.sudoku_receipt and not panel.auto_sudoku.get(),
+          "stale puzzle")
+    return dict(browser=browser, cold_solve_ms=elapsed, speech=True, undo=True, step=True, resumed=True,
+                ambiguous_refused=True, substitute_refused=True, stopped_at=batch, restored=True, verified_cells=102)
 
 
 def exercise(desk, name, pid, hwnd, app, compact):
@@ -147,7 +249,7 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.96.1") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.97.0") if "--installed" in sys.argv else None
         for app in ("Chrome", "Edge"):
             for tampered in (False, True):
                 print(json.dumps(trial(app, package, tampered, paths=4)), flush=True)

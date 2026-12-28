@@ -1,0 +1,179 @@
+"""One named Sudoku turn or a continuation of the exact verified board."""
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
+from functools import partial
+import ntpath
+import os
+import re
+import subprocess
+import time
+
+from . import interruption, launch, named_window, sudoku, target
+from .interruption import DispatchGuard
+from .ollama import ProbeError
+from .tab_titles import BROWSERS, SCOPE
+
+
+@dataclass(frozen=True, repr=False)
+class Board:
+    app: str
+    pid: int
+    handle: int
+    identity: str
+
+
+@dataclass(frozen=True, repr=False)
+class Puzzle:
+    app: str
+    task: str
+    grid: str = ""
+    resume: Board | None = None
+
+    @property
+    def action(self):
+        if self.grid:
+            return "Open board" if self.task == "open" else "Open and solve"
+        return {"solve": "Solve", "step": "Fill one", "undo": "Undo cells"}[self.task]
+
+
+NEW = re.compile(r"(open|open and solve|solve) (?:a |the )?(?:practice )?sudoku"
+                 r"(?: ([0-9.]{81}|[0-9.]{9}(?:[ /][0-9.]{9}){8}))?( then solve it| and solve it)?")
+
+
+def request(text, board=None):
+    if type(text) is not str or not text.isascii() or not text.isprintable() or len(text) > 160:
+        return None
+    words = " ".join(text.lower().split()).removeprefix("please ")
+    # A trailing dot may represent the last empty square of a supplied puzzle.
+    if not re.search(r"[0-9.]\.$", words):
+        words = words.removesuffix(".")
+    scope = SCOPE.search(words)
+    app = BROWSERS[scope[1]] if scope else None
+    task = words[:scope.start()] if scope else words
+    if SCOPE.search(task):
+        return None
+    if match := NEW.fullmatch(task):
+        verb, digits, tail = match.groups()
+        if tail and verb != "open":
+            return None
+        if verb != "solve" or digits:
+            grid = (digits or sudoku.PRACTICE).replace(" ", "").replace("/", "").replace(".", "0")
+            kind = "open" if verb == "open" and not tail else "solve"
+            return Puzzle(app or "msedge", kind, grid)
+    if not app and not isinstance(board, Board):
+        return None
+    name = app or board.app
+    if action := sudoku.request(task, name + ".exe"):
+        # Unscoped commands only resume a previously verified board. An undo
+        # must also match that board even if there are several browser windows.
+        resume = board if not app or (action == "undo" and board and board.app == app) else None
+        return Puzzle(name, action, resume=resume)
+
+
+def _launch(path, command, boundary, stop):
+    private = "--incognito" if command.app == "chrome" else "--inprivate"
+    args = [str(path), private, "--new-window", sudoku.sheet(command.grid)]
+    env = launch.application_environment()
+    if stop.is_set() or interruption.input_boundary() != boundary:
+        raise ProbeError("tabs_cancelled")
+    try:
+        return subprocess.Popen(args, executable=str(path), cwd=str(path.parent), env=env,
+                                close_fds=True, shell=False, creationflags=subprocess.CREATE_NO_WINDOW,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        raise ProbeError("launch_failed") from None
+
+
+def _new_window(desktop, original, boundary, stop):
+    """An existing browser process may receive the request. Never adopt an old window."""
+    sample = interruption.input_reader()
+    deadline = time.monotonic() + 15
+    last = None
+    while time.monotonic() < deadline:
+        tick, foreground = sample()
+        if stop.is_set() or tick != boundary[0]:
+            raise ProbeError("tabs_cancelled")
+        fresh = [row for row in desktop.roots(named_window.CHROMIUM) if row[1] not in original]
+        if len(fresh) > 1:
+            raise ProbeError("named_ambiguous")
+        current = fresh[0] if fresh else None
+        if foreground != boundary[1] and (not current or foreground != current[1]):
+            raise ProbeError("tabs_cancelled")
+        if current and desktop.ready(current[1]):
+            if current == last:
+                return current[:2]
+            last = current
+        else:
+            last = None
+        stop.wait(.08)
+    raise ProbeError("launch_timeout")
+
+
+@contextmanager
+def _specific(desktop, path, pid, handle, stop):
+    with target.bind(pid, handle) as owner:
+        def verify(signal):
+            owner()
+            if signal is not None and signal.is_set():
+                raise ProbeError("tabs_cancelled")
+            if (ntpath.normcase(owner.image_path() or "") != ntpath.normcase(path)
+                    or not desktop.ready(handle) or not any((p, h) == (pid, handle)
+                        for p, h, _ in desktop.roots(named_window.CHROMIUM))):
+                raise ProbeError("named_changed")
+        verify(stop)
+        yield pid, handle, verify, partial(named_window.focus_window, desktop, handle, stop)
+
+
+def run(work, command, boundary, stop, *, preview=False, progress=None):
+    if (os.name != "nt" or work.pid is not None or work.check is not None or not boundary or stop is None
+            or stop.is_set() or command.app not in ("chrome", "msedge")):
+        raise ProbeError("tabs_window")
+    if command.task == "undo" and (not command.resume or not work.sudoku_receipt or
+                                   command.resume.identity != work.sudoku_receipt.identity):
+        return "stale", 0
+    if command.grid:
+        if command.task == "solve":
+            status, answer = sudoku.solve(command.grid, lambda: _still_running(stop))
+            if status != "unique" or preview:
+                return status, command.grid.count("0") if answer else 0
+        if preview:
+            return "practice", 0
+    desktop = named_window.Desktop()
+    previous = command.resume
+    with ExitStack() as stack:
+        caller = stack.enter_context(target.caller(boundary[1]))
+        path = stack.enter_context(launch.executable(command.app, desktop))
+        if command.grid:
+            with DispatchGuard(boundary, stop) as guard:
+                original = {hwnd for _, hwnd, _ in desktop.roots(named_window.CHROMIUM)}
+                caller()
+                guard.check()
+            # The new browser may receive foreground immediately. Permit
+            # that handoff only while looking for the new window below.
+            child = _launch(path, command, boundary, stop)
+            pid, handle = _new_window(desktop, original, boundary, stop)
+            window = stack.enter_context(_specific(desktop, path, pid, handle, stop))
+        elif previous:
+            if previous.app != command.app or previous != work.sudoku_target:
+                return "stale", 0
+            window = stack.enter_context(_specific(desktop, path, previous.pid, previous.handle, stop))
+        else:
+            window = stack.enter_context(named_window.select(command.app, stop, expected_path=path))
+        caller()
+        observed = None
+
+        def remember(identity, grid):
+            nonlocal observed
+            observed = Board(command.app, *window[:2], identity)
+            return previous is None or observed == previous
+
+        state, count = sudoku.run_verified(work, command.task, boundary, stop, preview, progress, command.app,
+                                           window, expected_grid=command.grid or None, accept=remember)
+        if not preview and observed and (state == "opened" or count):
+            work.sudoku_target = observed
+        return state, count
+
+
+def _still_running(stop):
+    if stop.is_set():
+        raise ProbeError("tabs_cancelled")
