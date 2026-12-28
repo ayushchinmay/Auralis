@@ -189,7 +189,7 @@ def trial(task, desk, name, pid, hwnd, desktop, exe, stack, audio):
     from skyfall.voice import DEFAULTS, transcribe
     from skyfall.windows import compiled_helper
 
-    check(task in ("audacity-pages","intent","workspace","audio-read"), "unknown Audacity task")
+    check(task in ("audacity-pages","audacity-latency","intent","workspace","audio-read"), "unknown Audacity task")
     ai = task in ("intent", "workspace")
     run, config = Run(), load_config(Path("config.yaml"))
     config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
@@ -225,7 +225,7 @@ def trial(task, desk, name, pid, hwnd, desktop, exe, stack, audio):
         start = len(run.events)
         panel.text.set(text)
         panel.preview()
-        expected = "Run plan" if text.startswith("Help me ") else "Open with AI" if infer else "Open"
+        expected = "Run plan" if task == "workspace" and text.startswith("Help me ") else "Open with AI" if infer else "Open"
         check(panel.navigation_action() == expected and not panel.busy and not focus, "preview "+text)
         began = time.monotonic()
         if draft:
@@ -308,7 +308,8 @@ def trial(task, desk, name, pid, hwnd, desktop, exe, stack, audio):
             request("Open playback settings in Audacity",1)
             request(replay,0)
         else:
-            words = "where can i reduce audio latency in audacity"
+            words = ("where can i reduce latency for audio recordings in audacity" if task == "audacity-latency"
+                     else "where can i reduce audio latency in audacity")
             with compiled_helper(run,"SpeechBridge") as engine:
                 speech_only(engine)
                 draft = transcribe(engine,lambda: nullcontext(chunks(audio,False)),False,DEFAULTS,
@@ -323,11 +324,16 @@ def trial(task, desk, name, pid, hwnd, desktop, exe, stack, audio):
             panel.auto_toggle.invoke()
             request(draft.text,0,draft=draft)
             request(panel.work.app_replay,0,status="present")
-            for page in range(1,len(PAGES)):
-                request(REQUESTS[page]+" in Audacity",page)
-            request("Open preferences in Audacity",12,status="present")
-            request("Where can I change the sample rate in Audacity?",0)
-            request("In Audacity, show me where to pick my headphones",0,status="present")
+            if task == "audacity-latency":
+                request("Open playback settings in Audacity",1)
+                request("Help me find recording latency settings in Audacity",0)
+                request("Where can I reduce playback latency in Audacity?",0,status="present")
+            else:
+                for page in range(1,len(PAGES)):
+                    request(REQUESTS[page]+" in Audacity",page)
+                request("Open preferences in Audacity",12,status="present")
+                request("Where can I change the sample rate in Audacity?",0)
+                request("In Audacity, show me where to pick my headphones",0,status="present")
         check(calls.call_count == int(ai) and session.router is None and not session.models.failed.is_set(), "unexpected model")
         panel.text.set("")
         run.finish(False)

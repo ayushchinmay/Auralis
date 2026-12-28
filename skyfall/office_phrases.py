@@ -1,6 +1,7 @@
 """Exact, app-scoped descriptions of Office menus and editor tools."""
 import re
 
+from .audio_phrases import LATENCY, LATENCY_SETTINGS
 from .editors import DESTINATIONS
 
 
@@ -29,8 +30,8 @@ _KICAD = {
 _ROUTES = {
     "audacity": {
         "auddevice": (r"(?:audio (?:device|input|output|interface|settings)|sample rate|buffer (?:size|length)|"
-                      r"audio latency|latency compensation|microphone|headphones|speakers?)",
-                      r"(?:(?:reduce|lower|adjust|change|set|fix) (?:the )?"
+                      rf"{LATENCY_SETTINGS}|audio latency|latency compensation|microphone|headphones|speakers?)",
+                      rf"(?:{LATENCY}|(?:reduce|lower|adjust|change|set|fix) (?:the )?"
                       r"(?:audio latency|latency|latency compensation|buffer (?:size|length)|audio buffer(?: size)?|"
                       r"(?:project |default )?sample rate)|"
                       r"(?:pick|choose|select|set|configure|switch(?: to)?|adjust|change) (?:(?:the|my) )?"

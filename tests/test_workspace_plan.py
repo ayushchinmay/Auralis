@@ -6,6 +6,15 @@ from skyfall.voice import vocabulary
 
 
 class WorkspacePlanTests(TestCase):
+    def test_audacity_latency_navigation_keeps_launch_scope(self):
+        for prefix, suffix, startup in (("Help me find", " in Audacity", False), ("Open Audacity to find", "", True)):
+            step, = plans.parse(prefix + " recording latency settings" + suffix)
+            self.assertEqual(step.routes(), (("audacity", "auddevice"),))
+            self.assertEqual(step.explicit, startup)
+            self.assertFalse(step.purposes)
+        self.assertFalse(plans.parse("Open Audacity to reduce recording latency to 5 ms"))
+        self.assertFalse(plans.parse("Open Audacity to find recording latency settings then open Chrome to check tab CPU usage"))
+
     def test_measurement_replay_preserves_scope_and_views(self):
         for text in (plans.LAUNCH_SPOKEN[9], "Open Edge to investigate high memory usage",
                      "Help me review Git changes then check tab CPU and memory usage in Chrome"):

@@ -718,9 +718,17 @@ headphones?” looks for audio output. Neither request edits a value.
 An app may have other sources of latency, so finding the buffer control
 does not establish what caused a delay.
 
+On the Windows development branch, **Where can I reduce latency for
+audio recordings?** and **Where can I reduce playback latency?** also
+work with AI off. Pick a trusted app window, or say **Where can I reduce
+latency for audio recordings in Audacity?** for a running Audacity 3
+window. Type **Open Audacity to find recording latency settings** to
+include an explicit launch in the plan. The assistant opens Audio
+Settings and leaves your devices and buffer values alone.
+
 For less familiar questions, turn on **Use local AI for unfamiliar
 phrases**. Try “Where do I switch from inches to millimeters?” or
-“Where can I reduce latency for audio recordings?” The
+“Where can I adjust buffering for audio recordings?” The
 local model picks one topic before the cursor moves. The app checks
 for a matching page. For example, a buffer size request can find an
 **Audio buffer length** slider. If two controls match on the same

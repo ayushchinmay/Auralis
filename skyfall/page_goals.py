@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import re
 
+from .audio_phrases import LATENCY, LATENCY_SETTINGS
 from .settings_pages import request as windows_request
 from .tree_goals import _label, eligible
 
@@ -90,9 +91,11 @@ _PICKED_QUESTION = re.compile(
     r"font size|snap settings)")
 # A few common user goals have a single established settings destination.
 # Match the entire question. Never infer a value or authorize editing it.
+_LATENCY_LOOKUP = re.compile(
+    rf"(?:where are|where can i find|show me|open|find) (?:the |my )?{LATENCY_SETTINGS}")
 _AUDIO_GOAL = re.compile(
     r"(?:where (?:can|do|should) i|how (?:can|do) i|show me where to) "
-    r"(?:(?:reduce|lower|decrease|adjust) (?:my |the )?(audio latency|sound latency)|"
+    rf"(?:{LATENCY}|"
     r"(?:choose|select|pick|change) (?:my |the )?(headphones|speakers|microphone))")
 _AUDIO_DESTINATIONS = {"headphones": "audio output", "speakers": "audio output", "microphone": "audio input"}
 _RESERVED = re.compile(r"\b(?:windows|hotkeys? list|keyboard shortcuts list)\b")
@@ -181,8 +184,10 @@ def request(text, image=None):
         labels = _TOPICS.get(_ALIASES.get(match[1], match[1]))
         if labels:
             return Search(labels)
+    if controls_allowed and _LATENCY_LOOKUP.fullmatch(body):
+        return Search(_TOPICS["buffer size"])
     if controls_allowed and (match := _AUDIO_GOAL.fullmatch(body)):
-        topic = _AUDIO_DESTINATIONS[match[2]] if match[2] else "buffer size"
+        topic = _AUDIO_DESTINATIONS[match[1]] if match[1] else "buffer size"
         return Search(_TOPICS[topic])
     from .page_intent import question
     return question(body)
@@ -228,6 +233,10 @@ def vocabulary(image) -> dict[str, str]:
                         "Where can I choose my microphone",
                         "Where can I reduce latency for audio recordings",
                         "Open preferences to reduce latency for audio recordings",
+                        "Where can I lower recording latency", "Where can I reduce playback latency",
+                        "Where can I reduce audio latency while recording",
+                        "Where can I adjust buffering for audio recordings",
+                        "Open preferences to adjust buffering for audio recordings",
                         "Where do I change the sample rate", "Where can I change the midi settings",
                         "Where can I adjust the playback settings"))
     return {text.lower(): text for text in phrases}

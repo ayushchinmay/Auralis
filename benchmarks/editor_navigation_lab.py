@@ -25,6 +25,7 @@ SPEECH = {"stats": "open board statistics", "palette": "open command palette",
           "named-scm": "show me my uncommitted changes in visual studio code",
           "audio-read": "what is my buffer length in audacity",
           "audacity-pages": "where can i reduce audio latency in audacity",
+          "audacity-latency": "where can i reduce latency for audio recordings in audacity",
           "erc": "open electrical rules checker", "named-palette": "open command palette in vs code",
           "named-stats": "open board statistics in key cad",
           "named-erc": "open electrical rules checker in key cad schematic"}

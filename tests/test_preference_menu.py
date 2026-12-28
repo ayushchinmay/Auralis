@@ -83,7 +83,9 @@ class MenuRequests(TestCase):
         words = voice.vocabulary(False, ask=True, browser="desktop-tabs")
         key = "open preferences to reduce audio latency"
         self.assertEqual(tree_goals.request(words[key], "Mixer.exe").labels[0], "buffer size")
-        self.assertIsInstance(tree_goals.request(words["open preferences to reduce latency for audio recordings"],
+        self.assertEqual(tree_goals.request(words["open preferences to reduce latency for audio recordings"],
+                                             "Mixer.exe").labels[0], "buffer size")
+        self.assertIsInstance(tree_goals.request(words["open preferences to adjust buffering for audio recordings"],
                                                   "Mixer.exe"), page_intent.Purpose)
         self.assertNotIn(key, voice.vocabulary(False, ask=True, browser="named"))
 

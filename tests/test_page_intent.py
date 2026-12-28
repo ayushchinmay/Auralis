@@ -82,6 +82,28 @@ class PageIntentTests(TestCase):
             self.assertNotIsInstance(tree_goals.request("Where can I reduce audio latency" + tail, "Mixer.exe"),
                                      page_goals.Search)
 
+    def test_recording_and_playback_latency_are_offline_navigation_only(self):
+        for goal in ("reduce latency for audio recordings", "lower my recording latency",
+                     "decrease the audio playback latency", "reduce audio latency while recording",
+                     "adjust latency during audio playback"):
+            for prefix in ("Where can I ", "Open preferences to "):
+                reply = self.ask(prefix + goal, ai=True)
+                self.assertFalse(reply.inferred)
+                self.assertEqual(reply.outcome, "opened")
+                self.assertEqual(self.navigate.call_args.args[1].labels, page_goals._TOPICS["buffer size"])
+                self.assertEqual(self.navigate.call_args.kwargs.get("via_menu", False), prefix.startswith("Open"))
+        self.session.model_call.assert_not_called()
+        for body in ("reduce network latency", "reduce latency for MIDI", "reduce latency for audio recordings and save",
+                     "adjust playback latency to ten milliseconds", "reduce audio latency in Chrome"):
+            self.assertNotIsInstance(tree_goals.request("Where can I " + body, "Mixer.exe"), page_goals.Search)
+        self.assertIsNone(tree_goals.request("Reduce recording latency", "Mixer.exe"))
+        self.assertEqual(tree_goals.request("Where can I find recording latency settings?", "Mixer.exe").labels[0],
+                         "buffer size")
+        for text in ("Open network latency settings", "Open latency settings", "Open audio latency settings and save"):
+            self.assertIsNone(tree_goals.request(text, "Mixer.exe"))
+        for image in ("chrome.exe", "cmd.exe", "SystemSettings.exe"):
+            self.assertIsNone(tree_goals.request("Where can I lower recording latency?", image))
+
     def test_audio_questions_allow_only_checked_topics(self):
         self.model.choose.return_value = "audio_output", 60
         result = self.ask("Where can I switch to my headphones?")

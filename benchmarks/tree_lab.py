@@ -104,7 +104,7 @@ def exercise_tree(name, home, job, task):
                    "sidebar-stale", "sidebar-stop", "menu-uia-sidebar-routing", "sidebar-routing-missing",
                    "sidebar-routing-duplicate", "sidebar-routing-budget", "sidebar-routing-stop", "sidebar-routing-stale",
                    "sidebar-routing-topic-ai", "sidebar-routing-topic-direct", "sidebar-routing-topic-duplicate",
-                   "sidebar-routing-topic-voice",
+                   "sidebar-routing-topic-voice", "sidebar-routing-selector-offline",
                    "sidebar-routing-replay", "sidebar-routing-control-replay", "sidebar-routing-control-aliases-replay",
                    "sidebar-routing-control", "sidebar-routing-control-duplicate",
                    "sidebar-routing-control-tree", "sidebar-routing-control-tree-duplicate",
@@ -138,6 +138,7 @@ def exercise_tree(name, home, job, task):
     mode = {"menu-dialog": "menu-pages", "menu-uia-dialog": "menu-uia", "menu-dialog-wrong": "menu-wrong",
             "intent": "discover", "sheet-intent": "sheets", "ring": "sheets",
             "sidebar-routing-selector-ai": "sidebar-routing-control-pair-aliases-selector",
+            "sidebar-routing-selector-offline": "sidebar-routing-control-pair-aliases-selector",
             "sidebar-routing-topic-direct": "sidebar-routing-control-pair-aliases-read",
             "sidebar-routing-topic-voice": "sidebar-routing-control-pair-aliases-read",
             "sidebar-routing-topic-ai": "sidebar-routing-control-pair-aliases-read",
@@ -292,7 +293,7 @@ def exercise_tree(name, home, job, task):
                 check(state() == (1,4,2,2,0,1,0) and not panel.work.tree_replay and
                       not panel.work.page_categories, "ambiguous alias matched")
                 return
-            if voice_load or task in ("sidebar-routing-topic-ai", "sidebar-routing-topic-direct", "sidebar-routing-selector-ai"):
+            if voice_load or task in ("sidebar-routing-topic-ai", "sidebar-routing-topic-direct", "sidebar-routing-selector-ai", "sidebar-routing-selector-offline"):
                 spoken_latency()
                 replay = panel.work.tree_replay
                 check("buffer size" in replay.lower(), "latency did not resolve to buffer size")
@@ -568,7 +569,8 @@ def exercise_tree(name, home, job, task):
             check(not panel.work.tree_replay and not panel.work.page_categories, "failed route saved")
 
         def spoken_latency():
-            words = ("where can i reduce latency for audio recordings" if ai else
+            words = ("where can i adjust buffering for audio recordings" if ai else
+                     "where can i reduce latency for audio recordings" if task == "sidebar-routing-selector-offline" else
                      "where can i reduce audio latency")
             with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
                 speech_only(engine)
@@ -995,7 +997,7 @@ def exercise_tree(name, home, job, task):
                 return
             panel.auto_toggle.invoke()
             if ai:
-                words = "open preferences to reduce latency for audio recordings"
+                words = "open preferences to adjust buffering for audio recordings"
                 with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
                     speech_only(engine)
                     pcm = synthesize(speaker, words, "Zira")
@@ -1269,7 +1271,7 @@ def exercise_tree(name, home, job, task):
     if mode in ("sheets", "documents", "standalone") or mode.startswith("sidebar"):
         return dict(statuses=results, selections=selections, lazy_loads=loaded, decoy_actions=actions, panel_ms=durations,
                     helper_ms=traces, selection_ms=transitions, **stop_metrics, speech=voice_load or task in ("sheet-intent", "sheets", "sidebar-routing-topic-ai",
-                        "sidebar-routing-topic-direct", "sidebar-routing-selector-ai"),
+                        "sidebar-routing-topic-direct", "sidebar-routing-selector-ai", "sidebar-routing-selector-offline"),
                     model_calls=calls.call_count, ring_positions=len(layers),
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])

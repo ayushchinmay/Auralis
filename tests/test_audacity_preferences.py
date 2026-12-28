@@ -61,6 +61,7 @@ class AudacityCommands(TestCase):
             words = voice.vocabulary(False, ask=True, browser=context)
             voice.grammar_frame(words)
             for goal in ("adjust the buffer size", "reduce audio latency", "choose my headphones",
+                         "reduce latency for audio recordings", "lower recording latency", "reduce playback latency",
                          "choose my microphone", "change the sample rate"):
                 text = words["where can i " + goal + (" in audacity" if context == "named" else "")]
                 self.assertEqual(navigation.plan(text, "audacity.exe"), (("audacity", "auddevice"),))

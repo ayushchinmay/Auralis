@@ -1,5 +1,29 @@
 # Open Computer Use measurements
 
+## Windows development branch · Offline audio latency requests
+
+In a blank portable Audacity 3 session, synthesized speech asked
+“Where can I reduce latency for audio recordings in Audacity?”
+The source build opened Audio Settings in 2,691 ms after recognition.
+Replay took 1,099 ms. After opening Playback, asking for recording
+latency settings returned to Audio Settings in 1,123 ms. A playback
+latency question verified the same page. All five requests ran with
+zero model calls. The test independently checked the selected page.
+It used a private desktop, simulated focus and no projects or recording.
+
+In the separate WPF selector fixture, the same question without the app
+name reached the buffer dropdown in 7,753 ms and replay took 1,830 ms.
+The previous source run used a cold model and took 15,043 ms. These
+single samples include helper preparation and exclude speech recognition.
+The offline request skipped model loading and generation. The less
+familiar “Where can I adjust buffering for audio recordings?” still
+used one local Qwen 3.5 4B call with no reported spill.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab audacity/audacity-latency
+python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-selector-offline tree/sidebar-routing-selector-ai tree/menu-sidebar-ai
+```
+
 ## Windows development branch · Separate settings captions
 
 In an isolated WPF window, a synthesized question about reducing
