@@ -1586,6 +1586,17 @@ The app may supply misleading labels or change a command after the last
 check. An already dispatched command can finish after cancellation. Do
 not retry automatically, dismiss an unexpected window or confirm changes.
 
+For generic picked apps the menu and page search share one short-lived
+Windows helper. The helper counts acknowledged menu steps and retains
+the process start time, UI thread, cancellation event and 25-second
+deadline. The controller validates the foreground dialog, then sends
+its window handle. The helper checks the owner and popup relationship
+independently and accepts only one discovery request for the exact
+remaining budget. If discovery found no menu route before any step,
+the search may continue only on the original handle. A second menu
+request or a switch to an explicit tree path ends the turn. KiCad and
+Audacity retain their separate app-specific dialog checks.
+
 An exact path checks only the requested levels. Each step must match
 a unique label and stable ancestor identities. The helper refuses
 password, editable and document branches. UI Automation can expand

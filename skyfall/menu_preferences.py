@@ -84,10 +84,13 @@ class MenuGuard(DispatchGuard):
                 or self.dialog_command(self.destination) != self.command):
             raise ProbeError("tabs_stale")
 
-    def enter(self, program, run, limit, verify, progress, *, locate=False):
-        with helper_process(program, str(self.pid), str(self.editor), self.signal.key, run=run) as (child, receive):
-            status, left = self.exchange(child, receive, limit, verify, progress, locate=locate)
-            receive(cancelled=self.stop, eof=True)
+    def enter(self, program, run, limit, verify, progress, *, locate=False, channel=None):
+        if channel is None:
+            with helper_process(program, str(self.pid), str(self.editor), self.signal.key, run=run) as (child, receive):
+                status, left = self.exchange(child, receive, limit, verify, progress, locate=locate)
+                receive(cancelled=self.stop, eof=True)
+        else:
+            status, left = self.exchange(*channel, limit, verify, progress, locate=locate)
         if status:
             return status, left
         deadline = time.monotonic() + 2

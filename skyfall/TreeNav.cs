@@ -31,7 +31,8 @@ static partial class TreeNav
     static readonly Stopwatch age = Stopwatch.StartNew();
     static string[] labels, ids;
     static string anchor, selected;
-    static int remaining;
+    static int remaining, menuMoves;
+    static bool combined;
     static bool pending, kicad, audacity;
     static InkLayer pointer;
     static string failure = "unavailable";
@@ -306,7 +307,34 @@ static partial class TreeNav
         throw new TimeoutException();
     }
 
-    static string Navigate()
+    // Continue in this process for exactly one page search. The controller
+    // independently verifies the dialog caption and foreground transition.
+    static string Handoff(string status, int limit, bool locate)
+    {
+        bool same = locate && status == "missing" && menuMoves == 0;
+        if (!same && status != "dispatched") return status;
+        if (pointer != null) { pointer.Dispose(); pointer = null; }
+        Console.WriteLine(status);
+        Console.Out.Flush();
+        var line = Console.ReadLine();
+        Require(line != null && Regex.IsMatch(line,@"\Abind [1-9][0-9]{0,18}\z"),"interrupted");
+        var target = new IntPtr(long.Parse(line.Substring(5)));
+        failure = "changed";
+        if (same) Require(target == window);
+        else {
+            Require(menuMoves >= 2 && target != window && !IsWindowEnabled(window) &&
+                    GetWindow(window,6) == target && GetWindow(target,4) == window);
+            owner = window;
+            window = target;
+        }
+        // Keep the original thread, process, start time and stop event.
+        app.Refresh();
+        Require(app.StartTime.Ticks == started && !pending && menuMoves < limit);
+        Check();
+        return Navigate(limit - menuMoves);
+    }
+
+    static string Navigate(int pageBudget = 0)
     {
         Check();
         string line = Console.ReadLine();
@@ -325,18 +353,22 @@ static partial class TreeNav
             fields[0] = "discover";
         }
         if ((fields.Length == 2 || fields.Length == 3) && (fields[0] == "menu" || fields[0] == "locate")) {
+            Require(pageBudget == 0);
             bool locate = fields[0] == "locate";
             string preferred = fields.Length == 3 ? fields[2] : null;
             Require(preferred == null || MenuNames.Parents.Contains(preferred) || preferred == "file");
             Require(!kicad && !audacity && owner == IntPtr.Zero &&
                     Regex.IsMatch(fields[1],locate ? @"\A[1-8]\z" : @"\A[2-8]\z"));
             remaining = int.Parse(fields[1]);
-            return OpenPreferences(locate,preferred);
+            int limit = remaining;
+            string status = OpenPreferences(locate,preferred);
+            return combined ? Handoff(status,limit,locate) : status;
         }
         Require(fields.Length >= 3 && fields.Length <= 7 &&
                 (fields[0] == "tree" || (fields[0] == "discover" && fields.Length <= 6)) &&
                 Regex.IsMatch(fields[1],@"\A[1-8]\z"));
         remaining = int.Parse(fields[1]);
+        if (combined) Require(fields[0] == "discover" && remaining == pageBudget);
         labels = fields.Skip(2).Select(Label).ToArray();
         if (audacity) {
             Require(fields[0] == "tree" && labels.Length == 1 && remaining <= 3);
@@ -378,7 +410,8 @@ static partial class TreeNav
         try {
             kicad = args.Length == 4 && args[3] == "preferences";
             audacity = args.Length == 4 && args[3] == "audacity";
-            Require((args.Length == 3 || kicad || audacity) && Regex.IsMatch(args[2],@"\A[a-f0-9]{32}\z"));
+            combined = args.Length == 4 && args[3] == "settings";
+            Require((args.Length == 3 || kicad || audacity || combined) && Regex.IsMatch(args[2],@"\A[a-f0-9]{32}\z"));
             Require(SetProcessDpiAwarenessContext(new IntPtr(-4)));
             window = new IntPtr(long.Parse(args[1]));
             owner = GetWindow(window,4);

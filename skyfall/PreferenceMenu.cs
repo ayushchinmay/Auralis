@@ -100,6 +100,7 @@ static partial class TreeNav
         Console.WriteLine(step);
         Console.Out.Flush();
         Require(Console.ReadLine() == "go","interrupted");
+        ++menuMoves;
         failure = "changed";
         Check();
     }

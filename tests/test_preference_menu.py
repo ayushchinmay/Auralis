@@ -74,6 +74,30 @@ class MenuController(TestCase):
         self.assertEqual(self.child.stdin.getvalue().splitlines(), [b"menu 3 edit", b"go", b"go"])
         self.assertEqual(self.guard.heading, "tools")
 
+    def test_shared_channel_stays_open_and_charges_menu_steps(self):
+        receive = Mock(side_effect=["expand tools", "invoke preferences", "dispatched"])
+        def verify():
+            if self.guard.command:
+                self.guard.destination = 88
+                self.guard.boundary = (60, 88)
+                self.d.enabled.return_value = False
+        with (patch("skyfall.menu_preferences.helper_process") as spawn,
+              patch.object(self.guard, "check_dialog") as check, patch.object(self.guard, "dwell")):
+            result = self.guard.enter(None, None, 5, verify, None, channel=(self.child, receive))
+        self.assertEqual(result, (None, 3))
+        self.assertEqual(check.call_count, 2)
+        self.assertEqual(self.child.stdin.getvalue(), b"menu 5\ngo\ngo\n")
+        spawn.assert_not_called()
+
+    def test_cancel_after_dispatch_blocks_dialog_handoff(self):
+        receive = Mock(side_effect=["inspect edit", "invoke preferences", "dispatched"])
+        def verify():
+            if self.guard.command:
+                raise ProbeError("tabs_cancelled")
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.guard.enter(None, None, 4, verify, None, channel=(self.child, receive))
+        self.assertNotIn(b"bind", self.child.stdin.getvalue())
+
     def test_reject_invalid_heading_before_contacting_helper(self):
         for hint in ("settings\ninvoke options", "send", "View", "", 1):
             self.guard.preferred = hint

@@ -247,13 +247,18 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
         verify()
         if guard.boundary[1] != picked:
             raise ProbeError("named_focus")
+        channel = None
+        helpers = stack.enter_context(ExitStack())
         try:
             if menu:
                 if opening_settings:
                     if workspace is not None:
                         guard.preferred = workspace.preference_heading
                         workspace.preference_heading = None
-                    status, left = guard.enter(program, run, limit, verify, progress, locate=locate)
+                    if not audacity:
+                        channel = helpers.enter_context(helper_process(
+                            program, str(pid), str(handle), guard.signal.key, "settings", run=run))
+                    status, left = guard.enter(program, run, limit, verify, progress, locate=locate, channel=channel)
                     if status == "menu_missing" and locate and guard.command is None:
                         # No action occurred. The picked window can itself be
                         # the settings surface. Never retry after a dispatch.
@@ -279,19 +284,25 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                     type(goal) is page_goals.Search and len(goal.labels) > 1):
                 outer, inner = workspace.page_categories.pop(goal.labels[0], (0, 0))
                 category = CategoryHint(preferred=outer, preferred_tab=inner)
-            with helper_process(program, str(pid), str(picked), guard.signal.key, *extra,
-                                run=run) as (child, receive):
-                if goal is None:
-                    # Inspect the navigator but leave the user's current page intact.
-                    verify()
-                    _send(child, "dialog")
-                    if receive(cancelled=stop) != "verified":
-                        raise ProbeError("tabs_unverified")
-                    result = "present"
-                else:
-                    result = exchange(child, receive, goal, limit, verify, stop, progress,
-                                      allow_tabs=not (kicad or audacity), category=category)
-                receive(cancelled=stop, eof=True)
+            if channel is not None:
+                verify()
+                _send(channel[0], f"bind {picked}")
+            else:
+                channel = helpers.enter_context(helper_process(
+                    program, str(pid), str(picked), guard.signal.key, *extra, run=run))
+            child, receive = channel
+            if goal is None:
+                # Inspect the navigator but leave the user's current page intact.
+                verify()
+                _send(child, "dialog")
+                if receive(cancelled=stop) != "verified":
+                    raise ProbeError("tabs_unverified")
+                result = "present"
+            else:
+                result = exchange(child, receive, goal, limit, verify, stop, progress,
+                                  allow_tabs=not (kicad or audacity), category=category)
+            receive(cancelled=stop, eof=True)
+            helpers.close()  # Require a clean helper exit before caching either hint.
             verify()
             if category and category.verified and result in ("opened", "present"):
                 workspace.page_categories[goal.labels[0]] = (category.verified, category.verified_tab)

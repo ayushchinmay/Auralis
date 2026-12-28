@@ -96,7 +96,7 @@ def exercise_tree(name, home, job, task):
                    "sidebar-toggle", "sidebar-multiple", "sidebar-wrong", "sidebar-stalled", "menu-sidebar-ai",
                    "sidebar-stale", "sidebar-stop", "menu-uia-sidebar-routing", "sidebar-routing-missing",
                    "sidebar-routing-duplicate", "sidebar-routing-budget", "sidebar-routing-stop", "sidebar-routing-stale",
-                   "sidebar-routing-replay"),
+                   "sidebar-routing-replay", "handoff"),
           "Windows tree lab only")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
@@ -104,7 +104,7 @@ def exercise_tree(name, home, job, task):
     ai = task in ("intent", "sheet-intent", "menu-ai", "menu-sidebar-ai")
     menu = task.startswith("menu-")
     mode = {"intent": "discover", "sheet-intent": "sheets", "ring": "sheets",
-            "menu-sidebar-ai": "menu-uia-sidebar"}.get(task, task)
+            "menu-sidebar-ai": "menu-uia-sidebar", "handoff": "standalone"}.get(task, task)
     config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     focus, results, layers = [], [], set()
     durations = []
@@ -213,7 +213,12 @@ def exercise_tree(name, home, job, task):
                 check(not panel.busy and not focus and not calls.called, "preview moved")
                 verify(1, 0, 0)
                 panel.auto_toggle.invoke()
-                navigate(text, "opened", draft=draft)
+                from skyfall import tree_navigation, menu_preferences
+                with (patch.object(tree_navigation, "helper_process", wraps=tree_navigation.helper_process) as launch,
+                      patch.object(menu_preferences, "helper_process", wraps=menu_preferences.helper_process) as separate):
+                    navigate(text, "opened", draft=draft)
+                    check(launch.call_count == 1 and launch.call_args.args[-1] == "settings"
+                          and not separate.called, "expected one helper for menu and dialog")
                 check(target_window() != hwnd and state() == (34,2,1,1,0,1,0), "wrong playback selector")
                 replay = panel.work.tree_replay
                 navigate(replay, "present")
@@ -650,7 +655,32 @@ def exercise_tree(name, home, job, task):
             panel.attach(pid, hwnd)
             wait()
             check(panel.target_image == "treefixture.exe" and not panel.auto_open.get(), "unexpected pick")
-            if "sidebar-routing" in task:
+            if task == "handoff":
+                from skyfall.interruption import StopSignal
+                from skyfall.windows import helper_process
+                # An already visible settings window may only continue on
+                # that same handle for one search with the original budget.
+                with compiled_helper(run, "TreeNav") as program:
+                    for target, command in ((origin, None), (hwnd, "discover 3 Zm9udHM="),
+                                            (hwnd, "menu 2"), (hwnd, "tree 2 Zm9udHM=")):
+                        signal = StopSignal()
+                        try:
+                            with helper_process(program, str(pid), str(hwnd), signal.key, "settings",
+                                                run=run) as (child, receive):
+                                child.stdin.write(b"locate 2\n")
+                                child.stdin.flush()
+                                check(receive() == "missing", "not on the local surface")
+                                child.stdin.write(f"bind {target}\n".encode("ascii"))
+                                if command:
+                                    child.stdin.write((command+"\n").encode("ascii"))
+                                child.stdin.flush()
+                                check(receive() == "changed", "invalid continuation accepted")
+                                receive(eof=True)
+                                verify(1,0,0)
+                                results.append("rejected")
+                        finally:
+                            signal.close()
+            elif "sidebar-routing" in task:
                 audio_routing()
             elif menu:
                 menu_pages()

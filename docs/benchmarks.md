@@ -1,5 +1,29 @@
 # Open Computer Use measurements
 
+## Windows settings handoff in 0.124.0
+
+The [installed test](../benchmarks/tree_lab.py) counted one navigation
+helper for the entire menu and page search on the spoken output-device
+request below. The cursor reached Playback and verified the dropdown
+without opening it. The first navigation took 11.59 seconds, compared
+with 12.14 seconds in the previous build. These are single observations
+on an inactive desktop, excluding speech recognition. The change removes
+a process launch but the timing difference is too small to establish a
+reliable speedup. Verification alone took 1.98 seconds.
+
+The helper refused a different window, an increased budget, a second
+menu search and an explicit tree path with zero selections. A wrong
+dialog caption stopped navigation. A standalone settings window still
+worked. Updating from 0.123.0, restarting and uninstalling preserved the
+recovery copy, preferences, saved routine and synthetic note.
+
+With the speech archives and Windows lab setup described below, run
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed tree/menu-uia-sidebar-routing tree/handoff tree/standalone tree/menu-wrong
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Finding a device selector behind a tab in 0.123.0
 
 The installed app received the question “Where do I choose the audio
