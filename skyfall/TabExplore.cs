@@ -293,6 +293,16 @@ sealed partial class TabBridge
         return failure ?? ("compared " + readings[0] + " " + readings[1]);
     }
 
+    // Preserve the full observation for SeekMove. Even a wrong-state
+    // control must still be identical when we leave its page.
+    static bool KeepLooking(string[] matches, string required)
+    {
+        if (matches.Length == 0) return true;
+        if (matches.Length != 1 || required == null) return false;
+        string value = matches[0].Split('|').Last();
+        return value != "unknown" && value != required;
+    }
+
     void Seek(string command)
     {
         var args = command.Split(' ');
@@ -305,8 +315,18 @@ sealed partial class TabBridge
         ControlType role;
         bool read = false;
         string indicator = "";
+        string required = null;
         switch (args[1])
         {
+            case "match-checked":
+            case "match-unchecked":
+            case "match-selected":
+            case "match-unselected":
+                Require(args.Length == 7, "range");
+                required = args[1].Substring(6);
+                role = required.EndsWith("checked",StringComparison.Ordinal) ? ControlType.CheckBox : ControlType.RadioButton;
+                read = true;
+                break;
             case "compare-checkbox":
             case "read-checkbox": role = ControlType.CheckBox; read = true; break;
             case "display": role = ControlType.CheckBox; read = true; break;
@@ -383,7 +403,7 @@ sealed partial class TabBridge
                             preferred != origin && max >= 2 &&
                             PageHint(state, preferred, args[1], label) == hint;
                 // Even a shortcut must leave room for a verified return.
-                if (matches.Length == 0 && count > max && !jump) result = "limit";
+                if (KeepLooking(matches, required) && count > max && !jump) result = "limit";
                 else
                 {
                     if (jump)
@@ -391,19 +411,22 @@ sealed partial class TabBridge
                         state = SeekMove(state, preferred, origin, stop, role, label, matches, read, true);
                         matches = InspectPage(state, role, label, stop, read, moved: true, targeted: true);
                     }
-                    for (int i = 1; count <= max && i <= count && matches.Length == 0; ++i)
+                    for (int i = 1; count <= max && i <= count && KeepLooking(matches, required); ++i)
                     {
                         if (i == origin || (jump && i == preferred)) continue;
                         state = SeekMove(state, i, origin, stop, role, label, matches, read);
                         matches = InspectPage(state, role, label, stop, read, moved: true, targeted: false);
                     }
-                    result = matches.Length == 1 ? "found" : matches.Length > 1 ? "ambiguous" :
-                             count > max ? "limit" : "missing";
+                    if (matches.Length > 1) result = "ambiguous";
+                    else if (KeepLooking(matches, required)) result = count > max ? "limit" : "missing";
+                    else if (required != null && matches[0].EndsWith("|unknown",StringComparison.Ordinal))
+                        result = "unreadable";
+                    else result = "found";
                     if (!read && tab == null && matches.Length == 1)
                         indicator = " route " + PageHint(state, state.current, args[1], label);
-                    if (matches.Length != 1 && state.current != origin)
+                    if (result != "found" && state.current != origin)
                         state = SeekMove(state, origin, origin, stop, role, label, matches, read);
-                    if (read && matches.Length == 1)
+                    if (read && result == "found")
                     {
                         indicator = " " + matches[0].Split('|').Last();
                         Require(indicator != " unknown", "unverified");

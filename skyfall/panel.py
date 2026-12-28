@@ -1439,6 +1439,9 @@ class Panel(RoutinePanel):
             target = "a button using local AI" if goal.inferred else f"the “{goal.label}” {role}"
             if goal.inferred and goal.role == "checkbox":
                 target = "one display setting suggested by local AI. Apply is separate"
+            if goal.match_state:
+                state = "not selected" if goal.match_state == "unselected" else goal.match_state
+                target += f" in state: {state}. Check the current tab first, then stop at the first match"
             if goal.question:
                 target += " and read its state" + ("" if goal.tab else " on the first matching tab")
             if goal.desired is not None:

@@ -88,8 +88,13 @@ class Goal:
     desired: bool | None = None
     tab: str = ""
     second_tab: str = ""
+    match_state: str = ""
 
     def command(self):
+        if self.match_state:
+            role = "radio button" if self.role == "radio" else self.role
+            state = "not selected" if self.match_state == "unselected" else self.match_state
+            return f"open the tab where the {self.label} {role} is {state}"
         if self.second_tab:
             role = "radio button" if self.role == "radio" else self.role
             return f"compare the {self.label} {role} on the {self.tab} and {self.second_tab} tabs"
@@ -128,6 +133,21 @@ def request(text):
             or not text.isascii() or not text.isprintable() or SENSITIVE.search(text)):
         return None
     phrase = " ".join(text.lower().split()).rstrip(".!?")
+    conditional = re.fullmatch(
+        r"(?:please )?(?:open|find|show me|switch to|go to) the tab where (?:the )?(.+?) is "
+        r"(checked|unchecked|on|off|selected|not selected)", phrase)
+    if conditional:
+        subject, state = conditional.groups()
+        if not subject.endswith((" checkbox", " check box", " radio button")):
+            if state not in ("checked", "unchecked") or re.search(r"\b(?:button|box|tab|checkbox|radio)\b", subject):
+                return None
+            subject += " checkbox"
+        # Use the same role, sensitive-label and state checks as an inquiry.
+        inquiry = _plain(f"find out if the {subject} is {state}")
+        if not inquiry or not inquiry.question:
+            return None
+        result = Goal(inquiry.role, inquiry.label, match_state=inquiry.question)
+        return result if len(result.command()) <= 140 else None
     pair = re.fullmatch(r"(?:please )?compare (?:the )?(.+?) (radio button|check ?box) "
                         r"on (?:the )?(.+?) and (?:the )?(.+?) tabs", phrase)
     if pair:
@@ -300,6 +320,8 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
         raise ProbeError("tabs_input_unavailable")
     label = b64encode(goal.label.encode("ascii")).decode("ascii")
     mode = "display" if goal.desired is not None else ("read-" if goal.question else "") + goal.role
+    if goal.match_state:
+        mode = "match-" + goal.match_state
     command = f"seek {mode} {label} {limit} {guard.signal.key} {boundary_string(guard.boundary)}"
     if goal.second_tab:
         names = " ".join(b64encode(name.encode("ascii")).decode("ascii") for name in (goal.tab, goal.second_tab))
@@ -308,7 +330,7 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
     key = None
     preferred = 0
     route = None
-    if not (goal.tab or goal.question or goal.desired is not None or goal.role == "tab"):
+    if not (goal.tab or goal.question or goal.match_state or goal.desired is not None or goal.role == "tab"):
         key = sha256(goal.command().encode("ascii")).digest()
         prior = bridge.control_routes.pop(key, None)
         if prior:
@@ -329,13 +351,18 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
         guard.check()
         reply = bridge._ask(command, cancelled=guard.stop)
         guard.check()
-        match = re.fullmatch(r"(step|jump|found|missing|ambiguous|limit) ([1-9][0-9]?)"
+        match = re.fullmatch(r"(step|jump|found|missing|ambiguous|limit|unreadable) ([1-9][0-9]?)"
                              r"(?: ([a-z]+)(?: ([A-Za-z0-9+/]{43}=))?)?", reply)
         if not match:
             raise ProbeError("tabs_unverified")
         state, destination = match[1], Strip(origin.count, int(match[2]))
         reading = match[3]
-        if goal.desired is not None and state == "found":
+        if state == "unreadable" and not goal.match_state:
+            raise ProbeError("tabs_unverified")
+        if goal.match_state and state == "found":
+            if reading != goal.match_state or match[4]:
+                raise ProbeError("tabs_unverified")
+        elif goal.desired is not None and state == "found":
             if reading not in ("checked", "unchecked", "mixed") or not match[4]:
                 raise ProbeError("tabs_unverified")
             reading = (reading, match[4])

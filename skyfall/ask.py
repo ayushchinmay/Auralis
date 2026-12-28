@@ -1103,6 +1103,8 @@ class Workspace:
                 raise
         self.completed = self.session.completed = moves
         self.session.verified_view = view
+        if goal.match_state and result == "unreadable":
+            return Review("navigation", "Could not read the control state", "The starting tab is open.", result)
         if goal.second_tab and result == "unreadable":
             return Review("navigation", "Could not read both states", "The starting tab is open.", result)
         if result in ("missing", "ambiguous", "limit"):
@@ -1138,7 +1140,10 @@ class Workspace:
             except (OSError, ProbeError):
                 pass
         detail = "Verified open." if state == "opened" else "Already open."
-        if goal.question:
+        if goal.match_state:
+            value = "not selected" if result == "unselected" else result
+            detail = f"{goal.label.title()} is {value}. No values changed."
+        elif goal.question:
             from .control_questions import answer
             observed = "Not selected" if result == "unselected" else result.title()
             detail = f"“{goal.label}” · {answer(goal.question, observed)}"

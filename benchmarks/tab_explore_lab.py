@@ -97,6 +97,34 @@ def replay(work, send, *, repeat_intent=False):
           "changed tabs for an already active target")
 
 
+MATCH_MUTE = "Open the tab where Mute is checked"
+
+
+def state_routes(work, send):
+    with patch.dict(work.session.config["safety"], max_batch=3):
+        check(explore(work, MATCH_MUTE).outcome == "limit" and send("state") == (1, 0),
+              "search started without return budget")
+    check(explore(work, MATCH_MUTE).outcome == "missing" and send("state") == (1, 4)
+          and not work.can_undo and not work.tab_replay, "wrong state accepted or return failed")
+    send("secondmute")
+    reply = explore(work, MATCH_MUTE)
+    check(reply.outcome == "opened" and "Mute is checked" in reply.detail and send("state") == (3, 6),
+          "did not skip unchecked control")
+    replay = work.tab_replay
+    restore(work, send, 3, 6)
+    send("mixed")
+    check(explore(work, replay).outcome == "opened" and send("state") == (3, 9), "mixed treated as checked")
+    restore(work, send, 3, 9)
+    send("checked")
+    check(explore(work, replay).outcome == "opened" and send("state") == (2, 11), "reused stale destination")
+    check(explore(work, replay).outcome == "present" and send("state") == (2, 11), "moved from current match")
+    check(explore(work, "Open the tab where the Landscape radio button is not selected").outcome == "opened"
+          and send("state") == (3, 13), "radio search failed")
+    send("secondmute")
+    check(explore(work, MATCH_MUTE).outcome == "ambiguous" and send("state") == (3, 13),
+          "duplicate controls accepted")
+
+
 def compare_routes(work, send):
     question = "Compare the Mute checkbox on the Playback and Recording tabs"
     with patch.dict(work.session.config["safety"], max_batch=2):
@@ -299,6 +327,12 @@ def exercise(*, installed=False, ai=False):
                     scoped_routes(work, send)
                 with fixture(program, config, run) as (work, send):
                     compare_routes(work, send)
+                with fixture(program, config, run) as (work, send):
+                    state_routes(work, send)
+                with fixture(program, config, run) as (work, send):
+                    send("secondmute")
+                    interrupted(work, send, MATCH_MUTE)
+                    check(not work.tab_replay and not work.can_undo, "partial state search retained")
                 for mutation in ("delayed", "delayedempty", "delayedduplicate", "hint"):
                     with fixture(program, config, run) as (work, send):
                         delayed_page(work, send, mutation)
@@ -316,7 +350,7 @@ def exercise(*, installed=False, ai=False):
                         stale(work, send, mutation)
                 with fixture(program, config, run) as (work, send):
                     stale_undo(work, send)
-                report = dict(comparisons=3, delayed_checks=4, shortcut_checks=4, scoped=True, opened=12, inquiries=5, undo=8, restored=5, stop=True, stale=2, stale_undo=True, first_ms=first)
+                report = dict(state_searches=8, comparisons=3, delayed_checks=4, shortcut_checks=4, scoped=True, opened=12, inquiries=5, undo=8, restored=5, stop=True, stale=2, stale_undo=True, first_ms=first)
         check(run.events and not any(term in str(run.events).lower() for term in (
             "general", "playback", "recording", "advanced", "monitor", "mute", "channels", "zoom in",
             "private", "balance", "width", "synthetic entry", "dormant", "landscape", "things bigger",

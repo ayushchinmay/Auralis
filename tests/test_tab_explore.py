@@ -62,6 +62,21 @@ class TabRequestTests(TestCase):
                        "turn on gridlines then send", "turn on password display", "show a grid"):
             self.assertIsNone(request("Find and " + phrase))
 
+    def test_find_by_state_requires_a_passive_indicator(self):
+        for phrase, expected in (
+            ("Open the tab where Mute is checked", Goal("checkbox", "mute", match_state="checked")),
+            ("Go to the tab where the Word wrap check box is off",
+             Goal("checkbox", "word wrap", match_state="unchecked")),
+            ("Show me the tab where Landscape radio button is not selected",
+             Goal("radio", "landscape", match_state="unselected")),
+        ):
+            self.assertEqual(request(phrase), expected)
+            self.assertEqual(request(expected.command()), expected)
+        for subject in ("Mute is on", "Mute checkbox is selected", "Mute radio button is checked",
+                        "Mute button is checked", "Mute is checked then apply", "Password is checked",
+                        "Landscape is selected", "Mute and Monitor are checked", "Mute is not checked"):
+            self.assertIsNone(request("Open the tab where " + subject), subject)
+
     def test_compare_only_two_explicit_distinct_pages_and_passive_roles(self):
         for role, kind in (("check box", "checkbox"), ("radio button", "radio")):
             goal = request(f"Compare the Mute {role} on the Playback and Recording tabs")
@@ -220,6 +235,24 @@ class TabRequestTests(TestCase):
 
 
 class SeekTests(TestCase):
+    def test_state_search_rejects_unverified_answers_and_jumps(self):
+        self.goal = request("Open the tab where Mute is checked")
+        self.assertEqual(self.run_seek("step 1", "step 3", "found 3 checked", "window 35", "view 3 3"),
+                         ("checked", Strip(3, 3), 2))
+        self.assertIn(b"seek match-checked ", self.bridge.process.stdin.write.call_args_list[0].args[0])
+        self.assertFalse(self.bridge.control_routes)
+        self.assertEqual(self.run_seek("step 1", "step 2", "unreadable 2", "window 35", "view 3 2"),
+                         ("unreadable", self.origin, 2))
+        for answer in ("found 2 mixed", "found 2 unchecked", "found 2 selected", "found 2", "jump 3",
+                       "found 2 route " + "a"*43 + "=", "step 3", "missing 2"):
+            with self.assertRaises(ProbeError):
+                self.run_seek(answer)
+        with self.assertRaises(ProbeError):
+            self.run_seek("step 1", limit=2)
+        self.goal = Goal("checkbox", "mute", match_state="invalid")
+        with self.assertRaisesRegex(ProbeError, "tabs_invalid_request"):
+            self.run_seek()
+
     def test_comparison_requires_two_valid_readings_and_the_original_tab(self):
         self.goal = request("Compare the Mute checkbox on Playback and Recording tabs")
         valid = ("pair 1 3", "step 1", "step 3", "step 2", "compared mixed checked")

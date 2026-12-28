@@ -370,6 +370,20 @@ app. The cursor opens the named tab and checks only that page. It reads
 the checkbox again on replay and never presses the button. If the page
 has no match or several matches, it returns to the starting tab when safe.
 
+In the development build, pick a desktop window and try **Open the tab
+where Mute is checked** or **Open the tab where the Landscape radio
+button is selected**. You can say either command with desktop voice
+commands enabled. Type an exact control name for other settings. Use
+**unchecked** or **not selected** to look for the opposite state.
+
+The search checks the current tab first, then the other tabs in strip
+order. It leaves the first match open and never changes a control.
+A partly checked box matches neither checked nor unchecked. If a page
+has duplicate matches or an unreadable state, the search stops and
+returns to the original tab when safe. The move limit must allow a
+return trip. Replay checks current states again without a model call.
+If you interrupt, the cursor stops in place.
+
 To compare two pages, try **Compare the Mute checkbox on the Playback
 and Recording tabs**. This phrase is also available in the picked-window
 voice commands. You can type other exact checkbox or radio button names.
