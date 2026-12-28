@@ -300,7 +300,11 @@ def named_puzzle(panel, app, children, requested, run, wait, windows):
     check(result.outcome == "interrupted" and requested == [other.handle] and observe(other.handle) == partial,
           "named stop prefix")
     requested.clear()
-    panel.text.set("Solve Sudoku")
+    if hasattr(panel.work.sudoku_receipt, "continuation"):
+        panel.text.set("Resume Sudoku")
+        check(panel.navigation_action() == "Resume Sudoku" and not panel.automatic_action(), "resume approval")
+    else:  # Installed 0.170.0
+        panel.text.set("Solve Sudoku")
     panel.open_button.invoke()
     wait()
     check(observe(other.handle) == SOLUTION.translate(SHUFFLE), "resume after stop")

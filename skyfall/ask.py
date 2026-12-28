@@ -619,9 +619,7 @@ class Workspace:
             if total > count:
                 note = f"Verified all 81 cells. Filled {count} more. Undo Sudoku restores all {total} entries."
         elif status == "interrupted" and self.sudoku_receipt and self.sudoku_receipt.unfinished:
-            action = ("Fix Sudoku mistakes" if task == "correct"
-                      else "Fix and solve Sudoku" if self.sudoku_receipt.repaired else "Solve Sudoku")
-            note = f"Ask {action} to resume on this unchanged board, or Undo Sudoku to restore it."
+            note = "Ask Resume Sudoku to continue on this unchanged board, or Undo Sudoku to restore it."
         return Review("sudoku", title, note, status)
 
     def navigate_sequence(self, text, *, boundary, stop, ai=False, allow_start=False, explicit=False, progress=None,

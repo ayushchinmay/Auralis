@@ -74,6 +74,8 @@ def request(text, image):
         return "check"
     if words in ("sudoku hint", "give me a sudoku hint", "show a sudoku hint"):
         return "hint"
+    if words == "resume sudoku":
+        return "resume"
     if words in ("undo sudoku", "undo sudoku moves", "undo the sudoku moves"):
         return "undo"
 
@@ -452,6 +454,13 @@ class Receipt:
     after: str
     unfinished: bool = False
     repaired: bool = False
+    pending_task: str = ""
+
+    @property
+    def continuation(self):
+        if self.unfinished and self.pending_task in ("solve", "repair", "correct"):
+            if self.repaired == (self.pending_task != "solve"):
+                return self.pending_task
 
 
 @dataclass(frozen=True, repr=False)
@@ -547,6 +556,12 @@ def exchange(proc, task, receipt, preview, check, progress=None, *, accept=None)
         return "page" if line == b"page 0" else "grid", 0, receipt
     identity, grid = (field.decode("ascii") for field in ready.groups())
     check()
+    if task == "resume":
+        task = receipt.continuation if receipt else None
+        if not task or receipt.identity != identity or receipt.after != grid:
+            proc.stdin.write(b"stop\n")
+            proc.stdin.flush()
+            return "stale", 0, receipt
     if accept is not None and not accept(identity, grid):
         proc.stdin.write(b"stop\n")
         proc.stdin.flush()
@@ -652,7 +667,8 @@ def exchange(proc, task, receipt, preview, check, progress=None, *, accept=None)
         prior = receipt.before if task == "undo" or resume else grid
         unfinished = task in ("solve", "repair", "correct") and count < len(changes)
         repaired = task in ("repair", "correct") or bool((task == "undo" or resume) and receipt.repaired)
-        receipt = None if prior == "".join(expected) else Receipt(identity, prior, "".join(expected), unfinished, repaired)
+        receipt = None if prior == "".join(expected) else Receipt(
+            identity, prior, "".join(expected), unfinished, repaired, task if unfinished else "")
     if result[1] != b"done" or count != len(changes) or proc.wait(timeout=3) != 0:
         return "changed", count, receipt
     return {"undo": "undone", "solve": "solved", "repair": "repaired", "correct": "corrected", "step": "filled"}[task], count, receipt
@@ -677,13 +693,19 @@ def run_board(work, task, boundary, stop, *, preview=False, progress=None):
     work._verify(stop)
     image = (work.check.image_name() or "").lower()
     if (image not in ("chrome.exe", "msedge.exe") or not work.writable or not work.handle
-            or boundary is None or task not in ("step", "solve", "undo", "check", "hint", "repair", "correct")):
+            or boundary is None or task not in ("step", "solve", "resume", "undo", "check", "hint", "repair", "correct")):
         raise ProbeError("tabs_window")
     return run_verified(work, task, boundary, stop, preview, progress,
                         image[:-4], (work.pid, work.handle, work._verify, None))
 
 
 def run_verified(work, task, boundary, stop, preview, progress, app, window, *, expected_grid=None, accept=None):
+    mode_task = task
+    if task == "resume":
+        prior = work.sudoku_receipt
+        if expected_grid is not None or not prior or not prior.continuation:
+            return "stale", 0
+        mode_task = prior.continuation
     pid, handle, verify, focus = window
     batch = work.session.config["safety"]["max_batch"]
     with (DispatchGuard(boundary, stop, target_focus=handle) as guard,
@@ -693,6 +715,8 @@ def run_verified(work, task, boundary, stop, preview, progress, app, window, *, 
             verify(stop)
 
         def ready(identity, grid):
+            if task == "resume" and work.sudoku_receipt is not prior:
+                return False
             if expected_grid is not None and grid != expected_grid:
                 return False
             if accept and not accept(identity, grid):
@@ -704,8 +728,8 @@ def run_verified(work, task, boundary, stop, preview, progress, app, window, *, 
 
         check()
         mode = "sheet" if expected_grid is not None else "sudoku"
-        if task in ("repair", "correct") and not preview:
-            mode = task
+        if mode_task in ("repair", "correct") and not preview:
+            mode = mode_task
         elif task == "undo" and not preview and work.sudoku_receipt and work.sudoku_receipt.repaired:
             mode = "restoregrid"
         args = [program, str(pid), str(handle), app, mode, guard.signal.key, str(batch)]

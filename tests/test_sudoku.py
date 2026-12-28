@@ -327,7 +327,7 @@ class SudokuTests(TestCase):
         self.assertEqual((status, count, partial.after), ("changed", 1, first))
         self.assertTrue(partial.repaired and partial.unfinished)
         resume = self.helper("clues "+PRACTICE+"\ndone 1", first)
-        status, count, receipt = exchange(resume, "correct", partial, False, Mock())
+        status, count, receipt = exchange(resume, "resume", partial, False, Mock())
         self.assertEqual((status, count, receipt.before, receipt.after), ("corrected", 1, wrong, corrected))
         self.assertEqual(receipt.after.count("0"), wrong.count("0"))
         clean = self.helper("clues "+PRACTICE, corrected)
@@ -379,7 +379,7 @@ class SudokuTests(TestCase):
         status, count, partial = exchange(proc, "repair", None, False, Mock())
         self.assertEqual((status, count, partial.after), ("changed", 1, corrected))
         self.assertTrue(partial.repaired and partial.unfinished)
-        for task in ("solve", "repair"):
+        for task in ("solve", "repair", "resume"):
             proc = self.helper("clues "+PRACTICE+"\n"+"done 50", corrected)
             _, count, receipt = exchange(proc, task, partial, False, Mock())
             self.assertEqual((count, receipt.before, receipt.after), (50, wrong, SOLUTION))
@@ -450,12 +450,28 @@ class SudokuTests(TestCase):
         self.assertEqual(public_row(dict(event="sudoku", status="solved", grid=SOLUTION, key=KEY)),
                          dict(event="sudoku", status="verified"))
 
+    def test_explicit_resume_rejects_changes_before_focus(self):
+        self.assertEqual(request("Resume Sudoku", "msedge.exe"), "resume")
+        self.assertIsNone(request("Resume Sudoku then solve", "chrome.exe"))
+        _, _, first = exchange(self.planning("changed 3"), "solve", None, False, Mock())
+        changed = first.after[:2] + SOLUTION[2] + first.after[3:]
+        for receipt, grid in ((None, first.after), (first, changed),
+                              (Receipt(KEY, PRACTICE, first.after), first.after),
+                              (Receipt("b"*64, PRACTICE, first.after, True, False, "solve"), first.after),
+                              (Receipt(KEY, PRACTICE, first.after, True, False, "repair"), first.after)):
+            accept = Mock()
+            proc = self.planning("done 48", grid)
+            self.assertEqual(exchange(proc, "resume", receipt, False, Mock(), accept=accept),
+                             ("stale", 0, receipt))
+            accept.assert_not_called()
+            self.assertEqual(proc.stdin.getvalue(), b"stop\n")
+
     def test_resume_keeps_only_same_board_interrupted_edits_in_one_undo(self):
         proc = self.planning("changed 3")
         _, _, first = exchange(proc, "solve", None, False, Mock())
         self.assertTrue(proc.stdin.getvalue().startswith(f"plan\nfill {SOLUTION} 40S37S43S".encode()))
         self.assertTrue(first.unfinished)
-        _, _, second = exchange(self.planning("changed 5", first.after), "solve", first, False, Mock())
+        _, _, second = exchange(self.planning("changed 5", first.after), "resume", first, False, Mock())
         _, _, final = exchange(self.planning("done 43", second.after), "solve", second, False, Mock())
         self.assertEqual(final, Receipt(KEY, PRACTICE, SOLUTION))
         for previous in (Receipt("b"*64, PRACTICE, second.after, True), first,

@@ -1836,9 +1836,11 @@ After a successful open or move, you can say “Solve Sudoku” without a
 browser name to continue on the same board.
 
 Move the mouse or press Esc to stop. The current digit may finish.
-Ask “Solve Sudoku” again to continue. If the board identity and every
-digit still match the interrupted solve, **Review undo** includes the
-earlier batches too. Choose **Undo cells** to restore the starting
+In development builds, say or type **Resume Sudoku** and click **Resume Sudoku**.
+This continues the interrupted task only if the window, board and all 81
+cells still match. A corrections-only task still leaves blanks empty.
+In 0.170.0, repeat the original request after checking the board yourself.
+On the unchanged puzzle, **Review undo** includes earlier batches too. Choose **Undo cells** to restore the starting
 entries. Each “Next Sudoku move” has its own single-move undo.
 You can also type “Undo Sudoku”. Undo always
 requires a click and checks the whole grid. Refreshing, editing a cell,

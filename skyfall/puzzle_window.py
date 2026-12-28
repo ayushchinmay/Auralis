@@ -34,7 +34,7 @@ class Puzzle:
     def action(self):
         if self.grid or self.fresh:
             return "Open board" if self.task == "open" else "Open and solve"
-        return {"solve": "Solve", "step": "Fill one", "check": "Check board",
+        return {"solve": "Solve", "resume": "Resume Sudoku", "step": "Fill one", "check": "Check board",
                 "hint": "Show hint", "undo": "Undo cells", "repair": "Fix and solve", "correct": "Fix mistakes"}[self.task]
 
 
@@ -71,7 +71,7 @@ def request(text, board=None):
     if action := sudoku.request(task, name + ".exe"):
         # Bind replacements and undo to the previously verified board in
         # that browser, even when the user repeats the browser name.
-        resume = board if not app or (action in ("undo", "repair", "correct") and board and board.app == app) else None
+        resume = board if not app or (action in ("undo", "resume", "repair", "correct") and board and board.app == app) else None
         return Puzzle(name, action, resume=resume)
 
 
@@ -133,8 +133,10 @@ def run(work, command, boundary, stop, *, preview=False, progress=None):
     if (os.name != "nt" or work.pid is not None or work.check is not None or not boundary or stop is None
             or stop.is_set() or command.app not in ("chrome", "msedge")):
         raise ProbeError("tabs_window")
-    if command.task == "undo" and (not command.resume or not work.sudoku_receipt or
-                                   command.resume.identity != work.sudoku_receipt.identity):
+    if command.task in ("undo", "resume") and (
+            command.grid or command.fresh or not command.resume or not work.sudoku_receipt or
+            command.resume.identity != work.sudoku_receipt.identity or
+            (command.task == "resume" and not work.sudoku_receipt.continuation)):
         return "stale", 0
     if command.fresh:
         if (command.grid or command.resume is not None or command.task not in ("open", "solve")

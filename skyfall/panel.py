@@ -39,7 +39,7 @@ LINE = "#d6dfe6"
 GREEN = "#056451"
 MINT = "#c4f5de"
 FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
-PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Check board", "Show hint", "Fix and solve", "Fix mistakes", "Undo cells")
+PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Check board", "Show hint", "Fix and solve", "Fix mistakes", "Resume Sudoku", "Undo cells")
 WEB_ACTIONS = ("Find page", "Follow links", "Open site", "Search web", "Find topic", "Open both", "Switch or open")
 TAB_ACTIONS = ("Open tab", "Find in tabs")
 EXPLORER_ACTIONS = ("Open folder", "Show file", "Choose folder")
@@ -1247,7 +1247,7 @@ class Panel(RoutinePanel):
             if preference(text, self.target_image):
                 return "Change Chrome"
             if task := request(text, self.target_image):
-                return {"step": "Fill one", "solve": "Solve", "undo": "Undo cells",
+                return {"step": "Fill one", "solve": "Solve", "resume": "Resume Sudoku", "undo": "Undo cells",
                         "hint": "Show hint", "check": "Check board", "repair": "Fix and solve", "correct": "Fix mistakes"}[task]
             if plan(text, self.target_image):
                 return "Open"
@@ -1267,6 +1267,12 @@ class Panel(RoutinePanel):
             start = f"Generate a {level} puzzle, open a private window" if task.fresh else "Open a new private window"
             self.message("Offline Sudoku in " + browser, start + action +
                          ". The starting digits appear in the browser command line. Preview stays local.")
+        elif self.navigation_action() == "Resume Sudoku":
+            receipt = self.work.sudoku_receipt
+            action = {"solve": "Fill remaining blanks", "repair": "Correct mistakes and fill blanks",
+                      "correct": "Correct mistakes only, leaving blanks empty"}.get(receipt and receipt.continuation)
+            self.message("Resume Sudoku", f"{action} on the same unchanged board. A live site can see edits. "
+                         "Click Resume Sudoku to continue." if action else "No interrupted Sudoku edits to resume.")
         elif self.navigation_action() == "Fix mistakes":
             self.message("Fix Sudoku mistakes", "Correct wrong digits only if the clues give one solution. "
                          "Blank cells stay empty. A live site can see edits. Click Fix mistakes to proceed.")
