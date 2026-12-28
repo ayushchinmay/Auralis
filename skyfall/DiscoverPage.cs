@@ -9,6 +9,7 @@ using System.Windows.Automation;
 static partial class TreeNav
 {
     static string[] wanted;
+    static bool controlOnly;
     static int budget;
     static readonly Regex SensitiveBranch = new Regex(
         @"\b(?:passwords?|passcodes?|accounts?|credentials?|secrets?|tokens?|security|permissions?|private|wallets?|payments?|banking|authentication)\b");
@@ -17,6 +18,7 @@ static partial class TreeNav
     // A visible target can also have unfamiliar, already expanded parents.
     static string[] Categories()
     {
+        if (controlOnly) return ControlCategories();
         string groups = "";
         foreach (var topic in wanted) {
             if (Regex.IsMatch(topic,@"\b(?:units|measurement|dimensions|rulers|grid|scale|snapping|routing)\b"))
@@ -134,6 +136,12 @@ static partial class TreeNav
         wanted = labels;
         budget = remaining;
         Require(wanted.Distinct().Count() == wanted.Length);
+        if (controlOnly) {
+            Require(wanted.Length == 1 && !SensitiveBranch.IsMatch(wanted[0]));
+            // A matching page name is not evidence of a matching control.
+            // FindSheet refuses trees and mixed navigators.
+            return DiscoverTabs();
+        }
         var tree = Tree(true);
         if (tree == null) return DiscoverTabs();
         if (kicad) {

@@ -44,6 +44,7 @@ _ALIASES = {
     "midi device": "midi", "audio buffers": "buffer size",
 }
 _EXACT = re.compile(r"(?:find|open|show(?: me)?|where is) (?:the )?(.+) page")
+_CONTROL = re.compile(r"(?:find|open|show(?: me)?|where is|where can i find) (?:the )?(.+) setting")
 _SCOPED_TOPIC = re.compile(
     r"(?:where (?:is|are)|where can i find|take me to|go to|find|open|show(?: me)?) (?:the |my )?(.+)")
 _PURPOSE = re.compile(
@@ -63,14 +64,18 @@ _RESERVED = re.compile(r"\b(?:windows|hotkeys? list|keyboard shortcuts list)\b")
 @dataclass(frozen=True, repr=False)
 class Search:
     labels: tuple[str, ...]
+    control: bool = False
 
     def __post_init__(self):
-        if (type(self.labels) is not tuple or not 1 <= len(self.labels) <= 4
+        if (type(self.labels) is not tuple or not 1 <= len(self.labels) <= 4 or type(self.control) is not bool
+                or (self.control and len(self.labels) != 1)
                 or not all(_label(label) and not _RESERVED.search(label) for label in self.labels)
                 or (len(self.labels) > 1 and self.labels not in _GROUPS)):
             raise ValueError("Invalid settings page search")
 
     def command(self) -> str:
+        if self.control:
+            return f"Find the {self.labels[0].title()} setting in preferences"
         if len(self.labels) == 1:
             return f"Find the {self.labels[0].title()} page in settings"
         return f"Where can I change {self.labels[0]} in preferences?"
@@ -92,6 +97,13 @@ def request(text, image=None):
         if image is None:
             return None
         body = phrase
+    if match := _CONTROL.fullmatch(body):
+        if image and image.lower() in ("pcbnew.exe", "eeschema.exe", "audacity.exe"):
+            return None
+        try:
+            return Search((match[1],), control=True)
+        except ValueError:
+            return None
     if scoped and (match := _EXACT.fullmatch(body)):
         label = match[1]
         return Search((label,)) if _label(label) and not _RESERVED.search(label) else None
@@ -117,6 +129,11 @@ def vocabulary(image) -> dict[str, str]:
                "Where do I switch from inches to millimeters",
                "How do I remap shortcuts for tools", "Where can I change the font size"]
     if image.lower() not in ("pcbnew.exe", "eeschema.exe"):
+        if image.lower() != "audacity.exe":
+            phrases.extend(("Find the playback offset setting in preferences",
+                            "Open preferences and find the playback offset setting",
+                            "Open preferences and find the scroll speed setting",
+                            "Find the line spacing setting in preferences"))
         phrases.extend(("Where is the buffer size", "Where is the sample rate", "Where are the audio devices",
                         "Where are the keyboard shortcuts", "Where are the midi settings",
                         "Where can I find the grid spacing", "Where can I find the interface language",

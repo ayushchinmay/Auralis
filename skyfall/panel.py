@@ -1122,6 +1122,12 @@ class Panel(RoutinePanel):
             self.message("Pick a window", "Pick a trusted app or its settings dialog.")
             return
         explicit = menu_body(self.text.get(), self.target_image)
+        if isinstance(goal, Search) and goal.control:
+            self.detail.configure(height=0)
+            where = "Open app preferences and search" if explicit else "Search this settings window"
+            self.message("Find a setting", f"{where} for {goal.preview}. The cursor may switch categories "
+                         "and tabs. It leaves the value unchanged.")
+            return
         topic_request = isinstance(goal, PagePurpose) or isinstance(goal, Search) and len(goal.labels) > 1
         if explicit or (topic_request and self.target_image not in ("pcbnew.exe", "eeschema.exe")):
             self.detail.configure(height=0)

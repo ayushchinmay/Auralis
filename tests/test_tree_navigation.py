@@ -30,6 +30,18 @@ class TreeNavigationTests(TestCase):
     def commands(self):
         return self.child.stdin.getvalue().splitlines()
 
+    def test_control_search_only_approves_category_and_tab_visits(self):
+        goal = tree_goals.request("Find playback offset setting in preferences")
+        self.assertEqual(self.exchange(["visit 1", "inspect 2", "reached"], goal=goal), "opened")
+        self.assertEqual(self.commands(), [b"control 5 cGxheWJhY2sgb2Zmc2V0", b"go", b"go"])
+        for action in ("select 1", "expand 1", "invoke 1", "opened", "present 1"):
+            self.child.stdin = BytesIO()
+            with self.assertRaisesRegex(ProbeError, "tabs_unverified"):
+                self.exchange([action], goal=goal)
+            self.assertNotIn(b"go", self.commands())
+        with self.assertRaisesRegex(ProbeError, "tabs_invalid_request"):
+            self.exchange([], goal=goal, allow_tabs=False)
+
     def test_fresh_acknowledgment_per_action(self):
         progress = []
         state = self.exchange(["expand 2", "select 3", "opened"], progress=lambda *row: progress.append(row))

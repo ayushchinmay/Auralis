@@ -195,9 +195,11 @@ static partial class TreeNav
     static string[] Evidence(Sheet strip, out Rectangle box)
     {
         box = Rectangle.Empty;
-        if (wanted.Length < 2 || SensitiveBranch.IsMatch(strip.labels[strip.active])) return new string[0];
-        var condition = new OrCondition(wanted.Select(s => (Condition)new PropertyCondition(
-            AutomationElement.NameProperty,s,PropertyConditionFlags.IgnoreCase)).ToArray());
+        if ((!controlOnly && wanted.Length < 2) || SensitiveBranch.IsMatch(strip.labels[strip.active]))
+            return new string[0];
+        var names = wanted.Select(s => (Condition)new PropertyCondition(
+            AutomationElement.NameProperty,s,PropertyConditionFlags.IgnoreCase)).ToArray();
+        Condition condition = names.Length == 1 ? names[0] : new OrCondition(names);
         var result = new List<string>();
         var queue = new Queue<AutomationElement>();
         queue.Enqueue(strip.content);
@@ -331,7 +333,7 @@ static partial class TreeNav
         Pause(55);
         Require(state.Same(ReadLayout()),"changed");
         // Only draw a reviewed public topic. Leave the value untouched.
-        string caption = Char.ToUpperInvariant(wanted[0][0]) + wanted[0].Substring(1);
+        string caption = controlOnly ? "Setting found" : Char.ToUpperInvariant(wanted[0][0]) + wanted[0].Substring(1);
         if (PointAt(new Target(state.box,null,true,true),caption,"ring")) {
             Pause(380);
             Require(state.Same(ReadLayout()),"changed");
@@ -339,10 +341,42 @@ static partial class TreeNav
         return FoundPage(state,remaining == budget ? "present" : "reached",true);
     }
 
+    // A free-form label is only used for equality against passive controls.
+    // Category and tab moves always come from these fixed public names.
+    static string[] ControlCategories()
+    {
+        var words = wanted[0].Split(' ', '-');
+        if (words.Intersect(new[]{"audio","sound","playback","recording","midi","buffer","latency",
+                                  "volume","microphone","sample","output","input"}).Any())
+            return new[]{"audio","sound","devices","playback","recording","hardware"};
+        if (words.Intersect(new[]{"mouse","scroll","wheel","keyboard","touchpad","pointer","shortcut"}).Any())
+            return new[]{"input","controls","mouse","keyboard","interface","general"};
+        if (words.Intersect(new[]{"video","graphics","render","renderer","resolution","quality","frame"}).Any())
+            return new[]{"graphics","video","display","performance","advanced"};
+        if (words.Intersect(new[]{"font","color","colour","text","theme","contrast"}).Any())
+            return new[]{"appearance","display","interface","fonts","editor"};
+        return new[]{"general","editor","display","appearance","interface","advanced"};
+    }
+
+    static string[] ControlTabs()
+    {
+        switch (ControlCategories()[0]) {
+            case "audio":
+                if (wanted[0].Split(' ', '-').Intersect(new[]{"microphone","recording","input"}).Any())
+                    return new[]{"recording","input","devices","hardware","advanced"};
+                return new[]{"playback","output","devices","hardware","advanced"};
+            case "input": return new[]{"mouse","keyboard","controls","input","advanced"};
+            case "graphics": return new[]{"renderer","quality","display","performance","advanced"};
+            case "appearance": return new[]{"fonts","colors","appearance","interface","advanced"};
+            default: return new[]{"general","editor","display","appearance","advanced"};
+        }
+    }
+
     // In a related category, a setting can live *inside* a tab with a
     // different name. Never use this for a literal page or an arbitrary tab.
     static string[] RelatedTabs()
     {
+        if (controlOnly) return ControlTabs();
         if (wanted.Length < 2) return new string[0];
         switch (wanted[0]) {
             case "audio output": return new[] { "playback", "output", "devices", "audio devices", "hardware" };
@@ -411,7 +445,7 @@ static partial class TreeNav
             Check();
             var matches = new List<Tuple<Sheet,int>>();
             foreach (var strip in new[] { state.top, state.inner }) {
-                if (strip == null) continue;
+                if (controlOnly || strip == null) continue;
                 for (int n = 0; n < strip.pages.Count; ++n)
                     if (wanted.Contains(strip.labels[n])) matches.Add(Tuple.Create(strip,n));
             }

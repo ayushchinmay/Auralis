@@ -718,6 +718,9 @@ class Workspace:
         title, detail = tree_navigation.OUTCOMES[state]
         if state in ("present", "opened") and not stop.is_set():
             self.tree_replay = tree_goals.menu_command(goal) if via_menu else goal.command()
+            if isinstance(goal, page_goals.Search) and goal.control:
+                title = "Setting found"
+                detail = "The requested control is visible. Its value is unchanged."
             if isinstance(goal, page_goals.Search) and len(goal.labels) > 1 and goal.labels[0] in ("audio output", "audio input"):
                 title = goal.labels[0].capitalize() + " found"
                 detail = "The cursor left the device selection unchanged."

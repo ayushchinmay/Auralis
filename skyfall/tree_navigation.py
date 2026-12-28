@@ -60,9 +60,12 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
     last = moves = 0
     selected = visiting = returning = False
     inside = back = False
-    nested_ok = discovering and allow_tabs and len(labels) > 1
+    control = discovering and goal.control
+    if control and not allow_tabs:
+        raise ProbeError("tabs_invalid_request")
+    nested_ok = discovering and allow_tabs and (len(labels) > 1 or control)
     verify()
-    mode = "discover" if discovering else "tree"
+    mode = "control" if control else "discover" if discovering else "tree"
     if category is not None:
         if (not discovering or not allow_tabs or len(labels) < 2 or type(category) is not CategoryHint
                 or type(category.preferred) is not int or not 0 <= category.preferred <= 15
@@ -112,6 +115,8 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
         depth = int(match[2])
         action = match[1]
         selected = action == "select"
+        if control and action in ("select", "expand"):
+            raise ProbeError("tabs_unverified")
         returning = action == "return"
         if (inside and action not in ("inspect", "back")) or (back and action not in ("visit", "return")):
             raise ProbeError("tabs_unverified")
@@ -157,6 +162,8 @@ def navigate(work, goal, boundary, stop, progress, *, via_menu=False):
     image = lease.image_name()
     if not tree_goals.eligible(image):
         raise ProbeError("tabs_window")
+    if type(goal) is page_goals.Search and goal.control and tree_goals.request(goal.command(), image) != goal:
+        raise ProbeError("tabs_invalid_request")
     if via_menu and (via_menu is not True or type(goal) is not page_goals.Search or
                      tree_goals.request(tree_goals.menu_command(goal), image) != goal):
         raise ProbeError("tabs_invalid_request")

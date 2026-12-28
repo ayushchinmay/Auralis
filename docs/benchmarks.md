@@ -1,5 +1,24 @@
 # Open Computer Use measurements
 
+## Searching for an unfamiliar setting in 0.133.0
+
+The installed Windows panel recognized synthesized speech requesting
+“Open preferences and find the playback offset setting”. The preview
+left the fixture untouched. With automatic navigation enabled it opened
+the WPF preferences dialog and selected Audio and Playback. It found
+the delayed dropdown alongside a button and a password field with the
+same label. No decoy actions or model calls occurred.
+
+On the inactive private desktop, one full navigation took 12.45 seconds
+and replay took 1.09 seconds without another selection. These panel times
+exclude speech recognition. Foreground and physical input were simulated.
+This fixture cannot establish latency or compatibility in a live app.
+
+Separate installed trials with a missing label and a duplicate label
+both returned to the starting view in four selections. The upgrade from
+0.132.0 passed recovery, restart, preference and routine retention,
+uninstall and user note retention checks.
+
 ## Store application startup preview in 0.132.0
 
 Source and installed trials resolved the two installed Microsoft Store

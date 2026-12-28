@@ -8,6 +8,20 @@ from skyfall.page_intent import Purpose
 
 
 class PageGoalTests(TestCase):
+    def test_exact_control_roundtrip_keeps_scope_and_never_becomes_a_page(self):
+        for label in ("playback offset", "scroll speed", "line spacing", "font size", "audio"):
+            goal = Search((label,), control=True)
+            self.assertEqual(request(goal.command()), goal)
+            self.assertNotEqual(goal, request(f"Find the {label} page in preferences"))
+            self.assertEqual(tree_goals.request(tree_goals.menu_command(goal), "Mixer.exe"), goal)
+            self.assertEqual(request("Where is the "+label+" setting?", "Mixer.exe"), goal)
+            for image in ("chrome.exe", "pcbnew.exe", "audacity.exe", "keeper.exe", "cmd.exe"):
+                self.assertIsNone(tree_goals.request(tree_goals.menu_command(goal), image))
+        for label in ("password", "security", "delete files", "credit card", "save and close", "pin 1234"):
+            self.assertIsNone(request("Find the "+label+" setting in preferences"), label)
+        with self.assertRaises(ValueError):
+            Search(page_goals._TOPICS["audio"], control=True)
+
     def test_audio_directions_remain_distinct_in_picked_app_and_speech(self):
         words = voice.vocabulary(False, ask=True, browser="desktop-tabs")
         for direction, role in (("output", "playback"), ("input", "recording")):

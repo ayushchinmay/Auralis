@@ -364,6 +364,11 @@ static partial class TreeNav
             string status = OpenPreferences(locate,preferred);
             return combined ? Handoff(status,limit,locate) : status;
         }
+        if (fields[0] == "control") {
+            Require(!kicad && !audacity && fields.Length == 3);
+            controlOnly = true;
+            fields[0] = "discover";
+        }
         Require(fields.Length >= 3 && fields.Length <= 7 &&
                 (fields[0] == "tree" || (fields[0] == "discover" && fields.Length <= 6)) &&
                 Regex.IsMatch(fields[1],@"\A[1-8]\z"));

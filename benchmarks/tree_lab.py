@@ -96,7 +96,8 @@ def exercise_tree(name, home, job, task):
                    "sidebar-toggle", "sidebar-multiple", "sidebar-wrong", "sidebar-stalled", "menu-sidebar-ai",
                    "sidebar-stale", "sidebar-stop", "menu-uia-sidebar-routing", "sidebar-routing-missing",
                    "sidebar-routing-duplicate", "sidebar-routing-budget", "sidebar-routing-stop", "sidebar-routing-stale",
-                   "sidebar-routing-replay", "handoff"),
+                   "sidebar-routing-replay", "sidebar-routing-control", "sidebar-routing-control-duplicate",
+                   "menu-uia-sidebar-routing-control", "sidebar-routing-control-missing", "handoff"),
           "Windows tree lab only")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
@@ -179,6 +180,35 @@ def exercise_tree(name, home, job, task):
 
         def audio_routing():
             text = "Where do I choose the audio output"
+            if "routing-control" in task:
+                text = "Find the playback offset setting in preferences"
+                if task.endswith(("-duplicate", "-missing")):
+                    if task.endswith("-missing"):
+                        navigate("Find the playback delay setting in preferences", "returned_missing")
+                    else:
+                        navigate(text, "returned_ambiguous")
+                    check(state() == (1,4,2,2,0,1,0) and not panel.work.tree_replay, "failed restoration")
+                    return
+                if menu:
+                    words = "open preferences and find the playback offset setting"
+                    with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
+                        speech_only(engine)
+                        pcm = synthesize(speaker, words, "Zira")
+                        draft = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
+                                           Event(), ask=True, browser="desktop-tabs")
+                    check(draft.text and draft.text.lower() == words, "wrong setting speech")
+                    panel.voice_draft(draft)
+                    check(not panel.busy and not focus and not calls.called, "preview moved")
+                    panel.auto_toggle.invoke()
+                    navigate(draft.text, "opened", draft=draft)
+                    check(target_window() != hwnd, "missed dialog")
+                else:
+                    navigate(text, "opened")
+                check(state() == (34,2,1,1,0,1,0), "wrong exact control")
+                check(panel.summary.cget("text") == "Setting found", "control confirmation")
+                navigate(panel.work.tree_replay, "present")
+                check(state() == (34,2,1,1,0,1,0), "replayed control changed")
+                return
             if task == "sidebar-routing-replay":
                 navigate(text, "opened")
                 check(state() == (35,3,1,2,0,1,0), "did not find output in Devices")
@@ -740,7 +770,7 @@ def exercise_tree(name, home, job, task):
             check(not any(s in str(run.events).lower() for s in (
                 "colors", "preferences", "channels", "advanced", "fonts", "units", "fixture text", "millimeters",
                 "buffer size", "audio device", "sample rate", "midi", "synthetic value",
-                "audio output", "output device", "recording device")),
+                "audio output", "output device", "recording device", "playback offset")),
                   "fixture data in audit")
             panel.attach(None)
             wait()
@@ -751,7 +781,7 @@ def exercise_tree(name, home, job, task):
     if menu:
         return dict(statuses=results, selections=selections, decoy_actions=actions, model_calls=calls.call_count,
                     panel_ms=durations,
-                    speech=ai or task in ("menu-uia-voice", "menu-uia-sidebar-routing"),
+                    speech=ai or task in ("menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
                     relocated=ai, reused="present" in results,
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])

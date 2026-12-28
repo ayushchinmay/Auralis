@@ -1694,7 +1694,12 @@ selection. Stop if it never matches. Selection can trigger app-defined
 handlers, so only pick trusted apps. The helper cannot prove that a
 misleadingly labeled list is safe.
 
-Only a recognized topic can also match a selector's accessible name.
+A recognized topic or an explicit request for an exact setting can
+match a selector's accessible name. For an exact setting require one
+validated label and never use it as a tab name, menu command, overlay
+caption or model prompt. Use only fixed public categories and tabs for
+exploration. Require an explicit app menu request to open preferences
+for such a search. Skip tree navigation and dedicated editor adapters.
 Compare slider, combo box, checkbox and radio button labels locally.
 Do not inspect values, edits, documents or protected controls. A literal
 page request cannot resolve to a control. A match proves only the
@@ -1702,7 +1707,7 @@ exposed UI state. Other tabs may contain similar controls. The agent
 does not search every tab or inspect inactive page contents.
 
 Exploration can visit reviewed categories and related tabs. Only topic
-searches may inspect the contents of a different tab this way. Require
+and exact setting searches may inspect a different tab this way. Require
 an eligible category, a unique return tab with a recognized name and
 a unique matching tab before entering. A selector must have an exact
 approved name and a stable visible location on the active page. A

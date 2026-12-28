@@ -86,6 +86,8 @@ def menu_body(text, image):
 
 
 def menu_command(goal):
+    if goal.control:
+        return "Open preferences and find the " + goal.labels[0].title() + " setting"
     title = goal.labels[0].title() + (" page" if len(goal.labels) == 1 else "")
     return "Open preferences and find " + title
 

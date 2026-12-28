@@ -24,7 +24,7 @@ def installer(version):
 
 def main():
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
-    prior, current = installer("0.131.0"), installer("0.132.0")
+    prior, current = installer("0.132.0"), installer("0.133.0")
     with TemporaryDirectory(prefix="upgrade-", dir="artifacts/runs") as tmp:
         home = Path(tmp).resolve()
         root = home / "Open Computer Use"
@@ -37,7 +37,7 @@ def main():
             subprocess.run(args, env=env, cwd=home, check=True, timeout=100)
 
         invoke(prior, "install")
-        check(inspect_app(app) == "0.131.0", "prior build")
+        check(inspect_app(app) == "0.132.0", "prior build")
         note = root / "data" / "Synthetic user note.txt"
         note.write_bytes(b"keep this note")
         settings = root / "data" / "config.local.yaml"
@@ -50,14 +50,14 @@ def main():
         item = from_command("Morning setup", "Open downloads in Chrome then open Search in VS Code")
         snapshot = routines.save(item, routines.read(), approved=True)
         invoke(current, "update")
-        check(inspect_app(app) == "0.132.0", "updated build")
+        check(inspect_app(app) == "0.133.0", "updated build")
         bridges = app / "runtime/bridges"
         for helper in ("WakeBridge", "VoiceInput"):
             check(b"VoiceBadge" in (bridges / (helper + ".exe")).read_bytes(), "missing voice badge")
         invoke(bridges / "Annotations.exe", "test")
         check((home / "voice-badge.png").is_file(), "missing badge sample")
-        recovery, = root.glob("recovery-0.131.0-*")
-        check(inspect_app(recovery) == "0.131.0", "prior version not recoverable")
+        recovery, = root.glob("recovery-0.132.0-*")
+        check(inspect_app(recovery) == "0.132.0", "prior version not recoverable")
         check(settings.read_bytes() == before, "profile changed during upgrade")
         check(routines.read() == snapshot, "routine changed during upgrade")
         for mode in ("settings", "restart"):
@@ -70,8 +70,8 @@ def main():
         invoke(current, "uninstall")
         check(routines.read() == snapshot, "routine changed during uninstall")
         check(not app.exists() and note.read_bytes() == b"keep this note"
-              and json.loads(settings.read_bytes()) == saved and inspect_app(recovery) == "0.131.0", "retention")
-        print("Verified 0.131.0 to 0.132.0, recovery, preferences, routine retention, restart, uninstall and note retention.")
+              and json.loads(settings.read_bytes()) == saved and inspect_app(recovery) == "0.132.0", "retention")
+        print("Verified 0.132.0 to 0.133.0, recovery, preferences, routine retention, restart, uninstall and note retention.")
 
 
 if __name__ == "__main__":

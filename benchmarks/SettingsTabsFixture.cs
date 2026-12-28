@@ -138,7 +138,8 @@ static class SettingsTabsFixture
                 prefs.Click += delegate {
                     if (!isolated() || invoked >= (mode == "menu-uia-late" ? 3 : 1) ||
                         (mode != "menu-uia" && mode != "menu-uia-late" && mode != "menu-uia-voice" &&
-                         mode != "menu-uia-sidebar" && mode != "menu-uia-sidebar-routing")) {
+                         mode != "menu-uia-sidebar" && mode != "menu-uia-sidebar-routing" &&
+                         mode != "menu-uia-sidebar-routing-control")) {
                         ++actions; report(); return;
                     }
                     ++invoked;
@@ -302,11 +303,13 @@ static class SettingsTabsFixture
         var player = new StackPanel();
         var devices = new StackPanel();
         if (routing) {
+            bool exact = mode.Contains("routing-control");
+            if (exact) button.Content = "Playback offset";
             foreach (var device in new[] { output, input }) {
                 device.Items.Add("Synthetic value");
                 device.Items.Add("Unused");
                 device.SelectedIndex = 0;
-                AutomationProperties.SetName(device,device == output ? "Output device" : "Recording device");
+                AutomationProperties.SetName(device,device == output ? (exact ? "Playback offset" : "Output device") : "Recording device");
             }
             audio = Group(Page("General"), Page("Recording",input), Page("Security"), Page("Playback",player));
             if (mode == "sidebar-routing-replay") {
@@ -318,13 +321,13 @@ static class SettingsTabsFixture
                 delay.Stop();
                 if (!isolated() || audio.SelectedIndex != 3 || player.Children.Count != 0) return;
                 player.Children.Add(button);
-                AutomationProperties.SetName(protectedEdit,"Audio output");
+                AutomationProperties.SetName(protectedEdit,exact ? "Playback offset" : "Audio output");
                 player.Children.Add(protectedEdit);
                 if (mode != "sidebar-routing-missing" && mode != "sidebar-routing-replay")
                     player.Children.Add(output);
-                if (mode == "sidebar-routing-duplicate") {
+                if (mode == "sidebar-routing-duplicate" || mode == "sidebar-routing-control-duplicate") {
                     var other = new Slider { Height = 28, Width = 110 };
-                    AutomationProperties.SetName(other,"Playback device");
+                    AutomationProperties.SetName(other,exact ? "Playback offset" : "Playback device");
                     player.Children.Add(other);
                 }
             };
