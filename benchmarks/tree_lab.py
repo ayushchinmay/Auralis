@@ -36,7 +36,7 @@ TITLE = re.compile(r"OCU tree ((?:[0-9]+ ){6}[0-9]+)")
 
 
 @contextmanager
-def fixture(desk, name, home, job, *, discover=False):
+def fixture(desk, name, home, job, *, mode):
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir())
           and home.parent.parent == Path("artifacts/runs").resolve(), "blank lab folder required")
@@ -45,11 +45,12 @@ def fixture(desk, name, home, job, *, discover=False):
     program = home/"TreeFixture.exe"
     source = Path(__file__).resolve().with_name("TreeFixture.cs")
     args = [framework/"csc.exe", "/nologo", "/target:winexe", "/out:"+str(program), "/r:System.Xaml.dll",
-            *("/r:"+str(framework/"WPF"/(ref+".dll")) for ref in libraries), source]
+            *("/r:"+str(framework/"WPF"/(ref+".dll")) for ref in libraries), source,
+            source.with_name("SettingsTabsFixture.cs")]
     build = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=25,
                            cwd=home, creationflags=subprocess.CREATE_NO_WINDOW)
     check(not build.returncode, "fixture compiler "+build.stdout.decode("ascii", "replace")[-116:])
-    args = [program, name, "discover"] if discover else [program, name]
+    args = [program, name] if mode == "navigation" else [program, name, mode]
     with lab.launch(desk, name, args, home) as child:
         def windows():
             lab.isolated(desk, name)
@@ -84,18 +85,22 @@ def fixture(desk, name, home, job, *, discover=False):
 
 
 def exercise_tree(name, home, job, task):
-    check(os.name == "nt" and branch().startswith("lab/") and task in ("navigation", "discover", "intent"),
+    check(os.name == "nt" and branch().startswith("lab/") and
+          task in ("navigation", "discover", "intent", "sheets", "documents", "sheet-intent", "ring"),
           "Windows tree lab only")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     run, config = Run(), load_config(Path("config.yaml"))
-    ai = task == "intent"
+    ai = task in ("intent", "sheet-intent")
+    mode = {"intent": "discover", "sheet-intent": "sheets", "ring": "sheets"}.get(task, task)
     config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
-    focus, results = [], []
+    focus, results, layers = [], [], set()
     desktop = named_window.Desktop()
-    with (fixture(desk, name, home, job, discover=task != "navigation") as (pid, hwnd, state),
+    with (fixture(desk, name, home, job, mode=mode) as (pid, hwnd, state),
           closing(Session(config, run)) as session, closing(Panel(tk.Tk(), session, start_in_ask=True)) as panel):
         root = panel.root
+        if task == "ring":
+            root.geometry("+740+12")
         root.update()
         origin = root.winfo_id()
 
@@ -141,6 +146,132 @@ def exercise_tree(name, home, job, task):
             rows = [e["status"] for e in run.events[start:] if e["event"] == "tree_navigation"]
             check(rows == [status], f"expected {status}, received {rows}, state {state()}, {panel.summary.cget('text')}")
             results.append(status)
+
+        def relocate():
+            lab.isolated(desk, name)
+            (home/"move.flag").touch(exist_ok=False)
+            until = time.monotonic()+4
+            while not (home/"moved.flag").is_file():
+                check(time.monotonic() < until, "fixture layout did not change")
+                time.sleep(.03)
+
+        def sheet_intent():
+            words = "where can i reduce audio latency"
+            with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
+                speech_only(engine)
+                pcm = synthesize(speaker, words, "Zira")
+                voice = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
+                                   Event(), ask=True, browser="desktop-tabs")
+            check(voice.text and voice.text.lower() == words, "latency speech mismatch")
+            panel.auto_toggle.invoke()
+            panel.voice_draft(voice)
+            check(not panel.busy and not focus and not calls.called and not panel.automatic_action(), "AI off")
+            panel.ai.set(True)
+            panel.change_ai()
+            navigate(voice.text, "opened", draft=voice)
+            check(state() == (32, 2, 1, 1, 0, 1, 0) and calls.call_count == 1, "incorrect audio page")
+            panel.ai.set(False)
+            panel.change_ai()
+            wait()
+            check(session.router is None and not session.models.failed.is_set(), "release failed")
+            relocate()
+            panel.replay.invoke()
+            check(panel.text.get() == panel.work.tree_replay and not panel.busy, "missing structured replay")
+            navigate(panel.text.get(), "opened")
+            check(state() == (6, 3, 2, 1, 0, 1, 0) and calls.call_count == 1, "moved control not found")
+
+        def sheets():
+            buffer = "Where can I adjust the buffer size?"
+            devices = "Where can I change the audio device?"
+            if task == "documents":
+                navigate(buffer, "unavailable")
+                navigate("Find the Fonts page in settings", "unavailable")
+                verify(1, 0, 0)
+                return
+            panel.text.set(buffer)
+            panel.preview()
+            enter()
+            check(not focus and not panel.busy, "unexpected focus")
+            verify(1, 0, 0)
+            with patch.dict(config["safety"], max_batch=1):
+                navigate(buffer, "limit")
+            verify(1, 0, 0)
+            navigate("Where can I change the colors?", "returned_ambiguous")
+            check(state() == (1, 2, 2, 0, 0, 0, 0), "duplicate aliases were selected")
+            midi = "Where can I change the midi settings?"
+            with patch.dict(config["safety"], max_batch=2):
+                navigate(midi, "returned_limit")
+            check(state() == (1, 4, 4, 0, 0, 1, 0), "did not reserve the return trip")
+            navigate(midi, "returned_missing")
+            check(state() == (1, 7, 7, 0, 0, 1, 0) and not panel.work.tree_replay, "missed return")
+            focus.clear()
+            stop, steps = ApprovalStop(), []
+
+            def interrupt(index, total, label):
+                steps.append(label)
+                if index == 2:
+                    stop.set()
+
+            result = panel.work.navigate_tree(buffer, boundary=(70, origin), stop=stop, progress=interrupt)
+            check(result.outcome == "interrupted" and steps == ["Checking settings tab", "Selecting page"]
+                  and state() == (31, 8, 8, 0, 0, 1, 0), "late action after interruption")
+            results.append(result.outcome)
+            navigate("Find the General page in settings", "opened")
+            navigate(buffer, "opened")
+            check(state() == (32, 11, 10, 1, 0, 1, 0), "wrong nested page")
+            panel.auto_toggle.invoke()
+            with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
+                speech_only(engine)
+                pcm = synthesize(speaker, devices[:-1].lower(), "Zira")
+                voice = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
+                                   Event(), ask=True, browser="desktop-tabs")
+            check(voice.text and voice.text.lower() == devices[:-1].lower(), "device speech mismatch")
+            navigate(voice.text, "opened", draft=voice)
+            navigate(devices, "present", mode="enter")
+            check(state() == (31, 12, 10, 2, 0, 1, 0), "unexpected repeated selection")
+            navigate("Where do I change the sample rate?", "opened", mode="enter")
+            check(state() == (6, 13, 11, 2, 0, 1, 0), "wrong slider page")
+            panel.replay.invoke()
+            check(panel.text.get() == panel.work.tree_replay and not panel.busy, "replay failed")
+            navigate(panel.text.get(), "present")
+            navigate("Find the Sample Rate page in settings", "returned_missing")
+            check(state() == (6, 15, 13, 2, 0, 1, 0), "literal page matched control")
+            navigate(devices, "opened")
+            check(state() == (31, 16, 14, 2, 0, 1, 0), "ignored already selected child page")
+            focus.clear()
+            result = panel.work.navigate_tree(buffer, boundary=(70, origin), stop=ApprovalStop(),
+                                              progress=lambda *_: relocate())
+            check(result.outcome == "changed" and state() == (31, 16, 14, 2, 0, 1, 0)
+                  and not panel.work.tree_replay, "selected renamed tab")
+            results.append(result.outcome)
+
+        def ring():
+            # Start with the category selected. No tab movement or other
+            # overlay is expected during the second request.
+            from skyfall import tree_navigation
+            from skyfall.windows import helper_process
+            navigate("Find the Hardware page in settings", "opened")
+            before = state()
+            check(before == (6, 1, 1, 0, 0, 0, 0), "hardware not selected")
+            helper = []
+
+            @contextmanager
+            def record(*args, **kwargs):
+                with helper_process(*args, **kwargs) as (process, receive):
+                    helper.append(process.pid)
+                    yield process, receive
+
+            def sample():
+                lab.isolated(desk, name)
+                if helper:
+                    layers.update(lab.layers(desk, helper[0]))
+                return 70, focus[-1] if focus else origin
+
+            with (patch.object(tree_navigation, "helper_process", record),
+                  patch("skyfall.interruption.input_reader", return_value=sample)):
+                navigate("Where is the sample rate in settings?", "present")
+            check(len(helper) == 1 and len(layers) == 1 and not lab.layers(desk, helper[0]) and state() == before,
+                  "missing or stale passive layer " + str((len(helper), len(layers), state())))
 
         def known_path():
             panel.text.set(COLORS)
@@ -290,7 +421,13 @@ def exercise_tree(name, home, job, task):
             panel.attach(pid, hwnd)
             wait()
             check(panel.target_image == "treefixture.exe" and not panel.auto_open.get(), "unexpected pick")
-            if task == "discover":
+            if task == "ring":
+                ring()
+            elif task == "sheet-intent":
+                sheet_intent()
+            elif task in ("sheets", "documents"):
+                sheets()
+            elif task == "discover":
                 discovery()
             elif ai:
                 inferred_page()
@@ -299,11 +436,17 @@ def exercise_tree(name, home, job, task):
             _, selections, _, expansions, _, loaded, actions = state()
             check(calls.call_count == int(ai) and session.router is None and not panel.work.ticket, "unexpected authority")
             check(not any(s in str(run.events).lower() for s in (
-                "colors", "preferences", "channels", "advanced", "fonts", "units", "fixture text", "millimeters")),
+                "colors", "preferences", "channels", "advanced", "fonts", "units", "fixture text", "millimeters",
+                "buffer size", "audio device", "sample rate", "midi", "synthetic value")),
                   "fixture data in audit")
             panel.attach(None)
             wait()
             check(not panel.auto_open.get() and not panel.work.tree_replay, "navigation permission survived detach")
     run.finish(False)
+    if mode in ("sheets", "documents"):
+        return dict(statuses=results, selections=selections, lazy_loads=loaded, decoy_actions=actions,
+                    speech=task in ("sheet-intent", "sheets"), model_calls=calls.call_count, ring_positions=len(layers),
+                    probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
+                            for row in run.events if row.get("selected_model") and "probe_ms" in row])
     return dict(statuses=results, selections=selections, expansions=expansions, lazy_loads=loaded,
                 decoy_actions=actions, model_calls=calls.call_count, speech=task != "navigation")

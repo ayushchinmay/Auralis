@@ -1,4 +1,4 @@
-"""Follow or discover a tree path in one picked window, one acknowledged move at a time."""
+"""Find a page in one picked settings window, one acknowledged move at a time."""
 
 from base64 import b64encode
 from contextlib import ExitStack
@@ -15,13 +15,16 @@ from .windows import compiled_helper, helper_process
 
 OUTCOMES = {
     "opened": ("Page selected", "Verified the selection in the picked window."),
-    "present": ("Already selected", "Verified the requested tree item is selected."),
+    "present": ("Already selected", "Verified the requested settings page is selected."),
+    "returned_missing": ("Page not found", "Checked the related tabs and returned to the starting category."),
+    "returned_ambiguous": ("Several matches", "Returned to the starting category without choosing a page."),
+    "returned_limit": ("Move limit reached", "Used the last move to return to the starting category."),
     "missing": ("Page not found", "Check each label and start at the top level. Expanded categories stay open."),
     "ambiguous": ("Several matches", "Specify the parent, for example “Open the Colors page under Display”."),
     "limit": ("Move limit reached", "Expanded categories stay open. Check the path before continuing."),
-    "changed": ("Tree changed", "Check the selected page. No more moves will run."),
+    "changed": ("Settings layout changed", "Check the selected page. No more moves will run."),
     "budget": ("Move limit", "Opening KiCad Preferences and selecting a page requires at least three steps."),
-    "unavailable": ("Tree unavailable", "Use a trusted window with one visible, accessible settings tree."),
+    "unavailable": ("Settings unavailable", "Use a trusted window with one settings tree or a labeled settings tab strip."),
     "interrupted": ("Stopped", "Check the last category. No more moves will run."),
     "uncertain": ("Check the selection", "A move may have taken effect. Nothing will be retried automatically."),
 }
@@ -36,38 +39,55 @@ def _valid(goal):
     return type(goal) in (tree_goals.Goal, page_goals.Search) and tree_goals.request(goal.command()) == goal
 
 
-def exchange(child, receive, goal, limit, verify, stop, progress):
+def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=True):
     """Exact routes count path depth. Discovery counts individual approved moves."""
     discovering = type(goal) is page_goals.Search
     if not _valid(goal) or type(limit) is not int or not 1 <= limit <= 8:
         raise ProbeError("tabs_invalid_request")
     labels = [b64encode(label.encode("ascii")).decode("ascii") for label in goal.labels]
     last = moves = 0
-    selected = False
+    selected = visiting = returning = False
     verify()
     mode = "discover" if discovering else "tree"
     _send(child, f"{mode} {limit} " + " ".join(labels))
     while True:
         line = receive(cancelled=stop)
         verify()
+        if line == "reached":
+            # The newly selected category opened on the requested page.
+            if not visiting or selected or returning:
+                raise ProbeError("tabs_unverified")
+            return "opened"
         if line in OUTCOMES:
+            if (line.startswith("returned_") != returning or
+                    (line == "returned_limit" and moves != limit) or
+                    (visiting and line in ("present", "missing", "ambiguous", "limit"))):
+                raise ProbeError("tabs_unverified")
             if (line == "budget" or (line == "opened" and not selected) or (line == "present" and selected)
                     or (line == "limit" and moves < limit - int(discovering))):
                 raise ProbeError("tabs_unverified")
             return line
-        match = re.fullmatch(r"(expand|select) ([1-8])", line)
-        if not match or moves >= limit or selected:
+        match = re.fullmatch(r"(expand|select|visit|return) ([1-8])", line)
+        if not match or moves >= limit or selected or returning:
             raise ProbeError("tabs_unverified")
         depth = int(match[2])
         selected = match[1] == "select"
+        returning = match[1] == "return"
+        if match[1] == "visit":
+            if not discovering or not allow_tabs or (moves and not visiting):
+                raise ProbeError("tabs_unverified")
+            visiting = True
+        if (returning and not visiting) or (visiting and match[1] == "expand"):
+            raise ProbeError("tabs_unverified")
         if discovering:
-            if depth != moves + 1 or (depth == limit and not selected):
+            if depth != moves + 1 or (depth == limit and not (selected or returning)):
                 raise ProbeError("tabs_unverified")
         elif not last < depth <= len(labels) or selected != (depth == len(labels)):
             raise ProbeError("tabs_unverified")
         if progress:
-            progress(depth, None if discovering else len(labels),
-                     "Selecting page" if selected else "Expanding category")
+            caption = {"select": "Selecting page", "expand": "Expanding category",
+                       "visit": "Checking settings tab", "return": "Returning to the starting tab"}
+            progress(depth, None if discovering else len(labels), caption[match[1]])
         verify()
         _send(child, "go")
         last = depth
@@ -132,7 +152,7 @@ def navigate(work, goal, boundary, stop, progress):
                     raise ProbeError("named_focus")
             with helper_process(program, str(pid), str(picked), guard.signal.key, *extra,
                                 run=work.session.run) as (child, receive):
-                result = exchange(child, receive, goal, limit, verify, stop, progress)
+                result = exchange(child, receive, goal, limit, verify, stop, progress, allow_tabs=not kicad)
                 receive(cancelled=stop, eof=True)
             verify()
             return result

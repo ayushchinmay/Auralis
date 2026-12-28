@@ -74,7 +74,7 @@ class ExplorePanelTests(TestCase):
         p.attach(18, 24)
         self.assertEqual(p.target_image, "tabexplorefixture.exe")
         self.assertFalse(p.auto_open.get() or p.allow_start.get())
-        p.auto_toggle.configure.assert_called_with(text="Open tabs or tree pages on Enter or voice")
+        p.auto_toggle.configure.assert_called_with(text="Open tabs or settings pages on Enter or voice")
         p.auto_toggle.pack.assert_called_once()
         p.work.explore_tabs.assert_not_called()
         p.auto_open.set(True)

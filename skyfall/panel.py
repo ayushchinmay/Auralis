@@ -1081,7 +1081,7 @@ class Panel(RoutinePanel):
         from .page_goals import Search
         goal = tree_request(self.text.get(), self.target_image)
         if not _tree_window(self) or goal is None:
-            self.message("Pick a settings window", "Use Pick window on a trusted desktop app with a visible settings tree.")
+            self.message("Pick a settings window", "Pick a trusted app with a visible settings tree or settings tabs.")
             return
         if isinstance(goal, PagePurpose):
             self.detail.configure(height=0)
@@ -1089,13 +1089,13 @@ class Panel(RoutinePanel):
                 self.message("Name the page", "Enable local AI for this question or try “Find the Units page in settings”.")
                 return
             self.message("Find a settings page", "Local AI can choose a topic from your words. "
-                         "The cursor can expand categories and select one matching page.")
+                         "The cursor can expand categories or switch tabs to find the page.")
             return
         if isinstance(goal, Search):
             self.detail.configure(height=0)
-            where = "KiCad Preferences" if self.target_image in ("pcbnew.exe", "eeschema.exe") else "the settings tree"
+            where = "KiCad Preferences" if self.target_image in ("pcbnew.exe", "eeschema.exe") else "this window"
             self.message("Open page", f"Find {goal.preview} in {where}.\n"
-                         "The cursor can expand relevant categories. They may stay open or selected.")
+                         "The cursor may switch settings tabs or expand categories. The app may remember the selection.")
             return
         path = " → ".join(label.title() for label in goal.labels)
         if self.target_image in ("pcbnew.exe", "eeschema.exe"):
@@ -1262,7 +1262,7 @@ class Panel(RoutinePanel):
             return
         if action == "Open page":
             inferred = isinstance(tree_request(text, self.target_image), PagePurpose)
-            self.message("Choosing a page with local AI…" if inferred else "Checking settings tree…",
+            self.message("Choosing a page with local AI…" if inferred else "Finding the settings page…",
                          "Move the mouse or press Esc to stop.")
             self.dispatch(lambda: self.work.navigate_tree(
                 text, boundary=boundary, stop=self.stop, ai=ai,
@@ -1634,7 +1634,7 @@ class Panel(RoutinePanel):
                 self.preview_code()
             elif _desktop_tabs(self):
                 if not self.auto_toggle.winfo_manager() and self.note.winfo_manager():
-                    self.auto_toggle.configure(text="Open tabs or tree pages on Enter or voice" if _tree_window(self)
+                    self.auto_toggle.configure(text="Open tabs or settings pages on Enter or voice" if _tree_window(self)
                                                else "Open or explore tabs on Enter or voice")
                     self.auto_toggle.pack(anchor="w", before=self.note)
                 if tree_request(self.text.get(), self.target_image):

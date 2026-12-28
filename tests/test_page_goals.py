@@ -51,6 +51,18 @@ class PageGoalTests(TestCase):
             self.assertTrue(all(tree_goals._label(label) for label in goal.labels))
             self.assertLessEqual(len(goal.preview), 80)
 
+    def test_topic_names_need_a_scope_and_never_relax_exact_page_names(self):
+        image = "fixture.exe"
+        audio = request("Where can I change the audio device?", image)
+        for text in ("Where are my sound devices in preferences?", "Open audio devices in settings",
+                     "Show me where to adjust the audio interface", "Go to the audio hardware in settings"):
+            self.assertEqual(request(text, image), audio)
+        self.assertEqual(request("Find the Audio Device page in settings", image), Search(("audio device",)))
+        for text in ("Open audio devices", "Where is the buffer size?", "Open audio device in Chrome",
+                     "Open my accounts in settings", "Open audio devices then apply in settings",
+                     "Set the buffer size in preferences", "Where are my MIDI settings in Windows?"):
+            self.assertIsNone(request(text, image), text)
+
     def test_no_interception_of_windows_or_kicad_commands(self):
         for text in ("Open the Colors page under Appearance", "Open the Colors tree item", "Open display options",
                      "Open color settings", "Open keyboard shortcuts", "Open Hotkey list",

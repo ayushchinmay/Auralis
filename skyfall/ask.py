@@ -645,7 +645,7 @@ class Workspace:
                 return Review("navigation", "Name the page", "Try “Find the Units page in settings”.", "abstain")
             goal = page_intent.resolve(self, goal, boundary, stop)
             if not goal:
-                return Review("navigation", "Unclear page", "Name one page in the settings tree.", "abstain")
+                return Review("navigation", "Unclear page", "Name one page in the settings window.", "abstain")
         if not goal:
             return Review("navigation", "Check the path", "Try “Open settings tree Display > Colors”.", "abstain")
         self._drop_adapter()

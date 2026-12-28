@@ -134,7 +134,8 @@ static partial class TreeNav
         wanted = labels;
         budget = remaining;
         Require(wanted.Distinct().Count() == wanted.Length);
-        var tree = Tree();
+        var tree = Tree(true);
+        if (tree == null) return DiscoverTabs();
         if (kicad) {
             labels = FindClassicPath(tree,wanted);
             Require(labels != null,"missing");

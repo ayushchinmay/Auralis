@@ -1,5 +1,43 @@
 # Open Computer Use measurements
 
+## Nested settings tabs in 0.115.0
+
+The installed Windows panel received “Where can I reduce audio latency?”
+as synthesized English speech. With AI off, the request stayed in preview.
+With AI and automatic opening enabled, the local router chose the buffer
+size topic. The cursor selected Audio, waited for a delayed tab strip and
+selected Audio Buffer Size. The test app then renamed that page to Routing
+and moved the setting to a slider under Hardware. With AI released, Replay
+found the new page. The two requests made one model call in total.
+
+In that run the app selected `qwen3.5:4b` from local inventory. The smoke
+probe took 148 ms, the cold load took 3.99 seconds and no VRAM spill was
+reported. These are model admission measurements. They exclude speech,
+the user's request and UI navigation.
+
+| Independent fixture check | Installed result |
+| --- | --- |
+| Fourteen requests with AI off | Sixteen tab selections and one delayed load. No change to the slider, edit or password box, no button action and no visit to the Security tab. |
+| Duplicate page names, absent page or exhausted budget | Returned to General in all three cases. With a single move available, exploration never started. |
+| Stop after Audio opened | The nested selection and return were both suppressed. |
+| Tab renamed during the final approval | Stopped with zero selections after the rename. |
+| Same layout labeled Open documents | Both requests were refused before any selection. |
+| Sample Rate question on the selected Hardware tab | A separate observer detected one position for a visible, layered, non-activating, mouse-transparent helper window. It disappeared after verification. The slider and page were unchanged. |
+
+All tests used disposable WPF fixtures on inactive desktops with simulated
+foreground and input history. The real UI Automation provider performed
+each selection. These checks do not establish compatibility with a
+particular audio workstation, physical interruption latency or a lead
+over other agents. The upgrade from 0.114.0 retained a recovery copy,
+settings, a saved routine and a synthetic user note through restart
+and uninstall. To repeat on a Windows lab branch, use both installers
+and a local router model.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed tree/sheet-intent tree/sheets tree/documents tree/discover tree/navigation tree/ring
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## VLC Tools in 0.114.0
 
 On Windows x64, the installed Ask panel opened six destinations in

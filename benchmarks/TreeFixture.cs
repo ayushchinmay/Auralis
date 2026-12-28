@@ -41,13 +41,15 @@ static class TreeFixture
     static int Main(string[] args)
     {
         bool discover = args.Length == 2 && args[1] == "discover";
-        if ((!discover && args.Length != 1) || !Isolated(args[0])) return 2;
+        bool tabs = args.Length == 2 && (args[1] == "sheets" || args[1] == "documents");
+        if ((!discover && !tabs && args.Length != 1) || !Isolated(args[0])) return 2;
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         var window = new Window {
             Width = 600, Height = 480, Left = 20, Top = 20,
             ShowActivated = false, ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.Manual
         };
+        if (tabs) return SettingsTabsFixture.Run(app,window,args[1],() => Isolated(args[0]));
         var tree = new TreeView { Height = 350, FontSize = 15 };
         AutomationProperties.SetName(tree, "Settings");
         VirtualizingPanel.SetIsVirtualizing(tree, false);

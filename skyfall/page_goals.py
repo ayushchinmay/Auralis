@@ -40,8 +40,10 @@ _ALIASES = {
     "midi device": "midi", "audio buffers": "buffer size",
 }
 _EXACT = re.compile(r"(?:find|open|show(?: me)?|where is) (?:the )?(.+) page")
+_SCOPED_TOPIC = re.compile(
+    r"(?:where (?:is|are)|where can i find|take me to|go to|find|open|show(?: me)?) (?:the |my )?(.+)")
 _PURPOSE = re.compile(
-    r"(?:where (?:can|do|should) i|how (?:can|do) i) "
+    r"(?:where (?:can|do|should) i|how (?:can|do) i|show me where to) "
     r"(?:change|adjust|configure|customize|choose|set|edit) (?:my |the )?(.+)")
 _RESERVED = re.compile(r"\b(?:windows|hotkeys? list|keyboard shortcuts list)\b")
 
@@ -81,7 +83,7 @@ def request(text, image=None):
     if scoped and (match := _EXACT.fullmatch(body)):
         label = match[1]
         return Search((label,)) if _label(label) and not _RESERVED.search(label) else None
-    if match := _PURPOSE.fullmatch(body):
+    if match := _PURPOSE.fullmatch(body) or (scoped and _SCOPED_TOPIC.fullmatch(body)):
         labels = _TOPICS.get(_ALIASES.get(match[1], match[1]))
         if labels:
             return Search(labels)
@@ -102,6 +104,9 @@ def vocabulary(image) -> dict[str, str]:
                "How do I remap shortcuts for tools", "Where can I change the font size"]
     if image.lower() not in ("pcbnew.exe", "eeschema.exe"):
         phrases.extend(("Where can I change the audio device", "Where can I adjust the buffer size",
+                        "Where is the buffer size in settings", "Open audio devices in preferences",
+                        "Where is the sample rate in settings", "Show me where to adjust the sample rate",
+                        "Where can I reduce audio latency", "Where can I choose a microphone",
                         "Where do I change the sample rate", "Where can I change the midi settings",
                         "Where can I adjust the playback settings"))
     return {text.lower(): text for text in phrases}

@@ -18,14 +18,14 @@ class TreeNavigationTests(TestCase):
         self.goal = tree_goals.request("Open settings tree Preferences > Display > Units")
         self.child = SimpleNamespace(stdin=BytesIO())
 
-    def exchange(self, replies, *, goal=None, limit=5, progress=None):
+    def exchange(self, replies, *, goal=None, limit=5, progress=None, allow_tabs=True):
         def verify():
             if self.stop.is_set():
                 raise ProbeError("tabs_cancelled")
 
         lines = iter(replies)
         return tree_navigation.exchange(self.child, lambda **kw: next(lines), goal or self.goal,
-                                        limit, verify, self.stop, progress)
+                                        limit, verify, self.stop, progress, allow_tabs=allow_tabs)
 
     def commands(self):
         return self.child.stdin.getvalue().splitlines()
@@ -89,6 +89,49 @@ class TreeNavigationTests(TestCase):
         goal = tree_goals.request("Where can I change keyboard shortcuts?", "app.exe")
         self.assertEqual(self.exchange(["select 1", "opened"], goal=goal), "opened")
         self.assertEqual(len(self.commands()[0].split()), 6)
+
+    def test_settings_tab_search_requires_verified_arrival_or_return(self):
+        query = tree_goals.request("Where can I adjust the buffer size?", "fixture.exe")
+        for replies, expected in (
+            (["visit 1", "reached"], "opened"),
+            (["visit 1", "select 2", "opened"], "opened"),
+            (["visit 1", "return 2", "returned_ambiguous"], "returned_ambiguous"),
+            (["visit 1", "visit 2", "return 3", "returned_missing"], "returned_missing"),
+            (["visit 1", "visit 2", "return 3", "returned_limit"], "returned_limit"),
+        ):
+            with self.subTest(replies=replies):
+                self.child.stdin = BytesIO()
+                self.assertEqual(self.exchange(replies, goal=query, limit=3), expected)
+                self.assertEqual(self.commands()[1:], [b"go"] * (len(replies) - 1))
+
+    def test_keep_tree_and_tab_protocols_separate_and_reserve_a_move(self):
+        query = tree_goals.request("Find the Units page in settings")
+        for replies, sent in (
+            (["visit 1", "opened"], 1), (["visit 1", "missing"], 1),
+            (["visit 1", "visit 2"], 1), (["visit 1", "expand 2"], 1),
+            (["expand 1", "visit 2"], 1), (["visit 1", "present"], 1),
+            (["select 1", "reached"], 1), (["visit 1", "select 2", "reached"], 2),
+            (["visit 1", "return 2", "select 3"], 2), (["visit 1", "return 2", "reached"], 2),
+            (["visit 1", "return 2", "opened"], 2), (["return 1"], 0),
+            (["reached"], 0), (["returned_missing"], 0), (["returned_limit"], 0),
+        ):
+            with self.subTest(replies=replies):
+                self.child.stdin = BytesIO()
+                with self.assertRaises(ProbeError):
+                    self.exchange(replies, goal=query, limit=2)
+                self.assertEqual(self.commands().count(b"go"), sent)
+        for goal, allow in ((self.goal, True), (query, False)):
+            self.child.stdin = BytesIO()
+            with self.assertRaises(ProbeError):
+                self.exchange(["visit 1"], goal=goal, allow_tabs=allow)
+            self.assertNotIn(b"go", self.commands())
+
+    def test_input_blocks_the_return_trip_too(self):
+        query = tree_goals.request("Where can I adjust the buffer size?", "fixture.exe")
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.exchange(["visit 1", "return 2"], goal=query,
+                          progress=lambda i, total, title: self.stop.set() if i == 2 else None)
+        self.assertEqual(self.commands().count(b"go"), 1)
 
     def test_kicad_only_shortcuts_and_voice_size(self):
         for image, parent in (("pcbnew.exe","pcb editor"), ("eeschema.exe","schematic editor")):

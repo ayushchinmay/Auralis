@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.114.0
+# Install Open Computer Use 0.115.0
 
 ## Find a file in Explorer
 
@@ -112,7 +112,8 @@ Browsers and supported editors have separate commands.
 ## Open a nested settings page
 
 In Windows **Ask**, choose **Pick window**. Select a trusted desktop
-app with one visible settings tree or a standalone KiCad 10 editor.
+app's settings dialog with one visible tree or a labeled strip of
+settings tabs. You can also pick a standalone KiCad 10 editor.
 **Preview** shows what the cursor will look for. Choose **Open page**.
 This action navigates to a page. You make any changes yourself.
 
@@ -123,6 +124,8 @@ This action navigates to a page. You make any changes yourself.
 | KiCad Preferences | “Open display options” or “Open the Colors page under Schematic Editor” |
 | A settings window with an Appearance category | “Open the Fonts page under Appearance” |
 | A settings tree with an audio section | “Where can I adjust the buffer size?” |
+| An Audio tab with more tabs inside | “Open audio devices in preferences” |
+| A tabbed settings dialog with a Sample Rate slider | “Where is the sample rate in settings?” |
 | A tree with an unknown layout | “Find the Units page in settings” searches for that exact page name. |
 | A tree with three levels | “Open settings tree Preferences > Display > Units” |
 | A top-level item | “Open the Hotkeys tree item” |
@@ -132,26 +135,41 @@ Preferences itself. It uses the editor you picked to disambiguate pages
 that occur in both sections. The dialog stays open. No setting is
 changed by the cursor and it never presses OK.
 
-For other desktop apps, first open the dialog containing the tree.
+For other desktop apps, first open the settings dialog.
 The cursor looks at accessible pages and can expand a few relevant
 categories. A question about a topic can match equivalent names such
 as Units or Measurement units. Duplicate matches stop the search.
 If a page is hidden, expand its parent or give a path with up to five
 short English labels, starting at the top category.
 
+If there is no tree, the cursor can check a row of settings tabs and
+one row inside the selected tab. The window or outer row needs a
+recognized English accessibility label such as Settings, Preferences
+or Options. The cursor checks matching page names first. For a topic
+question it can also recognize a visible slider, dropdown, checkbox
+or radio button by its label. It can briefly circle the matching
+control and leaves the value alone. “Find the Sample Rate page in
+settings” requires an actual page with that name.
+
+When the page is hidden, the cursor may visit related tabs. It reserves
+a move to return to a recognized starting category on a miss, duplicate
+match or move limit. If you interrupt it or the layout changes, it stops
+where it is. **Open page** does not grant permission to change a value.
+
 For less familiar questions, turn on **Use local AI for unfamiliar
-phrases**. Try “Where do I switch from inches to millimeters?” The
+phrases**. Try “Where do I switch from inches to millimeters?” or
+“Where can I reduce audio latency?” The
 local model picks one topic before the cursor moves. The app checks
 for a matching page and stops if it cannot find one. The first request
 may have to load a model. Basic page requests work with AI off.
 
 After a verified selection, choose **Replay** to preview the same
-search or path. A search checks the live tree again and can follow
+search or path. A search checks the live layout again and can follow
 a page that moved or changed to a recognized name. The model can
 stay off. Changing the selected window or PID clears Replay.
 
 Enter and speech preview by default. To navigate automatically for this
-connection, enable **Open tabs or tree pages on Enter or voice** or
+connection, enable **Open tabs or settings pages on Enter or voice** or
 **Open editor tools or tree pages on Enter or voice** in KiCad. Speech
 supports fixed phrases such as “Open the Colors page under Display”
 and “Where are the color settings” in KiCad. Type other paths.
@@ -891,8 +909,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.114.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.114.0.txt)
+1. Get **Open-Computer-Use-0.115.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.115.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

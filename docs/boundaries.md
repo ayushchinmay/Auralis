@@ -1508,6 +1508,27 @@ selection. A collapsed, virtualized or delayed branch can hide a second
 match. Use an explicit path when the distinction matters. A failed
 search can leave categories expanded and selected.
 
+When discovery finds no tree in an eligible picked app, it can navigate
+one visible tab strip and one nested strip. Require an exact supported
+settings label on the outer strip or window, a single selection, a
+stable raw ancestry and a matching selection container. Only a tab's
+selection pattern can act. Navigation can load content or persist the
+last visited tab. It cannot authorize another kind of UI action.
+
+Only a recognized topic can also match a selector's accessible name.
+Compare slider, combo box, checkbox and radio button labels locally.
+Do not inspect values, edits, documents or protected controls. A literal
+page request cannot resolve to a control. A match proves only the
+exposed UI state. Other tabs may contain similar controls. The agent
+does not search every tab or inspect inactive page contents.
+
+Exploration can visit reviewed category names with a move reserved for
+returning to a known starting category. Require fresh approval for
+each move, including a return. Recheck the tab identities and names
+before selecting and verify the result twice. Do not attempt a return
+after interruption or a stale layout. An app can rebuild its pages,
+which can prevent the return from being verified.
+
 For unfamiliar questions the optional local model receives the user's
 filtered phrase and fixed topic choices. It can abstain. No live window
 data goes to the model. Its choice may be wrong, even if the page exists.

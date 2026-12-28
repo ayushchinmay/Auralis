@@ -92,7 +92,7 @@ static partial class TreeNav
                type == ControlType.Tab || type == ControlType.TabItem;
     }
 
-    static AutomationElement Tree()
+    static AutomationElement Tree(bool allowAbsent = false)
     {
         Check();
         app.Refresh();
@@ -119,6 +119,7 @@ static partial class TreeNav
                 } else if (Container(type) && Safe(child)) queue.Enqueue(child);
             }
         }
+        if (allowAbsent && tree == null && anchor == null && !kicad) return null;
         Require(tree != null && Safe(tree));
         // A provider can hide intermediate nodes from the control view.
         var chain = new List<string> { Id(tree) };
@@ -252,20 +253,21 @@ static partial class TreeNav
         throw new InvalidOperationException();
     }
 
-    static void PointAt(Target target)
+    static bool PointAt(Target target, string caption = null, string tool = "point")
     {
         var box = target.box;
-        if (box.Width <= 0 || box.Height <= 0 || box.Width > 4000 || box.Height > 300) return;
+        if (box.Width <= 0 || box.Height <= 0 || box.Width > 4000 || box.Height > 300) return false;
         var screen = System.Windows.Forms.Screen.FromRectangle(box).Bounds;
         int pid;
         if (!screen.Contains(box) || GetWindowThreadProcessId(WindowFromPoint(
-            new Point(box.Left + box.Width/2,box.Top + box.Height/2)),out pid) == 0 || pid != app.Id) return;
-        var ink = Ink.ForControl("point",box,screen,target.selecting ? "Select" : "Expand");
+            new Point(box.Left + box.Width/2,box.Top + box.Height/2)),out pid) == 0 || pid != app.Id) return false;
+        var ink = Ink.ForControl(tool,box,screen,caption ?? (target.selecting ? "Select" : "Expand"));
         var bounds = InkLayer.DrawingBounds(ink,screen,1f);
         if (pointer != null) pointer.Dispose();
         pointer = new InkLayer(bounds);
         pointer.Render(g => ink.Paint(g,bounds,1f,1));
         pointer.ShowPassive();
+        return true;
     }
 
     static void Move(Target target, int level)
