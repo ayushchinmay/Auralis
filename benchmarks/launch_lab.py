@@ -54,7 +54,7 @@ def profile_flags(app, home, name, *, hidden_bar=False):
 
 
 SEQUENCES = ("sequence", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
-             "sequence-routines", "sequence-plan")
+             "sequence-routines", "sequence-plan", "sequence-purpose-launch", "sequence-purpose-ai")
 
 
 def routine_trial(panel, children, requested, run, desk, wait, data):
@@ -307,7 +307,7 @@ def purposes(panel, children, requested, run, desk, wait, *, recover):
                     via_view=sum(e.get("via") == "view" for e in run.events if e["event"] == "editor_navigation"))
 
 
-def workspace_plan(panel, children, requested, run, desk, wait):
+def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=False):
     """One real local routing decision followed by inference-free verified navigation."""
     def actions():
         rows = [row for row in run.events if row["event"] in ("browser_navigation", "editor_navigation")]
@@ -321,6 +321,8 @@ def workspace_plan(panel, children, requested, run, desk, wait):
                            Event(), ask=True, browser="named")
     check(draft.text and draft.text.lower() == phrase, "workspace speech")
     text = "Set me up to see where my downloaded items land in Chrome and inspect files with pending Git edits"
+    if explicit:
+        text = "Open Chrome to see where my downloaded items land then start VS Code to inspect files with pending Git edits"
     panel.text.set(text)
     panel.preview()
     check(panel.navigation_action() == "Run plan" and panel.open_button.cget("state") == "disabled"
@@ -345,7 +347,9 @@ def workspace_plan(panel, children, requested, run, desk, wait):
         model = panel.session.router.row["selected_model"]
         requested.clear()
         panel.replay.invoke()
-        check(panel.text.get() == "Open Download settings in Chrome then Open Source Control in VS Code"
+        replay = ("Open Chrome then Open Download settings then Open VS Code then Open Source Control"
+                  if explicit else "Open Download settings in Chrome then Open Source Control in VS Code")
+        check(panel.text.get() == replay
               and not panel.busy and not requested, "unverified replay")
         panel.checkbox.invoke()
         wait()
@@ -373,6 +377,42 @@ def workspace_plan(panel, children, requested, run, desk, wait):
         return dict(model=model, calls=inference.call_count, voice=True, replay=True, verified=actions())
 
 
+def launch_by_purpose(panel, children, requested, run, desk, wait):
+    from skyfall.workspace_plan import LAUNCH_SPOKEN
+    phrase = LAUNCH_SPOKEN[1]
+    with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+        audio = synthesize(sample, phrase.lower(), "Zira")
+        draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                           Event(), ask=True, browser="named")
+    check(draft.text == phrase, "purpose voice mismatch")
+    panel.auto_toggle.invoke()
+    panel.voice_draft(draft)
+    wait()
+    check(not children and not requested and panel.navigation_action() == "Run plan"
+          and "Download settings" in panel.detail.cget("text") and "Source Control" in panel.detail.cget("text"),
+          "preview or startup permission")
+    panel.launch_toggle.invoke()
+    panel.voice_draft(draft)
+    wait()
+    check(len(requested) == len(children) == 2 and panel.summary.cget("text") == "Verified 2 apps",
+          "purpose launch " + panel.detail.cget("text"))
+    chrome, code = requested
+    check(dict(lab.windows(desk, children[0].pid))[chrome].startswith("Settings"), "wrong Chrome page")
+    check_code(code, children[1].pid, "scm")
+    requested.clear()
+    panel.replay.invoke()
+    check(panel.text.get() == "Open Chrome then Open Download settings then Open VS Code then Open Source Control"
+          and not panel.busy and not requested, "purpose replay")
+    panel.text.set(LAUNCH_SPOKEN[0])
+    with patch.object(panel.root, "focus_get", return_value=panel.entry):
+        panel.enter(None)
+    wait()
+    check(requested == [code, chrome] and len(children) == 2, "existing apps were not reused")
+    check("Task Manager - Google Chrome" in dict(lab.windows(desk, children[0].pid)).values(), "missing dialog")
+    check(not panel.session.router and not panel.work.pid and not panel.work.check, "unexpected inference or connection")
+    return dict(voice=True, startup=True, replay=True, reused=True, task_manager=True)
+
+
 def sequence(panel, task, children, requested, run, desk, wait):
     """Cold start two different apps, then reuse them in reverse order."""
     wait()
@@ -382,8 +422,10 @@ def sequence(panel, task, children, requested, run, desk, wait):
     panel.text.set(command)
     panel.preview()
     check(not children and not requested and "VS Code" in panel.detail.cget("text"), "preview activated apps")
-    if task == "sequence-plan":
-        return workspace_plan(panel, children, requested, run, desk, wait)
+    if task in ("sequence-plan", "sequence-purpose-ai"):
+        return workspace_plan(panel, children, requested, run, desk, wait, explicit=task == "sequence-purpose-ai")
+    if task == "sequence-purpose-launch":
+        return launch_by_purpose(panel, children, requested, run, desk, wait)
     if task in ("sequence-goals", "sequence-recover"):
         return purposes(panel, children, requested, run, desk, wait, recover=task == "sequence-recover")
     if task == "sequence-voice":

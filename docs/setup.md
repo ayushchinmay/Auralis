@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.128.0
+# Install Open Computer Use 0.129.0
 
 ## Find a file in Explorer
 
@@ -431,9 +431,23 @@ The normal eight-action budget includes any startups.
 For voice, try the opening example or the first two table entries.
 Enable **Open tools, tabs, folders or Settings on Enter or voice** and
 leave **Start apps if needed** off to run familiar plans in windows
-that are already open. If startup is enabled or a plan needs local AI,
-choose **Run plan** yourself. Starting apps may restore work or use the
-network. Move the mouse or press Esc to interrupt the sequence.
+that are already open. For these requests, choose **Run plan** yourself
+when startup is enabled.
+
+To name the apps to start, use “Open [app] to [goal]”. Try saying one
+of these in Ask with the window picker empty.
+
+- Open Chrome to see where downloads go then open VS Code to review Git changes
+- Open VS Code to review my Git changes then open Chrome to check tab memory usage
+- Open VS Code to review Git changes and check for compiler warnings
+
+Each goal stays with the last named app, in order. Name a new app
+with another “open”, “start” or “launch” clause. Put a separate dialog
+or menu last. **Run plan** authorizes launching missing apps you named.
+For automatic execution, enable both navigation and startup permissions.
+Unfamiliar goals requiring local AI always need a click on **Run plan**.
+Starting apps may restore work or use the network. Move the mouse or
+press Esc to interrupt. Replay keeps the explicit startup requests.
 
 For other wording, enable **Use local AI for unfamiliar phrases**.
 Try “Set me up to see where my downloaded items land in Chrome and
@@ -1099,8 +1113,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.128.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.128.0.txt)
+1. Get **Open-Computer-Use-0.129.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.129.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

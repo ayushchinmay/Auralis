@@ -280,8 +280,10 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 tools = named_commands()
                 phrases.update(tools)
                 phrases.update(purpose_commands())
-                from .workspace_plan import SPOKEN
+                from .workspace_plan import LAUNCH_SPOKEN, SPOKEN
                 phrases.update((phrase.lower(), phrase) for phrase in SPOKEN)
+                if not continuing:
+                    phrases.update((phrase.lower(), phrase) for phrase in LAUNCH_SPOKEN)
                 from .settings_pages import vocabulary as settings_commands
                 phrases.update((phrase, phrase) for phrase in settings_commands())
                 from .explorer_goals import vocabulary as explorer_commands

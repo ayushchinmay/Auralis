@@ -6,6 +6,36 @@ from skyfall.voice import vocabulary
 
 
 class WorkspacePlanTests(TestCase):
+    def test_explicit_launch_keeps_the_named_scope_and_order(self):
+        words = vocabulary(False, ask=True, browser="named")
+        picked = vocabulary(False, ask=True, browser="chrome.exe")
+        for text in plans.LAUNCH_SPOKEN:
+            self.assertEqual(words[text.lower()], text)
+            self.assertNotIn(text.lower(), picked)
+            steps = plans.parse(text)
+            self.assertTrue(plans.hands_free(steps, True))
+            self.assertFalse(plans.hands_free(steps, False))
+            self.assertTrue(all(step.explicit and step.workspace for step in steps))
+            self.assertTrue(app_sequence.replay_command(steps, [(step.routes(), False) for step in steps]))
+        for text, expected in (
+                ("Launch Microsoft Word to check page margins", (("winword", "menumargins"),)),
+                ("Start VS Code to review Git changes and check compiler errors and warnings "
+                 "then open Edge to see which tabs use the most memory",
+                 (("code", "scm"), ("code", "problems"), ("msedge", "tasks"))),
+                ("Please open KiCad PCB Editor to check the number of vias.", (("pcbnew", "stats"),))):
+            self.assertEqual(tuple(r for step in plans.parse(text) for r in step.routes()), expected)
+
+    def test_launch_never_infers_an_app_or_executes_a_partial_prefix(self):
+        for text in ("Open Chrome to check Git changes", "Start Chrome to review Git changes in VS Code",
+                     "Open Chrome to check tab memory usage and open VS Code to review Git changes",
+                     "Open VS Code to review Git changes and check tab memory usage",
+                     "Open Chrome to see where downloads go and open Edge",
+                     "Start VS Code to review Git changes and save all files",
+                     "Launch VS Code to review Git changes then open VS Code to check compiler warnings",
+                     "Open VS Code to review Git changes and check passwords", "Open Word to check macros",
+                     "Open Chrome to see where Edge saves downloads", "Open VS Code to review Git changes\n"):
+            self.assertFalse(plans.parse(text), text)
+
     def routes(self, text):
         steps = plans.parse(text)
         self.assertTrue(steps and all(s.workspace and not s.explicit for s in steps))

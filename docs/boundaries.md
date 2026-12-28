@@ -239,9 +239,14 @@ stop the whole plan. For unordered goals, group views by app and
 place any popup last. Preserve explicit “then” order or decline.
 
 Previewing a plan requires no model call or app access. A local AI
-choice or startup permission requires a manual Run plan action. Only
-deterministic plans using running windows can run with the session's
-automatic navigation permission. Validate the request again on the
+choice always requires a manual Run plan action. Implicit plans can
+run automatically only with navigation enabled and startup disabled.
+For explicit “Open [app] to [goal]” plans, bind each group to its
+named catalog app and preserve order. Reject repeated app groups,
+additional app scopes, nonfinal dialogs and unsupported goals.
+The Run plan button permits starting only those named apps. Automatic
+launch requires exact destinations and both session permissions.
+Validate the request again on the
 worker, use the named sequence checks and verify each destination.
 Save only verified fixed routes for replay. The selected app may be
 different from the user's usual editor. An ordinary launch may restore

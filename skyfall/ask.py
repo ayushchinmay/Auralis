@@ -583,6 +583,7 @@ class Workspace:
             if (explicit is not False or (automatic is not False and not workspace_plan.hands_free(steps, allow_start))
                     or (ai is not True and any(s.purposes for s in steps))):
                 return Review("navigation", "Review the plan", "Check the apps and permissions first.", "abstain")
+            explicit = bool(steps) and all(s.explicit for s in steps)
         else:
             steps = parse(text, ai=ai)
         if not steps:

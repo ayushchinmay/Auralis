@@ -1,5 +1,30 @@
 # Open Computer Use measurements
 
+## Opening apps by purpose in 0.129.0
+
+Source and installed Windows trials used disposable Chrome and VS Code
+profiles on private desktops. The harness simulated physical input and
+foreground transitions. Synthesized English speech went through the
+Windows recognizer. No live microphone or personal profiles were used.
+
+- With automatic navigation alone the spoken launch request previewed
+  both views. After startup was enabled, it launched Chrome and VS Code
+  and verified Download settings and Source Control without inference.
+  The reverse request reused the two windows and opened Chrome Task
+  Manager last. Replay preserved the two explicit startup commands.
+- An unfamiliar description of the download folder and pending Git
+  edits required a manual click. One local qwen3.5:4b routing call chose
+  both views. The lab checked the resulting Chrome window and VS Code
+  view independently and replayed the plan with AI disabled. The source
+  trial reported no spill. Free GPU memory was 5,994 MiB before and
+  after that trial. These readings do not measure peak usage.
+- Unit tests refused an invalid second model answer and an over-budget
+  plan before startup. A simulated stop before the second launch left
+  only the first app open and produced no replay.
+
+The installer passed the isolated 0.128.0 upgrade, restart, recovery,
+settings, routine retention, uninstall and test note retention checks.
+
 ## Windows microphone badge in 0.128.0
 
 Both the source and installed annotation helpers passed the offscreen

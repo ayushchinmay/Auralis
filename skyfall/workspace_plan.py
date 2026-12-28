@@ -1,13 +1,14 @@
-"""Compose a navigation-only workspace from outcomes, without granting startup."""
+"""Compose navigation plans. Only an explicit launch clause can name an app to start."""
 import re
 
-from . import app_sequence, goal_views, navigation, view_phrases
+from . import app_sequence, goal_views, launch, navigation, view_phrases
 from .advice import SENSITIVE
 
 # Never guess a browser or a profile. An unscoped description must uniquely
 # identify a supported tool from the editor and Office catalog.
 _APPS = ("code", "winword", "excel", "powerpnt", "pcbnew", "eeschema")
 _START = re.compile(r"(?:please )?(?:help me|set me up to) (.+)")
+_LAUNCH = re.compile(r"(?:open|start|launch) ([a-z0-9 ]+?) to (.+)")
 _VERB = re.compile(r"(?:review|inspect|check(?: for)?|look at|see|view|find|locate|show me|investigate) (.+)")
 _SEPARATOR = re.compile(r",? (?:and then|then|and) |, ")
 _SAVES = re.compile(r"where ((?:google )?chrome|(?:microsoft )?edge) (?:saves|stores) (?:(?:the|my) )?downloads")
@@ -37,8 +38,12 @@ _SAFE_VIEWS = {
 }
 
 
-def _clause(part):
+def _clause(part, owner=None):
     scope, body = goal_views.split_scope(part)
+    if owner:
+        if scope:
+            return None
+        scope = owner
     match = _VERB.fullmatch(body)
     if not match:
         return None
@@ -82,16 +87,30 @@ def parse(text):
         return ()
     raw = re.sub(r"[.?!]$", "", " ".join(text.lower().split()))
     match = _START.fullmatch(raw)
-    if not match:
-        return ()
-    body = _CHANGES.sub("git changes", _DIAGNOSTICS.sub(r"\1 diagnostics", match[1]))
+    explicit = match is None
+    body = match[1] if match else raw.removeprefix("please ")
+    body = _CHANGES.sub("git changes", _DIAGNOSTICS.sub(r"\1 diagnostics", body))
     parts = _SEPARATOR.split(body)
     if not 1 <= len(parts) <= 4:
         return ()
-    items = [_clause(part) for part in parts]
-    if not all(items) or len(set(items)) != len(items):
+    items = []
+    owner = None
+    for part in parts:
+        if explicit:
+            if named := _LAUNCH.fullmatch(part):
+                owner = launch.ALIASES.get(named[1])
+                if not owner or any(item.app == owner for item in items):
+                    return ()
+                part = named[2]
+            if not owner:
+                return ()
+        item = _clause(part, owner)
+        if not item:
+            return ()
+        items.append(item)
+    if len(set(items)) != len(items):
         return ()
-    ordered = " then " in body
+    ordered = explicit or " then " in body
     groups = {}
     for item in items:
         groups.setdefault(item.app, []).append(item)
@@ -116,16 +135,23 @@ def parse(text):
             command = " then ".join("Open "+navigation.LABELS[item.exact] for item in group)
             if navigation.plan(command, app+".exe") != tuple((app, item.exact) for item in group):
                 return ()
-        step = (app_sequence.Step(app, purposes=tuple(group), workspace=True) if needs_ai
-                else app_sequence.Step(app, command=command, workspace=True))
+        step = app_sequence.Step(app, command=command, explicit=explicit,
+                                 purposes=tuple(group) if needs_ai else (), workspace=True)
         steps.append(step)
     return tuple(steps)
 
 
 def hands_free(steps, startup):
-    """Only exact, running-window plans can act on Enter or voice."""
-    return bool(steps) and startup is False and all(step.workspace and not step.purposes
-                                                   and not step.explicit for step in steps)
+    """Automatic startup requires a named launch for every group and an exact route."""
+    return bool(steps) and type(startup) is bool and all(
+        step.workspace and not step.purposes and step.explicit is startup for step in steps)
+
+
+LAUNCH_SPOKEN = (
+    "Open VS Code to review my Git changes then open Chrome to check tab memory usage",
+    "Open Chrome to see where downloads go then open VS Code to review Git changes",
+    "Open VS Code to review Git changes and check for compiler warnings",
+)
 
 
 SPOKEN = (

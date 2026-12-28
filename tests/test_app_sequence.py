@@ -158,6 +158,48 @@ class AppSequenceTests(TestCase):
                                                ai=ai, allow_start=startup, explicit=explicit,
                                                workspace=workspace, automatic=automatic)
 
+    def test_explicit_outcomes_cold_start_and_replay(self):
+        text = "Open Chrome to see where downloads go then open VS Code to review Git changes"
+        self.windows.clear()
+        self.assertEqual(self.send(text, workspace=True, automatic=True).outcome, "abstain")
+        self.assertFalse(self.signed or self.opened)
+        result = self.send(text, workspace=True, automatic=True, startup=True)
+        self.assertEqual(result.outcome, "opened")
+        self.assertEqual(self.opened, ["chrome", "code"])
+        self.assertEqual(self.tools, [(("chrome", "downloadprefs"),), (("code", "scm"),)])
+        self.assertEqual(app_sequence.fixed_steps(self.work.app_replay),
+                         (("chrome", True, ("downloadprefs",)), ("code", True, ("scm",))))
+        self.work.session.model_call.assert_not_called()
+
+    def test_explicit_outcomes_require_review_for_model_and_reject_bad_answers(self):
+        text = "Open Chrome to see where my downloaded items land then start VS Code to inspect files with pending Git edits"
+        self.windows.clear()
+        router = Mock()
+        self.work.session.model_call.side_effect = lambda compute, check: compute()
+        self.work.session._infer.side_effect = lambda route: route(router)
+        self.assertEqual(self.send(text, workspace=True, automatic=True, ai=True, startup=True).outcome, "abstain")
+        self.work.session.model_call.assert_not_called()
+        router.choose_views.return_value = ("downloadprefs", "tasks")
+        self.assertEqual(self.send(text, workspace=True, ai=True).outcome, "abstain")
+        self.assertFalse(self.signed or self.opened)
+        router.choose_views.return_value = ("downloadprefs", "scm")
+        self.assertEqual(self.send(text, workspace=True, ai=True).outcome, "opened")
+        self.assertEqual(self.opened, ["chrome", "code"])
+
+    def test_startup_plan_checks_full_cost_and_interrupt_before_second_launch(self):
+        text = "Open Chrome to see where downloads go then open VS Code to review Git changes"
+        self.windows.clear()
+        self.work.session.config["safety"]["max_batch"] = 6
+        with self.assertRaisesRegex(ProbeError, "sequence_limit"):
+            self.send(text, workspace=True)
+        self.assertFalse(self.opened or self.focus)
+        self.work.session.config["safety"]["max_batch"] = 8
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.send(text, workspace=True, automatic=True, startup=True,
+                      progress=lambda i, *args: self.stop.set() if i else None)
+        self.assertEqual(self.opened, ["chrome"])
+        self.assertIsNone(self.work.app_replay)
+
     def test_workspace_uses_pinned_windows_and_replays_only_fixed_views(self):
         text = "Help me see which tabs use the most memory in Chrome and review my Git changes"
         answer = self.send(text, workspace=True, automatic=True)

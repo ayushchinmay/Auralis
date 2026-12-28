@@ -251,8 +251,13 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress):
     budget = 0
     batch = ()
     if any(step.purposes for step in steps):
-        if ai is not True or not all(step.purposes and not step.explicit for step in steps):
+        if ai is not True:
             raise ProbeError("named_changed")
+        for step in steps:
+            if not step.purposes or any(p.app != step.app for p in step.purposes):
+                raise ProbeError("named_changed")
+            if step.explicit and not (step.workspace and explicit is True):
+                raise ProbeError("named_changed")
         batch = goal_views.resolve(work.session, tuple(s.purposes for s in steps), boundary, stop)
         if not batch:
             return Review("navigation", "No clear plan", "Try naming each view. No apps were opened.", "abstain")
