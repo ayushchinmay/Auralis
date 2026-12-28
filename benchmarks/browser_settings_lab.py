@@ -98,6 +98,7 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                 return dict(app=app, verified=actions, speech_checks=2*len(keys), model=model)
             if app == "Chrome" and os.environ.get("OCU_DEVICES") == "1":
                 follow_trial = os.environ.get("OCU_PERMISSION_FOLLOW") == "1"
+                pair_trial = os.environ.get("OCU_PAIR_CHECK") == "1"
                 text = "Check camera and microphone permissions in Chrome"
                 with patch.object(session, "model_call", side_effect=AssertionError("unexpected model")):
                     check(work.preview(text).outcome == "preview", "check preview")
@@ -117,6 +118,12 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                         draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
                                            Event(), ask=True, browser="named")
                         check(draft.text == text and not draft.review_only, "device speech recognition")
+                        if pair_trial:
+                            query = "Check location and notification permissions in Chrome"
+                            audio = synthesize(sample, query.lower(), "Zira")
+                            paired = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                                Event(), ask=True, browser="named")
+                            check(paired.text == query and not paired.review_only, "paired permission speech")
                         if follow_trial:
                             audio = synthesize(sample, "what about notifications", "Zira")
                             follow = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
@@ -161,6 +168,11 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                         check(same.detail == one.detail, "present value")
                         plain = send("Open " + device + " settings", key, state="present")
                         check(expected not in plain.detail, "unrequested device read")
+                    if pair_trial:
+                        pair = send(paired.text, "locationprefs", "notificationprefs")
+                        check(location in pair.detail and notification in pair.detail, "paired defaults")
+                        mixed = send("Check microphone and location permissions", "micprefs", "locationprefs")
+                        check(location in mixed.detail and "Microphone Block" in mixed.detail, "mixed defaults")
                     send("Open site settings", "siteprefs")
                     reverse = send("Review microphone and camera permissions", "micprefs", "cameraprefs")
                     check(report.detail == reverse.detail, "device order changed readings")
@@ -188,7 +200,8 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                               ("://", "Microphone Block", "Camera Ask", location, notification)),
                           "private state in audit")
                 run.finish(False)
-                return dict(verified=actions, interrupted=True, model_calls=0, mixed_defaults=True, speech=True, follow_up=follow_trial)
+                return dict(verified=actions, interrupted=True, model_calls=0, mixed_defaults=True, speech=True,
+                            paired_speech=pair_trial, follow_up=follow_trial)
             if app == "Chrome" and os.environ.get("OCU_PERMISSION_TRIAL") == "1":
                 from skyfall.navigation import plan
                 from skyfall.voice import SITE_QUESTIONS
@@ -289,6 +302,7 @@ if __name__ == "__main__":
         if {"--devices", "--location-block", "--follow"}.intersection(sys.argv):
             os.environ["OCU_PERMISSION_FOLLOW"] = "1" if "--follow" in sys.argv else "0"
             os.environ["OCU_LOCATION_BLOCK"] = "1" if "--location-block" in sys.argv else "0"
+            os.environ["OCU_PAIR_CHECK"] = "0" if package else "1"
             os.environ["OCU_DEVICES"] = "1"
             print(json.dumps(trial("Chrome", package, paths=3)), flush=True)
             raise SystemExit(0)

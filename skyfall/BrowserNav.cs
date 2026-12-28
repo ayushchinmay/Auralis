@@ -434,6 +434,11 @@ static partial class BrowserNav
             !IsWindowVisible(hub) && AtPage(action)) ? "opened " + hub.ToInt64() : stage;
     }
 
+    static bool IsDevicePage(string key)
+    {
+        return key == "cameraprefs" || key == "micprefs" || key == "locationprefs" || key == "notificationprefs";
+    }
+
     static string Navigate(string action, string expected)
     {
         bool section = Sections().ContainsKey(action);
@@ -465,8 +470,7 @@ static partial class BrowserNav
                 !Regex.IsMatch(previous, "InPrivate|Incognito|Guest", RegexOptions.IgnoreCase));
             // The paired device check budgets only Back and the sibling
             // link here. Never reopen Settings if the page has changed.
-            if (!edge && ((action == "micprefs" && expected == "cameraprefs") ||
-                          (action == "cameraprefs" && expected == "micprefs")))
+            if (!edge && action != expected && IsDevicePage(action) && IsDevicePage(expected))
                 return OpenSection(action,expected);
             if (expected != null || previous.StartsWith("History", StringComparison.Ordinal) ||
                 previous.StartsWith("Bookmarks", StringComparison.Ordinal) ||
@@ -593,8 +597,7 @@ static partial class BrowserNav
                 menuTick = InputTick();
                 pointer.Prepare();
                 var result = Navigate(args[3], args.Length == 6 ? args[5] : null);
-                if (!edge && (args[3] == "cameraprefs" || args[3] == "micprefs" ||
-                              args[3] == "locationprefs" || args[3] == "notificationprefs") &&
+                if (!edge && IsDevicePage(args[3]) &&
                     (result == "opened" || result == "present") &&
                     Environment.GetEnvironmentVariable("OCU_DEVICE_DEFAULT") == "1") {
                     stage = "verify";

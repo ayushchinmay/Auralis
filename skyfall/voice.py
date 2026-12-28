@@ -463,7 +463,9 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                         question = "Where is my browsing history" + suffix
                         phrases[question.lower()] = question + "?"
                 if browser in ("named", "chrome.exe") and not continuing:
-                    for device in ("camera and microphone", "camera", "microphone", "location", "notification"):
+                    from itertools import permutations
+                    names = ("camera", "microphone", "location", "notification")
+                    for device in (*names, *(" and ".join(pair) for pair in permutations(names, 2))):
                         devices = f"Check {device} permissions" + (" in Chrome" if browser == "named" else "")
                         phrases[devices.lower()] = devices
                 phrases.update(title_commands(browser))

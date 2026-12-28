@@ -2232,6 +2232,12 @@ on each run. The routine stores the device check and the Search view.
 Each replay reads the current default. Older routines saved as plain
 navigation still only open the page. Save a new check to request a reading.
 
+Development builds can check any two distinct defaults in one request.
+Try **Check location and notification permissions in Chrome** or
+**Check camera and location permissions in Chrome**. A saved check reads
+both defaults again each time. Use **Open** instead of **Check** to visit
+the pages without reporting their defaults.
+
 For both devices, keep one regular English Chrome window open. In **Ask**, type or say "Check camera and microphone
 permissions in Chrome". Choose **Open** to run the check. Automatic navigation
 uses the same session permission as other browser tools. The check reserves

@@ -20,8 +20,8 @@ DEVICE_CHECKS = {"check" + key.removesuffix("prefs"): name for key, name in navi
 
 
 def _stored_keys(command, routes):
-    if routes and routes == navigation.single_device(command):
-        return ("check" + routes[0][1].removesuffix("prefs"),)
+    if routes and navigation.device_report(command, routes):
+        return tuple("check" + key.removesuffix("prefs") for _, key in routes)
     return tuple(key for _, key in routes)
 
 
@@ -257,10 +257,11 @@ def fixed_command(steps):
         if explicit:
             clauses.append("Open " + title)
         if any(key in DEVICE_CHECKS for key in keys):
-            if app != "chrome" or len(keys) != 1:
+            if app != "chrome" or len(keys) > 2 or not all(key in DEVICE_CHECKS for key in keys):
                 raise ValueError("Invalid Chrome device check")
             suffix = "" if explicit else " in Chrome"
-            clauses.append("Check " + DEVICE_CHECKS[keys[0]].lower() + " permissions" + suffix)
+            devices = " and ".join(DEVICE_CHECKS[key].lower() for key in keys)
+            clauses.append("Check " + devices + " permissions" + suffix)
             continue
         for index, key in enumerate(keys):
             scope = index == (len(keys)-1 if len(steps) == 1 else 0)

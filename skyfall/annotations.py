@@ -105,14 +105,10 @@ class Annotations:
         if (type(pid) is not int or not 0 < pid < 2**31 or type(handle) is not int or not 0 < handle < 2**63
                 or type(tick) is not int or not 0 <= tick < 2**32 or type(defaults) is not dict
                 or not defaults or not defaults.keys() <= PERMISSION_NAMES.keys()
-                or (len(defaults) > 1 and set(defaults) != {"cameraprefs", "micprefs"})
+                or len(defaults) > 2
                 or any(type(v) is not str or v not in ("ask", "block") for v in defaults.values())):
             raise ProbeError("ink_invalid")
-        key = next(iter(defaults))
-        if key in ("locationprefs", "notificationprefs"):
-            payload = f"{PERMISSION_NAMES[key]} {defaults[key]}"
-        else:
-            payload = f"{defaults.get('cameraprefs', 'skip')} {defaults.get('micprefs', 'skip')}"
+        payload = " ".join(f"{name} {defaults[key]}" for key, name in PERMISSION_NAMES.items() if key in defaults)
         self.open()
         return self._send(f"confirm {pid} {handle} {tick} devices {payload}")
 

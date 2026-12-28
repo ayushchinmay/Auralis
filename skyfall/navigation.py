@@ -102,14 +102,15 @@ def intent(text, image):
 
 
 _DEVICE_PAIR = re.compile(
-    r"(?:please )?(?:open|check|review|show me|where (?:can|do) i (?:check|review|manage)) "
+    r"(?:please )?(?:open|check|read|review|show me|where (?:can|do) i (?:check|review|manage)) "
     r"(?:(?:the|my) )?(?:(?:google )?chrome(?:'s)? )?"
-    r"(camera|webcam|mic|microphone) and (?:my )?(camera|webcam|mic|microphone) "
+    r"(camera|webcam|mic|microphone|location|notification) and (?:my )?"
+    r"(camera|webcam|mic|microphone|location|notification) "
     r"(?:permissions|permission settings|settings)(?: (?:in|on) (?:google )?chrome)?[?.!]?"
 )
 
 
-DEVICE_PREVIEW = ("Check the default Camera and Microphone permissions in a running Chrome window. "
+DEVICE_PREVIEW = ("Check the default {first} and {second} permissions in a running Chrome window. "
                   "The pages may show site names. No permission changes.")
 
 
@@ -122,32 +123,52 @@ _SINGLE_DEVICE = re.compile(
 )
 
 
+def _permission_route(name):
+    name = {"webcam": "camera", "microphone": "mic"}.get(name, name)
+    return "chrome", name + "prefs"
+
+
 def single_device(text):
     if type(text) is not str or len(text) > 240 or not text.isprintable():
         return ()
     phrase = " ".join(text.lower().replace("\u2019", "'").split())
     match = _SINGLE_DEVICE.fullmatch(phrase)
     if match and phrase.count("chrome") <= 1:
-        name = {"webcam": "camera", "microphone": "mic"}.get(match[1], match[1])
-        return (("chrome", name + "prefs"),)
+        return (_permission_route(match[1]),)
     return ()
 
 
+def paired_request(text, *, reading=False):
+    if type(text) is not str or len(text) > 240 or not text.isprintable():
+        return ()
+    phrase = " ".join(text.lower().replace("\u2019", "'").split())
+    if reading and not phrase.removeprefix("please ").startswith(("check ", "review ", "read ")):
+        return ()
+    match = _DEVICE_PAIR.fullmatch(phrase)
+    if not match or phrase.count("chrome") > 1:
+        return ()
+    routes = tuple(map(_permission_route, match.groups()))
+    return routes if device_pair(routes) else ()
+
+
 def device_report(text, routes):
-    return device_pair(routes) or (len(routes) == 1 and routes == single_device(text))
+    if len(routes) == 2:
+        return routes == paired_request(text, reading=True)
+    return len(routes) == 1 and routes == single_device(text)
 
 
 def device_preview(text, routes):
-    if device_pair(routes):
-        return DEVICE_PREVIEW
     if device_report(text, routes):
+        if device_pair(routes):
+            return DEVICE_PREVIEW.format(first=PERMISSION_NAMES[routes[0][1]], second=PERMISSION_NAMES[routes[1][1]])
         name = LABELS[routes[0][1]].removesuffix(" settings")
         return (f"Read the {name} default in Chrome. The page may show site names. "
                 "No permission changes.")
 
 
 def device_pair(routes):
-    return len(routes) == 2 and set(routes) == {("chrome", "cameraprefs"), ("chrome", "micprefs")}
+    return (len(routes) == 2 and routes[0] != routes[1] and
+            all(app == "chrome" and key in PERMISSION_NAMES for app, key in routes))
 
 
 def fixed_plan(text, image):
@@ -157,13 +178,8 @@ def fixed_plan(text, image):
     if isinstance(image, str) and image.lower() in editors.IMAGES:
         return editors.plan(text, editors.IMAGES[image.lower()])
     if isinstance(image, str) and image.lower() == "chrome.exe":
-        phrase = " ".join(text.lower().replace("\u2019", "'").split())
-        if single := single_device(phrase):
-            return single
-        if pair := _DEVICE_PAIR.fullmatch(phrase):
-            routes = tuple(("chrome", "micprefs" if name.startswith("mic") else "cameraprefs")
-                           for name in pair.groups())
-            return routes if device_pair(routes) and phrase.count("chrome") <= 1 else ()
+        if permissions := single_device(text) or paired_request(text):
+            return permissions
     parts = re.split(r",?\s+(?:and\s+)?then\s+", text.strip(), flags=re.I)
     if len(parts) > 4:
         return ()

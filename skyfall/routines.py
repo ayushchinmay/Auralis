@@ -41,9 +41,10 @@ class Routine:
         for app, explicit, keys in self.steps:
             verb = "Switch back to " if app in visited else "Open " if startup or explicit else "Use running "
             visited.add(app)
-            if len(keys) == 1 and keys[0] in app_sequence.DEVICE_CHECKS:
-                device = app_sequence.DEVICE_CHECKS[keys[0]]
-                lines.append(verb + f"Chrome - Read {device} default. The page may show site names.")
+            if keys and keys[0] in app_sequence.DEVICE_CHECKS:
+                device = " and ".join(app_sequence.DEVICE_CHECKS[key] for key in keys)
+                what = "default" if len(keys) == 1 else "defaults"
+                lines.append(verb + f"Chrome - Read {device} {what}. The page may show site names.")
                 continue
             labels = [launch.CATALOG[app].title] + [navigation.LABELS[key] for key in keys]
             lines.append(verb + " → ".join(labels))

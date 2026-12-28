@@ -189,6 +189,29 @@ class BrowserNavigation(unittest.TestCase):
             self.assertFalse(plan(text, "chrome.exe"))
             self.assertIsNone(named_app(text, ai=True))
 
+    def test_pair_readings_are_exact_and_replay_only_the_requested_defaults(self):
+        from itertools import permutations
+        from skyfall.navigation import PERMISSION_NAMES, device_preview, device_report
+        from skyfall.routines import from_command
+        grammar = vocabulary(False, ask=True, browser="named")
+        for first, second in permutations(PERMISSION_NAMES, 2):
+            names = PERMISSION_NAMES[first] + " and " + PERMISSION_NAMES[second]
+            command = "Check " + names.lower() + " permissions in Chrome"
+            route = (("chrome", first), ("chrome", second))
+            with self.subTest(command=command):
+                self.assertEqual(grammar[command.lower()], command)
+                self.assertEqual(plan(command, "chrome.exe"), route)
+                self.assertFalse(plan(command, "msedge.exe"))
+                self.assertEqual(cost(route), 8)
+                self.assertIn(names, device_preview(command, route))
+                self.assertFalse(device_report(command, route[::-1]))
+                self.assertFalse(device_report(command.replace("Check", "Open"), route))
+                self.assertFalse(device_report(command + " then allow both", route))
+                routine = from_command("Privacy check", command)
+                self.assertEqual(routine.command(), command)
+                self.assertIn("Read " + names + " defaults", routine.describe())
+        self.assertFalse(plan("Check location and location permissions in Chrome", "chrome.exe"))
+
     def test_only_explicit_single_device_checks_request_a_reading(self):
         from skyfall.navigation import device_report, named_app
         for name, key in (("camera", "cameraprefs"), ("microphone", "micprefs"),
@@ -212,14 +235,16 @@ class BrowserNavigation(unittest.TestCase):
         from skyfall.annotations import Annotations
         ink = Mock()
         Annotations.device_defaults(ink, 2, 3, 4, {"micprefs": "block"})
-        ink._send.assert_called_once_with("confirm 2 3 4 devices skip block")
+        ink._send.assert_called_once_with("confirm 2 3 4 devices Microphone block")
         Annotations.device_defaults(ink, 2, 3, 4, {"locationprefs": "ask"})
         ink._send.assert_called_with("confirm 2 3 4 devices Location ask")
+        Annotations.device_defaults(ink, 2, 3, 4, {"notificationprefs": "block", "locationprefs": "ask"})
+        ink._send.assert_called_with("confirm 2 3 4 devices Location ask Notification block")
         for values in ({}, {"micprefs": "allow"}, {"siteprefs": "ask"}, {"locationprefs": "skip"},
-                       {"notificationprefs": "ask", "cameraprefs": "block"}):
+                       {"notificationprefs": "ask", "cameraprefs": "block", "locationprefs": "ask"}):
             with self.assertRaises(ProbeError):
                 Annotations.device_defaults(ink, 2, 3, 4, values)
-        self.assertEqual(ink._send.call_count, 2)
+        self.assertEqual(ink._send.call_count, 3)
 
     def test_permission_summary_rejects_missing_or_untrusted_samples(self):
         route = plan("Review camera and microphone permissions", "chrome.exe")

@@ -190,6 +190,29 @@ class AppSequenceTests(TestCase):
         self.assertNotIn("Check", self.work.app_replay)
         self.work.session.model_call.assert_not_called()
 
+    def test_pair_replay_reads_both_again_but_old_page_routes_only_navigate(self):
+        from skyfall.navigation import plan, device_report
+        from skyfall.routines import from_command
+        command = "Check location and notification permissions in Chrome"
+        routine = from_command("Site check", command)
+        self.assertEqual(routine.steps, (("chrome", False, ("checklocation", "checknotification")),))
+        samples = iter((("ask", "block"), ("block", "ask")))
+
+        def read(*args, defaults, **kwargs):
+            self.assertEqual(defaults, {})
+            defaults["locationprefs"], defaults["notificationprefs"] = next(samples)
+            return ["opened", "opened"]
+
+        with patch("skyfall.navigation.navigate_many", side_effect=read):
+            for expected in ("Location Ask  /  Notification Block", "Location Block  /  Notification Ask"):
+                replay = routine.command()
+                prepared = (plan(replay, "chrome.exe"), False)
+                result = self.work._navigate(prepared, 100, 20, Mock(), self.initial, self.stop,
+                                             request=replay, confirm=False)
+                self.assertIn(expected, result.detail)
+        old = app_sequence.fixed_command((("chrome", False, ("cameraprefs", "micprefs")),))
+        self.assertFalse(device_report(old, plan(old, "chrome.exe")))
+
     def test_saved_check_samples_the_current_default_on_every_replay(self):
         from skyfall.routines import from_command
         from skyfall.navigation import plan
@@ -224,7 +247,7 @@ class AppSequenceTests(TestCase):
 
     def test_device_routine_ids_have_no_authority_in_other_apps_or_mixed_pages(self):
         for app, keys in (("msedge", ("checkmic",)), ("code", ("checkcamera",)),
-                          ("chrome", ("checkcamera", "downloads")), ("chrome", ("checkmic", "checkcamera"))):
+                          ("chrome", ("checkcamera", "downloads")), ("chrome", ("checkmic", "checkmic"))):
             with self.assertRaises(ValueError):
                 app_sequence.fixed_command(((app, False, keys),))
         for text in ("Check camera permissions in Chrome", "Open Chrome then Check microphone permissions"):
