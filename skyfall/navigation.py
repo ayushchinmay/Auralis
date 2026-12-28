@@ -94,12 +94,34 @@ def intent(text, image):
     return browser, action
 
 
+_DEVICE_PAIR = re.compile(
+    r"(?:please )?(?:open|check|review|show me|where (?:can|do) i (?:check|review|manage)) "
+    r"(?:(?:the|my) )?(?:(?:google )?chrome(?:'s)? )?"
+    r"(camera|webcam|mic|microphone) and (?:my )?(camera|webcam|mic|microphone) "
+    r"(?:permissions|permission settings|settings)(?: (?:in|on) (?:google )?chrome)?[?.!]?"
+)
+
+
+DEVICE_PREVIEW = ("Check the default Camera and Microphone permissions in a running Chrome window. "
+                  "The pages may show site names. No permission changes.")
+
+
+def device_pair(routes):
+    return len(routes) == 2 and set(routes) == {("chrome", "cameraprefs"), ("chrome", "micprefs")}
+
+
 def fixed_plan(text, image):
     """Resolve the whole request before the first UI action. Never dispatch a partial parse."""
     if not isinstance(text, str) or not text.isprintable() or len(text) > 240:
         return ()
     if isinstance(image, str) and image.lower() in editors.IMAGES:
         return editors.plan(text, editors.IMAGES[image.lower()])
+    if isinstance(image, str) and image.lower() == "chrome.exe":
+        phrase = " ".join(text.lower().replace("\u2019", "'").split())
+        if pair := _DEVICE_PAIR.fullmatch(phrase):
+            routes = tuple(("chrome", "micprefs" if name.startswith("mic") else "cameraprefs")
+                           for name in pair.groups())
+            return routes if device_pair(routes) and phrase.count("chrome") <= 1 else ()
     parts = re.split(r",?\s+(?:and\s+)?then\s+", text.strip(), flags=re.I)
     if len(parts) > 4:
         return ()
@@ -158,6 +180,8 @@ def named_app(text, *, ai=False):
     parts = re.split(r",? (?:and )?then ", " ".join(text.lower().replace("’", "'").split()))
     if len(parts) > 4:
         return None
+    if "chrome" in text.lower() and device_pair(fixed_plan(text, "chrome.exe")):
+        return "chrome"
     from .explorer_goals import sequence_file
     if sequence_file(text):
         return None
@@ -238,6 +262,10 @@ def select_section(router, question):
 
 
 def cost(routes):
+    # The helper requires the exact first permission page before it can
+    # go back to Site settings and follow the second device link.
+    if device_pair(routes):
+        return 8
     return sum(editors.DESTINATIONS[app][key].cost if app in editors.DESTINATIONS
                else 3 if app == "msedge" and key in ("downloads", "favorites")
                else 5 if key == "siteprefs" else 6 if key in PERMISSIONS
@@ -471,7 +499,7 @@ class _VlcVideoGuard(DispatchGuard):
         return bool(title(hwnd, name, len(name)) and name.value == "Adjustments and Effects")
 
 
-def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=None, spare=0):
+def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=None, spare=0, defaults=None):
     """One input boundary across the batch, one new observation per destination."""
     if page := preference_page(routes):
         from .tree_navigation import navigate_preference
@@ -524,6 +552,9 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                 guard.opening = True
             stream = pointer_stream(run, stop)
             env = dict(os.environ, OCU_GUIDE_MOTION=getattr(run, "motion", "standard"))
+            env.pop("OCU_DEVICE_DEFAULT", None)
+            if defaults is not None and device_pair(routes):
+                env["OCU_DEVICE_DEFAULT"] = "1"
             env.pop("OCU_POINTER_STREAM", None)
             env.pop("OCU_TASK_DISPATCH", None)
             env.pop("OCU_HUB_DISPATCH", None)
@@ -545,6 +576,12 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                 state = "timeout"
             else:
                 state = result.stdout.strip().decode("ascii", "replace")
+                if defaults is not None and device_pair(routes) and result.returncode == 0:
+                    sample = re.fullmatch(r"(opened|present) (ask|block)", state)
+                    if sample:
+                        state, defaults[action] = sample.groups()
+                    elif state in ("opened", "present"):
+                        state = "verify"
                 if (app, action) in hubs and result.returncode == 0:
                     state = guard.hub_result(state)
                 if task and index == len(routes) - 1 and result.returncode == 0:

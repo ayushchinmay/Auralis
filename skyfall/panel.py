@@ -2493,10 +2493,14 @@ class Panel(RoutinePanel):
             return self.preview_sequence()
         if app := self.named_app():
             from .launch import CATALOG, request as start_request
-            from .navigation import plan, preview_path
+            from .navigation import DEVICE_PREVIEW, device_pair, plan, preview_path
             explicit = start_request(text)
             command = explicit[1] if explicit else text
             routes = plan(command, app + ".exe") if command else ()
+            if device_pair(routes):
+                self.detail.configure(height=3)
+                self.message("Chrome permission defaults", DEVICE_PREVIEW)
+                return
             steps = " → ".join(preview_path(*step) for step in routes)
             if command and not steps:
                 from .goal_views import single, describe

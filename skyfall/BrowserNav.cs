@@ -410,6 +410,11 @@ static partial class BrowserNav
         if (action != "tasks") {
             Require(previous.Length > 0 &&
                 !Regex.IsMatch(previous, "InPrivate|Incognito|Guest", RegexOptions.IgnoreCase));
+            // The paired device check budgets only Back and the sibling
+            // link here. Never reopen Settings if the page has changed.
+            if (!edge && ((action == "micprefs" && expected == "cameraprefs") ||
+                          (action == "cameraprefs" && expected == "micprefs")))
+                return OpenSection(action,expected);
             if (expected != null || (!edge && previous.StartsWith("History", StringComparison.Ordinal)) ||
                 previous.StartsWith("Bookmarks", StringComparison.Ordinal) ||
                 previous.StartsWith("Settings", StringComparison.Ordinal) ||
@@ -526,7 +531,14 @@ static partial class BrowserNav
                             Regex.IsMatch(hubDispatch, @"\A[a-f0-9]{32}\z"));
                 }
                 pointer.Prepare();
-                Console.WriteLine(Navigate(args[3], args.Length == 6 ? args[5] : null));
+                var result = Navigate(args[3], args.Length == 6 ? args[5] : null);
+                if (!edge && (args[3] == "cameraprefs" || args[3] == "micprefs") &&
+                    (result == "opened" || result == "present") &&
+                    Environment.GetEnvironmentVariable("OCU_DEVICE_DEFAULT") == "1") {
+                    stage = "verify";
+                    result += " " + DeviceDefault(args[3]);
+                }
+                Console.WriteLine(result);
             }
             return 0;
         } catch (Exception) { Console.WriteLine(stage); return 1; }

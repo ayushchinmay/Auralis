@@ -1055,15 +1055,30 @@ class Workspace:
         return routes, bool(question)
 
     def _navigate(self, prepared, pid, handle, verify, boundary, stop, focus=None, *, spare=0, confirm=True):
-        from .navigation import LABELS, navigate_many
+        from .navigation import LABELS, device_pair, navigate_many
         routes, question = prepared
-        states = navigate_many(self.session.run, pid, handle, routes, boundary, stop, verify, focus=focus, spare=spare)
+        defaults = {}
+        options = {"defaults": defaults} if not question and device_pair(routes) else {}
+        states = navigate_many(self.session.run, pid, handle, routes, boundary, stop, verify,
+                               focus=focus, spare=spare, **options)
         if (not states or len(states) > len(routes) or
                 (states[-1] in ("opened", "present") and
                  (len(states) != len(routes) or any(s not in ("opened", "present") for s in states)))):
             raise ProbeError("named_changed")
         label, state = LABELS[routes[len(states)-1][1]], states[-1]
         if state in ("opened", "present"):
+            if options:
+                if stop.is_set() or set(defaults) != {"cameraprefs", "micprefs"}:
+                    raise ProbeError("named_changed")
+                camera, mic = defaults["cameraprefs"], defaults["micprefs"]
+                if confirm and focus is not None and bundled_helpers():
+                    try:
+                        self.session.ink.device_defaults(pid, handle, boundary[0], camera, mic)
+                    except (ProbeError, OSError):
+                        pass
+                return Review("navigation", "Chrome permission defaults",
+                              f"Camera {camera.capitalize()}  /  Microphone {mic.capitalize()}. "
+                              "Individual sites may have exceptions. No settings changed.", state)
             # The named app may cover the panel. Show a passive, self-expiring
             # result only over the verified foreground window. A drawing failure
             # must never cause a successful command to be repeated.
@@ -1106,12 +1121,16 @@ class Workspace:
                 return Review("navigation", "Navigation preview", goal_views.describe(group)
                               + ". Choose Open with AI to continue.", "preview")
         if (callable(image) and os.name == "nt" and type(text) is str and
-                text.lower().startswith(("where", "which ", "open", "show ", "go to", "take me", "bring up", "navigate",
+                text.lower().startswith(("check ", "review ", "where", "which ", "open", "show ", "go to", "take me", "bring up", "navigate",
                                          "please", "in ", "help me ", "let me ", "i need ", "i want "))):
             from .navigation import LABELS, SECTIONS, fixed_plan, plan as nav_plan, navigation_question, preview_path
             from .editors import DESTINATIONS, IMAGES, OFFICE
             program = image()
             routes = nav_plan(text, program)
+            from .navigation import DEVICE_PREVIEW, device_pair
+            if device_pair(routes):
+                self._verify(stop)
+                return Review("navigation", "Chrome permission defaults", DEVICE_PREVIEW, "preview")
             if routes and not fixed_plan(text, program):
                 self._verify(stop)
                 steps = " → ".join(preview_path(*route) for route in routes)

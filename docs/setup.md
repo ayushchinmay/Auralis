@@ -1771,6 +1771,25 @@ may become visible on screen. The command does not search, reopen or
 delete entries. "Open downloads in Chrome" opens download history instead.
 Use **Preview** in **App guide > Tools** to review the route first.
 
+### Check Chrome camera and microphone defaults
+
+In the Windows development build after 0.158.0, keep one regular English
+Chrome window open. In **Ask**, type or say "Check camera and microphone
+permissions in Chrome". Choose **Open** to run the check. Automatic navigation
+uses the same session permission as other browser tools. The check reserves
+eight actions, including the route back through Site settings. Start Chrome
+yourself before asking. A smaller action budget stops the request before
+either page opens.
+
+The panel reports **Ask** when sites can request access or **Block** when
+the default denies access. Individual site exceptions and Windows privacy
+settings can affect actual access. Chrome may show site names on screen.
+The assistant does not use the camera or microphone to check permissions.
+It reads only the selected default on each page and leaves both unchanged.
+If it cannot verify both results, it stops without presenting a partial answer.
+
+### Open one Chrome permission page
+
 Try “Open site settings in Chrome” or
 “Where can I manage camera permissions in Chrome?” You can substitute
 microphone, location or notification for camera. The app verifies the

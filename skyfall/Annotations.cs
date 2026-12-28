@@ -163,13 +163,21 @@ internal sealed class Annotations : ApplicationContext
         practice = null;
     }
 
-    static InkLayer Confirmation(string label, bool opened, Rectangle area, float scale, Func<bool> valid)
+    static InkLayer Confirmation(string label, bool opened, Rectangle area, float scale, Func<bool> valid,
+                                 bool devices = false)
     {
         var at = new Point(area.Left + (int)(34 * scale), area.Bottom - (int)(135 * scale));
         var detail = label == "Browser tab" ? (opened ? "Selected" : "Already selected") :
                      (opened ? "Opened" : "Already open");
+        if (devices) {
+            var states = label.Split(' ');
+            if (states.Length != 2 || states.Any(s => s != "ask" && s != "block"))
+                throw new InvalidOperationException();
+            label = "Chrome defaults";
+            detail = "Camera " + states[0] + "   /   Microphone " + states[1];
+        }
         var ink = new Ink("point", Color.FromArgb(59, 220, 166), label + "\n" + detail, at);
-        return InkLayer.Present(ink, area, scale, 1750, valid, true);
+        return InkLayer.Present(ink, area, scale, devices ? 3200 : 1750, valid, true);
     }
 
     bool Confirm(string command)
@@ -179,7 +187,7 @@ internal sealed class Annotations : ApplicationContext
         long id;
         if (args.Length != 6 || !UInt32.TryParse(args[1], out pid) || pid == 0 ||
             !Int64.TryParse(args[2], out id) || id < 1 || !UInt32.TryParse(args[3], out tick) ||
-            (args[4] != "opened" && args[4] != "present") ||
+            (args[4] != "opened" && args[4] != "present" && args[4] != "devices") ||
             !System.Text.RegularExpressions.Regex.IsMatch(args[5], @"\A[A-Za-z0-9 ]{2,40}\z"))
             throw new InvalidOperationException();
         IntPtr root = new IntPtr(id), target = GetForegroundWindow();
@@ -202,7 +210,7 @@ internal sealed class Annotations : ApplicationContext
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(target) / 96f));
         if (area.Width < 340 * scale || area.Height < 185 * scale) return false;
         HidePractice();
-        practice = Confirmation(args[5], args[4] == "opened", area, scale, valid);
+        practice = Confirmation(args[5], args[4] == "opened", area, scale, valid, args[4] == "devices");
         return !practice.IsDisposed;
     }
 
@@ -883,6 +891,10 @@ internal sealed class Annotations : ApplicationContext
             using (var test = new Annotations(0))
             {
                 bool keep = true;
+                using (var defaults = Confirmation("ask block", true, area, 1, () => keep, true)) {
+                    if (!IsWindowVisible(defaults.Handle) ||
+                        SendMessage(defaults.Handle, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() != -1) return 39;
+                }
                 using (var confirmation = Confirmation("Electrical Rules Checker", true, area, 1, () => keep)) {
                     if (!IsWindowVisible(confirmation.Handle) ||
                         SendMessage(confirmation.Handle, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() != -1) return 34;

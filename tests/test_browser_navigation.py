@@ -112,6 +112,56 @@ class BrowserNavigation(unittest.TestCase):
             with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
                 guard.check()
 
+    def test_camera_and_microphone_are_a_complete_read_only_request(self):
+        from skyfall.navigation import named_app, device_pair
+        route = (("chrome", "cameraprefs"), ("chrome", "micprefs"))
+        for scope, suffix in (("named", " in chrome"), ("chrome.exe", "")):
+            phrase = vocabulary(False, ask=True, browser=scope)["check camera and microphone permissions"+suffix]
+            self.assertEqual(plan(phrase, "chrome.exe"), route)
+            self.assertEqual(named_app(phrase), "chrome" if suffix else None)
+        for text in ("Show me my camera and mic permissions in Chrome", "Check Chrome camera and microphone settings",
+                     "Open camera permissions in Chrome then microphone settings"):
+            self.assertEqual(plan(text, "chrome.exe"), route)
+            self.assertEqual(named_app(text), "chrome")
+            self.assertFalse(plan(text, "msedge.exe"))
+        reverse = plan("Review microphone and webcam permissions in Chrome", "chrome.exe")
+        self.assertEqual(reverse, route[::-1])
+        self.assertTrue(device_pair(reverse))
+        self.assertEqual(cost(reverse), 8)
+        self.assertEqual(cost(route), 8)
+        self.assertEqual(cost(route + (("chrome", "downloads"),)), 14)
+        for text in ("Check camera and webcam permissions", "Allow camera and microphone in Chrome",
+                     "Check camera and microphone permissions in Edge", "Review camera and mic settings then enable",
+                     "Block camera and microphone permissions in Chrome", "Check camera and mic permissions for example.com",
+                     "Check Chrome camera and mic permissions in Chrome"):
+            self.assertFalse(plan(text, "chrome.exe"))
+            self.assertIsNone(named_app(text, ai=True))
+
+    def test_permission_summary_rejects_missing_or_untrusted_samples(self):
+        route = plan("Review camera and microphone permissions", "chrome.exe")
+        guard = Mock()
+        guard.signal.key = "a"*32
+        with (patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)),
+              patch("skyfall.navigation.compiled_helper", return_value=nullcontext("helper.exe")),
+              patch("skyfall.navigation.subprocess") as process):
+            for data in (b"opened", b"opened allow", b"opened ask extra", b"present unknown"):
+                process.run.return_value = SimpleNamespace(returncode=0, stdout=data)
+                values = {}
+                result = navigate_many(Mock(motion="instant"), 7, 9, route, (1, 2), ApprovalStop(), Mock(), defaults=values)
+                self.assertEqual(len(result), 1)
+                self.assertNotIn(result[0], ("opened", "present"))
+                self.assertFalse(values)
+            run = Mock(motion="instant")
+            process.run.side_effect = [SimpleNamespace(returncode=0, stdout=b"present block"),
+                                       SimpleNamespace(returncode=0, stdout=b"opened ask")]
+            values = {}
+            states = navigate_many(run, 7, 9, route, (1, 2), ApprovalStop(), Mock(), defaults=values)
+            self.assertEqual(states, ["present", "opened"])
+            self.assertEqual(values, {"cameraprefs": "block", "micprefs": "ask"})
+            self.assertEqual(process.run.call_args.args[0][-1], "cameraprefs")
+            self.assertNotIn("block", str(run.emit.call_args_list))
+            self.assertNotIn("ask", str(run.emit.call_args_list))
+
     def test_chrome_permission_pages_are_navigation_only(self):
         from skyfall.navigation import named_app, preview_path
         from skyfall.voice import named_commands

@@ -90,6 +90,14 @@ class Annotations:
         self.open()
         return self._send(f"confirm {pid} {handle} {tick} {state} {LABELS[action]}")
 
+    def device_defaults(self, pid, handle, tick, camera, mic):
+        if (type(pid) is not int or not 0 < pid < 2**31 or type(handle) is not int or not 0 < handle < 2**63
+                or type(tick) is not int or not 0 <= tick < 2**32 or camera not in ("ask", "block")
+                or mic not in ("ask", "block")):
+            raise ProbeError("ink_invalid")
+        self.open()
+        return self._send(f"confirm {pid} {handle} {tick} devices {camera} {mic}")
+
     def dismiss(self):
         self._send("dismiss")
 

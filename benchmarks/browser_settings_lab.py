@@ -69,12 +69,74 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
             titles = dict(lab.windows(desk, pid))
             check(hwnd in titles and "Unexpected action" not in str(titles), "page interaction")
             actions.extend(expected)
+            return result
 
         # The private desktop cannot take foreground. Substitute only its input clock.
         with patch("skyfall.interruption.input_reader", return_value=lambda: boundary):
             send("Open settings then delete history", state="abstain")
             send("Open privacy then languages then accessibility", state="abstain")
             check(dict(lab.windows(desk, pid))[hwnd] == initial, "partial dispatch")
+            if app == "Chrome" and os.environ.get("OCU_DEVICES") == "1":
+                text = "Check camera and microphone permissions in Chrome"
+                with patch.object(session, "model_call", side_effect=AssertionError("unexpected model")):
+                    check(work.preview(text).outcome == "preview", "check preview")
+                    with patch.dict(config["safety"], max_batch=7):
+                        send(text, state="abstain")
+                    check(dict(lab.windows(desk, pid))[hwnd] == initial, "budget")
+                    from contextlib import nullcontext
+                    from threading import Event
+                    from benchmarks.installed_voice_lab import speech_only
+                    from benchmarks.named_window_lab import foreground
+                    from benchmarks.voice_lab import chunks, synthesize
+                    from skyfall.voice import DEFAULTS, transcribe
+
+                    with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+                        speech_only(engine)
+                        audio = synthesize(sample, text.lower(), "Zira")
+                        draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                           Event(), ask=True, browser="named")
+                        check(draft.text == text and not draft.review_only, "device speech recognition")
+                    import tkinter as tk
+                    origin = tk.Tk()
+                    try:
+                        origin.update()
+                        source = origin.winfo_id()
+                        with closing(Workspace(session)) as named, foreground(desk, name, hwnd, source):
+                            report = named.navigate_named(draft.text, boundary=(100, source), stop=ApprovalStop())
+                            check(report.outcome == "opened" and not named.pid, "named device navigation "+report.outcome)
+                    finally:
+                        origin.destroy()
+                    observed = [row["action"] for row in run.events if row["event"] == "browser_navigation"]
+                    check(observed == ["cameraprefs", "micprefs"], "named device route")
+                    actions.extend(observed)
+                    check("Camera Ask" in report.detail and "Microphone Block" in report.detail, "unexpected default")
+                    send("Open site settings", "siteprefs")
+                    reverse = send("Review microphone and camera permissions", "micprefs", "cameraprefs")
+                    check(report.detail == reverse.detail, "device order changed readings")
+                    send("Check camera and microphone permissions then allow both", state="abstain", ai=True)
+                    stop = ApprovalStop()
+                    original = subprocess.run
+                    sent = []
+
+                    def interrupt(args, **kwargs):
+                        response = original(args, **kwargs)
+                        if len(args) >= 6 and args[1:3] == [str(pid), str(hwnd)]:
+                            sent.append(args[4])
+                            stop.set()
+                        return response
+
+                    with patch("skyfall.navigation.subprocess.run", side_effect=interrupt):
+                        try:
+                            work.navigate(text, boundary=boundary, stop=stop)
+                        except ProbeError as exc:
+                            check(str(exc) == "tabs_cancelled", "interruption")
+                        else:
+                            raise AssertionError("missed stop")
+                    check(sent == ["cameraprefs"], "second dispatch after stop")
+                    check("://" not in json.dumps(run.events) and "Microphone Block" not in json.dumps(run.events),
+                          "private state in audit")
+                run.finish(False)
+                return dict(verified=actions, interrupted=True, model_calls=0, mixed_defaults=True, speech=True)
             if app == "Chrome" and os.environ.get("OCU_PERMISSION_TRIAL") == "1":
                 from skyfall.navigation import plan
                 keys = ("cameraprefs", "micprefs", "locationprefs", "notificationprefs")
@@ -160,13 +222,17 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
 
 if __name__ == "__main__":
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
-    check(set(sys.argv[1:]) <= {"--installed", "--ai", "--permissions"}, "unexpected arguments")
+    check(set(sys.argv[1:]) <= {"--installed", "--ai", "--permissions", "--devices"}, "unexpected arguments")
     os.environ["OCU_LAB_SETTINGS_AI"] = "1" if "--ai" in sys.argv else "0"
     os.environ["OCU_PERMISSION_TRIAL"] = "1" if "--permissions" in sys.argv else "0"
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
         package = install(Path(tmp)/"private", "0.158.0") if "--installed" in sys.argv else None
+        if "--devices" in sys.argv:
+            os.environ["OCU_DEVICES"] = "1"
+            print(json.dumps(trial("Chrome", package, paths=3)), flush=True)
+            raise SystemExit(0)
         if "--permissions" in sys.argv:
             print(json.dumps(trial("Chrome", package, paths=3)), flush=True)
             raise SystemExit(0)

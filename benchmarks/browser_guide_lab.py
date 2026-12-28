@@ -116,6 +116,11 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
             id="4", type="url", name="Favorites" if favorites else "Open bookmarks manager Ctrl+Shift+O", url="https://decoy.invalid/"))
         with (profile/"Bookmarks").open("x", encoding="utf8") as output:
             json.dump(dict(version=1, roots=roots), output)
+    if app == "Chrome" and paths == 3 and os.environ.get("OCU_DEVICES") == "1":
+        profile = home/"profile"/"Default"
+        profile.mkdir(parents=True)
+        with (profile/"Preferences").open("x", encoding="utf8") as output:
+            json.dump({"profile": {"default_content_setting_values": {"media_stream_mic": 2}}}, output)
     page = home/"guide.html"
     ready = "Settings - Appearance" if paths in (3, 6) else "OCU test ready"
     if app == "Chrome" and paths == 2 and os.environ.get("OCU_HISTORY_TRIAL"):
@@ -160,6 +165,8 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
         args[-1] = "--app=" + args[-1]
     if paths == 2 and app == "Edge" and os.environ.get("OCU_EDGE_DOWNLOADS"):
         args[-2] = "--window-size=1300,940"
+        args.insert(1, "--disable-backgrounding-occluded-windows")
+    if paths == 3 and app == "Chrome":
         args.insert(1, "--disable-backgrounding-occluded-windows")
     if paths == 7:
         from benchmarks.tab_title_lab import pages
@@ -207,10 +214,20 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
                     json.dump(report, out)
                 return
             locations = inspect_toolbar(pid, hwnd)
+            # The title can arrive before Chromium mounts the fixture document.
+            # Only retry observation, before giving the product a window.
+            for _ in range(2):
+                if any(not row[0] and row[2] > 250 for row in locations):
+                    break
+                check(window() == [(hwnd, pid)], "fixture changed while waiting for controls")
+                time.sleep(.15)
+                locations = inspect_toolbar(pid, hwnd)
             address = [row[1:] for row in locations if row[0] == 5]
             toolbar = [row[1:] for row in locations if row[0] == 1]
             navigation = [[row[1:3] for row in locations if row[0] == code] for code in (2, 3, 4)]
-            decoy, = [row[1:] for row in locations if not row[0] and row[2] > 250]
+            decoys = [row[1:] for row in locations if not row[0] and row[2] > 250]
+            check(len(decoys) == 1, "expected one visible fixture button, saw " + str(locations))
+            decoy, = decoys
             check(len(toolbar) == int(not compact or paths == 3), "unexpected browser toolbar")
             if paths:
                 if paths == 3:

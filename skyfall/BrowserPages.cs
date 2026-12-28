@@ -223,6 +223,56 @@ static partial class BrowserNav
         return link;
     }
 
+    // Read only the two fixed device defaults. Never invoke a radio button,
+    // query an exception label or return device names or sites to the panel.
+    static string DeviceSample(string key, out AutomationElement selected)
+    {
+        selected = null;
+        Check();
+        Require(!edge && Windows(true).Count == 0);
+        var doc = VisibleDocument();
+        Require(doc != null && DocumentAddress(doc) == Address(key) &&
+                doc.Current.Name == "Settings - " + Sections()[key].name);
+        var main = Children(doc).Single(n => UsableGroup(n) && n.Current.AutomationId == "main");
+        var device = key == "micprefs" ? "microphone" : "camera";
+        string answer = null;
+        var groups = Children(main).Where(UsableGroup).ToArray();
+        Require(groups.Length <= 16);
+        foreach (var group in groups) {
+            var rows = Children(group);
+            if (rows.Length != 2 || !rows.All(UsableGroup)) continue;
+            foreach (var row in rows) {
+                var radio = Children(row).SingleOrDefault(n => n.Cached.ControlType == ControlType.RadioButton);
+                if (radio == null) break;
+                string state = row == rows[0] ? "ask" : "block";
+                string label = (state == "ask" ? "Sites can ask to use your " : "Don't allow sites to use your ") + device;
+                Require(MenuControl(radio,ControlType.RadioButton,label));
+                var choice = (SelectionItemPattern)radio.GetCurrentPattern(SelectionItemPattern.Pattern);
+                if (choice.Current.IsSelected) {
+                    Require(selected == null);
+                    selected = radio;
+                    answer = state;
+                }
+                if (row == rows[1]) {
+                    Require(selected != null);
+                    return answer;
+                }
+            }
+            Require(selected == null);
+        }
+        throw new InvalidOperationException();
+    }
+
+    static string DeviceDefault(string key)
+    {
+        AutomationElement before, after;
+        string value = DeviceSample(key,out before);
+        Require(!cancel.WaitOne(55));
+        Require(DeviceSample(key,out after) == value && Automation.Compare(before,after) && AtPage(key));
+        Check();
+        return value;
+    }
+
     static string OpenPermission(string destination, string origin, Section section)
     {
         Require(!edge && origin != null);

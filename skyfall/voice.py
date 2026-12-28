@@ -407,6 +407,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 if browser in ("named", "chrome.exe") and not continuing:
                     question = "Where is my browsing history" + (" in Chrome" if browser == "named" else "")
                     phrases[question.lower()] = question + "?"
+                    devices = "Check camera and microphone permissions" + (" in Chrome" if browser == "named" else "")
+                    phrases[devices.lower()] = devices
                 phrases.update(title_commands(browser))
                 for suffix in ((" in Chrome", " in Edge") if browser == "named" else ("",)):
                     for position in ("next", "previous", "second"):

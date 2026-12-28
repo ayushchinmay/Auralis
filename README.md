@@ -501,6 +501,11 @@ Chrome?” The cursor opens **Privacy and security → Site settings → Camera*
 and verifies the page. You can also ask for microphone, location or
 notification settings. No permission or device selection changes.
 
+In the development build, say **Check camera and microphone permissions
+in Chrome**. With one regular English Chrome window running, the agent
+opens both permission pages and reports each default as **Ask** or **Block**.
+Site exceptions may differ. This check leaves the permissions unchanged.
+
 Ask “Which sites can use my camera in Chrome?” by voice or text to open
 the permission page without a model. The browser displays the details.
 Open Computer Use leaves the site list unread. With local AI enabled,
