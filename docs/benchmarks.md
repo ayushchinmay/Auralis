@@ -1,5 +1,16 @@
 # Open Computer Use measurements
 
+## Windows 0.172.0 installer
+
+The packaged tree/menu-pages fixture opened Preferences in 1216 ms.
+A repeat took 494 ms, Audio Devices took 589 ms, Fonts took 615 ms,
+its repeat took 441 ms and simulated speech took 789 ms after recognition.
+This was one run on an isolated Windows desktop during setup testing.
+The fixture waits for readiness before prepared requests. It made no model
+calls or decoy selections. All four invalid handoffs were rejected without
+selecting anything. A standalone settings tree opened in 1669 ms and
+confirmed the current page in 555 ms.
+
 ## Prepared Windows settings follow-ups
 
 In the isolated tree/menu-pages WPF fixture the Fonts request, its repeat,
