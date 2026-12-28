@@ -12,6 +12,9 @@ static partial class BrowserNav
     {
         public readonly string kind, words, prefix;
         public readonly int rank;
+        public HashSet<string> visited;
+        public bool lastHop;
+        public string heading;
 
         public ResultSelector(string type, string value, string guidePrefix = null)
         {
@@ -28,7 +31,8 @@ static partial class BrowserNav
 
     sealed class SearchMatch
     {
-        public string key, order;
+        public string key, order, heading;
+        public int score;
         public AutomationElement anchor;
     }
 
@@ -73,6 +77,7 @@ static partial class BrowserNav
         var ids = new HashSet<string>();
         var order = new List<string>();
         SearchMatch selected = null;
+        bool tied = false;
         foreach (AutomationElement link in links) {
             Check();
             var c = link.Current;
@@ -89,7 +94,7 @@ static partial class BrowserNav
             string id;
             if (selection.prefix != null) {
                 id = GuidePath(selection.prefix, href);
-                if (id == null || (selection.kind == "scoped" && PrivateGuidePath.IsMatch(id))) continue;
+                if (id == null || ((selection.kind == "scoped" || selection.kind == "seek") && PrivateGuidePath.IsMatch(id))) continue;
             } else {
                 var match = (selection.kind == "video" ? VideoAddress : QuestionAddress).Match(href);
                 if (!match.Success) continue;
@@ -100,6 +105,20 @@ static partial class BrowserNav
                 string title = link.Current.Name;
                 if (String.IsNullOrEmpty(title) || title.Length > 512) continue;
                 string normalized = Words(title);
+                if (selection.kind == "seek") {
+                    if (selection.visited.Contains(href)) continue;
+                    string heading;
+                    int score = GuideRelevance(selection.words, normalized, selection.lastHop, out heading);
+                    if (score == 0 || (selected != null && score < selected.score)) continue;
+                    if (selected != null && score == selected.score) {
+                        if (selected.key != id) tied = true;
+                        continue;
+                    }
+                    tied = false;
+                    selected = new SearchMatch { key = id, order = RuntimeKey(link) + ":" + id + ":" + Digest(title),
+                                                 score = score, heading = heading, anchor = link };
+                    continue;
+                }
                 if (selection.kind == "scoped" ?
                     !String.Equals(normalized, selection.words, StringComparison.OrdinalIgnoreCase) :
                     normalized.IndexOf(selection.words, StringComparison.OrdinalIgnoreCase) < 0) continue;
@@ -115,7 +134,7 @@ static partial class BrowserNav
             if (ids.Count == selection.rank)
                 return new SearchMatch { key = id, order = String.Join("|", order), anchor = link };
         }
-        return selected;
+        return tied ? new SearchMatch() : selected;
     }
 
     static SearchMatch CheckResult(VisitStrip tabs, AutomationElement doc, Uri expected, ResultSelector selection)
@@ -156,7 +175,9 @@ static partial class BrowserNav
                 if (visited != null && visited.Contains(selection.prefix + hit.key)) return "missing";
                 PointAt(hit.anchor, selection.prefix != null ? "Guide link" :
                     selection.kind == "video" ? "Video" : "Question");
-                Console.WriteLine("candidate " + hit.key);
+                selection.heading = hit.heading;
+                bool branch = selection.kind == "seek" && hit.score < 3;
+                Console.WriteLine((branch ? "branch " : "candidate ") + hit.key);
                 Console.Out.Flush();
                 string command = Console.ReadLine();
                 if (command == null || command.Length > 1024 || !command.StartsWith("check ", StringComparison.Ordinal))

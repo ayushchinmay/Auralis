@@ -1,5 +1,26 @@
 # Open Computer Use measurements
 
+## Finding a topic through visible documentation links
+
+The Windows source preview used Chrome and Edge on private desktops.
+The only user-supplied topics for the successful routes were Control
+flow and Keyboard shortcuts. The observed page sequences were
+
+- Python guide → Python tutorial → Control flow
+- Control flow → Customization → Keyboard → Keyboard shortcuts
+
+The second route started in the selected tab. An exact link beat a
+longer label, a private path and an unrelated host. Asking for the same
+topic again opened no tab. Equally ranked Audio and Sound links stopped
+the cursor. A Mouse shortcuts link leading to a page titled Functions
+failed verification. The observer checked submitted addresses, server
+requests and final window titles. No model call was required.
+
+These were synthetic pages served over loopback with simulated focus
+and physical input. They test the Windows accessibility and browser
+handoff paths. Live documentation layouts and competitor performance
+remain unverified.
+
 ## Following links in a user-named documentation section
 
 The Windows source preview passed the Chrome and Edge guide fixtures

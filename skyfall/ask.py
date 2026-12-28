@@ -420,6 +420,7 @@ class Workspace:
             "multiple": ("Several browser windows", "A website request requires one visible browser window."),
             "closed": ("Browser closed", "Open the browser first. For new visits you can enable Start apps if needed."),
             "limit": ("Batch limit", "Startup and each new tab need one step. Try a shorter request."),
+            "topic_reached": ("Topic found", "Verified the active documentation address and the requested words in its title."),
             "guide_opened": ("Guide opened", "Verified the final documentation address. Earlier tabs remain open."),
             "wrong_guide": ("Check the current tab", "Open the named guide in the active tab first. No address sent."),
             "guide_missing": ("Stopped at the guide", "No stable visible link matched. Check the page or use more title words."),

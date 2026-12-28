@@ -56,6 +56,24 @@ class DocumentationRequests(TestCase):
                      "On docs.example.org follow One then follow Two then follow Three then follow Four"):
             self.assertIsNone(request(text, "chrome.exe"), text)
 
+    def test_discovery_binds_one_goal_and_reserves_all_possible_visits(self):
+        task = request("Open Python docs and find control flow in Chrome")
+        self.assertTrue(task.discover)
+        self.assertEqual((task.count, task.current, task.steps), (4, False, ("control flow",)))
+        self.assertTrue(task.instruction().startswith("guide start "))
+        for site in ("In the Python docs", "On docs.example.org/manual/"):
+            task = request(site + ", find Keyboard shortcuts", "msedge.exe")
+            self.assertTrue(task.discover and task.current)
+            self.assertEqual(task.count, 3)
+            self.assertTrue(task.instruction().startswith("guide seek "))
+            with self.assertRaises(ValueError):
+                Page(task, "private/keys.html")
+            for phrase in ("", "password", "upload", "Keyboard then follow Tools", "one or two",
+                           "run script", "Keyboard and find Downloads", "https://example.org"):
+                self.assertIsNone(request(site + ", find " + phrase, "chrome.exe"), phrase)
+        with self.assertRaises(ValueError):
+            Guide("chrome", "Python", ("First", "Second"), discover=True)
+
     def test_named_links_stay_local(self):
         task = request("Open Python docs and then follow the link to Tutorial, then open Control Flow Tools in Edge")
         self.assertEqual(task, Guide("msedge", "Python", ("Tutorial", "Control Flow Tools")))

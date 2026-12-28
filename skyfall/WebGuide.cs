@@ -92,13 +92,46 @@ static partial class BrowserNav
         return ObserveVisit(tabs, expected, out after, out doc, true, words) ? "opened" : "unverified";
     }
 
+    // Rank only visible, eligible links. The topic stays fixed throughout.
+    // Never send document text, link labels or instructions to a model.
+    static int GuideRelevance(string goal, string label, bool last, out string heading)
+    {
+        heading = goal;
+        if (label.Length > 98 || Regex.IsMatch(label,
+            @"\b(?:ignore|click|submit|execute|delete|install now|sign in|log in|buy|payment|upload|download)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) return 0;
+        if (String.Equals(label, goal, StringComparison.OrdinalIgnoreCase)) return 4;
+        if (label.IndexOf(goal, StringComparison.OrdinalIgnoreCase) >= 0) return 3;
+        if (last) return 0;
+        // Only short section labels may serve as waypoints. Strip a chapter number.
+        string section = Regex.Replace(label.Trim().ToLowerInvariant(), @"^(?:\d{1,3} ){1,3}", "");
+        if (!Regex.IsMatch(section, @"\A[a-z]{3,24}(?: [a-z]{2,24}){0,2}\z")) return 0;
+        heading = " " + section + " ";
+        if (goal.IndexOf(heading, StringComparison.OrdinalIgnoreCase) >= 0 &&
+            !Regex.IsMatch(section, @"^(?:the|for|how|with|from|using|more|about|new)$")) return 2;
+        string topic = goal.ToLowerInvariant();
+        switch (section) {
+            case "customization": case "customizing": case "interface": case "preferences":
+                return Regex.IsMatch(topic, @"\b(?:keyboard|shortcuts|keybindings|theme|themes|appearance|toolbar)\b") ? 1 : 0;
+            case "tutorial": case "tutorials": case "getting started":
+                return Regex.IsMatch(topic, @"\b(?:loops|control flow|functions|basics|first|installation|setup|quickstart)\b") ? 1 : 0;
+            case "audio": case "sound":
+                return Regex.IsMatch(topic, @"\b(?:latency|playback|recording|buffer|midi|sample rate)\b") ? 1 : 0;
+            case "api": case "api reference":
+                return Regex.IsMatch(topic, @"\b(?:api|classes|methods|modules|parameters|exceptions)\b") ? 1 : 0;
+            default: return 0;
+        }
+    }
+
     static string WatchGuide(string line)
     {
         timeLimit = 52000;
         var args = line.Split(' ');
-        Require(args.Length == 5 && (args[1] == "open" || args[1] == "current" || args[1] == "scoped"));
+        Require(args.Length == 5);
+        bool discover = args[1] == "seek" || args[1] == "start";
         bool scoped = args[1] == "scoped";
-        bool current = scoped || args[1] == "current";
+        bool current = scoped || args[1] == "current" || args[1] == "seek";
+        Require(discover || current || args[1] == "open");
         int count = int.Parse(args[4]);
         Require(count >= (current ? 1 : 0) && count <= 3);
         string prefix = args[2], landing = args[3];
@@ -113,9 +146,9 @@ static partial class BrowserNav
             doc = VisibleDocument();
             if (doc == null) return "wrong-guide";
             address = DocumentAddress(doc);
-            if (scoped && address != null && address.StartsWith(prefix, StringComparison.Ordinal) &&
+            if ((scoped || discover) && address != null && address.StartsWith(prefix, StringComparison.Ordinal) &&
                 PrivateGuidePath.IsMatch(address.Substring(prefix.Length))) return "wrong-guide";
-            if (address != landing && !(scoped && address == prefix.TrimEnd('/')) &&
+            if (address != landing && !((scoped || discover) && address == prefix.TrimEnd('/')) &&
                 GuidePath(prefix, address) == null) return "wrong-guide";
         }
         var expected = new Uri(address, UriKind.Absolute);
@@ -136,6 +169,7 @@ static partial class BrowserNav
             if (!ObserveVisit(tabs, expected, out tabs, out doc, true)) return "unverified";
         }
         var visited = new HashSet<string>(StringComparer.Ordinal) { address };
+        string original = null;
         for (int index = 0; index < count; ++index) {
             if (index > 0 || !current) {
                 Console.WriteLine("page");
@@ -143,11 +177,28 @@ static partial class BrowserNav
             }
             string find = Console.ReadLine();
             if (find == null || !Regex.IsMatch(find, @"\Afind [A-Za-z0-9+/=]{4,88}\z")) return "stopped";
-            var selection = new ResultSelector(scoped ? "scoped" : "guide", "~" + find.Substring(5), prefix);
+            var selection = new ResultSelector(discover ? "seek" : scoped ? "scoped" : "guide",
+                                               "~" + find.Substring(5), prefix);
+            if (discover) {
+                if (index == 0) {
+                    original = find;
+                    var key = ArticleIdentity(doc, expected, selection.words);
+                    if (key != null) {
+                        if (cancel.WaitOne(130) || !VisitTabs().Same(tabs) ||
+                            ArticleIdentity(VisibleDocument(), expected, selection.words) != key) return "changed";
+                        PointAtVisit(tabs, "Topic found");
+                        return "present";
+                    }
+                }
+                Require(find == original);
+                selection.visited = visited;
+                selection.lastHop = index + 1 == count;
+            }
             Uri target;
             string status = ConfirmLink(tabs, doc, expected, selection, visited, out target);
             if (status != "stable") return status;
-            if (!ObserveVisit(tabs, target, out tabs, out doc, true)) return "unverified";
+            if (!ObserveVisit(tabs, target, out tabs, out doc, true, selection.heading)) return "unverified";
+            if (discover && selection.heading == selection.words) return "found";
             expected = target;
             visited.Add(target.OriginalString);
         }

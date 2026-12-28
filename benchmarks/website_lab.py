@@ -45,7 +45,20 @@ LINKS = {
     <a href="functions.html">Reference index</a>
     <a href="reference.html">Reference examples</a>
     <a href="https://docs.python.org.example.invalid/3/tutorial/ref.html">Reference</a>""",
+    "Customization": """
+    <a href="control.html">Customization</a>
+    <a href="keyboard.html">Keyboard</a>""",
+    "Keyboard": """
+    <a href="other.html">Keyboard shortcuts overview</a>
+    <a href="keys.html">Keyboard shortcuts</a>""",
+    "Keyboard shortcuts": """
+    <a href="control.html">Audio</a>
+    <a href="functions.html">Sound</a>
+    <a href="functions.html">Mouse shortcuts</a>""",
     "Control flow": """
+    <a href="custom.html">Customization</a>
+    <a href="private/keys.html">Keyboard shortcuts</a>
+    <a href="https://outside.invalid/keys.html">Keyboard shortcuts</a>
     <a href="control.html">This page</a>
     <a href="changed.html">Next chapter</a>
     <a href="functions.html">More Functions</a>""",
@@ -244,6 +257,8 @@ def topic_trial(topic, panel, run, wait, active, children, requested, submitted,
 def exercise_sites(name, home, job, app):
     topic = app if app in TOPICS else None
     guides = app.startswith("guide-")
+    discover = app.startswith("discover-")
+    app = app.removeprefix("discover-")
     reuse = app.startswith("reuse-")
     app = topic.rsplit("-", 1)[1] if topic else app.removeprefix("guide-").removeprefix("reuse-")
     check(branch().startswith("lab/") and app in ("chrome", "msedge"), "private browser required")
@@ -266,6 +281,10 @@ def exercise_sites(name, home, job, app):
                "docs.python.org/3/tutorial/control.html": "Control flow",
                "docs.python.org/3/tutorial/functions.html": "Functions",
                "docs.python.org/3/tutorial/reference.html": "Reference examples",
+               "docs.python.org/3/tutorial/custom.html": "Customization",
+               "docs.python.org/3/tutorial/keyboard.html": "Keyboard",
+               "docs.python.org/3/tutorial/keys.html": "Keyboard shortcuts",
+               "docs.python.org/3/tutorial/other.html": "Other",
                "docs.python.org/3/tutorial/changed.html": "Changed chapter",
                "github.com/": "Project page", "www.youtube.com/results?search_query=KiCad+tutorials": "Search page",
                "www.wikipedia.org/": "Redirect", "www.reddit.com/": "Forum",
@@ -476,6 +495,39 @@ def exercise_sites(name, home, job, app):
                     "python debugging", "debug python", "errors and exceptions", "handle errors", "breakpoints",
                     "keyboard shortcuts", "unrelated chapter", "window layouts", "fancyzones")), "topic log")
                 return result
+            if discover:
+                panel.site_toggle.invoke()
+                panel.launch_toggle.invoke()
+                panel.auto_toggle.invoke()
+
+                def find(command, expected, maximum):
+                    requested.clear()
+                    before = list(submitted)
+                    panel.text.set(command + " in " + browser)
+                    panel.open_destination(automatic=True)
+                    check(not panel.busy and not panel.automatic_action() and before == submitted and
+                          panel.open_button.cget("text") == "Find page" and
+                          f"up to {maximum}" in panel.detail.cget("text"), "review missing for " + command)
+                    panel.open_button.invoke()
+                    wait(expected)
+
+                find("Open Python docs and find Control flow", "Topic found", 4)
+                active("Control flow")
+                check(seen == submitted == ["Python guide", "Python tutorial", "Control flow"], "tutorial route")
+                find("On docs.python.org/3/tutorial/, find Keyboard shortcuts", "Topic found", 3)
+                active("Keyboard shortcuts")
+                check(len(seen) == 6 and seen == submitted and
+                      seen[-3:] == ["Customization", "Keyboard", "Keyboard shortcuts"], "wrong section")
+                find("In the Python docs, find Keyboard shortcuts", "Topic found", 3)
+                find("In the Python docs, find Playback latency", "Several links match", 3)
+                check(len(seen) == len(submitted) == 6, "duplicate tab or ambiguous destination")
+                find("In the Python docs, find Mouse shortcuts", "Check the guide", 3)
+                active("Functions")
+                check(len(submitted) == 7 and seen == submitted and submitted[-1] == "Functions", "title mismatch")
+                check(not session.router and not any(word in str(run.events).lower() for word in
+                      ("keyboard", "customization", "control flow", authority, "docs.python.org")), "private topic")
+                return dict(browser=browser, two_hops=True, three_hops=True, reuse=True, ambiguous=True,
+                            wrong_title_rejected=True, model_calls=0)
             if guides:
                 suffix = " in " + browser
                 with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:

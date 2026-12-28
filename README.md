@@ -200,8 +200,10 @@ See [web permissions and verification](docs/setup.md#open-a-website-or-search).
 Tutorial in Chrome” and choose **Open guide**. To keep going from that
 tab, try “In the Python docs, follow Control Flow Tools in Chrome”.
 The cursor opens each matching link in a new tab and checks the address
-before continuing. In the Windows source preview, you can also follow
-links on an already open documentation site outside the catalog.
+before continuing. In the Windows source preview, try “Open Python docs
+and find Control flow in Chrome” and click **Find page**. The cursor
+can choose up to three links and verify the final title. It also works
+within supported documentation sections outside the catalog.
 See [supported guides and limits](docs/setup.md#follow-documentation-links).
 
 **Open a guide and the tool it explains.** In **Ask**, try “Show me how

@@ -1152,6 +1152,33 @@ link can stop a route. A matching address does not verify that a page
 loaded correctly. The browser may contact other sites, redirect or log
 visits. Move the mouse or press Esc to stop pending steps.
 
+### Find a page without naming the links
+
+In the Windows source preview, give the cursor a topic and it can choose
+up to three visible links to reach it. In **Ask**, type one of these
+requests and press Enter to review it. Click **Find page** once.
+
+| Request | Starting point |
+| --- | --- |
+| Open Python docs and find Control flow in Chrome | Open the Python documentation in a new tab |
+| In the Python docs, find Control flow in Chrome | Use the current tab in the Python documentation |
+| On docs.example.org/manual/, find Keyboard shortcuts in Edge | Use a documentation section already open in Edge. Replace the example host and path. |
+
+The cursor checks the page title first. It prefers a matching link label,
+then a label containing the topic. If neither is visible it can try a
+short section name from the request or a related category. For example,
+it can look under Customization for Keyboard shortcuts. It verifies the
+address and title of each page before continuing. A tie between distinct
+destinations stops the search. The final title must contain the topic
+words together. A title match alone cannot establish content quality.
+
+These requests require a click even with automatic website visits enabled.
+Opening a guide can start the browser. Each hop opens a new tab and
+leaves earlier tabs available. The site sees visits and can redirect the
+browser. Use a public topic and a site you trust. The matching rules run
+locally without sending page text to a model. If the link is off screen,
+scroll into view and try again from the current tab.
+
 ### Follow links on another documentation site
 
 In the Windows source preview, start on a public documentation page

@@ -221,6 +221,41 @@ class WebHandoff(TestCase):
         self.assertNotIn("example.org", str(self.work.session.run.emit.call_args_list))
         self.work.session.model_call.assert_not_called()
 
+    def test_discovery_reuses_one_goal_and_requires_final_confirmation(self):
+        text = "In the Python docs, find Keyboard shortcuts in Chrome"
+        with self.assertRaisesRegex(ProbeError, "tabs_window"):
+            self.act(text, allow_start=True, approved_search=True)
+        self.helper.assert_not_called()
+        self.receive.side_effect = ["ready", "stable", "branch interface/", "stable", "page",
+                                    "candidate interface/keys.html", "stable", "found"]
+        self.assertEqual(self.act(text, approved_links=True), "topic_reached")
+        calls = [line for line in self.child.stdin.getvalue().splitlines() if line.startswith(b"find ")]
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0], calls[1])
+        self.assertEqual([step.args[1].url for step in self.submit.call_args_list],
+                         ["https://docs.python.org/3/interface/", "https://docs.python.org/3/interface/keys.html"])
+        self.work.session.model_call.assert_not_called()
+        self.submit.reset_mock()
+        for reply, expected in ((["present"], "topic_reached"), (["ambiguous"], "guide_ambiguous"),
+                                (["branch private/"], "guide_missing"), (["branch ../other"], "guide_missing")):
+            self.receive.side_effect = ["ready", "stable", *reply]
+            self.assertEqual(self.act(text, approved_links=True), expected)
+        self.submit.assert_not_called()
+        self.receive.side_effect = ["ready", "stable", "candidate keys/", "stable", "page"]
+        self.assertEqual(self.act(text, approved_links=True), "guide_unverified")
+        self.submit.assert_called_once()
+
+    def test_no_extra_discovery_when_budget_is_exhausted(self):
+        text = "In the Python docs, find Keyboard shortcuts in Chrome"
+        self.work.session.config["safety"]["max_batch"] = 2
+        self.assertEqual(self.act(text, approved_links=True), "limit")
+        self.helper.assert_not_called()
+        self.work.session.config["safety"]["max_batch"] = 3
+        self.receive.side_effect = ["ready", "stable", "branch interface/", "stable", "page",
+                                    "branch keyboard/", "stable", "page", "branch tools/"]
+        self.assertEqual(self.act(text, approved_links=True), "guide_missing")
+        self.assertEqual(self.submit.call_count, 2)
+
     def test_guide_progress_matches_each_verified_tab(self):
         self.receive.side_effect = ["ready", "stable", "page", "candidate tutorial/", "stable", "page",
                                     "candidate tutorial/controlflow.html", "stable", "page"]

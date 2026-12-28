@@ -1,4 +1,4 @@
-"""Follow user-named links on a public documentation site. No arbitrary addresses."""
+"""Follow named links or locate a topic within a verified documentation section."""
 from base64 import b64encode
 from dataclasses import dataclass
 import re
@@ -43,7 +43,7 @@ _RESERVED = re.compile(r"(?:^|/)(?:login|logout|sign-in|sign-out|signin|signout|
 
 # Typed scopes can only narrow a visit on an already open documentation
 # page. No site discovery, arbitrary URL, port, query or browser startup.
-_SCOPE = re.compile(r"on ([a-z0-9.-]+(?:/[A-Za-z0-9_.-]+)*/?),? (follow .+)", re.I)
+_SCOPE = re.compile(r"on ([a-z0-9.-]+(?:/[A-Za-z0-9_.-]+)*/?),? ((?:follow|find) .+)", re.I)
 _PROJECT = r"(?!xn--)[a-z][a-z0-9-]{0,46}[a-z0-9]"
 _DOC_HOST = re.compile(rf"(?:docs\.{_PROJECT}\.(?:org|io|dev|com|net)|{_PROJECT}\.readthedocs\.io)")
 _SECTION = re.compile(r"(?:[a-zA-Z0-9][A-Za-z0-9_-]{0,47}|v?[0-9]{1,3}(?:\.[0-9]{1,3}){1,2})")
@@ -72,11 +72,13 @@ class Guide:
     site: str
     steps: tuple = ()
     current: bool = False
+    discover: bool = False
     query = ""
 
     def __post_init__(self):
         if (self.app not in BROWSERS.values() or type(self.site) is not str
                 or (self.scoped and (not self.current or not _scope(self.site))) or type(self.steps) is not tuple
+                or type(self.discover) is not bool or (self.discover and len(self.steps) != 1)
                 or type(self.current) is not bool or (self.current and not self.steps)
                 or len(self.steps) > 3 or not all(map(_valid, self.steps))):
             raise ValueError("Invalid guide")
@@ -87,7 +89,7 @@ class Guide:
 
     @property
     def count(self):
-        return len(self.steps) + int(not self.current)
+        return (3 if self.discover else len(self.steps)) + int(not self.current)
 
     @property
     def prefix(self):
@@ -102,7 +104,9 @@ class Guide:
 
     def instruction(self):
         mode = "scoped" if self.scoped else "current" if self.current else "open"
-        return f"guide {mode} {self.prefix} {self.url} {len(self.steps)}"
+        if self.discover:
+            mode = "seek" if self.current else "start"
+        return f"guide {mode} {self.prefix} {self.url} {self.count - int(not self.current)}"
 
 
 @dataclass(frozen=True, repr=False)
@@ -113,7 +117,7 @@ class Page:
     def __post_init__(self):
         if (type(self.guide) is not Guide or not self.guide.steps or type(self.tail) is not str
                 or not 1 <= len(self.tail) <= 320 or not _PATH.fullmatch(self.tail) or _RESERVED.search(self.tail)
-                or (self.guide.scoped and _PRIVATE.search(self.tail))):
+                or ((self.guide.scoped or self.guide.discover) and _PRIVATE.search(self.tail))):
             raise ValueError("Invalid documentation path")
 
     @property
@@ -139,7 +143,15 @@ def request(command, app):
         first = re.match(r",? " if current else r",? (?:and then |then |and )", tail, re.I)
         if not first:
             return None
-        for part in re.split(r",? (?:and )?then ", tail[first.end():], flags=re.I):
+        route = tail[first.end():]
+        if topic := re.fullmatch(r"find (.+)", route, re.I):
+            if not _valid(topic[1]) or re.search(r"\b(?:find|and|or)\b", topic[1], re.I):
+                return None
+            try:
+                return Guide(app, site, (topic[1],), current, discover=True)
+            except ValueError:
+                return None
+        for part in re.split(r",? (?:and )?then ", route, flags=re.I):
             step = _STEP.fullmatch(part)
             if not step:
                 return None
@@ -177,24 +189,33 @@ def observe(guide, send, receive, activate, check, submit, progress):
             if exchange("observe") != "page":
                 return failure
             seen.add(guide.url)
-        for index, label in enumerate(guide.steps, start=int(not guide.current)):
+        # Each hop pursues the original request. A page cannot supply a new goal.
+        labels = guide.steps * 3 if guide.discover else guide.steps
+        for index, label in enumerate(labels, start=int(not guide.current)):
             failure = "guide_missing"
             if progress:
-                progress((index, guide.count, "Checking guide link"))
+                progress((index, guide.count, "Finding topic" if guide.discover else "Checking guide link"))
             reply = exchange("find " + b64encode(label.encode("ascii")).decode("ascii"))
             if reply == "ambiguous":
                 return "guide_ambiguous"
-            if not reply.startswith("candidate "):
+            if guide.discover and reply == "present" and index == int(not guide.current):
+                return "topic_reached"
+            kind, _, tail = reply.partition(" ")
+            branch = kind == "branch"
+            if kind != "candidate" and not (branch and guide.discover and index + 1 < guide.count):
                 return failure
-            dest = Page(guide, reply[10:])
+            dest = Page(guide, tail)
             if dest.url in seen or exchange("check " + dest.url) != "stable":
                 return failure
             check()
             submit(dest)
             failure = "guide_unverified"
-            if exchange("observe") != "page":
+            result = exchange("observe")
+            if guide.discover and not branch:
+                return "topic_reached" if result == "found" else failure
+            if result != "page":
                 return failure
             seen.add(dest.url)
-        return "guide_opened"
+        return failure if guide.discover else "guide_opened"
     except (OSError, ProbeError, ValueError):
         return failure

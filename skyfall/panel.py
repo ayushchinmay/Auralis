@@ -36,7 +36,7 @@ GREEN = "#056451"
 MINT = "#c4f5de"
 FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
 PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Check board", "Show hint", "Fix and solve", "Undo cells")
-WEB_ACTIONS = ("Follow links", "Open site", "Search web", "Find topic", "Open both", "Switch or open")
+WEB_ACTIONS = ("Find page", "Follow links", "Open site", "Search web", "Find topic", "Open both", "Switch or open")
 TAB_ACTIONS = ("Open tab", "Find in tabs")
 EXPLORER_ACTIONS = ("Open folder", "Show file")
 SEQUENCE_ACTIONS = ("Open apps", "Run tools", "Run plan")
@@ -998,6 +998,8 @@ class Panel(RoutinePanel):
                 from .guide_topics import Topic
                 if isinstance(visit, Topic):
                     return "Open both" if visit.editor else "Find topic"
+                if getattr(visit, "discover", False):
+                    return "Find page"
                 if getattr(visit, "scoped", False):
                     return "Follow links"
                 if getattr(visit, "reuse", False):
@@ -1085,6 +1087,13 @@ class Panel(RoutinePanel):
             start = f"Current {task.site} page" if task.current else task.url
             route = " → ".join((start, *task.steps))
             tabs = "1 new tab" if task.count == 1 else f"{task.count} new tabs"
+            if task.discover:
+                start = "Current tab" if task.current else "Open guide"
+                self.message(f"Find “{task.steps[0]}” in {browser}",
+                             f"{start} · {task.prefix}\nFollow visible documentation links in up to {task.count} "
+                             "new tabs. The site can see visits and redirect your browser.")
+                self.reviewed_web_request = task
+                return
             if task.scoped:
                 self.message(f"Follow links in {browser}",
                              f"{task.prefix} → " + " → ".join(task.steps) +
@@ -1365,7 +1374,7 @@ class Panel(RoutinePanel):
             return self.preview_chrome()
         if action in WEB_ACTIONS and (preview or automatic and not self.automatic_action()):
             return self.preview_visit()
-        if action in ("Search web", "Follow links"):
+        if action in ("Search web", "Follow links", "Find page"):
             from .websites import request
             if self.reviewed_web_request != request(self.text.get(), self.target_image):
                 return self.preview_visit()
@@ -1430,7 +1439,7 @@ class Panel(RoutinePanel):
             self.message("Checking browser…", "Move the mouse or press Esc to stop. A sent address cannot be recalled.")
             self.dispatch(lambda: self.work.visit(text, boundary=boundary, stop=self.stop, allow_start=allow_start,
                                                    approved_search=action == "Search web" and not automatic,
-                                                   approved_links=action == "Follow links" and not automatic,
+                                                   approved_links=action in ("Follow links", "Find page") and not automatic,
                                                    ai=ai, allow_tools=action in ("Open both", "Switch or open"),
                                                    progress=progress),
                           lambda result: self.message(result.title, result.detail), cancellable=True)

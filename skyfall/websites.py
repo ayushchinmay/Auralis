@@ -389,7 +389,7 @@ def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search
     visit = request(text, (work.check.image_name() or "") if picked else None)
     if not visit or (visit.query and approved_search is not True):
         raise ProbeError("tabs_window")
-    if isinstance(visit, web_guides.Guide) and visit.scoped and approved_links is not True:
+    if isinstance(visit, web_guides.Guide) and (visit.scoped or visit.discover) and approved_links is not True:
         raise ProbeError("tabs_window")
     if isinstance(visit, guide_topics.Topic):
         return _topic(work, visit, boundary, stop, ai=ai, allow_start=allow_start,
@@ -426,7 +426,7 @@ def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search
         caller()
         guard = stack.enter_context(DispatchGuard(boundary, stop, target_focus=window[1]))
         result = _observe(run, window, guard, stop, path, visit, progress, work=work)
-        confirmed = result in ("opened", "followed", "guide_opened", "reused")
+        confirmed = result in ("opened", "followed", "guide_opened", "topic_reached", "reused")
         status = "unverified" if result in ("wrong_site", "tab_uncertain") else result
         run.emit(dict(event="browser_navigation", action="website", status="opened" if confirmed else status))
         if confirmed and bundled_helpers() and not stop.is_set():
