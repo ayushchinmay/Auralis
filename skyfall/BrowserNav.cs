@@ -108,9 +108,10 @@ static partial class BrowserNav
             Require(c.ProcessId == pid && !c.IsPassword);
             if (c.ControlType == ControlType.Separator) continue;
             if (c.ControlType != ControlType.MenuItem || c.ClassName != "MenuItemView") return null;
-            if (MatchingItem(item, "Import bookmarks and settings")) return found;
-            if (MatchingItem(item, "Show bookmark bar") || MatchingItem(item, "Show bookmarks bar")) bar = true;
-            if (MatchingItem(item, BookmarkManager)) {
+            string command = c.Name;
+            if (MatchesCommand(command, "Import bookmarks and settings")) return found;
+            if (MatchesCommand(command, "Show bookmark bar") || MatchesCommand(command, "Show bookmarks bar")) bar = true;
+            if (MatchesCommand(command, BookmarkManager)) {
                 Require(bar && found == null && c.IsEnabled && !c.IsOffscreen);
                 found = item;
             }
@@ -120,14 +121,19 @@ static partial class BrowserNav
     static AutomationElement Find(IntPtr h, string name)
     {
         var queue = new Queue<AutomationElement>();
-        queue.Enqueue(AutomationElement.FromHandle(h));
+        var window = AutomationElement.FromHandle(h);
+        queue.Enqueue(window);
         AutomationElement match = null;
         int budget = 500;
         while (queue.Count > 0) {
             Check();
             var parent = queue.Dequeue();
-            Require(parent.Current.ProcessId == pid);
-            if (name == HistoryCommand && parent.Current.ClassName == "SubmenuView") {
+            // Children already fetched structural properties in one UIA call.
+            // Only the root HWND lacks this per-search snapshot.
+            var parentInfo = Object.ReferenceEquals(parent, window) ? parent.Current : parent.Cached;
+            Require(parentInfo.ProcessId == pid);
+            string parentClass = parentInfo.ClassName;
+            if (name == HistoryCommand && parentClass == "SubmenuView") {
                 // Only the first native command is eligible. Never enumerate
                 // recently closed tabs, even if a page title imitates Ctrl+H.
                 var first = TreeWalker.ControlViewWalker.GetFirstChild(parent);
@@ -136,7 +142,7 @@ static partial class BrowserNav
                 return info.ProcessId == pid && !info.IsPassword && info.IsEnabled && !info.IsOffscreen &&
                     info.ControlType == ControlType.MenuItem && MatchingItem(first,name) ? first : null;
             }
-            if (name == BookmarkManager && parent.Current.ClassName == "SubmenuView")
+            if (name == BookmarkManager && parentClass == "SubmenuView")
                 return BookmarkCommand(parent);
             var children = Children(parent);
             foreach (AutomationElement node in children) {
@@ -145,13 +151,14 @@ static partial class BrowserNav
                 if (c.ProcessId != pid || c.IsPassword || c.IsOffscreen || !c.IsEnabled) continue;
                 var type = c.ControlType;
                 if (type == ControlType.Pane || type == ControlType.Group ||
-                    (type == ControlType.ToolBar && parent.Current.ClassName == "TopContainerView") ||
+                    (type == ControlType.ToolBar && parentClass == "TopContainerView") ||
                     type == ControlType.Custom || type == ControlType.Window || type == ControlType.Menu ||
                     type == ControlType.MenuBar) queue.Enqueue(node);
                 bool button = name == null && type == ControlType.Button
-                    && parent.Current.ClassName == (edge ? "EdgeToolbarView" : "ToolbarView");
-                bool item = name != null && type == ControlType.MenuItem && parent.Current.ClassName == "SubmenuView";
-                if ((button || item) && MatchingItem(node, name)) {
+                    && parentClass == (edge ? "EdgeToolbarView" : "ToolbarView");
+                bool item = name != null && type == ControlType.MenuItem && parentClass == "SubmenuView";
+                if (button && c.ClassName == "BrowserAppMenuButton" ||
+                    item && c.ClassName == "MenuItemView" && MatchesCommand(node.Current.Name, name)) {
                     Require(match == null);
                     match = node;
                 }
@@ -162,16 +169,17 @@ static partial class BrowserNav
     static bool MatchingItem(AutomationElement node, string label)
     {
         if (label == null) return node.Current.ClassName == "BrowserAppMenuButton";
+        return node.Current.ClassName == "MenuItemView" && MatchesCommand(node.Current.Name, label);
+    }
+    static bool MatchesCommand(string command, string label)
+    {
         // Both submenus contain user-controlled labels. Check the complete
         // native command including the accelerator within its fixed group.
         if (label == HistoryCommand)
-            return !edge && node.Current.ClassName == "MenuItemView" &&
-                Regex.IsMatch(node.Current.Name, @"\AOpen history page\s+Ctrl\+H\z");
+            return !edge && Regex.IsMatch(command, @"\AOpen history page\s+Ctrl\+H\z");
         if (label == BookmarkManager)
-            return !edge && node.Current.ClassName == "MenuItemView" &&
-                Regex.IsMatch(node.Current.Name, @"\AOpen bookmarks manager\s+Ctrl\+Shift\+O\z");
-        return node.Current.ClassName == "MenuItemView" &&
-            String.Equals(Regex.Split(node.Current.Name, @"\s+(Ctrl|Shift|Alt)\s*\+")[0].Trim().TrimEnd('.','…'),
+            return !edge && Regex.IsMatch(command, @"\AOpen bookmarks manager\s+Ctrl\+Shift\+O\z");
+        return String.Equals(Regex.Split(command, @"\s+(Ctrl|Shift|Alt)\s*\+")[0].Trim().TrimEnd('.','…'),
                           label, StringComparison.OrdinalIgnoreCase);
     }
     static void Act(IntPtr h, string label, bool expand, params IntPtr[] chain)
@@ -194,7 +202,12 @@ static partial class BrowserNav
             var fresh = Find(h, label);
             Require(fresh != null && Automation.Compare(node, fresh));
         }
-        Require(node.Current.IsEnabled && !node.Current.IsOffscreen && !node.Current.IsPassword &&
+        // Recheck the live control and its container after discovery, even if
+        // the browser reparented a control while the pointer was drawing.
+        var parent = TreeWalker.ControlViewWalker.GetParent(node);
+        Require(parent != null && parent.Current.ProcessId == pid &&
+                parent.Current.ClassName == (label != null ? "SubmenuView" : edge ? "EdgeToolbarView" : "ToolbarView") &&
+                node.Current.IsEnabled && !node.Current.IsOffscreen && !node.Current.IsPassword &&
                 node.Current.ProcessId == pid && MatchingItem(node, label) &&
                 new HashSet<IntPtr>(Windows(true)).SetEquals(chain));
         Check();
