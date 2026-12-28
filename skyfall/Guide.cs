@@ -561,6 +561,39 @@ internal sealed class NavigationPointer : IDisposable
 
         PointF tangent;
         float initialTilt;
+        float? initialFacing;
+        double initialGlow;
+
+        // The resting dart faces into the monitor. Turn through the short arc
+        // instead of mirroring the whole bitmap when the tip crosses the rim.
+        internal float RestAngle(PointF tip)
+        {
+            var box = Ink.CursorBounds(tip, Screen, Scale);
+            bool left = box.Left + box.Width / 2 < tip.X;
+            bool up = box.Top + box.Height / 2 < tip.Y;
+            return left ? (up ? 180 : 90) : (up ? -90 : 0);
+        }
+
+        internal float Facing(PointF start, double fraction)
+        {
+            float from = initialFacing ?? RestAngle(start);
+            float delta = (RestAngle(End) - from) % 360;
+            if (delta > 180) delta -= 360;
+            if (delta < -180) delta += 360;
+            return from + delta * (float)Ink.Ease(fraction);
+        }
+
+        internal double Glow(double fraction)
+        {
+            return initialGlow + (1 - initialGlow) * Ink.Ease(fraction / .36)
+                   - Ink.Ease((fraction - .46) / .54);
+        }
+
+        internal void ContinueFrom(Move prior, PointF priorStart, double fraction)
+        {
+            initialFacing = prior.Facing(priorStart, fraction);
+            initialGlow = prior.Glow(fraction);
+        }
 
         // Blend the last displayed velocity into the next curve. The Hermite
         // tangent term peaks at 4/27, so even a reversal has bounded drift.
@@ -591,13 +624,31 @@ internal sealed class NavigationPointer : IDisposable
                               (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*t - dx*bend + tangent.Y*carry)));
         }
 
-        internal void Draw(Graphics g, PointF tip, double fraction, bool caption = true)
+        internal void Draw(Graphics g, PointF start, PointF tip, double fraction, bool caption = true)
         {
             if (caption && fraction >= 1) { Mark.Paint(g, Bounds, Scale, 1); return; }
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            var cursor = Ink.CursorBounds(tip, Screen, Scale);
-            Ink.Pointer(g, tip, Scale, Tilt(fraction),
-                        cursor.Left + cursor.Width / 2 < tip.X, cursor.Top + cursor.Height / 2 < tip.Y);
+            float angle = Facing(start, fraction) + Tilt(fraction);
+            int opacity = (int)Math.Round(110 * Glow(fraction));
+            if (opacity > 0)
+            {
+                // Keep the light under the dart, within the existing small frame.
+                double radians = (angle + 45) * Math.PI / 180;
+                float x = tip.X + (float)Math.Cos(radians) * 12 * Scale;
+                float y = tip.Y + (float)Math.Sin(radians) * 12 * Scale;
+                float radius = 29 * Scale;
+                using (var halo = new GraphicsPath())
+                {
+                    halo.AddEllipse(x - radius, y - radius, 2 * radius, 2 * radius);
+                    using (var light = new PathGradientBrush(halo))
+                    {
+                        light.CenterColor = Color.FromArgb(opacity, 63, 235, 197);
+                        light.SurroundColors = new[] { Color.FromArgb(0, 45, 170, 255) };
+                        g.FillPath(light, halo);
+                    }
+                }
+            }
+            Ink.Pointer(g, tip, Scale, angle);
         }
     }
 
@@ -704,6 +755,8 @@ internal sealed class NavigationPointer : IDisposable
                             tip = origin.End;
                         }
                         origin = null;
+                        if (moving && move.Screen == pending.Screen)
+                            pending.ContinueFrom(move, start, fraction);
                         start = tip;
                         duration = move == null || move.Screen != pending.Screen ? 0 : pending.Duration(start, speed);
                         if (moving && clock.Elapsed.TotalMilliseconds - lastMs < 50)
@@ -733,7 +786,7 @@ internal sealed class NavigationPointer : IDisposable
                 var frame = moving || !caption ? Rectangle.Intersect(move.Screen,
                     new Rectangle((int)tip.X-r, (int)tip.Y-r, 2*r, 2*r)) : move.Bounds;
                 if (cancel.WaitOne(0)) return;
-                layer.RenderAt(frame, g => move.Draw(g, tip, t, caption));
+                layer.RenderAt(frame, g => move.Draw(g, start, tip, t, caption));
                 if (first) {
                     // Never block a UIA post on a Windows display call.
                     if (closed || cancel.WaitOne(0)) return;

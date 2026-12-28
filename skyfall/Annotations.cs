@@ -671,6 +671,15 @@ internal sealed class Annotations : ApplicationContext
             var last = Ink.ForControl("point", new Rectangle(area.Left + 180, 95, 70, 24), area, "Last");
             var turn = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
             var start = new PointF(area.Left + 200, 100);
+            var corner = new PointF(area.Right - 4, area.Bottom - 4);
+            var glide = new NavigationPointer.Move { Mark = last, Screen = area, Scale = 1 };
+            if (glide.Facing(corner, 0) != 180 || glide.Facing(corner, .5) != 90 ||
+                glide.Facing(corner, 1) != 0 || glide.Glow(0) != 0 || glide.Glow(.4) != 1 ||
+                Math.Abs(glide.Glow(1)) > .001) return false;
+            var redirected = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
+            redirected.ContinueFrom(glide, corner, .6);
+            if (redirected.Facing(start, 0) != glide.Facing(corner, .6) ||
+                redirected.Glow(0) != glide.Glow(.6) || redirected.Facing(start, 1) != 0) return false;
             turn.Redirect(new PointF(start.X - 10, start.Y), start, 10, 100, -6);
             if (turn.Position(start, 0) != start || turn.Position(start, .01).X <= start.X ||
                 turn.Position(start, 1) != turn.End || turn.Tilt(0) != -6 || Math.Abs(turn.Tilt(1)) > .001)

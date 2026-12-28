@@ -44,8 +44,8 @@ internal static class InkDemo
 
     static void MenuMotion(bool redirect)
     {
-        var targets = new[] { new Rectangle(848, 70, 46, 32), new Rectangle(584, 244, 300, 42),
-                              new Rectangle(278, 289, 290, 42) };
+        var targets = new[] { new Rectangle(968, 70, 46, 32), new Rectangle(704, 244, 300, 42),
+                              new Rectangle(398, 289, 290, 42) };
         var labels = new[] { "Browser menu", "More tools", "Task manager" };
         using (var file = File.Open(redirect ? "menu-redirect.gif" : "menu-motion.gif", FileMode.CreateNew))
         using (var frame = new Bitmap(Bounds.Width, Bounds.Height))
@@ -58,14 +58,19 @@ internal static class InkDemo
         {
             PointF start = PointF.Empty, previous = PointF.Empty;
             float tilt = 0;
+            NavigationPointer.Move prior = null;
+            PointF priorStart = start;
+            double priorFraction = 0;
             for (int i = 0; i < targets.Length; ++i)
             {
                 var ink = Ink.ForControl("point", targets[i], Bounds, labels[i]);
                 var move = new NavigationPointer.Move { Screen = Bounds, Mark = ink, Scale = 1.35f,
                     Bounds = InkLayer.DrawingBounds(ink, Bounds, 1.35f) };
                 int frames = i == 0 ? 0 : (int)Math.Ceiling(move.Duration(start, 1) / 10);
-                if (redirect && i == 2)
+                if (redirect && i == 2) {
+                    move.ContinueFrom(prior, priorStart, priorFraction);
                     move.Redirect(previous, start, 10, move.Duration(start, 1), tilt);
+                }
                 bool turn = redirect && i == 1;
                 int end = turn ? frames / 2 : frames;
                 PointF tip = start;
@@ -81,28 +86,31 @@ internal static class InkDemo
                         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
                         g.DrawString("Open Computer Use", title, Brushes.White, 50, 50);
                         g.DrawString((redirect ? "Mid-flight turn" : "Menu motion") + "   /   4\u00d7 slower", body, mint, 51, 93);
-                        g.FillRectangle(card, 572, 60, 340, 54);
+                        g.FillRectangle(card, 692, 60, 332, 54);
                         g.FillRectangle(active, targets[0]);
-                        for (int k = 0; k < 3; k++) g.FillEllipse(Brushes.White, 869, 76 + 8*k, 4, 4);
+                        for (int k = 0; k < 3; k++) g.FillEllipse(Brushes.White, 989, 76 + 8*k, 4, 4);
                         if (i > 0) {
-                            g.FillRectangle(card, 572, 126, 324, 172);
+                            g.FillRectangle(card, 692, 126, 324, 172);
                             g.FillRectangle(active, targets[1]);
-                            g.DrawString("Downloads", body, muted, 600, 146);
-                            g.DrawString("Extensions", body, muted, 600, 198);
-                            g.DrawString(labels[1], body, Brushes.White, 600, 252);
-                            g.DrawString("\u2039", body, mint, 852, 252);
+                            g.DrawString("Downloads", body, muted, 720, 146);
+                            g.DrawString("Extensions", body, muted, 720, 198);
+                            g.DrawString(labels[1], body, Brushes.White, 720, 252);
+                            g.DrawString("\u2039", body, mint, 972, 252);
                         }
                         if (i > 1) {
-                            g.FillRectangle(card, 266, 224, 314, 119);
+                            g.FillRectangle(card, 386, 224, 314, 119);
                             g.FillRectangle(active, targets[2]);
-                            g.DrawString("Reading mode", body, muted, 294, 244);
-                            g.DrawString(labels[2], body, Brushes.White, 294, 297);
+                            g.DrawString("Reading mode", body, muted, 414, 244);
+                            g.DrawString(labels[2], body, Brushes.White, 414, 297);
                         }
-                        move.Draw(g, tip, t);
+                        move.Draw(g, start, tip, t);
                     }
                     if (!redirect && n == frames) frame.Save("menu-" + i + ".png", ImageFormat.Png);
                     AddFrame(file, frame, (ushort)(n == frames ? 110 : 4));
                 }
+                prior = move;
+                priorStart = start;
+                priorFraction = frames == 0 ? 1 : (double)end / frames;
                 start = tip;
             }
             file.WriteByte(59);

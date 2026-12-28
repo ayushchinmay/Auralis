@@ -57,9 +57,11 @@ This synthetic menu uses the Windows pointer renderer. Movement is
 slowed four times and each caption pauses for readability. Live actions
 can finish before a caption appears.
 
-The pointer carries its movement and tilt
-into a [mid-flight turn](docs/menu-redirect.gif) when the submenu opens
-early. The animation never holds up the next menu command.
+In the Windows development build, the pointer turns away from the screen
+edge as it glides. A soft mint glow fades as it reaches the target.
+If a submenu opens early, the [mid-flight turn](docs/menu-redirect.gif)
+continues from the current position, angle and brightness. Instant mode
+skips the glow and motion. Menu commands never wait for the animation.
 
 In the Windows development build, the app prepares a hidden overlay
 while looking for the first menu item. If several targets arrive before
