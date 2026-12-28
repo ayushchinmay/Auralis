@@ -61,6 +61,7 @@ class LaunchTests(unittest.TestCase):
                     self.assertTrue(step.routes(), phrase)
                     self.assertTrue(all(owner == step.app for owner, _ in step.routes()), phrase)
             elif phrase in ("open downloads in chrome then select the newest p d f in downloads",
+                            "open chrome to investigate missing downloads then find newest p d f in downloads",
                             "open chrome then show me my latest screenshot"):
                 self.assertIsNone(launch.request(draft), phrase)
                 self.assertIsNone(websites.request(draft), phrase)
