@@ -368,6 +368,24 @@ class AppSequenceTests(TestCase):
             self.assertFalse(self.work.plan_memory.last or self.work.app_replay)
             self.assertNotIn("BoardRev", result.detail)
 
+            self.focused = self.initial  # Return to Ask for a new manual request.
+            changed = text.replace("BoardRev.pdf", "Next.pdf")
+            session.model_call.reset_mock()
+            self.assertEqual(self.send(changed, workspace=True, automatic=True, startup=True).outcome, "abstain")
+            reserve.assert_called_once()
+            self.assertEqual(self.send(changed, workspace=True).outcome, "opened")
+            self.assertEqual(reserve.call_args.args[0].name, "Next.pdf")
+            self.assertEqual(finish.call_count, 2)
+            self.assertFalse(self.work.plan_memory.last or self.work.plan_memory.enabled or self.work.app_replay)
+            self.assertEqual(set(self.work.plan_memory._routes.values()), {"downloadprefs", "scm"})
+            self.assertTrue(all(type(key) is bytes and len(key) == 32 for key in self.work.plan_memory._routes))
+            self.focused = self.initial
+            finish.return_value = "changed"
+            self.assertEqual(self.send(text, workspace=True).outcome, "changed")
+            self.assertFalse(self.work.plan_memory._routes)
+            self.assertEqual(self.send(changed, workspace=True).outcome, "abstain")
+            session.model_call.assert_not_called()
+
     def test_file_preflight_budget_permissions_and_no_private_replay(self):
         text = 'Open Downloads in Chrome then find the newest PDF matching "Invoice" in Downloads'
         finish = Mock(return_value="verified")

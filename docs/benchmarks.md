@@ -1,5 +1,20 @@
 # Open Computer Use measurements
 
+## Windows development branch · Reusing views with a fresh file selection
+
+In a private Windows desktop test, Qwen 3.5 4B chose Chrome Download
+settings and VS Code Source Control in one local call with no reported
+VRAM spill. After verification, the panel turned off AI and requested
+a different synthetic PDF with the same two app clauses. Enter stayed
+at preview with automatic opening enabled. A manual run verified both
+apps again and passed the new file to the intercepted Explorer handoff.
+The test did not open the interactive Explorer shell. Neither workflow
+offered replay. Forgetting the choices restored the AI requirement.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab launch/sequence-file-ai
+```
+
 ## Windows development branch · Slow desktop tabs
 
 In the offscreen WPF fixture the Recording tab added a Monitor button

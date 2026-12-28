@@ -373,7 +373,8 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
         yield acquire, limit - budget
 
 
-def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, automatic=False):
+def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, automatic=False,
+            on_file_tools=None):
     from .annotations import TaskBadge
     badge = getattr(work.session, "task_badge", None)
     last = None
@@ -390,7 +391,7 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, aut
     state = "stopped"
     try:
         result = _execute(work, steps, boundary, stop, ai=ai, startup=startup, explicit=explicit,
-                          progress=report, automatic=automatic, readings=readings)
+                          progress=report, automatic=automatic, readings=readings, on_file_tools=on_file_tools)
         if result.outcome == "opened":
             state = "verified"
         elif result.outcome in ("accepted", "uncertain"):
@@ -404,7 +405,8 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, aut
                 badge.post(*last, "stopped" if stop.is_set() else state)
 
 
-def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, automatic, readings):
+def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, automatic, readings,
+             on_file_tools):
     from .ask import Review
 
     limit = work.session.config["safety"]["max_batch"]
@@ -543,6 +545,9 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
             if state != "verified":
                 return Review("navigation", title, "\n".join([*complete, detail]), state)
             complete.append("File Explorer → " + detail)
+    if file_goal and on_file_tools and not stop.is_set():
+        # Only after verified shell handoff and lease cleanup. Never build a replay with the file.
+        on_file_tools(replay_command(tools, prepared[:-1]))
     if not stop.is_set() and not file_goal:
         work.app_replay = replay_command(steps, prepared)
         if not step.tab_metric and step.app in navigation.APP_NAMES:

@@ -388,6 +388,9 @@ class PlanMemory:
 
     def prefill(self, steps):
         """Resolve known parts without making an inferred plan eligible for automatic execution."""
+        if steps and steps[-1].file_goal:
+            tools = self.prefill(steps[:-1]) if file_plan(steps[:-1]) else ()
+            return (*tools, steps[-1]) if tools else ()
         if not self._routes or not steps or not all(s.workspace and s.purposes for s in steps):
             return ()
         result = []
@@ -406,6 +409,11 @@ class PlanMemory:
         return tuple(result) if reused else ()
 
     def lookup(self, steps):
+        if steps and steps[-1].file_goal:
+            # The caller still checks manual approval on the original request.
+            # Only exact catalog commands may enter the fixed Explorer path.
+            tools = self.lookup(steps[:-1]) if file_plan(steps[:-1]) else ()
+            return (*[replace(s, workspace=False) for s in tools], steps[-1]) if tools else ()
         result = []
         for step in self.prefill(steps):
             group = tuple(p.exact for p in step.purposes)
@@ -420,7 +428,12 @@ class PlanMemory:
             return ()
         return tuple(result)
 
-    def remember(self, steps, replay):
+    def remember_tools(self, tools, command):
+        """Cache verified view choices without arming a repeatable plan."""
+        if file_plan(tools):
+            self.remember(tools, command, repeatable=False)
+
+    def remember(self, steps, replay, *, repeatable=True):
         self.disable()
         self.last = ()
         if not steps or not replay or not all(s.workspace and not s.manager for s in steps):
@@ -468,7 +481,8 @@ class PlanMemory:
             self._routes[digest] = key
         while len(self._routes) > 16:
             self._routes.pop(next(iter(self._routes)))
-        self.last = self.lookup(steps)
+        if repeatable:
+            self.last = self.lookup(steps)
 
 
 LAUNCH_SPOKEN = (

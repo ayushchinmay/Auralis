@@ -1122,7 +1122,9 @@ class Panel(RoutinePanel):
         elif plan and not (self.auto_open.get() and workspace_plan.hands_free(steps, startup)):
             detail.append("Choose Run plan to open these tools.")
         if steps and steps[-1].file_goal:
-            if plan:
+            if verified:
+                detail.append("Choose Run plan to check the file again.")
+            elif plan:
                 detail.append("Local AI only chooses app views. The file request stays out of the prompt.")
             detail.append("Explorer may show previews. No file will be opened or saved for replay.")
         if steps and steps[0].manager:

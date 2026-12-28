@@ -674,8 +674,13 @@ class Workspace:
             return Review("navigation", "Check the sequence", "Name one supported app per group.", "abstain")
         if verified or partial:
             self.plan_memory.forget(steps)
+        on_file_tools = None
+        if workspace and steps[-1].file_goal:
+            from functools import partial as bind
+            on_file_tools = bind(self.plan_memory.remember_tools, steps[:-1])
         result = execute(self, verified or partial or steps, boundary, stop, ai=False if verified else ai,
-                         startup=allow_start, explicit=explicit, progress=progress, automatic=automatic)
+                         startup=allow_start, explicit=explicit, progress=progress, automatic=automatic,
+                         on_file_tools=on_file_tools)
         if workspace and result.outcome == "opened" and self.app_replay and not stop.is_set():
             self.plan_memory.remember(steps, self.app_replay)
         return result

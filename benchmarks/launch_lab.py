@@ -735,7 +735,31 @@ def inferred_file(panel, children, requested, run, desk, wait, home):
         check_code(requested[1], children[1].pid, "scm")
         check(not panel.work.app_replay and not panel.work.plan_memory.last and
               "boardrev" not in str(run.events).lower() and str(folder) not in str(run.events), "file retained")
-    return dict(verified=["downloadprefs", "scm"], model=panel.session.router.row["selected_model"],
+        model = panel.session.router.row["selected_model"]
+        check(panel.session.router.row["vram_spill"] is False, "model spill")
+        requested.clear()
+        panel.checkbox.invoke()
+        wait()
+        pdf = folder / "Revised.pdf"
+        with pdf.open("xb") as out:
+            out.write(b"second fixture")
+        panel.text.set(panel.text.get().replace("BoardRev.pdf", pdf.name))
+        panel.preview()
+        check(not panel.ai.get() and not panel.automatic_action() and not panel.needs_plan_model()
+              and "Reusing verified views" == panel.summary.cget("text")
+              and pdf.name not in panel.detail.cget("text"), "offline file preview")
+        with patch.object(panel.root, "focus_get", return_value=panel.entry):
+            panel.enter(None)
+        check(not panel.busy and not requested and handoff.call_count == 1, "cached automatic action")
+        panel.open_button.invoke()
+        wait()
+        check(panel.summary.cget("text") == "Verified 3 apps" and calls.call_count == 1
+              and handoff.call_count == 2 and len(children) == 2, "offline handoff " + panel.detail.cget("text"))
+        check(not panel.work.app_replay and not panel.work.plan_memory.last and
+              "revised.pdf" not in str(run.events).lower(), "private repeat")
+        panel.forget_plan()
+        check(panel.needs_plan_model(), "forgotten views reused")
+    return dict(verified=["downloadprefs", "scm"], model=model, offline_second=True,
                 calls=calls.call_count, shell_mocked=True, replay=False)
 
 

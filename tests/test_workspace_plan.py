@@ -171,6 +171,26 @@ class WorkspacePlanTests(TestCase):
                      tool + " then select Passwords.pdf in Documents"):
             self.assertFalse(plans.parse(text), text)
 
+    def test_file_tail_is_always_fresh_and_only_verified_launch_choices_transfer(self):
+        tool = "Open VS Code to inspect files with pending Git edits"
+        prefix = "Open Chrome to see where my downloaded items land then "
+        steps = plans.parse(prefix + tool + " then select Next.pdf in Documents")
+        memory = plans.PlanMemory()
+        memory.remember(plans.parse("Help me inspect files with pending Git edits"), "Open Source Control in VS Code")
+        self.assertFalse(memory.prefill(steps))
+        memory.remember_tools(plans.parse(tool), "Open VS Code then Open Source Control")
+        chrome, editor, file = memory.prefill(steps)
+        self.assertFalse(chrome.purposes[0].exact)
+        self.assertEqual(editor.purposes[0].exact, "scm")
+        self.assertIs(file, steps[-1])
+        self.assertFalse(memory.lookup(steps))
+        memory.remember_tools(steps[:1], "Open Chrome then Open Download settings")
+        resolved = memory.lookup(steps)
+        self.assertIs(resolved[-1], file)
+        self.assertFalse(memory.last or memory.candidate(steps) or plans.hands_free(resolved, True))
+        memory.forget(steps)
+        self.assertFalse(memory.prefill(steps))
+
     def test_launch_never_infers_an_app_or_executes_a_partial_prefix(self):
         for text in ("Open Chrome to check Git changes", "Start Chrome to review Git changes in VS Code",
                      "Open Chrome to check tab memory usage and open VS Code to review Git changes",

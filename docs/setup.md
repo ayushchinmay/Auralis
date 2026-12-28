@@ -989,6 +989,14 @@ permitted views. The final file clause stays outside the model request.
 The app checks the selected routes, budget and file before starting any
 program. It does not save this plan for replay.
 
+After the entire request succeeds, Ask can reuse the verified app views
+during this session. Keep the launch wording and change the filename,
+then choose **Run plan** with local AI off. Ask checks the new file
+before navigating and again before the Explorer handoff. The view cache
+contains only digests of the app clauses and catalog IDs. It never stores
+the file clause. **Forget plan** clears the matching choices. A failed
+handoff also discards reused choices.
+
 **Open apps** permits startup for the apps you explicitly ask to start
 or open. **Run tools** uses running programs. To allow a tool request
 to start a missing program, enable **Start apps if needed**. The preview
