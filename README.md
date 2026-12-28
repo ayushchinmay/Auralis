@@ -1099,6 +1099,13 @@ means you can speak your command. The bars respond to sound, and clicks
 pass through the badge. Turn it off in **Settings → Voice**. Choose
 **Instant** under **Cursor & overlays** for a static meter.
 
+![Windows cursor prompts for the wake phrase, a spoken command and a folder answer](docs/voice-prompts.png)
+
+The Windows renderer produced these examples with simulated audio levels.
+The **Which folder?** prompt is available in source builds after 0.152.0.
+It appears when the microphone is ready for an optional folder answer.
+Say “in Documents” or another supported location. Press Esc to stop.
+
 Change the phrase under **Settings → Voice**, save and restart. Use two to four
 English words of 2–16 letters each, up to 36 characters including spaces.
 Each activation is good for one draft.

@@ -70,6 +70,18 @@ def test_cancel(engine, settings):
     raise RuntimeError("interruption ignored")
 
 
+def test_badge_modes(run):
+    # Exercise the shipping argument parser with an explicit denial and no valid focus.
+    with compiled_helper(run, "VoiceInput") as device:
+        for mode, expected in (("meter", 3), ("still", 3), ("folder-meter", 3),
+                               ("folder-still", 3), ("folder", 2), ("in Documents", 2)):
+            result = subprocess.run([device, "1", "1", mode], input=b"deny\n", capture_output=True,
+                                    timeout=5, creationflags=subprocess.CREATE_NO_WINDOW)
+            if result.returncode != expected or result.stdout:
+                raise RuntimeError("unexpected voice prompt or grant")
+    print("Verified fixed cursor modes and refusal without consent.", flush=True)
+
+
 def test_buffers(run, engine, settings):
     # The test binary does not import WinMM. Check before granting even a mock turn.
     with compiled_helper(run, "VoiceFixture") as fixture:
@@ -106,6 +118,7 @@ def main():
     run, status = Run(), "failed"
     session = Session(config, run)
     try:
+        test_badge_modes(run)
         with compiled_helper(run, "SpeechSample") as synth, compiled_helper(run, "SpeechBridge") as engine:
             test_cancel(engine, settings)
             if "Zira" in speakers:

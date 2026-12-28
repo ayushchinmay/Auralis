@@ -1,5 +1,15 @@
 # Open Computer Use measurements
 
+## Windows source build · Cursor prompt for folder replies
+
+The native Windows renderer produced the [three microphone states](voice-prompts.png)
+on a synthetic background. The offscreen test checked normal and folder
+prompt placement at 100%, 125%, 150%, 175% and 200% scale, including the
+corners. Both live test layers followed simulated movement, passed hit
+tests through, kept keyboard focus elsewhere and closed when stopped.
+The speech fixture checked that the second turn requested the folder
+prompt. Live microphone and physical multi-monitor behavior were not tested.
+
 ## Windows source build · Spoken folder reply
 
 On a private desktop, the test fed synthetic speech into the Windows

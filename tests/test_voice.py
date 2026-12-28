@@ -369,6 +369,28 @@ class VoiceTests(unittest.TestCase):
             device.stdin.write.assert_called_once_with(b"once\n")
             wake.stdin.write.assert_called_once_with(b"arm hey cursor\n")
 
+    def test_folder_prompt_only_uses_fixed_modes_in_a_single_turn(self):
+        for enabled, motion, mode in ((False, "standard", ()), (True, "standard", ("folder-meter",)),
+                                      (True, "instant", ("folder-still",))):
+            config = load_config(CONFIG)
+            config["voice"]["cursor_badge"] = enabled
+            config["overlay"]["motion"] = motion
+            engine, device = Mock(), Mock()
+            engine.stdout = io.BytesIO(b"ready\nspeech\nmatch 0 95\n")
+            engine.wait.return_value = 0
+            device.stdout = io.BytesIO(b"\x01" + frame(3000)*10 + frame(0)*26)
+            with (patch("skyfall.voice.compiled_helper", side_effect=lambda _, name: nullcontext(name)),
+                  patch("skyfall.voice.child", side_effect=[nullcontext(p) for p in (engine, device)]) as child):
+                result = listen(Mock(), config, approved=True, finder=False, focus=44,
+                                stop=Event(), update=Mock(), browser="folder-answer")
+            self.assertEqual(result.text, "camera roll")
+            self.assertEqual(child.call_args_list[1].args[1][2:], mode)
+            device.stdin.write.assert_called_once_with(b"once\n")
+        with patch("skyfall.voice.compiled_helper") as helper, self.assertRaises(ProbeError):
+            listen(Mock(), config, approved=True, finder=False, focus=44,
+                   stop=Event(), update=Mock(), browser="folder-answer", wake=True)
+        helper.assert_not_called()
+
     def test_only_fixed_status_logged_for_live_voice(self):
         draft = Draft("secret", "draft", 1234, 90, True)
         with (TemporaryDirectory() as tmp, patch("skyfall.voice.compiled_helper", side_effect=lambda *_: nullcontext()),

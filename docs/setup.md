@@ -80,6 +80,9 @@ To answer by voice instead of clicking, choose **Voice** and check
 **Listen again once if a file request needs a folder** before starting
 the microphone. Say “Find my latest FL Studio project”. When the panel
 shows **Listening · Which folder?**, say “in Documents” or “in Downloads”.
+The [microphone badge](#optional-windows-voice-activation) also shows
+**Which folder?** beside your pointer. Its example is fixed and does
+not reveal a filename, a transcript or a search result.
 Use “in” followed by any of the nine folder names. Say “cancel” or
 press Esc to stop. Moving the mouse or leaving the panel interrupts the
 answer. If speech is unclear, use the folder buttons or review the draft.

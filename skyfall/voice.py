@@ -603,7 +603,7 @@ def child(program, args, stop, seconds, *, isolated=False):
 @contextmanager
 def microphone(program, focus, stop, update, badge=None):
     """Grant this capture child a single turn, with its own foreground checks."""
-    options = (badge,) if badge in ("meter", "still") else ()
+    options = (badge,) if badge in ("meter", "still", "folder-meter", "folder-still") else ()
     with child(program, (str(os.getpid()), str(focus), *options), stop, 8) as proc:
         check(stop)
         proc.stdin.write(b"once\n")
@@ -752,6 +752,7 @@ def listen(run, config, *, approved=False, focus, finder, stop, update, wake=Fal
            routine_names=()):
     settings = config.get("voice", DEFAULTS)
     if (approved is not True or settings["activation"] != "once" or settings["device"] != "cpu"
+            or (browser == "folder-answer" and (wake or ask or finder or routine_names))
             or type(focus) is not int or not 0 < focus < 2**63):
         raise ProbeError("voice_cancelled")
     check(stop)
@@ -767,6 +768,8 @@ def listen(run, config, *, approved=False, focus, finder, stop, update, wake=Fal
         badge = None
         if settings.get("cursor_badge", True) is True:
             badge = "still" if config.get("overlay", {}).get("motion") == "instant" else "meter"
+            if browser == "folder-answer":
+                badge = "folder-" + badge
         with bridge as engine, compiled_helper(run, "VoiceInput") as device:
             if wake:
                 with compiled_helper(run, "WakeBridge") as program:

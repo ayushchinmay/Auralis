@@ -33,6 +33,7 @@ Open-Computer-Use-undo-*.json
 *.gif
 # Synthetic vector-rendered example from benchmarks.ink_lab
 !/docs/guide-preview.png
+!/docs/voice-prompts.png
 !/docs/settings-preview.png
 !/docs/cursor-preview.png
 !/docs/app-guide-preview.png

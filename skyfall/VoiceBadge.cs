@@ -1,5 +1,5 @@
 // A passive microphone indicator. The rendering thread sees only a coarse
-// input level. It cannot open the device, read a transcript or extend a turn.
+// input level and a fixed prompt mode. It never receives request text.
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -16,14 +16,17 @@ internal sealed class VoiceBadge
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after,
         int x, int y, int width, int height, uint flags);
 
+    readonly bool folder;
+    internal VoiceBadge(bool folder = false) { this.folder = folder; }
+
     volatile int level;
     volatile bool ready;
 
-    internal static VoiceBadge Prepare(string mode, IntPtr window, bool wake, Func<bool> allowed)
+    internal static VoiceBadge Prepare(string mode, IntPtr window, bool wake, Func<bool> allowed, bool folder = false)
     {
         if (mode != "meter" && mode != "still") return null;
         try {
-            var badge = new VoiceBadge();
+            var badge = new VoiceBadge(folder);
             var worker = new Thread(new ThreadStart(delegate {
                 try {
                     SetThreadDpiAwarenessContext(new IntPtr(-4));
@@ -33,7 +36,7 @@ internal sealed class VoiceBadge
                         badge.Show(wake, scale, allowed, delegate {
                             Point position;
                             if (!GetCursorPos(out position)) return Rectangle.Empty;
-                            return Place(Screen.FromPoint(position).WorkingArea, position, scale);
+                            return Place(Screen.FromPoint(position).WorkingArea, position, scale, folder);
                         });
                 } catch (Exception) { /* Optional drawing must not affect capture. */ }
             })) { IsBackground = true };
@@ -53,9 +56,11 @@ internal sealed class VoiceBadge
         level = peak < 160 ? 0 : peak < 512 ? 1 : peak < 1600 ? 2 : peak < 5000 ? 3 : 4;
     }
 
-    internal static Rectangle Place(Rectangle area, Point cursor, float scale)
+    internal static Rectangle Place(Rectangle area, Point cursor, float scale, bool folder = false)
     {
-        int w = (int)(218 * scale), h = (int)(56 * scale), gap = (int)(19 * scale);
+        int w = (int)Math.Ceiling((folder ? 236 : 218) * scale);
+        int h = (int)Math.Ceiling((folder ? 76 : 56) * scale);
+        int gap = (int)(19 * scale);
         if (!area.Contains(cursor) || area.Width < w || area.Height < 2*(h + gap)) return Rectangle.Empty;
         int x = Math.Max(area.Left, Math.Min(area.Right-w, cursor.X+gap));
         int y = cursor.Y+gap+h <= area.Bottom ? cursor.Y+gap : cursor.Y-gap-h;
@@ -74,15 +79,17 @@ internal sealed class VoiceBadge
         return path;
     }
 
-    internal static void Paint(Graphics g, Rectangle bounds, float scale, bool wake, int strength)
+    internal static void Paint(Graphics g, Rectangle bounds, float scale, bool wake, int strength, bool folder = false)
     {
         g.TranslateTransform(bounds.Left, bounds.Top);
         g.ScaleTransform(scale, scale);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         var accent = wake ? Color.FromArgb(112, 223, 204) : Color.FromArgb(255, 157, 138);
-        using (var body = Round(2, 2, 214, 51, 17))
-        using (var key = Round(165, 15, 38, 25, 7))
+        int mid = folder ? 37 : 27;
+        int keyX = folder ? 183 : 165;
+        using (var body = Round(2, 2, folder ? 232 : 214, folder ? 71 : 51, 17))
+        using (var key = Round(keyX, mid-12, 38, 25, 7))
         using (var background = new SolidBrush(Color.FromArgb(249, 17, 23, 35)))
         using (var border = new Pen(Color.FromArgb(68, 82, 104)))
         using (var muted = new SolidBrush(Color.FromArgb(187, 201, 221)))
@@ -94,11 +101,19 @@ internal sealed class VoiceBadge
             g.DrawPath(border, key);
             for (int i = 0; i < 5; i++) {
                 float dy = (3 - Math.Abs(2-i)) * (wake ? 2.3f : 1.2f + .78f * strength);
-                g.DrawLine(bars, 17 + 6*i, 27-dy, 17 + 6*i, 27+dy);
+                g.DrawLine(bars, 17 + 6*i, mid-dy, 17 + 6*i, mid+dy);
             }
-            g.DrawString(wake ? "Mic armed" : "Listening", title, Brushes.White, 52, 7);
-            g.DrawString(wake ? "Say wake phrase" : "Pause to finish", detail, muted, 53, 28);
-            g.DrawString("Esc", detail, muted, 173, 19);
+            if (folder) {
+                using (var label = new Font("Segoe UI", 10, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (var color = new SolidBrush(accent))
+                    g.DrawString("LISTENING", label, color, 53, 8);
+                g.DrawString("Which folder?", title, Brushes.White, 52, 23);
+                g.DrawString("Say \u201cin Documents\u201d", detail, muted, 53, 45);
+            } else {
+                g.DrawString(wake ? "Mic armed" : "Listening", title, Brushes.White, 52, 7);
+                g.DrawString(wake ? "Say wake phrase" : "Pause to finish", detail, muted, 53, 28);
+            }
+            g.DrawString("Esc", detail, muted, keyX+8, mid-8);
         }
     }
 
@@ -118,7 +133,7 @@ internal sealed class VoiceBadge
                 }
                 int strength = level;
                 if (strength != previous) {
-                    layer.Render(g => Paint(g, bounds, scale, wake, strength));
+                    layer.Render(g => Paint(g, bounds, scale, wake, strength, folder));
                     if (!allowed()) return;
                     if (previous < 0) layer.ShowPassive();
                     previous = strength;

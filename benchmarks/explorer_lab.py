@@ -274,6 +274,7 @@ def exercise_explorer(name, home, job, task):
 
             def audio(device, focus, stop, update, badge):
                 check(focus == approval[1] and samples, "unexpected microphone activation")
+                check(badge == ("folder-meter" if samples[0] is answer else "meter"), "wrong cursor prompt")
                 update("listening")
                 return nullcontext(chunks(samples.pop(0), False))
 

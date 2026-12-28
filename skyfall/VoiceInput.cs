@@ -50,7 +50,10 @@ static partial class VoiceInput
     {
         uint pid;
         long window;
-        if ((args.Length != 2 && !(args.Length == 3 && (args[2] == "meter" || args[2] == "still"))) ||
+        string mode = args.Length == 3 ? args[2] : "";
+        bool folder = mode == "folder-meter" || mode == "folder-still";
+        bool meter = mode == "meter" || mode == "folder-meter";
+        if ((args.Length != 2 && !folder && !meter && mode != "still") ||
             !UInt32.TryParse(args[0], out pid) || pid == 0 ||
             !Int64.TryParse(args[1], out window) || window <= 0) return 2;
         var focus = new IntPtr(window);
@@ -74,9 +77,9 @@ static partial class VoiceInput
             Environment.Exit(3);
         })) { IsBackground = true }.Start();
 #if !VOICE_FIXTURE
-        if (args.Length == 3) badge = VoiceBadge.Prepare(args[2], focus, false, allowed);
+        if (args.Length == 3) badge = VoiceBadge.Prepare(meter ? "meter" : "still", focus, false, allowed, folder);
 #endif
-        try { return Capture(allowed, args.Length == 3 && args[2] == "meter"); }
+        try { return Capture(allowed, meter); }
         catch (Exception) { return 4; }
     }
 

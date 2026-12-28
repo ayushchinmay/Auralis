@@ -348,22 +348,22 @@ internal sealed class Annotations : ApplicationContext
         }
     }
 
-    static bool BadgeTest(Rectangle area)
+    static bool BadgeLayerTest(Rectangle area, bool folder)
     {
-        foreach (float scale in new[] { 1f, 1.5f, 2f })
+        foreach (float scale in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
             foreach (int x in new[] { area.Left, area.Right-1, area.Left+240 })
                 foreach (int y in new[] { area.Top, area.Bottom-1, area.Top+120 }) {
                     var cursor = new Point(x, y);
-                    var rect = VoiceBadge.Place(area, cursor, scale);
+                    var rect = VoiceBadge.Place(area, cursor, scale, folder);
                     if (rect.IsEmpty || !area.Contains(rect) || rect.Contains(cursor)) return false;
                 }
-        var badge = new VoiceBadge();
+        var badge = new VoiceBadge(folder);
         int count = 0;
         bool passive = true;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         InkLayer shown = null;
         badge.Show(false, 1, () => count < 3 && clock.ElapsedMilliseconds < 2000,
-            () => VoiceBadge.Place(area, new Point(area.Left + count*12, area.Top+10), 1),
+            () => VoiceBadge.Place(area, new Point(area.Left + count*12, area.Top+10), 1, folder),
             delegate(InkLayer layer, int strength) {
                 shown = layer;
                 passive &= strength == (count == 1 ? 4 : 0) && layer.Left == area.Left + count*12 + 19 &&
@@ -374,13 +374,22 @@ internal sealed class Annotations : ApplicationContext
                 badge.Meter(frame);
                 count++;
             });
-        if (!passive || count != 3 || !shown.IsDisposed) return false;
-        using (var image = new Bitmap(960, 168))
+        return passive && count == 3 && shown.IsDisposed;
+    }
+
+    static bool BadgeTest(Rectangle area)
+    {
+        area.Height = 400;
+        if (!BadgeLayerTest(area, false) || !BadgeLayerTest(area, true)) return false;
+        if (!VoiceBadge.Place(new Rectangle(0, 0, 220, 220), new Point(10, 20), 1, true).IsEmpty) return false;
+        using (var image = new Bitmap(1440, 208))
         using (var g = Graphics.FromImage(image)) {
             g.Clear(Color.FromArgb(32, 42, 60));
-            VoiceBadge.Paint(g, new Rectangle(26, 28, 436, 112), 2, true, 0);
+            VoiceBadge.Paint(g, new Rectangle(24, 48, 436, 112), 2, true, 0);
             g.ResetTransform();
-            VoiceBadge.Paint(g, new Rectangle(498, 28, 436, 112), 2, false, 4);
+            VoiceBadge.Paint(g, new Rectangle(484, 48, 436, 112), 2, false, 4);
+            g.ResetTransform();
+            VoiceBadge.Paint(g, new Rectangle(944, 28, 472, 152), 2, false, 2, true);
             using (var output = System.IO.File.Open("voice-badge.png", System.IO.FileMode.CreateNew))
                 image.Save(output, ImageFormat.Png);
         }
