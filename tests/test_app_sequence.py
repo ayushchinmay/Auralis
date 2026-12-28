@@ -156,7 +156,7 @@ class AppSequenceTests(TestCase):
             stack.enter_context(patch.object(app_sequence, "DispatchGuard", self.guard))
             stack.enter_context(patch("skyfall.goal_views.DispatchGuard", self.guard))
             stack.enter_context(patch("skyfall.interruption.DispatchGuard", self.guard))
-            self.read_memory = stack.enter_context(patch.object(app_sequence.navigation, "tab_memory",
+            self.read_memory = stack.enter_context(patch.object(app_sequence.navigation, "tab_usage",
                                                                 return_value=reading))
             stack.enter_context(patch.object(self.work, "_navigate", self.navigate))
             stack.callback(lambda: self.assertFalse(self.leases))
@@ -373,7 +373,7 @@ class AppSequenceTests(TestCase):
         badge.ink = Mock()
         badge.ink._send.side_effect = lambda command: sent.set() if " memory " in command else None
         try:
-            reading = app_sequence.navigation.memory_summary(b"1,987,23 4,32768,42")
+            reading = app_sequence.navigation.usage_summary(b"1,987,23 4,32768,42")
             answer = self.send("Which Chrome tab uses the most memory?", workspace=True, reading=reading)
             self.assertIn("PID 42", answer.detail)
             self.assertTrue(sent.wait(2))
@@ -388,6 +388,33 @@ class AppSequenceTests(TestCase):
         badge.post(11, 1, 1, "Chrome", "check", reading=value(1, 256, 42, 1, False))
         self.assertIsNone(badge.thread)
 
+    def test_cpu_question_uses_visible_counters_only(self):
+        reading = app_sequence.navigation.usage_summary(b"1,-,24 2,0,42 5,378,89", "cpu")
+        badge = self.work.session.task_badge = TaskBadge(None)
+        sent = Event()
+        badge.ink = Mock()
+        badge.ink._send.side_effect = lambda command: sent.set() if " cpu " in command else None
+        try:
+            answer = self.send("Which Chrome tab uses the most CPU?", workspace=True, reading=reading)
+            self.assertEqual(self.read_memory.call_args.kwargs["metric"], "cpu")
+            self.assertIn("Highest of 2 readings (1 unavailable)", answer.detail)
+            self.assertIn("37.8% CPU", answer.detail)
+            self.assertIn("PID 89", answer.detail)
+            self.assertTrue(sent.wait(2))
+            self.assertEqual(badge.ink._send.call_args, call("task 123 1 1 cpu 5 378 2 0 1"))
+        finally:
+            badge.close()
+
+    def test_cpu_summary_refuses_bad_rows_and_distinguishes_zero_and_missing(self):
+        summary = app_sequence.navigation.usage_summary
+        for data in (b"1,-,3 2,-,5", b"2,10,3 2,0,4", b"1,-,3 1,0,4", b"1,1.2,3",
+                     b"1,NaN,34", b"1,100000,4", b"1,0,0", b"1,11,4 private"):
+            self.assertIsNone(summary(data, "cpu"))
+        self.assertIn("Only numeric reading", str(summary(b"1,-,3 2,0,5", "cpu")))
+        self.assertIn("0.0% CPU", str(summary(b"1,0,3", "cpu")))
+        self.assertIn("Tied", str(summary(b"1,23,3 3,23,6", "cpu")))
+        self.assertIsNone(summary(b"1,-,3 2,110,5", "memory"))
+
     def test_slow_browser_does_not_request_tab_memory(self):
         self.send("Help me investigate slow browsing in Chrome", workspace=True)
         self.read_memory.assert_not_called()
@@ -398,7 +425,7 @@ class AppSequenceTests(TestCase):
         self.assertIsNone(self.work.app_replay)
 
     def test_memory_report_never_echoes_untrusted_input(self):
-        summary = app_sequence.navigation.memory_summary
+        summary = app_sequence.navigation.usage_summary
         self.assertEqual(str(summary(b"1,987,23 4,32768,42")),
                          "Highest of 2 visible tabs · row 4 · 32.0 MiB · PID 42")
         self.assertIn("Tied", str(summary(b"1,987,23 4,987,42")))

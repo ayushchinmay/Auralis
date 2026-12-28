@@ -73,6 +73,20 @@ class WorkspacePlanTests(TestCase):
         memory.clear()
         self.assertFalse(any(memory.lookup(group) for group in steps))
 
+    def test_cpu_preview_and_shortcut_require_the_requested_metric(self):
+        memory = plans.PlanMemory()
+        cpu = plans.parse("Which tab is using the most CPU in Edge?")
+        self.assertEqual(cpu[0].routes(), (("msedge", "tasks"),))
+        self.assertIn("Compare visible tab CPU", cpu[0].describe(False))
+        self.assertEqual(plans.parse("Help me find CPU heavy tabs in Edge"), cpu)
+        self.assertTrue(plans.hands_free(cpu, False))
+        memory.remember(cpu, app_sequence.replay_command(cpu, [(cpu[0].routes(), False)]))
+        self.assertEqual(memory.candidate(cpu), cpu)
+        self.assertFalse(memory.candidate(plans.parse("Which Edge tab uses the most memory?")))
+        for text in ("Which Chrome tab uses the most CPU in Edge?", "Which tab uses the most CPU?",
+                     "Which Chrome tab uses the most CPU then kill it", "Open Edge to check CPU and close tabs"):
+            self.assertFalse(plans.parse(text), text)
+
     def test_explicit_launch_keeps_the_named_scope_and_order(self):
         words = vocabulary(False, ask=True, browser="named")
         picked = vocabulary(False, ask=True, browser="chrome.exe")

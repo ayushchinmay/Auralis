@@ -20,7 +20,7 @@ class Step:
     workspace: bool = False
     returning: bool = False
     file_goal: explorer_goals.Goal | None = None
-    tab_memory: bool = False
+    tab_metric: str = ""
 
     def routes(self):
         if self.purposes and all(p.exact for p in self.purposes):
@@ -45,7 +45,9 @@ class Step:
         elif self.command:
             routes = self.routes()
             text += " → " + (" → ".join(navigation.LABELS[key] for _, key in routes) or "Local AI picks one view")
-        return text + (" → Compare visible tab memory" if self.tab_memory else "")
+        if self.tab_metric:
+            text += " \u2192 Compare visible tab " + ("CPU" if self.tab_metric == "cpu" else "memory")
+        return text
 
 
 def _app_list(text):
@@ -419,10 +421,13 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                     if guard.boundary[1] != handle:
                         raise ProbeError("named_focus")
                 work.session.run.emit(dict(event="application", status="opened" if launched else "present"))
-            if step.tab_memory and option[0] and option[0][-1] == (step.app, "tasks"):
-                answer = navigation.tab_memory(work.session.run, pid, handle, step.app, current, stop, verify)
+            if step.tab_metric and option[0] and option[0][-1] == (step.app, "tasks"):
+                answer = navigation.tab_usage(work.session.run, pid, handle, step.app, current, stop, verify,
+                                              metric=step.tab_metric)
                 if not answer:
-                    return Review("navigation", title, "Task Manager opened. Could not verify visible tab memory.", "uncertain")
+                    metric = "CPU" if step.tab_metric == "cpu" else "memory"
+                    return Review("navigation", title, f"Task Manager opened. Could not verify visible tab {metric}.",
+                                  "uncertain")
                 title += "\n" + str(answer)
                 if len(complete) + 1 == len(steps) and isinstance(answer, navigation.TabReading):
                     readings.append(answer)

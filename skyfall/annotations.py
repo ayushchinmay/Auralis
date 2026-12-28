@@ -168,13 +168,21 @@ class TaskBadge:
         if reading is not None:
             from .navigation import TabReading
             if (state != "verified" or type(reading) is not TabReading
-                    or type(reading.tied) is not bool
+                    or type(reading.tied) is not bool or type(reading.metric) is not str
+                    or reading.metric not in ("cpu", "memory")
                     or any(type(n) is not int or not 1 <= n <= limit for n, limit in
-                           ((reading.row, 100), (reading.kb, 10**12-1), (reading.pid, 2**32-1),
-                            (reading.count, 100))) or (reading.tied and reading.count == 1)):
+                           ((reading.row, 100), (reading.pid, 2**32-1), (reading.count, 100)))
+                    or (reading.tied and reading.count == 1) or type(reading.value) is not int
+                    or type(reading.missing) is not int or not 0 <= reading.missing <= 100 - reading.count):
                 return
-            state = "memory"
-            app = f"{reading.row} {reading.kb} {reading.count} {int(reading.tied)}"
+            state = reading.metric
+            if state == "memory" and (reading.missing or not 1 <= reading.value < 10**12):
+                return
+            if state == "cpu" and not 0 <= reading.value <= 99999:
+                return
+            app = f"{reading.row} {reading.value} {reading.count} {int(reading.tied)}"
+            if state == "cpu":
+                app += f" {reading.missing}"
         with self.changed:
             if self.closed:
                 return

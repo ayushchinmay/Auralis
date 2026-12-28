@@ -1,5 +1,19 @@
 # Open Computer Use measurements
 
+## Windows development build · Tab CPU comparison
+
+The Chrome and Edge fixtures each opened a disposable offline profile
+with a synthetic busy tab and an idle tab. A bounded script ran short
+bursts for up to 18 seconds. Synthetic Windows speech requested a CPU
+comparison. Both runs verified the Task Manager view with zero model
+calls. A separate UI Automation read matched the reported process ID
+to the busy tab. These trials use simulated foreground and input on
+private desktops. The result is a snapshot of the visible rows.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab launch/sequence-cpu launch/sequence-edge-cpu
+```
+
 ## Windows development build · Settings navigation
 
 A temporary trace inside the WPF menu fixture run timed the Windows UI

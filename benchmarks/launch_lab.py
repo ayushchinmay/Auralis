@@ -59,6 +59,8 @@ INSPECTIONS = {
     "sequence-review": ("Open VS Code to prepare for code review then open Chrome to check tab RAM usage",
                         ("code", "chrome"), ("scm", "problems", "tasks")),
     "sequence-edge-memory": ("Open Edge to investigate high memory usage", ("msedge",), ("system", "tasks")),
+    "sequence-cpu": ("Open Chrome to check tab CPU usage", ("chrome",), ("tasks",)),
+    "sequence-edge-cpu": ("Open Edge to check tab CPU usage", ("msedge",), ("tasks",)),
     "sequence-memory": ("Open Chrome to investigate high memory usage", ("chrome",), ("performance", "tasks")),
     "sequence-build": ("Open VS Code to investigate a failed build", ("code",), ("output", "problems")),
     "sequence-downloads": ("Open Chrome to troubleshoot missing downloads", ("chrome",), ("downloads", "downloadprefs")),
@@ -449,6 +451,36 @@ def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=Fals
                     verified=actions())
 
 
+def check_busy_tab(hwnd, detail):
+    """Independent read of the lab-only page identity, never a tab name in the report."""
+    import re
+    pid = re.search(r"\bPID ([1-9][0-9]*)\b", detail)
+    usage = re.search(r"\b([0-9]+\.[0-9])% CPU", detail)
+    check(pid and usage and float(usage[1]) > 0, "no active tab counter")
+    script = r"""
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName UIAutomationClient
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]WINDOW_ID)
+    $condition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ClassNameProperty, 'TableView')
+    $grid = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    $children = [System.Windows.Automation.TreeScope]::Children
+    $filter = [System.Windows.Automation.Automation]::ControlViewCondition
+    $matchesFound = 0
+    foreach ($row in $grid.FindAll($children, $filter)) {
+        $cells = $row.FindAll($children, $filter)
+        if ($cells.Count -eq 5 -and $cells[0].Current.Name -eq 'Tab: SampleBusy' -and
+            $cells[4].Current.Name -eq 'EXPECTED_PID') { $matchesFound++ }
+    }
+    if ($matchesFound -ne 1) { exit 1 }
+    """
+    shell = Path(os.environ["WINDIR"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
+    result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command",
+                             script.replace("WINDOW_ID", str(int(hwnd))).replace("EXPECTED_PID", pid[1])],
+                            capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW, timeout=12)
+    check(result.returncode == 0, "reported PID did not match the busy test tab")
+
+
 def inspection(panel, children, requested, run, desk, wait, task):
     from skyfall.navigation import LABELS
     phrase, apps, expected = INSPECTIONS[task]
@@ -480,6 +512,12 @@ def inspection(panel, children, requested, run, desk, wait, task):
         if expected[-1] == "tasks":
             title = "Browser Task Manager" if apps[-1] == "msedge" else "Task Manager - Google Chrome"
             check(title in windows.values(), "task window")
+            if task in ("sequence-cpu", "sequence-edge-cpu"):
+                detail = panel.detail.cget("text")
+                check("Compare visible tab CPU" in preview and "% CPU" in detail and "PID" in detail, detail[-140:])
+                check_busy_tab(next(h for h, name in windows.items() if name == title), detail)
+                check("SampleBusy" not in detail + str(run.events) and "SampleIdle" not in detail + str(run.events),
+                      "tab name escaped")
             if task in ("sequence-memory", "sequence-edge-memory"):
                 detail = panel.detail.cget("text")
                 check("visible tabs" in detail and "MiB" in detail and "PID" in detail, detail[-140:])
@@ -851,6 +889,14 @@ def exercise_start(name, home, job, task):
     flags = {key: profile_flags(key, path, name, hidden_bar=task == "sequence-recover") for key, path in profiles.items()}
     if task in ("sequence-memory", "sequence-edge-memory"):
         flags[apps[0]].extend(["data:text/html,<title>SampleA</title>", "data:text/html,<title>SampleB</title>"])
+    if task in ("sequence-cpu", "sequence-edge-cpu"):
+        # Isolated tab with a bounded CPU pulse. No page resources or network access.
+        from base64 import b64encode
+        page = (b"<title>SampleBusy</title><script>const until=performance.now()+18000;"
+                b"function pulse(){const t=performance.now();if(t>=until)return;"
+                b"while(performance.now()-t<12){}setTimeout(pulse,20)}pulse()</script>")
+        flags[apps[0]].extend(["--disable-background-timer-throttling", "data:text/html,<title>SampleIdle</title>",
+                               "data:text/html;base64," + b64encode(page).decode("ascii")])
     if task == "sequence-return":
         # Chrome cannot actually become foreground on an inactive desktop.
         flags["chrome"].insert(0, "--disable-backgrounding-occluded-windows")

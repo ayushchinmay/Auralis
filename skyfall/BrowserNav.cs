@@ -222,7 +222,7 @@ static partial class BrowserNav
         return cells;
     }
     // Only numeric measurements cross the process boundary. Never send tab names.
-    static string MeasureTabs(AutomationElement view)
+    static string MeasureTabs(AutomationElement view, bool cpu)
     {
         var grid = view.FindAll(TreeScope.Descendants,
             new PropertyCondition(AutomationElement.ClassNameProperty, "TableView")).Cast<AutomationElement>().Single();
@@ -230,7 +230,7 @@ static partial class BrowserNav
         Require(info.ProcessId == pid && !info.IsPassword && !info.IsOffscreen && info.ControlType == ControlType.DataGrid);
         var rows = grid.FindAll(TreeScope.Children, Automation.ControlViewCondition);
         Require(rows.Count > 0 && rows.Count <= 512);
-        int task = -1, memory = -1, process = -1, width = 0, visible = 0;
+        int task = -1, metric = -1, process = -1, width = 0, visible = 0;
         var samples = new List<string>();
         for (int i = 0; i < rows.Count; ++i) {
             Check();
@@ -243,23 +243,35 @@ static partial class BrowserNav
                 string[] names = cells.Select(c => Regex.Replace(c.Current.Name,
                     @" (?:unsorted|sorted in (?:ascending|descending) order)\z", "")).ToArray();
                 task = Enumerable.Range(0,width).Single(j => names[j] == "Column Task");
-                memory = Enumerable.Range(0,width).Single(j => names[j] == (edge ? "Column Memory" : "Column Memory footprint"));
+                string column = cpu ? "Column CPU" : edge ? "Column Memory" : "Column Memory footprint";
+                metric = Enumerable.Range(0,width).Single(j => names[j] == column);
                 process = Enumerable.Range(0,width).Single(j => names[j] == "Column Process ID");
                 continue;
             }
             Require(cells.Length == width && ++visible <= 100);
             if (!cells[task].Current.Name.StartsWith("Tab: ", StringComparison.Ordinal)) continue;
-            string kb = cells[memory].Current.Name, id = cells[process].Current.Name;
-            // Chromium may show a placeholder until the first counter refresh.
-            if (!Regex.IsMatch(kb, @"\A[1-9][0-9]{0,2}(?:,[0-9]{3}){0,3}K\z") ||
-                !Regex.IsMatch(id, @"\A[1-9][0-9]{0,9}\z")) return "";
-            samples.Add(visible + "," + kb.TrimEnd('K').Replace(",", "") + "," + id);
+            string value = cells[metric].Current.Name, id = cells[process].Current.Name;
+            if (!Regex.IsMatch(id, @"\A[1-9][0-9]{0,9}\z")) return "";
+            if (cpu) {
+                if (value == "\u2013" || value == "\u2014" || value == "\u2212") value = "-";
+                // A dash is an unavailable reading. Keep its row in the snapshot.
+                if (value != "-") {
+                    if (!Regex.IsMatch(value, @"\A(?:0|[1-9][0-9]{0,3})(?:\.[0-9])?\z")) return "";
+                    value = (value.Contains(".") ? Int32.Parse(value.Replace(".", "")) :
+                             Int32.Parse(value) * 10).ToString();
+                }
+            } else {
+                if (!Regex.IsMatch(value, @"\A[1-9][0-9]{0,2}(?:,[0-9]{3}){0,3}K\z")) return "";
+                value = value.TrimEnd('K').Replace(",", "");
+            }
+            samples.Add(visible + "," + value + "," + id);
         }
+        if (cpu && samples.All(s => s.Contains(",-,"))) return "";
         return String.Join(" ", samples);
     }
-    static string TabMemory(IntPtr foreground)
+    static string TabUsage(IntPtr foreground, bool cpu)
     {
-        timeLimit = 3200;
+        timeLimit = cpu ? 4600 : 3200;
         Check();
         var h = Windows(false).Concat(new[]{root}).Single(TaskWindow);
         Require(foreground == root || foreground == h);
@@ -269,7 +281,7 @@ static partial class BrowserNav
             Require(BrowserWindow(h));
             var view = TaskView(h);
             Require(view != null);
-            string sample = MeasureTabs(view);
+            string sample = MeasureTabs(view, cpu);
             Check();
             if (sample.Length > 0 && sample == previous && TaskWindow(h)) return sample;
             previous = sample;
@@ -386,8 +398,8 @@ static partial class BrowserNav
                 String.Equals(image, Path.Combine(Environment.GetFolderPath(folder), relative), StringComparison.OrdinalIgnoreCase)));
             using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize))
             using (pointer = new NavigationPointer(cancel, args[4])) {
-                if (args[3] == "tabmemory" && args.Length == 6) {
-                    Console.WriteLine(TabMemory(new IntPtr(long.Parse(args[5]))));
+                if ((args[3] == "tabmemory" || args[3] == "tabcpu") && args.Length == 6) {
+                    Console.WriteLine(TabUsage(new IntPtr(long.Parse(args[5])), args[3] == "tabcpu"));
                     return 0;
                 }
                 if (args[3] == "taskpair" && args.Length == 6) {

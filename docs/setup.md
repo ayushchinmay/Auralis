@@ -929,6 +929,16 @@ shows the row and memory beside the cursor for up to 4.5 seconds. A tie
 shows the first matching row. The badge uses **Show multi-app progress
 by the cursor** even for a single browser. The process ID stays in **Ask**.
 
+In the development build, try "Which Chrome tab uses the most CPU?"
+or "Which tab is using the most CPU in Edge?" To start the browser
+with launch permission, say "Open Chrome to check tab CPU usage".
+Keep the Task, CPU and Process ID columns visible in the English
+browser Task Manager. The app checks for two matching snapshots and
+reports the highest numeric reading among visible tab rows. This is
+a momentary reading. A dash counts as unavailable. If no numeric
+reading can be verified, the window stays open for inspection.
+The assistant never ends a process or closes a tab during this check.
+
 Keep the Task, Memory (Memory footprint in Chrome) and Process ID
 columns visible. If the readings cannot be verified, Ask leaves the
 window open and reports that the comparison was unavailable. The

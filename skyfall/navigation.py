@@ -268,35 +268,50 @@ def checked_image(routes, pid, handle):
 @dataclass(frozen=True)
 class TabReading:
     row: int
-    kb: int
+    value: int
     pid: int
     count: int
     tied: bool
+    metric: str = "memory"
+    missing: int = 0
 
     def __str__(self):
         label = "Tied for highest" if self.tied else "Highest"
         label = "Only visible tab" if self.count == 1 else f"{label} of {self.count} visible tabs"
-        return f"{label} \u00b7 row {self.row} \u00b7 {self.kb/1024:,.1f} MiB \u00b7 PID {self.pid}"
+        if self.missing:
+            label = "Only numeric reading" if self.count == 1 else label.replace("visible tabs", "readings")
+            label += f" ({self.missing} unavailable)"
+        amount = f"{self.value/10:.1f}% CPU" if self.metric == "cpu" else f"{self.value/1024:,.1f} MiB"
+        return f"{label} \u00b7 row {self.row} \u00b7 {amount} \u00b7 PID {self.pid}"
 
 
-def memory_summary(data):
-    if not data or len(data) > 2800:
+def usage_summary(data, metric="memory"):
+    if metric not in ("cpu", "memory") or not data or len(data) > 2800:
         return None
     rows = []
+    last = missing = 0
+    number = rb"(?:-|0|[1-9][0-9]{0,4})" if metric == "cpu" else rb"[1-9][0-9]{0,11}"
     for item in data.split(b" "):
-        if not re.fullmatch(rb"[1-9][0-9]{0,2},[1-9][0-9]{0,11},[1-9][0-9]{0,9}", item):
+        if not re.fullmatch(rb"[1-9][0-9]{0,2}," + number + rb",[1-9][0-9]{0,9}", item):
             return None
-        row, kb, pid = map(int, item.split(b","))
-        if row > 100 or (rows and row <= rows[-1][0]) or pid > 0xffffffff:
+        index, value, process = item.split(b",")
+        row, pid = int(index), int(process)
+        if not last < row <= 100 or pid > 0xffffffff:
             return None
-        rows.append((row, kb, pid))
-    row, kb, pid = max(rows, key=lambda sample: sample[1])
-    return TabReading(row, kb, pid, len(rows), sum(k == kb for _, k, _ in rows) > 1)
+        last = row
+        if value == b"-":
+            missing += 1
+        else:
+            rows.append((row, int(value), pid))
+    if not rows:
+        return None
+    row, value, pid = max(rows, key=lambda sample: sample[1])
+    return TabReading(row, value, pid, len(rows), sum(v == value for _, v, _ in rows) > 1, metric, missing)
 
 
-def tab_memory(run, pid, handle, app, boundary, stop, verify):
+def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric):
     from .interruption import input_boundary
-    if stop.is_set() or app not in ("chrome", "msedge"):
+    if stop.is_set() or app not in ("chrome", "msedge") or metric not in ("cpu", "memory"):
         return None
     current = input_boundary()
     if current[0] != boundary[0]:
@@ -305,14 +320,15 @@ def tab_memory(run, pid, handle, app, boundary, stop, verify):
         verify(None)
         guard.check()
         try:
-            result = subprocess.run([program, str(pid), str(handle), app, "tabmemory", guard.signal.key, str(current[1])],
-                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                    creationflags=subprocess.CREATE_NO_WINDOW, timeout=4)
+            result = subprocess.run([program, str(pid), str(handle), app, "tab" + metric,
+                                     guard.signal.key, str(current[1])], stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                    creationflags=subprocess.CREATE_NO_WINDOW, timeout=6 if metric == "cpu" else 4)
         except subprocess.TimeoutExpired:
             return None
         verify(None)
         guard.check()
-        return memory_summary(result.stdout.rstrip(b"\r\n")) if result.returncode == 0 else None
+        return usage_summary(result.stdout.rstrip(b"\r\n"), metric) if result.returncode == 0 else None
 
 
 class _VlcVideoGuard(DispatchGuard):

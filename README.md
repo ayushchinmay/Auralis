@@ -238,6 +238,13 @@ the process ID if the rows move.
 
 ![Windows cursor badges for a memory comparison and a tie](docs/task-memory.png)
 
+In the development build, ask "Which Chrome tab uses the most CPU?"
+or "Which Edge tab uses the most CPU?" The cursor compares numeric
+readings for visible tabs and flags unavailable counters. CPU usage
+can change between refreshes.
+
+![CPU readings beside the cursor, including a missing counter](docs/task-cpu.png)
+
 These examples come from the Windows renderer on a synthetic background.
 
 **Finish in File Explorer.** Try “Open Chrome

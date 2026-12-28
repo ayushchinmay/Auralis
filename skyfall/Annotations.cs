@@ -225,13 +225,31 @@ internal sealed class Annotations : ApplicationContext
         return true;
     }
 
+    static bool CpuText(string data, out string heading, out string detail)
+    {
+        heading = detail = null;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(data,
+            @"\A([1-9][0-9]?|100) (0|[1-9][0-9]{0,4}) ([1-9][0-9]?|100) [01] (0|[1-9][0-9]?)\z")) return false;
+        var fields = data.Split(' ');
+        bool tied = fields[3] == "1";
+        int count = Int32.Parse(fields[2]), missing = Int32.Parse(fields[4]);
+        if ((tied && count == 1) || count + missing > 100) return false;
+        heading = "Row " + fields[0] + "  \u00b7  " +
+                  (Int32.Parse(fields[1]) / 10.0).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + "% CPU";
+        detail = missing > 0 ? (tied ? "Tied" : count == 1 ? "1 reading" : "Highest of " + count) +
+                               "  \u00b7  " + missing + " unavailable" :
+                 count == 1 ? "Only visible tab" :
+                 (tied ? "Tied for highest" : "Highest") + " of " + count + " visible tabs";
+        return true;
+    }
+
     static void PaintTask(Graphics g, Rectangle bounds, float scale, int step, int total, string state, string app)
     {
         g.TranslateTransform(bounds.Left, bounds.Top);
         g.ScaleTransform(scale, scale);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        bool running = state == "running", verified = state == "verified" || state == "memory";
+        bool running = state == "running", verified = state == "verified" || state == "memory" || state == "cpu";
         Color accent = verified ? Color.FromArgb(112, 223, 204) :
                        running ? Color.FromArgb(139, 190, 255) : Color.FromArgb(255, 163, 144);
         string heading = running ? app : verified ? "Sequence verified" :
@@ -240,6 +258,7 @@ internal sealed class Annotations : ApplicationContext
                         (total == 1 ? "1 step verified" : total + " steps verified") :
                         "Step " + step + " of " + total + "  \u00b7  See Ask";
         if (state == "memory" && !MemoryText(app, out heading, out detail)) return;
+        if (state == "cpu" && !CpuText(app, out heading, out detail)) return;
         using (var body = VoiceBadge.Round(2, 2, 268, 62, 17))
         using (var bg = new SolidBrush(Color.FromArgb(249, 17, 23, 35)))
         using (var border = new Pen(Color.FromArgb(68, 82, 104)))
@@ -284,7 +303,7 @@ internal sealed class Annotations : ApplicationContext
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var timer = new UITimer { Interval = 32 };
             timer.Tick += delegate {
-                if (!valid() || clock.ElapsedMilliseconds >= (state == "running" ? 10000 : state == "memory" ? 4500 : 1750))
+                if (!valid() || clock.ElapsedMilliseconds >= (state == "running" ? 10000 : (state == "memory" || state == "cpu") ? 4500 : 1750))
                     layer.Close();
             };
             layer.Disposed += delegate { timer.Dispose(); };
@@ -303,9 +322,10 @@ internal sealed class Annotations : ApplicationContext
         if (parts.Length != 6 || !UInt32.TryParse(parts[1], out tick) ||
             !Int32.TryParse(parts[2], out step) || !Int32.TryParse(parts[3], out total) ||
             step < 1 || total < step || total > 16 ||
-            !new[] {"running", "verified", "stopped", "check", "memory"}.Contains(parts[4]) ||
-            ((parts[4] == "verified" || parts[4] == "memory") && step != total) ||
-            (parts[4] == "memory" ? !MemoryText(parts[5], out heading, out detail) :
+            !new[] {"running", "verified", "stopped", "check", "memory", "cpu"}.Contains(parts[4]) ||
+            ((parts[4] == "verified" || parts[4] == "memory" || parts[4] == "cpu") && step != total) ||
+            (parts[4] == "cpu" ? !CpuText(parts[5], out heading, out detail) :
+             parts[4] == "memory" ? !MemoryText(parts[5], out heading, out detail) :
             !System.Text.RegularExpressions.Regex.IsMatch(parts[5], @"\A[A-Za-z0-9 ]{2,28}\z"))) return false;
         HidePractice();
         IntPtr window = GetForegroundWindow();
@@ -509,6 +529,11 @@ internal sealed class Annotations : ApplicationContext
         var bounds = VoiceBadge.Place(area, area.Location, 1, 272, 67);
         if (TaskLayer(bounds, 1, 1, 2, "running", "Chrome", () => false) != null) return false;
         string heading, detail;
+        if (CpuText("4 232 1 1 0", out heading, out detail) ||
+            CpuText("4 232 2 0 99", out heading, out detail) ||
+            CpuText("4 232 2 0 0 private", out heading, out detail) ||
+            !CpuText("4 232 3 0 1", out heading, out detail) ||
+            heading != "Row 4  \u00b7  23.2% CPU" || detail != "Highest of 3  \u00b7  1 unavailable") return false;
         if (MemoryText("1 234 1 1", out heading, out detail) ||
             MemoryText("1 234 2 0 private", out heading, out detail) ||
             !MemoryText("4 32768 2 0", out heading, out detail) ||
@@ -525,6 +550,13 @@ internal sealed class Annotations : ApplicationContext
             canvas.ResetTransform();
             PaintTask(canvas, new Rectangle(592, 18, 544, 134), 2, 2, 2, "memory", "10 1310720 12 1");
             using (var output = System.IO.File.Open("task-memory.png", System.IO.FileMode.CreateNew))
+                preview.Save(output, ImageFormat.Png);
+            canvas.ResetTransform();
+            canvas.Clear(Color.FromArgb(32, 42, 60));
+            PaintTask(canvas, new Rectangle(24, 18, 544, 134), 2, 1, 1, "cpu", "4 232 6 0 0");
+            canvas.ResetTransform();
+            PaintTask(canvas, new Rectangle(592, 18, 544, 134), 2, 1, 1, "cpu", "10 175 3 0 1");
+            using (var output = System.IO.File.Open("task-cpu.png", System.IO.FileMode.CreateNew))
                 preview.Save(output, ImageFormat.Png);
         }
         string[] states = { "running", "verified", "check", "stopped" };

@@ -149,9 +149,10 @@ def parse(text):
         return ()
     raw = re.sub(r"[.?!]$", "", " ".join(text.lower().split()))
     question = re.fullmatch(
-        r"(?:please )?which (?:(chrome|edge) tab|tab) (?:uses|is using) the most (?:memory|ram)(?: in (chrome|edge))?", raw)
-    if question and bool(question[1]) != bool(question[2]):
-        raw = "help me find memory hungry tabs in " + (question[1] or question[2])
+        r"(?:please )?which (?:(chrome|edge) tab|tab) (?:uses|is using) the most (memory|ram|cpu)(?: in (chrome|edge))?", raw)
+    if question and bool(question[1]) != bool(question[3]):
+        kind = "cpu heavy" if question[2] == "cpu" else "memory hungry"
+        raw = f"help me find {kind} tabs in " + (question[1] or question[3])
     match = _START.fullmatch(raw)
     explicit = match is None
     body = match[1] if match else raw.removeprefix("please ")
@@ -160,7 +161,7 @@ def parse(text):
     if not 1 <= len(parts) <= 4:
         return ()
     items = []
-    compare = set()
+    compare = {}
     owner = None
     for part in parts:
         if explicit:
@@ -174,8 +175,9 @@ def parse(text):
         group = _expand(part, owner)
         if not group or len(items) + len(group) > 4:
             return ()
-        if re.search(r"\b(?:memory|ram)\b", part):
-            compare.update(item.app for item in group if item.exact == "tasks")
+        if metric := re.search(r"\b(memory|ram|cpu|processor time)\b", part):
+            unit = "cpu" if metric[1] in ("cpu", "processor time") else "memory"
+            compare.update((item.app, unit) for item in group if item.exact == "tasks")
         items.extend(group)
     if len(set(items)) != len(items):
         return ()
@@ -205,7 +207,7 @@ def parse(text):
             if navigation.plan(command, app+".exe") != tuple((app, item.exact) for item in group):
                 return ()
         step = app_sequence.Step(app, command=command, explicit=explicit,
-                                 purposes=tuple(group) if needs_ai else (), workspace=True, tab_memory=app in compare)
+                                 purposes=tuple(group) if needs_ai else (), workspace=True, tab_metric=compare.get(app, ""))
         steps.append(step)
     return tuple(steps)
 
@@ -349,12 +351,16 @@ LAUNCH_SPOKEN = (
     "Open Chrome to investigate high memory usage",
     "Open Edge to investigate high memory usage",
     "Open VS Code to prepare for code review then open Chrome to check tab RAM usage",
+    "Open Chrome to check tab CPU usage",
+    "Open Edge to check tab CPU usage",
 )
 
 
 SPOKEN = (
     "Which Chrome tab uses the most memory",
     "Which Edge tab uses the most memory",
+    "Which Chrome tab uses the most CPU",
+    "Which Edge tab uses the most CPU",
     "Help me review Git changes and check the number of pads",
     "Help me review my local changes and check for compiler warnings",
     "Help me review my Git changes and see which tabs use the most memory in Chrome",
