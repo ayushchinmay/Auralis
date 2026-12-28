@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.173.0/Open-Computer-Use-0.173.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.174.0/Open-Computer-Use-0.174.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.173.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.174.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -26,7 +26,15 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.173.0** · Pick a supported desktop app and ask **Compare the Mute
+**New in 0.174.0** · Pick a supported Windows desktop app and say
+**Open the tab where Mute is checked**. The cursor checks the current tab
+first, then looks through the others in order. It leaves the first match
+open without changing any checkbox. Replay checks the live states again.
+
+Try **How do I cap my frame rate?** or **Where can I adjust the audio
+buffer length?** to find those settings with local AI off.
+
+To check two named pages, ask **Compare the Mute
 checkbox on the Playback and Recording tabs**. The cursor checks both
 states and returns to the starting tab. Try **Where is hardware acceleration?**
 to navigate graphics preferences without changing them. After a verified
@@ -58,7 +66,7 @@ stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.173.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.174.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
