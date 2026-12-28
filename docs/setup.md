@@ -2328,6 +2328,19 @@ the default denies access. Individual sites can have exceptions. This
 does not identify active recording or read site names. Use **Open camera
 settings** to navigate without requesting a reading.
 
+In the Windows development build, type **Check microphone permissions in
+Chrome then if blocked open Audio Devices in Audacity** in Ask without
+a window picked. Preview the two steps and choose **Run tools**. Both
+apps must be available before navigation starts. Enable **Start apps if
+needed** to allow launches. The second app only opens or takes focus
+when the Chrome default matches.
+
+You can substitute camera, location or notification, use **if set to ask**,
+or name another supported view such as **open Search in VS Code**.
+This checks the Chrome default only. An unreadable default stops the
+sequence. **Replay apps** checks the condition again. These conditional
+requests cannot be saved as routines.
+
 In Windows 0.170.0, try **Check location permissions in
 Chrome** or **Check notification permissions in Chrome** in a regular
 English Chrome window. Each command reads one browser default. It does

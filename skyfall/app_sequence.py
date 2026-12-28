@@ -36,6 +36,7 @@ class Step:
     file_goal: explorer_goals.Goal | None = None
     tab_metric: str = ""
     manager: tuple = ()  # one short-lived follow-up, never a saved route
+    when: str = ""  # required Chrome permission default for the second app
 
     def routes(self):
         if self.purposes and all(p.exact for p in self.purposes):
@@ -68,6 +69,8 @@ class Step:
             if note := navigation.device_preview(self.command, routes):
                 return text + " - " + note
             text += " → " + (" → ".join(navigation.LABELS[key] for _, key in routes) or "Local AI picks one view")
+        if self.when:
+            text = f"Only if the Chrome default is {self.when.title()}: " + text
         if self.tab_metric:
             text += " \u2192 Compare visible tab " + _METRIC_NAMES[self.tab_metric]
         return text
@@ -103,6 +106,22 @@ def parse(text, *, ai=False):
     if (type(text) is not str or not text.isprintable() or len(text) > 240 or
             not any(token in text.lower() for token in (" then ", " and ", ", "))):
         return ()
+    if " then if " in text.lower():
+        # This grammar is closed. Never pass the condition to an AI planner
+        # or let an extra clause turn it into an unconditional sequence.
+        match = re.fullmatch(
+            r"(check (?:camera|microphone|location|notification) permissions in chrome),? "
+            r"then if (blocked|set to ask) (open [a-z0-9 ]+?)[.!]?", text.lower(), re.ASCII)
+        if not match or " then " in match[3]:
+            return ()
+        app = navigation.named_app(match[3], ai=False)
+        if not app or app == "chrome":
+            return ()
+        first = Step("chrome", match[1])
+        second = Step(app, match[3], when="block" if match[2] == "blocked" else "ask")
+        if not navigation.device_report(first.command, first.routes()) or len(second.routes()) != 1:
+            return ()
+        return first, second
     if tail := explorer_goals.sequence_file(text):
         prefix, goal = tail
         if not prefix or "switch back" in prefix.lower():
@@ -215,7 +234,8 @@ def fixed_steps(command):
     result = []
     for step in steps:
         routes = step.routes()
-        if (step.file_goal or step.purposes or (step.command and not routes) or any(owner != step.app for owner, _ in routes)):
+        if (step.when or step.file_goal or step.purposes or (step.command and not routes)
+                or any(owner != step.app for owner, _ in routes)):
             raise ValueError("Unsupported routine step")
         result.append((step.app, step.explicit, _stored_keys(step.command, routes)))
     if not result:
@@ -277,8 +297,18 @@ def fixed_command(steps):
     return command
 
 
+def _conditional_command(steps):
+    if len(steps) != 2 or steps[1].when not in ("ask", "block"):
+        return None
+    condition = "blocked" if steps[1].when == "block" else "set to ask"
+    text = f"{steps[0].command} then if {condition} {steps[1].command}"
+    return text if parse(text) == tuple(steps) else None
+
+
 def replay_command(steps, prepared):
     """Reduce verified actions to catalog IDs. Never save partial or cross-app routes."""
+    if any(s.when for s in steps):
+        return _conditional_command(steps) if prepared == [(s.routes(), False) for s in steps] else None
     if len(steps) == len(prepared) == 1 and steps[0].tab_metric:
         step = steps[0]
         if (step.app in ("chrome", "msedge") and step.tab_metric in _METRIC_NAMES
@@ -437,6 +467,11 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
     batch = ()
     if not steps:
         raise ProbeError("named_changed")
+    conditional = any(s.when for s in steps)
+    if conditional:
+        if not _conditional_command(steps):
+            raise ProbeError("named_changed")
+        ai = False
     file_goal = steps[-1].file_goal
     tools = steps[:-1] if file_goal else steps
     if any(s.file_goal for s in steps):
@@ -473,6 +508,8 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                   if step.command else ((), False))
         if isinstance(option, Review):
             return option
+        if conditional and option != (step.routes(), False):
+            raise ProbeError("named_changed")
         routes, _ = option
         if (step.command or step.purposes) and (not routes or any(app != step.app for app, _ in routes)):
             raise ProbeError("named_changed")
@@ -527,6 +564,16 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                 if (tuple(option[0]) == (("audacity", "audtiming"),) or
                         navigation.device_report(step.command, option[0])):
                     title += "\n" + reply.detail
+                if conditional and not complete:
+                    if stop.is_set():
+                        raise ProbeError("tabs_cancelled")
+                    if reply.permission_default not in ("ask", "block"):
+                        return Review("navigation", "Could not verify Chrome default",
+                                      "The second app was skipped.", "uncertain")
+                    if reply.permission_default != steps[1].when:
+                        work.app_replay = replay_command(steps, prepared)
+                        return Review("navigation", "Condition not met",
+                                      title + "\nSkipped " + launch.CATALOG[steps[1].app].title + ".", "opened")
             else:
                 with DispatchGuard(current, stop, target_focus=handle) as guard:
                     verify(stop)

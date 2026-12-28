@@ -1,5 +1,15 @@
 # Open Computer Use measurements
 
+## Chrome permission checks before an app switch
+
+In the Windows source trial with disposable Chrome and VS Code profiles,
+Chrome's microphone default was Block. The request with **if set to ask**
+stopped at Chrome. The request with **if blocked** continued to VS Code
+Search. Neither preview moved focus to an app. The fixture recorded
+no model calls. Run with
+`python -B -m benchmarks.editor_navigation_lab launch/sequence-routines`.
+Unit tests cover a different default on replay and a missing reading.
+
 ## VS Code preferences with single or hidden tabs
 
 In separate VS Code profiles on a private Windows desktop, the source

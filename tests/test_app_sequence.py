@@ -143,7 +143,8 @@ class AppSequenceTests(TestCase):
             self.tools.append(prepared[0])
             self.spare.append(spare)
         detail = "Microphone Block" if app_sequence.navigation.device_report(request, prepared[0]) else ""
-        return Review("navigation", "ok", detail, "opened")
+        return Review("navigation", "ok", detail, "opened",
+                      permission_default=getattr(self, "default", "") if detail else "")
 
     def send(self, text, *, progress=None, ai=False, explicit=False, startup=False, observe=None,
              workspace=False, automatic=False, reading="Measured visible tabs", conditional=False):
@@ -172,6 +173,47 @@ class AppSequenceTests(TestCase):
             return self.work.navigate_sequence(text, boundary=self.initial, stop=self.stop, progress=progress,
                                                ai=ai, allow_start=startup, explicit=explicit,
                                                workspace=workspace, automatic=automatic)
+
+    def test_permission_gate_resamples_and_never_replays_a_bare_view(self):
+        command = "Check microphone permissions in Chrome then if blocked open Search in VS Code"
+        self.default = "block"
+        self.assertEqual(self.send(command, ai=True).outcome, "opened")
+        self.assertEqual(self.focus, ["chrome", "code"])
+        self.assertEqual(self.work.app_replay, command.lower())
+        with self.assertRaises(ValueError):
+            app_sequence.fixed_steps(self.work.app_replay)
+        self.focused = self.initial
+        self.default = "ask"
+        self.windows.pop("code")
+        answer = self.send(self.work.app_replay, startup=True)
+        self.assertIn("Skipped", answer.detail)
+        self.assertEqual(self.focus, ["chrome", "code", "chrome"])
+        self.assertFalse(self.opened)
+        self.assertEqual(self.work.app_replay, command.lower())
+        self.work.session.model_call.assert_not_called()
+
+    def test_permission_gate_requires_structured_read_even_when_text_says_block(self):
+        command = "Check camera permissions in Chrome then if blocked open Search in VS Code"
+        self.assertEqual(self.send(command).outcome, "uncertain")
+        self.assertEqual(self.focus, ["chrome"])
+        self.assertIsNone(self.work.app_replay)
+
+    def test_permission_gate_rejects_a_substituted_page_before_focus(self):
+        command = "Check microphone permissions in Chrome then if blocked open Search in VS Code"
+        with patch.object(self.work, "_plan_navigation", return_value=((("chrome", "cameraprefs"),), False)):
+            with self.assertRaisesRegex(ProbeError, "named_changed"):
+                self.send(command)
+        self.assertFalse(self.focus or self.opened or self.work.app_replay)
+
+    def test_permission_gate_is_a_whole_fixed_command(self):
+        for device in ("camera", "microphone", "notification", "location"):
+            prefix = f"Check {device} permissions in Chrome then if set to ask "
+            steps = app_sequence.parse(prefix + "open Audio Devices in Audacity")
+            self.assertEqual(steps[1].when, "ask")
+            self.assertIn("Only if", steps[1].describe(False))
+            for tail in ("open Chrome", "open Downloads in Chrome", "open Search in VS Code then Problems",
+                         "open a terminal", "open notes.txt", "open VS Code", "open Search in VS Code and save"):
+                self.assertFalse(app_sequence.parse(prefix + tail, ai=True), tail)
 
     def test_device_report_survives_sequence_and_replay_without_saving_the_answer(self):
         from skyfall.routines import from_command

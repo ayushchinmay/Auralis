@@ -287,6 +287,18 @@ def routine_trial(panel, children, requested, run, desk, wait, data):
                     check(sample.call_count == 2 and len(requested) == 2 and fresh.work.app_replay == choice.text and
                           actions() == stopped + ["micprefs", "find"] * 3 + ["downloads", "find"],
                           "replay did not change branches")
+                for condition, expected in (("set to ask", ["micprefs"]), ("blocked", ["micprefs", "find"])):
+                    requested.clear()
+                    prior = actions()
+                    gated_view = f"Check microphone permissions in Chrome then if {condition} open Search in VS Code"
+                    fresh.text.set(gated_view)
+                    fresh.preview()
+                    check("Only if" in fresh.detail.cget("text") and not requested, "missing conditional preview")
+                    fresh.open_button.invoke()
+                    wait(fresh)
+                    check(actions() == prior + expected and len(requested) == len(expected)
+                          and fresh.work.app_replay == gated_view.lower(), "wrong permission branch " +
+                          fresh.summary.cget("text") + str(actions()[len(prior):]))
                 saved = [json.loads(path.read_bytes()) for path in other.path.glob("*.json")]
                 check("Microphone Block" not in str(run.events) and
                       any(row["steps"] == [["chrome", False, ["checkmic"]], ["code", False, ["find"]]]
@@ -294,7 +306,8 @@ def routine_trial(panel, children, requested, run, desk, wait, data):
                 check(not inference.called and session.router is None and panel.session.router is None,
                       "unexpected routine inference")
                 check(name.casefold() not in str(run.events).casefold(), "routine name in run log")
-                return dict(saved=True, reloaded=True, voice=True, device_check=True, conditional=True, branch_replay=True, permission_checked=True, stale_blocked=True,
+                return dict(saved=True, reloaded=True, voice=True, device_check=True, permission_gate=True,
+                            conditional=True, branch_replay=True, permission_checked=True, stale_blocked=True,
                             cold_ms=times[0], present_ms=times[1], replay_ms=times[2],
                             starts=len(children), calls=inference.call_count, verified=actions(),
                             stopped_after="downloads")

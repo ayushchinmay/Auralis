@@ -1,7 +1,7 @@
 """Resolve one request, inspect only the required adapters and require a fresh human review."""
 
 from contextlib import ExitStack, closing
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 import os
 import re
@@ -26,6 +26,7 @@ class Review:
     detail: str
     outcome: str
     inferred: bool = False
+    permission_default: str = field(default="", repr=False, compare=False)
 
 
 @dataclass(frozen=True, repr=False)
@@ -1290,7 +1291,8 @@ class Workspace:
                         pass
                 return Review("navigation", "Chrome permission defaults",
                               f"{summary}. "
-                              "Individual sites may have exceptions. No settings changed.", state)
+                              "Individual sites may have exceptions. No settings changed.", state,
+                              permission_default=defaults[routes[0][1]] if len(routes) == 1 else "")
             # The named app may cover the panel. Show a passive, self-expiring
             # result only over the verified foreground window. A drawing failure
             # must never cause a successful command to be repeated.
