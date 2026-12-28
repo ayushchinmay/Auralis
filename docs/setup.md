@@ -568,9 +568,16 @@ for this session. For voice, try “Where are preferences in V L C?”
 The cursor points at **Tools** and invokes the matching menu command
 through Windows accessibility. These requests work without a model. The
 agent leaves the dialog open for you. It does not change playback,
-read media tags or save settings. Close the dialog before requesting
-another tool. A different language, customized menu, advanced preferences
-layout or floating window can prevent verification.
+read media tags or save settings. A different language, customized menu,
+advanced preferences layout or floating window can prevent verification.
+
+In the Windows source build, say “Open video effects in VLC” or type
+“Open video filters in VLC”. The cursor opens **Tools → Effects and Filters**,
+selects **Video Effects** and checks the selected tab. It can use an
+existing Adjustments and Effects dialog on Audio Effects or Synchronization.
+A repeat leaves Video Effects selected. It does not enable a filter.
+Close the dialog before requesting other tools. If you interrupt after
+the menu action, the dialog may remain open on Audio Effects.
 
 ## Use several apps in one request
 

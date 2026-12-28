@@ -117,6 +117,7 @@ FL_MENUS = (
 VLC_TOOLS = (
     ("Preferences", "Tools → Preferences", "settings|player settings"),
     ("Effects and Filters", "Tools → Effects and Filters", "effects|filters|audio effects|adjustments and effects"),
+    ("Video Effects", "Tools → Effects and Filters → Video Effects", "video filters"),
     ("Track Synchronization", "Tools → Track Synchronization",
      "track sync|synchronization|audio sync|subtitle sync|audio delay|subtitle delay|subtitle timing"),
     ("Media Information", "Tools → Media Information", "media info|current media information"),

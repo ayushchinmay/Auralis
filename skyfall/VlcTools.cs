@@ -37,6 +37,7 @@ public sealed class VlcTools
     static readonly Dictionary<string,Route> Routes = new Dictionary<string,Route> {
         {"vlcprefs", new Route("Preferences Ctrl+P","Simple Preferences")},
         {"vlceffects", new Route("Effects and Filters Ctrl+E","Adjustments and Effects","Audio Effects")},
+        {"vlcvideo", new Route("Effects and Filters Ctrl+E","Adjustments and Effects","Video Effects")},
         {"vlcsync", new Route("Track Synchronization Alt+T","Adjustments and Effects","Synchronization")},
         {"vlcinfo", new Route("Media Information Ctrl+I","Current Media Information","General Alt+G")},
         {"vlccodec", new Route("Codec Information Ctrl+J","Current Media Information","Codec Alt+d")},
@@ -147,6 +148,44 @@ public sealed class VlcTools
         return bar.get_accName(0) == route.tab && Children(bar,Tab).Count(n => n.get_accName(0) == route.tab) == 1;
     }
 
+    IAccessible VideoTab(IntPtr window, out Rectangle box)
+    {
+        // Only the outer tab strip of the player's owned Qt effects window.
+        // The nested controls can alter playback or persist preferences.
+        Require(At(window, Routes["vlceffects"]) || At(window, Routes["vlcsync"]));
+        var bar = Children(ClientObject(window), Client).SelectMany(n => Children(n, Tabs)).Single();
+        var tabs = Children(bar, Tab).ToArray();
+        Require(tabs.Select(n => n.get_accName(0)).SequenceEqual(
+            new[] {"Audio Effects", "Video Effects", "Synchronization"}));
+        var tab = tabs[1];
+        Require(tab.accChildCount == 0 && tab.get_accDefaultAction(0) == "Press");
+        box = Bounds(tab);
+        Require(Bounds(bar).Contains(box));
+        return tab;
+    }
+
+    string ShowVideo(IntPtr window)
+    {
+        Check();
+        if (At(window, Routes["vlcvideo"])) return "present";
+        Rectangle box, latest;
+        VideoTab(window, out box);
+        Check();
+        point(box, "Video Effects");
+        var tab = VideoTab(window, out latest);
+        Require(box == latest && OtherWindows().Single() == window);
+        Check();
+        tab.accDoDefaultAction(0);
+        long until = clock.ElapsedMilliseconds + 1200;
+        do {
+            Check();
+            if (OtherWindows().Single() != window) return "changed";
+            if (At(window, Routes["vlcvideo"])) return "opened";
+            Thread.Sleep(30);
+        } while (clock.ElapsedMilliseconds < until);
+        return "verify";
+    }
+
     public string Open(string key)
     {
         string stage = "window";
@@ -154,8 +193,13 @@ public sealed class VlcTools
             var route = Routes[key];
             Check();
             var before = OtherWindows();
-            if (before.Count != 0)
+            if (before.Count != 0) {
+                if (before.Count == 1 && key == "vlcvideo") {
+                    stage = "changed";
+                    return ShowVideo(before[0]);
+                }
                 return before.Count == 1 && At(before[0],route) ? "present" : "window";
+            }
             stage = "menu";
             Rectangle box, latest;
             Command(route,out box);
@@ -177,9 +221,18 @@ public sealed class VlcTools
                 if (now.Count == 1) {
                     // A new Qt window can become visible before the tab
                     // provider is ready. Retry only the read, never the Press.
-                    try { if (At(now[0],route)) return "opened"; }
+                    bool audio = false;
+                    try {
+                        if (At(now[0],route)) return "opened";
+                        audio = key == "vlcvideo" && At(now[0],Routes["vlceffects"]);
+                    }
                     catch (InvalidOperationException) {}
                     catch (COMException) {}
+                    // Keep the second action outside the read retry block.
+                    if (audio) {
+                        stage = "changed";
+                        return ShowVideo(now[0]);
+                    }
                 }
                 Thread.Sleep(35);
             } while (clock.ElapsedMilliseconds < until);

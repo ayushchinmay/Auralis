@@ -1,5 +1,25 @@
 # Open Computer Use measurements
 
+## Windows source build · VLC Video Effects
+
+With an English VLC 3 player in a disposable portable profile, a synthetic
+“Open video effects in VLC” request opened Adjustments and Effects and
+selected Video Effects. A second invocation confirmed the tab in place.
+Starting from Synchronization switched to Video Effects in the same
+window. A stop after pointing at the tab left Audio Effects selected.
+An independent MSAA reader checked the selected tab list name.
+
+The local qwen3.5:4b router also chose Track Synchronization for “Help me
+inspect audio timing for subtitles in VLC”. The observer verified the
+Synchronization tab. These tests used a private desktop, simulated focus
+and a blank player with audio and video disabled. The normal native
+launcher refused the portable location. A test host then loaded the
+same navigation component against only the signed lab copy.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab vlc/video-voice vlc/video-existing vlc/video-stop vlc/sync vlc/workspace
+```
+
 ## Windows source build · Workspace requests across apps
 
 With empty profiles and blank projects, a single local qwen3.5:4b

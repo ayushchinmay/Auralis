@@ -89,7 +89,9 @@ work offline without a model. See [Audacity preferences](docs/setup.md#open-auda
 **Open a VLC tool.** With English VLC 3 running, try “Where can I fix
 subtitle delay in VLC?” Choose **Open** or enable automatic navigation
 for the session. The cursor opens Track Synchronization and checks the
-selected tab. It leaves timing unchanged. See [VLC tools](docs/setup.md#open-a-vlc-tool).
+selected tab. It leaves timing unchanged. In the Windows source build,
+say “Open video effects in VLC” to open the Video Effects tab in that
+same dialog. See [VLC tools](docs/setup.md#open-a-vlc-tool).
 
 **Find a file in Explorer.** Try “Select the newest PDF in Downloads”
 or “Select Report.pdf in Documents”. Choose **Show file**. For hands-free

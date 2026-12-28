@@ -283,7 +283,7 @@ can change the result. The Paint entry uses a Microsoft community reference.
 | Discord | Quick switcher `Ctrl+K` | Windows defaults | [Guide](https://support.discord.com/hc/en-us/articles/115000070311-Quick-Switcher) |
 | Zoom Workplace | Keyboard shortcuts `Settings → Keyboard shortcuts` | Windows defaults | [Guide](https://support.zoom.com/hc/id/article?id=zm_kb&sysparm_article=KB0067050) |
 | Slack Desktop | Keyboard shortcuts `Ctrl+/` | Windows defaults | [Guide](https://slack.com/help/articles/115003340723-Navigate-Slack-with-your-keyboard) |
-| VLC media player | Tools → Preferences, Effects and Filters, Track Synchronization, Media Information, Codec Information, Customize Interface<br>Preferences shortcut `Ctrl+P` | English Windows VLC 3 | [Tools](setup.md#open-a-vlc-tool) |
+| VLC media player | Tools → Preferences, Effects and Filters → Video Effects, Track Synchronization, Media Information, Codec Information, Customize Interface<br>Preferences shortcut `Ctrl+P` | English Windows VLC 3 | [Tools](setup.md#open-a-vlc-tool) |
 | OBS Studio | Setup wizard `Tools → Auto-Configuration Wizard`<br>Audio meters `Audio Mixer` | Windows defaults | [Guide](https://obsproject.com/kb/Quick-Start-Guide) |
 | Blender | Menu search `F3` | Default Blender keymap | [Guide](https://docs.blender.org/manual/en/4.1/interface/controls/templates/operator_search.html) |
 | GIMP | Keyboard shortcuts `Edit → Keyboard Shortcuts` | Windows defaults | [Guide](https://docs.gimp.org/en_GB/gimp-help-keyboard-shortcuts.html) |

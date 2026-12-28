@@ -15,14 +15,14 @@ class VlcNavigation(unittest.TestCase):
         commands = voice.vocabulary(False, ask=True, browser="named")
         self.assertNotIn("point to the next tab", commands)
         self.assertIn("point to the next tab", voice.vocabulary(False, ask=True, browser="vlc.exe"))
-        self.assertEqual(len(editors.DESTINATIONS["vlc"]), 6)
+        self.assertEqual(len(editors.DESTINATIONS["vlc"]), 7)
         for key, item in editors.DESTINATIONS["vlc"].items():
             with self.subTest(key=key):
                 route = (("vlc", key),)
                 prompt = commands["open " + item.title.lower() + " in v l c"]
                 self.assertEqual(navigation.named_app(prompt), "vlc")
                 self.assertEqual(navigation.plan(prompt, "VLC.exe"), route)
-                self.assertEqual(navigation.cost(route), 2)
+                self.assertEqual(navigation.cost(route), 3 if key == "vlcvideo" else 2)
                 self.assertEqual(app_guide.lookup(None, item.title+" in VLC")[2], item.path)
                 for alias in item.aliases:
                     self.assertEqual(navigation.plan("Open "+alias, "vlc.exe"), route)
@@ -38,6 +38,9 @@ class VlcNavigation(unittest.TestCase):
         for command, key in (
                 ("Where are Preferences in VLC?", "vlcprefs"),
                 ("Where can I fix subtitle delay in VLC?", "vlcsync"),
+                ("Where are the video effects in VLC?", "vlcvideo"),
+                ("Open video filters in VLC", "vlcvideo"),
+                ("Show me where to adjust video effects in VLC", "vlcvideo"),
                 ("Show me where to sync audio with video in VLC", "vlcsync"),
                 ("Where is the audio codec in VLC media player?", "vlccodec"),
                 ("In VLC, show me which codec this video uses", "vlccodec"),
@@ -72,6 +75,18 @@ class VlcNavigation(unittest.TestCase):
                     app_sequence.fixed_steps(command)
         self.assertTrue(app_sequence.parse("Open Chrome then open subtitle sync in VLC"))
         self.assertTrue(app_sequence.parse("Open VLC and Chrome"))
+
+    def test_effects_require_the_correct_media_and_a_terminal_dialog(self):
+        for phrase, expected in (("video filters for my movie", "vlcvideo"),
+                                 ("audio filters for my music", "vlceffects")):
+            purpose, = goal_views.single("Show me " + phrase + " in VLC", "vlc.exe")
+            self.assertEqual(tuple(dict(purpose.choices)), (expected,))
+        for text in ("Enable video effects in VLC", "Open video effects then save in VLC",
+                     "Open Video Effects in VLC then open Word", "Apply video filters in VLC"):
+            self.assertFalse(navigation.plan(text, "vlc.exe"))
+            self.assertFalse(app_sequence.parse(text, ai=True))
+        self.assertEqual(voice.vocabulary(False, ask=True, browser="vlc.exe")["open video effects"],
+                         "Open Video Effects")
 
     def test_picked_process_must_match_the_verified_image(self):
         approved = Path("approved/vlc.exe")

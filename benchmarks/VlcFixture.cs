@@ -21,12 +21,16 @@ static class VlcFixture {
                 EventWaitHandleRights.Synchronize | EventWaitHandleRights.Modify)) {
             int marks = 0;
             var tools = new VlcTools(new IntPtr(long.Parse(args[1])),pid,stop,(box,caption) => {
-                if (++marks != 1 || box.Width<=0 || box.Height<=0 || !caption.StartsWith("Tools")) throw new Exception();
+                bool video = args[3] == "vlcvideo" && caption == "Video Effects";
+                if (++marks > (video ? 2 : 1) || box.Width<=0 || box.Height<=0 ||
+                    (!video && !caption.StartsWith("Tools"))) throw new Exception();
+                if (video && File.Exists(Path.Combine(folder,"stop-before-tab"))) stop.Set();
                 if (File.Exists(Path.Combine(folder,"stop-before-action"))) stop.Set();
             });
             string result = tools.Open(args[3]);
             Console.WriteLine(result);
-            return marks != (result == "opened" || result == "changed" ? 1 : 0) ? 4 : 0;
+            int expected = args[3] == "vlcvideo" && !File.Exists(Path.Combine(folder,"existing-dialog")) ? 2 : 1;
+            return marks != (result == "opened" || result == "changed" ? expected : 0) ? 4 : 0;
         }
     }
 }

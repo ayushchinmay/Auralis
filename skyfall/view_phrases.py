@@ -64,6 +64,7 @@ _CODE = {
     "quick": (r"(?:where|how) to (?:locate|find|open) (?:a )?file by name",),
 }
 _VLC = {
+    "vlcvideo": (_SETTING + r"video (?:effects|filters|adjustments)",),
     "vlcsync": (r"(?:(?:where|how) to (?:adjust|fix|correct|change|set) )?(?:the )?"
                 r"(?:audio|sound|subtitle) (?:delay|sync|timing|synchronization)",
                 r"(?:where|how) to (?:sync|synchronize) (?:the )?(?:audio|subtitles)(?: with (?:the )?video)?"),

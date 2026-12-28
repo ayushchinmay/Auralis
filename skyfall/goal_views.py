@@ -49,6 +49,7 @@ _OTHER = {
     "vlcinfo": ("general information about the current media", "metadata artist album"),
     "vlctoolbars": ("layout of the player controls", "toolbar toolbars layout"),
     "vlceffects": ("audio equalizer and effects", "equalizer effects filters"),
+    "vlcvideo": ("video effects and visual filters", "effects filters adjustments"),
     "vlcprefs": ("player preferences", "settings preferences"),
     "viewer": ("three dimensional board preview", "render rendering dimensions dimensional three preview"),
     "preferences": ("general editor preferences", "preferences"),
@@ -178,6 +179,11 @@ def _options(app, phrase):
         views = _CODE
     else:
         views = {k: v for k, v in _OTHER.items() if k in editors.DESTINATIONS[app]}
+        if app == "vlc":
+            if not words.intersection({"video", "visual"}):
+                views.pop("vlcvideo")
+            elif not words.intersection({"audio", "equalizer"}):
+                views.pop("vlceffects")
     return tuple((key, detail) for key, (detail, cues) in views.items() if words.intersection(cues.split()))
 
 

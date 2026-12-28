@@ -20,6 +20,7 @@ from skyfall.session import Session
 
 SPEECH = {"stats": "open board statistics", "palette": "open command palette",
           "player-voice": "where are preferences in v l c",
+          "video-voice": "open video effects in v l c",
           "audacity-pages": "where can i reduce audio latency in audacity",
           "erc": "open electrical rules checker", "named-palette": "open command palette in vs code",
           "named-stats": "open board statistics in key cad",

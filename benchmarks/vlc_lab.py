@@ -85,14 +85,19 @@ def exercise_vlc(name, home, job, task, audio):
 
         choices = {
             "prefs": ("Open preferences in VLC", "vlcprefs", "Simple Preferences", None),
+            "workspace": ("Help me inspect audio timing for subtitles in VLC", "vlcsync",
+                          "Adjustments and Effects", "Synchronization"),
             "sync": ("Where can I fix subtitle delay in VLC?", "vlcsync", "Adjustments and Effects", "Synchronization"),
             "player-voice": ("Where are Preferences in VLC?", "vlcprefs", "Simple Preferences", None),
+            "video-voice": ("Open Video Effects in VLC", "vlcvideo", "Adjustments and Effects", "Video Effects"),
+            "video": ("Open Video Effects in VLC", "vlcvideo", "Adjustments and Effects", "Video Effects"),
             "effects": ("Open Effects and Filters in VLC", "vlceffects", "Adjustments and Effects", "Audio Effects"),
             "codec": ("Open Codec Information in VLC", "vlccodec", "Current Media Information", "Codec Alt+d"),
             "media": ("Open Media Information in VLC", "vlcinfo", "Current Media Information", "General Alt+G"),
             "custom": ("Open toolbar editor in VLC", "vlctoolbars", "Toolbars Editor", "Main Toolbar"),
         }
-        command, key, title, page = choices["sync" if task == "stop" else task]
+        choice = {"stop": "sync", "video-stop": "video", "video-existing": "sync"}.get(task, task)
+        command, key, title, page = choices[choice]
         run = Run()
         with compiled_helper(run, "EditorNav") as program:
             image = home/"EditorNav.exe"
@@ -147,8 +152,26 @@ def exercise_vlc(name, home, job, task, audio):
                                   (65, requested[-1] if requested else origin)))
         if task == "stop":
             (home/"stop-before-action").touch(exist_ok=False)
+        if task == "video-stop":
+            (home/"stop-before-tab").touch(exist_ok=False)
         wait()
-        if task == "player-voice":
+        model = None
+        if task == "workspace":
+            panel.checkbox.invoke()
+            wait()
+            panel.auto_toggle.invoke()
+            panel.text.set(command)
+            panel.preview()
+            check(panel.navigation_action() == "Run plan" and not requested and
+                  not panel.automatic_action() and "Track Synchronization" in panel.detail.cget("text"),
+                  "unexpected workspace preview")
+            with patch.object(session, "model_call", wraps=session.model_call) as calls:
+                panel.open_button.invoke()
+                wait()
+                check(calls.call_count == 1 and session.router, "model selection " + panel.detail.cget("text"))
+                model = session.router.row["selected_model"]
+            panel.checkbox.invoke()
+        elif task in ("player-voice", "video-voice"):
             from threading import Event
             from benchmarks.installed_voice_lab import speech_only
             from benchmarks.voice_lab import chunks
@@ -173,11 +196,42 @@ def exercise_vlc(name, home, job, task, audio):
         check(not session.router and not panel.work.pid and not panel.work.check, "leaked connection")
         lab.isolated(desk, name)
         windows = [(h,t) for h,t in lab.windows(desk,child.pid) if h != hwnd]
+        if task == "video-stop":
+            check(rows[0]["status"] == "changed" and not panel.work.app_replay and len(windows) == 1
+                  and "Audio Effects" in inspect_tabs(windows[0][0], child.pid), "tab interruption " + str(rows))
+            return dict(stopped=True, page="Audio Effects")
         if task=="stop":
             check(not windows and rows[0]["status"]=="changed" and not panel.work.app_replay, "stop")
             return dict(stopped=True, dialogs=0)
         check(rows[0]["status"]=="opened" and panel.work.app_replay, "status "+str(rows))
         check(len(windows)==1 and windows[0][1]==title, "wrong dialog")
+        if task == "video-existing":
+            check("Synchronization" in inspect_tabs(windows[0][0], child.pid), "missing initial tab")
+            (home/"existing-dialog").touch(exist_ok=False)
+            requested.clear()
+            panel.text.set("Open video filters in VLC")
+            panel.open_button.invoke()
+            wait()
+            actions = [(r["action"], r["status"]) for r in run.events if r["event"] == "editor_navigation"]
+            check(actions == [("vlcsync", "opened"), ("vlcvideo", "opened")] and requested == [hwnd]
+                  and windows == [(h,t) for h,t in lab.windows(desk,child.pid) if h != hwnd]
+                  and "Video Effects" in inspect_tabs(windows[0][0], child.pid), "reused dialog " + str(actions))
+            return dict(reused=True, verified=actions, model=None)
+        if task in ("video", "video-voice"):
+            guard = navigation._VlcVideoGuard((65, hwnd), None, hwnd, child.pid)
+            guard.target_focus = None
+            check(not guard._allows_focus(windows[0][0]), "early dialog focus")
+            guard.opening = True
+            check(guard._allows_focus(windows[0][0]) and not guard._allows_focus(origin),
+                  "unexpected dialog focus")
+            requested.clear()
+            panel.text.set(command)
+            panel.open_button.invoke()
+            wait()
+            states = [e["status"] for e in run.events if e["event"] == "editor_navigation"]
+            check(states == ["opened", "present"] and requested == [hwnd] and
+                  windows == [(h,t) for h,t in lab.windows(desk,child.pid) if h != hwnd],
+                  "repeat toggled the dialog " + str(states))
         if task == "sync":
             # With a nonmodal page visible, the adapter may confirm that
             # page but must not toggle it or switch to another tool.
@@ -193,7 +247,7 @@ def exercise_vlc(name, home, job, task, audio):
             check(windows == [(h,t) for h,t in lab.windows(desk,child.pid) if h != hwnd], "changed dialog")
         if page:
             check(page in inspect_tabs(windows[0][0],child.pid), "wrong page")
-        return dict(verified=key, page=page, model=None, portable_blocked=True)
+        return dict(verified=key, page=page, model=model, portable_blocked=True)
 
 
 def inspect_tabs(hwnd, pid):

@@ -260,6 +260,35 @@ def checked_image(routes, pid, handle):
         yield
 
 
+class _VlcVideoGuard(DispatchGuard):
+    """Accept one focus handoff to VLC's owned effects tool on the player thread."""
+    def __init__(self, boundary, stop, handle, pid):
+        super().__init__(boundary, stop, target_focus=handle)
+        self.player, self.pid = handle, pid
+        self.opening = False
+
+    def _allows_focus(self, hwnd):
+        if super()._allows_focus(hwnd):
+            return True
+        if not self.opening or not hwnd or self.boundary[1] != self.player or hwnd == self.player:
+            return False
+        import ctypes as c
+        from ctypes import wintypes as w
+        from .named_window import Desktop
+        desktop = Desktop()
+        owner, child = w.DWORD(), w.DWORD()
+        thread = desktop.identity(self.player, c.byref(owner))
+        name = c.create_unicode_buffer(80)
+        if (not thread or owner.value != self.pid or desktop.identity(hwnd, c.byref(child)) != thread
+                or child.value != self.pid or desktop.owner(hwnd, 4) != self.player
+                or not desktop.shown(hwnd) or not desktop.enabled(hwnd)
+                or not desktop.window_class(hwnd, name, len(name)) or name.value != "Qt5QWindowToolSaveBits"):
+            return False
+        title = c.WinDLL("user32", winmode=0x800).GetWindowTextW
+        title.argtypes = [w.HWND, w.LPWSTR, c.c_int]
+        return bool(title(hwnd, name, len(name)) and name.value == "Adjustments and Effects")
+
+
 def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=None, spare=0):
     """One input boundary across the batch, one new observation per destination."""
     if page := preference_page(routes):
@@ -270,7 +299,9 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
         return [state]
     results = []
     editor = routes[0][0] in editors.DESTINATIONS
-    with (DispatchGuard(boundary, stop, target_focus=handle) as guard,
+    video = tuple(routes) == (("vlc", "vlcvideo"),)
+    monitor = _VlcVideoGuard(boundary, stop, handle, pid) if video else DispatchGuard(boundary, stop, target_focus=handle)
+    with (monitor as guard,
           checked_image(routes, pid, handle),
           compiled_helper(run, "EditorNav" if editor else "BrowserNav") as program):
         for index, (app, action) in enumerate(routes):
@@ -296,6 +327,8 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
             elif alternate:
                 args.append("allow-view")
             via_menu = None
+            if video:
+                guard.opening = True
             try:
                 result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                         stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW, timeout=10)

@@ -161,6 +161,7 @@ DESTINATIONS = {
     "vlc": {
         "vlcprefs": player_tool("Preferences"),
         "vlceffects": player_tool("Effects and Filters"),
+        "vlcvideo": player_tool("Video Effects"),
         "vlcsync": player_tool("Track Synchronization"),
         "vlcinfo": player_tool("Media Information"),
         "vlccodec": player_tool("Codec Information"),
