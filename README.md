@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.164.0/Open-Computer-Use-0.164.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.165.0/Open-Computer-Use-0.165.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.164.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.165.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -25,7 +25,16 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.164.0** · In **Ask**, pick a supported audio settings window
+**New in 0.165.0** · Ask **Which sites can run JavaScript in Chrome?**
+The cursor opens the matching page and leaves the settings unchanged.
+You can also ask which sites can show images or pop-ups. Chrome may
+show site names on screen. The assistant leaves the site list unread.
+
+Cursor captions now appear earlier on short menu moves. On the offline
+Sudoku board, **Sudoku hint** can trace an XY-chain to explain why a
+digit can be ruled out.
+
+**Audio settings** · In **Ask**, pick a supported audio settings window
 and ask **Where can I reduce audio latency?** The cursor finds buffer
 settings without loading a model. Try **Where are my sample rate and
 buffer size?** to locate both controls without changing their values.
@@ -44,7 +53,7 @@ Enable automatic navigation for hands-free follow-ups.
 Ask **Where is my browsing history in Edge?** to open the full page.
 History may be private, so check who can see your screen. The cursor
 shows a rotating blue arc while a navigation step is taking time.
-[See the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.164.0/docs/setup.md#return-to-the-previous-tool-windows-01640).
+[See the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.165.0/docs/setup.md#return-to-the-previous-tool-windows-01650).
 
 **Voice follow-ups** - In **Ask**, leave the window unselected and say
 **Open Search in VS Code**, then **Now show me compiler warnings**.
@@ -53,7 +62,7 @@ Enable automatic navigation to open Problems hands-free.
 For a description like **Now show me the files changed with Git**,
 review the choices and choose **Open with AI**. Once the assistant
 verifies the view, **Reuse views** can open it again in that window
-with AI turned off. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.164.0/docs/setup.md#describe-the-next-view-in-the-same-app).
+with AI turned off. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.165.0/docs/setup.md#describe-the-next-view-in-the-same-app).
 
 **More offline commands** - Start in **Ask** without a picked window. Say
 **Open Search in VS Code**, then **Now open Extensions**. Or ask
@@ -85,7 +94,7 @@ opens both pages and reports the defaults without changing them.
 Individual sites may have exceptions.
 
 **Find a tool** · In **Ask**, leave the window unselected and open
-**App guide → Tools**. Search 191 destinations by app or task. Try
+**App guide → Tools**. Search 195 destinations by app or task. Try
 `VS Code git`, then choose **Preview** to review the command or **Open**
 to jump to Source Control. Windows Settings opens directly. Other apps
 must be running unless you allow startup in Ask.
