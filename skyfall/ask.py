@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack, closing
 from dataclasses import dataclass, replace
+from hashlib import sha256
 import os
 import re
 import sys
@@ -123,6 +124,7 @@ class Workspace:
         self.menu_hints = None
         self.settings_dialog = None
         self.page_meanings = {}
+        self._button_meanings = {}
         self.guide_meanings = {}
         self.page_categories = {}
         self.sudoku_target = None
@@ -166,7 +168,14 @@ class Workspace:
             detail += " Review undo to restore the previous state."
         return title, detail.strip()
 
+    def clear_tab_hints(self):
+        from .tabs import WinTabs
+        self._button_meanings.clear()
+        if self.kind == "tabs" and isinstance(getattr(self.session, "backend", None), WinTabs):
+            self.session.backend.control_routes.clear()
+
     def _drop_adapter(self):
+        self.clear_tab_hints()
         self.tab_replay = ""
         self.tree_replay = ""
         self._view_binding = self._pending_phrase = None
@@ -864,7 +873,13 @@ class Workspace:
                     self._view_binding = None
                     self.discard()
                     raise
-            goal = tab_explore.resolve(self.session, query, guard)
+            key = None
+            remembered = None
+            if query.inferred and query.role == "button":
+                key = sha256(query.label.encode("ascii")).digest()
+                if self.kind == "tabs" and not self.session.backend.closed:
+                    remembered = self._button_meanings.pop(key, None)
+            goal = remembered or tab_explore.resolve(self.session, query, guard)
             if goal is None:
                 if query.role == "checkbox":
                     return Review("navigation", "No clear setting", "Try “Find and turn on gridlines”.", "abstain")
@@ -894,6 +909,7 @@ class Workspace:
                                                         phrase=text if query.inferred else None)
             except BaseException as error:
                 # Abandon the private bridge, even if it is waiting on a step acknowledgement.
+                self.clear_tab_hints()
                 self.kind = self.pending = self.ticket = None
                 self.session.disconnect(error)
                 raise
@@ -903,6 +919,8 @@ class Workspace:
             title = {"missing": "No matching tab", "ambiguous": "Multiple matches", "limit": "Tab limit"}[result]
             detail = ("The search needs more steps than allowed." if result == "limit" else
                       "Returned to the starting tab." if moves else "The starting tab is still open.")
+            if result == "limit" and moves:
+                detail += " Returned to the starting tab."
             if goal.tab and result == "missing":
                 title = "Tab or control not found"
             if query.inferred and goal.role == "checkbox":
@@ -910,6 +928,10 @@ class Workspace:
             return Review("navigation", title, detail, result, query.inferred)
         self.session.can_undo = view != origin
         self.tab_replay = goal.command()
+        if key and not stop.is_set():
+            self._button_meanings[key] = goal
+            if len(self._button_meanings) > 16:
+                self._button_meanings.pop(next(iter(self._button_meanings)))
         state = "opened" if view != origin else "present"
         self.session.run.emit(dict(event="tabs", status="verified", tab_ms=elapsed(start)))
         if bundled_helpers() and not stop.is_set():
@@ -924,6 +946,8 @@ class Workspace:
             detail = f"“{goal.label}” · {answer(goal.question, observed)}"
         elif goal.role != "tab":
             detail += " Found “" + goal.label + "” without activating it."
+        if remembered:
+            detail += " Reused the verified label without a model call."
         if goal.tab:
             detail = f"{goal.tab.title()} · " + detail
         if self.session.can_undo:

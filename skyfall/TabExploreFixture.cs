@@ -118,6 +118,13 @@ static class TabExploreFixture
                                     page.Content = null;
                                     ((TabItem)tabs.Items[1]).Content = content;
                                     break;
+                                case "movezoom":
+                                    var advanced = (StackPanel)((TabItem)tabs.Items[3]).Content;
+                                    var playback = (StackPanel)((TabItem)tabs.Items[1]).Content;
+                                    advanced.Children.RemoveAt(0);
+                                    playback.Children.Add(ActionButton("Zoom in"));
+                                    break;
+                                case "renameadvanced": ((TabItem)tabs.Items[3]).Header = "Extras"; break;
                                 case "reorder":
                                     var last = tabs.Items[3];
                                     tabs.Items.RemoveAt(3);

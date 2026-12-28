@@ -1,5 +1,21 @@
 # Open Computer Use measurements
 
+## Repeating a Windows control search from source
+
+On an offscreen four-tab WPF fixture with simulated focus, the first
+request to magnify the active illustration took three tab selections
+and one local qwen3.5:4b call (2,048 context, no reported VRAM spill).
+After undo, the same request took one selection and zero additional
+model calls. Both searches opened the page containing Zoom in and
+left the button untouched. Undo moves are excluded.
+
+The companion trial moved the button to another page. The cursor found
+it with the full budget. With two moves available it checked the old
+page, returned, then discarded the shortcut. A renamed page or a
+cleared hint caused no movement under that limit. Reproduce with
+`python -B -m benchmarks.tab_explore_lab` and its `--ai` variant.
+These are fixture results, not live app or competitor timings.
+
 ## Named Windows tabs from source
 
 A four-tab WPF fixture exposed two Mute checkboxes in opposite states.

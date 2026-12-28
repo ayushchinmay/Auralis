@@ -1754,6 +1754,7 @@ class Panel(RoutinePanel):
         self.work.tab_replay = ""
         self.work.tree_replay = ""
         self.work.settings_dialog = None
+        self.work.clear_tab_hints()
         self.work.page_meanings.clear()
         self.work.guide_meanings.clear()
         self.work.page_categories.clear()
@@ -2058,6 +2059,7 @@ class Panel(RoutinePanel):
     def change_ai(self):
         self.resume_on_insert = False
         if not self.ai.get():
+            self.work.clear_tab_hints()
             self.work.page_meanings.clear()
             self.work.guide_meanings.clear()
         self.reset()
@@ -2218,6 +2220,7 @@ class Panel(RoutinePanel):
                       lambda _: self.message("Hint remembered", "This phrase will reuse the meaning until you disconnect."))
 
     def forget_hints(self):
+        self.work.clear_tab_hints()
         self.work.page_meanings.clear()
         self.work.guide_meanings.clear()
         self.dispatch(self.session.forget_hints,

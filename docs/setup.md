@@ -129,7 +129,18 @@ rechecks both the selected tab and the checkbox before applying it.
 You can also type “Find a setting to make long lines fit in the editor
 on the Display tab”. The model cannot choose a different tab.
 
-Without a tab name, the cursor checks the current page first, then other tabs in order. It
+Without a tab name, the cursor checks the current page first. When you ask
+to open the tab containing a control, it can try the last verified tab next.
+It checks the tab identity and looks for the control again. If the control
+moved, the cursor searches the other tabs in order when the move limit
+allows, or returns to the starting tab while the window remains stable.
+State questions and changes skip this shortcut.
+
+With local AI enabled, repeating a button description can also reuse its
+verified label. **Forget hints** or disconnect to clear both kinds of
+shortcuts. They stay in memory and never grant permission to act.
+
+The cursor
 leaves the first page with a single match open. The app must expose controls
 under the selected tab in Windows UI Automation. A miss or duplicate on a
 page returns you to the starting tab if the window is still stable. The

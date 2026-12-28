@@ -153,10 +153,31 @@ def routes(work, send):
         _, prior = send("state")
         reply = explore(work, text)
         active, selections = send("state")
-        check(not reply.inferred and reply.outcome == "opened" and active == target and selections - prior == target - 1,
+        expected = 1 if text == BIGGER else target - 1
+        check(not reply.inferred and reply.outcome == "opened" and active == target and selections - prior == expected,
               f"expected tab {target}, got {active} after {selections - prior} selections ({reply.outcome})")
         restore(work, send, active, selections)
     replay(work, send, repeat_intent=True)
+
+
+def learned_route(work, send, mutation):
+    check(explore(work, ZOOM).outcome == "opened" and send("state") == (4, 3), "first route")
+    restore(work, send, 4, 3)
+    if mutation == "forget":
+        work.clear_tab_hints()
+    else:
+        send("renameadvanced" if mutation == "rename" else "movezoom")
+    if mutation == "fallback":
+        check(explore(work, ZOOM).outcome == "opened" and send("state") == (2, 6),
+              "moved control did not trigger a fresh search")
+        restore(work, send, 2, 6)
+        return
+    with patch.dict(work.session.config["safety"], max_batch=2):
+        expected = 6 if mutation == "move" else 4
+        check(explore(work, ZOOM).outcome == "limit" and send("state") == (1, expected),
+              "invalidated route or rollback failed")
+        check(explore(work, ZOOM).outcome == "limit" and send("state") == (1, expected),
+              "missed route was retried")
 
 
 def semantic(work, send):
@@ -168,9 +189,15 @@ def semantic(work, send):
     row = work.session.router.row
     check(row["selected_model"] and row["vram_spill"] is False and row["num_ctx"] == 2048, "model residency")
     restore(work, send, 4, 3)
+    with patch.dict(work.session.config["safety"], max_batch=2):
+        again = explore(work, MAGNIFY, ai=True)
+        check(again.outcome == "opened" and "without a model call" in again.detail and send("state") == (4, 5),
+              "repeat used an unnecessary selection or inference")
+        work.session.model_call.assert_called_once()
+        restore(work, send, 4, 5)
     replay(work, send)
     return dict(model=row["selected_model"], vram_spill=row["vram_spill"], num_ctx=row["num_ctx"],
-                opened=1, undo=1)
+                opened=2, undo=2, repeat_moves=1)
 
 
 def interrupted(work, send):
@@ -226,6 +253,9 @@ def exercise(*, installed=False, ai=False):
                     routes(work, send)
                 with fixture(program, config, run) as (work, send):
                     scoped_routes(work, send)
+                for mutation in ("forget", "rename", "move", "fallback"):
+                    with fixture(program, config, run) as (work, send):
+                        learned_route(work, send, mutation)
                 with fixture(program, config, run) as (work, send):
                     interrupted(work, send)
                 for mutation in ("rename", "replace"):
@@ -233,7 +263,7 @@ def exercise(*, installed=False, ai=False):
                         stale(work, send, mutation)
                 with fixture(program, config, run) as (work, send):
                     stale_undo(work, send)
-                report = dict(scoped=True, opened=12, inquiries=5, undo=8, restored=5, stop=True, stale=2, stale_undo=True, first_ms=first)
+                report = dict(shortcut_checks=4, scoped=True, opened=12, inquiries=5, undo=8, restored=5, stop=True, stale=2, stale_undo=True, first_ms=first)
         check(run.events and not any(term in str(run.events).lower() for term in (
             "general", "playback", "recording", "advanced", "monitor", "mute", "channels", "zoom in",
             "private", "balance", "width", "synthetic entry", "dormant", "landscape", "things bigger",

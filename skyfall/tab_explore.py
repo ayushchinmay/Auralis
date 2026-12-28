@@ -2,6 +2,7 @@
 
 from base64 import b64encode
 from dataclasses import dataclass, replace
+from hashlib import sha256
 import re
 
 from . import editors, meaning
@@ -215,19 +216,31 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
     label = b64encode(goal.label.encode("ascii")).decode("ascii")
     mode = "display" if goal.desired is not None else ("read-" if goal.question else "") + goal.role
     command = f"seek {mode} {label} {limit} {guard.signal.key} {boundary_string(guard.boundary)}"
+    key = None
+    preferred = 0
+    route = None
+    if not (goal.tab or goal.question or goal.desired is not None or goal.role == "tab"):
+        key = sha256(goal.command().encode("ascii")).digest()
+        prior = bridge.control_routes.pop(key, None)
+        if prior:
+            index, token = prior
+            if index <= origin.count and index != origin.active and limit >= 2:
+                preferred = index
+                command += f" @{index}:{token}"
     if goal.tab:
         command += " " + b64encode(goal.tab.encode("ascii")).decode("ascii")
     direct = goal.role == "tab"
     required = 2 if goal.tab else origin.count
     order = [n for n in range(1, origin.count+1) if n != origin.active]
     current = origin
+    jumped = False
     moves = 0
     while True:
         verify(guard.stop)
         guard.check()
         reply = bridge._ask(command, cancelled=guard.stop)
         guard.check()
-        match = re.fullmatch(r"(step|found|missing|ambiguous|limit) ([1-9][0-9]?)"
+        match = re.fullmatch(r"(step|jump|found|missing|ambiguous|limit) ([1-9][0-9]?)"
                              r"(?: ([a-z]+)(?: ([A-Za-z0-9+/]{43}=))?)?", reply)
         if not match:
             raise ProbeError("tabs_unverified")
@@ -237,6 +250,8 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
             if reading not in ("checked", "unchecked", "mixed") or not match[4]:
                 raise ProbeError("tabs_unverified")
             reading = (reading, match[4])
+        elif state == "found" and key and reading == "route" and match[4]:
+            route, reading = match[4], None
         elif match[4]:
             raise ProbeError("tabs_unverified")
         elif goal.question and state == "found":
@@ -245,12 +260,21 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
                 raise ProbeError("tabs_unverified")
         elif reading:
             raise ProbeError("tabs_unverified")
-        if state != "step":
+        if state == "jump":
+            if moves or destination.active != preferred:
+                raise ProbeError("tabs_unverified")
+            jumped = True
+            order.remove(preferred)
+            order.insert(0, preferred)
+        elif state != "step":
             break
         if current == destination or moves >= limit or (moves and (current == origin or direct)):
             raise ProbeError("tabs_unverified")
         if goal.tab:
             if limit < 2 or (moves and destination != origin):
+                raise ProbeError("tabs_unverified")
+        elif jumped and origin.count > limit:
+            if moves and destination != origin:
                 raise ProbeError("tabs_unverified")
         elif not direct and (origin.count > limit or (destination != origin and
                 (moves >= len(order) or destination.active != order[moves]))):
@@ -258,12 +282,12 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
         moves += 1
         if progress:
             label = "Returning to the starting tab" if destination == origin else f"Checking tab {destination.active}"
-            progress(moves, 1 if direct else required, label)
+            progress(moves, 1 if direct else 2 if jumped and required > limit else required, label)
         current = destination
         command = "continue"
     if (current != destination or (state != "found" and current != origin)
             or (state == "found" and moves and current == origin)
-            or (state == "limit" and (direct or moves or required <= limit or origin.count == 1))
+            or (state == "limit" and (direct or (moves and not jumped) or required <= limit or origin.count == 1))
             or (state == "missing" and not goal.tab and not direct and origin.count > 1 and moves != origin.count)):
         raise ProbeError("tabs_postcondition")
     verify(guard.stop)
@@ -272,4 +296,8 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
         raise ProbeError("tabs_stale")
     guard.check()
     verify(guard.stop)
+    if route and not guard.stop.is_set():
+        bridge.control_routes[key] = (current.active, route)
+        if len(bridge.control_routes) > 16:
+            bridge.control_routes.pop(next(iter(bridge.control_routes)))
     return reading or state, current, moves

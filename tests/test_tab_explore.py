@@ -233,6 +233,48 @@ class SeekTests(TestCase):
         self.bridge.receive.side_effect = replies
         return seek(self.bridge, self.goal, self.origin, limit, 35, self.guard, self.check, progress)
 
+    def learn_last_tab(self):
+        token = "a"*43 + "="
+        self.run_seek("step 1", "step 3", "found 3 route " + token, "window 35", "view 3 3")
+        self.assertEqual(list(self.bridge.control_routes.values()), [(3, token)])
+        self.bridge.process.stdin.write.reset_mock()
+        return token
+
+    def test_shortcut_is_consumed_and_reverified(self):
+        token = self.learn_last_tab()
+        self.assertEqual(self.run_seek("jump 3", "found 3 route " + token, "window 35", "view 3 3", limit=2),
+                         ("found", Strip(3, 3), 1))
+        sent = self.bridge.process.stdin.write.call_args_list[0].args[0]
+        self.assertTrue(sent.endswith((" @3:" + token + "\n").encode()))
+        self.assertEqual(self.run_seek("jump 3", "step 2", "limit 2", "window 35", "view 3 2", limit=2),
+                         ("limit", self.origin, 2))
+        self.assertFalse(self.bridge.control_routes)
+        with self.assertRaisesRegex(ProbeError, "tabs_unverified"):
+            self.run_seek("jump 3")
+
+    def test_full_search_after_a_shortcut_miss_skips_visited_page(self):
+        self.learn_last_tab()
+        self.assertEqual(self.run_seek("jump 3", "step 1", "found 1", "window 35", "view 3 1"),
+                         ("found", Strip(3, 1), 2))
+        self.learn_last_tab()
+        with self.assertRaises(ProbeError):
+            self.run_seek("jump 3", "step 1", "step 3")
+        self.assertFalse(self.bridge.control_routes)
+
+    def test_no_shortcut_for_changed_role_inquiry_or_unverified_target(self):
+        self.learn_last_tab()
+        for goal in (Goal("checkbox", "monitor"), Goal("button", "monitor", tab="recording"),
+                     Goal("checkbox", "monitor", question="checked")):
+            self.goal = goal
+            with self.assertRaises(ProbeError):
+                self.run_seek("jump 3")
+        self.goal = Goal("button", "monitor")
+        with self.assertRaises(ProbeError):
+            self.run_seek("jump 1")
+        with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+            self.run_seek("step 1", "found 1 route " + "a"*43 + "=", "window 77")
+        self.assertFalse(self.bridge.control_routes)
+
     def test_named_page_allows_one_detour_with_a_reserved_return(self):
         self.goal = request("Find the Monitor button on the Recording tab")
         self.assertEqual(self.run_seek("step 3", "found 3", "window 35", "view 3 3", limit=2),

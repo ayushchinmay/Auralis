@@ -171,11 +171,11 @@ sealed partial class TabBridge
     }
 
     View SeekMove(View state, int destination, int origin, EventWaitHandle stop,
-                  ControlType role, string label, string[] evidence, bool read = false)
+                  ControlType role, string label, string[] evidence, bool read = false, bool shortcut = false)
     {
         CheckInput(stop);
         Require(destination != state.current && destination >= 1 && destination <= state.selectors.Length, "range");
-        Console.WriteLine("step " + destination);
+        Console.WriteLine((shortcut ? "jump " : "step ") + destination);
         Console.Out.Flush();
         Require(Console.ReadLine() == "continue", "cancelled");
         var age = Stopwatch.StartNew();
@@ -221,6 +221,14 @@ sealed partial class TabBridge
         return label;
     }
 
+    // A hint can change the order of a read-only search. It cannot
+    // establish that the target control is still there.
+    static string PageHint(View view, int index, string role, string label)
+    {
+        return Fingerprint(role + "|" + label + "|" + String.Join(",", view.ids[view.headers.Length]) +
+                           "|" + String.Join(",", view.ids[index-1]) + "|" + view.headers[index-1]);
+    }
+
     void Seek(string command)
     {
         var args = command.Split(' ');
@@ -244,8 +252,20 @@ sealed partial class TabBridge
             default: throw new InvalidOperationException("range");
         }
         string label = SeekLabel(args[2]);
-        string tab = args.Length == 8 ? SeekLabel(args[7]) : null;
-        Require(tab == null || role != ControlType.TabItem, "range");
+        string tab = null, hint = null;
+        int preferred = 0;
+        if (args.Length == 8)
+        {
+            Require(role != ControlType.TabItem, "range");
+            if (args[7].StartsWith("@", StringComparison.Ordinal))
+            {
+                var route = Regex.Match(args[7], @"\A@([1-9][0-9]?):([A-Za-z0-9+/]{43}=)\z");
+                Require(!read && route.Success, "range");
+                preferred = Int32.Parse(route.Groups[1].Value);
+                hint = route.Groups[2].Value;
+            }
+            else tab = SeekLabel(args[7]);
+        }
         if (args[1] == "display") label = "@" + label;
         int max;
         long handle;
@@ -281,17 +301,28 @@ sealed partial class TabBridge
                     state = SeekMove(state, target, origin, stop, ControlType.TabItem, tab, null);
                 var matches = InspectPage(state, role, label, stop, read);
                 int count = tab == null ? state.selectors.Length : 0;
-                // Reserve the worst case, including the final trip back.
-                if (matches.Length == 0 && count > max) result = "limit";
+                bool jump = matches.Length == 0 && hint != null && preferred <= count &&
+                            preferred != origin && max >= 2 &&
+                            PageHint(state, preferred, args[1], label) == hint;
+                // Even a shortcut must leave room for a verified return.
+                if (matches.Length == 0 && count > max && !jump) result = "limit";
                 else
                 {
-                    for (int i = 1; i <= count && matches.Length == 0; ++i)
+                    if (jump)
                     {
-                        if (i == origin) continue;
+                        state = SeekMove(state, preferred, origin, stop, role, label, matches, read, true);
+                        matches = InspectPage(state, role, label, stop, read);
+                    }
+                    for (int i = 1; count <= max && i <= count && matches.Length == 0; ++i)
+                    {
+                        if (i == origin || (jump && i == preferred)) continue;
                         state = SeekMove(state, i, origin, stop, role, label, matches, read);
                         matches = InspectPage(state, role, label, stop, read);
                     }
-                    result = matches.Length == 1 ? "found" : matches.Length == 0 ? "missing" : "ambiguous";
+                    result = matches.Length == 1 ? "found" : matches.Length > 1 ? "ambiguous" :
+                             count > max ? "limit" : "missing";
+                    if (!read && tab == null && matches.Length == 1)
+                        indicator = " route " + PageHint(state, state.current, args[1], label);
                     if (matches.Length != 1 && state.current != origin)
                         state = SeekMove(state, origin, origin, stop, role, label, matches, read);
                     if (read && matches.Length == 1)

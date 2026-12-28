@@ -64,6 +64,7 @@ def position(view, operation):
 class WinTabs:
     def __init__(self, process, receive):
         self.process, self.receive = process, receive
+        self.control_routes = {}
         self.closed = False
 
     def _ask(self, command, *, cancelled=None):
