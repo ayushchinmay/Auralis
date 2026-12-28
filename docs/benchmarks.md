@@ -1,6 +1,20 @@
 # Open Computer Use measurements
 
-## Windows source build · Chrome history to File Explorer
+## Windows 0.152.0
+
+The [installer](SHA256SUMS-0.152.0.txt) upgraded a temporary Windows
+0.151.0 profile. Preferences and a saved routine survived the update.
+The test restarted the app, checked a changed setting and uninstalled it.
+The synthetic note, saved routine and recovery copy remained available.
+
+Both navigation tests below ran from the installed Windows package.
+
+```powershell
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.editor_navigation_lab --installed launch/sequence-files explorer/navigation
+```
+
+### Chrome history to File Explorer
 
 On a private Windows desktop, Windows speech recognition transcribed
 synthetic speech requesting Chrome Downloads followed by the newest PDF
@@ -10,7 +24,7 @@ It also verified that a missing file blocked startup, a change in the
 newest file blocked selection, and stopping after Chrome prevented dispatch.
 The test did not exercise a live Explorer window or measure latency.
 
-## Windows source build · Explorer filename searches
+### Explorer filename searches
 
 In a private Windows desktop test, seven synthesized commands produced
 the expected folder or selection request, including Screenshots and Camera
@@ -24,10 +38,6 @@ verifies the requested selection without opening a real Explorer window.
 No model ran. Fixture metadata stayed unchanged apart from the deliberate
 ranking change. The audit check found no test paths, filenames or invoice
 filter in the run log or critic packet.
-
-```powershell
-python -B -m benchmarks.editor_navigation_lab explorer/navigation
-```
 
 ## Windows 0.151.0
 

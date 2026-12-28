@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.151.0/Open-Computer-Use-0.151.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.152.0/Open-Computer-Use-0.152.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.151.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.152.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -75,12 +75,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.151.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.152.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.151.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.152.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -112,7 +112,7 @@ or “Select Report.pdf in Documents”. Choose **Show file**. For hands-free
 navigation, enable automatic navigation and **Start apps if needed**.
 The cursor asks Windows to select a single file, leaving it unopened.
 
-In the Windows source build, say “Show me my latest screenshot” or type
+On Windows, say “Show me my latest screenshot” or type
 `Find the newest PDF matching "invoice" in Downloads`. For several matches
 without an order, choose **Newest**, **Oldest**, **Largest** or **Smallest**.
 See [Explorer requests and limits](docs/setup.md#find-a-file-in-explorer).
@@ -121,7 +121,7 @@ See [Explorer requests and limits](docs/setup.md#find-a-file-in-explorer).
 Windows?” or “Open Bluetooth settings in Windows”. Choose **Open Settings**
 to open the page. For hands-free use, turn on automatic navigation and
 **Start apps if needed** for this session. Settings stay unchanged.
-In the Windows source build, say “Where can I make one app quieter in
+On Windows, say “Where can I make one app quieter in
 Windows?” to reach Volume mixer offline. With local AI enabled, type
 “How do I make my screen warmer at night in Windows?” to find Night light.
 See [Windows page requests](docs/setup.md#open-a-windows-settings-page).
@@ -193,7 +193,7 @@ VS Code then open Task Manager in Chrome” and choose **Run tools**.
 **Replay apps** previews the last verified sequence without another
 model call. See [multi-app requests and permissions](docs/setup.md#use-several-apps-in-one-request).
 
-**Finish in File Explorer (source build after 0.151.0).** Try “Open Chrome
+**Finish in File Explorer.** Try “Open Chrome
 then open Downloads then select the newest PDF in Downloads”. Chrome shows
 its download history first. Explorer selects the PDF without opening it.
 The app checks the file before starting Chrome and again before selection.
@@ -373,7 +373,7 @@ try “Solve this Sudoku in Edge”. See [voice, custom puzzles and
 permissions](docs/setup.md#solve-a-sudoku).
 
 **Solve a printed Sudoku.** Choose **Convert → Sudoku from PNG** and
-select a cropped board. The Windows source build checks lookalike digits
+select a cropped board. The Windows app checks lookalike digits
 against the puzzle rules and highlights inferred clues for review.
 Check them against the image, then choose **Solve in Chrome** or
 **Solve in Edge**. [See image requirements](docs/setup.md#read-a-printed-board-from-a-screenshot).

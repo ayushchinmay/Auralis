@@ -1,9 +1,9 @@
-# Install Open Computer Use 0.151.0
+# Install Open Computer Use 0.152.0
 
 ## Install the Windows preview
 
-1. Get **Open-Computer-Use-0.151.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.151.0.txt)
+1. Get **Open-Computer-Use-0.152.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.152.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -65,7 +65,7 @@ folder. Explorer may display thumbnails, previews and other filenames.
 | Select Report.pdf in Documents | Type a single filename |
 | Select the oldest project on my Desktop | Type a category and order |
 
-The Windows source build after 0.151.0 also supports these requests.
+Windows 0.152.0 also supports these requests.
 
 | Request | How to use it |
 | --- | --- |
@@ -93,8 +93,8 @@ These permissions also cover other supported app requests. Choose
 say a supported phrase. The [voice requests](../skyfall/explorer_goals.py)
 have fixed wording. Type exact filenames. No language model is needed.
 
-Choose Downloads, Documents, Desktop, Pictures, Music or Videos. The
-source build adds Screenshots, Camera Roll and Saved Pictures. The
+Choose Downloads, Documents, Desktop, Pictures, Music, Videos,
+Screenshots, Camera Roll or Saved Pictures. The
 cursor checks up to 4,096 entries directly inside the folder. Newest
 and oldest refer to last modification time. Largest and smallest use
 file size. The [extension list](../skyfall/explorer_goals.py) covers
@@ -130,8 +130,7 @@ or voice** and **Start apps if needed** together. Both permissions also
 apply to other supported app requests. Choose **Voice → Arm wake phrase**,
 say “Hey cursor”, wait for Listening, then say one of the examples.
 The [built-in list](../skyfall/settings_pages.py) covers 40 specific
-destinations plus Home. The 0.151.0 installer accepts 26 spoken phrases.
-The Windows source build adds three more. All these phrases work offline
+destinations plus Home. The 0.152.0 installer accepts 29 spoken phrases. All these phrases work offline
 without a model.
 
 | Additional spoken question | Requested page |
@@ -140,7 +139,7 @@ without a model.
 | “Where can I reduce blue light on my screen?” | System → Display → Night light |
 | “Where can I make my mouse pointer bigger?” | Accessibility → Mouse pointer and touch |
 
-For unfamiliar wording in the source build, turn on **Use local AI for
+For unfamiliar wording, turn on **Use local AI for
 unfamiliar phrases** and type a question ending in “in Windows”. Try
 “How do I make my screen warmer at night in Windows?” or “Where can I make
 my mouse pointer easier to see in Windows?” **Preview** lists possible
@@ -691,7 +690,7 @@ order shown in the preview. Try these examples.
 | Open Explorer in VS Code then open Task Manager in Chrome | Use both running programs and finish at the browser task list |
 | Open Downloads in Chrome then where can I change the keys for commands in VS Code? | With local AI enabled, choose an editor view before the first action |
 
-In source builds after 0.151.0, finish a request with a [folder or file
+In 0.152.0, finish a request with a [folder or file
 selection](#find-a-file-in-explorer). Try “Open Chrome then open Downloads
 then open my Downloads folder”. The first Downloads is Chrome history.
 The second is your Windows folder. To select a file instead, replace the
@@ -1188,7 +1187,7 @@ Choose **Puzzle** for a draft, or type one of these requests.
    exactly one solution before opening a new private offline board. To
    restore the clues, choose **Review undo** and confirm on the unchanged board.
 
-In the Windows source build, a highlighted square means two digits looked
+On Windows, a highlighted square means two digits looked
 similar and only one fit a unique solution across the board. Check these
 against the image too. A misread elsewhere can affect the suggestion.
 Weak readings, conflicting clues and searches without a unique result
