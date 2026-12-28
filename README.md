@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.170.0/Open-Computer-Use-0.170.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.171.0/Open-Computer-Use-0.171.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.170.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.171.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -26,9 +26,13 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.170.0** · Try **Check location permissions in Chrome** or **Check notification permissions in Chrome**. The cursor reports the default without changing it. Saved routines repeat the check each time.
+**New in 0.171.0** · Ask **Check location and notification permissions in Chrome**.
+The cursor reports both defaults without changing them. Saved checks read
+the current values each time. Individual websites can have exceptions.
 
-The cursor glides smoothly through caption changes. Chrome and Edge now check for user input before each menu action.
+Try **Show me my latest screenshot from yesterday** to select it in File
+Explorer. After stopping a Sudoku solve, ask **Resume Sudoku** and click
+to continue. The assistant checks the window and all 81 cells first.
 
 After interrupting a step-by-step Password Game opening in a picked window,
 say or type **Finish puzzle opening**, then click **Finish opening**.
@@ -43,7 +47,7 @@ stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.170.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.171.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
