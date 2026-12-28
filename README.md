@@ -250,6 +250,17 @@ Choose **Open** once, or enable automatic editor navigation
 for this connection. The cursor checks the result and leaves the tool
 open. [See supported views and dialogs](docs/setup.md#open-editor-tools).
 
+**Import a printed Sudoku (Windows source build after 0.145.0).** In Ask
+with no window selected, choose **Convert > Sudoku from PNG**. Select a
+tightly cropped, square 9 by 9 board with visible grid lines (local 8-bit
+non-interlaced grayscale or RGB PNG, optional alpha, 225 to 1800 pixels
+per side, up to 8 MiB). The CPU reader can miss or misread clues. Compare
+all cells with the preview, correct any question marks, then choose **Solve
+in Chrome** or **Solve in Edge**. The app checks for a unique solution
+before opening a separate offline board. The clues appear in the browser
+launch arguments. The image stays local and unchanged. **Review undo**
+can restore the original clues on the unchanged board.
+
 **Solve a puzzle in one request.** In **Ask**, try “Open and solve Sudoku
 in Chrome” and choose **Open and solve**. The cursor opens an offline
 board, checks every digit and leaves the solution visible. For a different

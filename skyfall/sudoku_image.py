@@ -1,0 +1,201 @@
+"""Read a user-selected, tightly cropped printed Sudoku without a model."""
+from dataclasses import dataclass
+from pathlib import Path
+import ctypes
+import os
+import re
+import struct
+import subprocess
+import tkinter as tk
+from tkinter import filedialog
+import zlib
+
+from . import theme
+from .maintenance import safe
+from .windows import compiled_helper, ProbeError
+
+LIMIT = 8 << 20
+PNG = b"\x89PNG\r\n\x1a\n"
+
+
+@dataclass(frozen=True, repr=False)
+class Board:
+    png: bytes
+    grid: str
+
+
+def unpack(data):
+    """Bound inflation and pass only verified essential chunks to Tk."""
+    if len(data) > LIMIT or not data.startswith(PNG):
+        raise ValueError
+    pos = 8
+    clean = bytearray(PNG)
+    compressed = bytearray()
+    for index in range(256):
+        if pos + 12 > len(data):
+            raise ValueError
+        length, kind = struct.unpack_from(">I4s", data, pos)
+        end = pos + length + 8
+        if end+4 > len(data) or zlib.crc32(data[pos+4:end]) != int.from_bytes(data[end:end+4], "big"):
+            raise ValueError
+        body = data[pos+8:end]
+        if not index:
+            if kind != b"IHDR" or length != 13:
+                raise ValueError
+            w, h, depth, color, method, predictor, interlace = struct.unpack(">IIBBBBB", body)
+            channels = {0: 1, 2: 3, 4: 2, 6: 4}.get(color)
+            if (not channels or depth != 8 or method or predictor or interlace
+                    or min(w, h) < max(225, .85*max(w, h)) or max(w, h) > 1800):
+                raise ValueError
+        elif kind == b"IDAT":
+            compressed.extend(body)
+        elif kind == b"IEND":
+            if length or end+4 != len(data):
+                raise ValueError
+            clean.extend(data[pos:end+4])
+            break
+        elif not kind[0] & 32 or kind in (b"acTL", b"tRNS", b"fcTL", b"fdAT"):
+            raise ValueError
+        else:
+            pos = end+4
+            continue
+        clean.extend(data[pos:end+4])
+        pos = end+4
+    else:
+        raise ValueError
+    stride = 1 + w*channels
+    decoder = zlib.decompressobj()
+    pixels = decoder.decompress(compressed, stride*h+1)
+    if (len(pixels) != stride*h or not decoder.eof or decoder.unused_data
+            or decoder.unconsumed_tail or max(pixels[::stride]) > 4):
+        raise ValueError
+    return bytes(clean), struct.pack("<HHB", w, h, channels) + pixels
+
+
+def read(path, run, stop):
+    try:
+        if (os.name != "nt" or stop.is_set() or not path.is_absolute()
+                or not re.fullmatch("[a-zA-Z]:", path.drive) or path.suffix.lower() != ".png"
+                or ":" in str(path)[2:] or ".." in path.parts or path.is_reserved()
+                or ctypes.WinDLL("kernel32", winmode=0x800).GetDriveTypeW(path.anchor) not in (2, 3)):
+            return
+        for parent in reversed(path.parents):
+            safe(parent, directory=True)
+        with safe(path).open("rb") as f:
+            png, raster = unpack(f.read(LIMIT+1))
+        with compiled_helper(run, "SudokuImage") as exe:
+            if stop.is_set():
+                return
+            result = subprocess.run([exe], input=raster, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                    timeout=8, creationflags=subprocess.CREATE_NO_WINDOW)
+        grid = result.stdout.strip()
+        if (not stop.is_set() and result.returncode == 0 and re.fullmatch(rb"[0-9?]{81}", grid)
+                and grid != b"0"*81):
+            return Board(png, grid.decode("ascii"))
+    except (OSError, ValueError, subprocess.TimeoutExpired, ProbeError, zlib.error):
+        return None
+
+
+def ready(panel):
+    return (not (panel.busy or panel.closing or panel.applying or panel.drawing or panel.target_image)
+            and panel.countdown is None and panel.ask_mode.get() and panel.work.pid is None
+            and not panel.pid_text.get().strip())
+
+
+def choose(panel):
+    if not ready(panel):
+        return panel.message("Start in Ask", "Disconnect the selected window before importing a puzzle.")
+    path = filedialog.askopenfilename(parent=panel.root, title="Choose a cropped Sudoku board",
+                                      filetypes=[("PNG image", "*.png")])
+    if not path or not ready(panel):
+        return
+    panel.reset()
+    panel.stop.clear()
+    panel.message("Reading clues locally", "Press Esc to cancel.")
+
+    def show(board):
+        if ready(panel) and not panel.stop.is_set():
+            if board:
+                Review(panel, board)
+            else:
+                panel.message("Could not read the grid", "Choose a tightly cropped local PNG of a printed "
+                              "9 × 9 grid, 225–1800 pixels per side, up to 8 MB.")
+
+    panel.dispatch(lambda: read(Path(path), panel.session.run, panel.stop), show, cancellable=True)
+
+
+class Review:
+    def __init__(self, panel, board):
+        self.panel = panel
+        window = self.window = tk.Toplevel(panel.root)
+        window.title("Review Sudoku")
+        window.transient(panel.root)
+        window.configure(bg=theme.BASE, padx=18, pady=16)
+        window.bind("<Escape>", lambda _: self.close())
+        window.protocol("WM_DELETE_WINDOW", self.close)
+        tk.Label(window, text="Check every clue against the image", font=("Segoe UI", 14, "bold"),
+                 bg=theme.BASE, fg=theme.TEXT).grid(row=0, columnspan=2, sticky="w")
+        tk.Label(window, text="Correct any ? marks. Clear a cell with Backspace or 0.",
+                 bg=theme.BASE, fg=theme.MUTED).grid(row=1, columnspan=2, sticky="w", pady=(2, 12))
+        photo = tk.PhotoImage(master=window, data=board.png, format="png")
+        self.preview = photo.subsample((max(photo.width(), photo.height())+359)//360)
+        tk.Label(window, image=self.preview, bg=theme.BASE).grid(row=2, column=0, padx=(0, 16))
+        frame = tk.Frame(window, bg=theme.LINE)
+        frame.grid(row=2, column=1)
+        self.cells = []
+        for i, ch in enumerate(board.grid):
+            r, c = divmod(i, 9)
+            cell = tk.Entry(frame, width=2, justify="center", font=("Segoe UI", 14),
+                            bg=theme.FIELD, fg=theme.ERROR if ch == "?" else theme.TEXT,
+                            insertbackground=theme.ACCENT, relief="flat", exportselection=False)
+            cell.grid(row=r, column=c, padx=(3 if c%3 == 0 else 1, 1),
+                      pady=(3 if r%3 == 0 else 1, 1), ipady=2)
+            cell.insert(0, "" if ch == "0" else ch)
+            cell.bind("<Key>", lambda e, n=i: self.key(n, e))
+            cell.bind("<<Paste>>", lambda _: "break")
+            self.cells.append(cell)
+        self.note = tk.Label(window, bg=theme.BASE, fg=theme.MUTED,
+                             text="Only the clues go to a new private, offline browser board.")
+        self.note.grid(row=3, columnspan=2, pady=12)
+        bar = tk.Frame(window, bg=theme.BASE)
+        bar.grid(row=4, columnspan=2, sticky="ew")
+        tk.Button(bar, text="Cancel", command=self.close, relief="flat", bg=theme.SURFACE,
+                  fg=theme.TEXT, padx=12).pack(side="left")
+        for name in ("Edge", "Chrome"):
+            tk.Button(bar, text="Solve in "+name, command=lambda b=name: self.submit(b),
+                      bg=theme.PRIMARY, fg=theme.ON_PRIMARY, relief="flat", padx=12).pack(side="right", padx=4)
+        window.update_idletasks()
+        theme.titlebar(window)
+        window.grab_set()
+        self.cells[max(0, board.grid.find("?"))].focus_set()
+
+    def key(self, i, event):
+        if event.keysym in ("Tab", "Escape"):
+            return
+        step = {"Up": -9, "Down": 9, "Left": -1, "Right": 1}.get(event.keysym)
+        if event.keysym in ("BackSpace", "Delete") or re.fullmatch("[0-9]", event.char):
+            cell = self.cells[i]
+            cell.delete(0, "end")
+            if re.fullmatch("[1-9]", event.char):
+                cell.insert(0, event.char)
+            cell.configure(fg=theme.ACCENT)
+            step = 1
+        if step:
+            self.cells[(i+step)%81].focus_set()
+        return "break"
+
+    def close(self):
+        self.window.destroy()
+        self.panel.message("Review closed", "No puzzle opened.")
+
+    def submit(self, browser):
+        panel = self.panel
+        grid = "".join(cell.get() or "0" for cell in self.cells)
+        if not re.fullmatch("[0-9]{81}", grid):
+            return self.note.configure(text="Correct all unclear digits first.", fg=theme.ERROR)
+        if browser not in ("Chrome", "Edge") or not ready(panel) or panel.stop.is_set():
+            return self.close()
+        self.window.destroy()
+        panel.entry.focus_set()
+        panel.text.set("Open and solve Sudoku " + grid + " in " + browser)
+        panel.open_destination()

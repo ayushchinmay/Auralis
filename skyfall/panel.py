@@ -479,6 +479,9 @@ class Panel(RoutinePanel):
         menu.add_command(label="Pie chart to bars", command=self.open_chart)
         menu.add_command(label="PDF table to Excel", command=lambda: self.open_chart(True))
         menu.add_command(label="Find a video frame", command=self.open_video)
+        if os.name == "nt":
+            from . import sudoku_image
+            menu.add_command(label="Sudoku from PNG...", command=lambda: sudoku_image.choose(self))
         convert.configure(menu=menu)
         convert.pack(side="right")
         self.navigator = outer = tk.Frame(body, bg=theme.BASE)

@@ -115,6 +115,80 @@ def fresh_puzzle(panel, app, children, requested, run, wait, generated):
     return dict(browser=browser, speech=True, hard=hard, filled=original.count("0"), restored=True, model_calls=0)
 
 
+def image_puzzle(panel, app, children, requested, wait, generated, home):
+    from skyfall import sudoku_image
+    browser = "Chrome" if app == "chrome" else "Edge"
+    path = home/"fixture.png"
+    check(not path.exists(), "fixture collision")
+    script = """
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+$b = [Drawing.Bitmap]::new(486,486)
+$g = [Drawing.Graphics]::FromImage($b)
+$g.Clear([Drawing.Color]::White)
+$brush = [Drawing.Brushes]::Black
+if($env:DARK_GRID -eq '1') { $g.Clear([Drawing.Color]::Black); $brush = [Drawing.Brushes]::White }
+$f = [Drawing.Font]::new('Arial',31,[Drawing.FontStyle]::Bold,[Drawing.GraphicsUnit]::Pixel)
+$g.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+$align = [Drawing.StringFormat]::new()
+$align.Alignment = $align.LineAlignment = [Drawing.StringAlignment]::Center
+for($i=0; $i -le 9; $i++) {
+    $p = [Drawing.Pen]::new($brush,2)
+    if($i%3 -eq 0) { $p.Width=4 }
+    $g.DrawLine($p,54*$i,0,54*$i,486)
+    $g.DrawLine($p,0,54*$i,486,54*$i)
+}
+for($i=0; $i -lt 81; $i++) {
+    $d = $env:TEST_BOARD.Substring($i,1)
+    if($d -ne '0') {
+        $g.DrawString($d,$f,$brush,[single](27+54*($i%9)),[single](27+54*[Math]::Floor($i/9)),$align)
+    }
+}
+$b.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'fixture.png'),[Drawing.Imaging.ImageFormat]::Png)
+"""
+    powershell = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
+    subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-Command", script], cwd=home,
+                   env=dict(os.environ, DARK_GRID=str(int(app != "chrome")), TEST_BOARD=SECOND),
+                   check=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
+    wait()
+    reviews = []
+    original = sudoku_image.Review
+
+    def capture(*args):
+        reviews.append(original(*args))
+
+    with patch.object(sudoku_image.filedialog, "askopenfilename", return_value=str(path)), \
+            patch.object(sudoku_image, "Review", capture):
+        for attempt in range(2):
+            sudoku_image.choose(panel)
+            wait()
+            check(len(reviews) == attempt+1 and not children, "image review "+panel.summary.cget("text"))
+            review = reviews[-1]
+            grid = "".join(cell.get() or "0" for cell in review.cells)
+            check(grid == SECOND, "fixture mismatch "+grid)
+            if not attempt:
+                review.cells[0].insert(0, "?")
+                review.submit(browser)
+                check(review.window.winfo_exists() and not children, "invalid clue accepted")
+                review.close()
+                wait()
+                check(not children, "cancel launched")
+    generated.append(SECOND)
+    review.submit(browser)
+    wait()
+    target = panel.work.sudoku_target
+    check(target and len(children) == 1 and requested == [target.handle] and
+          observe(target.handle) == SOLUTION.translate(SHUFFLE), "solve "+panel.summary.cget("text")+" "+panel.detail.cget("text"))
+    requested.clear()
+    panel.undo.invoke()
+    wait()
+    check(not requested and panel.summary.cget("text") == "Undo available", "undo review "+panel.summary.cget("text"))
+    panel.open_button.invoke()
+    wait()
+    check(observe(target.handle) == SECOND and not panel.work.sudoku_receipt, "image undo "+panel.summary.cget("text"))
+    return dict(browser=browser, scanned=True, restored=True)
+
+
 def named_puzzle(panel, app, children, requested, run, wait, windows):
     browser = "Chrome" if app == "chrome" else "Edge"
     wait()

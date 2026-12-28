@@ -75,7 +75,7 @@ def _read_image(path):
 
 # Source runs only. Keep one image per navigator in RAM until its Run goes away.
 # Bind it to all source files and embedded resources, never to a saved file path.
-_NAVIGATORS = ("BrowserNav", "EditorNav", "TreeNav", "SettingsPage", "FolderNav")
+_NAVIGATORS = ("BrowserNav", "EditorNav", "TreeNav", "SettingsPage", "FolderNav", "SudokuImage")
 _navigation_images = WeakKeyDictionary()
 _image_lock = Lock()
 
@@ -175,7 +175,7 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture", "BrowserNav", "EditorNav", "TreeNav",
                     "ReactionLab", "VisionFixture", "InkDemo", "FilterBridge", "SearchFixture",
                     "SpeechBridge", "SpeechSample", "VoiceInput", "VoiceFixture", "ViewBridge", "ViewFixture",
-                    "ViewVisibility", "WakeBridge", "WakeSample", "TabExploreFixture", "SettingsPage", "FolderNav"):
+                    "ViewVisibility", "WakeBridge", "WakeSample", "TabExploreFixture", "SettingsPage", "FolderNav", "SudokuImage"):
         raise ProbeError("native_blocked")
     lab = ("ControlFixture", "ReactionLab", "VisionFixture", "InkDemo", "SearchFixture",
            "SpeechSample", "VoiceFixture", "ViewFixture", "ViewVisibility", "WakeSample", "TabExploreFixture")

@@ -1,0 +1,164 @@
+// Offline digit reader. Receives a bounded PNG raster on stdin. No file or desktop access.
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Text;
+using System.IO;
+using System.Linq;
+
+static class SudokuImage
+{
+    const int N = 24;
+    static readonly List<Tuple<int,bool[]>> examples = new List<Tuple<int,bool[]>>();
+
+    static int Paeth(int a, int b, int c)
+    {
+        int p = a+b-c, x = Math.Abs(p-a), y = Math.Abs(p-b), z = Math.Abs(p-c);
+        return x <= y && x <= z ? a : y <= z ? b : c;
+    }
+
+    static int[,] Read(BinaryReader input)
+    {
+        int w = input.ReadUInt16(), h = input.ReadUInt16(), channels = input.ReadByte();
+        if (w < 225 || h < 225 || w > 1800 || h > 1800 || channels < 1 || channels > 4)
+            throw new InvalidDataException();
+        var image = new int[h,w];
+        var prev = new byte[w*channels];
+        for (int y = 0; y < h; y++) {
+            int filter = input.ReadByte();
+            var row = input.ReadBytes(prev.Length);
+            if (filter > 4 || row.Length != prev.Length) throw new InvalidDataException();
+            for (int i = 0; i < row.Length; i++) {
+                int a = i < channels ? 0 : row[i-channels], b = prev[i], c = i < channels ? 0 : prev[i-channels];
+                int prediction = filter == 0 ? 0 : filter == 1 ? a : filter == 2 ? b :
+                                 filter == 3 ? (a+b)/2 : Paeth(a,b,c);
+                row[i] = unchecked((byte)(row[i]+prediction));
+            }
+            for (int x = 0; x < w; x++) {
+                int i = x*channels;
+                int v = channels < 3 ? row[i] : (row[i]*3+row[i+1]*6+row[i+2])/10;
+                int alpha = channels % 2 == 0 ? row[i+channels-1] : 255;
+                image[y,x] = (v*alpha+255*(255-alpha))/255;
+            }
+            prev = row;
+        }
+        return image;
+    }
+
+    // Require eight regular internal dividers along each axis. Estimate
+    // the outer edges from those dividers so a missing border is harmless.
+    static int[] Lines(int[,] image, bool vertical, int background)
+    {
+        int length = image.GetLength(vertical ? 1 : 0), span = image.GetLength(vertical ? 0 : 1);
+        var axis = new int[10];
+        for (int i = 1; i <= 8; i++) {
+            int peak = 0;
+            for (int j = i*length/9-length/26; j <= i*length/9+length/26; j++) {
+                int score = 0, hits = 0;
+                for (int k = 0; k < span; k++) {
+                    int d = Math.Abs((vertical ? image[k,j] : image[j,k])-background);
+                    if (d >= 20) { hits++; score += Math.Min(140,d); }
+                }
+                if (hits*5 >= span*4 && score > peak) { axis[i] = j; peak = score; }
+            }
+            if (peak == 0) throw new InvalidDataException();
+        }
+        double pitch = (axis[8]-axis[1])/7.0;
+        if (pitch < length/10.0 || pitch > length/8.5 ||
+            Enumerable.Range(1,8).Any(i => Math.Abs(axis[i]-axis[1]-(i-1)*pitch) > pitch*.1))
+            throw new InvalidDataException();
+        axis[0] = Math.Max(0,axis[1]-(int)Math.Round(pitch));
+        axis[9] = Math.Min(length,axis[8]+(int)Math.Round(pitch));
+        return axis;
+    }
+
+    static bool[] Glyph(int[,] image, Rectangle box, int bg)
+    {
+        int left = box.Right, top = box.Bottom, right = -1, bottom = -1, peak = 0;
+        for (int y = box.Top; y < box.Bottom; y++)
+            for (int x = box.Left; x < box.Right; x++)
+                peak = Math.Max(peak,Math.Abs(image[y,x]-bg));
+        if (peak < 33) return null;
+        int threshold = Math.Max(30,peak*44/100);
+        for (int y = box.Top; y < box.Bottom; y++)
+            for (int x = box.Left; x < box.Right; x++)
+                if (Math.Abs(image[y,x]-bg) >= threshold) {
+                    left = Math.Min(left,x); right = Math.Max(right,x);
+                    top = Math.Min(top,y); bottom = Math.Max(bottom,y);
+                }
+        int w = right-left+1, h = bottom-top+1;
+        if (h < box.Height*.32 || w < 2 || w > h*1.12) return new bool[0];
+        var mask = new bool[N*N];
+        for (int y = 0; y < N; y++)
+            for (int x = 0; x < N; x++)
+                mask[y*N+x] = Math.Abs(image[top+(2*y+1)*h/(2*N), left+(2*x+1)*w/(2*N)]-bg) >= threshold;
+        return mask;
+    }
+
+    static void Templates()
+    {
+        using (var bmp = new Bitmap(64,64))
+        using (var g = Graphics.FromImage(bmp))
+        using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) {
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            foreach (var family in new[]{"Segoe UI","Arial","Calibri","Times New Roman","Consolas"})
+            foreach (var style in new[]{FontStyle.Regular,FontStyle.Bold})
+            using (var font = new Font(family,44,style,GraphicsUnit.Pixel)) {
+                for (int digit = 1; digit <= 9; digit++) {
+                    g.Clear(Color.White);
+                    g.DrawString(digit.ToString(),font,Brushes.Black,new RectangleF(0,0,64,64),format);
+                    var image = new int[64,64];
+                    for (int y = 0; y < 64; y++)
+                        for (int x = 0; x < 64; x++) image[y,x] = bmp.GetPixel(x,y).R;
+                    var mask = Glyph(image,new Rectangle(0,0,64,64),255);
+                    if (mask != null && mask.Length > 0) examples.Add(Tuple.Create(digit,mask));
+                }
+            }
+        }
+    }
+
+    static char Recognize(bool[] mask)
+    {
+        if (mask == null) return '0';
+        if (mask.Length == 0) return '?';
+        var scores = new double[10];
+        foreach (var pair in examples) {
+            int common = 0, total = 0;
+            for (int i = 0; i < mask.Length; i++) {
+                if (mask[i] && pair.Item2[i]) common++;
+                if (mask[i] || pair.Item2[i]) total++;
+            }
+            scores[pair.Item1] = Math.Max(scores[pair.Item1],(double)common/total);
+        }
+        var ranks = Enumerable.Range(1,9).OrderByDescending(i => scores[i]).ToArray();
+        double best = scores[ranks[0]];
+        return best >= .58 && best-scores[ranks[1]] >= .065 ? (char)('0'+ranks[0]) : '?';
+    }
+
+    static void Main()
+    {
+        try {
+            var data = Read(new BinaryReader(Console.OpenStandardInput()));
+            int h = data.GetLength(0), w = data.GetLength(1);
+            var samples = new List<int>();
+            for (int y = 0; y < h; y += 3)
+                for (int x = 0; x < w; x += 3) samples.Add(data[y,x]);
+            samples.Sort();
+            int bg = samples[samples.Count/2];
+            int[] cols = Lines(data,true,bg), rows = Lines(data,false,bg);
+            Templates();
+            var reply = new char[81];
+            for (int i = 0; i < 81; i++) {
+                int r = i/9, c = i%9;
+                var cell = Rectangle.FromLTRB(cols[c],rows[r],cols[c+1],rows[r+1]);
+                cell.Inflate(-Math.Max(3,cell.Width/9),-Math.Max(3,cell.Height/9));
+                var pixels = new List<int>();
+                for (int y = cell.Top; y < cell.Bottom; y += 2)
+                    for (int x = cell.Left; x < cell.Right; x += 2) pixels.Add(data[y,x]);
+                pixels.Sort();
+                reply[i] = Recognize(Glyph(data,cell,pixels[pixels.Count/2]));
+            }
+            Console.WriteLine(new string(reply));
+        } catch (Exception) { Console.WriteLine("unreadable"); }
+    }
+}
