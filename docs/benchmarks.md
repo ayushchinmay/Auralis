@@ -1,5 +1,32 @@
 # Open Computer Use measurements
 
+## Windows 0.147.0
+
+The [checksum-verified installer](SHA256SUMS-0.147.0.txt) upgraded an
+isolated 0.146.0 installation. Recovery, restart, saved routines, settings
+and synthetic note retention passed. The legacy upgrade fixture also
+verified locked update refusal, changed helper and runtime detection,
+uninstall and reinstall. Installation took 29.16 seconds in that fixture.
+The panel appeared in 1.18 seconds after reinstall. Three simulated
+stalls with polling reported cancellation in 6.53 to 8.16 ms. This
+measures the fixture, not end-to-end physical input latency.
+
+The [Windows milestone suite](workflow.md#windows-x64-installer) used
+one fresh installation and sequential private desktops. In a WPF fixture,
+the cursor navigated to two settings in 7.69 seconds and replayed in
+1.19 seconds. The observer detected simultaneous click-through rings.
+A simulated interruption removed both and cleared the route. From a
+menu, the same task took 11.58 seconds after speech recognition and
+1.15 seconds on replay. These are single observations with simulated
+focus and input, not a controlled comparison with another product.
+
+In VS Code, qwen3.5:4b selected Source Control then Problems. Both
+destinations were verified again with model calls forbidden. The Chrome
+fixture recognized eight synthetic voice requests across two grammars.
+Four connected-window drafts, five local AI descriptions and one
+inference-free replay reached the expected permission pages. The
+model trials ran sequentially with downloads disabled.
+
 ## Site permission questions in the Windows source build
 
 On an inactive desktop in an offline Chrome profile, four direct questions

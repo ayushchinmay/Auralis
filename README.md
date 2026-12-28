@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.146.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.147.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.146.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.147.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -302,7 +302,7 @@ It also opens Extensions and Settings in both browsers and Downloads in Chrome.
 Ask “Where are my bookmarks in Chrome?” to open Bookmark Manager.
 Saved links stay unopened.
 
-In the Windows source build, try “Where can I manage camera permissions in
+Try “Where can I manage camera permissions in
 Chrome?” The cursor opens **Privacy and security → Site settings → Camera**
 and verifies the page. You can also ask for microphone, location or
 notification settings. No permission or device selection changes.
@@ -1239,7 +1239,7 @@ the standard per-user Ollama installation on a temporary loopback port with clou
 access disabled. Turning off AI, going idle or exiting releases that session.
 Do not enter secrets. A label is visible to people or applications viewing the display.
 
-**Use the selected window as context (Windows source build).** Pick a VS Code
+**Use the selected window as context.** Pick a VS Code
 window in Ask and enable **Use local AI for unfamiliar phrases**. Try
 “Show me files with pending edits then show me unresolved compiler warnings”.
 Preview checks the request without inference. **Open with AI** can open

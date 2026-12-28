@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.146.0
+# Install Open Computer Use 0.147.0
 
 ## Find a file in Explorer
 
@@ -334,7 +334,7 @@ the same label. A duplicate in the current view stops the search.
 
 ### Describe views in a picked window
 
-In the Windows source build, choose a supported window in Ask and enable
+Choose a supported window in Ask and enable
 **Use local AI for unfamiliar phrases**. You can omit the app name when
 describing a view. For example, in a picked VS Code window try “Show me
 files with pending edits then show me unresolved compiler warnings”.
@@ -360,9 +360,8 @@ automatic navigation to run it on Enter or a supported voice request.
 The cursor checks the selected page first, then related categories and
 tabs within one move limit. It looks for one visible control per label
 on the same page. A page with just one matching control is insufficient.
-The source build shows both rings together with a single cursor when both
-controls are visible. Version 0.146.0 marks them in request order. Both
-versions leave the values untouched. A duplicate on a page stops the search. On a
+When both controls are visible, the cursor marks them together with two
+rings and leaves their values untouched. A duplicate on a page stops the search. On a
 miss or duplicate, the cursor attempts to return if the layout is stable.
 Interruption stops further moves, including the return.
 
@@ -1416,7 +1415,7 @@ Edge. Live provider behavior still needs verification.
    settings”. For speech, use **Voice → Listen once** and say “Open privacy
    settings”. Speech uses a fixed vocabulary and can be misheard.
 
-In the Windows source build, try “Open site settings in Chrome” or
+Try “Open site settings in Chrome” or
 “Where can I manage camera permissions in Chrome?” You can substitute
 microphone, location or notification for camera. The app verifies the
 internal Settings address and page heading before following each permission
@@ -1546,8 +1545,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.146.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.146.0.txt)
+1. Get **Open-Computer-Use-0.147.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.147.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

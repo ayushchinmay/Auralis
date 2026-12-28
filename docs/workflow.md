@@ -20,7 +20,15 @@
    limits PATH to System32 in the test profile and checks a locked
    upgrade, normal upgrade, changed module, uninstall and reinstall.
    It verifies the prior installer hash and never uses the live profile.
-4. Publish the digest through a trusted channel with the exact file
+4. Once the prior and current installer hashes are recorded, run
+   `python -B -m benchmarks.windows_upgrade_lab` to check the latest
+   upgrade and recovery path. Use `python -B -m benchmarks.windows_milestone`
+   to exercise the current EXE in a temporary profile. That suite uses
+   private desktops for settings, VS Code and Chrome, with simulated
+   focus and input, synthetic Windows English speech and a local model.
+   It expects VS Code, Chrome, Zira and an installed router candidate.
+   The two inference trials run sequentially. Model downloads are off.
+5. Publish the digest through a trusted channel with the exact file
    tested. Compiler timestamps can change the digest of a rebuild.
    Do not replace an existing binary of the same version or assume
    that an embedded integrity check authenticates the publisher.

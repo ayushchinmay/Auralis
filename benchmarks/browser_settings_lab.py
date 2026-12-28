@@ -19,6 +19,32 @@ from skyfall.session import Session
 from skyfall.windows import compiled_helper
 
 
+def permission_speech(run, keys):
+    """Verify both grammars with synthetic PCM only, then use the recognized drafts."""
+    from contextlib import nullcontext
+    from threading import Event
+    from benchmarks.installed_voice_lab import speech_only
+    from benchmarks.voice_lab import chunks, synthesize
+    from skyfall.navigation import plan
+    from skyfall.voice import DEFAULTS, SITE_QUESTIONS, transcribe
+
+    drafts = []
+    with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+        speech_only(engine)
+        for mode in ("named", "chrome.exe"):
+            names = tuple("a"*31+c for c in "abcdefghijkl") if mode == "named" else ()
+            for text, key in zip(SITE_QUESTIONS, keys, strict=True):
+                phrase = text.lower() + (" in chrome" if mode == "named" else "")
+                audio = synthesize(sample, phrase, "Zira")
+                draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                   Event(), ask=True, browser=mode, routine_names=names)
+                check(draft.text and draft.text.lower() == phrase and not draft.review_only and
+                      plan(draft.text, "chrome.exe") == (("chrome", key),), "permission recognition")
+                if mode == "chrome.exe":
+                    drafts.append(draft.text)
+    return drafts
+
+
 def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
     run = Run()
     config = load_config(Path("config.yaml"))
@@ -51,10 +77,9 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
             check(dict(lab.windows(desk, pid))[hwnd] == initial, "partial dispatch")
             if app == "Chrome" and os.environ.get("OCU_PERMISSION_TRIAL") == "1":
                 from skyfall.navigation import plan
-                from skyfall.voice import SITE_QUESTIONS
                 keys = ("cameraprefs", "micprefs", "locationprefs", "notificationprefs")
                 with patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")):
-                    for text, key in zip(SITE_QUESTIONS, keys, strict=True):
+                    for text, key in zip(permission_speech(run, keys), keys, strict=True):
                         check(work.preview(text).outcome == "preview", "permission preview")
                         send(text, key)
                 requests = (
@@ -74,7 +99,7 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                 check("://" not in json.dumps(run.events), "address in audit")
                 model = session.router.row["selected_model"]
                 run.finish(False)
-                return dict(app=app, compact=compact, verified=actions, model=model)
+                return dict(app=app, compact=compact, verified=actions, model=model, speech_checks=2*len(keys))
             if app == "Chrome":
                 send("Open camera settings in Chrome", "cameraprefs")
                 send("Where can I manage camera permissions in Chrome?", "cameraprefs", state="present")
@@ -141,7 +166,7 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.146.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.147.0") if "--installed" in sys.argv else None
         if "--permissions" in sys.argv:
             print(json.dumps(trial("Chrome", package, paths=3)), flush=True)
             raise SystemExit(0)
