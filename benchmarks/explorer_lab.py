@@ -259,7 +259,38 @@ def exercise_explorer(name, home, job, task):
             submit("documents", exact, "verified", panel.open_button.invoke)
             panel.auto_toggle.invoke()
             panel.launch_toggle.invoke()
-            before = lookup.call_count
+            # Drive both Listen and the one optional answer through the real recognizer.
+            with compiled_helper(run, "SpeechSample") as speaker:
+                question = synthesize(speaker, "find my latest f l studio project", "Zira")
+                answer = synthesize(speaker, "in documents", "Zira")
+
+            def start_turn():
+                panel.offer_voice()
+                root.update()
+                check(panel.folder_toggle.winfo_ismapped() and not panel.folder_consent.get(),
+                      "missing opt-in or retained microphone permission")
+                panel.folder_toggle.invoke()
+                panel.voice_start.invoke()
+
+            def audio(device, focus, stop, update, badge):
+                check(focus == approval[1] and samples, "unexpected microphone activation")
+                update("listening")
+                return nullcontext(chunks(samples.pop(0), False))
+
+            samples = [question, answer]
+            with patch("skyfall.voice.microphone", side_effect=audio) as capture:
+                submit("documents", studio, "verified", start_turn)
+                check(not samples and capture.call_count == 2 and not panel.folder_consent.get()
+                      and not panel.folder_origin and not panel.voice_open, "voice follow-up lifetime")
+                before = lookup.call_count
+                samples = [question]
+                panel.offer_voice()
+                root.update()
+                check(not panel.folder_consent.get(), "opt-in carried over")
+                panel.voice_start.invoke()
+                wait()
+                check(capture.call_count == 3 and lookup.call_count == before and panel.folder_options.winfo_ismapped(),
+                      "unsolicited second listen or file lookup")
             panel.voice_draft(pdf_prompt)
             wait()
             choices = {w.cget("text"): w for w in panel.folder_options.winfo_children()}
@@ -327,5 +358,5 @@ def exercise_explorer(name, home, job, task):
                *(p.name for p in fingerprints)]
     audit = audit.casefold()
     check(not any(value.casefold() in audit for value in private), "private data in Explorer audit")
-    return dict(folder_choice=True, app_format=True, native_prepare=True, native_launch_mocked=True, speech=len(SPEECH), preview=True, model_calls=0, stale_blocked=True,
+    return dict(voice_follow_up=True, folder_choice=True, app_format=True, native_prepare=True, native_launch_mocked=True, speech=len(SPEECH), preview=True, model_calls=0, stale_blocked=True,
                 files_unchanged=True, audit_redacted=True, statuses=statuses)

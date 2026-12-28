@@ -1,6 +1,7 @@
 """Small, local Tk controller. All blocking accessibility and model work runs off the UI thread."""
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 import os
 import re
 from queue import Empty, SimpleQueue
@@ -240,6 +241,7 @@ class Panel(RoutinePanel):
         self.applying = False
         self.voice_open = False
         self.voice_focus = None
+        self.folder_origin = None
         self.voice_updates = SimpleQueue()
         self.text = tk.StringVar()
         root.title("Open Computer Use")
@@ -662,6 +664,12 @@ class Panel(RoutinePanel):
             self.voice_title.pack(fill="x")
             self.voice_detail = self.label(card, "", 10, "#e1e9ed", justify="left", wraplength=380, height=3)
             self.voice_detail.pack(fill="x", pady=(3, 10))
+            self.folder_consent = tk.BooleanVar(value=False)
+            self.folder_toggle = tk.Checkbutton(
+                card, text="Listen again once if a file request needs a folder", variable=self.folder_consent,
+                selectcolor=theme.BASE, highlightbackground=theme.NAV, **self.indicators,
+                font=(FONT, 10), fg=theme.TEXT, bg=theme.NAV, activebackground=theme.NAV,
+                activeforeground=theme.ACCENT, cursor="hand2", padx=0)
             # These controls stay active while normal actions are locked.
             row = tk.Frame(card, bg=theme.NAV)
             row.pack(fill="x")
@@ -707,6 +715,9 @@ class Panel(RoutinePanel):
         self.controls()
         self.note.pack_forget()
         self.voice_card.pack(fill="x", before=self.checkbox)
+        self.folder_consent.set(False)
+        if self.ask_mode.get() and not self.work.pid and not self.pid_text.get().strip() and not self.target_image:
+            self.folder_toggle.pack(before=self.voice_back.master, anchor="w", pady=(0, 8))
         self.voice_start.configure(state="normal")
         self.voice_wake.configure(state="normal")
         self.voice_back.focus_set()
@@ -761,6 +772,11 @@ class Panel(RoutinePanel):
             browser = None
         elif _desktop_tabs(self):
             browser = "desktop-tabs"
+        follow = (browser in ("named", "puzzle") and self.folder_toggle.winfo_ismapped()
+                  and self.folder_consent.get() is True)
+        if browser in ("named", "puzzle"):
+            self.folder_toggle.pack_forget()
+            self.folder_consent.set(False)
         routine_names = tuple(item.name for item in self.routine_items()) if browser in ("named", "puzzle") else ()
         self.voice_back.focus_set()
         self.voice_start.configure(state="disabled")
@@ -773,11 +789,41 @@ class Panel(RoutinePanel):
         self.dispatch(lambda: listen(self.session.run, self.session.config, approved=True, focus=focus,
                                      finder=find, stop=self.stop, update=self.voice_updates.put, wake=wake, ask=ask,
                                      browser=browser, routine_names=routine_names),
-                      lambda draft: self.voice_draft(draft, origin=origin), cancellable=True)
+                      lambda draft: self.voice_draft(draft, origin=origin, follow=follow), cancellable=True)
+
+    def listen_for_folder(self, original, origin):
+        # Continue the same approval. A fresh input timestamp would hide intervening physical input.
+        self.voice_open = True
+        self.voice_focus = origin[1]
+        self.folder_origin = origin
+        self.voice_updates = SimpleQueue()
+        self.note.pack_forget()
+        self.voice_card.pack(fill="x", before=self.checkbox)
+        self.voice_back.focus_set()
+        self.voice_title.configure(text="Which folder?")
+        self.voice_detail.configure(text="Wait for Listening. Say “in Documents” or “in Downloads”. Esc cancels.")
+        self.dispatch(lambda: listen(self.session.run, self.session.config, approved=True, focus=origin[1],
+                                     finder=False, stop=self.stop, update=self.voice_updates.put,
+                                     browser="folder-answer"),
+                      lambda reply: self.folder_reply(original, origin, reply), cancellable=True)
+
+    def folder_reply(self, original, origin, reply):
+        if (self.closing or self.stop.is_set() or self.text.get() != original
+                or self.navigation_action() != "Choose folder"):
+            return
+        if reply.text == "cancel":
+            self.message("Cancelled", "No folder was searched.")
+            return
+        scoped = with_folder(original, reply.text)
+        if not scoped:
+            self.preview_explorer()
+            return
+        self.voice_draft(replace(reply, text=scoped), origin=origin)
 
     def voice_progress(self):
         try:
-            if self.voice_focus != input_boundary()[1]:
+            current = input_boundary()
+            if self.voice_focus != current[1] or (self.folder_origin and self.folder_origin != current):
                 self.cancel()
         except ProbeError:
             self.cancel()
@@ -797,6 +843,11 @@ class Panel(RoutinePanel):
             elif stage == "awake":
                 self.voice_title.configure(text="Wake phrase heard", fg=theme.ACCENT)
                 self.voice_detail.configure(text="Wait for Listening before speaking your command.")
+            elif stage == "listening" and self.folder_origin:
+                self.voice_title.configure(text="●  Listening · Which folder?", fg="#ffb5a5")
+                self.voice_detail.configure(text="Say “in Downloads” or “in Documents”. Esc cancels.\n"
+                                                 "Or use Desktop, Pictures, Music, Videos,\n"
+                                                 "Screenshots, Camera Roll and Saved Pictures.")
             elif stage == "listening":
                 example = ("“Where is the task manager in Chrome?”" if self.ask_mode.get() and not self.work.pid else
                            "“Open the tab with the Monitor button”" if _desktop_tabs(self) else
@@ -811,12 +862,15 @@ class Panel(RoutinePanel):
                 self.voice_detail.configure(text="Microphone off. Your request stays on this computer.")
 
     def hide_voice(self):
+        self.folder_origin = None
+        self.folder_toggle.pack_forget()
+        self.folder_consent.set(False)
         self.voice_card.pack_forget()
         self.note.pack(fill="x", before=self.checkbox)
         self.voice_focus = None
         self.voice_open = False
 
-    def voice_draft(self, draft, *, origin=None):
+    def voice_draft(self, draft, *, origin=None, follow=False):
         if draft.text is None:
             title = {"empty": "No speech detected", "timeout": "Time limit reached"}.get(
                 draft.outcome, "No clear command")
@@ -854,6 +908,8 @@ class Panel(RoutinePanel):
             return
         if (action := self.navigation_action()) == "Open Settings":
             return self.preview_settings()
+        if action == "Choose folder" and follow is True and origin is not None:
+            return self.listen_for_folder(draft.text, origin)
         if action in EXPLORER_ACTIONS:
             return self.preview_explorer()
         if tree_request(draft.text, self.target_image):

@@ -76,6 +76,19 @@ Add “in Documents” to any of those five phrases to specify the folder
 by voice. With automatic navigation and **Start apps if needed** enabled,
 the complete phrase can run hands-free.
 
+To answer by voice instead of clicking, choose **Voice** and check
+**Listen again once if a file request needs a folder** before starting
+the microphone. Say “Find my latest FL Studio project”. When the panel
+shows **Listening · Which folder?**, say “in Documents” or “in Downloads”.
+Use “in” followed by any of the nine folder names. Say “cancel” or
+press Esc to stop. Moving the mouse or leaving the panel interrupts the
+answer. If speech is unclear, use the folder buttons or review the draft.
+
+The extra listening window lasts up to seven seconds and only applies
+to this request. It does not enable automatic navigation or app startup.
+Without both permissions, review the completed request and choose
+**Show file**. By default, the microphone stays off after the first command.
+
 For typed requests, try `Find my latest KiCad schematic in Documents`
 or `Find the largest WAV matching "bass" in Music`. The named formats
 narrow the search to one extension. Newest means most recently modified.

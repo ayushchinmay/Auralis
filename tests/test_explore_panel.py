@@ -274,6 +274,53 @@ class ExplorePanelTests(TestCase):
         self.assertEqual(p.message.call_args.args[0], "Stopped")
         p.dispatch.assert_not_called()
 
+    def test_folder_answer_cannot_bypass_permissions_or_change_the_request(self):
+        p = self.p
+        p.work.pid, p.target_image, p.folder_options = None, "", Mock()
+        p.pid_text.set("")
+        question = "Show me my latest PDF"
+        origin = (17, 33)
+        for auto, launch, answer, review, now in (
+            (False, False, "downloads", False, origin),
+            (True, False, "downloads", False, origin),
+            (False, True, "downloads", False, origin),
+            (True, True, "downloads", True, origin),
+            (True, True, "downloads", False, (18, 33)),
+            (True, True, "downloads", False, (17, 34)),
+            (True, True, None, False, origin),
+            (True, True, "cancel", False, origin),
+            (True, True, "open chrome", False, origin),
+        ):
+            p.text.set(question)
+            p.auto_open.set(auto)
+            p.allow_start.set(launch)
+            self.boundary.return_value = now
+            p.folder_reply(question, origin, voice.Draft(answer, "draft", 900, 20, True, review))
+            p.dispatch.assert_not_called()
+            if answer != "downloads":
+                self.assertEqual(p.text.get(), question)
+        reply = voice.Draft("downloads", "draft", 900, 20, True)
+        p.text.set("Show me my latest project")
+        p.folder_reply(question, origin, reply)
+        p.text.set(question)
+        p.stop.set()
+        p.folder_reply(question, origin, reply)
+        p.dispatch.assert_not_called()
+        p.stop.clear()
+        p.work.show_in_explorer.return_value = SimpleNamespace(title="Done", detail="", outcome="verified")
+        p.folder_reply(question, origin, reply)
+        p.work.show_in_explorer.assert_called_once_with(question + " in Downloads", boundary=origin, stop=p.stop)
+
+    def test_folder_reply_stops_listening_on_physical_input(self):
+        p = self.p
+        p.voice_focus, p.folder_origin = 33, (17, 33)
+        p.voice_updates, p.cancel, p.voice_title = SimpleQueue(), Mock(), Mock()
+        p.voice_progress()
+        p.cancel.assert_not_called()
+        self.boundary.return_value = (18, 33)
+        p.voice_progress()
+        p.cancel.assert_called_once()
+
     def test_voice_context_only_for_live_pick(self):
         p = self.p
         p.voice_open, p.voice_focus = True, None

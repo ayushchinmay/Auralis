@@ -121,6 +121,9 @@ See [Explorer requests and limits](docs/setup.md#find-a-file-in-explorer).
 FL Studio project” and choose a folder, or add “in Documents” to the request.
 The search considers only FLP files. A newer Ableton project won't take
 its place. The same pattern works for Excel, Word and PowerPoint.
+For a spoken reply, check **Listen again once if a file request needs a
+folder** in **Voice**. Wait for **Which folder?** and the listening indicator,
+then say “in Documents”. This permission lasts for one request.
 
 **Jump to Windows Settings.** Ask “Where can I choose my speakers in
 Windows?” or “Open Bluetooth settings in Windows”. Choose **Open Settings**

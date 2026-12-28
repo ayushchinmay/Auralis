@@ -290,6 +290,10 @@ def title_commands(browser):
 
 def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
     """Keys are spoken forms. Values are ordinary panel requests, never action JSON."""
+    if browser == "folder-answer":
+        # Never reuse the broad command grammar or accept dictation for a clarification.
+        from .explorer_goals import FOLDERS
+        return {"in " + folder: folder for folder in sorted(FOLDERS)} | {"cancel": "cancel"}
     continuing = browser == "puzzle"
     if continuing:
         browser = "named"
@@ -623,6 +627,8 @@ def microphone(program, focus, stop, update, badge=None):
 def transcribe(program, source, finder, settings, stop, *, ask=False, browser=None, routine_names=(), pack_base=None,
                run=None):
     """Feed the same frames to the endpoint and local recognizer while capture is active."""
+    if browser == "folder-answer" and (ask or finder or routine_names):
+        raise ProbeError("voice_cancelled")
     phrases = vocabulary(finder, ask=ask, browser=browser, routine_names=routine_names)
     detector = Endpoint(silence_ms=settings["silence_ms"])
     detected = Event()

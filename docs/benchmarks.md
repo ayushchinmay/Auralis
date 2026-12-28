@@ -1,5 +1,15 @@
 # Open Computer Use measurements
 
+## Windows source build · Spoken folder reply
+
+On a private desktop, the test fed synthetic speech into the Windows
+recognizer in place of microphone input. With the extra listening window
+enabled, “Find my latest FL Studio project” and “in Documents” produced
+one selection of the correct synthetic FLP. The Explorer launch was
+intercepted. The next request used the default setting and stopped at
+the folder buttons after one recording, without looking up a directory.
+The run used no model. It did not test live microphone quality.
+
 ## Windows source build · Folder choice and project formats
 
 In a private Windows desktop run, the speech recognizer transcribed ten

@@ -192,6 +192,20 @@ class VoiceTests(unittest.TestCase):
         panel.work.preview.assert_not_called()
         panel.session.preview.assert_not_called()
 
+    def test_folder_answer_has_no_general_commands_or_dictation(self):
+        from skyfall.explorer_goals import FOLDERS
+        from skyfall.voice import decode_natural
+        choices = vocabulary(False, browser="folder-answer")
+        self.assertEqual(choices, {"in " + name: name for name in FOLDERS} | {"cancel": "cancel"})
+        grammar_frame(choices)
+        for name in FOLDERS:
+            self.assertEqual(decode_natural(("match 98 in " + name).encode(), choices, 70, False), (name, False))
+        self.assertEqual(decode_natural(b"match 88 in downloads", choices, 70, False), ("downloads", True))
+        for phrase in (b"open chrome", b"find my latest spreadsheet", b"in downloads then run"):
+            self.assertEqual(decode_natural(b"match 98 " + phrase, choices, 70, False), (None, False))
+        with self.assertRaises(ProbeError):
+            transcribe(None, None, False, DEFAULTS, Event(), ask=True, browser="folder-answer")
+
     def test_cpu_only_one_shot_policy(self):
         config = load_config(CONFIG)
         self.assertEqual(config["voice"], DEFAULTS)
