@@ -43,7 +43,7 @@ class ExplorePanelTests(TestCase):
         for name in ("entry", "detail", "pid", "auto_toggle", "launch_toggle", "site_toggle", "sudoku_toggle",
                      "checkbox", "mode_button", "ask_button", "view_button", "crop_button", "caption",
                      "open_button", "undo", "replay", "apply", "remember", "forget", "model_controls",
-                     "app_choices", "note", "strip", "position", "target"):
+                     "app_choices", "note", "strip", "position", "target", "forget_plan_button"):
             setattr(p, name, Mock())
         p.shortcuts, p.swatches = [], []
         p.buttons = [p.open_button, p.undo, p.replay, p.apply]
