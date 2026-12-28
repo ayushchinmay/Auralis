@@ -663,7 +663,7 @@ class Workspace:
         return None
 
     def navigate_tree(self, text, *, boundary, stop, progress=None, ai=False):
-        from . import page_intent, tree_goals, tree_navigation
+        from . import page_goals, page_intent, tree_goals, tree_navigation
         self.discard()
         self.tree_replay = ""
         image = self.check.image_name() if self.check else None
@@ -692,6 +692,9 @@ class Workspace:
         title, detail = tree_navigation.OUTCOMES[state]
         if state in ("present", "opened") and not stop.is_set():
             self.tree_replay = tree_goals.menu_command(goal) if via_menu else goal.command()
+            if isinstance(goal, page_goals.Search) and len(goal.labels) > 1 and goal.labels[0] in ("audio output", "audio input"):
+                title = goal.labels[0].capitalize() + " found"
+                detail = "The cursor left the device selection unchanged."
             if purpose and lease is self.check and goal.labels[0] in purpose.choices:
                 topic = goal.labels[0]
                 self.page_meanings[key] = _PageMeaning(lease, self.pid, self.handle, topic)

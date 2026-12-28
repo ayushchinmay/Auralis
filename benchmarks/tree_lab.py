@@ -94,7 +94,9 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-missing", "menu-uia-forms", "menu-uia-late", "menu-uia-voice",
                    "menu-natural", "menu-bar-natural", "menu-uia-sidebar", "sidebar", "sidebar-values",
                    "sidebar-toggle", "sidebar-multiple", "sidebar-wrong", "sidebar-stalled", "menu-sidebar-ai",
-                   "sidebar-stale", "sidebar-stop"),
+                   "sidebar-stale", "sidebar-stop", "menu-uia-sidebar-routing", "sidebar-routing-missing",
+                   "sidebar-routing-duplicate", "sidebar-routing-budget", "sidebar-routing-stop", "sidebar-routing-stale",
+                   "sidebar-routing-replay"),
           "Windows tree lab only")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
@@ -174,6 +176,79 @@ def exercise_tree(name, home, job, task):
             while not (home/"moved.flag").is_file():
                 check(time.monotonic() < until, "fixture layout did not change")
                 time.sleep(.03)
+
+        def audio_routing():
+            text = "Where do I choose the audio output"
+            if task == "sidebar-routing-replay":
+                navigate(text, "opened")
+                check(state() == (35,3,1,2,0,1,0), "did not find output in Devices")
+                replay = panel.work.tree_replay
+                check(panel.work.page_categories.get("audio output") == (4,3), "missing tab priority")
+                navigate("Where is the input device?", "opened")
+                check(state() == (32,4,1,3,0,1,0), "wrong input destination")
+                # Playback comes first without a hint. Only enough budget for
+                # one exploratory tab and a return means Devices must win.
+                with patch.dict(config["safety"], max_batch=2):
+                    navigate(replay, "opened")
+                check(state() == (35,5,1,4,0,1,0), "tab priority not used")
+                navigate("Where is the input device?", "opened")
+                relocate()
+                navigate(replay, "opened")
+                check(state() == (34,8,1,7,0,1,0) and panel.work.page_categories.get("audio output") == (4,1),
+                      "stale tab priority trusted")
+                return
+            if task == "menu-uia-sidebar-routing":
+                from benchmarks.vosk_lab import cached
+                from skyfall import speech_pack
+                base = home / "data"
+                base.mkdir()
+                with patch.object(speech_pack, "_download", cached):
+                    speech_pack.install(base, Event(), lambda _: None)
+                with compiled_helper(run, "SpeechSample") as speaker:
+                    pcm = synthesize(speaker, text.lower(), "Zira")
+                draft = transcribe(None, lambda: nullcontext(chunks(pcm, True)), False, dict(DEFAULTS, vosk=True),
+                                   Event(), ask=True, browser="desktop-tabs", pack_base=base, run=run)
+                check(draft.text == text and not draft.review_only, "unexpected output device speech draft")
+                panel.voice_draft(draft)
+                check(not panel.busy and not focus and not calls.called, "preview moved")
+                verify(1, 0, 0)
+                panel.auto_toggle.invoke()
+                navigate(text, "opened", draft=draft)
+                check(target_window() != hwnd and state() == (34,2,1,1,0,1,0), "wrong playback selector")
+                replay = panel.work.tree_replay
+                navigate(replay, "present")
+                check(state() == (34,2,1,1,0,1,0), "output replay moved")
+                with patch.dict(config["safety"], max_batch=2):
+                    navigate("Where do I choose the audio input?", "opened", mode="enter")
+                    check(state() == (32,3,1,2,0,1,0), "wrong recording selector")
+                    navigate(replay, "opened")
+                    check(state() == (34,4,1,3,0,1,0), "output replay did not return")
+                return
+            if task.endswith(("-stop", "-stale")):
+                stop, moves = ApprovalStop(), []
+
+                def interrupt(index, total, label):
+                    moves.append(index)
+                    if index == 2:
+                        if task.endswith("-stop"):
+                            stop.set()
+                        else:
+                            relocate()
+
+                review = panel.work.navigate_tree(text, boundary=(70,origin), stop=stop, progress=interrupt)
+                expected = "interrupted" if task.endswith("-stop") else "changed"
+                check(moves == [1,2] and review.outcome == expected and state() == (31,1,1,0,0,1,0),
+                      f"unexpected inner movement {moves} {review.outcome} {state()}")
+                results.append(review.outcome)
+            elif task.endswith("-budget"):
+                with patch.dict(config["safety"], max_batch=3):
+                    navigate(text, "returned_limit")
+                check(state() == (1,2,2,0,0,1,0), "used reserved moves")
+            else:
+                with patch.dict(config["safety"], max_batch=4):
+                    navigate(text, "returned_ambiguous" if task.endswith("-duplicate") else "returned_missing")
+                check(state() == (1,4,2,2,0,1,0), "missing two-level restoration")
+            check(not panel.work.tree_replay and not panel.work.page_categories, "failed route saved")
 
         def sheet_intent():
             words = "where can i reduce audio latency"
@@ -575,7 +650,9 @@ def exercise_tree(name, home, job, task):
             panel.attach(pid, hwnd)
             wait()
             check(panel.target_image == "treefixture.exe" and not panel.auto_open.get(), "unexpected pick")
-            if menu:
+            if "sidebar-routing" in task:
+                audio_routing()
+            elif menu:
                 menu_pages()
             elif task in ("sidebar-stale", "sidebar-stop"):
                 stop, moves = ApprovalStop(), []
@@ -632,7 +709,8 @@ def exercise_tree(name, home, job, task):
             check(calls.call_count == int(ai) and session.router is None and not panel.work.ticket, "unexpected authority")
             check(not any(s in str(run.events).lower() for s in (
                 "colors", "preferences", "channels", "advanced", "fonts", "units", "fixture text", "millimeters",
-                "buffer size", "audio device", "sample rate", "midi", "synthetic value")),
+                "buffer size", "audio device", "sample rate", "midi", "synthetic value",
+                "audio output", "output device", "recording device")),
                   "fixture data in audit")
             panel.attach(None)
             wait()
@@ -643,7 +721,8 @@ def exercise_tree(name, home, job, task):
     if menu:
         return dict(statuses=results, selections=selections, decoy_actions=actions, model_calls=calls.call_count,
                     panel_ms=durations,
-                    speech=ai or task == "menu-uia-voice", relocated=ai, reused="present" in results,
+                    speech=ai or task in ("menu-uia-voice", "menu-uia-sidebar-routing"),
+                    relocated=ai, reused="present" in results,
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
     if mode in ("sheets", "documents", "standalone") or mode.startswith("sidebar"):

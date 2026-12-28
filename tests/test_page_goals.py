@@ -8,6 +8,25 @@ from skyfall.page_intent import Purpose
 
 
 class PageGoalTests(TestCase):
+    def test_audio_directions_remain_distinct_in_picked_app_and_speech(self):
+        words = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        for direction, role in (("output", "playback"), ("input", "recording")):
+            goal = Search(page_goals._TOPICS["audio " + direction])
+            self.assertEqual(request(goal.command()), goal)
+            for spoken in (f"where do i choose the audio {direction}", f"where is the {direction} device",
+                           f"open preferences and find the {role} device"):
+                self.assertEqual(tree_goals.request(words[spoken], "mixer.exe"), goal)
+                self.assertIsNone(tree_goals.request(words[spoken]))
+                self.assertIsNone(tree_goals.request(words[spoken], "chrome.exe"))
+                self.assertIsNone(tree_goals.request(words[spoken]+" then save", "mixer.exe"))
+            self.assertEqual(tree_goals.request(f"Where can I select my {role} device?", "mixer.exe"), goal)
+            self.assertNotIn(role+" device", page_goals._TOPICS["audio devices"])
+        self.assertIsNone(tree_goals.request("Where do I choose the audio output in Windows?", "mixer.exe"))
+        self.assertIsNone(tree_goals.request("Where do I choose the audio input and output?", "mixer.exe"))
+        self.assertIsNone(tree_goals.request("Enable microphone access", "mixer.exe"))
+        self.assertEqual(tree_goals.request(words["where can i choose a microphone"], "mixer.exe"),
+                         Search(page_goals._TOPICS["audio input"]))
+
     def test_exact_leaf_does_not_expand_into_alternatives(self):
         for title in ("Units", "Channels", "Fonts", "Colors", "Quality", "Missing", "Output 2", "Wi-Fi"):
             text = f"Find the {title} page in settings"

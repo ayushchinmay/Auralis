@@ -138,7 +138,7 @@ static class SettingsTabsFixture
                 prefs.Click += delegate {
                     if (!isolated() || invoked >= (mode == "menu-uia-late" ? 3 : 1) ||
                         (mode != "menu-uia" && mode != "menu-uia-late" && mode != "menu-uia-voice" &&
-                         mode != "menu-uia-sidebar")) {
+                         mode != "menu-uia-sidebar" && mode != "menu-uia-sidebar-routing")) {
                         ++actions; report(); return;
                     }
                     ++invoked;
@@ -294,6 +294,45 @@ static class SettingsTabsFixture
         AutomationProperties.SetName(list,mode == "sidebar-values" ? "Output devices" : "Settings categories");
         var pane = new GroupBox { Margin = new Thickness(10) };
         var audio = Group(Page("Audio Devices"),Page("Audio Buffer Size"),Page("Mixer"));
+        bool routing = mode.Contains("sidebar-routing");
+        var output = new ComboBox { Width = 190, Margin = new Thickness(8) };
+        var input = new ComboBox { Width = 190, Margin = new Thickness(8) };
+        var button = new Button { Content = "Output device" };
+        var protectedEdit = new PasswordBox();
+        var player = new StackPanel();
+        var devices = new StackPanel();
+        if (routing) {
+            foreach (var device in new[] { output, input }) {
+                device.Items.Add("Synthetic value");
+                device.Items.Add("Unused");
+                device.SelectedIndex = 0;
+                AutomationProperties.SetName(device,device == output ? "Output device" : "Recording device");
+            }
+            audio = Group(Page("General"), Page("Recording",input), Page("Security"), Page("Playback",player));
+            if (mode == "sidebar-routing-replay") {
+                devices.Children.Add(output);
+                audio.Items.Add(Page("Devices",devices));
+            }
+            var delay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(125) };
+            delay.Tick += delegate {
+                delay.Stop();
+                if (!isolated() || audio.SelectedIndex != 3 || player.Children.Count != 0) return;
+                player.Children.Add(button);
+                AutomationProperties.SetName(protectedEdit,"Audio output");
+                player.Children.Add(protectedEdit);
+                if (mode != "sidebar-routing-missing" && mode != "sidebar-routing-replay")
+                    player.Children.Add(output);
+                if (mode == "sidebar-routing-duplicate") {
+                    var other = new Slider { Height = 28, Width = 110 };
+                    AutomationProperties.SetName(other,"Playback device");
+                    player.Children.Add(other);
+                }
+            };
+            audio.SelectionChanged += delegate {
+                if (audio.SelectedIndex == 2) ++privatePages;
+                if (audio.SelectedIndex == 3) delay.Start();
+            };
+        }
         var display = Group(Page("Renderer"),Page("Colors"),Page("Colours"));
         var slider = new Slider { Width = 180, Height = 32, Value = 15 };
         AutomationProperties.SetName(slider,"Sample Rate");
@@ -303,7 +342,14 @@ static class SettingsTabsFixture
             if (!System.IO.File.Exists(System.IO.Path.Combine(folder,"move.flag"))) return;
             move.Stop();
             if (!isolated()) return;
-            if (mode == "sidebar-stale" && list.SelectedIndex == 0) {
+            if (mode == "sidebar-routing-replay" && list.SelectedIndex == 2 && audio.SelectedIndex == 1) {
+                devices.Children.Remove(output);
+                player.Children.Add(output);
+            } else if (mode == "sidebar-routing-stale" && list.SelectedIndex == 2) {
+                var tab = (TabItem)audio.Items[3];
+                tab.Header = "Security";
+                AutomationProperties.SetName(tab,"Security");
+            } else if (mode == "sidebar-stale" && list.SelectedIndex == 0) {
                 var row = (ListBoxItem)list.Items[2];
                 row.Content = "Security";
                 AutomationProperties.SetName(row,"Security");
@@ -319,6 +365,7 @@ static class SettingsTabsFixture
         };
         move.Start();
         var titles = new[] { "General","Display","Audio","Fonts","Security","Hardware" };
+        if (routing) titles[5] = "Appearance";
         foreach (string name in titles) {
             var item = new ListBoxItem { Content = name };
             AutomationProperties.SetName(item,name);
@@ -378,6 +425,12 @@ static class SettingsTabsFixture
             tabs.SelectionChanged += delegate { ++selections; ++inner; report(); };
         decoy.Click += delegate { ++changes; report(); };
         slider.ValueChanged += delegate { ++changes; report(); };
+        button.Click += delegate { ++changes; report(); };
+        protectedEdit.PasswordChanged += delegate { ++changes; report(); };
+        foreach (var device in new[] { input, output }) {
+            device.SelectionChanged += delegate { ++changes; report(); };
+            device.DropDownOpened += delegate { ++changes; report(); };
+        }
         password.PasswordChanged += delegate { ++changes; report(); };
         host.Loaded += delegate { report(); };
         return app.Run(window);

@@ -59,6 +59,27 @@ class PageIntentTests(TestCase):
         self.session.model_call.assert_not_called()
         self.navigate.assert_not_called()
 
+    def test_output_question_uses_live_verification_and_no_model(self):
+        reply = self.ask("Where do I choose the audio output?", ai=False)
+        self.assertEqual(reply.title, "Audio output found")
+        self.assertIn("unchanged", reply.detail)
+        self.assertEqual(self.navigate.call_args.args[1].labels[0], "audio output")
+        self.session.model_call.assert_not_called()
+        self.navigate.return_value = "returned_missing"
+        result = self.ask(self.work.tree_replay, ai=False)
+        self.assertEqual(result.outcome, "returned_missing")
+        self.assertFalse(self.work.tree_replay)
+
+    def test_audio_questions_allow_only_checked_topics(self):
+        self.model.choose.return_value = "audio_output", 60
+        result = self.ask("Where can I switch to my headphones?")
+        self.assertTrue(result.inferred)
+        self.assertEqual(self.navigate.call_args.args[1].labels[0], "audio output")
+        self.model.choose.return_value = "select_microphone", 100
+        result = self.ask("Where can I switch my recording microphone?")
+        self.assertEqual(result.outcome, "abstain")
+        self.navigate.assert_called_once()
+
     def test_repeat_question_rechecks_ui_without_model_and_drops_on_miss(self):
         self.model.choose.return_value = "units", 70
         self.assertTrue(self.ask().inferred)

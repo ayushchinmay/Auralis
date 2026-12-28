@@ -1571,10 +1571,12 @@ it finds a labeled settings surface or no menu route before any action.
 After expansion or dispatch it cannot fall back to a different surface.
 
 A verified tab or sidebar match can similarly prioritize a category
-in the public topic vocabulary. Only the vocabulary index crosses the
-helper boundary. It cannot supply a new category, select an arbitrary
-row or change the move budget. This hint stays in memory for the
-current connection, independent of the optional model.
+and a related tab in the public topic vocabulary. Only the vocabulary
+indices cross the helper boundary. The tab priority applies only inside
+the matching category. Neither priority can supply a new label, select an
+arbitrary row or change the move budget. Hints stay in memory for the
+current connection, independent of the optional model. Each attempt
+consumes the previous hint and only verified success can refresh it.
 
 Before any page selection, require a matching caption and an enabled
 modal owned by the disabled main window, on its original thread and in
@@ -1624,8 +1626,14 @@ page request cannot resolve to a control. A match proves only the
 exposed UI state. Other tabs may contain similar controls. The agent
 does not search every tab or inspect inactive page contents.
 
-Exploration can visit reviewed category names with a move reserved for
-returning to a known starting category. Require fresh approval for
+Exploration can visit reviewed categories and related tabs. Only topic
+searches may inspect the contents of a different tab this way. Require
+an eligible category, a unique return tab with a recognized name and
+a unique matching tab before entering. A selector must have an exact
+approved name and a stable visible location on the active page. A
+missing selector can require two return moves, first the previous
+inner tab and then the starting category. The helper and controller
+both reserve those moves. Require fresh approval for
 each move, including a return. Recheck the tab identities and names
 before selecting and verify the result twice. Do not attempt a return
 after interruption or a stale layout. An app can rebuild its pages,

@@ -27,7 +27,8 @@ static partial class TreeNav
         public static readonly string[] Returnable = ("general|overview|preferences|settings|options|display|" +
             "appearance|audio|sound|devices|playback|recording|hardware|input|editor|drawing|interface|keyboard|" +
             "controls|advanced|tools|graphics|video|performance|personalization|fonts|units|colors|colours|" +
-            "themes|language|layout|mouse|keyboard shortcuts|hotkeys|grid|snapping|midi|interface language").Split('|');
+            "themes|language|layout|mouse|keyboard shortcuts|hotkeys|grid|snapping|midi|interface language|" +
+            "audio devices|audio buffer size|mixer|quality|renderer|output|recording devices|playback devices").Split('|');
     }
 
     sealed class Sheet
@@ -251,7 +252,7 @@ static partial class TreeNav
 
     static Layout ChangeTab(Layout prior, bool nested, int index, string move)
     {
-        bool visiting = move == "visit";
+        bool visiting = move == "visit" || move == "inspect";
         Require(remaining > (visiting ? 1 : 0),"limit");
         var strip = nested ? prior.inner : prior.top;
         Require(strip.active != index && !SensitiveBranch.IsMatch(strip.labels[index]));
@@ -259,7 +260,7 @@ static partial class TreeNav
         Require(!r.IsEmpty && r.Width >= 2 && r.Height >= 2);
         var box = new Rectangle((int)r.X,(int)r.Y,(int)r.Width,(int)r.Height);
         PointAt(new Target(box,null,false,true),visiting ? "Check category" :
-                move == "return" ? "Return to start" : "Open page");
+                move == "return" || move == "back" ? "Return to start" : "Open page");
         Console.WriteLine(move + " " + (budget - remaining + 1));
         Console.Out.Flush();
         Require(Console.ReadLine() == "go","interrupted");
@@ -285,10 +286,11 @@ static partial class TreeNav
             var result = nested ? after.inner : after.top;
             if (result.active == index) {
                 // Allow lazy categories to create their tab control.
-                if (visiting && after.inner == null) {
+                if (visiting && (after.inner == null || (nested && after.evidence.Length == 0))) {
                     Pause(300);
                     after = ReadLayout();
-                    Require(prior.top.Same(after.top,false) && after.top.active == index);
+                    Require(prior.top.Same(after.top,nested) && (!nested || strip.Same(after.inner,false)) &&
+                            (nested ? after.inner : after.top).active == index);
                 }
                 Pause(65);
                 var stable = ReadLayout();
@@ -303,8 +305,8 @@ static partial class TreeNav
 
     static string Miss(Layout start, Layout state, string reason)
     {
-        if (state.top.active == start.top.active) return reason;
-        var restored = ChangeTab(state,false,start.top.active,"return");
+        if (remaining == budget) return reason;
+        var restored = state.top.active == start.top.active ? state : ChangeTab(state,false,start.top.active,"return");
         Require(start.Same(restored),"changed");
         return "returned_" + reason;
     }
@@ -312,18 +314,93 @@ static partial class TreeNav
     // A one-based index into the built-in public category vocabulary,
     // never a row number, runtime ID or a label from the window.
     static int preferredCategory = -1;
+    static int preferredTab;
 
-    static string FoundPage(Layout state, string outcome)
+    static string FoundPage(Layout state, string outcome, bool control = false)
     {
         if (preferredCategory < 0) return outcome;
         int rank = Array.IndexOf(Categories(),state.top.labels[state.top.active]) + 1;
-        return rank == 0 ? outcome : outcome + " " + rank;
+        if (rank == 0) return outcome;
+        int tab = control && state.inner != null ?
+            Array.IndexOf(RelatedTabs(),state.inner.labels[state.inner.active]) + 1 : 0;
+        return outcome + " " + rank + (tab == 0 ? "" : " " + tab);
+    }
+
+    static string FoundControl(Layout state)
+    {
+        Pause(55);
+        Require(state.Same(ReadLayout()),"changed");
+        // Only draw a reviewed public topic. Leave the value untouched.
+        string caption = Char.ToUpperInvariant(wanted[0][0]) + wanted[0].Substring(1);
+        if (PointAt(new Target(state.box,null,true,true),caption,"ring")) {
+            Pause(380);
+            Require(state.Same(ReadLayout()),"changed");
+        }
+        return FoundPage(state,remaining == budget ? "present" : "reached",true);
+    }
+
+    // In a related category, a setting can live *inside* a tab with a
+    // different name. Never use this for a literal page or an arbitrary tab.
+    static string[] RelatedTabs()
+    {
+        if (wanted.Length < 2) return new string[0];
+        switch (wanted[0]) {
+            case "audio output": return new[] { "playback", "output", "devices", "audio devices", "hardware" };
+            case "audio input": return new[] { "recording", "input", "devices", "audio devices", "hardware" };
+            case "sample rate":
+            case "buffer size": return new[] { "hardware", "quality", "playback", "advanced" };
+            case "hotkeys":
+            case "mouse": return new[] { "input", "keyboard", "controls" };
+            case "grid":
+            case "snapping":
+            case "units": return new[] { "drawing", "display", "editor" };
+            case "fonts":
+            case "colors":
+            case "themes": return new[] { "appearance", "interface", "editor" };
+            default: return new string[0];
+        }
+    }
+
+    static string InspectTabs(Layout start, ref Layout state, string[] categories, ref bool limited)
+    {
+        var inner = state.inner;
+        if (inner == null || !categories.Contains(state.top.labels[state.top.active])) return null;
+        var before = state;
+        bool away = start.top.active != state.top.active;
+        // Reserve one move to undo this detour and another if we left
+        // the original category. A failed rollback ends the entire search.
+        int reserve = away ? 2 : 1;
+        string problem = null;
+        var order = RelatedTabs();
+        if (preferredTab > 0 && preferredTab <= order.Length &&
+            preferredCategory == Array.IndexOf(Categories(),state.top.labels[state.top.active]) + 1) {
+            string first = order[preferredTab-1];
+            order = order.OrderBy(name => name == first ? 0 : 1).ToArray();
+        }
+        foreach (var name in order) {
+            int index = inner.labels.IndexOf(name);
+            if (index < 0) continue;
+            if (index != inner.labels.LastIndexOf(name)) { problem = "ambiguous"; break; }
+            if (index == inner.active) continue;
+            string origin = inner.labels[inner.active];
+            if (!Sheets.Returnable.Contains(origin) || inner.labels.Count(x => x == origin) != 1) break;
+            if (remaining <= reserve) { limited = true; break; }
+            state = ChangeTab(state,true,index,"inspect");
+            if (state.evidence.Length > 1) { problem = "ambiguous"; break; }
+            if (state.evidence.Length == 1) return FoundControl(state);
+        }
+        if (state.inner.active != inner.active) {
+            state = ChangeTab(state,true,inner.active,"back");
+            Require(before.Same(state),"changed");
+        }
+        return problem == null ? null : Miss(start,state,problem);
     }
 
     static string DiscoverTabs()
     {
         var start = ReadLayout();
         var state = start;
+        bool limited = false;
         var visited = new HashSet<int> { start.top.active };
         var categories = Categories();
         if (preferredCategory > 0 && preferredCategory <= categories.Length) {
@@ -353,18 +430,9 @@ static partial class TreeNav
                 return FoundPage(after,"opened");
             }
             if (state.evidence.Length > 1) return Miss(start,state,"ambiguous");
-            if (state.evidence.Length == 1) {
-                Pause(55);
-                Require(state.Same(ReadLayout()),"changed");
-                // Only the reviewed public topic is drawn. The selector's
-                // displayed value and actual accessible label stay private.
-                string caption = Char.ToUpperInvariant(wanted[0][0]) + wanted[0].Substring(1);
-                if (PointAt(new Target(state.box,null,true,true),caption,"ring")) {
-                    Pause(380);
-                    Require(state.Same(ReadLayout()),"changed");
-                }
-                return FoundPage(state,visited.Count == 1 ? "present" : "reached");
-            }
+            if (state.evidence.Length == 1) return FoundControl(state);
+            string result = InspectTabs(start,ref state,categories,ref limited);
+            if (result != null) return result;
             int next = -1;
             foreach (string name in categories) {
                 int i = state.top.labels.IndexOf(name);
@@ -373,7 +441,7 @@ static partial class TreeNav
                 next = i;
                 break;
             }
-            if (next < 0) return Miss(start,state,"missing");
+            if (next < 0) return Miss(start,state,limited ? "limit" : "missing");
             if (remaining < 2) return Miss(start,state,"limit");
             // Exploration must be reversible without visiting any private
             // category. A direct request above never needs a return action.

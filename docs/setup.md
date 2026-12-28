@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.122.0
+# Install Open Computer Use 0.123.0
 
 ## Find a file in Explorer
 
@@ -166,6 +166,8 @@ or settings pages on Enter or voice** for this connection.
 | Try saying | What the cursor looks for |
 | --- | --- |
 | “Where is the buffer size?” | Buffer settings, including a matching slider |
+| “Where do I choose the audio output?” | An output or playback device page or selector |
+| “Where do I choose the audio input?” | An input or recording device page or selector |
 | “Where are the keyboard shortcuts?” | A page for hotkeys or keyboard bindings |
 | “Where are the MIDI settings?” | MIDI or MIDI Devices |
 | “Where can I find the grid spacing?” | Grid settings |
@@ -225,10 +227,23 @@ or **Options**. Each selected row needs a visible content pane with the
 same accessible name. Within that pane the cursor can open a tab or find
 a labeled control. An unlabeled list or a list of values is ineligible.
 
-When the page is hidden, the cursor may visit related tabs or sidebar categories. It reserves
-a move to return to a recognized starting category on a miss, duplicate
-match or move limit. If you interrupt it or the layout changes, it stops
-where it is. **Open page** does not grant permission to change a value.
+For example, in a picked app with an **Audio** category, ask “Where do
+I choose the audio output?” The cursor can open Preferences, enter Audio
+and check Playback for a visible **Output device** dropdown. Ask about
+audio input to check Recording instead. The dropdown stays closed.
+These requests work with local AI off. The app must expose recognizable
+English labels through Windows accessibility.
+
+The cursor can check a short list of related tabs within a category.
+It reserves a move for each level it may need to restore. With too few
+moves it can stop before checking a tab. On a miss, duplicate match or
+move limit it tries to return to the starting view. Interruption or a
+changed layout stops further moves, including any return. **Open page**
+does not grant permission to change a value.
+
+During the same connection, a verified tab can be tried first next
+time. The cursor checks for the requested control again. If an update
+moved it, the search can continue within the remaining move budget.
 
 For less familiar questions, turn on **Use local AI for unfamiliar
 phrases**. Try “Where do I switch from inches to millimeters?” or
@@ -1040,8 +1055,9 @@ Choose **Save settings**, then close and reopen the app.
 
 Use **Voice → Listen once**, wait for **Listening** and say “Open downloads”
 in a connected Chrome window. Check the draft in preview mode.
-New phrasing such as “Where do I choose the audio output?” requires
-review. Avoid speaking secrets. The optional pack does not require
+In that Chrome window, “Where do I choose the audio output?” requires
+review. It can run as a known command in a picked desktop app with
+supported settings navigation. Avoid speaking secrets. The optional pack does not require
 Ollama, an administrator account, a Python installation or a GPU.
 The wake phrase and optional second check use Windows US English speech.
 
@@ -1051,8 +1067,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.122.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.122.0.txt)
+1. Get **Open-Computer-Use-0.123.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.123.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

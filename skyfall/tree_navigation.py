@@ -19,7 +19,7 @@ OUTCOMES = {
     "present": ("Already selected", "Verified the requested settings page is selected."),
     "returned_missing": ("Page not found", "Checked related categories and returned to the starting page."),
     "returned_ambiguous": ("Several matches", "Returned to the starting category without choosing a page."),
-    "returned_limit": ("Move limit reached", "Used the last move to return to the starting category."),
+    "returned_limit": ("Move limit reached", "Returned to the starting page within the move limit."),
     "missing": ("Page not found", "Check each label and start at the top level. Expanded categories stay open."),
     "ambiguous": ("Several matches", "Specify the parent, for example “Open the Colors page under Display”."),
     "limit": ("Move limit reached", "Expanded categories stay open. Check the path before continuing."),
@@ -47,6 +47,8 @@ def _valid(goal):
 class CategoryHint:
     preferred: int = 0
     verified: int = 0
+    preferred_tab: int = 0
+    verified_tab: int = 0
 
 
 def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=True, category=None):
@@ -57,61 +59,85 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
     labels = [b64encode(label.encode("ascii")).decode("ascii") for label in goal.labels]
     last = moves = 0
     selected = visiting = returning = False
+    inside = back = False
+    nested_ok = discovering and allow_tabs and len(labels) > 1
     verify()
     mode = "discover" if discovering else "tree"
     if category is not None:
         if (not discovering or not allow_tabs or len(labels) < 2 or type(category) is not CategoryHint
-                or type(category.preferred) is not int or not 0 <= category.preferred <= 15):
+                or type(category.preferred) is not int or not 0 <= category.preferred <= 15
+                or type(category.preferred_tab) is not int or not 0 <= category.preferred_tab <= 5
+                or (category.preferred_tab and not category.preferred)):
             raise ProbeError("tabs_invalid_request")
-        category.verified = 0
+        category.verified = category.verified_tab = 0
         mode += f"-{category.preferred}"
+        if category.preferred_tab:
+            mode += f"-{category.preferred_tab}"
     _send(child, f"{mode} {limit} " + " ".join(labels))
     while True:
         line = receive(cancelled=stop)
         verify()
-        rank = 0
-        if match := re.fullmatch(r"(opened|reached|present) ([1-9]|1[0-5])", line):
-            if category is None or (moves and not (visiting or selected)):
+        rank = tab = 0
+        if match := re.fullmatch(r"(opened|reached|present) ([1-9]|1[0-5])(?: ([1-5]))?", line):
+            if category is None or (moves and not (visiting or inside or selected)):
                 raise ProbeError("tabs_unverified")
-            line, rank = match[1], int(match[2])
+            line, rank, tab = match[1], int(match[2]), int(match[3] or 0)
+            if tab and selected:
+                raise ProbeError("tabs_unverified")
         if line == "reached":
             # The newly selected category opened on the requested page.
-            if not visiting or selected or returning:
+            if not (visiting or inside) or selected or returning or back:
                 raise ProbeError("tabs_unverified")
             if rank:
-                category.verified = rank
+                category.verified, category.verified_tab = rank, tab
             return "opened"
         if line in OUTCOMES:
-            if (line.startswith("returned_") != returning or
-                    (line == "returned_limit" and moves != limit) or
-                    (visiting and line in ("present", "missing", "ambiguous", "limit"))):
+            restored = returning or (back and not visiting)
+            # There may be one unused move if visiting an inner tab
+            # would have required reserving two moves for the return.
+            if (line.startswith("returned_") != restored or
+                    (line == "returned_limit" and moves < limit - int(nested_ok and visiting)) or
+                    ((visiting or inside) and line in ("present", "missing", "ambiguous", "limit"))):
                 raise ProbeError("tabs_unverified")
             if (line in ("budget", "menu_missing", "menu_limit", "menu_exhausted")
                     or (line == "opened" and not selected) or (line == "present" and selected)
                     or (line == "limit" and moves < limit - int(discovering))):
                 raise ProbeError("tabs_unverified")
             if rank:
-                category.verified = rank
+                category.verified, category.verified_tab = rank, tab
             return line
-        match = re.fullmatch(r"(expand|select|visit|return) ([1-8])", line)
+        match = re.fullmatch(r"(expand|select|visit|return|inspect|back) ([1-8])", line)
         if not match or moves >= limit or selected or returning:
             raise ProbeError("tabs_unverified")
         depth = int(match[2])
-        selected = match[1] == "select"
-        returning = match[1] == "return"
-        if match[1] == "visit":
-            if not discovering or not allow_tabs or (moves and not visiting):
+        action = match[1]
+        selected = action == "select"
+        returning = action == "return"
+        if (inside and action not in ("inspect", "back")) or (back and action not in ("visit", "return")):
+            raise ProbeError("tabs_unverified")
+        if action == "visit":
+            if not discovering or not allow_tabs or (moves and not (visiting or back)):
                 raise ProbeError("tabs_unverified")
-            visiting = True
-        if (returning and not visiting) or (visiting and match[1] == "expand"):
+            visiting, back = True, False
+        elif action == "inspect":
+            if (not nested_ok or (moves and not (inside or visiting))
+                    or limit - depth < 1 + int(visiting)):
+                raise ProbeError("tabs_unverified")
+            inside = True
+        elif action == "back":
+            if not inside or limit - depth < int(visiting):
+                raise ProbeError("tabs_unverified")
+            inside, back = False, True
+        if (returning and not visiting) or (visiting and action == "expand"):
             raise ProbeError("tabs_unverified")
         if discovering:
-            if depth != moves + 1 or (depth == limit and not (selected or returning)):
+            if depth != moves + 1 or (depth == limit and not (selected or returning or back)):
                 raise ProbeError("tabs_unverified")
         elif not last < depth <= len(labels) or selected != (depth == len(labels)):
             raise ProbeError("tabs_unverified")
         if progress:
             caption = {"select": "Selecting page", "expand": "Expanding category",
+                       "inspect": "Checking related tab", "back": "Restoring the previous tab",
                        "visit": "Checking settings category", "return": "Returning to the starting category"}
             progress(depth, None if discovering else len(labels), caption[match[1]])
         verify()
@@ -251,7 +277,8 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
             category = None
             if (workspace is not None and not (kicad or audacity) and
                     type(goal) is page_goals.Search and len(goal.labels) > 1):
-                category = CategoryHint(workspace.page_categories.pop(goal.labels[0], 0))
+                outer, inner = workspace.page_categories.pop(goal.labels[0], (0, 0))
+                category = CategoryHint(preferred=outer, preferred_tab=inner)
             with helper_process(program, str(pid), str(picked), guard.signal.key, *extra,
                                 run=run) as (child, receive):
                 if goal is None:
@@ -267,7 +294,7 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                 receive(cancelled=stop, eof=True)
             verify()
             if category and category.verified and result in ("opened", "present"):
-                workspace.page_categories[goal.labels[0]] = category.verified
+                workspace.page_categories[goal.labels[0]] = (category.verified, category.verified_tab)
             if workspace is not None and opening_settings and result in ("opened", "present"):
                 # A hint only. Re-read every identity and menu item next time.
                 workspace.preference_heading = guard.heading

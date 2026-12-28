@@ -1,5 +1,55 @@
 # Open Computer Use measurements
 
+## Finding a device selector behind a tab in 0.123.0
+
+The installed app received the question “Where do I choose the audio
+output?” via the optional offline English pack. With the test app
+picked, this phrase now has a direct route. It was a review draft in
+the Chrome context tested in 0.122.0. Preview left the app untouched.
+With automatic navigation enabled the cursor opened Preferences from
+a WPF menu and followed Audio → Playback. The output dropdown loaded
+after a delay. The same panel contained a button and a password field
+with plausible labels. The cursor left all three controls untouched.
+
+| Installed request | New sidebar or tab selections | Panel time |
+| --- | ---: | ---: |
+| Spoken request from the main window | 2 | 12.14 s |
+| Verify the output selector again | 0 | 2.05 s |
+| Find the input selector in Recording | 1 | 3.81 s |
+| Return to the output selector in Playback | 1 | 3.65 s |
+
+These are single observations from dispatch to panel completion. They
+include verification and any menu navigation and exclude recognition.
+The first route remains slow. All four requests used zero Ollama calls.
+The [lab](../benchmarks/tree_lab.py) used a
+[disposable WPF app](../benchmarks/SettingsTabsFixture.cs), synthetic
+Zira speech, an inactive desktop and simulated input history, foreground
+transitions and initial menu capture. It exercised real UI Automation
+and counted selections and control changes in the test app. This does
+not establish timing or compatibility in a commercial audio editor.
+
+In a separate installed trial, the output selector was in Devices.
+The first search took three selections. From Recording, the next search
+reached Devices in one selection with only two moves available. This
+left enough budget for a return if needed. After the fixture moved the
+selector to Playback, the app checked Devices, continued to Playback
+and updated the stored priority. No device dropdown opened or changed.
+
+Missing and duplicate selectors each led to four selections, including
+restoring the original tab and then the original category. With a
+three-move limit the app returned before attempting the inner selection.
+Interruption and a renamed tab both stopped after the category selection.
+Upgrade from 0.122.0, restart and uninstall preserved the previous build,
+preferences, a saved routine and a synthetic note.
+
+To reproduce, use a Windows lab branch, the matching local installer
+and both pinned archives from the speech test below.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed tree/menu-uia-sidebar-routing tree/sidebar-routing-missing tree/sidebar-routing-duplicate tree/sidebar-routing-budget tree/sidebar-routing-stop tree/sidebar-routing-stale tree/sidebar-routing-replay
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Optional offline speech in 0.122.0
 
 The [speech lab](../benchmarks/vosk_lab.py) used the Windows installer,

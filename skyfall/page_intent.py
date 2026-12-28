@@ -19,7 +19,7 @@ _TOPICS_BY_DOMAIN = (
     ("keys modifiers keybindings shortcuts hotkeys bindings mouse wheel clicks scrolling cursor",
      ("hotkeys", "mouse")),
     ("audio buffers buffer latency sound samples sampling speakers microphone headphones midi recordings playback",
-     ("audio devices", "buffer size", "sample rate", "midi", "playback")),
+     ("audio devices", "audio output", "audio input", "buffer size", "sample rate", "midi", "playback")),
 )
 _DESCRIPTIONS = {
     "units": "measurement system, inches or metric",
@@ -33,7 +33,9 @@ _DESCRIPTIONS = {
     "display options": "how the view is rendered",
     "hotkeys": "assign keyboard shortcuts to commands",
     "mouse": "pointer buttons and scrolling",
-    "audio devices": "select sound inputs or outputs",
+    "audio devices": "general audio hardware or interface configuration",
+    "audio output": "choose playback device, speakers or headphones",
+    "audio input": "choose recording device or microphone",
     "buffer size": "audio latency and buffer size",
     "sample rate": "audio sampling frequency",
     "midi": "MIDI instruments and connections",

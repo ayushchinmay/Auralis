@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.122.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.123.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.122.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.123.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -63,8 +63,11 @@ For another trusted app, pick its main window. Try “Where is the buffer
 size?” or, with local AI enabled, “Where can I reduce audio latency?”
 The cursor can open settings through native Windows menus, WPF menus
 or an accessible toolbar. It checks the app owns the dialog and follows
-trees, tabs or labeled settings sidebars. On a repeat request it tries
-the last verified WPF menu heading and settings category first. With local AI enabled, repeating
+trees, tabs or labeled settings sidebars. Try “Where do I choose the
+audio output?” The cursor can visit Audio, open Playback and find the
+output selector without changing your device. On repeat requests it
+tries the last verified WPF menu heading, category and related tab
+first. With local AI enabled, repeating
 a verified question can reuse its topic without reloading the model.
 **Replay** checks the current layout again
 without another model call. See [settings navigation](docs/setup.md#open-a-nested-settings-page).
@@ -907,8 +910,10 @@ English · 55 MB**. Save settings and restart. This optional Vosk pack
 runs locally on the CPU. Switch it off to return to Windows speech.
 The wake phrase still uses Windows speech.
 
-Try “Where do I choose the audio output?” New wording appears for
-review, even when automatic navigation is enabled. Check the draft
+“Where do I choose the audio output?” is a known command with a supported
+desktop app picked. In a connected Chrome window the same phrase stays
+in the review field. New wording requires review, even when automatic
+navigation is enabled. Check the draft
 before proceeding. A recognized question can still be outside the
 app's navigation capabilities. Known commands can use existing
 permissions. For uncertain matches in Ask, the app can check the

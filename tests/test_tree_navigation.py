@@ -133,6 +133,56 @@ class TreeNavigationTests(TestCase):
                           progress=lambda i, total, title: self.stop.set() if i == 2 else None)
         self.assertEqual(self.commands().count(b"go"), 1)
 
+    def test_nested_search_accounts_for_both_returns(self):
+        topic = tree_goals.request("Where do I choose the audio output?", "mixer.exe")
+        for replies, limit, expected in (
+            (["inspect 1", "reached"], 2, "opened"),
+            (["inspect 1", "back 2", "returned_missing"], 2, "returned_missing"),
+            (["visit 1", "inspect 2", "reached"], 4, "opened"),
+            (["visit 1", "inspect 2", "inspect 3", "back 4", "return 5", "returned_ambiguous"],
+             5, "returned_ambiguous"),
+            (["visit 1", "return 2", "returned_limit"], 3, "returned_limit"),
+            (["inspect 1", "back 2", "visit 3", "reached"], 4, "opened"),
+            (["visit 1", "inspect 2", "back 3", "visit 4", "select 5", "opened"], 5, "opened"),
+        ):
+            with self.subTest(replies=replies):
+                self.child.stdin = BytesIO()
+                self.assertEqual(self.exchange(replies, goal=topic, limit=limit), expected)
+                self.assertEqual(self.commands()[1:], [b"go"] * (len(replies) - 1))
+
+    def test_nested_probe_cannot_exhaust_the_return_budget_or_skip_a_level(self):
+        topic = tree_goals.request("Where is the input device?", "mixer.exe")
+        for replies, limit, sent in (
+            (["inspect 1"], 1, 0), (["back 1"], 3, 0), (["visit 1", "back 2"], 3, 1),
+            (["visit 1", "inspect 2"], 3, 1), (["visit 1", "inspect 2", "inspect 3"], 4, 2),
+            (["visit 1", "inspect 2", "return 3"], 4, 2), (["visit 1", "inspect 2", "visit 3"], 4, 2),
+            (["visit 1", "inspect 2", "back 3", "reached"], 4, 3),
+            (["inspect 1", "select 2"], 3, 1), (["inspect 1", "back 2", "inspect 3"], 5, 2),
+            (["expand 1", "inspect 2"], 4, 1), (["inspect 1", "returned_missing"], 4, 1),
+            (["inspect 1", "present"], 2, 1), (["inspect 1", "missing"], 3, 1),
+        ):
+            with self.subTest(replies=replies):
+                self.child.stdin = BytesIO()
+                with self.assertRaises(ProbeError):
+                    self.exchange(replies, limit=limit, goal=topic)
+                self.assertEqual(self.commands().count(b"go"), sent)
+        for goal, allow in ((topic, False), (self.goal, True),
+                            (tree_goals.request("Find the Output Device page in settings"), True)):
+            self.child.stdin = BytesIO()
+            with self.assertRaises(ProbeError):
+                self.exchange(["inspect 1"], goal=goal, allow_tabs=allow)
+            self.assertNotIn(b"go", self.commands())
+
+    def test_interruption_stops_inner_tab_and_each_restore(self):
+        topic = tree_goals.request("Where is the output device?", "fixture.exe")
+        for depth in (2, 3, 4):
+            self.stop.clear()
+            self.child.stdin = BytesIO()
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                self.exchange(["visit 1", "inspect 2", "back 3", "return 4"], goal=topic,
+                              progress=lambda i, *_: self.stop.set() if i == depth else None)
+            self.assertEqual(self.commands().count(b"go"), depth - 1)
+
     def test_category_rank_is_scoped_to_topic_discovery_and_never_approves_a_move(self):
         topic = tree_goals.request("Where is the buffer size?", "fixture.exe")
         hint = tree_navigation.CategoryHint(6)
@@ -152,6 +202,28 @@ class TreeNavigationTests(TestCase):
                 self.exchange(["present"], goal=topic, category=tree_navigation.CategoryHint(value))
         with self.assertRaises(ProbeError):
             self.exchange(["present 6"], goal=topic)
+
+    def test_tab_hint_is_a_public_rank_scoped_to_its_category(self):
+        topic = tree_goals.request("Where do I choose the audio output?", "mixer.exe")
+        hint = tree_navigation.CategoryHint(preferred=4, preferred_tab=3)
+        self.assertEqual(self.exchange(["inspect 1", "reached 4 1"], goal=topic,
+                                       limit=2, category=hint), "opened")
+        self.assertEqual((hint.verified, hint.verified_tab), (4, 1))
+        self.assertEqual(self.commands()[0].split()[0], b"discover-4-3")
+        self.assertEqual(self.commands()[1:], [b"go"])
+        for bad in ("present 0 1", "present 16 1", "present 4 0", "present 4 6", "reached 4 Playback",
+                    "opened 4 1", "present 4 1 1", "present 4 1\n"):
+            with self.subTest(reply=bad), self.assertRaises(ProbeError):
+                self.exchange([bad], goal=topic, category=hint)
+            self.assertEqual((hint.verified, hint.verified_tab), (0, 0))
+        for category, tab in ((0, 1), (1, -1), (1, 6), (2, True), (1, "2")):
+            with self.assertRaises(ProbeError):
+                self.exchange(["present 4"], goal=topic,
+                              category=tree_navigation.CategoryHint(preferred=category, preferred_tab=tab))
+        with self.assertRaises(ProbeError):
+            self.exchange(["select 1", "opened 4 1"], goal=topic, category=hint)
+        with self.assertRaises(ProbeError):
+            self.exchange(["present 4 1"], goal=topic)
 
     def test_kicad_only_shortcuts_and_voice_size(self):
         for image, parent in (("pcbnew.exe","pcb editor"), ("eeschema.exe","schematic editor")):

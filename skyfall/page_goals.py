@@ -16,6 +16,8 @@ _GROUPS = (
     ("language", "interface language", "ui language", "languages"),
     ("audio", "audio settings", "audio preferences"),
     ("audio devices", "audio device", "audio hardware", "sound devices"),
+    ("audio output", "output device", "playback device", "audio output device"),
+    ("audio input", "input device", "recording device", "audio input device"),
     ("layout", "layouts", "window layout", "workspace layout"),
     ("themes", "theme", "color theme", "colour theme"),
     ("display options", "display", "display settings"),
@@ -36,6 +38,8 @@ _ALIASES = {
     "color scheme": "colors", "colour scheme": "colors", "font size": "fonts",
     "user interface language": "language", "application language": "language",
     "sound device": "audio devices", "audio interface": "audio devices",
+    "sound output": "audio output", "sound input": "audio input", "microphone": "audio input",
+    "a microphone": "audio input",
     "workspace layouts": "layout", "window layouts": "layout", "grid spacing": "grid",
     "midi device": "midi", "audio buffers": "buffer size",
 }
@@ -44,12 +48,13 @@ _SCOPED_TOPIC = re.compile(
     r"(?:where (?:is|are)|where can i find|take me to|go to|find|open|show(?: me)?) (?:the |my )?(.+)")
 _PURPOSE = re.compile(
     r"(?:where (?:can|do|should) i|how (?:can|do) i|show me where to) "
-    r"(?:change|adjust|configure|customize|choose|set|edit) (?:my |the )?(.+)")
+    r"(?:change|adjust|configure|customize|choose|select|pick|set|edit) (?:my |the )?(.+)")
 # These names identify settings even without the words "in preferences".
 # A bare "Open ..." still needs explicit scope. Keep app guides separate.
 _PICKED_QUESTION = re.compile(
     r"where (?:is|are|can i find|do i find) (?:(?:the|my) )?"
     r"(audio buffer(?: size)?|buffer size|sample rate|audio devices?|midi (?:devices|settings)|"
+    r"audio (?:input|output)(?: device)?|(?:input|output|playback|recording) device|"
     r"keyboard shortcuts|key bindings|hotkeys|grid spacing|measurement units|interface language|"
     r"font size|snap settings)")
 _RESERVED = re.compile(r"\b(?:windows|hotkeys? list|keyboard shortcuts list)\b")
@@ -119,6 +124,9 @@ def vocabulary(image) -> dict[str, str]:
                         "Open settings and find keyboard shortcuts", "Open preferences and find audio devices",
                         "Open settings and find the language", "Open preferences and find the sample rate",
                         "Where can I change the audio device", "Where can I adjust the buffer size",
+                        "Where do I choose the audio output", "Where do I choose the audio input",
+                        "Where is the output device", "Where is the input device",
+                        "Open preferences and find the playback device", "Open preferences and find the recording device",
                         "Where is the buffer size in settings", "Open audio devices in preferences",
                         "Where is the sample rate in settings", "Show me where to adjust the sample rate",
                         "Where can I reduce audio latency", "Where can I choose a microphone",
