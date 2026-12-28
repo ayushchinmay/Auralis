@@ -379,12 +379,22 @@ class HandoffStopped(ProbeError):
 def remaining_command(steps, prepared, done):
     """Draft only independent, unstarted catalog actions. Never grant replay."""
     if (not 0 < done < len(steps) or len(prepared) != len(steps)
-            or any(s.when or s.file_goal or s.returning or s.manager or s.tab_metric or s.purposes
-                   for s in steps)):
+            or any(s.when or s.file_goal or s.returning or s.manager or s.tab_metric for s in steps)):
         return ""
     entries = []
     for step, (routes, inferred) in zip(steps[done:], prepared[done:], strict=True):
-        if inferred or routes != step.routes() or (step.command and not routes):
+        if step.purposes:
+            # An interrupted plan has no verified cache entry. Recheck the
+            # original per-clause choices before displaying fixed menu names.
+            if (inferred is not any(not item.exact for item in step.purposes)
+                    or step.purposes[0].app != step.app
+                    or not goal_views.valid_routes(step.purposes, routes)
+                    or (step.command and step.routes() != routes)):
+                return ""
+            read = navigation.device_report(step.command, routes)
+            if any(item.permission_read != bool(read) for item in step.purposes):
+                return ""
+        elif inferred or routes != step.routes() or (step.command and not routes):
             return ""
         entries.append((step.app, step.explicit, _stored_keys(step.command, routes)))
     try:

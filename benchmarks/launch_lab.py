@@ -69,7 +69,7 @@ INSPECTIONS = {
     "sequence-extensions": ("Open VS Code to troubleshoot extensions", ("code",), ("addons", "output")),
 }
 SEQUENCES = (*DESIGN, *INSPECTIONS, "sequence-guide", "sequence-files", "sequence-file-ai", "sequence", "sequence-return", "sequence-return-view", "sequence-stop", "sequence-remaining", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
-             "sequence-permission-ai", "sequence-routines", "sequence-plan", "sequence-purpose-launch", "sequence-purpose-ai")
+             "sequence-permission-ai", "sequence-routines", "sequence-plan", "sequence-plan-stop", "sequence-purpose-launch", "sequence-purpose-ai")
 
 
 def permission_plan(panel, children, requested, run, wait):
@@ -442,7 +442,7 @@ def purposes(panel, children, requested, run, desk, wait, *, recover):
                     via_view=sum(e.get("via") == "view" for e in run.events if e["event"] == "editor_navigation"))
 
 
-def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=False):
+def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=False, interrupt=False):
     """One real local routing decision followed by inference-free verified navigation."""
     def actions():
         rows = [row for row in run.events if row["event"] in ("browser_navigation", "editor_navigation")]
@@ -476,6 +476,38 @@ def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=Fals
             panel.enter(None)
         check(not panel.busy and not panel.automatic_action() and not requested and not children
               and not inference.called, "preview started a model or an app")
+        if interrupt:
+            emit = run.emit
+
+            def after_page(row):
+                emit(row)
+                if row["event"] == "browser_navigation":
+                    panel.stop.set()
+
+            with patch.object(run, "emit", side_effect=after_page):
+                panel.open_button.invoke()
+                wait()
+            check(actions() == ["downloadprefs"] and len(children) == len(requested) == 1
+                  and panel.stop.is_set() and not panel.work.plan_memory.last and not panel.work.app_replay
+                  and panel.remaining_button.winfo_ismapped(), "missing AI handoff " + panel.detail.cget("text"))
+            model = panel.session.router.row["selected_model"]
+            requested.clear()  # simulate the user bringing the panel forward
+            panel.remaining_button.invoke()
+            wait()
+            check(panel.text.get() == "Open VS Code then Open Source Control" and not requested
+                  and len(children) == 1 and inference.call_count == 1, "unsafe remaining preview")
+            panel.checkbox.invoke()
+            wait()
+            panel.launch_toggle.invoke()
+            check(not panel.ai.get() and not panel.allow_start.get(), "permissions still enabled")
+            panel.open_button.invoke()
+            wait()
+            check(actions() == ["downloadprefs", "scm"] and len(requested) == 1 and len(children) == 2
+                  and inference.call_count == 1 and not panel.work.plan_memory.last,
+                  "remaining request " + panel.detail.cget("text"))
+            check_code(requested[0], children[1].pid, "scm")
+            return dict(verified=actions(), model=model, calls=inference.call_count, resumed_offline=True)
+
         panel.open_button.invoke()
         wait()
         expected = ["downloadprefs", "scm"]
@@ -970,8 +1002,9 @@ def sequence(panel, task, children, requested, run, desk, wait):
     panel.text.set(command)
     panel.preview()
     check(not children and not requested and "VS Code" in panel.detail.cget("text"), "preview activated apps")
-    if task in ("sequence-plan", "sequence-purpose-ai"):
-        return workspace_plan(panel, children, requested, run, desk, wait, explicit=task == "sequence-purpose-ai")
+    if task in ("sequence-plan", "sequence-purpose-ai", "sequence-plan-stop"):
+        return workspace_plan(panel, children, requested, run, desk, wait, explicit=task != "sequence-plan",
+                              interrupt=task == "sequence-plan-stop")
     if task in INSPECTIONS:
         return inspection(panel, children, requested, run, desk, wait, task)
     if task == "sequence-purpose-launch":

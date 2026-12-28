@@ -1250,7 +1250,39 @@ class AppSequenceTests(TestCase):
         self.assertFalse(self.leases)
         self.assertNotIn("Search", repr(reply))
 
-    def test_remaining_draft_rejects_conditions_return_visits_and_inferred_routes(self):
+    def test_model_handoff_preserves_exact_launch_scope_without_caching(self):
+        for text, expected in (
+                ("Set me up to see where my downloaded items land in Chrome and inspect files with pending Git edits",
+                 "Open Source Control in VS Code"),
+                ("Open Chrome to see where my downloaded items land then start VS Code to inspect files with pending Git edits",
+                 "Open VS Code then Open Source Control")):
+            self.focused = self.initial
+            self.stop.clear()
+            self.work.session.model_call.return_value = ("downloadprefs", "scm")
+            with self.assertRaises(app_sequence.HandoffStopped) as failure:
+                self.send(text, workspace=True, ai=True,
+                          progress=lambda index, *_: self.stop.set() if index else None)
+            self.assertEqual(failure.exception.remaining, expected)
+            self.assertFalse(self.work.plan_memory.last or self.work.plan_memory._routes or self.work.app_replay)
+        self.assertEqual(self.focus, ["chrome", "chrome"])
+        self.assertEqual(self.work.session.model_call.call_count, 2)
+
+    def test_interrupted_plan_never_substitutes_a_different_menu_or_grants_a_read(self):
+        from dataclasses import replace
+        from skyfall.workspace_plan import parse
+        steps = parse("Set me up to see where my downloaded items land in Chrome and inspect files with pending Git edits")
+        prefix = ((("chrome", "downloadprefs"),), True)
+        for option in (((("code", "problems"),), True), ((("chrome", "downloads"),), True),
+                       ((("code", "scm"),), False), ((), True)):
+            self.assertFalse(app_sequence.remaining_command(steps, (prefix, option), 1))
+        mixed = app_sequence.parse("Show me my pending Git edits in VS Code then check camera permissions in Chrome",
+                                   ai=True)
+        prepared = (((("code", "scm"),), True), (mixed[1].routes(), False))
+        self.assertEqual(app_sequence.remaining_command(mixed, prepared, 1), "Check camera permissions in Chrome")
+        changed = (mixed[0], replace(mixed[1], command="Open Camera settings in Chrome"))
+        self.assertFalse(app_sequence.remaining_command(changed, prepared, 1))
+
+    def test_remaining_draft_rejects_conditions_return_visits_and_unscoped_inference(self):
         for command in ("Check microphone permissions in Chrome then if blocked open Search in VS Code",
                         "Open Downloads in Chrome then Open Search in VS Code then switch back to Chrome"):
             steps = app_sequence.parse(command)

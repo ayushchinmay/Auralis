@@ -9,7 +9,15 @@ and observed Search followed by Problems. The navigation log contained
 Downloads once. A separate stop-only run checked pointer shutdown.
 The fixture simulates focus and interruption on the private desktop.
 
+A separate run used one local `qwen3.5:4b` call to plan Chrome Download
+settings and VS Code Source Control. After interruption at the first page,
+the panel showed the remaining fixed command. With local AI and automatic
+startup disabled, a fresh explicit Open approval started VS Code and the
+fixture verified Source Control. Chrome was visited once. The incomplete
+plan did not become a verified plan.
+
 ```powershell
+python -B -m benchmarks.editor_navigation_lab launch/sequence-plan-stop
 python -B -m benchmarks.editor_navigation_lab launch/sequence-remaining launch/sequence-stop
 ```
 

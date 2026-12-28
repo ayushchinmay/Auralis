@@ -1174,6 +1174,14 @@ VS Code starts, choose **Review remaining steps**. The panel previews
 only the VS Code request. Choose **Open** to run it with fresh window,
 permission and input checks. Editing the request clears this option.
 
+Local AI can also plan the original request. For example, try "Open
+Chrome to see where my downloaded items land then start VS Code to
+inspect files with pending Git edits". If the handoff stops after Chrome,
+review the exact VS Code destination the model chose. You can switch off
+local AI before running that preview. The assistant rechecks the choices
+against the original request and keeps the unfinished plan out of the
+verified plan cache.
+
 The panel offers this only at a verified boundary between independent
 catalog actions. It skips conditional requests, file selection, returns
 to earlier windows and ambiguous dispatches. An explicit panel cancellation
