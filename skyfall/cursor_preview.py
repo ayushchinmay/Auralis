@@ -15,7 +15,7 @@ def ease(t):
 def glide(t):
     """Same braking curve as NavigationPointer.Move.Position."""
     t = max(0, min(1, t))
-    return ease(t) + 1.5 * t*t * (1-t)*(1-t)
+    return ease(t) + 2.5 * t*t * (1-t)*(1-t)
 
 
 class Preview:

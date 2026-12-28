@@ -908,12 +908,12 @@ internal sealed class Annotations : ApplicationContext
                     foreach (int sign in new[] { -1, 1 }) {
                         g.Clear(Color.Transparent);
                         Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0);
-                        int offset = (int)(17 * sign * zoom);
+                        int offset = (int)(20 * sign * zoom);
                         var mint = sample.GetPixel(96 + offset, 96 + offset);
                         g.Clear(Color.Transparent);
                         Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0, 1);
                         var flying = sample.GetPixel(96 + offset, 96 + offset);
-                        if (mint.A < 4 || mint.A > 90 || flying.A < mint.A + 45 ||
+                        if (mint.A < 4 || mint.A > 90 || flying.A < mint.A + 8 || flying.A > 65 ||
                             flying.G <= flying.B || flying.B <= flying.R ||
                             sample.GetPixel(96 - (int)(26 * sign * zoom), 96).A != 0) return false;
                     }
@@ -924,7 +924,7 @@ internal sealed class Annotations : ApplicationContext
                 foreach (double phase in new[] { 0.0, .5, 1.0 }) {
                     g.Clear(Color.Transparent);
                     glide.Draw(g, start, glide.End, 1, false, phase);
-                    var shoulder = probe.GetPixel(49, 40);
+                    var shoulder = probe.GetPixel(52, 41);
                     if (probe.GetPixel(35, 35).A < 240 || probe.GetPixel(32, 14).A != 0 ||
                         (shoulder.A > 200 && shoulder.R < 64) != (phase != .5)) return false;
                 }

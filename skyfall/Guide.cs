@@ -101,17 +101,17 @@ internal sealed class Ink
         float flight = (float)Math.Max(0, Math.Min(1, glow));
         using (var haze = new GraphicsPath())
         {
-            haze.AddEllipse(-13, -13, 44 + flight * 8, 44 + flight * 5);
+            haze.AddEllipse(-12, -12, 43 + flight * 3, 43 + flight * 3);
             using (var light = new PathGradientBrush(haze))
             {
-                light.CenterPoint = new PointF(10 + flight * 5, 11);
+                light.CenterPoint = new PointF(11, 12);
                 light.InterpolationColors = new ColorBlend {
-                    Positions = new[] { 0f, .25f, .61f, 1f },
+                    Positions = new[] { 0f, .32f, .68f, 1f },
                     Colors = new[] {
-                        System.Drawing.Color.FromArgb(0, 92, 173, 255),
-                        System.Drawing.Color.FromArgb(4 + (int)(18 * flight), 87, 196, 253),
-                        System.Drawing.Color.FromArgb(24 + (int)(65 * flight), 72, 235, 203),
-                        System.Drawing.Color.FromArgb(48 + (int)(82 * flight), 141, 255, 221)
+                        System.Drawing.Color.FromArgb(0, 64, 220, 194),
+                        System.Drawing.Color.FromArgb(4 + (int)(6 * flight), 64, 220, 194),
+                        System.Drawing.Color.FromArgb(21 + (int)(24 * flight), 86, 244, 203),
+                        System.Drawing.Color.FromArgb(36 + (int)(28 * flight), 142, 255, 219)
                     }
                 };
                 g.FillPath(light, haze);
@@ -119,15 +119,12 @@ internal sealed class Ink
         }
         using (var p = new GraphicsPath())
         {
-            // A continuous rounded outline with a shallow waist. The local
-            // origin stays fixed as the body lifts and compresses.
-            float lift = 1 + .045f * flight;
-            g.ScaleTransform(lift, lift);
-            p.AddBezier(.25f, 5.7f, -.95f, 1.45f, 1.45f, -.95f, 5.7f, .25f);
-            p.AddLine(5.7f, .25f, 15.9f, 3.65f);
-            p.AddBezier(15.9f, 3.65f, 20.7f, 5.25f, 20.45f, 11.1f, 15.65f, 12.05f);
-            p.AddBezier(15.65f, 12.05f, 13.2f, 12.55f, 12.55f, 13.2f, 12.05f, 15.65f);
-            p.AddBezier(12.05f, 15.65f, 11.1f, 20.45f, 5.25f, 20.7f, 3.65f, 15.9f);
+            // Rounded shoulders flow into a narrow concave notch.
+            p.AddBezier(.45f, 6.6f, -1.05f, 1.6f, 1.6f, -1.05f, 6.6f, .45f);
+            p.AddLine(6.6f, .45f, 18.4f, 4.65f);
+            p.AddBezier(18.4f, 4.65f, 23.95f, 6.63f, 23.25f, 13.15f, 17.95f, 13.9f);
+            p.AddBezier(17.95f, 13.9f, 15.35f, 14.27f, 14.27f, 15.35f, 13.9f, 17.95f);
+            p.AddBezier(13.9f, 17.95f, 13.15f, 23.25f, 6.63f, 23.95f, 4.65f, 18.4f);
             p.CloseFigure();
             g.TranslateTransform(0, 1.4f);
             for (int i = 6; i >= 2; i -= 2)
@@ -136,7 +133,7 @@ internal sealed class Ink
             g.TranslateTransform(0, -1.4f);
             using (var fill = new SolidBrush(System.Drawing.Color.FromArgb(3, 4, 6)))
                 g.FillPath(fill, p);
-            using (var edge = new Pen(System.Drawing.Color.White, 1.35f) { LineJoin = LineJoin.Round })
+            using (var edge = new Pen(System.Drawing.Color.White, 1.65f) { LineJoin = LineJoin.Round })
                 g.DrawPath(edge, p);
         }
         g.Restore(state);
@@ -201,14 +198,16 @@ internal sealed class Ink
             var box = CaptionBounds(anchor, bounds, target, width, height, scale, side);
             if (box.IsEmpty) return;
             float x = box.Left, y = box.Top + (float)(3 * scale * (1 - visibility));
-            float radius = (detail ? 16 : 15) * scale;
+            float radius = (detail ? 16 : 18) * scale;
+            if (check < 0 && ink.ToArgb() == System.Drawing.Color.FromArgb(30, 112, 252).ToArgb())
+                ink = System.Drawing.Color.FromArgb(105, 238, 202);
             for (int n = 5; n >= 1; n--)
                 using (var p = Round(x - n, y + 3 - n, width + n * 2, height + n * 2, radius + n))
                 using (var shadow = new SolidBrush(System.Drawing.Color.FromArgb((int)(12 * visibility), 10, 15, 30)))
                     g.FillPath(shadow, p);
             using (var p = Round(x, y, width, height, radius))
-            using (var bg = new SolidBrush(System.Drawing.Color.FromArgb((int)(240 * visibility), 251, 253, 255)))
-            using (var edge = new Pen(System.Drawing.Color.FromArgb((int)(35 * visibility), 25, 30, 36), 1))
+            using (var bg = new SolidBrush(System.Drawing.Color.FromArgb((int)(244 * visibility), 26, 27, 30)))
+            using (var edge = new Pen(System.Drawing.Color.FromArgb((int)(65 * visibility), 255, 255, 255), 1))
             {
                 g.FillPath(bg, p);
                 g.DrawPath(edge, p);
@@ -233,11 +232,11 @@ internal sealed class Ink
                     g.DrawPath(pen, mark);
                 }
             }
-            using (var title = new SolidBrush(System.Drawing.Color.FromArgb((int)(255 * visibility), 12, 15, 20)))
+            using (var title = new SolidBrush(System.Drawing.Color.FromArgb((int)(255 * visibility), 250, 251, 252)))
                 g.DrawString(lines[0], font, title,
                 new RectangleF(x + 29 * scale, y, width - 40 * scale, 36 * scale), fmt);
             if (detail)
-                using (var hint = new SolidBrush(System.Drawing.Color.FromArgb((int)(255 * visibility), 43, 51, 62)))
+                using (var hint = new SolidBrush(System.Drawing.Color.FromArgb((int)(255 * visibility), 204, 210, 218)))
                     g.DrawString(lines[1], small, hint,
                         new RectangleF(x + 29 * scale, y + 26 * scale, width - 40 * scale, 26 * scale), fmt);
         }
@@ -700,16 +699,16 @@ internal sealed class NavigationPointer : IDisposable
 
         internal float Tilt(double fraction)
         {
-            return (float)(initialTilt * (1 - Ink.Ease(fraction * 2)) - 2 * Math.Sin(Math.PI * fraction));
+            return (float)(initialTilt * (1 - Ink.Ease(fraction * 2)));
         }
 
         internal PointF Position(PointF start, double fraction)
         {
             if (fraction >= 1) return End;
             // Front-load travel and brake gently without overshooting the target.
-            double t = Ink.Ease(fraction) + 1.5 * fraction * fraction * (1 - fraction) * (1 - fraction);
+            double t = Ink.Ease(fraction) + 2.5 * fraction * fraction * (1 - fraction) * (1 - fraction);
             double dx = End.X - start.X, dy = End.Y - start.Y;
-            double bend = 4 * t * (1 - t) * Math.Min(.045, 12 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
+            double bend = 4 * t * (1 - t) * Math.Min(.018, 6 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
             double carry = fraction * (1 - fraction) * (1 - fraction);
             return new PointF((float)Math.Max(Screen.Left, Math.Min(Screen.Right - 1, start.X + dx*t + dy*bend + tangent.X*carry)),
                               (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*t - dx*bend + tangent.Y*carry)));
