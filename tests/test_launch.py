@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from skyfall import guide_topics, launch, named_window, web_guides, websites, win_trust, workspace_plan
+from skyfall import app_sequence, guide_topics, launch, named_window, web_guides, websites, win_trust, workspace_plan
 from skyfall.ask import Workspace
 from skyfall.audit import public_row
 from skyfall.interruption import ApprovalStop
@@ -60,6 +60,12 @@ class LaunchTests(unittest.TestCase):
                 for step in steps:
                     self.assertTrue(step.routes(), phrase)
                     self.assertTrue(all(owner == step.app for owner, _ in step.routes()), phrase)
+            elif " then switch back to " in phrase:
+                self.assertIsNone(launch.request(draft), phrase)
+                self.assertIsNone(websites.request(draft), phrase)
+                first, second, back = app_sequence.parse(draft)
+                self.assertTrue(first.explicit and second.explicit and first.app != second.app, phrase)
+                self.assertEqual(back, app_sequence.Step(first.app, returning=True), phrase)
             elif phrase.startswith("open ") and " then " in phrase:
                 app, command = launch.request(draft)
                 self.assertTrue(plan(command, app+".exe"))
