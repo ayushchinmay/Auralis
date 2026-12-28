@@ -977,6 +977,16 @@ internal sealed class Annotations : ApplicationContext
             if (SystemInformation.VirtualScreen.IntersectsWith(area)) return 23;
             if (!BurstTest(area)) return 38;
             if (!PointerTest(area)) return 37;
+            foreach (int zoom in new[] { 1, 2 })
+                foreach (int side in new[] { -1, 1 }) {
+                    var monitor = new Rectangle(-1600 * zoom, 0, 1600 * zoom, 900 * zoom);
+                    var row = new Rectangle((side < 0 ? -320 : -1580) * zoom, 860 * zoom, 300 * zoom, 38 * zoom);
+                    var mark = Ink.ForControl("point", row, monitor, "Task manager");
+                    var crop = InkLayer.DrawingBounds(mark, monitor, zoom);
+                    var label = Ink.CaptionBounds(mark.Path[0], crop, row, 150 * zoom, 36 * zoom, zoom, mark.CaptionSide);
+                    if (label.IsEmpty || !((RectangleF)crop).Contains(label) ||
+                        (side < 0 ? label.Right >= row.Left : label.Left <= row.Right)) return 39;
+                }
             foreach (int x in new[] { area.Left, area.Right - 90, area.Left + 170 })
                 foreach (int y in new[] { area.Top, area.Bottom - 26, area.Top + 90 })
                 {

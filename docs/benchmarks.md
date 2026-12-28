@@ -134,6 +134,15 @@ Neither trial used a model. These results cover the offline sheet only.
 
 ## Windows Chrome cursor recording
 
+On the Windows development branch, the pointer places labels beside
+controls at least four times as wide as they are tall, toward the side
+with more monitor space. The renderer falls back to its usual placement
+when space is tight. This uses the target rectangle, so it cannot detect
+every neighboring popup. In the isolated Chrome replay, both More tools
+and Task manager labels appeared to the left of their menus and the
+Task Manager window opened. The offscreen test checks both edges on a
+negative-coordinate monitor at 100% and 200% scale.
+
 On a Windows lab branch run `python -B -m benchmarks.editor_navigation_lab launch/chrome-motion`.
 This source-only test uses synthesized speech to ask where Task Manager is
 in Chrome. The panel first refuses to start the browser without launch

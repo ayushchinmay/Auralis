@@ -18,6 +18,9 @@ internal sealed class Ink
     public Point[] Path;
     public bool Follow;
     internal bool Verified;
+    // For menu-shaped rows, keep the adjacent rows clear on approach and arrival.
+    // Resolve the direction against the monitor, before cropping the DIB.
+    internal int CaptionSide;
     internal int ReadMs { get { return Math.Max(2200, Math.Min(4600, 900 + 60 * Caption.Length)); } }
     public Rectangle Target;
     public static double DurationScale(string mode)
@@ -56,7 +59,10 @@ internal sealed class Ink
                 return new Ink("ring", blue, caption, new Point(box.Left - 4, box.Top - 3),
                     new Point(box.Right + 4, baseline)) { Follow = true, Target = box };
             case "point":
-                return new Ink("point", blue, caption, new Point(mid, box.Bottom - 2)) { Target = box };
+                return new Ink("point", blue, caption, new Point(mid, box.Bottom - 2)) {
+                    Target = box, CaptionSide = box.Width < 4 * box.Height ? 0 :
+                        (mid - screen.Left > screen.Right - mid ? -1 : 1)
+                };
             case "arrow":
                 int dx = mid + 116 < screen.Right ? 108 : -108;
                 bool above = box.Bottom + 125 > screen.Bottom;
@@ -125,7 +131,7 @@ internal sealed class Ink
     }
 
     internal static RectangleF CaptionBounds(PointF tip, Rectangle screen, Rectangle target,
-                                            float width, float height, float scale)
+                                            float width, float height, float scale, int side = 0)
     {
         var safe = RectangleF.Inflate(screen, -8, -8);
         if (width < 60 || height > safe.Height || width > safe.Width) return RectangleF.Empty;
@@ -134,6 +140,14 @@ internal sealed class Ink
         float x = Math.Max(safe.Left, Math.Min(tip.X + 20 * scale, safe.Right - width));
         float y = Math.Max(safe.Top, Math.Min(tip.Y + 25 * scale, safe.Bottom - height));
         float gap = 6 * scale;
+        if (side != 0) {
+            float center = target.Top + (target.Height - height) / 2f;
+            float top = Math.Max(safe.Top, Math.Min(center, safe.Bottom - height));
+            float left = side < 0 ? Math.Min(avoid.Left, cursor.Left) - gap - width :
+                                    Math.Max(avoid.Right, cursor.Right) + gap;
+            var beside = new RectangleF(left, top, width, height);
+            if (safe.Contains(beside)) return beside;
+        }
         foreach (var pos in new[] {
             new PointF(x, Math.Max(avoid.Bottom, cursor.Bottom) + gap),
             new PointF(x, Math.Min(avoid.Top, cursor.Top) - gap - height),
@@ -149,7 +163,7 @@ internal sealed class Ink
     }
 
     public static void Pill(Graphics g, string text, PointF anchor, Rectangle bounds, Color ink, float scale,
-                            Rectangle target = default(Rectangle), double visibility = 1, double check = -1, double busy = -1)
+                            Rectangle target = default(Rectangle), double visibility = 1, double check = -1, double busy = -1, int side = 0)
     {
         if (visibility <= 0 || String.IsNullOrWhiteSpace(text)) return;
         visibility = Math.Min(1, visibility);
@@ -164,7 +178,7 @@ internal sealed class Ink
                 detail ? g.MeasureString(lines[1], small).Width : 0);
             float width = Math.Min(bounds.Width - 16, Math.Min(390 * scale, measured + 48 * scale));
             float height = (detail ? 58 : 36) * scale;
-            var box = CaptionBounds(anchor, bounds, target, width, height, scale);
+            var box = CaptionBounds(anchor, bounds, target, width, height, scale, side);
             if (box.IsEmpty) return;
             float x = box.Left, y = box.Top;
             float radius = (detail ? 14 : 18) * scale;
@@ -332,7 +346,7 @@ internal sealed class Ink
         if (pointer && Verified)
             Pill(g, Caption, last, screen, Color, scale, Target, Ease((progress - .25) / .45),
                  Ease((progress - .48) / .52));
-        else if (pointer && progress > (Follow ? .92 : .67)) Pill(g, Caption, tip, screen, Color, scale, Target, busy: busy);
+        else if (pointer && progress > (Follow ? .92 : .67)) Pill(g, Caption, tip, screen, Color, scale, Target, busy: busy, side: CaptionSide);
         return tip;
     }
 }
@@ -476,6 +490,10 @@ internal class InkLayer : Form
         }
         int padX = (int)(Math.Min(560, 70 + ink.Caption.Length * 15) * scale);
         padX = Math.Max(padX, (int)(165 * scale));
+        // Expand only toward the label, with a cap for very wide UIA controls.
+        int extra = Math.Min(ink.Target.Width / 2, (int)(240 * scale));
+        if (ink.CaptionSide < 0) minX -= extra;
+        if (ink.CaptionSide > 0) maxX += extra;
         int padY = (int)(125 * scale);
         var bounds = Rectangle.Intersect(screen, Rectangle.FromLTRB(
             minX - padX, minY - padY, maxX + padX, maxY + padY));
@@ -697,7 +715,7 @@ internal sealed class NavigationPointer : IDisposable
             g.SmoothingMode = SmoothingMode.AntiAlias;
             if (caption && Reveal(tip, fraction) > 0) {
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                Ink.Pill(g, Mark.Caption, End, Bounds, Mark.Color, Scale, Mark.Target, Reveal(tip, fraction));
+                Ink.Pill(g, Mark.Caption, End, Bounds, Mark.Color, Scale, Mark.Target, Reveal(tip, fraction), side: Mark.CaptionSide);
             }
             float angle = Facing(start, fraction) + Tilt(fraction);
             int opacity = (int)Math.Round(110 * Glow(fraction));
