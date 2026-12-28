@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.169.0
+# Install Open Computer Use 0.170.0
 
 ## Install the Windows preview
 
@@ -6,8 +6,8 @@ The assistant pointer has a soft mint accent.
 It brightens while moving and stays steady in Instant mode. Your Windows
 mouse pointer stays unchanged.
 
-1. Get **Open-Computer-Use-0.169.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.169.0.txt)
+1. Get **Open-Computer-Use-0.170.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.170.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -2180,13 +2180,13 @@ the default denies access. Individual sites can have exceptions. This
 does not identify active recording or read site names. Use **Open camera
 settings** to navigate without requesting a reading.
 
-On the Windows development branch, try **Check location permissions in
+In Windows 0.170.0, try **Check location permissions in
 Chrome** or **Check notification permissions in Chrome** in a regular
 English Chrome window. Each command reads one browser default. It does
 not request your location or send a notification. The page may display
 site names. **Open location settings in Chrome** just opens the page.
 
-You can also include a check in a routine on the development branch.
+You can also include a check in a routine.
 With Chrome and VS Code running, type **Check microphone permissions in
 Chrome then open Search in VS Code** in Ask. Review the two steps and
 choose **Run tools**. The panel keeps the reading alongside the verified

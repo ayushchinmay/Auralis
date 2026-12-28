@@ -1,5 +1,24 @@
 # Open Computer Use measurements
 
+## Windows 0.170.0 installer
+
+The [Windows x64 installer](SHA256SUMS-0.170.0.txt) passed the temporary
+profile setup lab, including a legacy upgrade, fresh installation, panel
+startup, tamper refusal and uninstall. In three synthetic stalled UIA
+requests, the installed polling path returned from cancellation in
+8.7 to 28.6 ms. The comparison with polling disabled took 849 to 915 ms.
+The fixture used synthetic cancellation signals. The separate upgrade
+from 0.169.0 retained settings, a routine, a synthetic note and the
+recovery copy through restart and uninstall.
+
+On a private Windows desktop, the installed app read Camera, Microphone,
+Location and Notification defaults from an English Chrome test profile.
+The [settings lab](../benchmarks/browser_settings_lab.py) checked opening
+each page, reading it again, and opening it without requesting a read.
+The paired camera and microphone check stopped before the second action
+on simulated interruption. No model was called. A separate source run
+with `--location-block` reversed the Location and Notification defaults.
+
 ## Windows takeover during local inference
 
 After 0.169.0, the [interruption lab](../benchmarks/inference_lab.py)
