@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.151.0/Open-Computer-Use-0.151.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.152.0/Open-Computer-Use-0.152.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.151.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.152.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -28,7 +28,9 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 | Try this in Ask | What the assistant does |
 | --- | --- |
 | “Start VS Code then open Search then Problems” | Opens the editor and visits both views in order. |
-| “Select the newest PDF in Downloads” | Selects the file in Explorer and leaves it unopened. |
+| “Open Downloads in Chrome then select the newest PDF in Downloads” | Opens Chrome’s history, then selects the PDF in File Explorer without opening it. |
+| “Show me my latest screenshot” | Selects the newest eligible image in your Windows Screenshots folder. |
+| `Find the newest PDF matching "invoice" in Downloads` | Filters by filename and modification time without reading file contents. |
 | “Where can I choose my speakers in Windows?” | Opens Sound settings and leaves the current device unchanged. |
 | “Open and solve Sudoku in Chrome” | Opens the built-in offline puzzle, fills the blanks and checks every digit. |
 
