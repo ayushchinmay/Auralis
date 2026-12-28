@@ -370,6 +370,15 @@ app. The cursor opens the named tab and checks only that page. It reads
 the checkbox again on replay and never presses the button. If the page
 has no match or several matches, it returns to the starting tab when safe.
 
+To compare two pages, try **Compare the Mute checkbox on the Playback
+and Recording tabs**. This phrase is also available in the picked-window
+voice commands. You can type other exact checkbox or radio button names.
+The assistant checks both headings before leaving, reads the two states
+in sequence, and returns to the starting tab. Allow three moves, or two
+if either page is already selected. Replay reads both states again.
+If you interrupt the check or the window changes, the assistant stops
+where it is and discards the partial answer.
+
 When a newly selected tab looks empty, the cursor briefly checks again
 for controls that load late. It also does this on a named tab or a
 previously verified shortcut when other controls are already visible.

@@ -290,7 +290,10 @@ def desktop_tab_commands():
     requests.extend(f"Open the tab with the {name}" for name in (
         "Monitor button", "Zoom in button", "Channels button", "Mute checkbox", "Preview button", "Search button",
         "Portrait radio button", "Landscape radio button"))
-    requests.extend(("Find out if the Mute checkbox is checked on the Playback tab",
+    requests.extend(("Compare the Mute checkbox on the Playback and Recording tabs",
+                     "Is Mute checked on the Recording tab",
+                     "Where is the Monitor button on the Recording tab",
+                     "Find out if the Mute checkbox is checked on the Playback tab",
                      "Find the Monitor button on the Recording tab",
                      "Find and turn on gridlines on the Display tab",
                      "Find out if the Mute checkbox is checked",

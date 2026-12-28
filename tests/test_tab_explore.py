@@ -62,6 +62,18 @@ class TabRequestTests(TestCase):
                        "turn on gridlines then send", "turn on password display", "show a grid"):
             self.assertIsNone(request("Find and " + phrase))
 
+    def test_compare_only_two_explicit_distinct_pages_and_passive_roles(self):
+        for role, kind in (("check box", "checkbox"), ("radio button", "radio")):
+            goal = request(f"Compare the Mute {role} on the Playback and Recording tabs")
+            self.assertEqual(goal, Goal(kind, "mute", tab="playback", second_tab="recording"))
+            self.assertEqual(request(goal.command()), goal)
+        for label, pages in (("Mute checkbox", "Playback and Playback"), ("Apply button", "Playback and Recording"),
+                             ("PIN checkbox", "Playback and Recording"), ("Mute checkbox", "Playback and next"),
+                             ("Mute checkbox", "Playback and Recording and General"),
+                             ("Mute checkbox", "Playback and Recording then save")):
+            text = f"Compare the {label} on the {pages} tabs"
+            self.assertIsNone(request(text), text)
+
     def test_named_page_limits_control_search_and_replay(self):
         for phrase, expected in (
                 ("Is Mute checked on the Playback tab?", Goal("checkbox", "mute", question="checked", tab="playback")),
@@ -208,6 +220,25 @@ class TabRequestTests(TestCase):
 
 
 class SeekTests(TestCase):
+    def test_comparison_requires_two_valid_readings_and_the_original_tab(self):
+        self.goal = request("Compare the Mute checkbox on Playback and Recording tabs")
+        valid = ("pair 1 3", "step 1", "step 3", "step 2", "compared mixed checked")
+        self.assertEqual(self.run_seek(*valid, "window 35", "view 3 2"), (("mixed", "checked"), self.origin, 3))
+        self.assertEqual(self.run_seek("pair 1 3", "step 1", "step 2", "missing", "window 35", "view 3 2"),
+                         ("missing", self.origin, 2))
+        for trace in (("pair 1 1",), ("pair 1 4",), ("pair 1 3", "step 3"),
+                      ("pair 1 3", "step 1", "step 2", valid[-1]), ("pair 1 3", "step 1", "missing"),
+                      (valid[-1],), (*valid[:-1], "compared checked"), (*valid[:-1], "compared checked selected"),
+                      (*valid, "window 35", "view 3 1"), (*valid, "window 45")):
+            with self.assertRaises(ProbeError):
+                self.run_seek(*trace)
+        with self.assertRaises(ProbeError):
+            self.run_seek("pair 1 3", limit=2)
+        self.goal = request("Compare Landscape radio button on General and Layout tabs")
+        self.assertEqual(self.run_seek("pair 1 2", "step 1", "step 2", "compared selected unselected",
+                                       "window 35", "view 3 2", limit=2),
+                         (("selected", "unselected"), self.origin, 2))
+
     def test_only_display_requests_accept_and_require_a_control_identity(self):
         digest = "a"*43 + "="
         reply = "found 2 unchecked " + digest

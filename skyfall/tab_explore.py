@@ -87,8 +87,12 @@ class Goal:
     question: str = ""
     desired: bool | None = None
     tab: str = ""
+    second_tab: str = ""
 
     def command(self):
+        if self.second_tab:
+            role = "radio button" if self.role == "radio" else self.role
+            return f"compare the {self.label} {role} on the {self.tab} and {self.second_tab} tabs"
         if self.tab:
             suffix = f" on the {self.tab} tab"
             if self.question or self.desired is not None or self.inferred:
@@ -124,6 +128,17 @@ def request(text):
             or not text.isascii() or not text.isprintable() or SENSITIVE.search(text)):
         return None
     phrase = " ".join(text.lower().split()).rstrip(".!?")
+    pair = re.fullmatch(r"(?:please )?compare (?:the )?(.+?) (radio button|check ?box) "
+                        r"on (?:the )?(.+?) and (?:the )?(.+?) tabs", phrase)
+    if pair:
+        label, role, first, second = pair.groups()
+        if first == second or any(_plain("open the " + name + " tab") != Goal("tab", name)
+                                  for name in (first, second)):
+            return None
+        if _plain(f"open the tab with the {label} {role}") != Goal(_ROLES[role], label):
+            return None
+        result = Goal(_ROLES[role], label, tab=first, second_tab=second)
+        return result if len(result.command()) <= 140 else None
     scoped = re.fullmatch(r"(?:please )?((?:find|is|where is) .+) on (?:the )?(.+) tab", phrase)
     if scoped:
         action, name = scoped.groups()
@@ -223,6 +238,60 @@ def resolve(session, goal, guard):
     return proposal if request(proposal.command()) == proposal else None
 
 
+def _compare(bridge, command, role, origin, limit, handle, guard, verify, progress):
+    """Approve only the two resolved pages and a return to the starting page."""
+    def exchange(message):
+        verify(guard.stop)
+        guard.check()
+        line = bridge._ask(message, cancelled=guard.stop)
+        guard.check()
+        return line
+
+    reply = exchange(command)
+    path = []
+    moves = 0
+    current = origin.active
+    early_return = False
+    if plan := re.fullmatch(r"pair ([1-9][0-9]?) ([1-9][0-9]?)", reply):
+        first, second = (Strip(origin.count, int(n)).active for n in plan.groups())
+        if first == second:
+            raise ProbeError("tabs_unverified")
+        path = [n for n in (first, second) if n != current] + [current]
+        if len(path) > limit:
+            raise ProbeError("tabs_unverified")
+        reply = exchange("continue")
+        while step := re.fullmatch(r"step ([1-9][0-9]?)", reply):
+            target = int(step[1])
+            if moves == 1 and len(path) == 3 and target == origin.active:
+                early_return = True
+            elif early_return or moves >= len(path) or target != path[moves]:
+                raise ProbeError("tabs_unverified")
+            moves += 1
+            if progress:
+                progress(moves, len(path), "Returning to the starting tab" if target == origin.active
+                         else f"Checking tab {target}")
+            current = target
+            reply = exchange("continue")
+    if current != origin.active:
+        raise ProbeError("tabs_postcondition")
+    result = reply
+    if reply.startswith("compared "):
+        states = reply.split(" ")[1:]
+        allowed = ("checked", "unchecked", "mixed") if role == "checkbox" else ("selected", "unselected")
+        if not path or moves != len(path) or len(states) != 2 or any(s not in allowed for s in states):
+            raise ProbeError("tabs_unverified")
+        result = tuple(states)
+    elif reply not in ("missing", "ambiguous", "unreadable") and not (reply == "limit" and not path and limit < 3):
+        raise ProbeError("tabs_unverified")
+    verify(guard.stop)
+    guard.check()
+    if bridge.validate(verified=True) != f"window {handle}" or bridge.read() != origin:
+        raise ProbeError("tabs_stale")
+    guard.check()
+    verify(guard.stop)
+    return result, origin, moves
+
+
 def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
     """Acknowledge exactly one move at a time, including the return trip on a miss."""
     if (goal.inferred or request(goal.command()) != goal or type(limit) is not int or not 1 <= limit <= 16):
@@ -232,6 +301,10 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
     label = b64encode(goal.label.encode("ascii")).decode("ascii")
     mode = "display" if goal.desired is not None else ("read-" if goal.question else "") + goal.role
     command = f"seek {mode} {label} {limit} {guard.signal.key} {boundary_string(guard.boundary)}"
+    if goal.second_tab:
+        names = " ".join(b64encode(name.encode("ascii")).decode("ascii") for name in (goal.tab, goal.second_tab))
+        command = f"seek compare-{mode} {label} {limit} {guard.signal.key} {boundary_string(guard.boundary)} {names}"
+        return _compare(bridge, command, goal.role, origin, limit, handle, guard, verify, progress)
     key = None
     preferred = 0
     route = None

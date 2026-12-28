@@ -1406,6 +1406,11 @@ class Panel(RoutinePanel):
             self.message("Local AI is off", "Name a tab or control, or enable Use local AI for unfamiliar phrases.")
             return
         limit = self.session.config["safety"]["max_batch"]
+        if goal.second_tab:
+            role = "radio button" if goal.role == "radio" else goal.role
+            self.message("Compare tabs", f"Read the {goal.label} {role} on {goal.tab} and {goal.second_tab}. "
+                         f"Up to {min(limit, 3)} moves including return to the starting tab. No values changed.")
+            return
         if goal.role == "tab":
             title = "Open tab"
             plan = f"Select the tab named “{goal.label}” in the picked window."

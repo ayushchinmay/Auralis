@@ -70,6 +70,20 @@ class ExplorePanelTests(TestCase):
         p.work.explore_tabs.assert_not_called()
         p.work.confirm.assert_not_called()
 
+    def test_comparison_preview_and_navigation_grant(self):
+        p = self.p
+        phrase = "Compare the Mute checkbox on the Playback and Recording tabs"
+        p.text.set(voice.desktop_tab_commands()[phrase.lower()])
+        self.assertEqual(p.navigation_action(), "Find in tabs")
+        p.open_destination(automatic=True)
+        p.work.explore_tabs.assert_not_called()
+        for term in ("playback", "recording", "return", "3 moves"):
+            self.assertIn(term, p.message.call_args.args[1].lower())
+        p.auto_open.set(True)
+        p.voice_draft(SimpleNamespace(text=phrase))
+        p.work.explore_tabs.assert_called_once()
+        p.work.confirm.assert_not_called()
+
     def test_indicator_question_uses_explicit_tab_navigation(self):
         p = self.p
         p.text.set("Find out if the Mute checkbox is checked")

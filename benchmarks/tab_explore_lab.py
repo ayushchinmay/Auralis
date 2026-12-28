@@ -97,6 +97,28 @@ def replay(work, send, *, repeat_intent=False):
           "changed tabs for an already active target")
 
 
+def compare_routes(work, send):
+    question = "Compare the Mute checkbox on the Playback and Recording tabs"
+    with patch.dict(work.session.config["safety"], max_batch=2):
+        check(explore(work, question).outcome == "limit" and send("state") == (1, 0), "return not reserved")
+    check(explore(work, question.replace("Playback and Recording", "Recording and Playback")).outcome == "missing"
+          and send("state") == (1, 2), "failed to return after missing first control")
+    send("secondmute")
+    reply = explore(work, question)
+    check(reply.outcome == "compared" and "Playback: unchecked" in reply.detail and "Recording: checked" in reply.detail
+          and not work.can_undo and send("state") == (1, 5), "incorrect comparison")
+    send("mixed")
+    check("Playback: partly checked" in explore(work, work.tab_replay).detail and send("state") == (1, 8),
+          "cached answer")
+    check(explore(work, "Open the Recording tab").outcome == "opened", "second page")
+    with patch.dict(work.session.config["safety"], max_batch=2):
+        reply = explore(work, question)
+        check("Playback: partly checked" in reply.detail and "Recording: checked" in reply.detail
+              and send("state") == (3, 11), "second page origin")
+    send("duplicate")
+    check(explore(work, question).outcome == "ambiguous" and send("state") == (3, 11), "duplicate heading")
+
+
 def scoped_routes(work, send):
     send("secondmute")
     inquiry = "Is Mute checked on the Recording tab?"
@@ -222,7 +244,7 @@ def semantic(work, send):
                 opened=2, undo=2, repeat_moves=1)
 
 
-def interrupted(work, send):
+def interrupted(work, send, command=ZOOM):
     stop = ApprovalStop()
     before = []
 
@@ -231,7 +253,7 @@ def interrupted(work, send):
         if len(before) == 2:
             stop.set()
 
-    refuse(lambda: explore(work, ZOOM, stop=stop, progress=progress), "tabs_cancelled")
+    refuse(lambda: explore(work, command, stop=stop, progress=progress), "tabs_cancelled")
     check(before == [(1, 0), (2, 1)] and send("state") == before[1],
           "selection after interruption")
 
@@ -275,6 +297,8 @@ def exercise(*, installed=False, ai=False):
                     routes(work, send)
                 with fixture(program, config, run) as (work, send):
                     scoped_routes(work, send)
+                with fixture(program, config, run) as (work, send):
+                    compare_routes(work, send)
                 for mutation in ("delayed", "delayedempty", "delayedduplicate", "hint"):
                     with fixture(program, config, run) as (work, send):
                         delayed_page(work, send, mutation)
@@ -283,12 +307,16 @@ def exercise(*, installed=False, ai=False):
                         learned_route(work, send, mutation)
                 with fixture(program, config, run) as (work, send):
                     interrupted(work, send)
+                with fixture(program, config, run) as (work, send):
+                    send("secondmute")
+                    interrupted(work, send, "Compare Mute checkbox on Playback and Recording tabs")
+                    check(not work.tab_replay and not work.can_undo, "partial comparison retained")
                 for mutation in ("rename", "replace"):
                     with fixture(program, config, run) as (work, send):
                         stale(work, send, mutation)
                 with fixture(program, config, run) as (work, send):
                     stale_undo(work, send)
-                report = dict(delayed_checks=4, shortcut_checks=4, scoped=True, opened=12, inquiries=5, undo=8, restored=5, stop=True, stale=2, stale_undo=True, first_ms=first)
+                report = dict(comparisons=3, delayed_checks=4, shortcut_checks=4, scoped=True, opened=12, inquiries=5, undo=8, restored=5, stop=True, stale=2, stale_undo=True, first_ms=first)
         check(run.events and not any(term in str(run.events).lower() for term in (
             "general", "playback", "recording", "advanced", "monitor", "mute", "channels", "zoom in",
             "private", "balance", "width", "synthetic entry", "dormant", "landscape", "things bigger",

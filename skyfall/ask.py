@@ -1070,6 +1070,8 @@ class Workspace:
                 raise
         self.completed = self.session.completed = moves
         self.session.verified_view = view
+        if goal.second_tab and result == "unreadable":
+            return Review("navigation", "Could not read both states", "The starting tab is open.", result)
         if result in ("missing", "ambiguous", "limit"):
             title = {"missing": "No matching tab", "ambiguous": "Multiple matches", "limit": "Tab limit"}[result]
             detail = ("The search needs more steps than allowed." if result == "limit" else
@@ -1078,6 +1080,8 @@ class Workspace:
                 detail += " Returned to the starting tab."
             if goal.tab and result == "missing":
                 title = "Tab or control not found"
+            if goal.second_tab and result == "ambiguous":
+                title = "Duplicate tab or control"
             if query.inferred and goal.role == "checkbox":
                 detail = f"Local AI suggested {goal.label}. " + detail
             return Review("navigation", title, detail, result, query.inferred)
@@ -1089,6 +1093,12 @@ class Workspace:
                 self._button_meanings.pop(next(iter(self._button_meanings)))
         state = "opened" if view != origin else "present"
         self.session.run.emit(dict(event="tabs", status="verified", tab_ms=elapsed(start)))
+        if goal.second_tab:
+            def describe(value):
+                return {"mixed": "partly checked", "unselected": "not selected"}.get(value, value)
+            detail = (f"{goal.tab.title()}: {describe(result[0])}\n"
+                      f"{goal.second_tab.title()}: {describe(result[1])}\nStarting tab restored.")
+            return Review("navigation", f"{goal.label.title()} comparison", detail, "compared")
         if bundled_helpers() and not stop.is_set():
             try:
                 self.session.ink.confirm(self.pid, self.handle, boundary[0], "apptab", state)

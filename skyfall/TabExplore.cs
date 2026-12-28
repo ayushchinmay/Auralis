@@ -252,6 +252,47 @@ sealed partial class TabBridge
                            "|" + String.Join(",", view.ids[index-1]) + "|" + view.headers[index-1]);
     }
 
+    // Bind both headings before moving. Read the current page first if it
+    // is requested, but always report results in the user's order.
+    string ComparePages(ref View state, EventWaitHandle stop, ControlType role,
+                        string label, string second, int max)
+    {
+        int origin = state.current;
+        int firstIndex = state.namedTab;
+        state = Observe(state, stop, second);
+        Require(state.current == origin, "stale");
+        int secondIndex = state.namedTab;
+        if (firstIndex < 0 || secondIndex < 0) return "ambiguous";
+        if (firstIndex == 0 || secondIndex == 0) return "missing";
+        Require(firstIndex != secondIndex, "range");
+        if (max < (origin == firstIndex || origin == secondIndex ? 2 : 3)) return "limit";
+        Console.WriteLine("pair {0} {1}", firstIndex, secondIndex);
+        Console.Out.Flush();
+        Require(Console.ReadLine() == "continue", "cancelled");
+        CheckInput(stop);
+        var readings = new string[2];
+        var targets = new[] { firstIndex, secondIndex };
+        string failure = null;
+        string[] evidence = null;
+        foreach (int slot in (origin == secondIndex ? new[] { 1, 0 } : new[] { 0, 1 }))
+        {
+            bool moved = state.current != targets[slot];
+            if (moved)
+                state = SeekMove(state, targets[slot], origin, stop,
+                                 evidence == null ? ControlType.TabItem : role, label, evidence, true);
+            evidence = InspectPage(state, role, label, stop, true, moved, true);
+            if (evidence.Length != 1) {
+                failure = evidence.Length == 0 ? "missing" : "ambiguous";
+                break;
+            }
+            readings[slot] = evidence[0].Split('|').Last();
+            if (readings[slot] == "unknown") { failure = "unreadable"; break; }
+        }
+        if (state.current != origin)
+            state = SeekMove(state, origin, origin, stop, role, label, evidence, true);
+        return failure ?? ("compared " + readings[0] + " " + readings[1]);
+    }
+
     void Seek(string command)
     {
         var args = command.Split(' ');
@@ -259,14 +300,17 @@ sealed partial class TabBridge
         var prior = pending;
         pending = verified = completedStart = null;
         completedPath = null;
-        Require(args.Length == 7 || args.Length == 8, "range");
+        bool compare = args[1] == "compare-checkbox" || args[1] == "compare-radio";
+        Require(compare ? args.Length == 9 : (args.Length == 7 || args.Length == 8), "range");
         ControlType role;
         bool read = false;
         string indicator = "";
         switch (args[1])
         {
+            case "compare-checkbox":
             case "read-checkbox": role = ControlType.CheckBox; read = true; break;
             case "display": role = ControlType.CheckBox; read = true; break;
+            case "compare-radio":
             case "read-radio": role = ControlType.RadioButton; read = true; break;
             case "tab": role = ControlType.TabItem; break;
             case "button": role = ControlType.Button; break;
@@ -277,7 +321,8 @@ sealed partial class TabBridge
         string label = SeekLabel(args[2]);
         string tab = null, hint = null;
         int preferred = 0;
-        if (args.Length == 8)
+        if (compare) tab = SeekLabel(args[7]);
+        else if (args.Length == 8)
         {
             Require(role != ControlType.TabItem, "range");
             if (args[7].StartsWith("@", StringComparison.Ordinal))
@@ -303,6 +348,16 @@ sealed partial class TabBridge
             int origin = prior.current;
             var state = Observe(prior, stop, tab ?? label);
             Require(state.current == origin, "stale");
+            if (compare)
+            {
+                string answer = ComparePages(ref state, stop, role, label, SeekLabel(args[8]), max);
+                Require(state.current == origin && Observe(state, stop).current == origin, "stale_after");
+                CheckInput(stop);
+                verified = state;
+                undo = null;
+                Console.WriteLine(answer);
+                return;
+            }
             string result;
             if (role == ControlType.TabItem)
             {
