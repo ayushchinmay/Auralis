@@ -1,5 +1,32 @@
 # Open Computer Use measurements
 
+## Windows 0.177.0 installer
+
+In a temporary Windows profile, the new EXE upgraded 0.176.0 and kept the
+previous version recoverable. Preferences, the saved routine and a test
+note survived. The installer also refused a modified runtime. The packaged
+tour handled Escape and replay, and the four Settings motion previews ran
+without external actions.
+
+In the private Windows menu fixture, the spoken request reached the target
+in 3,079 ms and recognized the same page in 1,067 ms. The test observed
+ten pointer positions, no decoy actions and no model calls. In three
+simulated input interruptions with polling enabled, the overlay hid in
+6-7 ms and cancellation took 12-29 ms. These single-machine observations
+do not measure a competitor.
+
+The [Chrome menu screenshot](chrome-task-menu.png) comes from a separate
+instrumented source run with a new blank Chrome profile on a private
+desktop. The test recorded 71 overlay frames and verified the Task Manager
+window. Recording adds overhead, so this run is for visual inspection only.
+
+```powershell
+python -B -m benchmarks.windows_setup_lab undefined
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.windows_milestone
+python -B -m benchmarks.editor_navigation_lab launch/chrome-motion
+```
+
 ## Windows 0.176.0 installer
 
 The packaged agent used one local inference with `qwen3.5:4b` to match
