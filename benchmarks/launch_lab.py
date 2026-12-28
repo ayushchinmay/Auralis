@@ -954,6 +954,9 @@ def sequence(panel, task, children, requested, run, desk, wait):
 
 
 def exercise_start(name, home, job, task):
+    motion = task == "chrome-motion"
+    if motion:
+        task = "chrome"
     previous_view = task == "previous-view"
     if previous_view:
         task = "follow-ai"
@@ -1026,7 +1029,13 @@ def exercise_start(name, home, job, task):
         # Chrome cannot actually become foreground on an inactive desktop.
         flags["chrome"].insert(0, "--disable-backgrounding-occluded-windows")
 
+    if motion:
+        flags["chrome"].insert(0, "--disable-backgrounding-occluded-windows")
+        run.motion = "standard"
     with ExitStack() as stack, closing(Session(config, run)) as session:
+        if motion:
+            from benchmarks.chrome_motion import recorder
+            stack.enter_context(recorder(run, desk, name, children))
         root = tk.Tk()
         panel = Panel(root, session, start_in_ask=True)
         root.update()
@@ -1156,6 +1165,13 @@ def exercise_start(name, home, job, task):
             with patch.dict(os.environ, env, clear=True):
                 child = stack.enter_context(lab.launch(desk, name, command, home))
             children.append(child)
+            if motion:
+                # Let the new browser finish resizing before sampling its toolbar.
+                until = time.monotonic() + 6
+                while not lab.windows(desk, child.pid):
+                    check(time.monotonic() < until, "missing lab Chrome window")
+                    time.sleep(.05)
+                time.sleep(1)
             if task == "stop":
                 panel.stop.set()
             return child
@@ -1348,6 +1364,8 @@ def exercise_start(name, home, job, task):
                 check(title in titles.values(), "dialog not verified")
             elif task == "chrome":
                 check("Task Manager - Google Chrome" in titles.values(), "task window")
+                if motion:
+                    return dict(folder=run.directory.name, verified=keys, speech=True)
             elif task == "msedge":
                 check(titles[requested[0]].startswith("Settings"), "settings window")
             elif task == "app":

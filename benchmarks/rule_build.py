@@ -13,6 +13,10 @@ from skyfall import windows
 from skyfall.audit import branch
 
 
+BROWSER_SOURCES = ("BrowserNav", "Guide", "BrowserTabs", "Website", "WebGuide", "SearchResults",
+                   "BrowserPages", "DestinationWait", "ChromeAppearance", "Sudoku", "PassiveValue", "RuleEditor")
+
+
 @contextmanager
 def fixture_helper(run, address):
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
@@ -26,8 +30,6 @@ def fixture_helper(run, address):
     check(run.directory.resolve().parent == Path("artifacts/runs").resolve(), "private run required")
     framework = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319"
     folder = Path(windows.__file__).resolve().parent
-    sources = ("BrowserNav", "Guide", "BrowserTabs", "Website", "WebGuide", "SearchResults", "BrowserPages",
-               "DestinationWait", "ChromeAppearance", "Sudoku", "PassiveValue", "RuleEditor")
     with TemporaryDirectory(dir=run.directory) as staging:
         program = Path(staging).resolve() / "BrowserNav.exe"
         pin = program.with_suffix(".cs")
@@ -38,7 +40,7 @@ def fixture_helper(run, address):
         args = [str(framework/"csc.exe"), "/nologo", "/target:exe", "/out:" + str(program),
                 "/define:RULE_EDITOR_LAB", "/r:System.Drawing.dll", "/r:System.Windows.Forms.dll",
                 *("/r:" + str(framework/"WPF"/(item+".dll")) for item in libraries),
-                *(str(folder/(item+".cs")) for item in sources), str(pin)]
+                *(str(folder/(item+".cs")) for item in BROWSER_SOURCES), str(pin)]
         result = subprocess.run(args, timeout=25, stdin=subprocess.DEVNULL, capture_output=True,
                                 creationflags=subprocess.CREATE_NO_WINDOW)
         check(result.returncode == 0, "fixture compiler " + result.stdout.decode("ascii", "replace")[-116:])

@@ -72,6 +72,29 @@ random regular grid. An independent reader checked all clues, rows,
 columns and boxes, then checked that undo restored each original board.
 Neither trial used a model. These results cover the offline sheet only.
 
+## Windows Chrome cursor recording
+
+On a Windows lab branch run `python -B -m benchmarks.editor_navigation_lab launch/chrome-motion`.
+This source-only test uses synthesized speech to ask where Task Manager is
+in Chrome. The panel first refuses to start the browser without launch
+permission. After the test enables startup it opens a blank disposable
+profile on an inactive desktop, navigates both menus and checks for the
+Task Manager window. The harness simulates foreground changes. It does
+not use a microphone or move the physical cursor.
+
+The test compiles a temporary helper bound to the new Chrome process ID
+and the private desktop name. It calls PrintWindow on the verified Chrome
+windows only. It combines one snapshot per stage with the cursor frames
+sent to the layered window. The GIF uses 60 ms per cursor frame, a
+one-second hold at each menu and two seconds for the final result.
+The extra pauses and recording overhead make it unsuitable for measuring
+latency. The browser warning about host resolution comes from the lab's
+offline profile flags. The installer excludes the recording code.
+
+Find `chrome-motion.gif` and the four full-size `step` PNG files under
+`artifacts/runs/` in the printed run folder. Keep captures local. They can
+include temporary process IDs and browser environment details.
+
 ## Windows 0.162.0 - Installed checks
 
 The [Windows installer](SHA256SUMS-0.162.0.txt) passed a fresh install,

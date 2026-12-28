@@ -10,9 +10,9 @@ internal static class InkDemo
 {
     static readonly Rectangle Bounds = new Rectangle(0, 0, 1024, 466);
 
-    static void AddFrame(Stream file, Bitmap frame, ushort delay)
+    internal static void AddFrame(Stream file, Bitmap frame, ushort delay)
     {
-        var bits = frame.LockBits(Bounds, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        var bits = frame.LockBits(new Rectangle(Point.Empty, frame.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         try
         {
             var src = BitmapSource.Create(frame.Width, frame.Height, 96, 96, Media.PixelFormats.Bgra32,
@@ -42,6 +42,7 @@ internal static class InkDemo
         finally { frame.UnlockBits(bits); }
     }
 
+#if !CHROME_MOTION_LAB
     static void MenuMotion(bool redirect)
     {
         var targets = new[] { new Rectangle(968, 70, 46, 32), new Rectangle(704, 244, 300, 42),
@@ -208,4 +209,5 @@ internal static class InkDemo
             file.WriteByte(59);
         }
     }
+#endif
 }

@@ -50,6 +50,10 @@ def trial(app, task, package):
                 check(lab.kernel.WaitForSingleObject(child.process, 140000) == 0, "lab timeout")
                 report = json.loads((home/"report.json").read_bytes())
                 check("error" not in report, str(report))
+                if (app, task) == ("launch", "chrome-motion"):
+                    from benchmarks.chrome_motion import encode
+                    check(report["verified"] == ["tasks"] and report["speech"], "unverified recording")
+                    report.update(encode(report["folder"]))
                 return report
     finally:
         lab.user.CloseDesktop(desk)

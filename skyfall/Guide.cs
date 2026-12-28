@@ -447,6 +447,9 @@ internal class InkLayer : Form
                 var blank = Point.Empty;
                 if (!UpdateLayeredWindow(Handle, IntPtr.Zero, ref origin, ref size, dc, ref blank, 0, ref mix, 2))
                     throw new InvalidOperationException("layer");
+#if CHROME_MOTION_LAB
+                BrowserNav.RecordInk(frame, bitmap);
+#endif
             }
             finally { SelectObject(dc, old); DeleteObject(pixels); DeleteDC(dc); }
         }

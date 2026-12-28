@@ -47,7 +47,13 @@ static partial class BrowserNav
         var screen = System.Windows.Forms.Screen.FromRectangle(box).Bounds;
         var ink = Ink.ForControl("point", box, screen, caption);
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(root) / 96f));
+#if CHROME_MOTION_LAB
+        BeginFrame(screen);
+#endif
         pointer.Post(ink, screen, scale);
+#if CHROME_MOTION_LAB
+        Require(!cancel.WaitOne(430));
+#endif
     }
 
     static void Require(bool ok) { if (!ok) throw new InvalidOperationException(); }
@@ -476,6 +482,10 @@ static partial class BrowserNav
                    IsWindowEnabled(destination) && !IsIconic(destination);
         });
         if (!confirmed) return "verify";
+#if CHROME_MOTION_LAB
+        Require(!cancel.WaitOne(300) && TaskWindow(destination));
+        FinishFrames(destination);
+#endif
         return taskDispatch == null ? "opened" : "opened " + destination.ToInt64();
     }
     static int Main(string[] args)
