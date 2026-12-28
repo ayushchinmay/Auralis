@@ -186,7 +186,8 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
         extras.append(str(source.with_name("TabExplore.cs")))
     if name == "EditorNav":
         extras.append("/define:EDITOR_NAV")
-        extras.extend(str(source.with_name(n)) for n in ("CodeNav.cs", "KiCadNav.cs", "OfficeNav.cs", "PassiveValue.cs"))
+        extras.extend(str(source.with_name(n)) for n in (
+            "CodeNav.cs", "CodeAppearance.cs", "KiCadNav.cs", "OfficeNav.cs", "PassiveValue.cs"))
     if name == "BrowserNav":
         extras.append(str(source.with_name("BrowserTabs.cs")))
         extras.append(str(source.with_name("Website.cs")))
@@ -307,7 +308,7 @@ def helper_process(program, *args, run=None):
 
         interrupted = False
 
-        def receive(*, cancelled=None):
+        def receive(*, cancelled=None, eof=False):
             nonlocal interrupted
             deadline = monotonic() + 10
             while True:
@@ -324,7 +325,9 @@ def helper_process(program, *args, run=None):
                     break
                 except Empty:
                     continue
-            if line is None:
+            if eof and line is not None:
+                raise ProbeError("native_failed")
+            if not eof and line is None:
                 raise ProbeError("native_incomplete")
             return line
 

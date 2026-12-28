@@ -136,6 +136,32 @@ the picked process afterward. Never acquire a new window, transfer
 focus or launch a program on a partial plan. Navigation verification
 confirms which destination opened. The model can still misinterpret a goal.
 
+## Changing a VS Code display preference
+
+Request a single explicit change in a picked, writable window. The menu
+action needs a separate button press even with automatic navigation
+enabled. No launch, model selection or arbitrary command is allowed.
+Check the pinned VS Code installation, signature, process, window, input
+boundary and workbench. Limit access to the built-in Minimap, Breadcrumbs
+and Sticky Scroll checkboxes under View → Appearance.
+
+VS Code exposes a writable value pattern on these checkboxes. The helper
+never reads or sets that value. Require the exact checkbox role, path,
+label, checked class, icon and toggle state to agree. Reject text patterns,
+passwords and editable descendants. Keep the same menu identities while
+waiting for the controller to recheck the grant. Only one toggle may
+follow that acknowledgement. Never retry a dispatch with an uncertain
+result.
+
+VS Code may rebuild its menu bar after a change. Recheck the original
+process and workbench, then bind one fresh bar for verification. Observe
+the new setting twice. Keep only the setting, before and after states
+and a fingerprint of the verified window and menu in memory. Require a
+matching fingerprint and state before undo. A no-op preserves the previous
+receipt. A stale undo, new connection or uncertain write invalidates it.
+The editor controls persistence and synchronization. There is no direct
+write to the user's settings file.
+
 ## Office ribbons on Windows
 
 For both picked windows and named requests, verify the signed Office16

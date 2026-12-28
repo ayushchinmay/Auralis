@@ -101,7 +101,10 @@ static partial class EditorNav
             Require(thread != 0 && owner == pid && AllowedImage(Process.GetProcessById(pid).MainModule.FileName));
             using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize)) {
                 Require(!cancel.WaitOne(0));
-                if (app == "code")
+                if (app == "code" && args[3] == "codeoption") {
+                    Require(args.Length == 5);
+                    Console.WriteLine(CodeAppearance());
+                } else if (app == "code")
                     Console.WriteLine(Code(args[3], count == 6 ? args[5] : null, alternate));
                 else if (OfficeClasses.ContainsKey(app)) {
                     Check();

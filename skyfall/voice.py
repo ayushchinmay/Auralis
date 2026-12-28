@@ -299,6 +299,10 @@ def vocabulary(finder, *, ask=False, browser=None):
             if browser in IMAGES:
                 for item in DESTINATIONS[IMAGES[browser]].values():
                     phrases["open " + item.title.lower().replace("3d", "three d")] = "Open " + item.title
+            if browser == "code.exe":
+                from .code_appearance import COMMANDS
+                for phrase in COMMANDS:
+                    phrases[phrase] = phrase.capitalize().replace("vs code", "VS Code")
             if browser in ("chrome.exe", "msedge.exe"):
                 from .navigation import SECTIONS, intent
                 if browser == "chrome.exe":

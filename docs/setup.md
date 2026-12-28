@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.103.0
+# Install Open Computer Use 0.104.0
 
 ## Find a tab by its controls
 
@@ -269,6 +269,33 @@ Opening a tool does not start the debugger, execute a palette command,
 apply settings, run a simulation or run a rule check. Use trusted projects
 and extensions. An editor can perform its own background activity when you
 open a view, including source control queries and network requests.
+
+## Change the VS Code display
+
+Use a trusted, non-elevated VS Code installation with an English menu,
+the custom title bar and a visible **View → Appearance** menu. VS Code
+can persist or sync these preferences beyond the current window.
+
+1. Choose **Ask → Pick window** and switch to the editor. A typed PID
+   or an application name alone cannot authorize a change.
+2. Type or say “Hide minimap”, “Show breadcrumbs” or “Hide sticky scroll”.
+   Each setting supports both Show and Hide. Keep a text file open for
+   Sticky Scroll. Check the preview.
+3. Choose **Change VS Code**. Enter and voice only preview these requests,
+   even with automatic navigation enabled. No model is required.
+4. To restore the last verified setting, choose **Review undo**, check
+   the proposed value and choose **Change VS Code** again.
+
+The cursor reads the current checkmark and skips a setting that already
+matches. After a change, it reopens the menu to verify the value.
+Keep the same window connected for undo. Changing the target, reloading
+the workbench or changing the setting outside the app can invalidate undo.
+The app stores only the last verified change for this connection.
+
+Allow at least seven actions in the batch limit. Move the mouse or press
+Esc to stop. A menu may stay open. A change already submitted to the
+editor can still complete. If the result is uncertain, check **View →
+Appearance** before retrying.
 
 ## Solve a Sudoku
 
@@ -585,8 +612,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.103.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.103.0.txt)
+1. Get **Open-Computer-Use-0.104.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.104.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

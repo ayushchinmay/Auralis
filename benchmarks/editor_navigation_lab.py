@@ -69,7 +69,7 @@ def main():
                     audio = synthesize(sample, SPEECH[task], "Zira")
 
             def run(*args):
-                return exercise(app, task, *args, audio=audio)
+                return exercise(app, task, *args, audio=audio, home=home)
             if app == "web":
                 from benchmarks.website_lab import exercise_sites
                 result = exercise_sites(name, home, job, task)
@@ -81,6 +81,8 @@ def main():
                 result = exercise_start(name, home, job, task)
             elif app in ("code", "native", "custom"):
                 layout = task.removeprefix("layout-") if task.startswith("layout-") else None
+                if app == "code" and (task == "options" or task.startswith("options-")):
+                    layout = "options-baseline" if task == "options-baseline" else "options"
                 result = code_menu_lab.measure(name, home, "nested" if app == "code" else app, exercise=run, layout=layout)
             else:
                 check(app in ("pcb", "schematic"), "unknown app")
@@ -92,7 +94,7 @@ def main():
         return
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.103.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.104.0") if "--installed" in sys.argv else None
         for arg in sys.argv[1:]:
             if arg != "--installed":
                 app, _, task = arg.partition("/")
@@ -163,7 +165,7 @@ if(HIDDEN_VALUE){
     check(not response.returncode and key in response.stdout.decode("ascii").splitlines(), "observer "+key)
 
 
-def exercise(app, task, desk, name, pid, hwnd, *, audio):
+def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
     import tkinter as tk
     from contextlib import nullcontext
     from threading import Event
@@ -183,6 +185,7 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio):
     boundary = (100, hwnd)
     rows = []
     model = None
+    options = None
     with closing(Session(config, run)) as session:
         root = tk.Tk()
         panel = Panel(root, session)
@@ -227,7 +230,10 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio):
             check(not panel.navigation_action(), "accepted unsafe sequence")
             # A hidden desktop cannot be foreground. Substitute only its input clock.
             with patch("skyfall.interruption.input_reader", return_value=lambda: boundary):
-                if named:
+                if app == "code" and (task == "options" or task.startswith("options-")):
+                    from benchmarks.code_appearance_lab import exercise_options
+                    options = exercise_options(task, home, desk, name, panel, wait)
+                elif named:
                     from skyfall.voice import named_commands
                     panel.text.set("Open settings")
                     check(not panel.navigation_action(), "missing app")
@@ -351,7 +357,7 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio):
         finally:
             panel.close()
     run.finish(False)
-    return dict(verified=rows, model=model)
+    return options if options is not None else dict(verified=rows, model=model)
 
 
 if __name__ == "__main__":

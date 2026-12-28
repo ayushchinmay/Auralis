@@ -1,5 +1,37 @@
 # Open Computer Use measurements
 
+## Reversible settings in VS Code in 0.104.0
+
+The installed Windows agent used the View → Appearance menu in a real
+VS Code window on an inactive desktop. The profile was temporary, sync
+and extensions were disabled, and the editor had a generated plain text
+document open. The lab supplied a simulated input clock and foreground
+handle. A separate observer compared the profile's settings and checked
+the document bytes throughout the test.
+
+| Scenario | Result |
+| --- | --- |
+| Enter, a recognized voice draft and the automatic action path | Only previews appeared, even with automatic navigation enabled. |
+| Budget of six menu actions | The request stopped before changing a setting. |
+| Hide Minimap, Breadcrumbs and Sticky Scroll individually | Each setting changed, was verified in the reopened menu, and persisted in the test profile. |
+| Repeat the same request for each setting | All three reported the existing value and preserved undo. No settings file rewrite. |
+| Review and confirm undo for each | All three returned to their previous effective value. |
+| Reuse a receipt after restoration or substitute a different identity | Both attempts stopped without writing. |
+| Stop after the original menu state was read, before authorization to toggle | No setting was changed. |
+
+There were no model calls or unrelated preference changes. The test
+document remained identical. With no active document, an earlier Sticky
+Scroll trial left the setting unchanged and returned an unverified result.
+Use a text editor tab for this operation.
+
+The initial test profile used a legacy boolean for extension updates.
+A separate startup with zero menu actions reproduced VS Code's migration
+from `false` to `"off"`. The installed trial began with `"off"` and
+checked all unrelated settings for equality. The offline upgrade from
+0.103.0 retained the recovery copy and preferences. Uninstall preserved
+the synthetic user note and settings. The trial did not test a live
+microphone, synced profiles or foreground transfer on a personal desktop.
+
 ## Direct navigation from plain English in 0.103.0
 
 The Windows installer was tested in temporary profiles. The same request,

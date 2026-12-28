@@ -67,7 +67,8 @@ while ($todo.Count -and $count -lt 400) {
     return targets
 
 
-AUDITS = {"audit-view": "View", "audit-file": "File", "audit-go": "Go", "audit-terminal": "Terminal"}
+AUDITS = {"audit-view": "View", "audit-file": "File", "audit-go": "Go", "audit-terminal": "Terminal",
+          "audit-options": "View", "audit-unchecked": "View"}
 
 
 def expand_fixture(hwnd, pid, name, style):
@@ -128,6 +129,36 @@ if('ROOT_VALUE' -in 'View','File'){
     Expand-Fixture $appearance
     $nested=Match-Child $menu Menu '' 'actions-container'
 }
+if('MODE_VALUE' -eq 'options'){
+    function Get-PatternStatus($node) {
+        $val=$null
+        $text=$null
+        $flag=if($node.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$val)){
+            if($val.Current.IsReadOnly){'readonly'}else{'writable'}
+        }else{'none'}
+        $textFlag=$node.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern,[ref]$text)
+        "$flag text=$textFlag"
+    }
+    "View $(Get-PatternStatus $top)"
+    "Appearance $(Get-PatternStatus $appearance)"
+    foreach($entry in $nested.FindAll([System.Windows.Automation.TreeScope]::Children,
+            [System.Windows.Automation.Automation]::ControlViewCondition)){
+        $x=$entry.Current
+        if($x.ProcessId -ne PID_VALUE -or $x.IsPassword -or
+           $x.ControlType.ProgrammaticName -notin 'ControlType.MenuItem','ControlType.CheckBox'){continue}
+        $name=$x.Name -replace '^[^\x00-\x7f] ',''
+        if($name -cnotin 'Minimap','Breadcrumbs','Sticky Scroll'){continue}
+        $glyph=if($x.Name -ceq $name){0}else{[int]$x.Name[0]}
+        $role=$x.ControlType.ProgrammaticName.Split('.')[-1]
+        $pat=$null
+        $value=if($entry.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern,[ref]$pat)){
+            $pat.Current.ToggleState.ToString()
+        }else{'none'}
+        $classes=$x.ClassName.Split(' ')
+        "$name $role $glyph $value $($classes -contains 'checked') $($classes -contains 'action-menu-item') $(Get-PatternStatus $entry)"
+    }
+    exit 0
+}
 if('MODE_VALUE' -eq 'audit'){
     foreach($level in 0,1){
         $parent=if($level){$nested}else{$menu}
@@ -155,13 +186,17 @@ if($leaf.Current.Name -cnotmatch '(^| )Minimap$'){throw 'Unexpected item'}
     result = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command",
                              script.replace("HWND_VALUE", str(hwnd)).replace("PID_VALUE", str(pid))
                              .replace("TITLE_VALUE", name).replace("ROOT_VALUE", AUDITS.get(style, "View"))
-                             .replace("MODE_VALUE", "audit" if style in AUDITS else "nested")],
+                             .replace("MODE_VALUE", "options" if style in ("audit-options", "audit-unchecked") else
+                                      "audit" if style in AUDITS else "nested")],
                             capture_output=True, timeout=15,
                             creationflags=subprocess.CREATE_NO_WINDOW)
     check(not result.returncode, "lab expansion failed " + result.stderr[:70].decode("ascii", "replace"))
     if style in AUDITS:
         from skyfall.app_guide import CODE_MENUS
         rows = result.stdout.decode("ascii").splitlines()
+        if style in ("audit-options", "audit-unchecked"):
+            check(len(rows) == 5, "expected exact appearance settings")
+            return dict(options=rows)
         verified, missing = [], []
         for title, path, key, _ in CODE_MENUS:
             root, *parents, label = path.split(" → ")
@@ -196,9 +231,18 @@ def measure(name, home, style, *, exercise=None, layout=None):
     if nested:
         settings.update({"window.titleBarStyle": "custom", "window.newWindowDimensions": "maximized",
                          "editor.accessibilitySupport": "on"})
+    if style in ("audit-options", "audit-unchecked"):
+        for key in ("editor.minimap.enabled", "breadcrumbs.enabled", "editor.stickyScroll.enabled"):
+            settings[key] = style == "audit-options"
     if exercise is not None:
         settings.pop("editor.accessibilitySupport", None)
-    if layout:
+    if layout in ("options", "options-baseline"):
+        from benchmarks.code_appearance_lab import SEED
+        check(style == "nested" and exercise is not None, "appearance trial requires a blank custom window")
+        settings.update(SEED)
+        if layout == "options":
+            settings["extensions.autoUpdate"] = "off"
+    elif layout:
         check(nested and layout in ("hidden", "top", "bottom", "remap", "minimal"), "unknown layout")
         if layout == "remap":
             shortcuts = [{"key": "ctrl+alt+f9", "command": "workbench.actions.view.problems"},
@@ -216,6 +260,16 @@ def measure(name, home, style, *, exercise=None, layout=None):
             "--host-resolver-rules=MAP * ~NOTFOUND", "--proxy-server=127.0.0.1:1"]
     if exercise is not None:
         args.remove("--force-renderer-accessibility")
+    if layout in ("options", "options-baseline"):
+        args.extend(["--sync", "off", "--locale", "en-US"])
+        # An editor-specific action such as Sticky Scroll needs an active document.
+        # This plain text sample belongs exclusively to the isolated test profile.
+        if layout == "options":
+            from benchmarks.code_appearance_lab import SAMPLE
+            fixture = home / "view-test.txt"
+            with fixture.open("xb") as output:
+                output.write(SAMPLE)
+            args.append(str(fixture))
     env = {k: v for k, v in os.environ.items() if k.upper() in
            ("SYSTEMROOT", "WINDIR", "COMSPEC", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS")}
     env.update(PATH=str(Path(env["SYSTEMROOT"])/"System32"), HOME=str(home), USERPROFILE=str(home),

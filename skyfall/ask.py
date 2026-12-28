@@ -111,6 +111,7 @@ class Workspace:
         self.sudoku_target = None
         self.sudoku_receipt = None
         self.chrome_receipt = None
+        self.code_receipt = None
         self.title_receipt = None
 
     @property
@@ -161,6 +162,7 @@ class Workspace:
         self.sudoku_target = None
         self.sudoku_receipt = None
         self.chrome_receipt = None
+        self.code_receipt = None
         self.title_receipt = None
         self.pid = self.check = None
         self.writable = False
@@ -406,6 +408,31 @@ class Workspace:
             "undone": ("Tab restored", "Verified the original selection."),
         }[state]
         return Review("navigation", title, detail, state)
+
+    def code_appearance(self, text, *, boundary, stop):
+        from .code_appearance import OPTIONS, request, run_option
+        self.discard()
+        self._verify(stop)
+        task = request(text, self.check.image_name())
+        if task is None:
+            return Review("code_appearance", "Unavailable", "Pick a VS Code window.", "abstain")
+        state = run_option(self, task, boundary, stop)
+        self.session.run.emit(dict(event="code_appearance", status=state))
+        if state == "changed":
+            title = "Change verified"
+            old = OPTIONS[task[0]][1][self.code_receipt.before]
+            note = f"VS Code confirmed the new setting. Choose Review undo to restore “{old}”."
+        else:
+            title, note = {
+                "present": ("Already set", "The menu already shows this value. No setting changed."),
+                "undone": ("Restored", "Verified the previous VS Code setting."),
+                "limit": ("Batch limit", "This request needs a budget of seven menu actions."),
+                "interrupted": ("Stopped", "No setting change was sent. The View menu may still be open."),
+                "stale": ("Cannot restore", "The window, menu or setting no longer matches the last change."),
+                "unavailable": ("Control unavailable", "Check the English View menu and the custom title bar."),
+                "uncertain": ("Check View → Appearance", "A change may have taken effect. Nothing will be retried."),
+            }[state]
+        return Review("code_appearance", title, note, state)
 
     def chrome_appearance(self, text, *, boundary, stop):
         from .chrome_appearance import OPTIONS, request, run_option

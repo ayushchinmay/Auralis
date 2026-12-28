@@ -34,12 +34,33 @@ WEB_ACTIONS = ("Open site", "Search web", "Find topic", "Open both")
 TAB_ACTIONS = ("Open tab", "Find in tabs")
 
 
+def _picked_window(panel):
+    """Require an existing, writable Pick window connection with its original PID."""
+    return (os.name == "nt" and panel.ask_mode.get() is True and isinstance(panel.target_image, str)
+            and type(panel.work.pid) is int and panel.work.pid > 0
+            and type(panel.work.handle) is int and panel.work.handle > 0 and panel.work.writable is True
+            and panel.pid_text.get().strip() == str(panel.work.pid))
+
+
+def _picked_code(panel):
+    return _picked_window(panel) and panel.target_image.lower() == "code.exe"
+
+
+def _code_task(panel):
+    """Keep a VS Code request out of generic checkbox and app navigation planning."""
+    if os.name != "nt" or panel.ask_mode.get() is not True:
+        return None
+    from .code_appearance import request
+    text = panel.text.get()
+    task = request(text, "code.exe")
+    if (task and task[0] == "minimap" and _picked_window(panel) and not _picked_code(panel)
+            and not re.search(r"\b(?:vs ?code|visual studio code|code)\b", text, re.I)):
+        return None  # A different picked app can expose its own minimap checkbox.
+    return task
+
+
 def _desktop_tabs(panel):
-    """Offer tab exploration only on an existing, writable Pick window connection."""
-    if (os.name != "nt" or panel.ask_mode.get() is not True or not isinstance(panel.target_image, str)
-            or type(panel.work.pid) is not int
-            or panel.work.pid <= 0 or type(panel.work.handle) is not int or panel.work.handle <= 0
-            or panel.work.writable is not True or panel.pid_text.get().strip() != str(panel.work.pid)):
+    if not _picked_window(panel):
         return False
     from .tab_explore import eligible
     return eligible(panel.target_image)
@@ -628,6 +649,10 @@ class Panel:
             mode = "The cursor can switch tabs immediately." if self.auto_open.get() else "You can review before moving."
             self.voice_detail.configure(text=f'After “{phrase}”, wait for Listening. Try “Open the Playback tab”. '
                                              + mode)
+        elif _picked_code(self):
+            mode = "Tools open automatically. " if self.auto_open.get() else ""
+            self.voice_detail.configure(text=f'After “{phrase}”, wait for Listening. Try “Hide minimap”. '
+                                             + mode + "Appearance changes always need a click.")
 
     def start_voice(self, *, wake=False):
         if not self.voice_open or self.voice_focus is not None or self.closing:
@@ -642,6 +667,8 @@ class Panel:
         browser = self.target_image if ask else None
         if ask and self.work.pid is None and not self.pid_text.get().strip():
             browser = "puzzle" if self.work.sudoku_target else "named"
+        elif browser == "code.exe" and not _picked_code(self):
+            browser = None
         elif _desktop_tabs(self):
             browser = "desktop-tabs"
         self.voice_back.focus_set()
@@ -706,6 +733,8 @@ class Panel:
         self.text.set(draft.text)
         self.entry.focus_set()
         self.entry.icursor("end")
+        if _code_task(self):
+            return self.preview_code()
         if self.automatic_action() is True:
             self.open_destination(automatic=True)
             return
@@ -822,6 +851,8 @@ class Panel:
         from .tab_titles import request as by_title
         from .websites import request as website
         if os.name == "nt" and self.ask_mode.get():
+            if _code_task(self):
+                return "Change VS Code" if _picked_code(self) else None
             named = self.work.pid is None and not self.pid_text.get().strip() and not self.target_image
             picked = self.work.pid and self.pid_text.get().strip() == str(self.work.pid) and self.target_image
             if named and (board := puzzle(self.text.get(), self.work.sudoku_target)):
@@ -972,6 +1003,26 @@ class Panel:
             self.message("Switch by title", "Match one open tab locally. Titles can be misleading. "
                          "Switching can reveal the page or resume its activity.")
 
+    def preview_code(self):
+        from .code_appearance import OPTIONS
+        task = _code_task(self)
+        if not task or not _picked_code(self):
+            self.message("Pick a VS Code window", "Choose Pick window and switch to the VS Code window you want to change.")
+            return
+        key, value = task
+        if key == "undo":
+            receipt = self.work.code_receipt
+            if not receipt:
+                self.message("Nothing to undo", "No verified VS Code change in this connection.")
+                return
+            key, value = receipt.key, receipt.before
+        title, choices = OPTIONS[key]
+        verb = "Restore" if task[0] == "undo" else "Apply"
+        note = "Keep a text file open. " if key == "sticky" else ""
+        self.detail.configure(height=0)
+        self.message(title, f"{verb} “{choices[value]}” in the picked window? {note}"
+                     "VS Code may save or sync this setting beyond this window. Choose Change VS Code to confirm.")
+
     def preview_chrome(self):
         from .chrome_appearance import OPTIONS, request
         key, value = request(self.text.get().strip(), self.target_image)
@@ -988,6 +1039,11 @@ class Panel:
     def open_destination(self, *, preview=False, automatic=False):
         if self.busy or self.closing or not (action := self.navigation_action()):
             return
+        if action == "Change VS Code":
+            task = _code_task(self)
+            if (preview or automatic or not task or not _picked_code(self)
+                    or (task[0] == "undo" and not self.work.code_receipt)):
+                return self.preview_code()
         if action in TAB_ACTIONS:
             goal = _desktop_goal(self)
             if (preview or not goal or (goal.inferred and self.ai.get() is not True)
@@ -1046,6 +1102,11 @@ class Panel:
                 text, boundary=boundary, stop=self.stop, ai=ai, allow_start=startup, explicit=action == "Open apps",
                 progress=lambda done, count, app: self.app_updates.put((done, count, app))),
                 lambda result: self.message(result.title, result.detail), cancellable=True)
+            return
+        if action == "Change VS Code":
+            self.message("Checking VS Code…", "Move the mouse or press Esc to stop. Check the setting if interrupted.")
+            self.dispatch(lambda: self.work.code_appearance(text, boundary=boundary, stop=self.stop),
+                          lambda result: self.message(result.title, result.detail))
             return
         if action == "Change Chrome":
             self.message("Checking Chrome…", "Move the mouse or press Esc to stop. Check Appearance if interrupted.")
@@ -1225,6 +1286,8 @@ class Panel:
             button.configure(state=state)
         if action in TAB_ACTIONS and (goal := _desktop_goal(self)) and goal.inferred and self.ai.get() is not True:
             self.open_button.configure(state="disabled")
+        if action == "Change VS Code" and _code_task(self)[0] == "undo" and not self.work.code_receipt:
+            self.open_button.configure(state="disabled")
         for widget in (self.entry, self.pid, self.checkbox, self.mode_button, self.ask_button):
             widget.configure(state=state)
         if os.name == "nt":
@@ -1246,8 +1309,12 @@ class Panel:
         elif action == "Change Chrome":
             if not self.work.chrome_receipt:
                 self.undo.configure(state="disabled")
+        elif action == "Change VS Code":
+            if not self.work.code_receipt:
+                self.undo.configure(state="disabled")
         elif not (self.work.can_undo if self.ask_mode.get() else self.session.can_undo):
-            self.undo.configure(state="disabled")
+            if not (_picked_code(self) and self.work.code_receipt):
+                self.undo.configure(state="disabled")
         sequence = self.ask_mode.get() and self.work.app_replay and not self.pid_text.get().strip()
         self.replay.configure(text="Replay apps" if sequence else "Replay")
         if not sequence and not (self.work.can_replay if self.ask_mode.get() else self.session.last_route):
@@ -1260,6 +1327,7 @@ class Panel:
 
     def pid_changed(self, *_):
         self.work.title_receipt = None
+        self.work.code_receipt = None
         self.work.tab_replay = ""
         self.work.sudoku_receipt = self.work.sudoku_target = None
         self.auto_sites.set(False)
@@ -1296,7 +1364,9 @@ class Panel:
                     self.sudoku_toggle.pack(anchor="w", before=self.note)
                 how = ("Enter or voice brings a single matching window forward and opens the tool."
                        if self.auto_open.get() else "Choose Open to bring one matching window forward. Enter previews.")
-                if self.navigation_action() in PUZZLE_ACTIONS:
+                if _code_task(self):
+                    self.preview_code()
+                elif self.navigation_action() in PUZZLE_ACTIONS:
                     self.describe_puzzle()
                 elif self.navigation_action() in WEB_ACTIONS:
                     self.preview_visit()
@@ -1315,7 +1385,12 @@ class Panel:
                 self.launch_toggle.pack_forget()
                 self.site_toggle.pack_forget()
                 self.sudoku_toggle.pack_forget()
-                self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
+                if _code_task(self):
+                    self.preview_code()
+                else:
+                    self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
+            elif _code_task(self):
+                self.preview_code()
             elif _desktop_tabs(self):
                 if not self.auto_toggle.winfo_manager() and self.note.winfo_manager():
                     self.auto_toggle.configure(text="Open or explore tabs on Enter or voice")
@@ -1550,6 +1625,9 @@ class Panel:
             text = self.work.app_replay
         if text == "undo" and self.navigation_action() == "Change Chrome":
             text = "Undo Chrome change"
+        if text == "undo" and (_code_task(self) or
+                                (_picked_code(self) and self.work.code_receipt and not self.work.can_undo)):
+            text = "Undo VS Code change"
         if text == "undo" and self.navigation_action() in ("Switch tab", "Restore tab") and self.work.title_receipt:
             text = "Undo tab switch in " + ("Chrome" if self.work.title_receipt.app == "chrome" else "Edge")
         self.text.set(text)
@@ -1690,6 +1768,8 @@ class Panel:
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        if _code_task(self):
+            return self.preview_code()
         if self.navigation_action() in TAB_ACTIONS:
             return self.preview_explore()
         if self.navigation_action() in PUZZLE_ACTIONS:
@@ -2091,6 +2171,7 @@ class Panel:
         requested = self.named_app() if pid and handle else None
         if pid and handle and self.ask_mode.get():
             from .chrome_appearance import request
+            from .code_appearance import request as code_request
             from .puzzle_window import request as puzzle
             from .tab_titles import request as by_title
             if (task := puzzle(self.text.get())) and not task.grid and task.task != "undo":
@@ -2099,6 +2180,8 @@ class Panel:
                 requested = tab[0]
             if request(self.text.get().strip(), "chrome.exe"):
                 requested = "chrome"
+            if code_request(self.text.get(), "code.exe"):
+                requested = "code"
         draft = self.text.get() if requested else ""
         self.auto_open.set(False)
         self.allow_start.set(False)

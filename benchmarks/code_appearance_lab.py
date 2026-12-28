@@ -1,0 +1,182 @@
+"""Real VS Code View > Appearance changes on the inactive editor lab desktop."""
+from collections import Counter
+from dataclasses import replace
+import json
+from pathlib import Path
+import re
+import time
+from unittest.mock import patch
+
+from benchmarks import chrome_lab as lab
+from benchmarks.linux_lab import check
+from skyfall.voice import Draft
+
+
+# Independent of the agent's labels, menu paths and readback.
+OPTIONS = {
+    "minimap": ("the minimap in VS Code", "editor.minimap.enabled"),
+    "breadcrumbs": ("breadcrumbs", "breadcrumbs.enabled"),
+    "sticky": ("sticky scroll", "editor.stickyScroll.enabled"),
+}
+SEED = {key: True for _, key in OPTIONS.values()}
+SEED.update({"editor.tabSize": 3, "editor.lineNumbers": "relative"})
+UNDO = "Undo VS Code change"
+SAMPLE = b"Sample heading\n" + b"    Synthetic text\n"*96
+
+
+def exercise_options(task, home, desk, name, panel, wait):
+    from skyfall import code_appearance
+
+    keys = tuple(OPTIONS) if task == "options" else (task.removeprefix("options-"),)
+    check(task == "options-baseline" or all(key in OPTIONS for key in keys), "unknown appearance trial")
+    work = panel.work
+    session = work.session
+    pid, hwnd = work.pid, work.handle
+    path = home / "profile/User/settings.json"
+    check(home.name == name and home.parent.parent == Path("artifacts/runs").resolve(), "lab profile required")
+    statuses = []
+
+    def snapshot():
+        lab.isolated(desk, name)
+        check(dict(lab.windows(desk, pid)).get(hwnd) == name and path.resolve() == path, "fixture changed")
+        if task != "options-baseline":
+            check((home/"view-test.txt").read_bytes() == SAMPLE, "editor sample changed")
+        # Compare the write time too. Even rewriting the same value on stale undo is a failure.
+        return path.stat().st_mtime_ns, json.loads(path.read_text(encoding="utf-8-sig"))
+
+    baseline = snapshot()[1]
+    check(baseline["window.title"] == name and SEED.items() <= baseline.items(), "unexpected profile defaults")
+    if task == "options-baseline":
+        # Compare an untouched profile with the legacy auto-update flag to detect
+        # VS Code's own configuration migrations in the absence of any menu action.
+        deadline = time.monotonic() + 10
+        while snapshot()[1]["extensions.autoUpdate"] is False and time.monotonic() < deadline:
+            time.sleep(.15)
+        after = snapshot()[1]
+        check(after["extensions.autoUpdate"] in (False, "off"), "unexpected auto-update setting")
+        check(after == dict(baseline, **{"extensions.autoUpdate": after["extensions.autoUpdate"]}),
+              "unexpected baseline change")
+        check(not any(row["event"] == "code_appearance" for row in session.run.events), "baseline action")
+        return dict(menu_actions=0, migrated_on_startup=after["extensions.autoUpdate"] == "off")
+    check(baseline["extensions.autoUpdate"] == "off", "unexpected update policy")
+
+    def review(text):
+        before = snapshot()
+        if text == UNDO:
+            panel.undo.invoke()
+        else:
+            panel.text.set(text)
+            panel.preview()
+        check(panel.text.get() == text and panel.navigation_action() == "Change VS Code"
+              and not panel.automatic_action() and not panel.busy and panel.open_button.winfo_manager()
+              and panel.open_button.cget("text") == "Change VS Code" and "sync" in panel.detail.cget("text")
+              and panel.open_button.cget("state") == "normal", "missing explicit review")
+        check(snapshot() == before, "review wrote to profile")
+
+    def submit(status, *, setting=None, visible=None):
+        before = snapshot()
+        start = len(session.run.events)
+        panel.open_button.invoke()
+        wait()
+        events = [e["status"] for e in session.run.events[start:] if e["event"] == "code_appearance"]
+        if events != [status]:
+            after = snapshot()[1]
+            applied = bool(setting and after.get(setting, True) is visible)
+            check(False, f"expected {status}, got {events} applied={applied} other={after != before[1]} "
+                  f"({panel.summary.cget('text')})")
+        statuses.append(status)
+        check(not session.router and not work.pending and not work.ticket, "unexpected authority")
+        if setting is None:
+            check(snapshot() == before, status + " wrote to profile")
+            return
+        # Persisted preferences are an independent witness. VS Code can remove an
+        # explicit override when restoring the shipped default (on for all three).
+        deadline = time.monotonic() + 3
+        while True:
+            try:
+                current = snapshot()[1]
+                if current.get(setting, True) is visible:
+                    break
+            except (FileNotFoundError, PermissionError, json.JSONDecodeError):
+                pass
+            check(time.monotonic() < deadline, "setting not persisted: " + setting)
+            time.sleep(.04)
+        prior = before[1].copy()
+        prior.pop(setting, None)
+        current.pop(setting, None)
+        check(current == prior, "unrelated profile change")
+
+    def change(key, visible):
+        phrase, setting = OPTIONS[key]
+        review(("Show " if visible else "Hide ") + phrase)
+        submit("changed", setting=setting, visible=visible)
+        receipt = work.code_receipt
+        check(receipt and receipt.key == key and receipt.before == int(not visible) and receipt.after == int(visible)
+              and re.fullmatch("[a-f0-9]{64}", receipt.identity), "unverified undo receipt")
+        return receipt
+
+    first = keys[0]
+    text = "Hide " + OPTIONS[first][0]
+    panel.auto_toggle.invoke()
+    check(panel.auto_open.get(), "automatic navigation unavailable")
+    before = snapshot()
+    # The desktop is inactive. Test the real Enter handler without moving physical focus.
+    with (patch.object(panel.root, "focus_get", return_value=panel.entry),
+          patch.object(panel, "dispatch", side_effect=AssertionError("implicit dispatch"))):
+        panel.text.set(text)
+        panel.enter(None)
+        panel.voice_draft(Draft(text, "draft", 800, 20, True))
+        panel.open_destination(automatic=True)
+        check(not panel.busy and not panel.automatic_action() and snapshot() == before, "unapproved change")
+
+    safety = session.config["safety"]
+    safety["max_batch"] = 6
+    review(text)
+    submit("limit")
+    check(work.code_receipt is None, "receipt after budget refusal")
+    safety["max_batch"] = 7
+    for key in keys:
+        receipt = change(key, False)
+        review("Hide " + OPTIONS[key][0])
+        submit("present")
+        check(work.code_receipt == receipt, "repeat lost undo")
+        review(UNDO)
+        submit("undone", setting=OPTIONS[key][1], visible=True)
+        check(work.code_receipt is None, "undo was not consumed")
+        if key == first:
+            # The original receipt cannot authorize any write after an intervening restore.
+            work.code_receipt = receipt
+            panel.controls()
+            review(UNDO)
+            submit("stale")
+            check(work.code_receipt is None, "old receipt after a change")
+
+    receipt = change(first, False)
+    work.code_receipt = replace(receipt, identity="0"*64)
+    review(UNDO)
+    submit("stale")
+    check(work.code_receipt is None, "stale undo was retained")
+    change(first, True)
+    panel.attach(None)
+    wait()
+    check(work.code_receipt is None and not panel.auto_open.get(), "connection retained a grant")
+    panel.attach(pid, hwnd)
+    wait()
+
+    # Interrupt only after native menu discovery. The last trial may leave that menu open.
+    ready = code_appearance.ready
+
+    def interrupt(work, key, before, identity, stop):
+        result = ready(work, key, before, identity, stop)
+        stop.set()
+        return result
+
+    review(text)
+    with patch.object(code_appearance, "ready", side_effect=interrupt) as gate:
+        submit("interrupted")
+        gate.assert_called_once()
+    check(work.code_receipt is None, "receipt after interruption")
+    check(not any(name in str(row) or receipt.identity in str(row) for row in session.run.events),
+          "fixture identity in run log")
+    return dict(verified=keys, statuses=Counter(statuses), voice_preview=True, enter_preview=True,
+                restored=True, unrelated_unchanged=True, model_calls=0)
