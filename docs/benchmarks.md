@@ -28,12 +28,12 @@ and `python -B -m benchmarks.editor_navigation_lab --installed launch/fresh-chai
 ## Windows development branch - Local capacity readings
 
 Run `python -B -m benchmarks.editor_navigation_lab settings/navigation`
-and `python -B -m benchmarks.ink_lab`. The first used six synthesized
+and `python -B -m benchmarks.ink_lab`. The first uses nine synthesized
 English voice questions and typed input in a private Windows panel.
-The fixture read real memory and disk counters, intercepted badge calls
-and verified the panel text against the sample. No app launch or model
-call was needed. A separate offscreen native test rendered both cursor
-badges using fixed sample values and checked malformed inputs.
+The fixture reads RAM, NVIDIA VRAM (when available) and disk counters,
+intercepts badge calls and verifies the panel text against the sample. No app launch or model
+call was needed. A separate offscreen native test checks all three cursor labels
+and rejects malformed inputs.
 
 ## Windows development branch - Settings navigation
 

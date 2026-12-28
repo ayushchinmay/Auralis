@@ -261,23 +261,30 @@ def exercise_settings(name, home, job, task):
                   "unexpected startup permission")
             from skyfall import system_status
             with patch.object(session.task_badge, "capacity") as badge:
-                for index, draft in enumerate(readings, 1):
+                count = 0
+                gpu = system_status.read("vram")
+                for draft in readings:
                     panel.voice_draft(draft, origin=approval)
                     wait()
                     kind = system_status.request(draft.text)
-                    check(badge.call_count == index and badge.call_args.args[0] == approval, "missing status badge")
+                    if kind == "vram" and gpu is None:
+                        check(panel.summary.cget("text") == "Reading unavailable" and badge.call_count == count,
+                              "unsupported GPU")
+                        continue
+                    count += 1
+                    check(badge.call_count == count and badge.call_args.args[0] == approval, "missing status badge")
                     sample = badge.call_args.args[1]
-                    check(sample.kind == kind and sample.describe() ==
+                    check(sample.kind == kind and sample.describe(session.config) ==
                           (panel.summary.cget("text"), panel.detail.cget("text")), "wrong reading")
                     check(not handoff.called and not model.called and not spawn.called, "unexpected launch")
                 panel.preview()
                 wait()
-                check(badge.call_count == len(readings) and panel.summary.cget("text") == "Windows drive",
+                check(badge.call_count == count and panel.summary.cget("text") == "Windows drive",
                       "status preview")
                 panel.text.set("How much RAM do I have?")
                 enter()
                 wait()
-                check(panel.summary.cget("text") == "System RAM" and badge.call_count == len(readings)+1,
+                check(panel.summary.cget("text") == "System RAM" and badge.call_count == count+1,
                       "typed status")
                 check("GiB" not in str(run.events), "capacity logged")
             for label, key in (("Windows Settings", "home"), ("Sound settings", "sound"),

@@ -285,13 +285,13 @@ internal sealed class Annotations : ApplicationContext
     {
         heading = detail = null;
         if (!System.Text.RegularExpressions.Regex.IsMatch(data,
-            @"\A[1-9][0-9]{0,18} (ram|disk) [0-9]{1,7} [1-9][0-9]{0,6} [0-9]{1,7}\z")) return false;
+            @"\A[1-9][0-9]{0,18} (ram|disk|vram) [0-9]{1,7} [1-9][0-9]{0,6} [0-9]{1,7}\z")) return false;
         var parts = data.Split(' ');
         int free = Int32.Parse(parts[2]), total = Int32.Parse(parts[3]), installed = Int32.Parse(parts[4]);
         bool ram = parts[1] == "ram";
         if (free > total || (installed != 0 && (!ram || installed < total))) return false;
         var culture = System.Globalization.CultureInfo.InvariantCulture;
-        heading = (ram ? "RAM   " : "Windows drive   ") +
+        heading = (ram ? "RAM   " : parts[1] == "vram" ? "VRAM   " : "Windows drive   ") +
                   ((installed > 0 ? installed : total) / 10.0).ToString("F1", culture) + " GiB";
         detail = (free / 10.0).ToString("F1", culture) + " GiB available";
         if (ram && installed == 0) heading = "Usable " + heading;
@@ -704,6 +704,9 @@ internal sealed class Annotations : ApplicationContext
             heading != "RAM   32.0 GiB" || detail != "13.4 GiB available" ||
             !CapacityText("123 disk 0 5120 0", out heading, out detail) ||
             heading != "Windows drive   512.0 GiB" ||
+            !CapacityText("123 vram 54 60 0", out heading, out detail) ||
+            heading != "VRAM   6.0 GiB" || detail != "5.4 GiB available" ||
+            CapacityText("123 vram 1 60 70", out heading, out detail) ||
             CapacityText("123 disk 1 10 20", out heading, out detail) ||
             CapacityText("123 ram 42 20 0", out heading, out detail) ||
             CapacityText("123 ram 12 20 0 extra", out heading, out detail)) return false;

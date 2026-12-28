@@ -76,7 +76,7 @@ def _management_library():
 
 
 @contextmanager
-def vram_monitor():
+def vram_monitor(*, include_total=False):
     """Hold one NVML reference per candidate. Never create a CUDA context."""
     try:
         nv = _management_library()
@@ -99,7 +99,7 @@ def vram_monitor():
             try:
                 if (not nv.nvmlDeviceGetMemoryInfo(handle, c.byref(memory))
                         and 0 < memory.total < 2**50 and memory.free <= memory.total):
-                    return memory.free
+                    return (memory.total, memory.free) if include_total else memory.free
             except (OSError, AttributeError):
                 pass
             return None

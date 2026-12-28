@@ -8,6 +8,11 @@ QUESTIONS = {
     "ram": ("how much ram do i have", "how much ram is available", "how much memory do i have",
             "how much ram is installed", "how much ram is free", "how much ram am i using",
             "how much memory is available", "what is my ram usage", "check my ram usage"),
+    "vram": ("how much video memory do i have", "how much video memory is available",
+             "how much video memory is free", "how much gpu memory do i have",
+             "how much gpu memory is available", "how much gpu memory am i using",
+             "how much vram do i have", "how much vram is free", "how much vram is available",
+             "how much vram am i using", "how much vram is available for local ai", "check my vram"),
     "disk": ("how much disk space do i have", "how much disk space is free",
              "how much free disk space do i have", "how much disk space is left",
              "how much space is left on my windows drive", "how much storage do i have left",
@@ -40,9 +45,18 @@ class Capacity:
                 (self.installed and (self.kind != "ram" or not self.total <= self.installed < 2**63))):
             raise ValueError("Invalid Windows capacity")
 
-    def describe(self):
+    def describe(self, config=None):
         free = f"{self.available/_GIB:,.1f} GiB"
         total = f"{self.total/_GIB:,.1f} GiB"
+        if self.kind == "vram":
+            detail = f"{free} available out of {total}. {(self.total-self.available)/_GIB:,.1f} GiB in use."
+            if config is not None:
+                from .probe import gpu_budget
+                limit = gpu_budget(None, config, free=self.available)
+                # Round down so the estimate never promises more than the admission check.
+                detail += (f"\nUp to {limit*10//_GIB/10:.1f} GiB for new model allocations after reserve."
+                           " Model fit requires a probe.")
+            return "NVIDIA video memory", detail
         if self.kind == "disk":
             return "Windows drive", f"{free} available to you out of {total}. Other drives are excluded."
         installed = f"{self.installed/_GIB:,.1f} GiB installed." if self.installed else "Installed capacity unavailable."
@@ -86,6 +100,11 @@ def read(kind):
     if os.name != "nt" or kind not in QUESTIONS:
         return None
     try:
+        if kind == "vram":
+            from .startup import vram_monitor
+            with vram_monitor(include_total=True) as sample:
+                values = sample() if sample else None
+                return Capacity(kind, *values) if values else None
         return _read(c.WinDLL("kernel32.dll"), kind)
     except (ValueError, AttributeError, OSError):
         return None

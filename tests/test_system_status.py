@@ -24,6 +24,28 @@ class StatusTests(TestCase):
             for phrase in status.SPOKEN:
                 self.assertEqual(grammar[phrase], phrase)
 
+    def test_gpu_sample_and_model_limit_are_separate(self):
+        config = {"hardware": {"vram_mib": 6144, "vram_reserve_mib": 512}}
+        with patch.object(status.os, "name", "nt"), patch("skyfall.startup.vram_monitor") as monitor:
+            monitor.return_value.__enter__.return_value = lambda: (6 * GIB, 5 * GIB)
+            sample = status.read("vram")
+            monitor.assert_called_once_with(include_total=True)
+            self.assertEqual(sample, status.Capacity("vram", 6 * GIB, 5 * GIB))
+            title, detail = sample.describe(config)
+            self.assertEqual(title, "NVIDIA video memory")
+            self.assertIn("5.0 GiB available out of 6.0 GiB", detail)
+            self.assertIn("4.5 GiB for new model", detail)
+            badge = TaskBadge(Mock())
+            with patch.object(badge, "_queue") as queue:
+                badge.capacity((12, 55), sample)
+                queue.assert_called_once_with("task 12 1 1 capacity 55 vram 50 60 0")
+            for reading in (None, lambda: None, lambda: (5, 6)):
+                monitor.return_value.__enter__.return_value = reading
+                self.assertIsNone(status.read("vram"))
+        for free, expected in [(8 * GIB, "5.5"), (GIB // 4, "0.0"), (5 * GIB - 1, "4.4")]:
+            detail = status.Capacity("vram", 8 * GIB, free).describe(config)[1]
+            self.assertIn(f"Up to {expected} GiB", detail)
+
     def test_installed_and_usable_are_distinct(self):
         def memory(ptr):
             value = ptr._obj

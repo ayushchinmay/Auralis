@@ -155,7 +155,7 @@ Esc before handoff cancels the request. **Check File Explorer** means
 the cursor could not verify the result. Windows may still open the
 folder. Check the foreground window before trying again.
 
-## Check RAM and disk space in Ask
+## Check RAM, video memory and disk space in Ask
 
 On the Windows development branch, leave the PID empty and press Enter
 or use voice. Try "How much RAM do I have?", "How much RAM is available?"
@@ -163,6 +163,14 @@ or "How much free disk space do I have?" These read-only questions work
 with automatic navigation, app startup and local AI turned off. Preview
 shows a fresh reading in the panel. With cursor progress enabled, Enter
 and voice also show a short result beside the pointer.
+
+For one NVIDIA GPU with driver telemetry, say "How much video memory is
+free?" or type "How much VRAM is available for local AI?" The cursor
+shows free and total VRAM. Ask also shows the smaller of free memory and
+the configured ceiling, minus the reserve, rounded down to 0.1 GiB.
+This estimate does not authorize another model to load. A model still
+needs to pass its probe and the single-model limit still applies.
+Missing or ambiguous readings show as unavailable.
 
 The RAM result separates installed capacity from memory usable by Windows.
 If Windows cannot confirm the installed amount, the panel labels it

@@ -1641,8 +1641,10 @@ class Panel(RoutinePanel):
             if self.stop.is_set() or self.text.get().strip() != text:
                 return
             if not sample:
-                return self.message("Reading unavailable", "Windows could not report this value.")
-            self.message(*sample.describe())
+                reason = ("Video memory requires one NVIDIA GPU with working driver telemetry."
+                          if kind == "vram" else "Windows could not report this value.")
+                return self.message("Reading unavailable", reason)
+            self.message(*sample.describe(self.session.config))
             if boundary and self.session.task_badge:
                 self.session.task_badge.capacity(boundary, sample)
 
