@@ -103,7 +103,8 @@ def exercise_tree(name, home, job, task):
                    "sidebar-toggle", "sidebar-multiple", "sidebar-wrong", "sidebar-stalled", "menu-sidebar-ai",
                    "sidebar-stale", "sidebar-stop", "menu-uia-sidebar-routing", "sidebar-routing-missing",
                    "sidebar-routing-duplicate", "sidebar-routing-budget", "sidebar-routing-stop", "sidebar-routing-stale",
-                   "sidebar-routing-replay", "sidebar-routing-control-replay", "sidebar-routing-control", "sidebar-routing-control-duplicate",
+                   "sidebar-routing-replay", "sidebar-routing-control-replay", "sidebar-routing-control-aliases-replay",
+                   "sidebar-routing-control", "sidebar-routing-control-duplicate",
                    "sidebar-routing-control-tree", "sidebar-routing-control-tree-duplicate",
                    "sidebar-routing-control-tree-late", "sidebar-routing-control-caption",
                    "sidebar-routing-control-caption-unit", "sidebar-routing-control-caption-crowded",
@@ -413,18 +414,24 @@ def exercise_tree(name, home, job, task):
                 navigate(panel.work.tree_replay, "present")
                 check(state() == (34,2,1,1,0,1,0), "replayed control changed")
                 return
-            if task in ("sidebar-routing-replay", "sidebar-routing-control-replay"):
+            if task in ("sidebar-routing-replay", "sidebar-routing-control-replay",
+                        "sidebar-routing-control-aliases-replay"):
+                aliases = "-aliases" in task
                 key = "audio output"
                 outer = 4
                 if "control" in task:
-                    text = "Find the playback offset setting in preferences"
-                    key, outer = ("control", hash("playback offset")), 1
+                    from skyfall.tree_goals import request
+                    text = "Find the buffer size setting in preferences" if aliases else (
+                        "Find the playback offset setting in preferences")
+                    key, outer = tree_navigation._hint_key(request(text)), 1
                 navigate(text, "opened")
                 check(state() == (35,3,1,2,0,1,0), "did not find output in Devices")
                 replay = panel.work.tree_replay
                 check(panel.work.page_categories.get(key) == (outer,3), "missing tab priority")
                 navigate("Where is the input device?", "opened")
                 check(state() == (32,4,1,3,0,1,0), "wrong input destination")
+                if aliases:
+                    replay = "Find the buffer length setting in preferences"
                 # Playback comes first without a hint. Only enough budget for
                 # one exploratory tab and a return means Devices must win.
                 with patch.dict(config["safety"], max_batch=2):
@@ -452,7 +459,7 @@ def exercise_tree(name, home, job, task):
                 check(not panel.busy and not focus and not calls.called, "preview moved")
                 verify(1, 0, 0)
                 panel.auto_toggle.invoke()
-                from skyfall import tree_navigation, menu_preferences
+                from skyfall import menu_preferences
                 with (patch.object(tree_navigation, "helper_process", wraps=tree_navigation.helper_process) as launch,
                       patch.object(menu_preferences, "helper_process", wraps=menu_preferences.helper_process) as separate):
                     navigate(text, "opened", draft=draft)

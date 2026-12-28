@@ -488,6 +488,13 @@ It rejects a pair that asks for two names for the same control. Two
 matching controls on a page count as ambiguous, even if one label is
 exact. Other control names still require the requested wording.
 
+On the Windows development branch, a successful search can help the
+next search in the same connection. For example, after finding **Buffer
+size**, asking for **Buffer length** can take you straight to the last
+verified tab. For pairs you can also reverse the order. This only changes
+which category and tab the cursor tries first. It checks both labels
+again before reporting success. Reading values requires a separate request.
+
 Use **page** for a page title. The setting search checks the
 current view and a limited set of related categories and tabs. A matching
 page title alone cannot complete it. The cursor stops at the first view

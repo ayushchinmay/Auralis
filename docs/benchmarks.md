@@ -1,5 +1,26 @@
 # Open Computer Use measurements
 
+## Windows development branch - Equivalent setting labels
+
+A disposable WPF settings window exposed **Audio buffer length** on
+Audio > Devices. The first **Buffer size** request visited Audio, Playback
+and Devices. From Recording, **Buffer length** then needed one tab
+selection to reach Devices, within a two-move limit that reserved one
+move to return. After the fixture relocated the control to Playback,
+the same request checked Devices, then found and verified the new
+location. The five-request sequence recorded no decoy actions or model
+calls. This measures route reuse, not a cold-start speedup.
+
+A separate temporary trace of the paired settings question showed
+2.24 seconds inside menu expansion, 2.01 seconds in invocation and
+2.01 seconds per selection on the private desktop. Batching reads of
+header properties did not materially change the full route time, so
+that experiment is excluded from the product.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-aliases-replay
+```
+
 ## Windows 0.163.0 installer
 
 The [checksum-pinned installer](SHA256SUMS-0.163.0.txt) upgraded

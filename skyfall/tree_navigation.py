@@ -71,9 +71,14 @@ class CategoryHint:
 def _hint_key(goal):
     # A collision can only reorder the fixed public categories. No arbitrary
     # setting names or automation IDs are retained in the route hints.
-    if goal.pair:
-        return ("audio" if goal.read_audio else "pair", hash(goal.labels))
-    return ("control", hash(goal.labels[0])) if goal.control else goal.labels[0]
+    if not goal.control:
+        return goal.labels[0]
+    # The native navigator ranks categories and tabs from the union of
+    # these exact aliases. Order and wording do not change those indexes.
+    # Keep value reads, single controls and paired searches independent.
+    groups = tuple(sorted(tuple(sorted(page_goals.control_names(label))) for label in goal.labels))
+    kind = "audio" if goal.read_audio else "pair" if goal.pair else "control"
+    return kind, hash(groups)
 
 
 def _remember(cache, key, hint):

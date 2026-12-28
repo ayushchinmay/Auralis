@@ -285,6 +285,25 @@ class TreeNavigationTests(TestCase):
         with self.assertRaises(ProbeError):
             self.exchange([], goal=goal, category=tree_navigation.CategoryHint(7))
 
+    def test_only_equivalent_control_searches_share_a_route_priority(self):
+        from skyfall.page_goals import Search, _CONTROL_GROUPS
+
+        def key(*labels):
+            return tree_navigation._hint_key(Search(labels, control=True))
+
+        for group in _CONTROL_GROUPS:
+            self.assertEqual({key(label) for label in group}, {key(group[0])})
+        self.assertEqual(len({key(group[0]) for group in _CONTROL_GROUPS}), len(_CONTROL_GROUPS))
+        pair = key("sample rate", "buffer size")
+        self.assertEqual(pair, key("audio buffer length", "sampling frequency"))
+        self.assertEqual(pair, tree_navigation._hint_key(tree_goals.request(
+            "Where are my buffer size and sample rate?", "Mixer.exe")))
+        self.assertNotEqual(pair, key("buffer size"))
+        self.assertNotEqual(pair, key("sample rate", "playback volume"))
+        self.assertNotEqual(pair, tree_navigation._hint_key(tree_goals.request(
+            "Read sample rate and buffer size in preferences")))
+        self.assertNotEqual(key("playback volume"), key("playback offset"))
+
     def test_control_hints_are_bounded_and_distinct_from_topics(self):
         cache = {}
         hint = tree_navigation.CategoryHint(verified=1, verified_tab=2)
