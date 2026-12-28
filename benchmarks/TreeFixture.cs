@@ -40,7 +40,8 @@ static class TreeFixture
     [STAThread]
     static int Main(string[] args)
     {
-        bool discover = args.Length == 2 && args[1] == "discover";
+        bool stalled = args.Length == 2 && args[1] == "stalled";
+        bool discover = stalled || (args.Length == 2 && args[1] == "discover");
         bool tabs = args.Length == 2 && (args[1] == "sheets" || args[1] == "documents" || args[1] == "standalone" ||
             args[1].StartsWith("menu-",StringComparison.Ordinal) || args[1].StartsWith("sidebar",StringComparison.Ordinal));
         if ((!discover && !tabs && args.Length != 1) || !Isolated(args[0])) return 2;
@@ -98,8 +99,8 @@ static class TreeFixture
                 selected == null ? -1 : (int)selected.Tag, selections, mask, expansions, collapses, loaded, actions);
         };
         nested.Expanded += delegate(object sender, RoutedEventArgs e) {
-            if (e.OriginalSource != nested || loaded != 0) return;
-            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+            if (e.OriginalSource != nested || loaded != 0 || stalled) return;
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1450) };
             timer.Tick += delegate {
                 timer.Stop();
                 nested.Items.Clear();

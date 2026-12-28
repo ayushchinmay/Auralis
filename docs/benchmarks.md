@@ -653,6 +653,25 @@ python -B -m benchmarks.browser_navigation_lab
 python -B -m benchmarks.editor_navigation_lab launch/sequence-review launch/sequence-stop
 ```
 
+## Windows development build · Slow settings trees
+
+On a private Windows desktop, a WPF fixture kept a Loading item visible
+for 1.45 seconds. Discovery expanded only Preferences and its Display
+child before selecting Units. The explicit path also succeeded. A
+synthesized speech request about switching from inches to millimeters
+used one local model call. With AI off, replay verified the existing
+selection and later found Measurement units in a different branch.
+
+In the stalled fixture, discovery stopped after two expansions with no
+saved replay. On a follow-up explicit path, simulated input interrupted
+the wait. One run took 55 ms from the simulated input to panel completion.
+This measures the fixture and excludes physical input device latency.
+No decoy controls were activated.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab tree/stalled tree/discover tree/navigation tree/intent
+```
+
 ## Windows development build · Replay a tab comparison
 
 On a private Windows desktop, a synthesized voice request opened Source

@@ -444,6 +444,12 @@ Layout”. The cursor allows up to five levels and checks the minimum move
 budget before opening a menu. Expanding a category may select it. If the
 path stops partway, the dialog and expanded categories can remain open.
 Replaying a verified path checks the current tree again without local AI.
+In a Windows UI Automation settings tree, if the category the cursor
+expands shows a “Loading” or “Please wait” child, it waits up to about
+2.2 seconds for that placeholder to clear. It checks the same branch
+without expanding it again. If loading stalls, check the window before
+retrying. The cursor also checks for these placeholders when following
+an explicit path through an already expanded category.
 
 The cursor looks for **Preferences**, **Options** or **Settings** in a
 standard Windows menu, a supported WPF menu bar or an accessible toolbar.

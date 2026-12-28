@@ -199,6 +199,7 @@ static partial class TreeNav
         public Rectangle box;
         public Action perform;
         public bool done, selecting;
+        public AutomationElement branch;
 
         public Target(Rectangle box, Action perform, bool done, bool selecting)
         {
@@ -248,7 +249,7 @@ static partial class TreeNav
                 Require(current != ExpandCollapseState.LeafNode,"missing");
                 Require(current == ExpandCollapseState.Expanded || current == ExpandCollapseState.Collapsed);
                 Check();
-                return new Target(box,expand.Expand,current == ExpandCollapseState.Expanded,false);
+                return new Target(box,expand.Expand,current == ExpandCollapseState.Expanded,false) { branch = item };
             }
             Require(current == ExpandCollapseState.Expanded,"changed");
             parent = item;
@@ -307,6 +308,27 @@ static partial class TreeNav
         }
     }
 
+    // A lazy tree can report Expanded long before its children are ready.
+    // Observe only a non-password placeholder directly under the bound item.
+    // Re-read every ancestor and runtime ID without repeating the expansion.
+    static void AwaitBranch(Target target, int level)
+    {
+        if (target.branch == null) return;
+        var names = new[] { "Loading", "Loading...", "Loading\u2026", "Please wait", "Please wait...", "Please wait\u2026" };
+        var loading = new AndCondition(Filters.Items,
+            new PropertyCondition(AutomationElement.IsPasswordProperty,false),
+            new OrCondition(names.Select(name => (Condition)new PropertyCondition(
+                AutomationElement.NameProperty,name,PropertyConditionFlags.IgnoreCase)).ToArray()));
+        long deadline = age.ElapsedMilliseconds + 2200;
+        while (target.branch.FindFirst(TreeScope.Children,loading) != null) {
+            Require(age.ElapsedMilliseconds < deadline,"uncertain");
+            Require(!stop.WaitOne(65),"interrupted");
+            target = Read(level);
+            Require(target != null && target.done && target.branch != null,"changed");
+        }
+        Check();
+    }
+
     static void Move(Target target, int level)
     {
         Require(remaining > (wanted != null && !target.selecting ? 1 : 0),"limit");
@@ -334,6 +356,7 @@ static partial class TreeNav
                 Require(after.done);
                 if (wanted != null && target.selecting) ConfirmSearch(true);
                 pending = false;
+                AwaitBranch(after,level);
                 return;
             }
             seen = after.done;
@@ -464,6 +487,7 @@ static partial class TreeNav
             Require(target != null,"missing");
             lazy = !target.done;
             if (lazy) Move(target,i);
+            else if (wanted == null) AwaitBranch(target,i);
             if (i == labels.Length - 1) {
                 if (lazy) return "opened";
                 failure = "changed";

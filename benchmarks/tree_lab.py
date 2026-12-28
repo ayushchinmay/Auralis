@@ -90,7 +90,7 @@ def exercise_tree(name, home, job, task):
     if natural_pair:
         task = task.removesuffix("-question") + ("" if task.startswith("menu-") else "-aliases")
     check(os.name == "nt" and branch().startswith("lab/") and
-          task in ("navigation", "discover", "intent", "sheets", "documents", "sheet-intent", "ring", "standalone",
+          task in ("navigation", "discover", "stalled", "intent", "sheets", "documents", "sheet-intent", "ring", "standalone",
                    "menu-nested", "menu-nested-disabled", "menu-nested-duplicate", "menu-nested-stale",
                    "menu-dialog", "menu-uia-dialog", "menu-dialog-wrong",
                    "menu-pages", "menu-path", "menu-ai", "menu-wrong", "menu-stop", "menu-toggle", "menu-duplicate", "menu-collision",
@@ -782,8 +782,7 @@ def exercise_tree(name, home, job, task):
             check(panel.automatic_action(), "speech permission unavailable")
             navigate(voice.text, "opened", draft=voice)
             mask = state()[2]
-            check(mask in (preferences | nested, display | preferences | nested),
-                  "expanded unrelated branch or skipped nested categories")
+            check(mask == preferences | nested, "expanded another branch while Display was loading")
             verify(6, mask.bit_count() + 1, mask)
             previous = state()
             navigate("Find the Units page in settings", "present", mode="enter")
@@ -1204,6 +1203,26 @@ def exercise_tree(name, home, job, task):
                 sheet_intent()
             elif task in ("sheets", "documents"):
                 sheets()
+            elif task == "stalled":
+                navigate("Find the Units page in settings", "uncertain")
+                check(state() == (5, 2, 6, 2, 0, 0, 0) and not panel.work.tree_replay,
+                      "stalled branch caused an unrelated expansion or replay")
+                # Retry by explicit path. The branch is already expanded.
+                # Simulate physical input while the helper awaits its children.
+                before = state()
+                armed, fired = [], []
+
+                def loading_input():
+                    if observer is not None and not armed:
+                        armed.append(time.perf_counter())
+                    if armed and not fired and time.perf_counter() - armed[0] > .65:
+                        fired.append(time.perf_counter())
+                    return (71 if fired else 70, hwnd if focus else origin)
+
+                with patch("skyfall.interruption.input_reader", return_value=loading_input):
+                    navigate(UNITS, "interrupted")
+                check(fired and state() == before and not panel.work.tree_replay, "continued after input")
+                stop_metrics["stop_ms"] = round(1000 * (time.perf_counter() - fired[0]))
             elif task == "discover":
                 discovery()
             elif ai:
@@ -1238,4 +1257,4 @@ def exercise_tree(name, home, job, task):
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
     return dict(statuses=results, selections=selections, expansions=expansions, lazy_loads=loaded,
-                decoy_actions=actions, model_calls=calls.call_count, speech=task != "navigation")
+                decoy_actions=actions, model_calls=calls.call_count, speech=task in ("discover", "intent"), **stop_metrics)
