@@ -24,7 +24,7 @@ class CodeAppearancePanelTests(TestCase):
         self.boundary = self.enterContext(patch.object(panel, "input_boundary", return_value=(17, 33)))
         p = self.p = panel.Panel.__new__(panel.Panel)
         p.approved_routines, p.routine_button = {}, Mock()
-        p.work = Mock(pid=18, handle=24, writable=True, tab_replay="", app_replay=None,
+        p.work = Mock(pid=18, handle=24, writable=True, tab_replay="", app_replay=None, menu_hints=None,
                       can_undo=False, can_replay=False, code_receipt=None)
         p.session = Mock()
         p.target_image, p.pid_text = "code.exe", Value("18")
@@ -40,7 +40,7 @@ class CodeAppearancePanelTests(TestCase):
         for name in ("entry", "root", "detail", "pid", "auto_toggle", "launch_toggle", "site_toggle",
                      "sudoku_toggle", "checkbox", "mode_button", "ask_button", "view_button",
                      "crop_button", "caption", "open_button", "undo", "replay", "apply",
-                     "remember", "forget", "forget_plan_button", "model_controls", "app_choices"):
+                     "remember", "forget", "forget_plan_button", "menu_hint_button", "model_controls", "app_choices"):
             setattr(p, name, Mock())
         p.root.focus_get.return_value = p.entry
         p.crop_button.winfo_manager.return_value = ""

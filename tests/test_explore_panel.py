@@ -66,8 +66,9 @@ class ExplorePanelTests(TestCase):
         self.enterContext(patch.object(panel, "os", SimpleNamespace(name="nt")))
         self.boundary = self.enterContext(patch.object(panel, "input_boundary", return_value=(17, 33)))
         p = self.p = panel.Panel.__new__(panel.Panel)
+        p.menu_data = None
         p.approved_routines, p.routine_button = {}, Mock()
-        p.work = Mock(pid=18, handle=24, writable=True, tab_replay="", app_replay=None,
+        p.work = Mock(pid=18, handle=24, writable=True, tab_replay="", app_replay=None, menu_hints=None,
                       can_undo=False, can_replay=False, hint_result="")
         p.session = Mock(config={"safety": {"max_batch": 5}}, guiding=False)
         p.target_image, p.pid_text = "tabexplorefixture.exe", Value("18")
@@ -83,13 +84,31 @@ class ExplorePanelTests(TestCase):
         for name in ("entry", "detail", "pid", "auto_toggle", "launch_toggle", "site_toggle", "sudoku_toggle",
                      "checkbox", "mode_button", "ask_button", "view_button", "crop_button", "caption",
                      "open_button", "undo", "replay", "apply", "remember", "forget", "model_controls",
-                     "app_choices", "note", "strip", "position", "target", "forget_plan_button"):
+                     "app_choices", "note", "strip", "position", "target", "forget_plan_button", "menu_hint_button"):
             setattr(p, name, Mock())
         p.shortcuts, p.swatches = [], []
         p.buttons = [p.open_button, p.undo, p.replay, p.apply]
         p.crop_button.winfo_manager.return_value = ""
         p.app_choices.winfo_manager.return_value = ""
         p.auto_toggle.winfo_manager.return_value = ""
+
+    def test_menu_hint_is_opt_in_and_requires_a_fresh_pick(self):
+        p = self.p
+        p.applying = False
+        p.work.menu_hints = hint = Mock(saved=None)
+        p.work.preference_heading = None
+        p.controls()
+        p.menu_hint_button.pack.assert_not_called()
+        p.work.preference_heading = "edit"
+        p.controls()
+        p.menu_hint_button.pack.assert_called_once()
+        hint.change.assert_not_called()
+        p.pid_text.set("22")
+        p.change_menu_hint()
+        hint.change.assert_not_called()
+        p.pid_text.set("18")
+        p.change_menu_hint()
+        hint.change.assert_called_once_with(p.work, "edit", archive=False, approved=True)
 
     def test_only_writable_picked_desktop_window(self):
         p = self.p
