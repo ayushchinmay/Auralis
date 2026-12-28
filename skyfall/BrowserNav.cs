@@ -64,10 +64,23 @@ static partial class BrowserNav
         return GetWindowThreadProcessId(h, out owner) == thread && owner == pid && IsWindowVisible(h)
             && GetClassName(h, s, s.Capacity) > 0 && s.ToString() == "Chrome_WidgetWin_1";
     }
+    [StructLayout(LayoutKind.Sequential)]
+    struct LastInput { public uint size, tick; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput input);
+    static uint? menuTick;
+
+    static uint InputTick()
+    {
+        var input = new LastInput { size = (uint)Marshal.SizeOf(typeof(LastInput)) };
+        Require(GetLastInputInfo(ref input));
+        return input.tick;
+    }
+
     static void Check()
     {
         Require(timer.ElapsedMilliseconds < timeLimit && BrowserWindow(root) && !IsIconic(root)
             && IsWindowEnabled(root) && GetWindow(root, 4) == IntPtr.Zero && !cancel.WaitOne(0));
+        if (menuTick.HasValue) Require(InputTick() == menuTick.Value);
     }
     static List<IntPtr> Windows(bool owned)
     {
@@ -575,6 +588,9 @@ static partial class BrowserNav
                     Require(hubDispatch != null && hubDispatch != args[4] &&
                             Regex.IsMatch(hubDispatch, @"\A[a-f0-9]{32}\z"));
                 }
+                // The parent watches the original approval across processes.
+                // Also catch input between watcher polls during this menu traversal.
+                menuTick = InputTick();
                 pointer.Prepare();
                 var result = Navigate(args[3], args.Length == 6 ? args[5] : null);
                 if (!edge && (args[3] == "cameraprefs" || args[3] == "micprefs") &&

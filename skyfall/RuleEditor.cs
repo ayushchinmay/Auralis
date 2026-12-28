@@ -212,16 +212,12 @@ static partial class BrowserNav
     [System.Runtime.InteropServices.DllImport("user32.dll",ExactSpelling=true)]
     static extern IntPtr SendMessageTimeoutW(IntPtr window,uint msg,IntPtr w,IntPtr l,uint flags,uint timeout,out IntPtr result);
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-    struct GameInput { public uint size, tick; }
-    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetLastInputInfo(ref GameInput input);
     static uint gameTick;
 
     static void GameForeground()
     {
 #if !RULE_EDITOR_LAB
-        var input = new GameInput { size = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(GameInput)) };
-        Require(GetForegroundWindow() == root && GetLastInputInfo(ref input) && input.tick == gameTick);
+        Require(GetForegroundWindow() == root && InputTick() == gameTick);
 #endif
         Check();
     }
