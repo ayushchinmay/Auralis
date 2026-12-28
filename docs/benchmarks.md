@@ -21,7 +21,7 @@ desktop. The test recorded 71 overlay frames and verified the Task Manager
 window. Recording adds overhead, so this run is for visual inspection only.
 
 ```powershell
-python -B -m benchmarks.windows_setup_lab undefined
+python -B -m benchmarks.windows_setup_lab 7b63b54e45011275fa448930a7f68c6607c398beb2cab7f188a0072389dd2a9e
 python -B -m benchmarks.windows_upgrade_lab
 python -B -m benchmarks.windows_milestone
 python -B -m benchmarks.editor_navigation_lab launch/chrome-motion
