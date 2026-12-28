@@ -1,9 +1,9 @@
-# Install Open Computer Use 0.155.0
+# Install Open Computer Use 0.156.0
 
 ## Install the Windows preview
 
-1. Get **Open-Computer-Use-0.155.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.155.0.txt)
+1. Get **Open-Computer-Use-0.156.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.156.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -19,7 +19,7 @@ running it. You can skip the tour or reopen it with **Tour**. It stores a
 completion marker in the local profile. No model, microphone or browser is
 needed for the lesson.
 
-**Try the animated pointer in Windows 0.155.0.** With an English Chrome
+**Try the animated pointer in Windows 0.156.0.** With an English Chrome
 window open, type “Where is the Task Manager in Chrome?” in Ask.
 Review the destination and choose **Open**. The on-screen pointer
 follows the menu while your physical mouse stays put. Moving your
@@ -917,7 +917,7 @@ the table reorders. Only visible rows labeled as tabs enter the comparison.
 A shared process can account for more than one tab. The reading does
 not establish which page caused a slowdown.
 
-In the development build, a verified comparison at the end of a request
+In 0.156.0, a verified comparison at the end of a request
 shows the row and memory beside the cursor for up to 4.5 seconds. A tie
 shows the first matching row. The badge uses **Show multi-app progress
 by the cursor** even for a single browser. The process ID stays in **Ask**.

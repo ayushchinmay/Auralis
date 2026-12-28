@@ -1,5 +1,28 @@
 # Open Computer Use measurements
 
+## Windows 0.156.0 · Installer and interruption
+
+The [Windows x64 installer](SHA256SUMS-0.156.0.txt) upgraded a disposable
+0.155.0 profile, retained preferences and a saved routine, and left a
+recovery copy. The installed renderer reproduced the [memory answer
+cards](task-memory.png) byte for byte. Uninstall preserved the test note,
+settings, routine and recovery copy.
+
+In a separate legacy upgrade from 0.29.0, the panel became visible in
+1.19 and 1.06 seconds after update and 1.19 seconds after reinstall.
+During three simulated UI Automation stalls, software cancellation of
+an interruptible menu lookup took 8.0 to 15.0 ms. The overlay disappeared
+in 6.3 to 8.9 ms. With polling disabled for comparison, cancellation took
+847 to 934 ms. These measurements exclude physical input latency.
+
+Two synthetic settings fixtures took 6.78 and 11.60 seconds on the
+first request, then 1.06 and 1.05 seconds on the repeat. Neither used
+a model or acted on the decoy controls. These are panel timings in
+private Windows desktops, including setup for the first request.
+The separate local Qwen 3.5 4B trials verified four VS Code destinations
+and ten Chrome permission-page destinations. The browser trials used
+disposable profiles and a simulated input clock.
+
 ## Windows source build · Private CUDA recovery
 
 During 0.155.0 testing, Ollama once reported zero GPU bytes on both

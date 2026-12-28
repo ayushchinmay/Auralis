@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.155.0/Open-Computer-Use-0.155.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.156.0/Open-Computer-Use-0.156.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.155.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.156.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -42,7 +42,7 @@ such as “Show me my uncommitted changes in Visual Studio Code” or
 
 ## Screenshots
 
-**Windows 0.155.0** · A separate pointer glides
+**Windows 0.156.0** · A separate pointer glides
 between menu items and follows supported steps across apps within
 one approved request. Try “Open VS Code to prepare for code review
 then open Chrome to check tab RAM usage”. The pointer can change
@@ -57,7 +57,7 @@ This synthetic menu uses the Windows pointer renderer. Movement is
 slowed four times and each caption pauses for readability. Live actions
 can finish before a caption appears.
 
-In the development build, the pointer carries its movement and tilt
+The pointer carries its movement and tilt
 into a [mid-flight turn](docs/menu-redirect.gif) when the submenu opens
 early. The animation never holds up the next menu command.
 
@@ -99,12 +99,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.155.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.156.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.155.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.156.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -232,7 +232,7 @@ before trying again. Toggle this under **Settings → Cursor & overlays**.
 
 ![Four native cursor messages showing progress, verified completion, an uncertain result and a stopped sequence](docs/task-progress.png)
 
-In the development build, finish with “Which Chrome tab uses the most
+Finish with “Which Chrome tab uses the most
 memory?” and the badge shows the row and memory use. Check **Ask** for
 the process ID if the rows move.
 
@@ -904,7 +904,7 @@ submit your request or grant access to the screen or app labels.
   select a compatible installed CUDA runtime for its own private process.
   Set it to `false` or omit it for Ollama's normal discovery. This does
   not change an existing server, driver or system settings.
-- **Windows source build after 0.155.0** · If the private server loads a
+- **Windows 0.156.0** · If the private server loads a
   router entirely on the CPU despite CUDA selection, the app verifies
   eviction and restarts its own server once. It prefers another installed
   CUDA runtime if compatible and checks the same model again before
