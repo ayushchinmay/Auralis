@@ -111,6 +111,10 @@ same dialog. See [VLC tools](docs/setup.md#open-a-vlc-tool).
 or “Select Report.pdf in Documents”. Choose **Show file**. For hands-free
 navigation, enable automatic navigation and **Start apps if needed**.
 The cursor asks Windows to select a single file, leaving it unopened.
+
+In the Windows source build, say “Show me my latest screenshot” or type
+`Find the newest PDF matching "invoice" in Downloads`. For several matches
+without an order, choose **Newest**, **Oldest**, **Largest** or **Smallest**.
 See [Explorer requests and limits](docs/setup.md#find-a-file-in-explorer).
 
 **Jump to Windows Settings.** Ask “Where can I choose my speakers in

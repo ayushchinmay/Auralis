@@ -6,7 +6,8 @@ from types import MappingProxyType
 from .advice import SENSITIVE
 
 
-FOLDERS = frozenset(("downloads", "documents", "pictures", "music", "videos", "desktop"))
+FOLDERS = frozenset(("downloads", "documents", "pictures", "music", "videos", "desktop",
+                     "screenshots", "camera roll", "saved pictures"))
 EXTENSIONS = MappingProxyType({
     "pdf": (".pdf",),
     "image": (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".heic"),
@@ -41,6 +42,9 @@ def safe_name(name: str, kind: str = "") -> bool:
     if type(name) is not str or type(kind) is not str or not 1 <= len(name) <= 80 or not name.isascii():
         return False
     stem, dot, ext = name.partition(".")
+    # Windows screenshots and browser downloads often have a copy number.
+    # Strip only that terminal suffix for validation, never for exact lookup.
+    stem = re.sub(r" \([1-9][0-9]{0,3}\)\Z", "", stem)
     suffixes = EXTENSIONS.get(kind, ()) if kind else _SUFFIXES
     if dot + ext.lower() not in suffixes or not _BASENAME.fullmatch(stem) or _RESERVED.fullmatch(stem):
         return False
@@ -52,24 +56,33 @@ def safe_name(name: str, kind: str = "") -> bool:
                 or _SECRET.search(words.replace(" ", "")) or _IDENTIFIER.search(stem))
 
 
+def safe_fragment(text):
+    return (2 <= len(text) <= 40 and text.isascii()
+            and re.fullmatch(r"[A-Za-z0-9]+(?:[ _-][A-Za-z0-9]+){0,5}", text) is not None
+            and safe_name(text + ".txt"))
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class Goal:
     folder: str
     order: str = "folder"
     kind: str = ""
     name: str = ""
+    fragment: str = ""
 
     def __post_init__(self):
-        if (any(type(x) is not str for x in (self.folder, self.order, self.kind, self.name))
+        if (any(type(x) is not str for x in (self.folder, self.order, self.kind, self.name, self.fragment))
                 or self.folder not in FOLDERS):
             raise ValueError("Invalid known folder")
         if self.order == "folder":
-            valid = not self.kind and not self.name
+            valid = not self.kind and not self.name and not self.fragment
         elif self.order == "exact":
-            valid = not self.kind and safe_name(self.name)
+            valid = not self.kind and not self.fragment and safe_name(self.name)
         else:
-            valid = (self.order in ("newest", "oldest", "largest", "smallest")
-                     and self.kind in EXTENSIONS and not self.name)
+            valid = ((self.order in ("newest", "oldest", "largest", "smallest")
+                      or (self.order == "matching" and self.fragment))
+                     and self.kind in EXTENSIONS and not self.name
+                     and (not self.fragment or safe_fragment(self.fragment)))
         if not valid:
             raise ValueError("Invalid Explorer selection")
 
@@ -78,8 +91,9 @@ _LOCATION = r"(?:(?:my|the) )?(" + "|".join(sorted(FOLDERS)) + r")"
 _EXPLORER = r" in (?:file|windows) explorer"
 _FOLDER = re.compile(r"(?:open|show(?: me)?|find|go to|take me to|where is|where can i find) "
                      + _LOCATION + r"( folder)?(" + _EXPLORER + r")?", re.I)
-_FILE = re.compile(r"(?:select|highlight|reveal|locate|find|show(?: me)?|where is|where can i find) "
-                   r"(.{1,80}) (in|on) " + _LOCATION + r"(?: folder)?(?:" + _EXPLORER + r")?", re.I)
+_SHOW = r"(?:select|highlight|reveal|locate|find|show(?: me)?|where is|where can i find) "
+_FILE = re.compile(_SHOW + r"(.{1,110}) (in|on) " + _LOCATION + r"(?: folder)?(?:" + _EXPLORER + r")?", re.I)
+_FILTER = re.compile(r"""(.+?) (?:matching (["'])([^"']+)\2|with (["'])([^"']+)\4 in (?:its|the) (?:file)?name)""", re.I)
 _ORDERS = {
     "newest": "newest", "latest": "newest", "most recent": "newest", "most recently modified": "newest",
     "oldest": "oldest", "least recently modified": "oldest",
@@ -89,34 +103,60 @@ _RANKED = re.compile(r"(?:(?:the|my) )?(" + "|".join(_ORDERS) + r") ([a-z ]+?)(?
 _KINDS = {"p d f": "pdf", "photo": "image", "picture": "image", "music": "audio", "zip archive": "zip"}
 
 
+_SCREENSHOT = re.compile(_SHOW + r"(?:(?:the|my) )?(last|" + "|".join(_ORDERS)
+                         + r") screen ?shot(?:" + _EXPLORER + r")?", re.I)
+
+
 def request(text) -> Goal | None:
     if type(text) is not str or not 1 <= len(text) <= 160 or not text.isascii() or not text.isprintable():
         return None
     phrase = re.sub(r"[.?!]$", "", text.strip())
-    if "." not in phrase:  # Never collapse spaces inside a literal filename.
+    if not any(mark in phrase for mark in (".", "'", '"')):  # Preserve literal filenames and fragments.
         phrase = " ".join(phrase.split())
     phrase = re.sub(r"^please ", "", phrase, flags=re.I)
     # Plain "Open Downloads" may refer to a browser. Require an explicit folder or Explorer scope.
     if folder := _FOLDER.fullmatch(phrase):
         return Goal(folder[1].lower()) if folder[2] or folder[3] else None
+    if shot := _SCREENSHOT.fullmatch(phrase):
+        return Goal("screenshots", _ORDERS.get(shot[1].lower(), "newest"), "image")
+    fragment = ""
+    if trailing := _FILTER.fullmatch(phrase):
+        phrase, fragment = trailing[1], trailing[3] or trailing[5]
+        if not safe_fragment(fragment):
+            return None
     match = _FILE.fullmatch(phrase)
     if not match:
         return None
     item, folder = match[1], match[3].lower()
     if match[2].lower() == "on" and folder != "desktop":
         return None
-    if safe_name(item):
+    if not fragment and safe_name(item):
         return Goal(folder, "exact", name=item)
+    if filtered := _FILTER.fullmatch(item):
+        if fragment:
+            return None
+        item, fragment = filtered[1], filtered[3] or filtered[5]
+        if not safe_fragment(fragment):
+            return None
+    if fragment:
+        category = re.sub(r"^(?:the|my|a) ", "", item.lower()).removesuffix(" file")
+        kind = _KINDS.get(category, category)
+        if kind in EXTENSIONS:
+            return Goal(folder, "matching", kind, fragment=fragment)
     if ranked := _RANKED.fullmatch(item.lower()):
         kind = _KINDS.get(ranked[2], ranked[2])
         if kind in EXTENSIONS:
-            return Goal(folder, _ORDERS[ranked[1]], kind)
+            return Goal(folder, _ORDERS[ranked[1]], kind, fragment=fragment)
     return None
 
 
 def vocabulary() -> dict[str, str]:
     """Never place a user's filenames in the speech grammar."""
     return {
+        "show me my latest screenshot": "Show me my latest screenshot",
+        "open my screenshots folder": "Open my Screenshots folder",
+        "open my camera roll folder": "Open my Camera Roll folder",
+        "select the newest photo in camera roll": "Select the newest photo in Camera Roll",
         "open my downloads folder": "Open my Downloads folder",
         "open my documents folder": "Open my Documents folder",
         "select the newest p d f in downloads": "Select the newest PDF in Downloads",

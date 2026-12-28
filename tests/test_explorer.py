@@ -48,6 +48,28 @@ class SelectionTests(TestCase):
             with patch.object(explorer.os, "scandir", side_effect=AssertionError("folder enumeration")):
                 self.assertIsNone(explorer._select(self.folder, Goal("desktop"), self.stop))
 
+    def test_filename_filter_precedes_ranking_and_requires_unique_unranked_result(self):
+        a, b = self.folder/"Grid Plan.pdf", self.folder/"Grid Plan (1).PDF"
+        a.write_bytes(b"abc")
+        b.write_bytes(b"d")
+        os.utime(a, (1600000000, 1600000000))
+        os.utime(b, (1600000060, 1600000060))
+        for other in ("Grid Plan.png", "Grid Passwords.pdf", "Grid.exe.pdf"):
+            (self.folder / other).write_bytes(b"other")
+        with patch.object(Path, "open", side_effect=AssertionError("file contents")):
+            for order, winner in (("newest", b), ("smallest", b), ("largest", a), ("oldest", a)):
+                goal = Goal("documents", order, "pdf", fragment="gRID p")
+                self.assertEqual(explorer._select(self.folder, goal, self.stop)[0], winner.name)
+                self.assertNotIn("gRID p", explorer.preview(goal, False))
+            goal = Goal("documents", "matching", "pdf", fragment="Grid")
+            with self.assertRaisesRegex(ProbeError, "ambiguous"):
+                explorer._select(self.folder, goal, self.stop)
+            for fragment in ("pdf", "rid Pa", "exe"):
+                with self.assertRaisesRegex(ProbeError, "missing"):
+                    explorer._select(self.folder, Goal("documents", "matching", "pdf", fragment=fragment), self.stop)
+            goal = Goal("documents", "matching", "pdf", fragment="raf")
+            self.assertEqual(explorer._select(self.folder, goal, self.stop)[0], self.a.name)
+
     def test_stop_on_ties_no_match_scan_limit_and_interruption(self):
         os.utime(self.a, (1700000060, 1700000060))
         with self.assertRaisesRegex(ProbeError, "ambiguous"):

@@ -1,5 +1,24 @@
 # Open Computer Use measurements
 
+## Windows source build · Explorer filename searches
+
+In a private Windows desktop test, seven synthesized commands produced
+the expected folder or selection request, including Screenshots and Camera
+Roll. A quoted invoice search ignored a newer unrelated PDF. Without an
+order the panel waited for a choice. **Largest** kept the filter and
+selected the correct candidate. Editing the request invalidated the choice.
+
+The native helper prepared the numbered screenshot and stopped on a
+closed pipe. The panel test intercepted the final Explorer call, so it
+verifies the requested selection without opening a real Explorer window.
+No model ran. Fixture metadata stayed unchanged apart from the deliberate
+ranking change. The audit check found no test paths, filenames or invoice
+filter in the run log or critic packet.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab explorer/navigation
+```
+
 ## Windows 0.151.0
 
 The [Windows installer](SHA256SUMS-0.151.0.txt) upgraded a disposable

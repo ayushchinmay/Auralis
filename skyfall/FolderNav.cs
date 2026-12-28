@@ -44,8 +44,8 @@ static class FolderNav
     static bool FileName(string value)
     {
         if (value.Length > 80 ||
-            !Regex.IsMatch(value,@"\A[A-Za-z0-9]+(?:(?:[ _-]| - )[A-Za-z0-9]+){0,11}\.[A-Za-z0-9_]+\z") ||
-            Regex.IsMatch(value,@"\A(?i:con|prn|aux|nul|clock|(?:com|lpt)[0-9])\.")) return false;
+            !Regex.IsMatch(value,@"\A[A-Za-z0-9]+(?:(?:[ _-]| - )[A-Za-z0-9]+){0,11}(?: \([1-9][0-9]{0,3}\))?\.[A-Za-z0-9_]+\z") ||
+            Regex.IsMatch(value,@"\A(?i:con|prn|aux|nul|clock|(?:com|lpt)[0-9])(?: \([1-9][0-9]{0,3}\))?\.")) return false;
         string suffix = Path.GetExtension(value).ToLowerInvariant();
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("explorer.extensions"))
         using (var reader = new StreamReader(stream,Encoding.ASCII,false)) {

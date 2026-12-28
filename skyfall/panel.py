@@ -606,6 +606,7 @@ class Panel(RoutinePanel):
                 self.button(self.app_choices, name, lambda value=name: self.choose_app(value),
                             theme.BASE, theme.TEXT, x=6, y=4).grid(row=1+i//3, column=i%3, padx=3, pady=2, sticky="ew")
             places = ("Downloads folder", "Documents folder", "Pictures folder",
+                      "Screenshots folder", "Camera Roll folder", "Saved Pictures folder",
                       "Windows Settings", "Sound settings", "Display settings")
             for i, name in enumerate(places):
                 self.button(self.app_choices, name, lambda value=name: self.choose_app(value),
@@ -617,6 +618,11 @@ class Panel(RoutinePanel):
         self.summary.pack(fill="x")
         self.detail = self.label(note, "", 10, "#e1e9ed", justify="left", wraplength=390, height=2, width=48)
         self.detail.pack(fill="x", pady=(3, 10))
+        self.file_choice = None
+        self.file_options = tk.Frame(note, bg=theme.NAV)
+        for order in ("newest", "oldest", "largest", "smallest"):
+            self.button(self.file_options, order.title(), lambda key=order: self.select_match(key),
+                        theme.SELECTED, theme.ACCENT, x=8, y=6).pack(side="left", padx=(0, 6))
         self.site_fallback = self.button(note, "", lambda: None, theme.SELECTED, theme.ACCENT, y=6)
         self.menu_hint_button = self.button(note, "", self.change_menu_hint, theme.SELECTED, theme.ACCENT, y=5)
         self.plan_button = self.button(note, "", self.toggle_plan, theme.SELECTED, theme.ACCENT, y=5)
@@ -1390,7 +1396,27 @@ class Panel(RoutinePanel):
     def preview_explorer(self):
         from .explorer import preview
         if goal := explorer_request(self.text.get()):
+            self.detail.configure(height=0)
             self.message("File Explorer · Preview", preview(goal, self.automatic_action()))
+
+    def explorer_result(self, result, original):
+        self.message(result.title, result.detail)
+        goal = explorer_request(original)
+        if (result.outcome == "ambiguous" and goal and goal.order == "matching"
+                and self.text.get().strip() == original and self.navigation_action() == "Show file"):
+            self.detail.configure(text="Which match should I select? Choose by modified time or file size.")
+            self.file_choice = goal
+            self.file_options.pack(after=self.detail, anchor="w", pady=(0, 8))
+
+    def select_match(self, order):
+        goal = self.file_choice
+        if (self.busy or self.closing or not goal or not self.file_options.winfo_ismapped()
+                or self.navigation_action() != "Show file" or explorer_request(self.text.get()) != goal
+                or order not in ("newest", "oldest", "largest", "smallest")):
+            return
+        # This click authorizes a fresh scan with the same filename filter and folder.
+        self.text.set(f'Select the {order} {goal.kind} matching "{goal.fragment}" in {goal.folder.title()}')
+        self.open_destination()
 
     def preview_settings(self):
         if page := settings_request(self.text.get()):
@@ -1491,7 +1517,7 @@ class Panel(RoutinePanel):
         if action in EXPLORER_ACTIONS:
             self.message("Checking File Explorer…", "Move the mouse or press Esc to stop before launch.")
             self.dispatch(lambda: self.work.show_in_explorer(text, boundary=boundary, stop=self.stop),
-                          lambda result: self.message(result.title, result.detail))
+                          lambda result: self.explorer_result(result, text))
             return
         if action == "Open page":
             goal = tree_request(text, self.target_image)
@@ -1678,6 +1704,8 @@ class Panel(RoutinePanel):
             self.strip.pack_forget()
 
     def message(self, title, text):
+        self.file_choice = None
+        self.file_options.pack_forget()
         self.site_fallback.pack_forget()
         self.reviewed_web_request = None
         self.reviewed_routine = None

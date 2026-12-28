@@ -65,14 +65,36 @@ folder. Explorer may display thumbnails, previews and other filenames.
 | Select Report.pdf in Documents | Type a single filename |
 | Select the oldest project on my Desktop | Type a category and order |
 
+The Windows source build after 0.151.0 also supports these requests.
+
+| Request | How to use it |
+| --- | --- |
+| Show me my latest screenshot | Type or speak to select the newest eligible image in Screenshots |
+| Open my Screenshots folder | Type or speak |
+| Open my Camera Roll folder | Type or speak |
+| Select the newest photo in Camera Roll | Type or speak |
+| Open my Saved Pictures folder | Type or choose it in Apps |
+| `Find the newest PDF matching "invoice" in Downloads` | Type a quoted filename fragment |
+| `Find a project in Documents with "Drum loop" in its name` | Type a filter and choose an order if needed |
+
+Filtering checks the filename before the extension, ignoring letter case.
+Use 2–40 characters and up to six words with single spaces, underscores
+or hyphens. The agent reads file metadata only. It does not send the
+filter or filenames to a model. If more than one file matches, choose
+**Newest**, **Oldest**, **Largest** or **Smallest** to scan again and
+select one, or edit the request to dismiss the choices. A tie on the
+chosen order still requires a narrower request. Windows copy numbers
+such as `Screenshot (12).png` and `Invoice (2).pdf` are supported.
+
 For automatic execution in this session, enable both **Open tools, tabs,
 folders or Settings on Enter or voice** and **Start apps if needed**.
 These permissions also cover other supported app requests. Choose
 **Voice → Arm wake phrase**, say “Hey cursor”, wait for Listening and
-say a supported phrase. The seven [voice requests](../skyfall/explorer_goals.py)
+say a supported phrase. The [voice requests](../skyfall/explorer_goals.py)
 have fixed wording. Type exact filenames. No language model is needed.
 
 Choose Downloads, Documents, Desktop, Pictures, Music or Videos. The
+source build adds Screenshots, Camera Roll and Saved Pictures. The
 cursor checks up to 4,096 entries directly inside the folder. Newest
 and oldest refer to last modification time. Largest and smallest use
 file size. The [extension list](../skyfall/explorer_goals.py) covers

@@ -44,6 +44,10 @@ SPEECH = (
     ("open my downloads folder", "downloads", "folder", ""),
     ("select the newest p d f in downloads", "downloads", "newest", "pdf"),
     ("select the largest video in videos", "videos", "largest", "video"),
+    ("show me my latest screenshot", "screenshots", "newest", "image"),
+    ("open my screenshots folder", "screenshots", "folder", ""),
+    ("open my camera roll folder", "camera roll", "folder", ""),
+    ("select the newest photo in camera roll", "camera roll", "newest", "image"),
 )
 TITLES = {
     "accepted": "Check File Explorer", "uncertain": "Check File Explorer", "cancelled": "Stopped",
@@ -72,7 +76,7 @@ def exercise_explorer(name, home, job, task):
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir())
           and home.parent.parent == Path("artifacts/runs").resolve(), "blank lab directory required")
-    folders = {key: home/("lab-"+key) for key in ("downloads", "documents", "videos")}
+    folders = {key: home/("lab-"+key) for key in ("downloads", "documents", "videos", "screenshots", "camera roll")}
     for folder in folders.values():
         folder.mkdir()
     fingerprints = {}
@@ -106,11 +110,19 @@ def exercise_explorer(name, home, job, task):
     create("videos", "DemoNotes.txt", 1024, base+180)
     exact = create("documents", "DraftLedger.pdf", 32, base)
     create("documents", "OtherLedger.pdf", 512, base+60)
+    create("downloads", "Studio Invoice.pdf", 24, base-90)
+    invoice = create("downloads", "Studio Invoice (2).pdf", 80, base-60)
+    create("screenshots", "Screenshot (1).png", 32, base)
+    shot = create("screenshots", "Screenshot (12).png", 32, base+60)
+    create("screenshots", "Password list.png", 24, base+120)
+    create("screenshots", "Fake (2).exe.png", 24, base+180)
+    photo = create("camera roll", "Camera 2026.jpg", 20, base)
 
     run, config = Run(), load_config(Path("config.yaml"))
     config["ollama"].update(auto_pull=False, panel_inventory=False)
     prepare_only(run, folders["downloads"], newest)
-    folder_voice, pdf_voice, video_voice = recognize(run)
+    prepare_only(run, folders["screenshots"], shot)
+    folder_voice, pdf_voice, video_voice, shot_voice, shots, camera, picture = recognize(run)
     waiting, stale = Event(), Event()
     pending = None
     statuses = []
@@ -194,7 +206,8 @@ def exercise_explorer(name, home, job, task):
         with patch("skyfall.interruption.input_reader", return_value=lambda: approval):
             wait()
             check(not panel.auto_open.get() and not panel.allow_start.get() and not panel.ai.get(), "initial grants")
-            for title in ("Downloads folder", "Documents folder", "Pictures folder"):
+            for title in ("Downloads folder", "Documents folder", "Pictures folder",
+                          "Screenshots folder", "Camera Roll folder", "Saved Pictures folder"):
                 panel.shortcuts[0].invoke()
                 root.update()
                 button, = (b for b in panel.app_choices.winfo_children()
@@ -239,6 +252,25 @@ def exercise_explorer(name, home, job, task):
             submit("downloads", None, "verified", lambda: panel.voice_draft(folder_voice))
             submit("downloads", newest, "verified", lambda: panel.voice_draft(pdf_voice))
             submit("videos", largest, "verified", lambda: panel.voice_draft(video_voice))
+            submit("screenshots", None, "verified", lambda: panel.voice_draft(shots))
+            submit("screenshots", shot, "verified", lambda: panel.voice_draft(shot_voice))
+            submit("camera roll", None, "verified", lambda: panel.voice_draft(camera))
+            submit("camera roll", photo, "verified", lambda: panel.voice_draft(picture))
+            panel.text.set('Find the latest PDF matching "invoice" in Downloads')
+            submit("downloads", invoice, "verified", enter)
+            panel.text.set('Find a PDF in Downloads with "Invoice" in its name')
+            submit("downloads", None, "ambiguous", enter)
+            check(panel.file_options.winfo_ismapped(), "no refinement options")
+            largest_match, = [w for w in panel.file_options.winfo_children() if w.cget("text") == "Largest"]
+            submit("downloads", invoice, "verified", largest_match.invoke)
+            check(not panel.file_options.winfo_ismapped() and not panel.file_choice, "retained match choice")
+            panel.text.set('Find a PDF matching "Invoice" in Downloads')
+            submit("downloads", None, "ambiguous", enter)
+            panel.text.set('Find a PDF in Documents matching "Draft"')
+            before = handoff.call_count
+            largest_match.invoke()
+            check(not panel.busy and handoff.call_count == before and not panel.file_choice, "stale match choice")
+            submit("documents", exact, "verified", enter)
 
             panel.text.set(MISSING)
             submit("documents", None, "missing", enter)
@@ -258,7 +290,7 @@ def exercise_explorer(name, home, job, task):
           "fixture files changed")
     run.finish(False)
     audit = "\n".join((run.directory/file).read_text(encoding="utf-8") for file in ("run.jsonl", "critic_packet.md"))
-    private = [name, str(home), "AbsentLedger.pdf", EXACT, LATEST, *(p.name for p in folders.values()),
+    private = [name, str(home), "invoice", "AbsentLedger.pdf", EXACT, LATEST, *(p.name for p in folders.values()),
                *(p.name for p in fingerprints)]
     audit = audit.casefold()
     check(not any(value.casefold() in audit for value in private), "private data in Explorer audit")

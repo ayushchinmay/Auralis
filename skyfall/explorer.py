@@ -17,6 +17,9 @@ from .windows import compiled_helper, helper_process
 
 
 _IDS = {
+    "screenshots": "B7BEDE81-DF94-4682-A7D8-57A52620B86F",
+    "camera roll": "AB5FB87B-7CE2-4F83-915D-550846C9537B",
+    "saved pictures": "3B193882-D3AD-4EAB-965A-69829D1FB59F",
     "downloads": "374DE290-123F-4565-9164-39C4925E467B",
     "documents": "FDD39AD0-238F-46AF-ADB4-6C85480369C7",
     "pictures": "33E28130-4E1E-4676-835A-98395C3BC3BB",
@@ -37,6 +40,10 @@ def preview(goal, automatic):
     if folder_only:
         return f"Open {place} in File Explorer. {how}"
     what = "one matching file" if goal.name else f"the {goal.order} eligible {goal.kind}"
+    if goal.order == "matching":
+        what = f"one {goal.kind}"
+    if goal.fragment:
+        what += " with the quoted text in its filename"
     by = " by modified time" if goal.order in ("newest", "oldest") else ""
     return f"Select {what}{by} in {place}. Explorer may show previews. {how}"
 
@@ -55,7 +62,7 @@ def outcome(goal, state):
     if state == "changed":
         return "Folder changed", "The folder or matching file changed. Review the request and try again."
     if state == "ambiguous":
-        return "Several matches", "There’s a tie. Specify one filename, including its extension."
+        return "Several matches", "Specify one filename including its extension, or narrow the search."
     if state == "too_many":
         return "Folder too large", f"I stopped after {_LIMIT:,} entries. Use File Explorer to narrow the search."
     if state == "missing":
@@ -102,6 +109,8 @@ def _select(folder, goal, stop):
                 raise ProbeError("too_many")
             if goal.name and entry.name.lower() != goal.name.lower():
                 continue
+            if goal.fragment and goal.fragment.lower() not in entry.name.partition(".")[0].lower():
+                continue
             if not safe_name(entry.name, goal.kind):
                 continue
             # Don't open cloud placeholders to get identity or link count.
@@ -113,7 +122,7 @@ def _select(folder, goal, stop):
             if stamp is None or len(str(path)) >= 260:
                 continue
             _, _, size, modified = stamp
-            rank = {"exact": 0, "newest": modified, "oldest": -modified,
+            rank = {"exact": 0, "matching": 0, "newest": modified, "oldest": -modified,
                     "largest": size, "smallest": -size}[goal.order]
             if best is None or rank > best:
                 best, match, tie = rank, (entry.name, stamp), False

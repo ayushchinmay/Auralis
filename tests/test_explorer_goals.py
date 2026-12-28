@@ -9,7 +9,8 @@ from skyfall.explorer_goals import EXTENSIONS, FOLDERS, Goal, request, safe_name
 
 class ExplorerGoalTests(TestCase):
     def test_folder_requires_file_explorer_or_an_explicit_folder(self):
-        self.assertEqual(FOLDERS, {"downloads", "documents", "pictures", "music", "videos", "desktop"})
+        self.assertEqual(FOLDERS, {"downloads", "documents", "pictures", "music", "videos", "desktop",
+                                   "screenshots", "camera roll", "saved pictures"})
         for folder in FOLDERS:
             with self.subTest(folder=folder):
                 goal = Goal(folder, "folder", "", "")
@@ -20,7 +21,7 @@ class ExplorerGoalTests(TestCase):
         for text in ("Open my Downloads", "Open Downloads in Chrome", "Open Downloads in Edge",
                      "Open the browser Downloads folder", "Open my Downloads folder in Firefox",
                      "Open File Explorer", "Show me where downloads go", "Open Explorer in VS Code",
-                     "Open the Downloads tab", "Open my Screenshots folder", "Open my home folder"):
+                     "Open the Downloads tab", "Open my Screenshots folder and open the first file", "Open my home folder"):
             with self.subTest(text=text):
                 self.assertIsNone(request(text))
 
@@ -39,6 +40,39 @@ class ExplorerGoalTests(TestCase):
                 self.assertEqual(request(text), Goal(folder, order, kind, ""))
         for kind in EXTENSIONS:
             self.assertEqual(request(f"Select the oldest {kind} in Documents"), Goal("documents", "oldest", kind))
+
+    def test_screenshot_and_copy_names_are_single_files(self):
+        for words in ("Show me my latest screenshot", "Where is my last screen shot?",
+                      "Select the most recent screenshot in File Explorer"):
+            self.assertEqual(request(words), Goal("screenshots", "newest", "image"))
+        self.assertEqual(request("Select Screenshot (23).png in Screenshots"),
+                         Goal("screenshots", "exact", name="Screenshot (23).png"))
+        self.assertTrue(safe_name("Draft (1).pdf"))
+        for name in ("CON (1).pdf", "SecretKey (1).txt", "Passwords (5).png", "Draft (0).pdf",
+                     "Draft(1).pdf", "Draft (12345).pdf", "Draft (2) (3).pdf", "Draft (one).pdf"):
+            self.assertFalse(safe_name(name), name)
+        for words in ("Open my last screenshot", "Show my latest screenshot then copy",
+                      "Find the newest screenshot in Downloads", "Open my camera roll folder in Chrome"):
+            self.assertIsNone(request(words))
+
+    def test_quoted_filename_filters_require_one_safe_phrase(self):
+        for words in ('Find the newest PDF matching "Invoice" in Downloads',
+                      "Show my latest PDF with 'Invoice' in its name in Downloads",
+                      'Select the latest PDF in Downloads with "Invoice" in the filename'):
+            self.assertEqual(request(words), Goal("downloads", "newest", "pdf", fragment="Invoice"), words)
+        goal = request("Find a project in Documents matching 'Drum loop'")
+        self.assertEqual(goal, Goal("documents", "matching", "project", fragment="Drum loop"))
+        self.assertNotIn("Drum", repr(goal))
+        for bad in ("x", "*", "../path", "code.exe", "then upload", "private_key", "password", "A"*41):
+            self.assertIsNone(request(f'Select the latest PDF matching "{bad}" in Downloads'))
+            with self.assertRaises(ValueError):
+                Goal("downloads", "matching", "pdf", fragment=bad)
+        for words in ('Find a PDF matching "abc" in Downloads matching "def"',
+                      'Find Draft.pdf in Downloads matching "Draft"', 'Select PDF matching abc in Downloads',
+                      'Select all PDFs matching "abc" in Downloads', 'Open a PDF matching "abc" in Downloads'):
+            self.assertIsNone(request(words))
+        with self.assertRaises(ValueError):
+            Goal("documents", "matching", "pdf")
 
     def test_exact_selection_keeps_original_case_and_is_not_in_repr(self):
         for name in ("Report.pdf", "DraftLedger.pdf", "My Design - Rev_02.dxf", "June-Notes.TXT",
@@ -112,7 +146,7 @@ class ExplorerGoalTests(TestCase):
     def test_closed_voice_commands_fit_without_overriding_existing_grammar(self):
         aliases = tuple(chr(97 + i) * 32 for i in range(12))
         commands = vocabulary()
-        self.assertLessEqual(len(commands), 7)
+        self.assertEqual(len(commands), 11)
         self.assertIn("open my downloads folder", commands)
         self.assertIn("select the newest p d f in downloads", commands)
         self.assertIn("select the largest video in videos", commands)
