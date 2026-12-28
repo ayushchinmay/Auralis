@@ -44,6 +44,14 @@ _CONTROL_GROUPS = (
     ("hardware acceleration", "hardware graphics acceleration"),
 )
 _CONTROL_NAMES = {name: group for group in _CONTROL_GROUPS for name in group}
+# Only these fixed pairs can imply opening preferences from a picked app.
+_CONTROL_PAIRS = (("playback offset", "playback volume"), ("input device", "output device"),
+                  ("sample rate", "buffer size"), ("font size", "line spacing"))
+_PAIR_QUESTION = re.compile(r"where (?:are|can i find|can i adjust|do i change) (?:my |the )?(.+?) and (?:the )?(.+)")
+
+
+def _known_pair(labels):
+    return labels in _CONTROL_PAIRS or labels[::-1] in _CONTROL_PAIRS
 
 
 def control_names(label):
@@ -88,10 +96,12 @@ class Search:
     labels: tuple[str, ...]
     control: bool = False
     read_audio: bool = False
+    locate_controls: bool = False
 
     def __post_init__(self):
         if (type(self.labels) is not tuple or not 1 <= len(self.labels) <= 4 or type(self.control) is not bool
-                or type(self.read_audio) is not bool
+                or type(self.read_audio) is not bool or type(self.locate_controls) is not bool
+                or (self.locate_controls and (not self.control or self.read_audio or not _known_pair(self.labels)))
                 or (self.read_audio and (not self.control or self.labels != ("sample rate", "buffer size")))
                 or (self.control and len(self.labels) > 2)
                 or not all(_label(label) and not _RESERVED.search(label) for label in self.labels)
@@ -104,6 +114,8 @@ class Search:
         return self.control and len(self.labels) == 2
 
     def command(self) -> str:
+        if self.locate_controls:
+            return f"Where are my {self.labels[0]} and {self.labels[1]} in preferences?"
         if self.read_audio:
             return "Read sample rate and buffer size in preferences"
         if self.pair:
@@ -143,8 +155,11 @@ def request(text, image=None):
             and re.fullmatch(r"(?:read|check|what are) (?:my |the )?(?:audio )?"
                              r"(?:sample rate and buffer size|buffer size and sample rate)", body)):
         return Search(("sample rate", "buffer size"), control=True, read_audio=True)
+    controls_allowed = not image or image.lower() not in ("pcbnew.exe", "eeschema.exe", "audacity.exe")
+    if controls_allowed and (match := _PAIR_QUESTION.fullmatch(body)) and _known_pair(match.groups()):
+        return Search(match.groups(), control=True, locate_controls=True)
     if match := _PAIR.fullmatch(body) or _CONTROL.fullmatch(body):
-        if image and image.lower() in ("pcbnew.exe", "eeschema.exe", "audacity.exe"):
+        if not controls_allowed:
             return None
         try:
             return Search(match.groups(), control=True)
@@ -176,9 +191,9 @@ def vocabulary(image) -> dict[str, str]:
                "How do I remap shortcuts for tools", "Where can I change the font size"]
     if image.lower() not in ("pcbnew.exe", "eeschema.exe"):
         if image.lower() != "audacity.exe":
-            for pair in ("playback offset and playback volume", "input device and output device",
-                         "sample rate and buffer size", "font size and line spacing"):
-                phrases.extend((f"Find both {pair} settings in preferences",
+            for labels in _CONTROL_PAIRS:
+                pair = " and ".join(labels)
+                phrases.extend((f"Where are my {pair}", f"Find both {pair} settings in preferences",
                                 f"Open preferences and find both {pair} settings"))
             phrases.extend(("Read sample rate and buffer size in preferences",
                             "Open preferences and read sample rate and buffer size",

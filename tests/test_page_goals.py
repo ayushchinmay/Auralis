@@ -83,6 +83,30 @@ class PageGoalTests(TestCase):
             self.assertEqual(tree_goals.request(goal.command(), "Mixer.exe"), goal)
             self.assertEqual(tree_goals.request(tree_goals.menu_command(goal), "Mixer.exe"), goal)
 
+    def test_picked_pair_questions_allow_only_known_controls_without_reading_values(self):
+        grammar = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        for labels in page_goals._CONTROL_PAIRS:
+            question = grammar["where are my " + " and ".join(labels)]
+            self.assertIsNone(request(question))
+            goal = tree_goals.request(question + "?", "Mixer.exe")
+            self.assertEqual(goal, Search(labels, control=True, locate_controls=True))
+            self.assertEqual(request(goal.command()), goal)
+            self.assertFalse(goal.read_audio)
+            self.assertFalse(request(Search(labels, control=True).command()).locate_controls)
+            reverse = "Where can I find the " + " and the ".join(reversed(labels)) + "?"
+            self.assertEqual(request(reverse, "Mixer.exe").labels, labels[::-1])
+            for image in ("cmd.exe", "chrome.exe", "audacity.exe", "pcbnew.exe", "keeper.exe"):
+                self.assertIsNone(tree_goals.request(question, image))
+        for phrase in ("Where are sample rate and password?", "Where are input device and sample rate?",
+                       "Where are font size and line spacing then click apply?", "Where are my gain and tone?",
+                       "Where are buffer size and buffer size?", "Change my sample rate and buffer size"):
+            self.assertIsNone(tree_goals.request(phrase, "Mixer.exe"))
+        for labels in (("gain", "tone"), ("volume",), ("sample rate", "sample rate")):
+            with self.assertRaises(ValueError):
+                Search(labels, control=True, locate_controls=True)
+        with self.assertRaises(ValueError):
+            Search(("sample rate", "buffer size"), control=True, locate_controls=True, read_audio=True)
+
     def test_adjustment_questions_locate_one_control_without_changing_it(self):
         for phrase in ("Where can I adjust the playback offset setting?",
                        "Where do I change playback offset setting in preferences?"):

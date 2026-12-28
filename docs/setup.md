@@ -513,6 +513,15 @@ not authorize starting a program or moving to another window.
 
 ### Find two settings together
 
+On the Windows development branch, pick a trusted desktop app in Ask.
+Type or say **Where are my sample rate and buffer size?** The cursor
+uses the current settings window or looks for Preferences in the app's
+menu or toolbar. It searches for both controls on one page and leaves
+their values alone. Preview shows the possible menu step. Other supported
+pairs are **input device and output device**, **font size and line spacing**
+and **playback offset and playback volume**. These questions work offline.
+Use the explicit commands below for custom labels.
+
 In a picked settings dialog, try “Find both sample rate and buffer size
 settings in preferences”. From a picked main window, use “Open
 preferences and find both sample rate and buffer size settings”.

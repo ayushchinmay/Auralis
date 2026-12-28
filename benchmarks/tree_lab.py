@@ -86,6 +86,9 @@ def fixture(desk, name, home, job, *, mode):
 
 
 def exercise_tree(name, home, job, task):
+    natural_pair = task in ("menu-uia-sidebar-routing-control-pair-question", "sidebar-routing-control-pair-question")
+    if natural_pair:
+        task = task.removesuffix("-question") + ("" if task.startswith("menu-") else "-aliases")
     check(os.name == "nt" and branch().startswith("lab/") and
           task in ("navigation", "discover", "intent", "sheets", "documents", "sheet-intent", "ring", "standalone",
                    "menu-nested", "menu-nested-disabled", "menu-nested-duplicate", "menu-nested-stale",
@@ -123,6 +126,8 @@ def exercise_tree(name, home, job, task):
     mode = {"menu-dialog": "menu-pages", "menu-uia-dialog": "menu-uia", "menu-dialog-wrong": "menu-wrong",
             "intent": "discover", "sheet-intent": "sheets", "ring": "sheets",
             "menu-sidebar-ai": "menu-uia-sidebar", "handoff": "standalone"}.get(task, task)
+    if natural_pair and menu:
+        mode += "-aliases-read"
     config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     focus, results, layers = [], [], set()
     durations = []
@@ -313,8 +318,11 @@ def exercise_tree(name, home, job, task):
                           and not panel.work.tree_replay and not panel.work.page_categories, "pair stop")
                     results.append(review.outcome)
                     return
+                if natural_pair:
+                    text = "Where are my sample rate and buffer size"
                 if menu:
-                    text = "Open preferences and find both playback offset and playback volume settings"
+                    if not natural_pair:
+                        text = "Open preferences and find both playback offset and playback volume settings"
                     with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
                         speech_only(engine)
                         pcm = synthesize(speaker, text.lower(), "Zira")
@@ -327,6 +335,8 @@ def exercise_tree(name, home, job, task):
                     panel.preview()
                 wait()
                 check(not focus and state() == (1,0,0,0,0,0,0), "pair preview moved")
+                if natural_pair:
+                    check("open app preferences" in panel.detail.cget("text"), "missing menu disclosure")
                 panel.auto_toggle.invoke()
                 if task.endswith(("-split", "-duplicate")):
                     navigate(text, "returned_missing" if task.endswith("-split") else "returned_ambiguous", mode="enter")

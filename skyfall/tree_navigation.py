@@ -271,7 +271,8 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
     # Only a catalog topic in a picked app can imply entry through an app
     # menu. Literal tree paths, single page names and owned windows stay local.
     locate = (previous is None and not via_menu and not kicad and not audacity and type(goal) is page_goals.Search
-              and not goal.control and len(goal.labels) > 1 and not desktop.owner(handle, 4))
+              and (goal.locate_controls or (not goal.control and len(goal.labels) > 1))
+              and not desktop.owner(handle, 4))
     menu = via_menu or audacity or locate or previous is not None
     explicit_dialog = via_menu is True and workspace is not None and previous is None and not (kicad or audacity)
     if goal is None and not (explicit_dialog or (audacity and limit == 2)):

@@ -1429,6 +1429,8 @@ class Panel(RoutinePanel):
         if isinstance(goal, Search) and goal.control:
             self.detail.configure(height=0)
             where = "Open app preferences and search" if explicit else "Search this settings window"
+            if goal.locate_controls:
+                where = "Use current settings or open app preferences and search"
             if goal.read_audio:
                 self.message("Read audio settings", f"{where} for Sample Rate and Buffer Size. "
                              "Read both numeric sliders to calculate one buffer duration. No values change.")
