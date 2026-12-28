@@ -1,5 +1,20 @@
 # Open Computer Use measurements
 
+## Windows source build · Folder choice and project formats
+
+In a private Windows desktop run, the speech recognizer transcribed ten
+synthetic Explorer commands. With hands-free permissions on, an incomplete
+PDF request showed nine folders. Enter and **Choose folder** caused no
+folder lookup. A stale click after an edit was ignored. Choosing Documents
+for an FL Studio request and speaking the complete request both selected
+the expected FLP despite a newer ALS file. A separate spoken Chrome test
+still reached Downloads. The tests intercepted Explorer launches, used
+temporary files and made no model calls.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab explorer/navigation launch/sequence-files
+```
+
 ## Windows 0.152.0
 
 The [installer](SHA256SUMS-0.152.0.txt) upgraded a temporary Windows

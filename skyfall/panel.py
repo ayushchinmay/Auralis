@@ -22,7 +22,7 @@ from .rule_play import LABELS as RULE_ACTIONS, NEW_GAME, new_game, request as ru
 from .session import Session
 from .settings_pages import PAGES as WINDOWS_PAGES, request as settings_request
 from .settings_intent import question as settings_question
-from .explorer_goals import request as explorer_request
+from .explorer_goals import needs_folder, request as explorer_request, with_folder
 from .tabs import Strip
 from .tree_goals import eligible as tree_eligible, is_continuation, menu_body, request as tree_request
 from .voice import listen
@@ -39,7 +39,7 @@ FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
 PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Check board", "Show hint", "Fix and solve", "Undo cells")
 WEB_ACTIONS = ("Find page", "Follow links", "Open site", "Search web", "Find topic", "Open both", "Switch or open")
 TAB_ACTIONS = ("Open tab", "Find in tabs")
-EXPLORER_ACTIONS = ("Open folder", "Show file")
+EXPLORER_ACTIONS = ("Open folder", "Show file", "Choose folder")
 SEQUENCE_ACTIONS = ("Open apps", "Run tools", "Run plan")
 
 
@@ -619,6 +619,12 @@ class Panel(RoutinePanel):
         self.detail = self.label(note, "", 10, "#e1e9ed", justify="left", wraplength=390, height=2, width=48)
         self.detail.pack(fill="x", pady=(3, 10))
         self.file_choice = None
+        self.folder_options = tk.Frame(note, bg=theme.NAV)
+        for i, folder in enumerate(("downloads", "documents", "desktop", "pictures", "music", "videos",
+                                    "screenshots", "camera roll", "saved pictures")):
+            self.folder_options.columnconfigure(i % 3, weight=1)
+            self.button(self.folder_options, folder.title(), lambda key=folder: self.choose_file_folder(key),
+                        theme.SELECTED, theme.ACCENT, x=5, y=4).grid(row=i//3, column=i%3, sticky="ew", padx=2, pady=2)
         self.file_options = tk.Frame(note, bg=theme.NAV)
         for order in ("newest", "oldest", "largest", "smallest"):
             self.button(self.file_options, order.title(), lambda key=order: self.select_match(key),
@@ -928,6 +934,8 @@ class Panel(RoutinePanel):
             return self.auto_open.get() is True and workspace_plan.hands_free(self.app_steps(), self.allow_start.get())
         if action == "Open Settings" and settings_question(self.text.get()) and not self.ai.get():
             return False
+        if action == "Choose folder":
+            return False
         if action == "Open Settings" or action in EXPLORER_ACTIONS:
             return self.auto_open.get() is True and self.allow_start.get() is True
         if action == "Open page":
@@ -1047,6 +1055,8 @@ class Panel(RoutinePanel):
                 return "Open Settings"
             if named and (file_goal := explorer_request(self.text.get())):
                 return "Open folder" if file_goal.order == "folder" else "Show file"
+            if named and needs_folder(self.text.get()):
+                return "Choose folder"
             if named and (board := puzzle(self.text.get(), self.work.sudoku_target)):
                 return board.action
             if picked and (goal := _desktop_goal(self)):
@@ -1395,11 +1405,27 @@ class Panel(RoutinePanel):
         self.message(title, f"“{choices[value]}” will change this Chrome profile and may sync. "
                      "Check the picked window before confirming.")
 
+    def choose_file_folder(self, folder):
+        if (self.busy or self.closing or not self.folder_options.winfo_ismapped()
+                or self.file_choice != self.text.get() or self.navigation_action() != "Choose folder"):
+            return
+        if scoped := with_folder(self.text.get(), folder):
+            # A click authorizes only this folder. Re-enter the normal approval and input checks.
+            self.text.set(scoped)
+            if self.navigation_action() == "Show file":
+                self.open_destination()
+
     def preview_explorer(self):
         from .explorer import preview
         if goal := explorer_request(self.text.get()):
             self.detail.configure(height=0)
             self.message("File Explorer · Preview", preview(goal, self.automatic_action()))
+        elif needs_folder(self.text.get()):
+            self.detail.configure(height=0)
+            self.message("Which folder?", "Choose one folder to select the file in Explorer. "
+                         "Explorer may show previews.")
+            self.file_choice = self.text.get()
+            self.folder_options.pack(after=self.detail, fill="x", pady=(0, 8))
 
     def explorer_result(self, result, original):
         self.message(result.title, result.detail)
@@ -1474,7 +1500,7 @@ class Panel(RoutinePanel):
         if action == "Open Settings" and (preview or (automatic and not self.automatic_action())
                                           or (not self.ai.get() and settings_question(self.text.get()))):
             return self.preview_settings()
-        if action in EXPLORER_ACTIONS and (preview or automatic and not self.automatic_action()):
+        if action == "Choose folder" or (action in EXPLORER_ACTIONS and (preview or automatic and not self.automatic_action())):
             return self.preview_explorer()
         if action == "Change VS Code":
             task = _code_task(self)
@@ -1708,6 +1734,7 @@ class Panel(RoutinePanel):
     def message(self, title, text):
         self.file_choice = None
         self.file_options.pack_forget()
+        self.folder_options.pack_forget()
         self.site_fallback.pack_forget()
         self.reviewed_web_request = None
         self.reviewed_routine = None

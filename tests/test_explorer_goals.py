@@ -143,10 +143,36 @@ class ExplorerGoalTests(TestCase):
             with self.assertRaises(ValueError):
                 Goal(*fields)
 
+    def test_scope_requires_one_explicit_folder_and_preserves_literal(self):
+        for item in ("Can you show me my latest PDF?", "Please find Report (2).pdf",
+                     'Find my oldest PDF matching "March Rent"', "Could you please locate my latest KiCad board?"):
+            self.assertIsNone(request(item))
+            self.assertTrue(explorer_goals.needs_folder(item), item)
+            self.assertIsNone(explorer_goals.with_folder(item, "../downloads"))
+            for folder in FOLDERS:
+                self.assertEqual(request(explorer_goals.with_folder(item, folder)).folder, folder)
+        self.assertEqual(request(explorer_goals.with_folder('Find my oldest PDF matching "March Rent"', "desktop")),
+                         Goal("desktop", "oldest", "pdf", fragment="March Rent"))
+        for bad in (None, 7, "Find my latest PDF in Downloads", "Open my latest PDF", "Find my last screenshot",
+                    "Select private.pdf", "Find my latest PDF then print", "Find my latest PDF in Chrome",
+                    "Delete the newest Excel workbook", "Show me my latest PDF\n", "Find the largest exe"):
+            self.assertFalse(explorer_goals.needs_folder(bad), bad)
+
+    def test_application_formats_only_narrow_existing_categories(self):
+        generic = {ext for group in EXTENSIONS.values() for ext in group}
+        for key, extension in explorer_goals.FORMATS.items():
+            self.assertIn(extension, generic)
+            self.assertEqual(request(f"Show me my latest {key} in Documents"), Goal("documents", "newest", key))
+            for other in generic:
+                self.assertEqual(safe_name("Example" + other, key), other == extension)
+        self.assertEqual(request('Find an Excel workbook matching "Sales" in Documents'),
+                         Goal("documents", "matching", "excel workbook", fragment="Sales"))
+        self.assertIsNone(request("Find the latest Word macro in Documents"))
+
     def test_closed_voice_commands_fit_without_overriding_existing_grammar(self):
         aliases = tuple(chr(97 + i) * 32 for i in range(12))
         commands = vocabulary()
-        self.assertEqual(len(commands), 11)
+        self.assertEqual(len(commands), 21)
         self.assertIn("open my downloads folder", commands)
         self.assertIn("select the newest p d f in downloads", commands)
         self.assertIn("select the largest video in videos", commands)
@@ -160,5 +186,13 @@ class ExplorerGoalTests(TestCase):
             self.assertEqual(merged, {**original, **commands})
             voice.grammar_frame(merged)
             for spoken, draft in commands.items():
+                if explorer_goals.needs_folder(draft):
+                    self.assertIsNone(request(spoken))
+                    self.assertIsNone(request(draft))
+                    for folder in FOLDERS:
+                        target = request(explorer_goals.with_folder(draft, folder))
+                        self.assertEqual(target.folder, folder)
+                        self.assertEqual(request(explorer_goals.with_folder(spoken, folder)), target)
+                    continue
                 self.assertEqual(request(spoken), request(draft))
                 self.assertIn(request(draft).order, ("folder", "newest", "oldest", "largest", "smallest"))

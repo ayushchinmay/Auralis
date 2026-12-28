@@ -117,6 +117,11 @@ On Windows, say “Show me my latest screenshot” or type
 without an order, choose **Newest**, **Oldest**, **Largest** or **Smallest**.
 See [Explorer requests and limits](docs/setup.md#find-a-file-in-explorer).
 
+**Find a project by app (source build after 0.152.0).** Say “Find my latest
+FL Studio project” and choose a folder, or add “in Documents” to the request.
+The search considers only FLP files. A newer Ableton project won't take
+its place. The same pattern works for Excel, Word and PowerPoint.
+
 **Jump to Windows Settings.** Ask “Where can I choose my speakers in
 Windows?” or “Open Bluetooth settings in Windows”. Choose **Open Settings**
 to open the page. For hands-free use, turn on automatic navigation and

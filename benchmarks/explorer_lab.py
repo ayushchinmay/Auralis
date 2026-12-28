@@ -48,6 +48,9 @@ SPEECH = (
     ("open my screenshots folder", "screenshots", "folder", ""),
     ("open my camera roll folder", "camera roll", "folder", ""),
     ("select the newest photo in camera roll", "camera roll", "newest", "image"),
+    ("show me my latest p d f", None, "newest", "pdf"),
+    ("find my latest f l studio project", None, "newest", "fl studio project"),
+    ("find my latest f l studio project in documents", "documents", "newest", "fl studio project"),
 )
 TITLES = {
     "accepted": "Check File Explorer", "uncertain": "Check File Explorer", "cancelled": "Stopped",
@@ -64,7 +67,12 @@ def recognize(run):
             pcm = synthesize(speaker, words, "Zira")
             draft = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
                                Event(), ask=True, browser="named")
-            check(draft.text and explorer_goals.request(draft.text) == explorer_goals.Goal(folder, order, kind, ""),
+            text = draft.text
+            if folder is None:
+                check(explorer_goals.needs_folder(text), "expected a folder prompt for " + kind)
+                folder = "documents"
+                text = explorer_goals.with_folder(text, folder)
+            check(text and explorer_goals.request(text) == explorer_goals.Goal(folder, order, kind, ""),
                   "Explorer speech mismatch "+order)
             drafts.append(draft)
     return drafts
@@ -108,6 +116,8 @@ def exercise_explorer(name, home, job, task):
     largest = create("videos", "LongDemo.mp4", 512, base)
     create("videos", "ShortDemo.mp4", 64, base+60)
     create("videos", "DemoNotes.txt", 1024, base+180)
+    studio = create("documents", "Demo track.flp", 48, base)
+    create("documents", "Newer track.als", 96, base+120)
     exact = create("documents", "DraftLedger.pdf", 32, base)
     create("documents", "OtherLedger.pdf", 512, base+60)
     create("downloads", "Studio Invoice.pdf", 24, base-90)
@@ -122,7 +132,7 @@ def exercise_explorer(name, home, job, task):
     config["ollama"].update(auto_pull=False, panel_inventory=False)
     prepare_only(run, folders["downloads"], newest)
     prepare_only(run, folders["screenshots"], shot)
-    folder_voice, pdf_voice, video_voice, shot_voice, shots, camera, picture = recognize(run)
+    folder_voice, pdf_voice, video_voice, shot_voice, shots, camera, picture, pdf_prompt, studio_prompt, studio_scoped = recognize(run)
     waiting, stale = Event(), Event()
     pending = None
     statuses = []
@@ -249,6 +259,29 @@ def exercise_explorer(name, home, job, task):
             submit("documents", exact, "verified", panel.open_button.invoke)
             panel.auto_toggle.invoke()
             panel.launch_toggle.invoke()
+            before = lookup.call_count
+            panel.voice_draft(pdf_prompt)
+            wait()
+            choices = {w.cget("text"): w for w in panel.folder_options.winfo_children()}
+            check(len(choices) == 9 and panel.folder_options.winfo_ismapped() and not panel.automatic_action()
+                  and panel.navigation_action() == "Choose folder", "missing folder prompt")
+            enter()
+            panel.open_button.invoke()
+            wait()
+            check(lookup.call_count == before and not panel.busy, "folder inferred without approval")
+            panel.text.set(EXACT)
+            choices["Downloads"].invoke()
+            check(not panel.busy and lookup.call_count == before, "stale folder click")
+            panel.voice_draft(pdf_prompt)
+            wait()
+            submit("downloads", newest, "verified", choices["Downloads"].invoke)
+            panel.voice_draft(studio_prompt)
+            wait()
+            submit("documents", studio, "verified", choices["Documents"].invoke)
+            submit("documents", studio, "verified", lambda: panel.voice_draft(studio_scoped))
+            panel.text.set('Could you find the latest PDF matching "invoice"?')
+            wait()
+            submit("downloads", invoice, "verified", choices["Downloads"].invoke)
             submit("downloads", None, "verified", lambda: panel.voice_draft(folder_voice))
             submit("downloads", newest, "verified", lambda: panel.voice_draft(pdf_voice))
             submit("videos", largest, "verified", lambda: panel.voice_draft(video_voice))
@@ -294,5 +327,5 @@ def exercise_explorer(name, home, job, task):
                *(p.name for p in fingerprints)]
     audit = audit.casefold()
     check(not any(value.casefold() in audit for value in private), "private data in Explorer audit")
-    return dict(native_prepare=True, native_launch_mocked=True, speech=len(SPEECH), preview=True, model_calls=0, stale_blocked=True,
+    return dict(folder_choice=True, app_format=True, native_prepare=True, native_launch_mocked=True, speech=len(SPEECH), preview=True, model_calls=0, stale_blocked=True,
                 files_unchanged=True, audit_redacted=True, statuses=statuses)

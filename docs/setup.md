@@ -65,7 +65,30 @@ folder. Explorer may display thumbnails, previews and other filenames.
 | Select Report.pdf in Documents | Type a single filename |
 | Select the oldest project on my Desktop | Type a category and order |
 
-Windows 0.152.0 also supports these requests.
+**Folder choice in source builds after 0.152.0**
+
+Say “Show me my latest PDF” or “Find my latest FL Studio project”,
+“Find my latest Word document”, “Find my latest Excel workbook” or
+“Find my latest PowerPoint presentation”. Choose one of nine folders
+to search it and select the file. Even in hands-free mode, the assistant
+waits until you choose. Editing the request replaces the previous choice.
+Add “in Documents” to any of those five phrases to specify the folder
+by voice. With automatic navigation and **Start apps if needed** enabled,
+the complete phrase can run hands-free.
+
+For typed requests, try `Find my latest KiCad schematic in Documents`
+or `Find the largest WAV matching "bass" in Music`. The named formats
+narrow the search to one extension. Newest means most recently modified.
+
+| File type | Extension |
+| --- | --- |
+| FL Studio project, Ableton project, Reaper project | .flp, .als, .rpp |
+| KiCad project, KiCad schematic, KiCad board | .kicad_pro, .kicad_sch, .kicad_pcb |
+| Fusion 360 project | .f3d |
+| Excel workbook, Word document, PowerPoint presentation | .xlsx, .docx, .pptx |
+| CSV, WAV, MP3, PNG, MP4 | .csv, .wav, .mp3, .png, .mp4 |
+
+**Windows 0.152.0** also supports these requests.
 
 | Request | How to use it |
 | --- | --- |

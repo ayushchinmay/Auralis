@@ -22,6 +22,22 @@ EXTENSIONS = MappingProxyType({
     "project": (".flp", ".als", ".rpp", ".kicad_pro", ".f3d"),
 })
 _SUFFIXES = frozenset(ext for group in EXTENSIONS.values() for ext in group)
+# Narrow categories only. This table cannot make another extension eligible.
+FORMATS = MappingProxyType({
+    "fl studio project": ".flp", "ableton project": ".als", "reaper project": ".rpp",
+    "kicad project": ".kicad_pro", "kicad schematic": ".kicad_sch", "kicad board": ".kicad_pcb",
+    "fusion 360 project": ".f3d", "excel workbook": ".xlsx", "word document": ".docx",
+    "powerpoint presentation": ".pptx", "csv": ".csv", "wav": ".wav", "mp3": ".mp3",
+    "png": ".png", "mp4": ".mp4",
+})
+
+
+_TYPES = MappingProxyType({
+    **EXTENSIONS,
+    **{name: (suffix,) for name, suffix in FORMATS.items() if suffix in _SUFFIXES},
+})
+
+
 _BASENAME = re.compile(r"[a-z0-9]+(?:(?:[ _-]| - )[a-z0-9]+){0,11}", re.I | re.ASCII)
 _RESERVED = re.compile(r"con|prn|aux|nul|clock|(?:com|lpt)[0-9]", re.I | re.ASCII)
 _UNSAFE = re.compile(
@@ -45,7 +61,7 @@ def safe_name(name: str, kind: str = "") -> bool:
     # Windows screenshots and browser downloads often have a copy number.
     # Strip only that terminal suffix for validation, never for exact lookup.
     stem = re.sub(r" \([1-9][0-9]{0,3}\)\Z", "", stem)
-    suffixes = EXTENSIONS.get(kind, ()) if kind else _SUFFIXES
+    suffixes = _TYPES.get(kind, ()) if kind else _SUFFIXES
     if dot + ext.lower() not in suffixes or not _BASENAME.fullmatch(stem) or _RESERVED.fullmatch(stem):
         return False
     # Check word boundaries in names such as API_Token and PrivateKey without
@@ -81,7 +97,7 @@ class Goal:
         else:
             valid = ((self.order in ("newest", "oldest", "largest", "smallest")
                       or (self.order == "matching" and self.fragment))
-                     and self.kind in EXTENSIONS and not self.name
+                     and self.kind in _TYPES and not self.name
                      and (not self.fragment or safe_fragment(self.fragment)))
         if not valid:
             raise ValueError("Invalid Explorer selection")
@@ -99,8 +115,11 @@ _ORDERS = {
     "oldest": "oldest", "least recently modified": "oldest",
     "largest": "largest", "biggest": "largest", "smallest": "smallest",
 }
-_RANKED = re.compile(r"(?:(?:the|my) )?(" + "|".join(_ORDERS) + r") ([a-z ]+?)(?: file)?")
-_KINDS = {"p d f": "pdf", "photo": "image", "picture": "image", "music": "audio", "zip archive": "zip"}
+_RANKED = re.compile(r"(?:(?:the|my) )?(" + "|".join(_ORDERS) + r") ([a-z0-9 ]+?)(?: file)?")
+_KINDS = {"p d f": "pdf", "photo": "image", "picture": "image", "music": "audio", "zip archive": "zip",
+          "f l studio project": "fl studio project", "flp": "fl studio project",
+          "excel spreadsheet": "excel workbook", "powerpoint": "powerpoint presentation",
+          "ableton live set": "ableton project", "kicad pcb": "kicad board"}
 
 
 _SCREENSHOT = re.compile(_SHOW + r"(?:(?:the|my) )?(last|" + "|".join(_ORDERS)
@@ -113,7 +132,7 @@ def request(text) -> Goal | None:
     phrase = re.sub(r"[.?!]$", "", text.strip())
     if not any(mark in phrase for mark in (".", "'", '"')):  # Preserve literal filenames and fragments.
         phrase = " ".join(phrase.split())
-    phrase = re.sub(r"^please ", "", phrase, flags=re.I)
+    phrase = re.sub(r"^(?:please )?(?:(?:can|could|would) you (?:please )?)?", "", phrase, flags=re.I)
     # Plain "Open Downloads" may refer to a browser. Require an explicit folder or Explorer scope.
     if folder := _FOLDER.fullmatch(phrase):
         return Goal(folder[1].lower()) if folder[2] or folder[3] else None
@@ -139,15 +158,35 @@ def request(text) -> Goal | None:
         if not safe_fragment(fragment):
             return None
     if fragment:
-        category = re.sub(r"^(?:the|my|a) ", "", item.lower()).removesuffix(" file")
+        category = re.sub(r"^(?:the|my|a|an) ", "", item.lower()).removesuffix(" file")
         kind = _KINDS.get(category, category)
-        if kind in EXTENSIONS:
+        if kind in _TYPES:
             return Goal(folder, "matching", kind, fragment=fragment)
     if ranked := _RANKED.fullmatch(item.lower()):
         kind = _KINDS.get(ranked[2], ranked[2])
-        if kind in EXTENSIONS:
+        if kind in _TYPES:
             return Goal(folder, _ORDERS[ranked[1]], kind, fragment=fragment)
     return None
+
+
+def with_folder(text, folder):
+    """Complete a missing location for preview. Never infer a folder for dispatch."""
+    if (type(text) is not str or type(folder) is not str or folder not in FOLDERS
+            or not text.isascii() or not text.isprintable() or len(text) > 140):
+        return None
+    prefix = re.sub(r"[.?!]$", "", text.strip())
+    if not re.search(r"\b(?:select|highlight|reveal|locate|find|show|where)\b", prefix, re.I):
+        return None
+    if request(text):
+        return None
+    scoped = prefix + " in " + folder.title()
+    goal = request(scoped)
+    return scoped if goal and goal.folder == folder and goal.order != "folder" else None
+
+
+def needs_folder(text):
+    # Only a grammar check. Never hand the probe string to a dispatcher.
+    return with_folder(text, "documents") is not None
 
 
 def sequence_file(text):
@@ -167,7 +206,16 @@ def sequence_file(text):
 
 def vocabulary() -> dict[str, str]:
     """Never place a user's filenames in the speech grammar."""
+    prompts = {
+        "show me my latest p d f": "Show me my latest PDF",
+        "find my latest f l studio project": "Find my latest FL Studio project",
+        "find my latest excel workbook": "Find my latest Excel workbook",
+        "find my latest word document": "Find my latest Word document",
+        "find my latest powerpoint presentation": "Find my latest PowerPoint presentation",
+    }
     return {
+        **prompts,
+        **{words + " in documents": text + " in Documents" for words, text in prompts.items()},
         "show me my latest screenshot": "Show me my latest screenshot",
         "open my screenshots folder": "Open my Screenshots folder",
         "open my camera roll folder": "Open my Camera Roll folder",
