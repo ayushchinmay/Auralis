@@ -373,6 +373,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                                "the Fonts page", "the Colors page under Display"):
                     text = "Now find " + target
                     phrases[text.lower()] = text
+                for text in ("Open preferences", "Open app preferences", "Open app settings", "Where are the app settings"):
+                    phrases[text.lower()] = text
                 for page in ("Colors", "Units", "Fonts"):
                     text = f"Open preferences and find the {page} page under Display"
                     phrases[text.lower()] = text

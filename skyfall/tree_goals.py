@@ -180,7 +180,6 @@ def _path(text, image=None) -> Goal | None:
 def vocabulary() -> dict[str, str]:
     """Only fixed public phrases enter speech recognition."""
     phrases = (
-        "Open preferences", "Open app preferences", "Open app settings", "Where are the app settings?",
         "Open the Colors page under Appearance", "Open the Fonts page under Appearance",
         "Open the Colors page under Display", "Open the Units page under Display",
         "Open the Units page under Display under Preferences",
