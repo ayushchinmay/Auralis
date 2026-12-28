@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.163.0/Open-Computer-Use-0.163.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.164.0/Open-Computer-Use-0.164.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.163.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.164.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -25,7 +25,18 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.163.0** - In **Ask**, leave the window unselected. Try
+**New in 0.164.0** · In **Ask**, pick a supported audio settings window
+and ask **Where can I reduce audio latency?** The cursor finds buffer
+settings without loading a model. Try **Where are my sample rate and
+buffer size?** to locate both controls without changing their values.
+
+Cursor captions now move beside wide menu rows when space allows.
+For unfamiliar voice commands, turn on **Prepare AI while I speak**
+in **Settings → Connection**. Restart the app and enable local AI.
+The model can load during speech recognition. This uses GPU memory
+even for direct commands, so the option starts off.
+
+**Return to a previous tool** · In **Ask**, leave the window unselected. Try
 **Open Search in VS Code**, **Now open Extensions**, then **Now open
 the previous view**. The assistant reopens Search in the same window.
 Enable automatic navigation for hands-free follow-ups.
@@ -33,7 +44,7 @@ Enable automatic navigation for hands-free follow-ups.
 Ask **Where is my browsing history in Edge?** to open the full page.
 History may be private, so check who can see your screen. The cursor
 shows a rotating blue arc while a navigation step is taking time.
-[See the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.163.0/docs/setup.md#return-to-the-previous-tool-windows-01630).
+[See the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.164.0/docs/setup.md#return-to-the-previous-tool-windows-01640).
 
 **Voice follow-ups** - In **Ask**, leave the window unselected and say
 **Open Search in VS Code**, then **Now show me compiler warnings**.
@@ -42,7 +53,7 @@ Enable automatic navigation to open Problems hands-free.
 For a description like **Now show me the files changed with Git**,
 review the choices and choose **Open with AI**. Once the assistant
 verifies the view, **Reuse views** can open it again in that window
-with AI turned off. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.163.0/docs/setup.md#describe-the-next-view-in-the-same-app).
+with AI turned off. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.164.0/docs/setup.md#describe-the-next-view-in-the-same-app).
 
 **More offline commands** - Start in **Ask** without a picked window. Say
 **Open Search in VS Code**, then **Now open Extensions**. Or ask
