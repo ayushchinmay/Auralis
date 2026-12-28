@@ -206,6 +206,100 @@ internal sealed class Annotations : ApplicationContext
         return !practice.IsDisposed;
     }
 
+    static void PaintTask(Graphics g, Rectangle bounds, float scale, int step, int total, string state, string app)
+    {
+        g.TranslateTransform(bounds.Left, bounds.Top);
+        g.ScaleTransform(scale, scale);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        bool running = state == "running", verified = state == "verified";
+        Color accent = verified ? Color.FromArgb(112, 223, 204) :
+                       running ? Color.FromArgb(139, 190, 255) : Color.FromArgb(255, 163, 144);
+        string heading = running ? app : verified ? "Sequence verified" :
+                         state == "check" ? "Check the result" : "Sequence stopped";
+        string detail = running ? "Move the mouse to stop" : verified ?
+                        (total == 1 ? "1 step verified" : total + " steps verified") :
+                        "Step " + step + " of " + total + "  \u00b7  See Ask";
+        using (var body = VoiceBadge.Round(2, 2, 268, 62, 17))
+        using (var bg = new SolidBrush(Color.FromArgb(249, 17, 23, 35)))
+        using (var border = new Pen(Color.FromArgb(68, 82, 104)))
+        using (var track = new Pen(Color.FromArgb(61, 76, 97), 3))
+        using (var line = new Pen(accent, 3) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+        using (var muted = new SolidBrush(Color.FromArgb(187, 201, 221)))
+        using (var color = new SolidBrush(accent))
+        using (var title = new Font("Segoe UI", 15, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var small = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel))
+        {
+            g.FillPath(bg, body);
+            g.DrawPath(border, body);
+            g.DrawEllipse(track, 17, 18, 30, 30);
+            if (running) {
+                g.DrawArc(line, 17, 18, 30, 30, -90, 360f * step / total);
+                string number = step.ToString();
+                g.DrawString(number, title, color, 32 - g.MeasureString(number, title).Width / 2, 23);
+                string count = step + "/" + total;
+                g.DrawString(count, small, color, 253 - g.MeasureString(count, small).Width, 15);
+            } else {
+                g.DrawEllipse(line, 17, 18, 30, 30);
+                if (verified)
+                    g.DrawLines(line, new[] { new Point(25, 33), new Point(30, 38), new Point(39, 28) });
+                else if (state == "check") {
+                    g.DrawLine(line, 32, 26, 32, 34);
+                    g.DrawLine(line, 32, 39, 32, 40);
+                } else g.FillRectangle(color, 27, 28, 10, 10);
+            }
+            g.DrawString(heading, title, Brushes.White, 59, 11);
+            g.DrawString(detail, small, muted, 60, 34);
+        }
+    }
+
+    static InkLayer TaskLayer(Rectangle bounds, float scale, int step, int total, string state, string app,
+                              Func<bool> valid)
+    {
+        if (bounds.IsEmpty || !valid()) return null;
+        var layer = new InkLayer(bounds);
+        try {
+            layer.Render(g => PaintTask(g, bounds, scale, step, total, state, app));
+            if (!valid()) { layer.Dispose(); return null; }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var timer = new UITimer { Interval = 32 };
+            timer.Tick += delegate {
+                if (!valid() || clock.ElapsedMilliseconds >= (state == "running" ? 10000 : 1750))
+                    layer.Close();
+            };
+            layer.Disposed += delegate { timer.Dispose(); };
+            layer.ShowPassive();
+            timer.Start();
+            return layer;
+        } catch { layer.Dispose(); throw; }
+    }
+
+    bool TaskStatus(string line)
+    {
+        string[] parts = line.Split(new[] {' '}, 6);
+        uint tick;
+        int step, total;
+        if (parts.Length != 6 || !UInt32.TryParse(parts[1], out tick) ||
+            !Int32.TryParse(parts[2], out step) || !Int32.TryParse(parts[3], out total) ||
+            step < 1 || total < step || total > 16 ||
+            !new[] {"running", "verified", "stopped", "check"}.Contains(parts[4]) ||
+            (parts[4] == "verified" && step != total) ||
+            !System.Text.RegularExpressions.Regex.IsMatch(parts[5], @"\A[A-Za-z0-9 ]{2,28}\z")) return false;
+        HidePractice();
+        IntPtr window = GetForegroundWindow();
+        Func<bool> valid = delegate {
+            var input = new LastInput { size = 8 };
+            return active == null && window != IntPtr.Zero && GetLastInputInfo(ref input) && input.tick == tick &&
+                   (parts[4] == "running" || window == GetForegroundWindow());
+        };
+        if (!valid()) return false;
+        var point = Cursor.Position;
+        float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(window) / 96f));
+        var bounds = VoiceBadge.Place(Screen.FromPoint(point).WorkingArea, point, scale, 272, 67);
+        practice = TaskLayer(bounds, scale, step, total, parts[4], parts[5], valid);
+        return practice != null;
+    }
+
     bool Guide(string command)
     {
         HidePractice();
@@ -261,6 +355,11 @@ internal sealed class Annotations : ApplicationContext
         {
             if (line == "clear") Clear();
             else if (line == "dismiss") HidePractice();
+            else if (line.StartsWith("task "))
+            {
+                Console.WriteLine(TaskStatus(line) ? "ok" : "skipped");
+                return;
+            }
             else if (line.StartsWith("confirm "))
             {
                 Console.WriteLine(Confirm(line) ? "ok" : "skipped");
@@ -377,9 +476,48 @@ internal sealed class Annotations : ApplicationContext
         return passive && count == 3 && shown.IsDisposed;
     }
 
+    static bool TaskTest(Rectangle area)
+    {
+        area.Width = 600;
+        foreach (float scale in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
+            foreach (var point in new[] { area.Location, new Point(area.Right-1, area.Bottom-1) }) {
+                var box = VoiceBadge.Place(area, point, scale, 272, 67);
+                if (box.IsEmpty || !area.Contains(box) || box.Contains(point)) return false;
+            }
+        var bounds = VoiceBadge.Place(area, area.Location, 1, 272, 67);
+        if (TaskLayer(bounds, 1, 1, 2, "running", "Chrome", () => false) != null) return false;
+        string[] states = { "running", "verified", "check", "stopped" };
+        using (var image = new Bitmap(1160, 324))
+        using (var g = Graphics.FromImage(image)) {
+            g.Clear(Color.FromArgb(32, 42, 60));
+            for (int i = 0; i < states.Length; i++) {
+                bool held = true;
+                int index = i == 0 ? 1 : 2;
+                using (var layer = TaskLayer(bounds, 1, index, 2, states[i], "Chrome", () => held)) {
+                    if (layer == null || GetActiveWindow() == layer.Handle || GetFocus() == layer.Handle ||
+                        SendMessage(layer.Handle, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() != -1) return false;
+                    held = false;
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    while (!layer.IsDisposed && clock.ElapsedMilliseconds < 500) {
+                        Application.DoEvents();
+                        Thread.Sleep(1);
+                    }
+                    if (!layer.IsDisposed) return false;
+                }
+                g.ResetTransform();
+                PaintTask(g, new Rectangle(24 + (i%2)*568, 18 + (i/2)*154, 544, 134),
+                          2, index, 2, states[i], "Chrome");
+            }
+            using (var output = System.IO.File.Open("task-progress.png", System.IO.FileMode.CreateNew))
+                image.Save(output, ImageFormat.Png);
+        }
+        return true;
+    }
+
     static bool BadgeTest(Rectangle area)
     {
         area.Height = 400;
+        if (!TaskTest(area)) return false;
         if (!BadgeLayerTest(area, false) || !BadgeLayerTest(area, true)) return false;
         if (!VoiceBadge.Place(new Rectangle(0, 0, 220, 220), new Point(10, 20), 1, true).IsEmpty) return false;
         using (var image = new Bitmap(1440, 208))

@@ -1,5 +1,16 @@
 # Open Computer Use measurements
 
+## Windows source build · Multi-app progress
+
+The offscreen Windows test drew [four states](task-progress.png), verified
+click-through hit testing and checked that each layer closed when its
+input guard was revoked. Placement checks covered monitor corners at
+100%, 125%, 150%, 175% and 200% scaling. Tests with a delayed renderer
+verified that pending updates were replaced by the latest result.
+Separate sequence tests distinguished verified and unconfirmed Explorer
+handoffs. The private Chrome stop test confirmed that the second app
+did not start. These checks do not measure live input-to-display latency.
+
 ## Windows source build · Cursor prompt for folder replies
 
 The native Windows renderer produced the [three microphone states](voice-prompts.png)

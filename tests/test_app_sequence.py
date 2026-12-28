@@ -3,7 +3,10 @@ from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
+from threading import Event
+
+from skyfall.annotations import TaskBadge
 
 from skyfall import app_sequence, explorer, launch, named_window, websites
 from skyfall.ask import Workspace, Review
@@ -130,7 +133,8 @@ class AppSequenceTests(TestCase):
         self.windows[app] = (100 + len(self.opened), 40 + len(self.opened))
         return (*self.windows[app], 9)
 
-    def navigate(self, prepared, pid, hwnd, verify, boundary, stop, focus, *, spare):
+    def navigate(self, prepared, pid, hwnd, verify, boundary, stop, focus, *, spare, confirm=True):
+        self.assertFalse(confirm)
         with self.guard(boundary, stop) as guard:
             verify(stop)
             focus(guard)
@@ -162,6 +166,52 @@ class AppSequenceTests(TestCase):
             return self.work.navigate_sequence(text, boundary=self.initial, stop=self.stop, progress=progress,
                                                ai=ai, allow_start=startup, explicit=explicit,
                                                workspace=workspace, automatic=automatic)
+
+    def test_cursor_badge_distinguishes_confirmed_unconfirmed_and_cancelled(self):
+        badge = self.work.session.task_badge = Mock(spec=TaskBadge)
+        text = 'Open Downloads in Chrome then find the newest PDF matching "Invoice" in Downloads'
+        finish = Mock()
+        for outcome, display in (("verified", "verified"), ("accepted", "check"),
+                                 ("uncertain", "check"), ("changed", "stopped")):
+            self.focused = self.initial
+            badge.reset_mock()
+            finish.return_value = outcome
+            with patch.object(explorer, "reserve_last", return_value=nullcontext(finish)):
+                self.send(text, explicit=True)
+            self.assertEqual(badge.post.call_args_list, [
+                call(123, 1, 2, "Chrome", "running"),
+                call(123, 2, 2, "File Explorer", "running"),
+                call(123, 2, 2, "File Explorer", display)])
+        self.focused = self.initial
+        badge.reset_mock()
+        with self.assertRaises(ProbeError):
+            self.send("Open Chrome and VS Code", progress=lambda i, *_: self.stop.set() if i else None)
+        self.assertEqual(badge.post.call_args_list, [call(123, 1, 2, "Chrome", "running"),
+                                                   call(123, 1, 2, "Chrome", "stopped")])
+
+    def test_slow_badge_launch_drops_superseded_updates_and_rejects_private_text(self):
+        badge = TaskBadge(None)
+        started, release, sent = Event(), Event(), Event()
+        badge.ink = Mock()
+        badge.ink.open.side_effect = lambda: (started.set(), release.wait(3))
+        badge.ink._send.side_effect = lambda command: sent.set()
+        try:
+            badge.post(11, 1, 2, "Personal file.pdf", "running")
+            badge.post(11, 1, 2, "Chrome", "verified")
+            badge.post(11, 1, 2, "Chrome", "free text")
+            self.assertIsNone(badge.thread)
+            badge.post(11, 1, 2, "Chrome", "running")
+            self.assertTrue(started.wait(2))
+            badge.post(11, 2, 2, "VS Code", "running")
+            badge.post(11, 2, 2, "VS Code", "verified")
+            release.set()
+            self.assertTrue(sent.wait(2))
+            badge.ink._send.assert_called_once_with("task 11 2 2 verified VS Code")
+        finally:
+            release.set()
+            badge.close()
+        badge.ink.close.assert_called_once()
+        self.assertFalse(badge.thread.is_alive())
 
     def test_file_scope_is_terminal_and_not_a_browser_setting_or_saved_routine(self):
         text = "Open Chrome then open Downloads then open my Downloads folder"

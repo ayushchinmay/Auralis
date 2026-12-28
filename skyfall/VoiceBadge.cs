@@ -58,8 +58,13 @@ internal sealed class VoiceBadge
 
     internal static Rectangle Place(Rectangle area, Point cursor, float scale, bool folder = false)
     {
-        int w = (int)Math.Ceiling((folder ? 236 : 218) * scale);
-        int h = (int)Math.Ceiling((folder ? 76 : 56) * scale);
+        return Place(area, cursor, scale, folder ? 236 : 218, folder ? 76 : 56);
+    }
+
+    internal static Rectangle Place(Rectangle area, Point cursor, float scale, int width, int height)
+    {
+        int w = (int)Math.Ceiling(width * scale);
+        int h = (int)Math.Ceiling(height * scale);
         int gap = (int)(19 * scale);
         if (!area.Contains(cursor) || area.Width < w || area.Height < 2*(h + gap)) return Rectangle.Empty;
         int x = Math.Max(area.Left, Math.Min(area.Right-w, cursor.X+gap));
@@ -67,7 +72,7 @@ internal sealed class VoiceBadge
         return new Rectangle(x, y, w, h);
     }
 
-    static GraphicsPath Round(float x, float y, float w, float h, float radius)
+    internal static GraphicsPath Round(float x, float y, float w, float h, float radius)
     {
         var path = new GraphicsPath();
         float d = 2 * radius;

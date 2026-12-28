@@ -3,6 +3,8 @@
 from base64 import b64encode
 from contextlib import ExitStack
 import os
+from threading import Condition, Thread
+from time import monotonic
 
 from .ollama import ProbeError
 from .windows import compiled_helper, helper_process
@@ -52,7 +54,7 @@ class Annotations:
             child.stdin.write((command + "\n").encode("ascii"))
             child.stdin.flush()
             result = receive()
-            if command.startswith(("guide ", "confirm ")) and result == "skipped":
+            if command.startswith(("guide ", "confirm ", "task ")) and result == "skipped":
                 return False
             if result != "ok":
                 raise ProbeError("ink_unavailable")
@@ -95,3 +97,67 @@ class Annotations:
 
     def clear(self):
         self._send("clear")
+
+
+class TaskBadge:
+    """One replaceable update and an independent pipe. Navigation never waits for painting."""
+
+    def __init__(self, run):
+        self.ink = Annotations(run)
+        self.changed = Condition()
+        self.pending = self.thread = None
+        self.closed = False
+
+    def post(self, tick, index, total, app, state):
+        from .launch import CATALOG
+        if (type(tick) is not int or not 0 <= tick < 2**32 or type(index) is not int
+                or type(total) is not int or not 1 <= index <= total <= 16
+                or state not in ("running", "verified", "stopped", "check")
+                or (state == "verified" and index != total)
+                or app not in (entry.title for entry in CATALOG.values())):
+            return
+        with self.changed:
+            if self.closed:
+                return
+            if self.thread is None:
+                try:
+                    worker = Thread(target=self._render, name="cursor-progress", daemon=True)
+                    worker.start()
+                    self.thread = worker
+                except RuntimeError:
+                    self.closed = True
+                    return
+            self.pending = (monotonic(), f"task {tick} {index} {total} {state} {app}")
+            self.changed.notify()
+
+    def _render(self):
+        try:
+            while True:
+                with self.changed:
+                    self.changed.wait_for(lambda: self.closed or self.pending is not None)
+                    if self.closed:
+                        return
+                self.ink.open()
+                with self.changed:
+                    if self.closed:
+                        return
+                    started, command = self.pending
+                    self.pending = None
+                if monotonic() - started < 1.5:
+                    self.ink._send(command)
+        except (OSError, ProbeError, RuntimeError):
+            # A failed overlay must never retry an approved action.
+            with self.changed:
+                self.closed = True
+        finally:
+            try:
+                self.ink.close()
+            except (OSError, ProbeError):
+                pass
+
+    def close(self):
+        with self.changed:
+            self.closed = True
+            self.changed.notify()
+        if self.thread:
+            self.thread.join()

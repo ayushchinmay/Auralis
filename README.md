@@ -201,6 +201,15 @@ VS Code then open Task Manager in Chrome” and choose **Run tools**.
 **Replay apps** previews the last verified sequence without another
 model call. See [multi-app requests and permissions](docs/setup.md#use-several-apps-in-one-request).
 
+**Follow a multi-app request (source build after 0.152.0).** A click-through
+badge beside the cursor shows the app and step number. Move the mouse or
+press a key to interrupt. If you see **Check the result**, look in **Ask**
+before trying again. Toggle this under **Settings → Cursor & overlays**.
+
+![Four native cursor messages showing progress, verified completion, an uncertain result and a stopped sequence](docs/task-progress.png)
+
+These examples come from the Windows renderer on a synthetic background.
+
 **Finish in File Explorer.** Try “Open Chrome
 then open Downloads then select the newest PDF in Downloads”. Chrome shows
 its download history first. Explorer selects the PDF without opening it.

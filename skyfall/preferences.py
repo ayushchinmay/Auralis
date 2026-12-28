@@ -417,6 +417,10 @@ class SettingsDialog:
         label(page, "Instant shows the complete hint without animation. The guide never moves your mouse.",
               9, theme.MUTED, wraplength=int(450*self.scale)).pack(anchor="w")
 
+        if os.name == "nt":
+            self.toggle(card(page, theme.SURFACE, theme.LINE), "task_badge", "Show multi-app progress by the cursor",
+                        "See each app and the verified result. Move the mouse or press a key to dismiss.", "overlay")
+
     def voice(self, page):
         if os.name == "nt" and sys.maxsize > 2**32:
             self.speech_options(card(page, theme.SURFACE, theme.LINE))

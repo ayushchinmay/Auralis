@@ -1054,7 +1054,7 @@ class Workspace:
                 return Review("navigation", "Batch limit", "This destination needs more steps than allowed.", "abstain")
         return routes, bool(question)
 
-    def _navigate(self, prepared, pid, handle, verify, boundary, stop, focus=None, *, spare=0):
+    def _navigate(self, prepared, pid, handle, verify, boundary, stop, focus=None, *, spare=0, confirm=True):
         from .navigation import LABELS, navigate_many
         routes, question = prepared
         states = navigate_many(self.session.run, pid, handle, routes, boundary, stop, verify, focus=focus, spare=spare)
@@ -1067,7 +1067,7 @@ class Workspace:
             # The named app may cover the panel. Show a passive, self-expiring
             # result only over the verified foreground window. A drawing failure
             # must never cause a successful command to be repeated.
-            if focus is not None and bundled_helpers() and not stop.is_set():
+            if confirm and focus is not None and bundled_helpers() and not stop.is_set():
                 try:
                     self.session.ink.confirm(pid, handle, boundary[0], routes[-1][1], state)
                 except (ProbeError, OSError):

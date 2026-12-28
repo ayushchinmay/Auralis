@@ -134,7 +134,10 @@ class GuideTests(unittest.TestCase):
         config = load_config(Path("config.yaml"))
         safety = config["safety"].copy()
         del config["overlay"]
-        self.assertEqual(validate_config(config)["overlay"], {"motion": "standard"})
+        self.assertEqual(validate_config(config)["overlay"], {"motion": "standard", "task_badge": True})
+        for invalid in ("yes", None, 1):
+            with self.assertRaisesRegex(ValueError, "overlay.task_badge"):
+                validate_config(dict(config, overlay={"motion": "instant", "task_badge": invalid}))
         for mode in ("instant", "fast", "standard", "slow"):
             config["overlay"]["motion"] = mode
             self.assertEqual(validate_config(config)["safety"], safety)

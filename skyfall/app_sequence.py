@@ -302,6 +302,33 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
 
 
 def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, automatic=False):
+    from .annotations import TaskBadge
+    badge = getattr(work.session, "task_badge", None)
+    last = None
+
+    def report(done, count, title):
+        nonlocal last
+        if progress:
+            progress(done, count, title)
+        if isinstance(badge, TaskBadge) and not stop.is_set():
+            last = (boundary[0], done + 1, count, title)
+            badge.post(*last, "running")
+
+    state = "stopped"
+    try:
+        result = _execute(work, steps, boundary, stop, ai=ai, startup=startup, explicit=explicit,
+                          progress=report, automatic=automatic)
+        if result.outcome == "opened":
+            state = "verified"
+        elif result.outcome in ("accepted", "uncertain"):
+            state = "check"
+        return result
+    finally:
+        if last:
+            badge.post(*last, "stopped" if stop.is_set() else state)
+
+
+def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, automatic):
     from .ask import Review
 
     limit = work.session.config["safety"]["max_batch"]
@@ -372,7 +399,7 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, aut
             if option[0]:
                 # Each app has at most one navigation group. Only VS Code can use the spare View menu actions.
                 reply = work._navigate(option, pid, handle, verify, current, stop, activate,
-                                       spare=spare if step.app == "code" else 0)
+                                       spare=spare if step.app == "code" else 0, confirm=False)
                 if reply.outcome not in ("opened", "present"):
                     return Review("navigation", f"Stopped at {title}", reply.detail, reply.outcome)
                 title += " → " + " → ".join(navigation.LABELS[key] for _, key in option[0])

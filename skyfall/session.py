@@ -6,7 +6,7 @@ import re
 import time
 from types import MappingProxyType
 
-from .annotations import Annotations
+from .annotations import Annotations, TaskBadge
 from .finder import (Hint, LabelReview, WindowsFinder, choose_label, eligible_label, fallback_allowed,
                      infer_operation, locate, open_finder, parse_target)
 from .interruption import DispatchGuard
@@ -66,6 +66,8 @@ class Session:
         self.models = ModelWait()
         self.helpers = None
         self.ink = Annotations(run)
+        self.task_badge = (TaskBadge(run) if os.name == "nt"
+                           and config.get("overlay", {}).get("task_badge") is True else None)
         self.backend = Practice()
         self.pending = None
         self.guiding = False
@@ -148,6 +150,8 @@ class Session:
 
     def close(self):
         try:
+            if self.task_badge:
+                self.task_badge.close()
             self.ink.close()
         finally:
             try:

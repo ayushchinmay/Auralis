@@ -729,6 +729,21 @@ order shown in the preview. Try these examples.
 | Open Explorer in VS Code then open Task Manager in Chrome | Use both running programs and finish at the browser task list |
 | Open Downloads in Chrome then where can I change the keys for commands in VS Code? | With local AI enabled, choose an editor view before the first action |
 
+**Cursor progress in source builds after 0.152.0**
+
+After the initial checks, a small badge beside the cursor shows the
+current app and step number. **Sequence verified** means all steps were
+confirmed. **Check the result** means Windows may have accepted an action
+that the assistant could not verify. **Sequence stopped** means the
+request ended early. Check **Ask** for details before retrying.
+
+The badge accepts no clicks and displays no file names or request text.
+Moving the mouse or pressing a key dismisses it on the next input check,
+so the stop message may only be visible in **Ask**. Very short steps can
+finish before the badge appears. The display does not control cancellation.
+Disable **Show multi-app progress by the cursor** in **Settings → Cursor &
+overlays**, save and restart to hide it.
+
 In 0.152.0, finish a request with a [folder or file
 selection](#find-a-file-in-explorer). Try “Open Chrome then open Downloads
 then open my Downloads folder”. The first Downloads is Chrome history.

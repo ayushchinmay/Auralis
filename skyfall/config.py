@@ -103,6 +103,7 @@ def validate_config(config):
     overlay = config.setdefault("overlay", {"motion": "standard"})
     require(isinstance(overlay, dict) and isinstance(overlay.get("motion"), str)
             and overlay["motion"] in MOTION, "overlay.motion")
+    require(type(overlay.setdefault("task_badge", True)) is bool, "overlay.task_badge")
     safety = config["safety"]
     require(safety["dry_run"] is True, "dry_run")
     require(safety["exclude_password_fields"] is True, "exclude_password_fields")

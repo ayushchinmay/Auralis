@@ -41,7 +41,7 @@
       "allow_pull": false
     }
   },
-  "overlay": {"motion": "standard"},
+  "overlay": {"motion": "standard", "task_badge": true},
   "voice": {
     "device": "cpu",
     "activation": "once",
