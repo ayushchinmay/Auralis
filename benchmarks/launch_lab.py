@@ -358,9 +358,26 @@ def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=Fals
         wait()
         check(requested == [chrome, code] and actions() == expected*2, "fixed replay")
         requested.clear()
+        panel.text.set(text)
+        panel.preview()
+        check(panel.summary.cget("text") == "Verified earlier this session"
+              and all(item in panel.detail.cget("text") for item in ("Download settings", "Source Control"))
+              and panel.open_button.cget("state") == "normal" and not panel.ai.get()
+              and not panel.automatic_action() and not requested, "missing verified plan")
+        with patch.object(panel.root, "focus_get", return_value=panel.entry):
+            panel.enter(None)
+        check(not panel.busy and not requested, "cached plan ran without review")
+        panel.open_button.invoke()
+        wait()
+        check(requested == [chrome, code] and actions() == expected*3 and inference.call_count == 1,
+              "repeated request inferred or skipped verification")
+        requested.clear()
+        panel.forget_plan_button.invoke()
+        check(not panel.forget_plan_button.winfo_manager() and not panel.work.app_replay
+              and panel.open_button.cget("state") == "disabled", "forgotten plan still usable")
         panel.voice_draft(draft)
         wait()
-        check(requested == [code] and actions() == expected*2+["scm","problems"], "voice workspace")
+        check(requested == [code] and actions() == expected*3+["scm","problems"], "voice workspace")
         check_code(code, children[1].pid, "scm")
         check_code(code, children[1].pid, "problems")
         requested.clear()
@@ -368,13 +385,14 @@ def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=Fals
         with patch.object(panel.root, "focus_get", return_value=panel.entry):
             panel.enter(None)
         wait()
-        check(requested == [code, chrome] and actions() == expected*2+["scm","problems","scm","tasks"],
+        check(requested == [code, chrome] and actions() == expected*3+["scm","problems","scm","tasks"],
               "order "+str(actions())+" "+panel.detail.cget("text"))
         check("Task Manager - Google Chrome" in dict(lab.windows(desk, children[0].pid)).values(), "missing dialog")
         check(len(children) == 2 and inference.call_count == 1 and not panel.ai.get() and not panel.allow_start.get()
               and not panel.work.pid and not panel.work.check, "unexpected startup, inference or connection")
         check("pending git edits" not in str(run.events).lower(), "prompt in events")
-        return dict(model=model, calls=inference.call_count, voice=True, replay=True, verified=actions())
+        return dict(model=model, calls=inference.call_count, voice=True, replay=True, repeated=True, forgot=True,
+                    verified=actions())
 
 
 def launch_by_purpose(panel, children, requested, run, desk, wait):

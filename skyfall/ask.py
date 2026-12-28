@@ -107,6 +107,8 @@ class Workspace:
     """One explicit process grant. An adapter change drops all prior action tickets."""
 
     def __init__(self, session):
+        from .workspace_plan import PlanMemory
+        self.plan_memory = PlanMemory()
         self.session = session
         self.lease, self.adapters = ExitStack(), ExitStack()
         self.flow = None
@@ -175,6 +177,7 @@ class Workspace:
 
     def close(self):
         self.app_replay = None
+        self.plan_memory.clear()
         self.preference_heading = None
         self.page_meanings.clear()
         self.page_categories.clear()
@@ -577,19 +580,28 @@ class Workspace:
                 not boundary or stop is None):
             raise ProbeError("tabs_window")
         self.app_replay = None
+        verified = ()
         if workspace:
             from . import workspace_plan
             steps = workspace_plan.parse(text)
+            verified = self.plan_memory.lookup(steps)
+            # Check the original inferred plan before substituting fixed routes.
+            # A successful past run cannot grant automatic execution.
             if (explicit is not False or (automatic is not False and not workspace_plan.hands_free(steps, allow_start))
-                    or (ai is not True and any(s.purposes for s in steps))):
+                    or (not verified and ai is not True and any(s.purposes for s in steps))):
                 return Review("navigation", "Review the plan", "Check the apps and permissions first.", "abstain")
             explicit = bool(steps) and all(s.explicit for s in steps)
         else:
             steps = parse(text, ai=ai)
         if not steps:
             return Review("navigation", "Check the sequence", "Name one supported app per group.", "abstain")
-        return execute(self, steps, boundary, stop, ai=ai, startup=allow_start, explicit=explicit,
-                       progress=progress)
+        if verified:
+            self.plan_memory.forget(steps)
+        result = execute(self, verified or steps, boundary, stop, ai=False if verified else ai,
+                         startup=allow_start, explicit=explicit, progress=progress)
+        if workspace and result.outcome == "opened" and self.app_replay and not stop.is_set():
+            self.plan_memory.remember(steps, self.app_replay)
+        return result
 
     def navigate_named(self, text, *, boundary, stop, ai=False, allow_start=False):
         """Grant only this request. Never connect the discovered app to other tools."""

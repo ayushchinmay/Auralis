@@ -1,5 +1,21 @@
 # Open Computer Use measurements
 
+## Session workspace plans in 0.130.0
+
+The source and installed Windows trials each used one local qwen3.5:4b
+call to select Chrome Download settings and VS Code Source Control
+for a two-app request. After turning AI off, the lab replayed the fixed
+commands and then reentered the original wording. The preview showed
+both verified destinations. Enter left the windows alone. Run plan
+rechecked both windows and destinations with no additional model call.
+Forget plan removed the match and its corresponding Replay shortcut.
+
+The trials used private desktops, disposable app profiles and simulated
+foreground and input transitions. Unit tests checked cancellation,
+reduced budgets, closed apps, permission changes and bounded retention.
+The isolated upgrade from 0.129.0 passed recovery, restart, preferences,
+routine retention, uninstall and user note retention checks.
+
 ## Opening apps by purpose in 0.129.0
 
 Source and installed Windows trials used disposable Chrome and VS Code

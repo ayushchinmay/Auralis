@@ -605,6 +605,7 @@ class Panel(RoutinePanel):
         self.detail = self.label(note, "", 10, "#e1e9ed", justify="left", wraplength=390, height=2, width=48)
         self.detail.pack(fill="x", pady=(3, 10))
         self.site_fallback = self.button(note, "", lambda: None, theme.SELECTED, theme.ACCENT, y=6)
+        self.forget_plan_button = self.button(note, "Forget plan", self.forget_plan, theme.LINE, theme.TEXT, y=5)
         actions = tk.Frame(note, bg=theme.NAV)
         actions.pack(fill="x")
         self.undo = self.button(actions, "Review undo", lambda: self.quick("undo"), theme.LINE, theme.TEXT)
@@ -897,9 +898,12 @@ class Panel(RoutinePanel):
     def preview_sequence(self):
         steps = self.app_steps()
         startup = self.allow_start.get()
-        detail = [s.describe(startup) for s in steps]
+        verified = self.work.plan_memory.lookup(steps)
+        detail = [s.describe(startup) for s in verified or steps]
         plan = bool(steps and steps[0].workspace)
-        if plan and any(s.purposes for s in steps) and not self.ai.get():
+        if verified:
+            detail.append("Run plan rechecks these views without local AI.")
+        elif plan and any(s.purposes for s in steps) and not self.ai.get():
             detail.append("Enable local AI for unfamiliar phrases or name each view.")
         elif plan and not (self.auto_open.get() and workspace_plan.hands_free(steps, startup)):
             detail.append("Choose Run plan to open these tools.")
@@ -907,7 +911,25 @@ class Panel(RoutinePanel):
             detail.append("Starting apps can restore work or use the network.")
         self.detail.configure(height=max(3, sum(1 + len(line)//45 for line in detail)))
         title = "Workspace · Preview" if plan else f"{len(steps)} apps · Preview"
+        if verified:
+            title = "Verified earlier this session"
         self.message(title, "\n".join(detail))
+
+    def forget_plan(self):
+        if self.busy or self.closing:
+            return
+        steps = self.app_steps()
+        verified = self.work.plan_memory.lookup(steps)
+        if verified:
+            from .app_sequence import replay_command
+            if self.work.app_replay == replay_command(verified, [(s.routes(), False) for s in verified]):
+                self.work.app_replay = None
+            self.work.plan_memory.forget(steps)
+            self.reset()
+
+    def needs_plan_model(self):
+        steps = self.app_steps()
+        return any(s.purposes for s in steps) and not self.work.plan_memory.lookup(steps)
 
     def navigation_action(self):
         from .navigation import plan, navigation_question
@@ -1272,7 +1294,7 @@ class Panel(RoutinePanel):
         if preview and action in ("Switch tab", "Restore tab"):
             return self.preview_tab_switch()
         if action == "Run plan" and ((automatic and not self.automatic_action())
-                                     or (not self.ai.get() and any(s.purposes for s in self.app_steps()))):
+                                     or (not self.ai.get() and self.needs_plan_model())):
             return self.preview_sequence()
         if preview and action in SEQUENCE_ACTIONS:
             return self.preview_sequence()
@@ -1335,7 +1357,7 @@ class Panel(RoutinePanel):
             return
         if action in SEQUENCE_ACTIONS:
             startup = self.allow_start.get()
-            planning = any(s.purposes for s in self.app_steps())
+            planning = self.needs_plan_model()
             self.message("Planning with local AI…" if planning else "Checking all apps…",
                          "Move the mouse or press Esc to stop.")
             self.dispatch(lambda: self.work.navigate_sequence(
@@ -1533,8 +1555,12 @@ class Panel(RoutinePanel):
             button.configure(state=state)
         if action in TAB_ACTIONS and (goal := _desktop_goal(self)) and goal.inferred and self.ai.get() is not True:
             self.open_button.configure(state="disabled")
-        if action == "Run plan" and not self.ai.get() and any(s.purposes for s in self.app_steps()):
-            self.open_button.configure(state="disabled")
+        if action == "Run plan" and self.work.plan_memory.lookup(self.app_steps()):
+            self.forget_plan_button.pack(after=self.detail, anchor="w", pady=(0, 7))
+        else:
+            self.forget_plan_button.pack_forget()
+            if action == "Run plan" and not self.ai.get() and self.needs_plan_model():
+                self.open_button.configure(state="disabled")
         if action == "Open page" and not _tree_allowed(self):
             self.open_button.configure(state="disabled")
         if action == "Change VS Code" and _code_task(self)[0] == "undo" and not self.work.code_receipt:
@@ -1590,6 +1616,7 @@ class Panel(RoutinePanel):
         self.work.tree_replay = ""
         self.work.page_meanings.clear()
         self.work.page_categories.clear()
+        self.work.plan_memory.clear()
         self.work.sudoku_receipt = self.work.sudoku_target = None
         self.auto_sites.set(False)
         self.work.app_replay = None
@@ -1987,6 +2014,7 @@ class Panel(RoutinePanel):
 
     def mode_changed(self, *, initial=False):
         self.clear_routine_permissions()
+        self.work.plan_memory.clear()
         self.work.sudoku_receipt = self.work.sudoku_target = None
         self.work.rule_receipt = None
         self.work.app_replay = None

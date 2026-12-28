@@ -246,12 +246,23 @@ named catalog app and preserve order. Reject repeated app groups,
 additional app scopes, nonfinal dialogs and unsupported goals.
 The Run plan button permits starting only those named apps. Automatic
 launch requires exact destinations and both session permissions.
-Validate the request again on the
-worker, use the named sequence checks and verify each destination.
+Validate the request again on the worker, use the named sequence
+checks and verify each destination.
 Save only verified fixed routes for replay. The selected app may be
 different from the user's usual editor. An ordinary launch may restore
 a private document or contact a service. Interrupted actions may leave
 views or dialogs open. This feature grants no permission to edit them.
+
+For AI-assisted workspace plans, keep up to 16 session-only entries
+after complete verification and a successful round trip through the
+fixed command grammar. Index destination IDs by a digest of the parsed
+goals, candidate lists, app order and explicit launch flags. Someone
+with memory access could guess inputs from the digest. Never persist this table,
+window handles or permissions. Check automatic eligibility against the
+original plan. Recheck each cached view against the current menu of
+choices, fixed grammar, cost and live targets. Remove the match before
+dispatch and restore it only on verified completion. User-enabled
+background model preparation is independent of this lookup.
 
 ## Changing a VS Code display preference
 

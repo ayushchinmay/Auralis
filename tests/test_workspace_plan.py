@@ -6,6 +6,26 @@ from skyfall.voice import vocabulary
 
 
 class WorkspacePlanTests(TestCase):
+    def test_memory_is_bounded_and_keeps_only_matching_view_ids(self):
+        memory = plans.PlanMemory()
+        prompts = ["Help me review files with pending Git edits " + " ".join(["currently"]*n)
+                   for n in range(1, 13)]
+        prompts.extend(s.replace("pending", "unstaged") for s in prompts[:6])
+        steps = [plans.parse(s) for s in prompts]
+        self.assertTrue(all(group and group[0].purposes for group in steps))
+        for group in steps:
+            memory.remember(group, "Open Source Control in VS Code")
+        self.assertFalse(memory.lookup(steps[0]))
+        self.assertTrue(memory.lookup(steps[2]))
+        self.assertNotIn("pending", repr(memory._routes))
+        memory.forget(steps[-1])
+        for invalid in ("Open VS Code then Open Source Control", "Open Downloads in Chrome",
+                        "Open Problems in VS Code", "Open Source Control in VS Code then delete files"):
+            memory.remember(steps[-1], invalid)
+            self.assertFalse(memory.lookup(steps[-1]))
+        memory.clear()
+        self.assertFalse(any(memory.lookup(group) for group in steps))
+
     def test_explicit_launch_keeps_the_named_scope_and_order(self):
         words = vocabulary(False, ask=True, browser="named")
         picked = vocabulary(False, ask=True, browser="chrome.exe")

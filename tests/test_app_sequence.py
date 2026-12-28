@@ -211,6 +211,45 @@ class AppSequenceTests(TestCase):
                          (("code", False, ("scm",)), ("chrome", False, ("tasks",))))
         self.work.session.model_call.assert_not_called()
 
+    def test_repeated_workspace_rechecks_permissions_and_drops_failed_route(self):
+        text = "Set me up to see where my downloaded items land in Chrome and review files with pending Git edits"
+        self.work.session.model_call.return_value = ("downloadprefs", "scm")
+        self.assertEqual(self.send(text, workspace=True, ai=True).outcome, "opened")
+        self.assertEqual(self.focus, ["chrome", "code"])
+        self.focused = self.initial
+        self.assertEqual(self.send(text, workspace=True, automatic=True).outcome, "abstain")
+        self.assertEqual(self.send(text.replace("Chrome", "Edge"), workspace=True).outcome, "abstain")
+        self.assertEqual(self.send(text.upper()+"?", workspace=True).outcome, "opened")
+        self.assertEqual(self.focus, ["chrome", "code"]*2)
+        self.assertEqual(self.signed, ["chrome", "code"]*2)
+        self.work.session.model_call.assert_called_once()
+        self.focused = self.initial
+        self.windows.clear()
+        with self.assertRaisesRegex(ProbeError, "named_missing"):
+            self.send(text, workspace=True)
+        self.assertFalse(self.opened)
+        self.assertIsNone(self.work.app_replay)
+        self.assertEqual(self.send(text, workspace=True).outcome, "abstain")
+
+    def test_cached_launch_cannot_bypass_budget_stop_or_manual_review(self):
+        text = "Open Chrome to see where my downloaded items land then start VS Code to inspect files with pending Git edits"
+        self.work.session.model_call.return_value = ("downloadprefs", "scm")
+        self.assertEqual(self.send(text, workspace=True, ai=True).outcome, "opened")
+        self.focused = self.initial
+        self.assertEqual(self.send(text, workspace=True, automatic=True, startup=True).outcome, "abstain")
+        self.work.session.config["safety"]["max_batch"] = 4
+        with self.assertRaisesRegex(ProbeError, "sequence_limit"):
+            self.send(text, workspace=True)
+        self.assertEqual(self.focus, ["chrome", "code"])
+        self.work.session.config["safety"]["max_batch"] = 8
+        self.assertEqual(self.send(text, workspace=True).outcome, "abstain")
+        self.assertEqual(self.send(text, workspace=True, ai=True).outcome, "opened")
+        self.focused = self.initial
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.send(text, workspace=True, progress=lambda i, *args: self.stop.set() if i else None)
+        self.assertEqual(self.send(text, workspace=True).outcome, "abstain")
+        self.assertEqual(self.work.session.model_call.call_count, 2)
+
     def test_workspace_refuses_automatic_startup_or_inferred_views(self):
         simple = "Help me review Git changes and check for compiler errors"
         vague = "Set me up to check files with pending Git edits and review unresolved compiler errors"

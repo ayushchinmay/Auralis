@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.129.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.130.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.129.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.130.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -89,6 +89,11 @@ open VS Code to review Git changes”. **Run plan** starts missing apps
 and reuses open ones. Enable both automatic navigation and **Start apps
 if needed** for hands-free use with recognized commands. See
 [workspace plans](docs/setup.md#open-tools-for-a-workspace).
+
+**Repeat a verified plan.** Ask the same workspace question again
+in this session. The preview shows the exact views that opened last
+time. Choose **Run plan** to recheck and open them with local AI off,
+or **Forget plan** to discard the match.
 
 **Save a routine.** After opening the tools you want, choose **Routines**
 in Ask, check the steps and save them as “Morning setup”. Next time, type

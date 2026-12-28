@@ -1,4 +1,6 @@
 """Compose navigation plans. Only an explicit launch clause can name an app to start."""
+from hashlib import sha256
+import json
 import re
 
 from . import app_sequence, goal_views, launch, navigation, view_phrases
@@ -145,6 +147,62 @@ def hands_free(steps, startup):
     """Automatic startup requires a named launch for every group and an exact route."""
     return bool(steps) and type(startup) is bool and all(
         step.workspace and not step.purposes and step.explicit is startup for step in steps)
+
+
+class PlanMemory:
+    """Session-only choices. Never remember a window, startup permission or the original request."""
+    def __init__(self):
+        self._routes = {}
+
+    @staticmethod
+    def _key(steps):
+        if not steps or not all(s.workspace and s.purposes for s in steps):
+            return None
+        groups = [(s.app, s.explicit, [(p.app, p.phrase, p.exact, p.choices) for p in s.purposes])
+                  for s in steps]
+        return sha256(json.dumps(groups, separators=(",", ":")).encode()).digest()
+
+    def clear(self):
+        self._routes.clear()
+
+    def forget(self, steps):
+        self._routes.pop(self._key(steps), None)
+
+    def lookup(self, steps):
+        keys = self._routes.get(self._key(steps))
+        if keys is None or len(keys) != len(steps):
+            return ()
+        result = []
+        for step, group in zip(steps, keys, strict=True):
+            if len(group) != len(step.purposes):
+                return ()
+            for purpose, key in zip(step.purposes, group, strict=True):
+                if (purpose.app != step.app or key not in dict(purpose.choices)
+                        or key not in navigation.LABELS or purpose.exact and key != purpose.exact):
+                    return ()
+            command = " then ".join("Open " + navigation.LABELS[key] for key in group)
+            fixed = app_sequence.Step(step.app, command, explicit=step.explicit, workspace=True)
+            if fixed.routes() != tuple((step.app, key) for key in group):
+                return ()
+            result.append(fixed)
+        return tuple(result)
+
+    def remember(self, steps, replay):
+        key = self._key(steps)
+        if key is None or not replay:
+            return
+        try:
+            entries = app_sequence.fixed_steps(replay)
+        except ValueError:
+            return
+        if tuple((app, start) for app, start, _ in entries) != tuple((s.app, s.explicit) for s in steps):
+            return
+        self._routes.pop(key, None)
+        self._routes[key] = tuple(group for _, _, group in entries)
+        if not self.lookup(steps):
+            self._routes.pop(key, None)
+        if len(self._routes) > 16:
+            self._routes.pop(next(iter(self._routes)))
 
 
 LAUNCH_SPOKEN = (
