@@ -60,6 +60,14 @@ class LaunchTests(unittest.TestCase):
                 for step in steps:
                     self.assertTrue(step.routes(), phrase)
                     self.assertTrue(all(owner == step.app for owner, _ in step.routes()), phrase)
+            elif phrase in ("open downloads in chrome then select the newest p d f in downloads",
+                            "open chrome then show me my latest screenshot"):
+                self.assertIsNone(launch.request(draft), phrase)
+                self.assertIsNone(websites.request(draft), phrase)
+                first, last = app_sequence.parse(draft)
+                self.assertEqual((first.app, last.app), ("chrome", "explorer"), phrase)
+                self.assertIsNotNone(last.file_goal, phrase)
+                self.assertTrue(last.explicit, phrase)
             elif " then switch back to " in phrase:
                 self.assertIsNone(launch.request(draft), phrase)
                 self.assertIsNone(websites.request(draft), phrase)
