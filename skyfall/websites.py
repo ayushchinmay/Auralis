@@ -182,7 +182,7 @@ def request(text, image=None):
 
 def _submit(path, visit):
     # Exactly one argument after the checked executable. The URL is constructed
-    # from a fixed catalog and validated components. Never launch by file association.
+    # from catalog entries or a verified documentation scope and validated components.
     try:
         return subprocess.Popen([str(path), visit.url], executable=str(path), cwd=str(path.parent),
                                 env=launch.application_environment(), stdin=subprocess.DEVNULL,
@@ -378,7 +378,7 @@ def _topic(work, task, boundary, stop, *, ai, allow_start, allow_tools, progress
 
 
 def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search=False,
-               ai=False, allow_tools=False, progress=None):
+               approved_links=False, ai=False, allow_tools=False, progress=None):
     if os.name != "nt" or not boundary or stop is None or stop.is_set():
         raise ProbeError("tabs_cancelled")
     picked = work.pid is not None
@@ -388,6 +388,8 @@ def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search
             raise ProbeError("tabs_window")
     visit = request(text, (work.check.image_name() or "") if picked else None)
     if not visit or (visit.query and approved_search is not True):
+        raise ProbeError("tabs_window")
+    if isinstance(visit, web_guides.Guide) and visit.scoped and approved_links is not True:
         raise ProbeError("tabs_window")
     if isinstance(visit, guide_topics.Topic):
         return _topic(work, visit, boundary, stop, ai=ai, allow_start=allow_start,

@@ -36,7 +36,7 @@ GREEN = "#056451"
 MINT = "#c4f5de"
 FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
 PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Check board", "Show hint", "Fix and solve", "Undo cells")
-WEB_ACTIONS = ("Open site", "Search web", "Find topic", "Open both", "Switch or open")
+WEB_ACTIONS = ("Follow links", "Open site", "Search web", "Find topic", "Open both", "Switch or open")
 TAB_ACTIONS = ("Open tab", "Find in tabs")
 EXPLORER_ACTIONS = ("Open folder", "Show file")
 SEQUENCE_ACTIONS = ("Open apps", "Run tools", "Run plan")
@@ -224,7 +224,7 @@ class Panel(RoutinePanel):
         self.auto_open = tk.BooleanVar(value=False)
         self.allow_start = tk.BooleanVar(value=False)
         self.auto_sites = tk.BooleanVar(value=False)
-        self.reviewed_search = None
+        self.reviewed_web_request = None
         self.reviewed_routine = self.routine_store = None
         self.menu_data = None
         self.approved_routines = {}
@@ -998,6 +998,8 @@ class Panel(RoutinePanel):
                 from .guide_topics import Topic
                 if isinstance(visit, Topic):
                     return "Open both" if visit.editor else "Find topic"
+                if getattr(visit, "scoped", False):
+                    return "Follow links"
                 if getattr(visit, "reuse", False):
                     return "Switch or open"
                 return "Search web" if visit.query else "Open site"
@@ -1083,6 +1085,12 @@ class Panel(RoutinePanel):
             start = f"Current {task.site} page" if task.current else task.url
             route = " → ".join((start, *task.steps))
             tabs = "1 new tab" if task.count == 1 else f"{task.count} new tabs"
+            if task.scoped:
+                self.message(f"Follow links in {browser}",
+                             f"{task.prefix} → " + " → ".join(task.steps) +
+                             f"\n{tabs}. Check the active site first. It can see visits and redirect your browser.")
+                self.reviewed_web_request = task
+                return
             self.message(f"{task.site} documentation in {browser}",
                          f"{route}\n{tabs}. Uses your browser profile. The site can see each visit.")
         elif task.query:
@@ -1097,7 +1105,7 @@ class Panel(RoutinePanel):
             self.message("Search " + task.site + " in " + browser,
                          f"Send “{task.query}” to {SITES[task.site]}?\n"
                          f"{follow}May start the browser. Use public terms only. Searches can appear in history and process arguments.")
-            self.reviewed_search = task
+            self.reviewed_web_request = task
         else:
             self.message("Open site in " + browser,
                          task.url + "\nUses the browser profile and may start the browser. The site can see this visit.")
@@ -1357,9 +1365,9 @@ class Panel(RoutinePanel):
             return self.preview_chrome()
         if action in WEB_ACTIONS and (preview or automatic and not self.automatic_action()):
             return self.preview_visit()
-        if action == "Search web":
+        if action in ("Search web", "Follow links"):
             from .websites import request
-            if self.reviewed_search != request(self.text.get(), self.target_image):
+            if self.reviewed_web_request != request(self.text.get(), self.target_image):
                 return self.preview_visit()
         if preview and action in ("Switch tab", "Restore tab"):
             return self.preview_tab_switch()
@@ -1422,6 +1430,7 @@ class Panel(RoutinePanel):
             self.message("Checking browser…", "Move the mouse or press Esc to stop. A sent address cannot be recalled.")
             self.dispatch(lambda: self.work.visit(text, boundary=boundary, stop=self.stop, allow_start=allow_start,
                                                    approved_search=action == "Search web" and not automatic,
+                                                   approved_links=action == "Follow links" and not automatic,
                                                    ai=ai, allow_tools=action in ("Open both", "Switch or open"),
                                                    progress=progress),
                           lambda result: self.message(result.title, result.detail), cancellable=True)
@@ -1569,7 +1578,7 @@ class Panel(RoutinePanel):
 
     def message(self, title, text):
         self.site_fallback.pack_forget()
-        self.reviewed_search = None
+        self.reviewed_web_request = None
         self.reviewed_routine = None
         self.summary.configure(text=title)
         self.detail.configure(text=text)

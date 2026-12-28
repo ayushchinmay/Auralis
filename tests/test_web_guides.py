@@ -28,6 +28,34 @@ class DocumentationRequests(TestCase):
         self.assertIsNone(request("Open Python docs in Edge", "chrome.exe"))
         self.assertIsNone(request("Open Python docs in Chrome", "Code.exe"))
 
+    def test_scoped_route_requires_an_active_documentation_section(self):
+        for host in ("docs.example.org/manual/v2.3/", "project-name.readthedocs.io/en/stable/",
+                     "docs.example.com/", "docs.example.io/API/", "docs.example.dev/"):
+            task = request(f"On {host}, follow Getting started then follow Keyboard shortcuts in Edge")
+            self.assertTrue(task.scoped and task.current)
+            self.assertEqual(task.count, 2)
+            self.assertEqual(task.steps, ("Getting started", "Keyboard shortcuts"))
+            self.assertEqual(task.prefix, "https://" + host)
+            self.assertEqual(Page(task, "keys.html").url, task.prefix + "keys.html")
+            self.assertTrue(task.instruction().startswith("guide scoped "))
+            self.assertNotIn(host, repr(task))
+            with self.assertRaises(ValueError):
+                Guide("chrome", host, ("Intro",))
+            for tail in ("../other", "/other", "account/", "api/private/keys", "logout-now",
+                         "start.html?token=test", "guide.exe", "settings/profile", "reset-password"):
+                with self.assertRaises(ValueError):
+                    Page(task, tail)
+        for bad in ("docs.google.com", "https://docs.example.org", "docs.example.org:443/docs",
+                    "docs.example.org.evil.net", "docs.example.org@evil.net", "localhost", "docs.local",
+                    "127.0.0.1", "docs.xn--name.org", "docs.example.org/login", "docs.example.org/../",
+                    "docs.example.org//", "docs.example.org/secret?next=abc", "project.readthedocs.io/private",
+                    "docs.example.org/%2e%2e", "docs.example.org/admin/", "docs.example.org/a/b/c/d/e/f/g/"):
+            self.assertIsNone(request(f"On {bad}, follow Overview in Chrome"), bad)
+        for text in ("Open docs.example.org", "On docs.example.org follow Sign in",
+                     "On docs.example.org follow Tutorial then delete file",
+                     "On docs.example.org follow One then follow Two then follow Three then follow Four"):
+            self.assertIsNone(request(text, "chrome.exe"), text)
+
     def test_named_links_stay_local(self):
         task = request("Open Python docs and then follow the link to Tutorial, then open Control Flow Tools in Edge")
         self.assertEqual(task, Guide("msedge", "Python", ("Tutorial", "Control Flow Tools")))

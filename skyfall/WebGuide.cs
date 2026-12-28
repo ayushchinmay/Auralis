@@ -1,4 +1,4 @@
-// Read-only documentation traversal. The parent supplies a fixed catalog root.
+// Read-only documentation traversal. The parent supplies a catalog root or an explicit current scope.
 // Only an eligible relative link path may leave this helper, never page text.
 using System;
 using System.Collections.Generic;
@@ -16,6 +16,14 @@ static partial class BrowserNav
         @"(?:\A|/)(?:login|logout|sign-in|sign-out|signin|signout|auth|oauth|accounts?|" +
         @"users?|admin|redirect|download|downloads|register|billing|payment|checkout|" +
         @"delete|edit|upload|submit|raw)(?:[./#]|\z)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // For sites outside the catalog, reject sensitive source and destination
+    // path segments before sending any candidate to the parent.
+    static readonly Regex PrivateGuidePath = new Regex(
+        @"(?:\A|[/_.-])(?:dashboard|console|manage|settings|profile|password|tokens?|" +
+        @"secrets?|private|session|invite|callback|redirect|connect|authorize|login|logout|" +
+        @"delete|remove|submit|upload|download|billing|checkout|admin)(?:[/_.#-]|\z)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     static string GuidePath(string prefix, string address)
     {
@@ -88,12 +96,14 @@ static partial class BrowserNav
     {
         timeLimit = 52000;
         var args = line.Split(' ');
-        Require(args.Length == 5 && (args[1] == "open" || args[1] == "current"));
-        bool current = args[1] == "current";
+        Require(args.Length == 5 && (args[1] == "open" || args[1] == "current" || args[1] == "scoped"));
+        bool scoped = args[1] == "scoped";
+        bool current = scoped || args[1] == "current";
         int count = int.Parse(args[4]);
         Require(count >= (current ? 1 : 0) && count <= 3);
         string prefix = args[2], landing = args[3];
         RequireGuideRoot(prefix);
+        if (scoped) Require(landing == prefix);
         Require(landing == prefix || landing == prefix.TrimEnd('/') || GuidePath(prefix, landing) != null);
         var tabs = VisitTabs();
         Require(tabs.ids.Length + count + (current ? 0 : 1) <= 100);
@@ -103,7 +113,10 @@ static partial class BrowserNav
             doc = VisibleDocument();
             if (doc == null) return "wrong-guide";
             address = DocumentAddress(doc);
-            if (address != landing && GuidePath(prefix, address) == null) return "wrong-guide";
+            if (scoped && address != null && address.StartsWith(prefix, StringComparison.Ordinal) &&
+                PrivateGuidePath.IsMatch(address.Substring(prefix.Length))) return "wrong-guide";
+            if (address != landing && !(scoped && address == prefix.TrimEnd('/')) &&
+                GuidePath(prefix, address) == null) return "wrong-guide";
         }
         var expected = new Uri(address, UriKind.Absolute);
         Console.WriteLine("ready");
@@ -130,7 +143,7 @@ static partial class BrowserNav
             }
             string find = Console.ReadLine();
             if (find == null || !Regex.IsMatch(find, @"\Afind [A-Za-z0-9+/=]{4,88}\z")) return "stopped";
-            var selection = new ResultSelector("guide", "~" + find.Substring(5), prefix);
+            var selection = new ResultSelector(scoped ? "scoped" : "guide", "~" + find.Substring(5), prefix);
             Uri target;
             string status = ConfirmLink(tabs, doc, expected, selection, visited, out target);
             if (status != "stable") return status;

@@ -203,6 +203,24 @@ class WebHandoff(TestCase):
         self.image.assert_not_called()
         self.submit.assert_not_called()
 
+    def test_scoped_guide_needs_explicit_click_and_matching_open_browser(self):
+        command = "On docs.example.org/manual, follow Tools then follow Painting in Chrome"
+        for approval in (False, None, 1, "true"):
+            with self.assertRaisesRegex(ProbeError, "tabs_window"):
+                self.act(command, approved_links=approval, allow_start=True, approved_search=True)
+        self.helper.assert_not_called()
+        self.select.side_effect = ProbeError("named_missing")
+        self.assertEqual(self.act(command, approved_links=True, allow_start=True), "closed")
+        self.start.assert_not_called()
+        self.select.side_effect = None
+        self.receive.side_effect = ["ready", "stable", "candidate tools/", "stable", "page",
+                                    "candidate tools/painting.html", "stable", "page"]
+        self.assertEqual(self.act(command, approved_links=True), "guide_opened")
+        self.assertEqual([call.args[1].url for call in self.submit.call_args_list],
+                         ["https://docs.example.org/manual/tools/", "https://docs.example.org/manual/tools/painting.html"])
+        self.assertNotIn("example.org", str(self.work.session.run.emit.call_args_list))
+        self.work.session.model_call.assert_not_called()
+
     def test_guide_progress_matches_each_verified_tab(self):
         self.receive.side_effect = ["ready", "stable", "page", "candidate tutorial/", "stable", "page",
                                     "candidate tutorial/controlflow.html", "stable", "page"]

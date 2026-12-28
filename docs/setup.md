@@ -1152,6 +1152,35 @@ link can stop a route. A matching address does not verify that a page
 loaded correctly. The browser may contact other sites, redirect or log
 visits. Move the mouse or press Esc to stop pending steps.
 
+### Follow links on another documentation site
+
+In the Windows source preview, start on a public documentation page
+you trust in Chrome or Edge. Type the host and optionally the section
+you want to stay inside. For example, if the selected tab is already
+under `https://docs.example.org/manual/`, type this in **Ask**.
+
+> On docs.example.org/manual/, follow Getting started then follow Keyboard shortcuts in Chrome
+
+Replace the example host and labels with the ones you see. Press Enter
+to review the route, then click **Follow links**. This action always
+requires a click, including when automatic visits to catalog sites are
+enabled. It cannot start a browser or navigate to the starting site.
+
+Supported host patterns are `docs.<project>.org`, `.com`, `.net`, `.io`,
+`.dev` and `<project>.readthedocs.io`. Google Docs is excluded. Use a
+short ASCII project name and up to six directory levels. Omit the
+scheme. The starting page and each eligible link must use HTTPS and
+stay inside the specified host and directory. Use the full visible
+link label, including words and numbers, with spaces for punctuation.
+Each of up to three steps must identify a single eligible destination.
+Query strings, many account and download paths, and links that loop
+back to an earlier address are rejected.
+
+The site controls its content and can redirect your browser or see
+signed-in visits. A redirect can occur before the cursor checks the
+new tab and stops. The cursor leaves earlier tabs open. No model reads
+page text and the app keeps the route out of its run log.
+
 ### Search and open a result
 
 In **Ask**, type one of these requests. Omit the browser name if you

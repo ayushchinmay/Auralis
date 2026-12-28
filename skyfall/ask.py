@@ -404,11 +404,11 @@ class Workspace:
                       "\nOpen the menus yourself. The pointer follows for up to 8 seconds.", "scheduled")
 
     def visit(self, text, *, boundary, stop, allow_start=False, approved_search=False,
-              ai=False, allow_tools=False, progress=None):
+              approved_links=False, ai=False, allow_tools=False, progress=None):
         from .websites import visit_page
         self.discard()
         state = visit_page(self, text, boundary, stop, allow_start=allow_start, approved_search=approved_search,
-                           ai=ai, allow_tools=allow_tools, progress=progress)
+                           approved_links=approved_links, ai=ai, allow_tools=allow_tools, progress=progress)
         if isinstance(state, Review):
             return state
         title, detail = {

@@ -1,5 +1,22 @@
 # Open Computer Use measurements
 
+## Following links in a user-named documentation section
+
+The Windows source preview passed the Chrome and Edge guide fixtures
+on private desktops. Automatic website permissions were on. A typed
+section request still paused for review. A mismatched host caused no
+handoff. The cursor selected the exact Reference link among a longer
+title, a lookalike host, a private path and a link outside the section.
+It stopped before reopening its starting page. A second request opened
+More Functions and Reference examples in order. The server observed
+both visits and the browser showed the expected final title.
+
+The lab mapped the requested documentation prefixes to a loopback
+server and simulated foreground and input checks. The tests used no
+external websites or model calls. Unit tests separately checked HTTPS
+address construction for hosts outside the catalog. Live site layouts
+and redirects remain unverified.
+
 ## Windows 0.142.0
 
 The installed app ran against offline practice boards in disposable

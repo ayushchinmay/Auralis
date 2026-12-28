@@ -200,7 +200,9 @@ See [web permissions and verification](docs/setup.md#open-a-website-or-search).
 Tutorial in Chrome” and choose **Open guide**. To keep going from that
 tab, try “In the Python docs, follow Control Flow Tools in Chrome”.
 The cursor opens each matching link in a new tab and checks the address
-before continuing. See [supported guides and limits](docs/setup.md#follow-documentation-links).
+before continuing. In the Windows source preview, you can also follow
+links on an already open documentation site outside the catalog.
+See [supported guides and limits](docs/setup.md#follow-documentation-links).
 
 **Open a guide and the tool it explains.** In **Ask**, try “Show me how
 to debug Python in VS Code with docs in Chrome” and choose **Open both**.

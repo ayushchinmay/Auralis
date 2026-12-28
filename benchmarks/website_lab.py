@@ -38,6 +38,13 @@ LINKS = {
     "Python tutorial": """
     <h3><a href="control.html">4. More Control Flow Tools</a></h3>
     <a href="functions.html">5. More Functions</a>""",
+    "Functions": """
+    <a href="../">Reference</a>
+    <a href="control.html">Reference</a>
+    <a href="private/secret.html">Reference</a>
+    <a href="functions.html">Reference index</a>
+    <a href="reference.html">Reference examples</a>
+    <a href="https://docs.python.org.example.invalid/3/tutorial/ref.html">Reference</a>""",
     "Control flow": """
     <a href="control.html">This page</a>
     <a href="changed.html">Next chapter</a>
@@ -258,6 +265,7 @@ def exercise_sites(name, home, job, app):
     catalog = {"docs.python.org/3/": "Python guide", "docs.python.org/3/tutorial/": "Python tutorial",
                "docs.python.org/3/tutorial/control.html": "Control flow",
                "docs.python.org/3/tutorial/functions.html": "Functions",
+               "docs.python.org/3/tutorial/reference.html": "Reference examples",
                "docs.python.org/3/tutorial/changed.html": "Changed chapter",
                "github.com/": "Project page", "www.youtube.com/results?search_query=KiCad+tutorials": "Search page",
                "www.wikipedia.org/": "Redirect", "www.reddit.com/": "Forum",
@@ -416,7 +424,7 @@ def exercise_sites(name, home, job, app):
         stack.enter_context(patch.object(websites.Visit, "url", property(offline)))
         stack.enter_context(patch.object(websites.Result, "url", property(offline)))
         stack.enter_context(patch.object(web_guides.Guide, "prefix",
-                                         property(lambda task: base + web_guides.GUIDES[task.site][0])))
+                                         property(lambda task: base + (task.site if task.scoped else web_guides.GUIDES[task.site][0]))))
         try:
             wait()
             check(panel.site_toggle.winfo_ismapped() and not panel.auto_sites.get(), "website default")
@@ -518,10 +526,32 @@ def exercise_sites(name, home, job, app):
                 active("Functions")
                 check(len(submitted) == 7 and submitted[-1] == "Changed chapter" and seen == submitted + ["Functions"],
                       "guide redirect or replay")
+
+                def scoped(route, expected):
+                    requested.clear()
+                    panel.text.set(route + suffix)
+                    panel.open_destination(automatic=True)
+                    check(not panel.busy and not panel.automatic_action() and
+                          panel.open_button.cget("text") == "Follow links" and
+                          "Reference" in panel.detail.cget("text"), "typed scope requires preview and click")
+                    panel.open_button.invoke()
+                    wait(expected)
+
+                scoped("On docs.example.org/manual/, follow Reference", "Check the current tab")
+                check(len(submitted) == 7, "unrelated origin visited")
+                scoped("On docs.python.org/3/tutorial/, follow Reference then follow More Functions", "Stopped at the guide")
+                active("Control flow")
+                check(len(submitted) == 8 and submitted[-1] == seen[-1] == "Control flow", "scope or cycle")
+                scoped("On docs.python.org/3/tutorial/, follow More Functions then follow Reference examples",
+                       "Guide opened")
+                active("Reference examples")
+                check(len(submitted) == 10 and submitted[-2:] == seen[-2:] == ["Functions", "Reference examples"],
+                      "incomplete scoped route")
                 check(not session.router and not any(word in str(run.events).lower() for word in
-                      ("tutorial", "python guide", "control flow", "functions", authority, "docs.python.org")), "guide log")
+                      ("tutorial", "python guide", "control flow", "functions", authority, "docs.python.org",
+                       "reference", "docs.example.org")), "guide log")
                 return dict(browser=browser, voice=True, current=True, chain=3, ambiguous=True,
-                            wrong_guide=True, self_link=True, stopped=True, redirect_rejected=True)
+                            wrong_guide=True, self_link=True, stopped=True, redirect_rejected=True, typed_scope=True)
             with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
                 audio = synthesize(sample, "open git hub in "+browser.lower(), "Zira")
                 draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
@@ -580,7 +610,7 @@ def exercise_sites(name, home, job, app):
             wait("Check the browser")
             active("Other results")
             panel.open_button.invoke()
-            check(not panel.busy and panel.reviewed_search and len(submitted) == 5 and
+            check(not panel.busy and panel.reviewed_web_request and len(submitted) == 5 and
                   seen[5:] == ["Changed query", "Other results"], "query replay or missed redirect")
             requested.clear()
             panel.text.set("Search YouTube for board design and open the second video")

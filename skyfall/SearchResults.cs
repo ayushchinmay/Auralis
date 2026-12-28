@@ -89,7 +89,7 @@ static partial class BrowserNav
             string id;
             if (selection.prefix != null) {
                 id = GuidePath(selection.prefix, href);
-                if (id == null) continue;
+                if (id == null || (selection.kind == "scoped" && PrivateGuidePath.IsMatch(id))) continue;
             } else {
                 var match = (selection.kind == "video" ? VideoAddress : QuestionAddress).Match(href);
                 if (!match.Success) continue;
@@ -98,8 +98,11 @@ static partial class BrowserNav
             if (selection.words != null) {
                 Require(!link.Current.IsPassword);
                 string title = link.Current.Name;
-                if (String.IsNullOrEmpty(title) || title.Length > 512 ||
-                    Words(title).IndexOf(selection.words, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (String.IsNullOrEmpty(title) || title.Length > 512) continue;
+                string normalized = Words(title);
+                if (selection.kind == "scoped" ?
+                    !String.Equals(normalized, selection.words, StringComparison.OrdinalIgnoreCase) :
+                    normalized.IndexOf(selection.words, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 if (ids.Add(id)) {
                     if (selected != null) return new SearchMatch(); // Ambiguous across distinct content IDs.
                     selected = new SearchMatch { key = id, order = RuntimeKey(link) + ":" + id + ":" + Digest(title),
