@@ -254,6 +254,36 @@ class ModelDeadlines(unittest.TestCase):
         self.assertTrue(0 < self.timeouts[0] <= .05)
         self.assertEqual(self.timeouts[1], 3)
 
+    def test_cleanup_snapshot_is_scoped_and_never_replaces_admission_or_suppresses_unload(self):
+        import json
+        for ctx, gpu, expected in ((2048, 100, False), (2048, 80, True), (4096, 100, None),
+                                   (2048, True, None), (2048, 101, None)):
+            with self.subTest(ctx=ctx, gpu=gpu):
+                evidence = dict(num_ctx=2048, selected_model=None, vram_spill=None)
+                self.peer(self.active)
+                self.peer(b'{"models":[]}')
+                current = dict(name="fixture", digest=self.digest, size=100, size_vram=gpu, context_length=ctx)
+                self.peer(json.dumps({"models": [current]}).encode())
+                self.peer(self.active)
+                unload = self.peer(b'{"done":true}')
+                self.peer(b'{"models":[]}')
+                with ModelStop() as job, self.assertRaisesRegex(ProbeError, "control_cancelled"):
+                    with exclusive_turn(self.client, "fixture", {"num_ctx": 2048}, "30s",
+                                        digest=self.digest, evidence=evidence):
+                        job.stop()
+                        job.check()
+                self.assertIs(evidence["vram_spill"], expected)
+                self.assertEqual("residency_at_unload" in evidence, expected is not None)
+                self.assertTrue(evidence["evicted"])
+                self.assertIsNone(evidence["selected_model"])
+                from skyfall.audit import packet
+                report = packet([dict(evidence, event="probe", status="control_cancelled", candidate="private")])
+                self.assertEqual("(at unload)" in report, expected is not None)
+                self.assertNotIn("private", report)
+                with unload.makefile("rb") as request:
+                    self.assertIn(b'"keep_alive": 0', request.read())
+                self.assertFalse(self.sockets)
+
     def test_cancelled_job_still_unloads_and_checks_residency(self):
         self.peer(self.active)
         self.peer(b'{"models":[]}')

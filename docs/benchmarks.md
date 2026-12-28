@@ -1,5 +1,40 @@
 # Open Computer Use measurements
 
+## Windows takeover during local inference
+
+After 0.169.0, the [interruption lab](../benchmarks/inference_lab.py)
+started a fresh accessibility lookup immediately after cancellation,
+before joining the worker. Both runs used a private Ollama process,
+Qwen 3.5 4B, a 2,048-token context and a 6 GiB GPU. A timer requested
+cancellation 60 ms into the HTTP response wait. The table gives elapsed
+milliseconds from the actual stop signal for return and empty residency.
+Lookup timing starts when the next direct request begins.
+
+| Run | Phase | Return to dispatcher | Empty Ollama inventory | Direct UIA lookup |
+| --- | --- | ---: | ---: | ---: |
+| Initial | Loading | 7.620 | 4301.099 | 234.981 |
+| Initial | Resident | 0.733 | 131.148 | 227.877 |
+| Initial | Resident | 20.377 | 212.420 | 219.939 |
+| Initial | Resident | 0.562 | 172.889 | 224.766 |
+| With unload evidence | Loading | 7.623 | 4124.545 | 203.971 |
+| With unload evidence | Resident | 21.361 | 213.485 | 224.093 |
+| With unload evidence | Resident | 11.014 | 164.426 | 229.672 |
+| With unload evidence | Resident | 16.009 | 138.716 | 206.490 |
+
+Each direct lookup began while the model worker was still active. Both
+cold lookups completed before cleanup. The offscreen control correctly
+returned hidden. The interrupted walkthrough drew no steps and activated
+no controls. Each stop led to one unload. Free GPU memory returned to
+6,285,164,544 bytes after each trial and a fresh AI lookup succeeded at
+the end of each series. For the cold stop, the initial run had no spill
+reading. The second run confirmed full GPU residency at unload using the
+existing identity and context checks. Neither cancelled cold probe admitted a model.
+
+Run `python -B -m benchmarks.inference_lab --trials 3` on a Windows lab
+branch with the default port idle. The run directory contains
+`takeover.json` and a redacted critic packet. These timings exclude key
+detection, actual window activation and competitor measurements.
+
 ## Windows 0.169.0 installer
 
 The [Windows x64 installer](SHA256SUMS-0.169.0.txt) passed install,

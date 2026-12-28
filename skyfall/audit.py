@@ -118,6 +118,8 @@ def public_row(row):
             public[key] = value if type(value) in (float, int) and 0 <= value < 1e9 else None
         for key in ("schema_ok", "vram_spill"):
             public[key] = row[key] if type(row.get(key)) is bool else None
+        if row.get("residency_at_unload") is True and public["vram_spill"] is not None:
+            public["residency_at_unload"] = True
         if row.get("cuda_restart") is True:
             public["cuda_restart"] = True
         if type(row.get("evicted")) is bool:
@@ -293,6 +295,8 @@ def packet(events):
             cells = [row.get(k) for k in ("role", "rank", "cold_ms", "load_ms", "probe_ms",
                                           "vram_spill", "schema_ok", "status", "selected_model",
                                           "evicted", "eviction_ms")]
+            if row.get("residency_at_unload"):
+                cells[5] = str(cells[5]) + " (at unload)"
             lines.append("| " + " | ".join("-" if v is None else str(v) for v in cells) + " |")
     if any(r.get("cuda_restart") for r in rows):
         lines += ["", "The router repeated a cold probe after restarting its private CUDA server."]

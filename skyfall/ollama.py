@@ -346,6 +346,17 @@ def require_identity(model, digest):
         raise ProbeError("model_changed")
 
 
+def record_residency(row, model):
+    """Record only validated byte counts. This alone never admits a model."""
+    size, gpu = model.get("size"), model.get("size_vram")
+    if type(size) is not int or type(gpu) is not int or not 0 <= gpu <= size or size == 0:
+        return False
+    row["vram_spill"] = row.get("vram_spill") is True or gpu < size
+    row["resident_bytes"] = size
+    row["vram_bytes"] = gpu
+    return True
+
+
 @contextmanager
 def exclusive_turn(client, tag, options, keep_alive, *, digest, evidence=None, before_load=None):
     """Start only from empty /ps. A failed cleanup aborts the whole sweep."""
@@ -373,6 +384,15 @@ def exclusive_turn(client, tag, options, keep_alive, *, digest, evidence=None, b
             if running:
                 require_identity(running.get(tag), digest)
                 require_identity(client.models("tags").get(tag), digest)
+                # Stop may have interrupted the first post-load inventory.
+                # Reuse the verified cleanup snapshot without another request
+                # or changing the decision to unload.
+                context = running[tag].get("context_length")
+                if (evidence is not None and evidence.get("vram_spill") is None
+                        and len(running) == 1 and type(context) is int and context > 0
+                        and context == options.get("num_ctx") == evidence.get("num_ctx")
+                        and record_residency(evidence, running[tag])):
+                    evidence["residency_at_unload"] = True
                 client.call("generate", {**request, "prompt": "", "keep_alive": 0})
                 running = client.models("ps")
             while True:

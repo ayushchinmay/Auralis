@@ -8,7 +8,7 @@ import time
 import zlib
 
 from .config import ROLES, unique_keys
-from .ollama import ProbeError, check_model_stop, exclusive_turn, generate, require_identity
+from .ollama import ProbeError, check_model_stop, exclusive_turn, generate, record_residency, require_identity
 
 
 SMOKE_SCHEMA = {
@@ -97,13 +97,9 @@ def check_residency(client, row, config, digest):
         raise ProbeError("unexpected_residency")
     model = running[tag]
     require_identity(model, digest)
-    size, gpu = model.get("size"), model.get("size_vram")
-    if type(size) is not int or type(gpu) is not int or not 0 <= gpu <= size or size == 0:
+    if not record_residency(row, model):
         return "unknown_residency"
-    # Preserve evidence of a spill even if the warm sample later fits.
-    row["vram_spill"] = row["vram_spill"] is True or gpu < size
-    row["resident_bytes"] = size
-    row["vram_bytes"] = gpu
+    size, gpu = row["resident_bytes"], row["vram_bytes"]
     if type(model.get("context_length")) is not int or model["context_length"] != row["num_ctx"]:
         return "context_unverified"
     if row["role"] == "planner_critic":

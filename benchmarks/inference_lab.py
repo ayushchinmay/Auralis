@@ -14,10 +14,10 @@ from benchmarks.linux_lab import check
 from skyfall.audit import Run, branch
 from skyfall.config import load_config
 from skyfall.interruption import DispatchGuard
-from skyfall.local import panel_client
+from skyfall.local import offline, panel_client
 from skyfall.ollama import ProbeError, probe_lock
-from skyfall.router import elapsed
 from skyfall.session import Session
+from skyfall.startup import vram_monitor
 from skyfall.tours import parse
 from skyfall.windows import compiled_helper, helper_process
 
@@ -73,6 +73,14 @@ def trial(session, client, phase):
                 except ProbeError as exc:
                     times["returned"] = time.perf_counter_ns()
                     check(str(exc) == "tabs_cancelled" and stop.is_set(), "cancellation reason")
+            # Issue a fresh, deterministic request before joining the worker.
+            # No new AI task or UI action is authorized by the cancelled turn.
+            draining = session.models.busy
+            start = time.perf_counter_ns()
+            direct = session.preview("Track Volume", False)
+            times["direct"] = time.perf_counter_ns()
+            check(direct["result"] == "hidden" and session.pending is None and not session.can_undo,
+                  "direct lookup")
         finally:
             finished.set()
             sent.set()
@@ -83,10 +91,11 @@ def trial(session, client, phase):
         check(events["unload"] == 1 and "empty" in times and not client.models("ps"), "release")
         with probe_lock(session.run.directory.parent):
             pass
-    start = time.perf_counter_ns()
-    direct = session.preview("Track Volume", False)
-    check(direct["result"] == "hidden" and not session.router and session.pending is None, "direct lookup")
-    return dict(phase=phase, calls=events, direct_ms=elapsed(start),
+    check(events == {"probe": int(phase == "probe"), "user": int(phase == "user"), "unload": 1},
+          "unexpected request or retry")
+    return dict(phase=phase, calls=events, draining=draining,
+                direct_ms=round((times["direct"]-start)/1e6, 3),
+                direct_before_empty=times["direct"] < times["empty"],
                 offset_ms=round((times["stop"]-times["sent"])/1e6, 3),
                 return_ms=round((times["returned"]-times["stop"])/1e6, 3),
                 empty_ms=round((times["empty"]-times["stop"])/1e6, 3))
@@ -99,19 +108,28 @@ def main():
     if os.name != "nt" or not branch().startswith("lab/") or not 1 <= args.trials <= 12:
         raise SystemExit("Use a Windows lab branch and 1 to 12 trials.")
     config, run = load_config(Path("config.yaml")), Run()
+    settings = config["ollama"]
+    check(settings["url"] == "http://127.0.0.1:11434" and not settings["auto_pull"]
+          and offline(11434), "private server required")
     print(run.directory.name, flush=True)
     with (compiled_helper(run, "ControlFixture") as program,
           helper_process(program, "studio") as (fixture, reply),
-          panel_client(config["ollama"]) as client,
+          vram_monitor() as read_free,
+          panel_client(settings) as client,
           patch("skyfall.session.panel_client", return_value=nullcontext(client)),
           closing(Session(config, run)) as session):
+        check(client.port != 11434 and client.private_cuda and read_free, "private CUDA required")
         check(reply() == "ready" and not client.models("ps"), "fixture or daemon busy")
+        free_before = read_free()
+        check(type(free_before) is int, "VRAM telemetry unavailable")
         session.attach(fixture.pid, find=True)
         rows = []
         for phase in ("probe", *(["user"] * args.trials)):
             row = trial(session, client, phase)
             rows.append(row)
-            print(phase, row["return_ms"], row["empty_ms"], row["calls"], flush=True)
+            row["free_after_bytes"] = read_free()
+            check(type(row["free_after_bytes"]) is int, "lost VRAM telemetry")
+            print(json.dumps(row), flush=True)
         # Prove the next independent request works after repeated cancellation and cleanup.
         result = session.preview("audio normalization button", True)
         session.release_model()
@@ -121,8 +139,18 @@ def main():
         fixture.stdin.flush()
         check(reply() == "0", "fixture activated")
     probes = [e for e in run.events if e["event"] == "probe"]
+    interrupted = [p for p in probes if p["status"] == "control_cancelled"]
+    check(len(interrupted) == 1 and interrupted[0].get("evicted") and not interrupted[0]["selected_model"]
+          and interrupted[0]["vram_spill"] is not None, "missing interrupted load evidence")
+    selected = [p for p in probes if p["selected_model"]]
+    check(len(selected) == args.trials + 1 and all(
+        p["vram_spill"] is False and p["resident_bytes"] == p["vram_bytes"] > 0
+        for p in selected), "unverified GPU admission")
     run.finish(False)
-    print(json.dumps(dict(rows=rows, probes=probes, activations=0, resumed=True), allow_nan=False))
+    report = dict(rows=rows, probes=probes, activations=0, resumed=True, free_before_bytes=free_before)
+    with (run.directory / "takeover.json").open("x", encoding="utf8") as output:
+        json.dump(report, output, indent=2, allow_nan=False)
+    print(json.dumps(report, allow_nan=False))
 
 
 if __name__ == "__main__":
