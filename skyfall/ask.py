@@ -394,6 +394,10 @@ class Workspace:
             return state
         title, detail = {
             "opened": ("Website opened", "Verified the new tab and destination address. Check the page before signing in."),
+            "reused": ("Existing tab verified", "The title and site address match. No new tab was opened."),
+            "ambiguous": ("Several tabs match", "Specify a longer title with Switch tab. No address was sent."),
+            "wrong_site": ("Check the address", "The title matched but the site could not be verified. No address was sent."),
+            "tab_uncertain": ("Check the tab", "Could not verify the selection. No address was sent."),
             "multiple": ("Several browser windows", "A website request requires one visible browser window."),
             "closed": ("Browser closed", "Open the browser first. For new visits you can enable Start apps if needed."),
             "limit": ("Batch limit", "Startup and each new tab need one step. Try a shorter request."),

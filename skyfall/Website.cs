@@ -70,6 +70,28 @@ static partial class BrowserNav
             Uri.UnescapeDataString(pair.Replace('+', ' '));
     }
 
+    static string VerifyReusedTab(Uri expected, string term, string result)
+    {
+        // A title is controlled by the page. Check the selected document
+        // twice and never navigate again if a title led to a different site.
+        try {
+            var before = VisitTabs();
+            string key = null;
+            for (int i = 0; i < 2; ++i) {
+                var view = ReadStrip();
+                var doc = VisibleDocument();
+                if (MatchTab(view, term) != view.selected || doc == null ||
+                    !MatchesPage(expected, doc, false) || !VisitTabs().Same(before))
+                    return "wrong " + result;
+                string current = RuntimeKey(doc);
+                if (i == 1 && current == key) return "verified " + result;
+                key = current;
+                Require(!cancel.WaitOne(120));
+            }
+        } catch (Exception) { Check(); }
+        return "wrong " + result;
+    }
+
     static string WatchVisit()
     {
         timeLimit = 11000;
@@ -77,6 +99,18 @@ static partial class BrowserNav
         Require(line.Length < 1024);
         if (line.StartsWith("article ", StringComparison.Ordinal)) return WatchArticle(line);
         if (line.StartsWith("guide ", StringComparison.Ordinal)) return WatchGuide(line);
+        var reuse = Regex.Match(line, @"\Areuse ([A-Za-z0-9+/=]{4,88}) ");
+        string term = null;
+        if (reuse.Success) {
+            line = line.Substring(reuse.Length);
+            var address = new Uri(line, UriKind.Absolute);
+            string encoded = reuse.Groups[1].Value;
+            term = Words(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(encoded)));
+            string result = SwitchTab(new string[] { "match", encoded });
+            if (result == "present" || result.StartsWith("opened ", StringComparison.Ordinal))
+                return VerifyReusedTab(address, term, result);
+            if (result != "missing") return result;
+        }
         var follow = Regex.Match(line, @"\A(video|question) ([1-3]|~[A-Za-z0-9+/=]{4,88}) ");
         if (follow.Success) {
             timeLimit = 27000;
@@ -85,11 +119,13 @@ static partial class BrowserNav
         var expected = new Uri(line, UriKind.Absolute);
         var before = VisitTabs();
         Require(before.ids.Length <= (follow.Success ? 98 : 99));
-        Console.WriteLine("ready");
+        Console.WriteLine(term == null ? "ready" : "absent");
         Console.Out.Flush();
         if (Console.ReadLine() != "check") return "stopped";
         var current = VisitTabs();
         if (!current.Same(before)) return "changed";
+        if (term != null && (MatchTab(ReadStrip(), term) != -1 || !VisitTabs().Same(current)))
+            return "changed";
         Console.WriteLine("stable");
         Console.Out.Flush();
         if (Console.ReadLine() != "observe") return "stopped";

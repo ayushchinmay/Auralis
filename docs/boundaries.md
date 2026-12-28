@@ -1442,6 +1442,15 @@ content, a model, a live tab label or an arbitrary URL field. A guide
 may supply a constrained relative path as described below.
 
 Website visits on Enter or speech need their own temporary opt-in.
+The combined “Switch to … tab or open it” command requires both
+navigation and site permission for hands-free use. Require a single
+window. On a unique title match select at most once, then verify the
+selected document against the catalog address twice. Never submit an
+address after a match, ambiguity, cancellation or failed check. Only
+explicit absence before and after the focus transfer permits a new
+visit. Title matching can miss an open site. The strip can still change
+between the final check and submission. No page content grants permission.
+
 Starting a closed browser automatically also needs startup permission.
 Search terms require manual review every time. Exclude common sensitive
 patterns, show the provider and exact normalized terms, and encode one

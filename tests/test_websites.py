@@ -122,6 +122,19 @@ class SiteCommands(TestCase):
         panel.auto_open.get.return_value = True
         panel.navigation_action.return_value = "Search web"
         self.assertFalse(Panel.automatic_action(panel))
+        panel.navigation_action.return_value = "Switch or open"
+        for sites, tabs in ((True, False), (False, True), (False, False), (True, True)):
+            panel.auto_sites.get.return_value = sites
+            panel.auto_open.get.return_value = tabs
+            self.assertEqual(Panel.automatic_action(panel), sites and tabs)
+
+    def test_fallback_is_explicit_and_only_for_known_titles(self):
+        self.assertEqual(request("Switch to my Google Drive tab or open it in Edge"),
+                         Visit("msedge", "Google Drive", reuse=True))
+        for site in ("github.com", "X", "Github then send", "bank", "not github", "google search"):
+            self.assertIsNone(request(f"Switch to {site} tab or open it in Chrome"))
+        with self.assertRaises(ValueError):
+            Visit("chrome", "Google", "notes", reuse=True)
 
     def test_only_one_encoded_argument_no_shell(self):
         browser = Path("Browser Files/chrome.exe")
@@ -136,6 +149,25 @@ class SiteCommands(TestCase):
 
 
 class WebHandoff(TestCase):
+    def test_switch_or_open_needs_both_permissions_and_positive_absence(self):
+        command = "Switch to GitHub tab or open it in Chrome"
+        with self.assertRaisesRegex(ProbeError, "tabs_window"):
+            self.act(command)
+        self.helper.assert_not_called()
+        for frames, state in ((["ready"], "unavailable"), (["ambiguous"], "ambiguous"),
+                              (["absent", "changed"], "unavailable"), (["reuse", "stale"], "tab_uncertain"),
+                              (["reuse", "wrong present"], "wrong_site"),
+                              (["reuse", "verified present"], "reused"),
+                              (["reuse", "verified opened 0 1 " + "a"*64], "reused")):
+            self.receive.side_effect = frames
+            self.assertEqual(self.act(command, allow_tools=True), state)
+            self.submit.assert_not_called()
+        self.assertEqual(self.work.title_receipt.handle, 18)
+        self.receive.side_effect = ["absent", "stable", "opened"]
+        self.assertEqual(self.act(command, allow_tools=True), "opened")
+        self.submit.assert_called_once_with(self.path, Visit("chrome", "GitHub", reuse=True))
+        self.work.session.model_call.assert_not_called()
+
     def setUp(self):
         self.stop = ApprovalStop()
         self.work = Workspace(Mock(config={"safety": {"max_batch": 4}}))

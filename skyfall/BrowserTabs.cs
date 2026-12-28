@@ -64,7 +64,7 @@ static partial class BrowserNav
 
     static string TabLabel(string name)
     {
-        return edge ? WithoutMemoryUsage(name) : name;
+        return WithoutMemoryUsage(name);
     }
 
     static TabView ReadStrip()
@@ -116,9 +116,9 @@ static partial class BrowserNav
         return matches.Length == 1 ? matches[0] : matches.Length == 0 ? -1 : -2;
     }
 
-    static string SwitchTab()
+    static string SwitchTab(string[] supplied = null)
     {
-        string[] args = Console.ReadLine().Split(' ');
+        string[] args = supplied ?? Console.ReadLine().Split(' ');
         bool undo = args[0] == "undo";
         string term = null;
         int destination = -1, from = -1;
@@ -144,7 +144,7 @@ static partial class BrowserNav
         }
 
         // The parent verifies the request and focus only after a unique match.
-        Console.WriteLine("ready");
+        Console.WriteLine(supplied == null ? "ready" : "reuse");
         Console.Out.Flush();
         if (Console.ReadLine() != "select") return "stopped";
         Check();

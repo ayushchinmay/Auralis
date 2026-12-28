@@ -1,5 +1,23 @@
 # Open Computer Use measurements
 
+## Windows tab reuse in 0.126.0
+
+In Chrome and Edge the installed app recognized a synthesized “Switch
+to GitHub tab or open it” request naming the browser. Site permission
+and startup alone did not dispatch it. Adding tab permission allowed
+the visit. A repeat verified the selected tab without a new visit.
+After navigating elsewhere, the app selected the existing match and
+**Review undo** restored the prior tab. A YouTube title on the wrong
+path failed address verification. Two GitHub titles blocked selection.
+The server received exactly the three intended page requests per trial.
+
+These were loopback fixtures on private desktops with a simulated
+foreground and input clock. No microphone, public sites, personal
+browser profiles or model calls were used. Both source and installed
+trials passed. The installed trial exercised the panel's undo button.
+The isolated 0.125.0 upgrade also passed restart, recovery, uninstall
+and retention checks for preferences, routines and a user note.
+
 ## Windows tab switching in 0.125.0
 
 The installed build switched to a unique GitHub fixture tab and restored

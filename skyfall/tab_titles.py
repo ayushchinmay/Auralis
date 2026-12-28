@@ -113,6 +113,10 @@ def exchange(channel, command, authorize, stop, window, previous, undo):
     child.stdin.write(b"select\n")
     child.stdin.flush()
     state = receive(cancelled=stop)
+    return selection_result(state, window, previous, undo)
+
+
+def selection_result(state, window, previous, undo):
     if state == "present" and not undo:
         return "present", previous
     if state == "undone" and undo:

@@ -12,7 +12,7 @@ from . import guide_topics, launch, named_window, target, web_guides
 from .app_guide import public_topic
 from .interruption import DispatchGuard
 from .ollama import ProbeError
-from .tab_titles import BROWSERS, SCOPE
+from .tab_titles import BROWSERS, SCOPE, selection_result
 from .windows import bundled_helpers, compiled_helper, helper_process
 
 
@@ -64,10 +64,13 @@ class Visit:
     query: str = ""
     rank: int = 0
     title: str = ""
+    reuse: bool = False
 
     def __post_init__(self):
         if self.app not in BROWSERS.values() or self.site not in SITES or type(self.query) is not str:
             raise ValueError("Invalid browser or site")
+        if type(self.reuse) is not bool or self.reuse and (self.query or len(self.site) < 2):
+            raise ValueError("Invalid tab fallback")
         if (type(self.rank) is not int or not 0 <= self.rank <= len(ORDINALS) or type(self.title) is not str
                 or self.follow and (self.site not in KINDS or not self.query)):
             raise ValueError("Invalid result request")
@@ -84,6 +87,8 @@ class Visit:
         return bool(self.rank or self.title)
 
     def instruction(self):
+        if self.reuse:
+            return "reuse " + b64encode(self.site.encode("ascii")).decode("ascii") + " " + self.url
         if not self.follow:
             return self.url
         selector = "~" + b64encode(self.title.encode("ascii")).decode("ascii") if self.title else str(self.rank)
@@ -152,6 +157,11 @@ def request(text, image=None):
         return task
     if length > 160:
         return None
+    if match := re.fullmatch(r"switch to (?:(?:my|the) )?([a-z0-9 ]+) tab or open it", command.lower()):
+        site = ALIASES.get(match[1])
+        if site and site.lower() == match[1] and len(site) >= 2:
+            return Visit(app, site, reuse=True)
+        return None
     if match := OPEN.fullmatch(command.lower()):
         if site := ALIASES.get(match[1]):
             return Visit(app, site)
@@ -182,7 +192,7 @@ def _submit(path, visit):
         raise ProbeError("launch_failed") from None
 
 
-def _observe(run, window, guard, stop, path, visit, progress):
+def _observe(run, window, guard, stop, path, visit, progress, *, work=None):
     pid, handle, verify, focus = window
     verify(stop)
     with compiled_helper(run, "BrowserNav") as program, helper_process(
@@ -204,7 +214,29 @@ def _observe(run, window, guard, stop, path, visit, progress):
 
         guard.check()
         send(visit.instruction())
-        if receive(cancelled=stop) != "ready":
+        state = receive(cancelled=stop)
+        if visit.reuse and state == "ambiguous":
+            return "ambiguous"
+        if visit.reuse and state == "reuse":
+            verify(stop)
+            focus(guard)
+            guard.check()
+            verify(stop)
+            guard.check()
+            work.title_receipt = None
+            send("select")
+            reply = receive(cancelled=stop)
+            verify(stop)
+            guard.check()
+            check, _, result = reply.partition(" ")
+            if check not in ("verified", "wrong"):
+                return "tab_uncertain"
+            selected, receipt = selection_result(result, (visit.app, pid, handle), None, False)
+            if selected not in ("opened", "present"):
+                return "tab_uncertain"
+            work.title_receipt = receipt
+            return "wrong_site" if check == "wrong" else "reused"
+        if state != ("absent" if visit.reuse else "ready"):
             return "unavailable"
         verify(stop)
         focus(guard)
@@ -215,6 +247,8 @@ def _observe(run, window, guard, stop, path, visit, progress):
             return "unavailable"
         verify(stop)
         guard.check()
+        if visit.reuse:
+            work.title_receipt = None
         _submit(path, visit)
         # Each handoff is one-shot. A failed search cannot authorize a follow-up.
         failure = "unverified"
@@ -361,6 +395,8 @@ def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search
     app = visit.app
     limit = work.session.config["safety"]["max_batch"]
     guide = isinstance(visit, web_guides.Guide)
+    if not guide and visit.reuse and allow_tools is not True:
+        raise ProbeError("tabs_window")
     steps = visit.count if guide else (2 if visit.follow else 1)
     if limit < steps:
         return "limit"
@@ -387,9 +423,10 @@ def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search
             raise ProbeError("named_changed")
         caller()
         guard = stack.enter_context(DispatchGuard(boundary, stop, target_focus=window[1]))
-        result = _observe(run, window, guard, stop, path, visit, progress)
-        confirmed = result in ("opened", "followed", "guide_opened")
-        run.emit(dict(event="browser_navigation", action="website", status="opened" if confirmed else result))
+        result = _observe(run, window, guard, stop, path, visit, progress, work=work)
+        confirmed = result in ("opened", "followed", "guide_opened", "reused")
+        status = "unverified" if result in ("wrong_site", "tab_uncertain") else result
+        run.emit(dict(event="browser_navigation", action="website", status="opened" if confirmed else status))
         if confirmed and bundled_helpers() and not stop.is_set():
             try:
                 action = KINDS[visit.site] + "result" if result == "followed" else ("webguide" if guide else "website")

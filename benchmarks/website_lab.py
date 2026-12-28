@@ -237,7 +237,8 @@ def topic_trial(topic, panel, run, wait, active, children, requested, submitted,
 def exercise_sites(name, home, job, app):
     topic = app if app in TOPICS else None
     guides = app.startswith("guide-")
-    app = topic.rsplit("-", 1)[1] if topic else app.removeprefix("guide-")
+    reuse = app.startswith("reuse-")
+    app = topic.rsplit("-", 1)[1] if topic else app.removeprefix("guide-").removeprefix("reuse-")
     check(branch().startswith("lab/") and app in ("chrome", "msedge"), "private browser required")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
@@ -266,6 +267,9 @@ def exercise_sites(name, home, job, app):
                "stackoverflow.com/search?q=python+lists": "Questions",
                "stackoverflow.com/questions/12345678/": "First question",
                "stackoverflow.com/questions/87654321/": "Question by title"}
+    if reuse:
+        catalog = {"github.com/": "GitHub project", "www.reddit.com/": "YouTube decoy",
+                   "www.youtube.com/": "Unexpected visit"}
     if topic:
         catalog = TOPICS[topic]
     prefix = "/" + name + "/"
@@ -416,6 +420,45 @@ def exercise_sites(name, home, job, app):
         try:
             wait()
             check(panel.site_toggle.winfo_ismapped() and not panel.auto_sites.get(), "website default")
+            if reuse:
+                suffix = " in " + browser
+                phrase = "Switch to GitHub tab or open it" + suffix
+                with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+                    audio = synthesize(sample, "switch to git hub tab or open it" + suffix.lower(), "Zira")
+                    draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                       Event(), ask=True, browser="named")
+                check(draft.text == phrase, "reuse voice mismatch")
+                panel.site_toggle.invoke()
+                panel.launch_toggle.invoke()
+                panel.voice_draft(draft)
+                wait()
+                check(not images and not panel.automatic_action(), "unexpected switch permission")
+                panel.auto_toggle.invoke()
+                panel.voice_draft(draft)
+                wait("Website opened")
+                active("GitHub project")
+                requested.clear()
+                for command, expected, title in (
+                        (phrase, "Existing tab verified", "GitHub project"),
+                        ("Open Reddit" + suffix, "Website opened", "YouTube decoy"),
+                        (phrase, "Existing tab verified", "GitHub project"),
+                        ("Undo tab switch" + suffix, "Tab restored", "YouTube decoy"),
+                        ("Switch to YouTube tab or open it" + suffix, "Check the address", "YouTube decoy"),
+                        ("Open GitHub" + suffix, "Website opened", "GitHub project"),
+                        (phrase, "Several tabs match", "GitHub project")):
+                    if command.startswith("Undo"):
+                        panel.undo.invoke()
+                        check(panel.text.get() == command, "missing tab undo")
+                    else:
+                        panel.text.set(command)
+                    panel.open_button.invoke()
+                    wait(expected)
+                    active(title)
+                    requested.clear()
+                check(submitted == seen == ["GitHub project", "YouTube decoy", "GitHub project"], "extra handoff")
+                check(not session.router and not any(word in str(run.events).lower() for word in
+                      ("github", "youtube", "reddit", authority)), "reuse log")
+                return dict(browser=browser, voice=True, reuse=True, undo=True, decoy=True, duplicate=True)
             if topic:
                 result = topic_trial(topic, panel, run, wait, active, children, requested, submitted, seen)
                 check(topic in ("topic-ai-chrome", "topic-pair-ai-chrome") or not session.router,

@@ -36,7 +36,7 @@ GREEN = "#056451"
 MINT = "#c4f5de"
 FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
 PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Undo cells")
-WEB_ACTIONS = ("Open site", "Search web", "Find topic", "Open both")
+WEB_ACTIONS = ("Open site", "Search web", "Find topic", "Open both", "Switch or open")
 TAB_ACTIONS = ("Open tab", "Find in tabs")
 EXPLORER_ACTIONS = ("Open folder", "Show file")
 SEQUENCE_ACTIONS = ("Open apps", "Run tools", "Run plan")
@@ -872,7 +872,7 @@ class Panel(RoutinePanel):
                     and (not goal.inferred or self.ai.get() is True))
         return ((self.auto_open.get() and action in ("Open", "Open with AI", "Run tools", "Switch tab"))
                 or (action in ("Open site", "Find topic") and self.auto_sites.get() is True)
-                or (action == "Open both" and self.auto_sites.get() is True and self.auto_open.get() is True)
+                or (action in ("Open both", "Switch or open") and self.auto_sites.get() is True and self.auto_open.get() is True)
                 or (self.auto_open.get() and self.allow_start.get() and action in ("Open app", "Open apps"))
                 or (self.auto_sudoku.get() and self.allow_start.get() and action in ("Open board", "Open and solve"))
                 or (self.auto_sudoku.get() and action in ("Solve", "Fill one")))
@@ -942,6 +942,8 @@ class Panel(RoutinePanel):
                 from .guide_topics import Topic
                 if isinstance(visit, Topic):
                     return "Open both" if visit.editor else "Find topic"
+                if getattr(visit, "reuse", False):
+                    return "Switch or open"
                 return "Search web" if visit.query else "Open site"
         if app := self.named_app():
             from .launch import request as start_request
@@ -990,6 +992,11 @@ class Panel(RoutinePanel):
         from .websites import KINDS, ORDINALS, SITES, request
         task = request(self.text.get(), self.target_image)
         browser = CATALOG[task.app].title
+        if getattr(task, "reuse", False):
+            self.message("Switch or open in " + browser,
+                         f"Select one {task.site} title and check its address. If missing, visit {task.url}\n"
+                         "May start the browser. A misleading title may reveal a different page.")
+            return
         if isinstance(task, Topic):
             from .navigation import LABELS
             self.detail.configure(height=0)
@@ -1317,7 +1324,7 @@ class Panel(RoutinePanel):
             self.message("Checking browser…", "Move the mouse or press Esc to stop. A sent address cannot be recalled.")
             self.dispatch(lambda: self.work.visit(text, boundary=boundary, stop=self.stop, allow_start=allow_start,
                                                    approved_search=action == "Search web" and not automatic,
-                                                   ai=ai, allow_tools=action == "Open both",
+                                                   ai=ai, allow_tools=action in ("Open both", "Switch or open"),
                                                    progress=progress),
                           lambda result: self.message(result.title, result.detail), cancellable=True)
             return
@@ -1552,7 +1559,7 @@ class Panel(RoutinePanel):
         elif action in PUZZLE_ACTIONS:
             if not self.work.sudoku_receipt:
                 self.undo.configure(state="disabled")
-        elif action in ("Switch tab", "Restore tab"):
+        elif action in ("Switch tab", "Restore tab", "Switch or open"):
             if not self.work.title_receipt:
                 self.undo.configure(state="disabled")
         elif action == "Change Chrome":
@@ -1914,7 +1921,7 @@ class Panel(RoutinePanel):
         if text == "undo" and (_code_task(self) or
                                 (_picked_code(self) and self.work.code_receipt and not self.work.can_undo)):
             text = "Undo VS Code change"
-        if text == "undo" and self.navigation_action() in ("Switch tab", "Restore tab") and self.work.title_receipt:
+        if text == "undo" and self.navigation_action() in ("Switch tab", "Restore tab", "Switch or open") and self.work.title_receipt:
             text = "Undo tab switch in " + ("Chrome" if self.work.title_receipt.app == "chrome" else "Edge")
         self.text.set(text)
         self.preview()

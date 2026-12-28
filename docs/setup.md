@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.125.0
+# Install Open Computer Use 0.126.0
 
 ## Find a file in Explorer
 
@@ -808,6 +808,20 @@ If the tab is missing and the name matches a known site, the panel
 offers a separate button with the address. Clicking it requests a new
 website visit. A missing tab alone never sends a request.
 
+To request both alternatives at once, try “Switch to my GitHub tab or
+open it in Chrome”. Choose **Switch or open**. Use one normal browser
+window. The agent selects a unique title match and checks the site
+address twice. A misleading title can reveal a different page. If the
+address check fails, inspect the page before continuing. **Review undo**
+can return to the prior tab after a verified selection.
+
+Only a missing title triggers a new visit to the catalog address. A
+site with an unrelated title may therefore open twice. A new visit
+cannot be undone. Type a catalog name of at least two characters or
+say “Switch to GitHub tab or open it in Chrome”. Voice also supports
+YouTube and Edge. Hands-free use requires both tab switching and
+website visits. Starting a closed browser needs startup permission too.
+
 Choose **Review undo** and then **Restore tab**, or type “Undo tab
 switch in Chrome” and choose **Restore tab**. Undo checks the original
 window, tab order, current selection and the two titles. It expires on
@@ -1076,8 +1090,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.125.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.125.0.txt)
+1. Get **Open-Computer-Use-0.126.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.126.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

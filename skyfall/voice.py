@@ -22,7 +22,7 @@ PREFIXES = ("circle", "point to", "underline", "draw an arrow to")
 # Keep aligned with SpeechBridge. This bounds the ASCII list, excluding
 # the four-byte frame header. Phrase count and length are independent caps.
 MAX_GRAMMAR_BYTES = 72 * 1024
-MAX_PHRASES = 2304
+MAX_PHRASES = 2320
 SPOKEN_ALIASES = {
     "Measure Tool": "ruler", "Route Differential Pair": "differential pair router",
     "Manage Footprint Libraries": "footprint libraries", "Design Rules Checker": "d r c",
@@ -330,6 +330,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                         for spoken, site in (("git hub", "GitHub"), ("you tube", "YouTube")):
                             phrases[f"switch to {spoken} tab across {name.lower()} windows"] = (
                                 f"Switch to {site} tab across {name} windows")
+                            phrases[f"switch to {spoken} tab or open it in {name.lower()}"] = (
+                                f"Switch to {site} tab or open it in {name}")
                 phrases.update(site_commands(browser))
                 phrases.update(documentation_commands(browser))
                 phrases.update(topic_commands(browser))
