@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.152.0/Open-Computer-Use-0.152.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.153.0/Open-Computer-Use-0.153.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.152.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.153.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -29,6 +29,7 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 | --- | --- |
 | “Start VS Code then open Search then Problems” | Opens the editor and visits both views in order. |
 | “Open Downloads in Chrome then select the newest PDF in Downloads” | Opens Chrome’s history, then selects the PDF in File Explorer without opening it. |
+| “Find my latest FL Studio project” | Asks which folder to search, then selects the most recently modified FLP file. |
 | “Show me my latest screenshot” | Selects the newest eligible image in your Windows Screenshots folder. |
 | `Find the newest PDF matching "invoice" in Downloads` | Filters by filename and modification time without reading file contents. |
 | “Where can I choose my speakers in Windows?” | Opens Sound settings and leaves the current device unchanged. |
@@ -36,6 +37,24 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 For a visual hint, choose **Find controls** to point out a button. Use
 **Draw on screen** to add arrows, circles or text and **Clear marks** to remove them.
+
+## Follow a task from the cursor
+
+When the second app covers the panel, the cursor shows the current step.
+Move the mouse or press a key to interrupt. If you see **Check the result**,
+return to **Ask** to see what the assistant could confirm.
+
+![Windows progress badge showing Chrome, verified completion, an uncertain result and an interrupted sequence](docs/task-progress.png)
+
+To answer a folder question by voice, open **Ask → Voice** and check
+**Listen again once if a file request needs a folder**. Say “Find my latest
+FL Studio project”. When the cursor asks **Which folder?**, say “in Documents”.
+Without this option you can choose a folder on screen. The extra listening
+window is off by default and applies to one request.
+
+![The cursor waits for a wake phrase, listens for a command and prompts for a folder](docs/voice-prompts.png)
+
+Both previews use the Windows renderer with simulated input.
 
 ## Screenshots
 
@@ -57,7 +76,8 @@ disposable Chrome profiles. Select either screenshot to enlarge it.
 
 Open **Settings** in the top bar. Under **Cursor & overlays**, choose a speed
 and select **Preview** to see the guide circle a sample button. Choose
-**Instant** to skip the animation. Select **Save settings** and restart the app
+**Instant** to skip the animation. The same page lets you turn off
+**Show multi-app progress by the cursor**. Select **Save settings** and restart the app
 to apply changes.
 
 ![Dark settings panel showing the four cursor speeds and a blue circle around the sample Print button](docs/settings-overlays.png)
