@@ -131,7 +131,8 @@ def named_commands():
             words[f"open {topic} in {speech}"] = f"Open {entry.title} in {NAMES[app]}"
     for app, label in (("chrome", "Chrome"), ("msedge", "Edge")):
         for topic in ("task manager", "settings", "downloads", "extensions", "bookmark manager", "bookmarks",
-                      "privacy settings", "appearance settings", "download settings"):
+                      "privacy settings", "appearance settings", "download settings", "site settings",
+                      "camera settings", "microphone settings", "location settings", "notification settings"):
             if intent("Open " + topic, app + ".exe"):
                 words[f"open {topic} in {label.lower()}"] = f"Open {topic} in {label}"
     return words
@@ -144,6 +145,8 @@ def purpose_commands():
         for request in ("Show me where downloads go", "Show me which tabs are using the most memory",
                         "Show me where to change the font size", "Show me how to restore my tabs"):
             phrases.append(request + " in " + name)
+    phrases.extend("Where can I manage " + topic + " permissions in Chrome"
+                   for topic in ("site", "camera", "microphone", "location", "notification"))
     phrases.extend(("Show me compiler warnings in VS Code", "Show me local changes in VS Code",
                     "Show me where to find keyboard shortcuts in VS Code",
                     "Show me where downloads go in Chrome then show me compiler warnings in VS Code",

@@ -11,7 +11,15 @@ from . import editors
 
 APPLICATIONS = {"chrome": "chrome", "google chrome": "chrome", "edge": "msedge", "microsoft edge": "msedge"}
 APP_NAMES = {"chrome": "Chrome", "msedge": "Edge", **editors.NAMES}
+PERMISSIONS = {
+    "siteprefs": ("Site settings", "site permissions", "website permissions"),
+    "cameraprefs": ("Camera settings", "camera permissions", "camera permission"),
+    "micprefs": ("Microphone settings", "microphone permissions", "mic permissions"),
+    "locationprefs": ("Location settings", "location permissions", "location permission"),
+    "notificationprefs": ("Notification settings", "notification permissions", "notifications settings"),
+}
 SECTIONS = {
+    **PERMISSIONS,
     "appearance": ("Appearance", "appearance", "theme", "themes", "font size", "page zoom"),
     "languages": ("Languages", "language", "languages", "spell check", "spellcheck"),
     "accessibility": ("Accessibility", "accessibility"),
@@ -28,7 +36,7 @@ LABELS = {"tasks": "Browser Task Manager", "extensions": "Extensions", "settings
           "downloads": "Downloads", "website": "Website", **{key: value[0] for key, value in SECTIONS.items()},
           "videoresult": "Video page", "questionresult": "Question", "webguide": "Documentation",
           **{key: item.title for group in editors.DESTINATIONS.values() for key, item in group.items()}}
-ALIASES = {alias: key for key, (_, *terms) in SECTIONS.items() for alias in terms}
+ALIASES = {alias: key for key, (_, *terms) in SECTIONS.items() if key not in PERMISSIONS for alias in terms}
 COMMAND = re.compile(
     r"(?:please )?(?:open|go to|take me to|bring up|navigate to|where(?: is| are|'s)|where can i find) "
     r"(?:(?:the|my) )?(?:(?P<prefix>(?:google )?chrome|(?:microsoft )?edge)(?:'s)? )?"
@@ -60,6 +68,10 @@ def intent(text, image):
     topic = match["topic"]
     if browser == "chrome" and topic in ("bookmarks", "bookmark manager", "bookmarks manager"):
         return browser, "bookmarks"
+    if browser == "chrome":
+        for key, (label, *phrases) in PERMISSIONS.items():
+            if topic == label.lower() or topic in phrases:
+                return browser, key
     action = {"task manager": "tasks", "settings": "settings", "extensions": "extensions",
               "manage extensions": "extensions", "extension manager": "extensions", "downloads": "downloads",
               "downloads settings": "downloadprefs"}.get(topic)
@@ -168,6 +180,10 @@ def preview_path(app, key):
         return "Bookmarks and lists → Open bookmarks manager"
     if app in editors.DESTINATIONS:
         return editors.DESTINATIONS[app][key].path
+    if key in PERMISSIONS:
+        path = "Settings → Privacy and security → Site settings"
+        leaf = "Notifications" if key == "notificationprefs" else LABELS[key].removesuffix(" settings")
+        return path if key == "siteprefs" else path + " → " + leaf
     if key in SECTIONS:
         return "Settings → " + LABELS[key]
     if key in ("tasks", "extensions"):
@@ -208,6 +224,7 @@ def select_section(router, question):
 
 def cost(routes):
     return sum(editors.DESTINATIONS[app][key].cost if app in editors.DESTINATIONS
+               else 5 if key == "siteprefs" else 6 if key in PERMISSIONS
                else 4 if key in SECTIONS else 3 if key in ("tasks", "extensions", "bookmarks") else 2
                for app, key in routes)
 

@@ -32,6 +32,28 @@ class BrowserNavigation(unittest.TestCase):
             self.assertFalse(plan(phrase, "chrome.exe"))
         self.assertIsNone(intent("Open bookmarks", "msedge.exe"))
 
+    def test_chrome_permission_pages_are_navigation_only(self):
+        from skyfall.navigation import named_app, preview_path
+        from skyfall.voice import named_commands
+        for label, key in (("site", "siteprefs"), ("camera", "cameraprefs"), ("microphone", "micprefs"),
+                           ("location", "locationprefs"), ("notification", "notificationprefs")):
+            route = (("chrome", key),)
+            for text in (named_commands()["open " + label + " settings in chrome"],
+                         "Where can I manage " + label + " permissions in Chrome?",
+                         "Open " + label + " permissions in Chrome"):
+                self.assertEqual(named_app(text), "chrome")
+                self.assertEqual(plan(text, "chrome.exe"), route)
+                self.assertFalse(plan(text, "msedge.exe"))
+            self.assertEqual(cost(route), 5 if label == "site" else 6)
+            self.assertIn("Site settings", preview_path("chrome", key))
+            self.assertFalse(plan("Open " + label + " settings in Edge", "msedge.exe"))
+        for text in ("Allow camera in Chrome", "Open camera settings then block access",
+                     "Open camera settings and enable camera", "Open camera", "Open site",
+                     "Open microphone permissions for example.com", "Change location permissions"):
+            self.assertFalse(plan(text, "chrome.exe"))
+        self.assertEqual(cost(plan("Open camera settings then downloads", "chrome.exe")), 8)
+        self.assertEqual(cost(plan("Open microphone settings then extensions", "chrome.exe")), 9)
+
     def test_only_exact_browser_intents(self):
         for browser, image in (("chrome", "chrome"), ("edge", "msedge")):
             text = guide_vocabulary()["where is the task manager in " + browser]

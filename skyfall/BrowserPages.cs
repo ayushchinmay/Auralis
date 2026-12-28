@@ -8,8 +8,10 @@ using System.Windows.Automation;
 static partial class BrowserNav
 {
     sealed class Section {
-        public readonly string name, path;
-        public Section(string name, string path) { this.name = name; this.path = path; }
+        public readonly string name, path, row;
+        public Section(string name, string path, string row = null) {
+            this.name = name; this.path = path; this.row = row;
+        }
     }
 
     static Dictionary<string, Section> Sections()
@@ -25,6 +27,11 @@ static partial class BrowserNav
             {"system", new Section(edge ? "System and performance" : "System", "system")}
         };
         if (!edge) {
+            rows.Add("siteprefs", new Section("Site settings","content","siteSettingsLinkRow"));
+            rows.Add("cameraprefs", new Section("Camera","content/camera","media-stream-camera"));
+            rows.Add("micprefs", new Section("Microphone","content/microphone","media-stream-mic"));
+            rows.Add("locationprefs", new Section("Location","content/location","location"));
+            rows.Add("notificationprefs", new Section("Notifications","content/notifications","notifications"));
             rows.Add("performance", new Section("Performance", "performance"));
             rows.Add("search", new Section("Search engine", "search"));
         }
@@ -190,9 +197,79 @@ static partial class BrowserNav
         else ((InvokePattern)pattern).Invoke();
     }
 
+    // Only allow direct navigation links under Chrome's internal Settings
+    // main group. Never descend into site lists, device pickers or switches.
+    static AutomationElement PermissionLink(AutomationElement doc, Section section, string backFrom)
+    {
+        var main = Children(doc).SingleOrDefault(n => UsableGroup(n) && n.Current.AutomationId == "main");
+        if (main == null) return null;
+        var rows = Children(main);
+        Require(rows.Length <= 160);
+        if (backFrom != null)
+            return rows.SingleOrDefault(n => n.Cached.ControlType == ControlType.Button &&
+                !n.Cached.IsPassword && n.Cached.ProcessId == pid && n.Cached.IsEnabled && !n.Cached.IsOffscreen &&
+                n.Current.ClassName == "icon-arrow-back" && n.Current.AutomationId == "closeButton" &&
+                n.Current.Name == backFrom + " subpage back button");
+        var row = rows.SingleOrDefault(n => UsableGroup(n) && n.Current.AutomationId == section.row);
+        if (row == null) return null;
+        var link = Children(row).SingleOrDefault(n => n.Cached.ControlType == ControlType.Hyperlink &&
+            n.Cached.ProcessId == pid && !n.Cached.IsPassword && n.Cached.IsEnabled &&
+            !n.Cached.IsOffscreen && n.Current.AutomationId == "icon");
+        if (link == null) return null;
+        string label = link.Current.Name;
+        Require(label == section.name || label.StartsWith(section.name + " ",StringComparison.Ordinal));
+        return link;
+    }
+
+    static string OpenPermission(string destination, string origin, Section section)
+    {
+        Require(!edge && origin != null);
+        string parent = destination == "siteprefs" ? "privacy" : "siteprefs";
+        string backFrom = null;
+        if (destination == "siteprefs" && origin != "settings" && Sections()[origin].row != null) {
+            parent = origin;
+            backFrom = Sections()[origin].name;
+        }
+        if (origin != parent) {
+            string result = OpenSection(parent,origin);
+            if (result != "opened" && result != "present") return result;
+        }
+        stage = "section";
+        long until = timer.ElapsedMilliseconds + 1800;
+        do {
+            Check();
+            var doc = VisibleDocument();
+            if (doc == null || Windows(true).Count != 0 || DocumentAddress(doc) != Address(parent))
+                return "changed";
+            var link = PermissionLink(doc,section,backFrom);
+            if (link == null) { Thread.Sleep(40); continue; }
+            PointAt(link,section.name);
+            stage = "changed";
+            var fresh = VisibleDocument();
+            Require(fresh != null && Automation.Compare(fresh,doc) && DocumentAddress(fresh) == Address(parent)
+                    && fresh.Current.Name == "Settings - " + Sections()[parent].name);
+            var confirmed = PermissionLink(fresh,section,backFrom);
+            Require(confirmed != null && Automation.Compare(confirmed,link));
+            var invoke = (InvokePattern)confirmed.GetCurrentPattern(InvokePattern.Pattern);
+            Require(Windows(true).Count == 0 && DocumentAddress(fresh) == Address(parent));
+            Check();
+            stage = "verify";
+            invoke.Invoke();
+            until = timer.ElapsedMilliseconds + 2200;
+            do {
+                Check();
+                if (AtPage(destination)) return "opened";
+                Thread.Sleep(35);
+            } while (timer.ElapsedMilliseconds < until);
+            return "verify";
+        } while (timer.ElapsedMilliseconds < until);
+        return "section";
+    }
+
     static string OpenSection(string destination, string origin)
     {
         var section = Sections()[destination];
+        if (section.row != null && destination != origin) return OpenPermission(destination,origin,section);
         stage = "section";
         var until = timer.ElapsedMilliseconds + 2600;
         bool expanded = false;

@@ -49,6 +49,13 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
             send("Open settings then delete history", state="abstain")
             send("Open privacy then languages then accessibility", state="abstain")
             check(dict(lab.windows(desk, pid))[hwnd] == initial, "partial dispatch")
+            if app == "Chrome":
+                send("Open camera settings in Chrome", "cameraprefs")
+                send("Where can I manage camera permissions in Chrome?", "cameraprefs", state="present")
+                send("Open site settings", "siteprefs")
+                send("Open microphone permissions", "micprefs")
+                send("Open location settings", "locationprefs")
+                send("Open notification permissions", "notificationprefs")
             send("Open " + app + " settings then appearance then download settings", "appearance", "downloadprefs")
             send("Open download settings", "downloadprefs", state="present")
             send("Open languages then privacy", "languages", "privacy")

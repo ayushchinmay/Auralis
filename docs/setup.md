@@ -1399,6 +1399,14 @@ Edge. Live provider behavior still needs verification.
    settings”. For speech, use **Voice → Listen once** and say “Open privacy
    settings”. Speech uses a fixed vocabulary and can be misheard.
 
+In the Windows source build, try “Open site settings in Chrome” or
+“Where can I manage camera permissions in Chrome?” You can substitute
+microphone, location or notification for camera. The app verifies the
+internal Settings address and page heading before following each permission
+link. It stops if the requested link is hidden or ambiguous. Chrome may
+show previously visited sites on these pages. No permission, device
+selection or per-site exception is changed.
+
 The switch starts off and resets when you reconnect. **Open** runs a single
 matching request. **Preview** gives guidance. For a drawing, try “Underline
 manage extensions.” Unsupported commands stay in the normal preview workflow.

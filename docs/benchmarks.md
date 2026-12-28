@@ -1,5 +1,21 @@
 # Open Computer Use measurements
 
+## Chrome permission pages in the Windows source build
+
+In wide and compact disposable Chrome windows, a page imitating the
+Settings title and navigation was open initially. The agent opened
+Camera through the native Settings menu, recognized a repeat request,
+returned to Site settings and opened Microphone, Location and
+Notifications. Destination checks compared the internal document
+address and title. The two trials also rejected a stale first step and
+stopped a two-step request on simulated input. Focus and input checks
+were simulated on inactive desktops. No model was loaded.
+
+Separately, five offline Zira recordings of "Where can I manage
+[category] permissions in Chrome" resolved to the expected routes in
+the Windows recognizer. These were synthetic speech tests, with no
+measurement of microphone or wake-word reliability.
+
 ## Windows 0.146.0
 
 The [checksum-verified installer](SHA256SUMS-0.146.0.txt) upgraded an

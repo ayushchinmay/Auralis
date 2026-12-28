@@ -301,6 +301,12 @@ destination and leaves the section open. Navigation leaves preferences unchanged
 It also opens Extensions and Settings in both browsers and Downloads in Chrome.
 Ask “Where are my bookmarks in Chrome?” to open Bookmark Manager.
 Saved links stay unopened.
+
+In the Windows source build, try “Where can I manage camera permissions in
+Chrome?” The cursor opens **Privacy and security → Site settings → Camera**
+and verifies the page. You can also ask for microphone, location or
+notification settings. No permission or device selection changes.
+
 These routes use English controls and work offline without a model.
 For one request, leave the switch off and choose **Open**.
 With **Use local AI for unfamiliar phrases** enabled, type “Where can I

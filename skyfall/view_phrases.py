@@ -32,7 +32,9 @@ _BROWSER = {
     ),
     "languages": (_SETTING + r"(?:translation|spelling|spell check|preferred languages)(?: settings)?",),
     "accessibility": (_SETTING + r"(?:live captions|caption settings|accessibility settings)",),
-    "privacy": (_SETTING + r"(?:(?:site|camera|microphone|notification) permissions|tracking protection)",),
+    "privacy": (_SETTING + r"tracking protection",),
+    **{key: (_SETTING + label.lower().removesuffix(" settings") + r" (?:permissions|settings)",)
+       for key, (label, *_) in navigation.PERMISSIONS.items()},
     "startup": (r"(?:where|how) to (?:restore|reopen) (?:(?:my|the) )?(?:previous |last )?tabs(?: (?:on|at) startup)?",
                 _SETTING + r"(?:pages to open (?:at|on) startup|startup pages)"),
     "defaultbrowser": (_SETTING + r"(?:default browser|which browser opens links)",),
@@ -98,6 +100,8 @@ def destination(app, clause):
         return None
     key, = matches
     if app == "msedge":
+        if key in navigation.PERMISSIONS:
+            return "privacy" if key != "locationprefs" and phrase.endswith(" permissions") else None
         if key == "search":
             return None
         if key == "performance":
