@@ -746,6 +746,13 @@ on the verified foreground window. It disappears when input or focus
 changes. The panel retains the result. An action already delivered can
 finish after you interrupt. Check the current window before retrying.
 
+For individual Chrome or Edge tool requests, you can leave the browser's
+Task Manager open. Asking for it again brings that window forward. Asking
+for Extensions or Settings targets the browser instead. This requires one
+normal browser and one native Task Manager on the same UI thread. The
+cursor checks both windows using Windows UI Automation. Two browser
+windows still need manual selection.
+
 Restore minimized windows and use normal, non-elevated installations.
 If more than one window matches or Windows denies focus, use **Pick
 window**. A matching draft stays in the field for manual review.

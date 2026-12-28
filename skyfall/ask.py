@@ -687,6 +687,8 @@ class Workspace:
         spare = self.session.config["safety"]["max_batch"] - cost(prepared[0])
         fits = spare >= 1
         options = {"preferences": True} if preference_page(prepared[0]) else {}
+        if app in ("chrome", "msedge") and prepared[0]:
+            options["browser_route"] = (self.session.run, prepared[0])
         with launch.acquire(app, boundary, stop, allow_start=allow_start is True and fits, **options) as (window, launched):
             pid, handle, verify, focus = window
             if command:

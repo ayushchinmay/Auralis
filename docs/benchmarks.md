@@ -1,5 +1,19 @@
 # Open Computer Use measurements
 
+## Returning to browser Task Manager from source
+
+In `python -B -m benchmarks.browser_navigation_lab`, Chrome and Edge
+each opened their own Task Manager from a recognized voice request.
+Repeating the request targeted the existing Task Manager. A typed
+Extensions request then targeted the browser with Task Manager still
+open. All three requests ran without picking a window or using a model.
+
+Each run used a temporary offline profile on a private Windows desktop.
+The browser menus and accessibility checks were real. The lab used
+synthesized speech and simulated input and focus events, so this does
+not measure microphone accuracy or prove foreground transfer on a
+user's desktop.
+
 ## Repeating a Windows control search from source
 
 On an offscreen four-tab WPF fixture with simulated focus, the first

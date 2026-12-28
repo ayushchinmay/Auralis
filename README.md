@@ -166,7 +166,9 @@ value. VS Code can save or sync these settings. See the
 With one normal Chrome window running, type
 “Where is the task manager in Chrome?” and choose **Open in Chrome**.
 To act on Enter or speech, enable **Open tools, tabs, folders or Settings on Enter or voice**. Choose **Voice → Arm wake phrase**, say “Hey cursor”, wait for
-Listening, then ask the question. Try “Open Search then Problems in VS Code”
+Listening, then ask the question. Ask again to bring the existing browser
+Task Manager forward. You can leave it open and say “Open extensions in
+Chrome” to return to the browser. This also works in Edge. Try “Open Search then Problems in VS Code”
 by typing, or “Open board statistics in KiCad” by voice.
 
 To let a tool request start a closed app, also enable **Start apps if

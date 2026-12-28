@@ -84,9 +84,22 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, spe
                             wait()
                             check("Verified open" in panel.detail.cget("text"), "named " + panel.detail.cget("text"))
                         check(not panel.work.pid and not panel.work.writable and not panel.target_image, "leaked target")
+                    elif len(rows) == 1:
+                        (manager,) = [h for h, caption in lab.windows(desk, pid) if "Task Manager" in caption]
+                        with foreground(desk, name, manager, root.winfo_id()):
+                            panel.voice_draft(draft)
+                            wait()
+                            check("Already open" in panel.detail.cget("text"), "repeat " + panel.detail.cget("text"))
+                    elif len(rows) == 2:
+                        with foreground(desk, name, hwnd, root.winfo_id()):
+                            panel.text.set("Open extensions in " + app)
+                            panel.enter(None)
+                            wait()
+                            check("Verified open" in panel.detail.cget("text"), "extensions " + panel.detail.cget("text"))
+                        check(not panel.work.pid and not panel.work.writable, "leaked target")
                         panel.attach(pid, hwnd)
                         wait()
-                        check(not panel.auto_open.get() and panel.text.get() == prompt, "draft or approval")
+                        check(not panel.auto_open.get() and panel.text.get() == "Open extensions in " + app, "draft or approval")
                         panel.auto_toggle.invoke()
                     elif task == privacy.text:
                         panel.voice_draft(privacy)

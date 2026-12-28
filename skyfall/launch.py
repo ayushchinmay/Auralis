@@ -204,18 +204,21 @@ def _start_checked(app, desktop, path, boundary, stop, verify_source):
 
 
 @contextmanager
-def acquire(app, boundary, stop, *, allow_start, preferences=False):
+def acquire(app, boundary, stop, *, allow_start, preferences=False, browser_route=None):
     """Only an absent window can lead to startup. Never replay a failed action."""
     launched = False
     with ExitStack() as stack:
         try:
             window = stack.enter_context(named_window.select(app, stop, preferences=preferences))
         except ProbeError as error:
-            if str(error) != "named_missing" or allow_start is not True:
+            if str(error) == "named_ambiguous" and browser_route and app in ("chrome", "msedge"):
+                window = stack.enter_context(named_window.select_browser_pair(app, boundary, stop, *browser_route))
+            elif str(error) == "named_missing" and allow_start is True:
+                pid, handle, _ = start(app, boundary, stop)
+                launched = True
+                window = stack.enter_context(named_window.select(app, stop))
+                if window[:2] != (pid, handle):
+                    raise ProbeError("named_changed")
+            else:
                 raise
-            pid, handle, _ = start(app, boundary, stop)
-            launched = True
-            window = stack.enter_context(named_window.select(app, stop))
-            if window[:2] != (pid, handle):
-                raise ProbeError("named_changed")
         yield window, launched

@@ -1,8 +1,8 @@
 """Short-lived identity for one explicitly named, already running Windows app.
 
 Discovery uses window class, ownership and executable identity. Reusing
-Preferences also checks the owned dialog caption. No document
-titles, tab lists, command lines or accessibility trees enter the selector.
+Preferences also checks the owned dialog caption. The optional browser
+pair check returns only the position of a verified native Task Manager.
 """
 from contextlib import contextmanager
 from functools import partial
@@ -208,6 +208,53 @@ def select(app, stop, *, expected_path=None, preferences=False):
                         ntpath.normcase(check.image_path() or "") not in paths):
                     raise ProbeError("named_changed")
 
+        yield pid, hwnd, verify, partial(focus_window, desktop, hwnd, stop)
+
+
+@contextmanager
+def select_browser_pair(app, boundary, stop, run, routes):
+    """An existing native Task Manager can look like a second browser root."""
+    import subprocess
+    from .interruption import DispatchGuard
+    from .windows import compiled_helper
+    if (app not in ("chrome", "msedge") or boundary is None or not routes
+            or any(owner != app for owner, _ in routes)):
+        raise ProbeError("named_ambiguous")
+    desktop = Desktop()
+    paths = set(_paths(app, desktop.folder))
+
+    def snapshot(signal):
+        pair = tuple(sorted(_matching(desktop, app, paths, signal)))
+        if (len(pair) != 2 or pair[0][0] != pair[1][0] or pair[0][2] != pair[1][2]
+                or pair[0][1] == pair[1][1] or not all(desktop.ready(item[1]) for item in pair)):
+            raise ProbeError("named_ambiguous")
+        return pair
+
+    pair = snapshot(stop)
+    (pid, first, _), (_, second, _) = pair
+    with bind(pid, first) as left, bind(pid, second) as right:
+        def verify(signal):
+            left()
+            right()
+            if signal is not None and snapshot(signal) != pair:
+                raise ProbeError("named_changed")
+
+        with DispatchGuard(boundary, stop) as guard, compiled_helper(run, "BrowserNav") as program:
+            verify(stop)
+            guard.check()
+            try:
+                result = subprocess.run([program, str(pid), str(first), app, "taskpair", guard.signal.key, str(second)],
+                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                        creationflags=subprocess.CREATE_NO_WINDOW, timeout=4)
+            except subprocess.TimeoutExpired:
+                raise ProbeError("named_ambiguous") from None
+            guard.check()
+            reply = result.stdout.strip()
+            if result.returncode != 0 or reply not in (b"first", b"second"):
+                raise ProbeError("named_ambiguous")
+            verify(stop)
+        tasks = len(routes) == 1 and routes[0][1] == "tasks"
+        hwnd = first if (reply == b"first") == tasks else second
         yield pid, hwnd, verify, partial(focus_window, desktop, hwnd, stop)
 
 

@@ -136,6 +136,56 @@ class NamedWindowTests(TestCase):
             previous[2].assert_called_once_with(self.signal)
             self.desktop.activate.assert_not_called()
 
+    @contextmanager
+    def pair(self):
+        self.desktop.roots.return_value = [(99,502,12), (99,501,12)]
+        guard = Mock()
+        with (self.windows(), patch("skyfall.interruption.DispatchGuard", return_value=nullcontext(guard)),
+              patch("skyfall.windows.compiled_helper", return_value=nullcontext("BrowserNav.exe")),
+              patch("subprocess.CREATE_NO_WINDOW", 0, create=True), patch("subprocess.run") as probe,
+              patch("skyfall.navigation.navigate_many", return_value=["present"]) as navigate,
+              patch("skyfall.launch.start") as start):
+            probe.return_value = SimpleNamespace(stdout=b"second", returncode=0)
+            yield probe, navigate, guard
+            start.assert_not_called()
+
+    def browser(self, topic):
+        return self.work.navigate_named("Open " + topic + " in Chrome", boundary=(77,900),
+                                        stop=self.signal, allow_start=True)
+
+    def test_native_task_manager_is_target_only_for_task_request(self):
+        with self.pair() as (probe, navigate, _):
+            for reply, task, browser in ((b"first", 501, 502), (b"second", 502, 501)):
+                probe.return_value.stdout = reply
+                self.browser("task manager")
+                self.assertEqual(navigate.call_args.args[2], task)
+                self.browser("extensions")
+                self.assertEqual(navigate.call_args.args[2], browser)
+            def changed(*args, **kwargs):
+                self.desktop.roots.return_value.append((99,503,12))
+                args[6](self.signal)
+            navigate.side_effect = changed
+            with self.assertRaisesRegex(ProbeError, "named_ambiguous"):
+                self.browser("extensions")
+
+    def test_pair_rejects_multiple_profiles_untrusted_results_and_input(self):
+        with self.pair() as (probe, navigate, guard):
+            for extra in ([(100, 502, 12)], [(99, 502, 13)], [(99,502,12), (99,503,12)]):
+                self.desktop.roots.return_value = [(99,501,12), *extra]
+                with self.assertRaisesRegex(ProbeError, "named_ambiguous"):
+                    self.browser("task manager")
+            probe.assert_not_called()
+            self.desktop.roots.return_value = [(99,501,12), (99,502,12)]
+            for status, reply in ((1,b"second"), (0,b"window"), (0,b"first second")):
+                probe.return_value = SimpleNamespace(stdout=reply, returncode=status)
+                with self.assertRaisesRegex(ProbeError, "named_ambiguous"):
+                    self.browser("task manager")
+            guard.check.side_effect = [None, ProbeError("tabs_cancelled")]
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                self.browser("extensions")
+            navigate.assert_not_called()
+            self.desktop.activate.assert_not_called()
+
     def test_ai_does_not_guess_or_select_an_app_and_no_access_leaks(self):
         with self.windows(), patch("skyfall.navigation.navigate_many") as native:
             def open_tool(text):

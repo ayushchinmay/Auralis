@@ -217,6 +217,21 @@ static partial class BrowserNav
         }
         return false;
     }
+    // Only classify a normal browser plus its native Task Manager. A web
+    // page title, a second profile or two ordinary browsers are insufficient.
+    static string TaskPair(IntPtr other)
+    {
+        Check();
+        Require(other != root && BrowserWindow(other) && GetWindow(other, 4) == IntPtr.Zero &&
+                IsWindowEnabled(other) && !IsIconic(other));
+        bool first = TaskWindow(root);
+        Require(first != TaskWindow(other));
+        var browser = first ? other : root;
+        Require(Find(browser, null) != null);
+        Check();
+        Require(BrowserWindow(other) && TaskWindow(first ? root : other));
+        return first ? "first" : "second";
+    }
     static string Navigate(string action, string expected)
     {
         bool section = Sections().ContainsKey(action);
@@ -224,6 +239,10 @@ static partial class BrowserNav
         Require(section || action == "tasks" || action == "settings" || action == "extensions" ||
                 action == "downloads" || bookmarks);
         Check();
+        if (action == "tasks" && expected == null && TaskWindow(root)) {
+            Check();
+            return "present";
+        }
         // A transient owned window can outlast a settings transition.
         // Wait for it to close, never for a different document to match.
         var deadline = timer.ElapsedMilliseconds + 1100;
@@ -300,6 +319,10 @@ static partial class BrowserNav
                            Environment.SpecialFolder.LocalApplicationData}.Any(folder =>
                 String.Equals(image, Path.Combine(Environment.GetFolderPath(folder), relative), StringComparison.OrdinalIgnoreCase)));
             using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize)) {
+                if (args[3] == "taskpair" && args.Length == 6) {
+                    Console.WriteLine(TaskPair(new IntPtr(long.Parse(args[5]))));
+                    return 0;
+                }
                 if (args[3] == "website" && args.Length == 5) {
                     try { Console.WriteLine(WatchVisit()); }
                     catch (Exception) { Console.WriteLine(stage == "verify" ? "unverified" : "unavailable"); }
