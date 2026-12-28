@@ -561,7 +561,7 @@ static partial class BrowserNav
                     return RuleEditor(args[3] == "newgame");
                 }
                 if ((args[3] == "sudoku" || args[3] == "sheet" || args[3] == "repair" ||
-                     args[3] == "restoregrid") && args.Length == 6) {
+                     args[3] == "correct" || args[3] == "restoregrid") && args.Length == 6) {
                     timeLimit = 55000;
                     return Sudoku(int.Parse(args[5]), args[3]);
                 }

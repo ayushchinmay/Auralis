@@ -309,6 +309,38 @@ class SudokuTests(TestCase):
             self.assertIn("Row 1, column 3", report.detail)
             self.assertEqual(proc.stdin.getvalue(), (b"plan\n" if plan else b"") + b"inspect\nreview 02\n")
 
+    def test_corrections_only_do_not_fill_blanks_and_can_resume(self):
+        wrong = PRACTICE[:2] + "1" + SOLUTION[3] + PRACTICE[4:40] + "1" + PRACTICE[41:]
+        first = wrong[:2] + SOLUTION[2] + wrong[3:]
+        corrected = first[:40] + SOLUTION[40] + first[41:]
+        self.assertEqual(request("Fix Sudoku mistakes", "msedge.exe"), "correct")
+        self.assertIsNone(request("Fix Sudoku mistakes then submit", "chrome.exe"))
+        self.assertIsNone(request("Do not fix Sudoku mistakes", "chrome.exe"))
+        preview = self.helper("clues "+PRACTICE, wrong)
+        status, report, receipt = exchange(preview, "correct", None, True, Mock())
+        self.assertEqual((status, receipt), ("unique", None))
+        self.assertIn("replace: 2", report.detail)
+        self.assertEqual(preview.stdin.getvalue(), b"inspect\nstop\n")
+        proc = self.helper("clues "+PRACTICE+"\nchanged 1", wrong)
+        status, count, partial = exchange(proc, "correct", None, False, Mock())
+        self.assertEqual(proc.stdin.getvalue(), f"correct\nkeep {SOLUTION} 02X40X\n".encode())
+        self.assertEqual((status, count, partial.after), ("changed", 1, first))
+        self.assertTrue(partial.repaired and partial.unfinished)
+        resume = self.helper("clues "+PRACTICE+"\ndone 1", first)
+        status, count, receipt = exchange(resume, "correct", partial, False, Mock())
+        self.assertEqual((status, count, receipt.before, receipt.after), ("corrected", 1, wrong, corrected))
+        self.assertEqual(receipt.after.count("0"), wrong.count("0"))
+        clean = self.helper("clues "+PRACTICE, corrected)
+        status, report, saved = exchange(clean, "correct", receipt, False, Mock())
+        self.assertEqual((status, saved), ("checked", receipt))
+        self.assertEqual(clean.stdin.getvalue(), b"correct\nstop\n")
+        undo = self.helper("done 2", corrected)
+        self.assertEqual(exchange(undo, "undo", saved, False, Mock()), ("undone", 2, None))
+        self.assertEqual(undo.stdin.getvalue(), f"back {wrong}\n".encode())
+        ambiguous = self.helper("clues "+"0"*81, wrong)
+        self.assertEqual(exchange(ambiguous, "correct", None, False, Mock()), ("ambiguous", 0, None))
+        self.assertEqual(ambiguous.stdin.getvalue(), b"correct\nstop\n")
+
     def test_explicit_repair_and_exact_restore(self):
         from skyfall.puzzle_window import request as named
         self.assertEqual(named("Fix and solve Sudoku in Chrome").action, "Fix and solve")

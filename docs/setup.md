@@ -1600,6 +1600,7 @@ Choose **Puzzle** for a draft, or type one of these requests.
 | Open and solve a hard Sudoku in Edge | Generate a harder puzzle, solve it and verify the result |
 | Open Sudoku in Edge | Open an offline board and remember its window for your next move |
 | Check my Sudoku | Check entries against the fixed clues and point to the first mistake |
+| Fix Sudoku mistakes | Correct wrong entries and leave blanks empty after a click (development branch) |
 | Fix and solve Sudoku | Replace incorrect entries and finish the board after a click |
 | Sudoku hint | Point to the cell and explain the suggested digit without entering it |
 | Next Sudoku move | Fill one cell and show why that digit fits |
@@ -1678,7 +1679,14 @@ Checks and hints use the fixed clues alone to establish a unique solution.
 If a player entry rules out that solution, “Solve Sudoku” stops and
 identifies the first conflict. Preview skips the on-screen marker.
 
-To let the cursor correct your entries, ask “Fix and solve Sudoku”.
+On the development branch, say or type **Fix Sudoku mistakes** to keep
+playing yourself. **Preview** counts incorrect entries. Click **Fix
+mistakes** to correct just those digits. Existing correct entries and
+empty cells stay as they are. The fixed clues must determine a unique
+solution. After an interruption, repeat the same command on the unchanged
+board to resume, or choose **Undo Sudoku** to restore the original entries.
+
+To correct mistakes and finish the board, ask “Fix and solve Sudoku”.
 Use **Preview** to see how many mistakes and blanks it found.
 Click **Fix and solve** to authorize replacing incorrect digits on the
 current board, then filling the blanks. Voice and Enter alone cannot

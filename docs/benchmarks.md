@@ -1,5 +1,16 @@
 # Open Computer Use measurements
 
+## Windows development branch - Correct Sudoku mistakes
+
+Run `python -B -m benchmarks.sudoku_lab`. On separate private Chrome
+and Edge desktops, the panel recognized a synthetic spoken correction
+request with automatic filling enabled. Voice and preview left a seeded
+mistake untouched. After explicit approval, an independent accessibility
+read matched the expected 81 digits with the wrong digit corrected and
+50 cells still blank. Repeating the correction preserved the undo record.
+Undo restored the seeded mistake. Both browsers rejected an altered sheet.
+This used offline practice boards and simulated input boundaries.
+
 ## Windows development branch - Audio device navigation
 
 On a private WPF desktop, each of three requests for input or output

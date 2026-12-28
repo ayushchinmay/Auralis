@@ -492,7 +492,9 @@ on an unchanged board. Try “Next Sudoku move” for a single explained
 move. “Sudoku hint” points to a cell for about two seconds and shows the digit
 and reason beside the cursor (for example, **Try 5 · Only digit**). It leaves
 the board unchanged. “Check my Sudoku”
-points out the first wrong entry without changing it. To correct mistakes
+points out the first wrong entry without changing it. On the development
+branch, ask **Fix Sudoku mistakes** and click **Fix mistakes** to correct
+wrong digits while keeping all empty cells blank. To correct mistakes
 and finish the board, ask “Fix and solve Sudoku” and click **Fix and solve**.
 Undo brings back the original entries, including mistakes.
 The cursor prioritizes cells with only one possible digit, then

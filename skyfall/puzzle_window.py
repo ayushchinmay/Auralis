@@ -35,7 +35,7 @@ class Puzzle:
         if self.grid or self.fresh:
             return "Open board" if self.task == "open" else "Open and solve"
         return {"solve": "Solve", "step": "Fill one", "check": "Check board",
-                "hint": "Show hint", "undo": "Undo cells", "repair": "Fix and solve"}[self.task]
+                "hint": "Show hint", "undo": "Undo cells", "repair": "Fix and solve", "correct": "Fix mistakes"}[self.task]
 
 
 NEW = re.compile(r"(open|open and solve|solve) (?:a |the )?(?:practice )?sudoku"
@@ -71,7 +71,7 @@ def request(text, board=None):
     if action := sudoku.request(task, name + ".exe"):
         # Bind replacements and undo to the previously verified board in
         # that browser, even when the user repeats the browser name.
-        resume = board if not app or (action in ("undo", "repair") and board and board.app == app) else None
+        resume = board if not app or (action in ("undo", "repair", "correct") and board and board.app == app) else None
         return Puzzle(name, action, resume=resume)
 
 

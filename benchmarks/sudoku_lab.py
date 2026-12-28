@@ -404,6 +404,10 @@ def exercise(desk, name, pid, hwnd, app, compact):
                     draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
                                        ask=True, browser=panel.target_image)
                     check(draft.text in ("Solve Sudoku", "Solve this Sudoku"), "speech recognition")
+                    audio = synthesize(sample, "fix sudoku mistakes", "Zira")
+                    correction = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                            Event(), ask=True, browser=panel.target_image)
+                    check(correction.text == "Fix Sudoku mistakes", "correction speech")
                 panel.auto_toggle.invoke()
                 panel.voice_draft(draft)
                 check(not panel.busy and not panel.auto_sudoku.get() and observe(hwnd) == PRACTICE, "dry run")
@@ -448,6 +452,23 @@ def exercise(desk, name, pid, hwnd, app, compact):
                     wait()
                     check(run.events[-1]["status"] == "mistake" and observe(hwnd) == wrong and
                           "Row 5, column 5" in panel.detail.cget("text"), "wrong entry changed or missed")
+                panel.voice_draft(correction)
+                check(panel.navigation_action() == "Fix mistakes" and not panel.automatic_action() and
+                      not panel.busy and observe(hwnd) == wrong, "voice correction needs a click")
+                panel.preview()
+                wait()
+                check("replace: 1" in panel.detail.cget("text") and observe(hwnd) == wrong, "fix preview")
+                panel.open_button.invoke()
+                wait()
+                corrected = wrong[:40] + SOLUTION[40] + wrong[41:]
+                check(run.events[-1]["status"] == "corrected" and observe(hwnd) == corrected, "filled a blank")
+                panel.open_button.invoke()
+                wait()
+                check(run.events[-1]["status"] == "checked" and observe(hwnd) == corrected, "no-op correction")
+                panel.text.set("Undo Sudoku")
+                panel.open_button.invoke()
+                wait()
+                check(run.events[-1]["status"] == "undone" and observe(hwnd) == wrong, "correction undo")
                 panel.text.set("Fix and solve Sudoku")
                 check(panel.navigation_action() == "Fix and solve" and not panel.automatic_action(),
                       "correction must be explicit even with voice fill enabled")
@@ -470,7 +491,7 @@ def exercise(desk, name, pid, hwnd, app, compact):
     check(PRACTICE not in json.dumps(run.events) and SOLUTION not in json.dumps(run.events), "logged grid")
     run.finish(False)
     return dict(app=app, cells=51, solve_ms=elapsed, speech=True, undo=True, stopped_at=count, restored=True,
-                hint=True, mistake_preserved=True, repair_and_restore=True)
+                hint=True, mistake_preserved=True, correct_only=True, repair_and_restore=True)
 
 
 if __name__ == "__main__":

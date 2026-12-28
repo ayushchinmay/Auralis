@@ -568,6 +568,7 @@ class Workspace:
             command = puzzle_window.request(text, self.sudoku_target)
             if not command:
                 return Review("sudoku", "Unavailable", "Name Chrome or Edge in the puzzle request.", "abstain")
+            task = command.task
             status, count = puzzle_window.run(self, command, boundary, stop, preview=preview, progress=progress)
             if (command.grid or command.fresh) and status in ("page", "grid", "stale"):
                 return Review("sudoku", "Board not verified", "The new window did not show the expected playable board. "
@@ -598,6 +599,8 @@ class Workspace:
             "restore": ("Undo available", f"Ready to restore {count} entries to their previous state."),
             "undone": ("Restored original entries", f"Restored {count} verified cells."),
             "filled": ("Filled one cell", "Request Undo Sudoku to restore it."),
+            "corrected": ("Mistakes corrected", f"Corrected {count}. Blank cells stayed empty. "
+                          "Undo Sudoku restores your original entries."),
             "repaired": ("Sudoku solved", f"Verified all 81 cells. Updated {count}. Undo Sudoku restores the original entries."),
             "solved": ("Sudoku solved", f"Verified all 81 cells. Filled {count}. Use Undo Sudoku to restore."),
         }
@@ -616,7 +619,8 @@ class Workspace:
             if total > count:
                 note = f"Verified all 81 cells. Filled {count} more. Undo Sudoku restores all {total} entries."
         elif status == "interrupted" and self.sudoku_receipt and self.sudoku_receipt.unfinished:
-            action = "Fix and solve Sudoku" if self.sudoku_receipt.repaired else "Solve Sudoku"
+            action = ("Fix Sudoku mistakes" if task == "correct"
+                      else "Fix and solve Sudoku" if self.sudoku_receipt.repaired else "Solve Sudoku")
             note = f"Ask {action} to resume on this unchanged board, or Undo Sudoku to restore it."
         return Review("sudoku", title, note, status)
 

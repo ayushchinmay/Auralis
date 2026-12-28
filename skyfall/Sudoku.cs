@@ -284,13 +284,15 @@ static partial class BrowserNav
             if (command == "inspect") return InspectSudoku(doc, address, grid, planning);
             // Only a plan based on this grid's clue mask may fill empty cells.
             Require(planning == command.StartsWith("fill ", StringComparison.Ordinal));
-            bool repair = command == "repair";
-            Require(repair == (mode == "repair"));
+            bool correct = command == "correct";
+            bool repair = correct || command == "repair";
+            Require(correct == (mode == "correct") && (command == "repair") == (mode == "repair"));
             if (repair) {
                 ReportClues(grid);
                 command = Console.ReadLine();
                 if (command == null || command == "stop") return 0;
-                Require(Regex.IsMatch(command, @"\Amend [1-9]{81} (?:[0-9]{2}X)*(?:[0-9]{2}[SRCBPLTWYU])*\z"));
+                if (correct) Require(Regex.IsMatch(command, @"\Akeep [1-9]{81} (?:[0-9]{2}X){1,81}\z"));
+                else Require(Regex.IsMatch(command, @"\Amend [1-9]{81} (?:[0-9]{2}X)*(?:[0-9]{2}[SRCBPLTWYU])*\z"));
             } else {
                 Require(Regex.IsMatch(command, @"\A(?:fill [0-9]{81} (?:[0-9]{2}[SRCBPLTWYU]){1,81}|(?:undo|back) [0-9]{81})\z"));
             }
@@ -307,6 +309,10 @@ static partial class BrowserNav
                             positions.Select(j => target[27*(i/3)+3*(i%3)+9*(j/3)+j%3]).Distinct().Count() == 9);
                 }
             }
+            // Validate the complete solution first. Correction-only permission
+            // can never fill an empty cell, even with a malformed move list.
+            if (correct)
+                target = new string(target.Select((digit,i) => grid.digits[i] == '0' ? '0' : digit).ToArray());
             var changes = Enumerable.Range(0, 81).Where(i => grid.digits[i] != target[i]).ToArray();
             Require(changes.Length > 0);
             string[] reasons = new string[changes.Length];

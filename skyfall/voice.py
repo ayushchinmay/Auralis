@@ -395,13 +395,14 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                     for action in ("Open a hard Sudoku", "Open and solve a hard Sudoku",
                                    "Open a new Sudoku", "Open and solve a new Sudoku",
                                    "Open and solve Sudoku", "Open Sudoku", "Solve Sudoku", "Solve this Sudoku",
-                                   "Check my Sudoku", "Sudoku hint", "Next Sudoku move", "Fix and solve Sudoku", "Undo Sudoku"):
+                                   "Check my Sudoku", "Sudoku hint", "Next Sudoku move", "Fix and solve Sudoku",
+                                   "Fix Sudoku mistakes", "Undo Sudoku"):
                         text = action + " in " + name
                         phrases[text.lower()] = text
                 if continuing:
                     phrases.update({"check my sudoku": "Check my Sudoku", "sudoku hint": "Sudoku hint",
                                     "solve sudoku": "Solve Sudoku", "solve this sudoku": "Solve this Sudoku",
-                                    "fix and solve sudoku": "Fix and solve Sudoku",
+                                    "fix and solve sudoku": "Fix and solve Sudoku", "fix sudoku mistakes": "Fix Sudoku mistakes",
                                     "next sudoku move": "Next Sudoku move", "undo sudoku": "Undo Sudoku"})
                 for app in CATALOG.values():
                     for verb in ("open", "start"):
@@ -524,7 +525,7 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                         phrases[phrase] = phrase.capitalize()
                 phrases.update({"solve this sudoku": "Solve this Sudoku", "solve sudoku": "Solve Sudoku",
                                 "check my sudoku": "Check my Sudoku", "sudoku hint": "Sudoku hint",
-                                "fix and solve sudoku": "Fix and solve Sudoku",
+                                "fix and solve sudoku": "Fix and solve Sudoku", "fix sudoku mistakes": "Fix Sudoku mistakes",
                                 "next sudoku move": "Next Sudoku move", "undo sudoku": "Undo Sudoku"})
                 app = "chrome" if browser == "chrome.exe" else "edge"
                 topics = [entry[0].lower().replace("-", " ").removesuffix(" settings") + " settings" for entry in SECTIONS.values()]
