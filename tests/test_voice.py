@@ -131,7 +131,7 @@ class VoiceTests(unittest.TestCase):
         # Large catalogs use SpeechBridge's bounded prefix encoding.
         # Each position must still identify the same draft after expansion.
         encoded = header[4:].decode("ascii").split("|")
-        prefixes = {"~": "where is the ", "^": "where are the ", "!": "open "}
+        prefixes = {"~": "where is the ", "^": "where are the ", "?": "where is ", "!": "open "}
         self.assertEqual([prefixes.get(word[0], word[0]) + word[1:] for word in encoded], list(ask))
         self.assertEqual(decode(f"match {len(ask)-1} 90".encode(), ask, 65), list(ask.values())[-1])
         self.assertTrue(set(guide).isdisjoint(vocabulary(True, ask=True)))
@@ -228,9 +228,9 @@ class VoiceTests(unittest.TestCase):
         boundary[0] += "b"
         with self.assertRaisesRegex(ProbeError, "voice_engine"):
             grammar_frame(dict.fromkeys(boundary))
-        self.assertTrue(grammar_frame(dict.fromkeys(suffixes[:2320])))
+        self.assertTrue(grammar_frame(dict.fromkeys(suffixes[:2380])))
         for words in ({"first": 1}, {"first": 1, "  ": 2}, {"first": 1, "x|y": 2},
-                      {"first": 1, "a"*81: 2}, dict.fromkeys(suffixes[:2321]),
+                      {"first": 1, "a"*81: 2}, dict.fromkeys(suffixes[:2381]),
                       dict.fromkeys("a"*75+s for s in suffixes[:1000])):
             with self.assertRaisesRegex(ProbeError, "voice_engine"):
                 grammar_frame(words)

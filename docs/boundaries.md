@@ -296,6 +296,9 @@ For both picked windows and named requests, verify the signed Office16
 image and keep it locked during navigation. Match the process, window
 class, visible ribbon and selected tab. Only routes embedded in the
 helper may select a tab or expand a dropdown in its expected group.
+For one further expansion, require a unique enabled menu item under the
+expanded parent, directly or through one menu container. Reject detached
+popups and leaf commands. Recheck the parent and child after expansion.
 The model can choose a route ID but cannot supply a label or operation.
 
 Recheck the selection, target identity and interruption signal after

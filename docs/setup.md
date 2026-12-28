@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.130.0
+# Install Open Computer Use 0.131.0
 
 ## Find a file in Explorer
 
@@ -603,6 +603,19 @@ selects two tabs and leaves the dropdown open.
 | Excel | Home, Insert, Draw, Page Layout, Formulas, Data, Review, View | Conditional Formatting, Format as Table, Cell Styles, Freeze Panes, Shapes |
 | PowerPoint | Home, Insert, Draw, Design, Transitions, Animations, Slide Show, Review, View | Layout, Arrange, Slide Size, Shapes |
 
+For a submenu, ask for the destination directly. Allow four steps in the
+action budget for a single nested route.
+
+| Request | Expanded path | Other choices under the same menu |
+| --- | --- | --- |
+| Open Highlight Cells Rules in Excel | Home → Styles → Conditional Formatting → Highlight Cells Rules | Data Bars, Color Scales, Icon Sets |
+| Open Page Number Top of Page in Word | Insert → Header & Footer → Page Number → Top of Page | Page Number Bottom of Page, Page Number Page Margins, Page Number Current Position |
+| Open Align in PowerPoint | Home → Drawing → Arrange → Align | Rotate |
+
+If Office presents the submenu in a detached popup outside the parent’s
+accessibility tree, the cursor stops at the parent. These paths are
+experimental and depend on the English ribbon layout.
+
 The cursor checks the selected tab and expanded menu. It leaves the
 choice to you. Even “Open freeze panes” only opens that menu. No option
 is applied. Stop cancels the next action and leaves the current tab or
@@ -1126,8 +1139,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.130.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.130.0.txt)
+1. Get **Open-Computer-Use-0.131.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.131.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

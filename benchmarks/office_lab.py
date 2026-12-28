@@ -12,7 +12,7 @@ from skyfall.windows import compiled_helper
 
 
 def exercise_ribbon(name, home, task):
-    check(branch().startswith("lab/") and task in ("tabs", "menus", "guards", "voice"), "office lab request")
+    check(branch().startswith("lab/") and task in ("tabs", "menus", "nested", "guards", "voice"), "office lab request")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir())
@@ -26,6 +26,7 @@ def exercise_ribbon(name, home, task):
             for words, app, key in (
                 ("where are the margins in word", "winword", "menumargins"),
                 ("open conditional formatting in excel", "excel", "menuconditionalformatting"),
+                ("open data bars in excel", "excel", "menudatabars"),
                 ("open slide size in power point", "powerpnt", "menuslidesize"),
             ):
                 audio = synthesize(sample, words, "Zira")
@@ -34,10 +35,10 @@ def exercise_ribbon(name, home, task):
                 check(named_app(result.text) == app and plan(result.text, app+".exe") == ((app, key),),
                       "voice mismatch " + app)
         run.finish(False)
-        return "three spoken routes verified"
+        return "four spoken routes verified"
     framework = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319"
     references = [framework/"WPF"/(key+".dll") for key in ("PresentationCore", "PresentationFramework",
-                  "WindowsBase", "UIAutomationClient", "UIAutomationTypes", "System.Windows.Controls.Ribbon")]
+                  "WindowsBase", "UIAutomationClient", "UIAutomationProvider", "UIAutomationTypes", "System.Windows.Controls.Ribbon")]
     with compiled_helper(run, "EditorNav") as program:
         image = home/"EditorNav.exe"
         with image.open("xb") as out:
@@ -49,6 +50,11 @@ def exercise_ribbon(name, home, task):
     check(not build.returncode, "fixture " + build.stdout.decode("ascii", "ignore")[:115])
     with lab.launch(desk, name, [host, name, task], home) as child:
         check(lab.kernel.WaitForSingleObject(child.process, 45000) == 0, "fixture timeout")
+        if not (home/"result.txt").exists():
+            import ctypes
+            status = ctypes.c_ulong()
+            lab.kernel.GetExitCodeProcess(child.process, ctypes.byref(status))
+            raise RuntimeError("ribbon host exit " + hex(status.value))
     report = (home/"result.txt").read_text(encoding="utf-8-sig")
     check(report.startswith("ok "), report[:130])
     run.finish(False)

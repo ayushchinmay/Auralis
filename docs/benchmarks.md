@@ -1,5 +1,22 @@
 # Open Computer Use measurements
 
+## Nested Office navigation in 0.131.0
+
+On a private Windows desktop the packaged helper selected Home, expanded
+Conditional Formatting and opened Highlight Cells Rules. Repeating the
+request left it open. Cancellation, duplicate names, a leaf and a disabled
+item prevented further expansion. The fixture recorded zero item clicks.
+
+The WPF ribbon used an inline expander with a menu item automation peer
+for the child. A standard WPF child popup failed to remain open on this
+desktop and the agent did not verify it. These trials exercise the UIA
+contract and do not establish compatibility with live Office popups.
+Unit tests cover all ten nested routes. Four synthesized voice commands
+including “Open Data Bars in Excel” passed the source speech lab.
+
+The isolated upgrade from 0.130.0 passed recovery, restart, preference
+and routine retention, uninstall and user note retention checks.
+
 ## Session workspace plans in 0.130.0
 
 The source and installed Windows trials each used one local qwen3.5:4b

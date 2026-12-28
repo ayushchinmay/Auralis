@@ -1,4 +1,4 @@
-// Office navigation only. Never invoke a split button or visit menu contents.
+// Office navigation only. Never invoke a split button or choose a leaf.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -168,6 +168,54 @@ public sealed class OfficeRibbon
         return false;
     }
 
+    IEnumerable<AutomationElement> Submenus(AutomationElement parent, string label, int depth)
+    {
+        foreach (var node in Children(parent)) {
+            if (!Visible(node)) continue;
+            var type = node.Current.ControlType;
+            if (type == ControlType.MenuItem && Named(node, label)) yield return node;
+            else if (type == ControlType.Menu && depth == 0)
+                foreach (var item in Submenus(node, label, depth+1)) yield return item;
+        }
+    }
+
+    bool CurrentMenu(AutomationElement tab, AutomationElement menu, string[] route)
+    {
+        AutomationElement again;
+        if (!Automation.Compare(tab, Selected(out again, route[0]))) return false;
+        var live = Menu(tab, route);
+        return live != null && Automation.Compare(menu, live) &&
+            Expansion(menu).Current.ExpandCollapseState == ExpandCollapseState.Expanded;
+    }
+
+    string Finish(AutomationElement tab, AutomationElement menu, string[] route, bool moved)
+    {
+        if (!CurrentMenu(tab, menu, route)) return "changed";
+        if (route.Length == 3) return moved ? "opened" : "present";
+        Require(route.Length == 4);
+        AutomationElement item = null;
+        if (!Wait(() => (item = Submenus(menu, route[3], 0).SingleOrDefault()) != null)) return "submenu";
+        Ready(item);
+        var state = Expansion(item).Current.ExpandCollapseState;
+        if (state == ExpandCollapseState.Collapsed) {
+            point(item, route[3]);
+            if (!CurrentMenu(tab, menu, route) ||
+                !Automation.Compare(item, Submenus(menu, route[3], 0).Single())) return "changed";
+            var pattern = Expansion(item);
+            Require(pattern.Current.ExpandCollapseState == ExpandCollapseState.Collapsed);
+            Ready(item);
+            pattern.Expand();
+            moved = true;
+            if (!Wait(() => Expansion(item).Current.ExpandCollapseState == ExpandCollapseState.Expanded))
+                return "verify";
+        } else Require(state == ExpandCollapseState.Expanded);
+        if (!CurrentMenu(tab, menu, route) ||
+            !Automation.Compare(item, Submenus(menu, route[3], 0).Single())) return "changed";
+        Ready(item);
+        Require(Expansion(item).Current.ExpandCollapseState == ExpandCollapseState.Expanded);
+        return moved ? "opened" : "present";
+    }
+
     public string Navigate(string key, string previous)
     {
         Require(routes.ContainsKey(key) && (previous == null ||
@@ -200,7 +248,7 @@ public sealed class OfficeRibbon
         AutomationElement menu = null;
         if (!Wait(() => Selection(tab).Current.IsSelected && (menu = Menu(tab, route)) != null)) return "section";
         var state = Expansion(menu).Current.ExpandCollapseState;
-        if (state == ExpandCollapseState.Expanded) return moved ? "opened" : "present";
+        if (state == ExpandCollapseState.Expanded) return Finish(tab, menu, route, moved);
         Require(state == ExpandCollapseState.Collapsed);
         point(menu, route[2]);
         if (!Automation.Compare(tab, Selected(out again, route[0]))) return "changed";
@@ -212,6 +260,6 @@ public sealed class OfficeRibbon
         expand.Expand();
         if (!Wait(() => Expansion(menu).Current.ExpandCollapseState == ExpandCollapseState.Expanded)) return "verify";
         Ready(menu);
-        return Automation.Compare(tab, Selected(out again, route[0])) ? "opened" : "changed";
+        return Finish(tab, menu, route, true);
     }
 }

@@ -99,6 +99,13 @@ RIBBON_MENUS = {
 }
 
 
+RIBBON_SUBMENUS = {
+    "winword": ("menupagenumber", ("Top of Page", "Bottom of Page", "Page Margins", "Current Position")),
+    "excel": ("menuconditionalformatting", ("Highlight Cells Rules", "Data Bars", "Color Scales", "Icon Sets")),
+    "powerpnt": ("menuarrange", ("Align", "Rotate")),
+}
+
+
 def ribbon_destinations(app):
     items = {}
     for tab in RIBBON_TABS[app]:
@@ -108,6 +115,12 @@ def ribbon_destinations(app):
         name = menu_label.lower()
         items["menu"+name.replace(" ", "")] = Destination(
             menu_label, " → ".join((tab, group, menu_label)), (name+" menu", *aliases))
+    parent, labels = RIBBON_SUBMENUS[app]
+    for label in labels:
+        # Disambiguate Word's Page Margins gallery from Layout → Margins.
+        title = "Page Number " + label if app == "winword" else label
+        items["menu"+label.lower().replace(" ", "")] = Destination(
+            title, items[parent].path+" → "+label, (title.lower()+" menu",))
     return items
 
 
@@ -206,7 +219,7 @@ def office_resource():
     for app in OFFICE:
         for key, item in DESTINATIONS[app].items():
             fields = [app, key, *item.path.split(" → ")]
-            if len(fields) not in (3, 5) or any(not re.fullmatch("[A-Za-z &]+", f) for f in fields):
+            if len(fields) not in (3, 5, 6) or any(not re.fullmatch("[A-Za-z &]+", f) for f in fields):
                 raise ValueError("Invalid ribbon route")
             lines.append("|".join(fields))
     return "\n".join(lines).encode("ascii")

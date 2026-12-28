@@ -80,7 +80,10 @@ _OTHER = {
     "menuconditionalformatting": ("highlight cells according to their values", "rules formatting highlight values colors"),
     "menuslidesize": ("slide dimensions and aspect ratio", "dimensions size widescreen aspect ratio"),
     "menulayout": ("slide placeholder layout", "placeholders layout arrangement"),
-    "menuarrange": ("order or align objects", "align layers overlapping order"),
+    "menuarrange": ("order objects", "layers overlapping order"),
+    "menualign": ("line up objects", "align alignment distribute evenly"),
+    "menurotate": ("rotate or flip shapes", "rotate rotation flip"),
+    "menuhighlightcellsrules": ("highlight cells with duplicate values", "duplicates duplicate repeated"),
 }
 _SCOPES = {**nav.APPLICATIONS, **{name: app for app, names in editors.SCOPES.items()
                                 for name in names if name != "kicad"}}

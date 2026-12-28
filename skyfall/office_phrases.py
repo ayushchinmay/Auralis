@@ -45,6 +45,8 @@ _ROUTES = {
                     r"(?:edit|remap|set|change|customize) (?:the )?(?:keyboard shortcuts|key bindings|shortcuts|hotkeys)"),
     },
     "winword": {
+        "menutopofpage": (r"page numbers? (?:at the top|in the header)", r"(?:add|insert) page numbers? (?:at the top|in the header)"),
+        "menubottomofpage": (r"page numbers? (?:at the bottom|in the footer)", r"(?:add|insert) page numbers? (?:at the bottom|in the footer)"),
         "menuorientation": (_ORIENTATION, _ADJUST + _ORIENTATION + rf"|use {_ORIENTATION}"
                             r"|(?:switch|set the page) to (?:landscape|portrait)"),
         "menusize": (_SIZE, _ADJUST + _SIZE),
@@ -60,9 +62,10 @@ _ROUTES = {
     "excel": {
         "menufreezepanes": (r"freeze panes(?: menu| options)?",
                             rf"(?:keep {_ROWS} (?:visible|fixed|pinned)|freeze {_ROWS})(?: (?:when|while) scrolling)?"),
-        "menuconditionalformatting": (r"conditional formatting(?: rules)?|highlight cells rules",
+        "menuhighlightcellsrules": (r"highlight cells rules|duplicate values", r"highlight duplicate values"),
+        "menuconditionalformatting": (r"conditional formatting(?: rules)?",
                                       r"(?:highlight|color|format) cells (?:based on|according to|by) (?:their )?values?"
-                                      r"|highlight duplicate values|(?:use|apply) conditional formatting"),
+                                      r"|(?:use|apply) conditional formatting"),
         "menuformatastable": (r"table styles|format as table menu", r"format (?:data|cells|a range) as a table"),
         "menucellstyles": (r"cell styles(?: gallery)?", r"(?:use|apply) (?:a cell style|cell styles)"),
         "menushapes": _SHAPES,
@@ -70,8 +73,10 @@ _ROUTES = {
     "powerpnt": {
         "menuslidesize": (_SLIDE, _ADJUST + _SLIDE + r"|(?:use|choose) widescreen slides|make slides widescreen"),
         "menulayout": (r"slide layouts?|slide placeholder (?:layout|arrangement)", _ADJUST + r"slide layout"),
-        "menuarrange": (r"object alignment|object order|arrange menu",
-                        r"(?:align|arrange|group|reorder) (?:the )?(?:objects|shapes)|change the order of objects"),
+        "menualign": (r"object alignment|alignment options", r"align (?:the )?(?:objects|shapes)"),
+        "menurotate": (r"rotation options", r"(?:rotate|flip) (?:the )?(?:objects|shapes)"),
+        "menuarrange": (r"object order|arrange menu",
+                        r"(?:arrange|group|reorder) (?:the )?(?:objects|shapes)|change the order of objects"),
         "menushapes": _SHAPES,
     },
     "pcbnew": {

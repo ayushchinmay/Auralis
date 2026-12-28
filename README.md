@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.130.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.131.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.130.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.131.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -180,9 +180,9 @@ visible result by position or title words and verifies both tabs. See
 [supported result types and limits](docs/setup.md#search-and-open-a-result).
 
 **Office ribbon preview.** Try “Where are the margins in Word?”,
-“Open conditional formatting in Excel” or “Open slide size in PowerPoint”.
-The cursor can select a tab and expand a dropdown without choosing an
-item. The [44 Office destinations](docs/setup.md#open-an-office-ribbon-menu)
+“Open Highlight Cells Rules in Excel” or “Open Align in PowerPoint”.
+The cursor can select a tab and expand a dropdown and its submenu without
+applying a command. The [54 Office destinations](docs/setup.md#open-an-office-ribbon-menu)
 target English Windows desktop apps. Testing so far uses an isolated
 ribbon fixture. Compatibility with live Office builds is unverified.
 

@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Ribbon;
 using System.Windows.Interop;
@@ -44,15 +45,62 @@ static class OfficeFixture
                 "isolation");
     }
 
+    // Use an inline flyout on the non-input desktop. Normal WPF child
+    // popups lose mouse capture here. The UIA pattern drives real layout.
+    sealed class Flyout : Expander
+    {
+        sealed class Peer : ExpanderAutomationPeer
+        {
+            public Peer(Flyout owner) : base(owner) {}
+            protected override AutomationControlType GetAutomationControlTypeCore()
+            {
+                return AutomationControlType.MenuItem;
+            }
+        }
+        protected override AutomationPeer OnCreateAutomationPeer() { return new Peer(this); }
+    }
+
+    sealed class MenuHost : RibbonMenuButton
+    {
+        sealed class Peer : RibbonMenuButtonAutomationPeer
+        {
+            public Peer(MenuHost owner) : base(owner) {}
+            protected override string GetClassNameCore() { return "RibbonMenuButton"; }
+        }
+        protected override AutomationPeer OnCreateAutomationPeer() { return new Peer(this); }
+        protected override bool IsItemItsOwnContainerOverride(object item)
+        {
+            return item is Flyout || base.IsItemItsOwnContainerOverride(item);
+        }
+    }
+
     static void Fill(string tab, string group, string label)
     {
         var page = new RibbonTab {Header = tab};
         var section = new RibbonGroup {Header = group};
-        var button = new RibbonMenuButton {Label = label};
+        RibbonMenuButton button = label == "Conditional Formatting" && nested ?
+            new MenuHost {Label = label} : new RibbonMenuButton {Label = label};
         AutomationProperties.SetName(button, label);
         var item = new RibbonMenuItem {Header = "Never choose"};
         item.Click += delegate { clicks++; };
         button.Items.Add(item);
+        if (button is MenuHost) {
+            foreach (string name in new[]{"Highlight Cells Rules","Color Scales","Color Scales","Data Bars","Icon Sets"}) {
+                if (name == "Data Bars") {
+                    var command = new RibbonMenuItem {Header = name};
+                    AutomationProperties.SetName(command, name);
+                    command.Click += delegate { clicks++; };
+                    button.Items.Add(command);
+                    continue;
+                }
+                var sub = new Flyout {Header = name, IsEnabled = name != "Icon Sets"};
+                AutomationProperties.SetName(sub, name);
+                var leaf = new Button {Content = "Never apply"};
+                leaf.Click += delegate { clicks++; };
+                sub.Content = leaf;
+                button.Items.Add(sub);
+            }
+        }
         section.Items.Add(button);
         page.Items.Add(section);
         ribbon.Items.Add(page);
@@ -108,6 +156,33 @@ static class OfficeFixture
             observe(3, true);
             Require(points.SequenceEqual(new[]{"Layout","Margins","Home","Conditional Formatting",
                                                "Design","Slide Size"}), "wrong menu");
+        } else if (task == "nested") {
+            Require(excel.Navigate("tabinsert", null) == "opened", "start");
+            string result = excel.Navigate("menuhighlightcellsrules", null);
+            Require(result == "opened", "nested " + result);
+            observe(0, true);
+            ribbon.Dispatcher.Invoke(new Action(() => {
+                var sub = (Flyout)menus[0].Items[1];
+                Require(sub.IsExpanded && ((Button)sub.Content).IsVisible, "submenu closed");
+            }));
+            Require(excel.Navigate("menuhighlightcellsrules", null) == "present", "repeat");
+            Require(points.SequenceEqual(new[]{"Insert","Home","Conditional Formatting","Highlight Cells Rules"}), "path");
+            ribbon.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => {
+                ((Flyout)menus[0].Items[1]).IsExpanded = false;
+            }));
+            close();
+            bool cancelled = false;
+            var stop = new OfficeRibbon(root, pid, "excel", () => { Check(); Require(!cancelled, "stop"); },
+                (node, caption) => { cancelled = caption == "Highlight Cells Rules"; });
+            refuse(() => stop.Navigate("menuhighlightcellsrules", null));
+            Require(cancelled, "missing stop");
+            refuse(() => excel.Navigate("menucolorscales", null));
+            refuse(() => excel.Navigate("menudatabars", null));
+            refuse(() => excel.Navigate("menuiconsets", null));
+            observe(0, true);
+            ribbon.Dispatcher.Invoke(new Action(() => {
+                Require(!menus[0].Items.OfType<Flyout>().Any(i => i.IsExpanded), "unexpected expansion");
+            }));
         } else if (task == "guards") {
             refuse(() => word.Navigate("menuconditionalformatting", null));
             refuse(() => word.Navigate("tabfile", null));
@@ -135,6 +210,7 @@ static class OfficeFixture
         return "ok " + task + " verified, zero item clicks";
     }
 
+    static bool nested;
     [STAThread]
     static int Main(string[] args)
     {
@@ -144,6 +220,7 @@ static class OfficeFixture
         desktop = GetThreadDesktop(GetCurrentThreadId());
         Check();
         ribbon = new Ribbon();
+        nested = args[1] == "nested";
         Fill("Home", "Styles", "Conditional Formatting");
         Fill("Insert", "Illustrations", "Shapes");
         Fill("Layout", "Page Setup", "Margins");

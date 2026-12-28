@@ -22,7 +22,7 @@ PREFIXES = ("circle", "point to", "underline", "draw an arrow to")
 # Keep aligned with SpeechBridge. This bounds the ASCII list, excluding
 # the four-byte frame header. Phrase count and length are independent caps.
 MAX_GRAMMAR_BYTES = 72 * 1024
-MAX_PHRASES = 2320
+MAX_PHRASES = 2380
 SPOKEN_ALIASES = {
     "Measure Tool": "ruler", "Route Differential Pair": "differential pair router",
     "Manage Footprint Libraries": "footprint libraries", "Design Rules Checker": "d r c",
@@ -403,7 +403,8 @@ def grammar_frame(phrases):
         # Encode only a leading prefix. The markers are outside the input
         # alphabet. SpeechBridge reconstructs the same phrases in order.
         def compress(word):
-            for prefix, marker in (("where is the ", "~"), ("where are the ", "^"), ("open ", "!")):
+            for prefix, marker in (("where is the ", "~"), ("where are the ", "^"),
+                                   ("where is ", "?"), ("open ", "!")):
                 if word.startswith(prefix):
                     return marker + word[len(prefix):]
             return word

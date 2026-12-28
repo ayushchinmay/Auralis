@@ -11,6 +11,8 @@ CASES = {
         "menumargins": ("where to adjust the page margins", "the document margins"),
         "menucolumns": ("how to split text into columns", "text columns"),
         "menupagenumber": ("where to insert page numbers", "page numbering"),
+        "menutopofpage": ("where to insert page numbers in the header",),
+        "menubottomofpage": ("how to add page numbers in the footer",),
         "menutableofcontents": ("how to create a table of contents", "the list of document headings"),
         "menubullets": ("how to add bullet points", "bulleted list"),
         "menunumbering": ("how to create a numbered list", "list numbering"),
@@ -20,6 +22,7 @@ CASES = {
         "menufreezepanes": ("where to keep rows visible", "where to keep the first row visible",
                             "how to keep the first column fixed while scrolling", "how to freeze the top row"),
         "menuconditionalformatting": ("where to highlight cells based on their values", "conditional formatting rules"),
+        "menuhighlightcellsrules": ("where to highlight duplicate values", "duplicate values"),
         "menuformatastable": ("how to format data as a table", "table styles"),
         "menucellstyles": ("the cell styles gallery", "where to apply a cell style"),
         "menushapes": ("where to insert shapes",),
@@ -27,7 +30,9 @@ CASES = {
     "powerpnt": {
         "menuslidesize": ("where to change slide dimensions", "how to adjust the slide aspect ratio"),
         "menulayout": ("the slide placeholder layout", "where to choose the slide layout"),
-        "menuarrange": ("how to align objects", "the object order"),
+        "menuarrange": ("the object order",),
+        "menualign": ("how to align objects",),
+        "menurotate": ("how to rotate shapes",),
         "menushapes": ("where to add a shape",),
     },
     "pcbnew": {

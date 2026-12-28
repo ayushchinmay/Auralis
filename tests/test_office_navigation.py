@@ -16,12 +16,14 @@ class OfficeNavigation(TestCase):
         phrases = voice.vocabulary(False, ask=True, browser="named")
         voice.grammar_frame(phrases)
         lines = editors.office_resource().decode("ascii").splitlines()
-        self.assertEqual(len(set(lines)), 44)
+        self.assertEqual(len(set(lines)), 54)
+        self.assertEqual(sum(line.count("|") == 5 for line in lines), 10)
         for line in lines:
             app, key, *path = line.split("|")
             self.assertIn(app, editors.OFFICE)
             self.assertIn(path[0], editors.RIBBON_TABS[app])
-            self.assertEqual(len(path), 1 if key.startswith("tab") else 3)
+            self.assertIn(len(path), (1,) if key.startswith("tab") else (3, 4))
+            self.assertEqual(navigation.cost(((app, key),)), len(path))
             self.assertEqual(navigation.preview_path(app, key), " → ".join(path))
             title = navigation.LABELS[key].lower()
             suffix = title + " in " + launch.CATALOG[app].spoken
@@ -34,6 +36,23 @@ class OfficeNavigation(TestCase):
             chosen, tail = launch.request(request)
             self.assertEqual(chosen, app)
             self.assertEqual(navigation.plan(tail, app+".exe"), ((app, key),))
+
+    def test_nested_menu_is_terminal_and_requires_full_budget(self):
+        text = "Open Highlight Cells Rules in Excel"
+        routes = navigation.plan(text, "excel.exe")
+        self.assertEqual(routes, (("excel", "menuhighlightcellsrules"),))
+        self.assertEqual(navigation.preview_path(*routes[0]),
+                         "Home → Styles → Conditional Formatting → Highlight Cells Rules")
+        self.assertFalse(navigation.plan("Open Highlight Cells Rules then Insert", "excel.exe"))
+        self.assertFalse(navigation.plan("Open Highlight Cells Rules then select Duplicate Values", "excel.exe"))
+        self.assertFalse(navigation.plan(text, "winword.exe"))
+        work = Workspace(Mock(config={"safety": {"max_batch": 3}}))
+        work.pid, work.handle, work.writable, work.check = 8, 9, True, Mock()
+        work.check.image_name.return_value = "EXCEL.EXE"
+        with (patch("skyfall.ask.os", SimpleNamespace(name="nt")),
+              patch("skyfall.navigation.navigate_many") as helper):
+            self.assertEqual(work.navigate(text, boundary=(1, 9), stop=ApprovalStop()).outcome, "abstain")
+            helper.assert_not_called()
 
     def test_route_scope_and_terminal_menu(self):
         word = navigation.plan("Open Insert then Layout then page margins in Microsoft Word", "WINWORD.EXE")
