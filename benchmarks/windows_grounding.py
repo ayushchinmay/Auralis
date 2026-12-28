@@ -26,7 +26,23 @@ def center(desk, pid):
         return ((box.left + box.right)//2, (box.top + box.bottom)//2)
 
 
-def exercise(name, home):
+def corner_cases(n):
+    label, _, _, anchor, _ = grids.GRIDS[n]
+    return [
+        (f"top-left {label} button", 0),
+        (f"{label} button at the upper right", 2),
+        (f"bottom left {label} button", 6),
+        (f"{label} button in the bottom-right corner", 8),
+        (f"{label} button upper left of {anchor} checkbox", 0),
+        (f"{label} button to the upper right of {anchor}", 2),
+        (f"{label} button lower-left of {anchor}", 6),
+        (f"{label} button bottom right of {anchor}", 8),
+        (f"top left {label} checkbox", None),
+        (f"{label} button upper left of Unlisted", None),
+    ]
+
+
+def exercise(name, home, *, corners=False):
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     check(home.name == name and not any(home.iterdir()), "blank grid lab required")
@@ -53,7 +69,11 @@ def exercise(name, home):
                 with helper_process(program, str(app.pid), "0", run=run) as (child, read):
                     check(read() == "ready", "bridge startup")
                     finder = WindowsFinder(child, read)
-                    for (group, text, expected), prior in zip(grids.cases(n), baseline["rows"], strict=True):
+                    questions = [(group, text, expected, prior[3]) for (group, text, expected), prior
+                                 in zip(grids.cases(n), baseline["rows"], strict=True)]
+                    if corners:
+                        questions = [("corner", text, expected, None) for text, expected in corner_cases(n)]
+                    for group, text, expected, reference in questions:
                         lab.isolated(desk, name)
                         started = time.perf_counter_ns()
                         spec = grounding.parse(text)
@@ -79,11 +99,16 @@ def exercise(name, home):
                         while lab.layers(desk, child.pid):
                             check(time.monotonic() < until, "stale layer")
                             time.sleep(.01)
-                        rows.append([group, expected, actual, prior[3], ms])
+                        if corners:
+                            check(actual == expected, "wrong corner "+text+" got "+str(actual))
+                        rows.append([group, expected, actual, reference, ms])
                 app.stdin.write(b"count\n")
                 app.stdin.flush()
                 check(reply() == "0", "unexpected click")
     run.finish(False)
+    if corners:
+        return dict(verified=sum(row[2] is not None for row in rows),
+                    refusals=sum(row[2] is None for row in rows), activations=0)
     return dict(rows=rows, activations=0)
 
 def summarize(data):

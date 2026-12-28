@@ -1,5 +1,28 @@
 # Open Computer Use measurements
 
+## Windows development branch - Corner and diagonal control hints
+
+On three isolated WinForms grids, 24 corner requests placed a click-through
+ring over the expected control. Six requests with insufficient geometry
+or a missing reference correctly produced no match. Each grid had four
+buttons with the same name and a checkbox sharing that name. The lab
+compared the actual ring center with the fixture coordinates within
+two pixels and recorded zero activations. These 30 cases have no
+competitor scores.
+
+The unchanged 72-question set also passed, including all 15 refusals.
+Median Windows lookup time was 102.355 ms and p95 was 160.183 ms,
+before drawing and verification. The [archived Freefall matcher](grounding-evidence.json)
+scored 50/72 on equivalent GTK layouts, including 5/18 relative queries
+versus 18/18 here. This compares a known development set across providers.
+Neither competitor application was run, and these timings cannot establish
+an end-to-end latency advantage.
+
+Run from a Windows lab branch with
+`python -B -m benchmarks.editor_navigation_lab grid/corners grid/grounding`.
+The first result summarizes the extra queries. The second contains the
+original rows for `benchmarks.windows_grounding.summarize`.
+
 ## Windows development branch - Contextual view selection
 
 Run `python -B -m benchmarks.editor_navigation_lab launch/follow-ai launch/code`.

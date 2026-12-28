@@ -39,6 +39,37 @@ class GroundingTests(unittest.TestCase):
                 self.assertEqual(choose(parse(f"{number} Zoom button"), permutation),
                                  ("found", permutation.index(desired)))
 
+    def test_corner_hints_are_independent_of_accessibility_order(self):
+        cells = (cell(-48, 2), cell(8, 0), cell(-48, 28), cell(8, 27))
+        phrases = ("top-left Zoom button", "the Zoom button at the upper right",
+                   "lower left Zoom button", "Zoom button in the bottom-right corner")
+        for text, expected in zip(phrases, cells, strict=True):
+            query = parse(text)
+            self.assertEqual((query.kind, query.name), ("button", "zoom"))
+            self.assertEqual(query.grade("button", "Zoom options"), 0)
+            for order in permutations(cells):
+                self.assertEqual(choose(query, order), ("found", order.index(expected)))
+        for invalid in ("top-left password button", "bottom right PIN link", "upper left Export",
+                        "Zoom button top left of Zoom", "top right Zoom button then click Print"):
+            self.assertIsNone(parse(invalid), invalid)
+        q = parse("top left Zoom button")
+        for unclear in (cells[1:], cells[:2], cells[::3], cells + (cell(-44, 4),),
+                        cells + (cell(-72, 27),)):
+            self.assertEqual(choose(q, unclear), ("ambiguous", None))
+
+    def test_corner_relative_to_one_reference_and_no_guess_on_ties(self):
+        anchor = cell(0, 0, 4, "checkbox")
+        cells = (cell(-48, -30), cell(48, -30), cell(-48, 30), cell(48, 30))
+        for words, target in zip(("upper left", "top-right", "lower-left", "bottom right"), cells, strict=True):
+            q = parse(f"Zoom button to the {words} of the Grid checkbox")
+            self.assertEqual(choose(q, [anchor, *cells]), ("found", 1+cells.index(target)))
+            self.assertEqual(choose(q, [anchor, *cells, target]), ("ambiguous", None))
+            self.assertEqual(choose(q, [anchor, anchor, *cells]), ("ambiguous", None))
+            self.assertEqual(choose(q, [anchor, cell(14, -30), cell(-40, 5)]), ("missing", None))
+        tour = plan("Circle the top-left Zoom button then underline Zoom button lower right of Grid",
+                    windows=True, limit=4, infer=self.fail)
+        self.assertEqual([step.name.order for step in tour.steps], ["top left", "bottom right"])
+
     def test_exact_first_and_whole_words_only(self):
         q = parse("second result")
         self.assertEqual([q.grade("button", s) for s in

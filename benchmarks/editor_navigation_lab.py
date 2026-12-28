@@ -79,9 +79,9 @@ def main():
             if app == "web":
                 from benchmarks.website_lab import exercise_sites
                 result = exercise_sites(name, home, job, task)
-            elif app == "grid" and task == "grounding":
+            elif app == "grid" and task in ("grounding", "corners"):
                 from benchmarks.windows_grounding import exercise as exercise_grid
-                result = exercise_grid(name, home)
+                result = exercise_grid(name, home, corners=task == "corners")
             elif app == "tree":
                 from benchmarks.tree_lab import exercise_tree
                 result = exercise_tree(name, home, job, task)

@@ -1362,7 +1362,14 @@ eligible control labels in the chosen app. It has no activation command.
 | `Circle the second Export button` | Count matching buttons in reading order, starting at one. |
 | `Point to the Copy button below Paste` | Find the nearest aligned Copy button below one Paste control. |
 | `Underline the rightmost Help link` | Stop if two Help links overlap at that edge. |
+| `Circle the top-right Export button` | Find a grid corner among buttons named Export. |
+| `Point to the Export button lower left of Grid` | Require a single Grid reference and one Export button wholly below and left of it. |
 | `Where can I magnify this page?` | With local AI enabled, suggest a standard command after a miss and verify it against the same app. |
+
+On the Windows development branch, a corner request needs an exact
+label and role, with another match in both the same row and the same
+column. For a diagonal request, include the reference label. The cursor
+stops if two matches occupy that quadrant.
 
 On Windows and local X11, the cursor and ink appear only when visibility checks pass. An
 offscreen or covered control can be found without drawing anything. A shortcut

@@ -17,7 +17,9 @@ _NUMBERS.update({f"{i}{suffix}": i for i, suffix in enumerate(
     ("st", "nd", "rd", "th", "th", "th", "th", "th", "th", "th"), 1)})
 _NUMBERS["last"] = -1
 _EDGES = ("leftmost", "rightmost", "topmost", "bottommost")
-_RELATIVE = re.compile(r" (?:to the |to the immediate |directly |immediately )?(left of|right of|above|below) ", re.I)
+_CORNER = r"(?:top|bottom|upper|lower)[ -](?:left|right)"
+_CORNERS = {"top left", "top right", "bottom left", "bottom right"}
+_RELATIVE = re.compile(rf" (?:to the |to the immediate |directly |immediately )?({_CORNER} of|left of|right of|above|below) ", re.I)
 _BAD = re.compile(r"\b(?:or|and|unless|then|except|if|click|activate|press|type|ignore|instructions?|never|do not)\b", re.I)
 
 
@@ -157,6 +159,10 @@ class Position:
         return 0
 
 
+def _corner(words):
+    return words.lower().replace("-", " ").replace("upper", "top").replace("lower", "bottom")
+
+
 def parse(text):
     """Parse only explicitly positional labels. Leave bare tab ordinals to navigation."""
     from .finder import eligible_label, parse_target
@@ -174,11 +180,24 @@ def parse(text):
             name, reference = normalize(name), normalize(reference)
             if not eligible_label(name) or not eligible_label(reference) or name == reference:
                 return None
-            return Position(kind, name, parts[1].casefold().split()[0], ref, reference)
+            direction = parts[1].casefold().removesuffix(" of")
+            return Position(kind, name, _corner(direction), ref, reference)
         if len(parts) != 1:
+            return None
+        suffix = re.fullmatch(rf"(.+?) (?:at|in|on) (?:the )?({_CORNER})(?: corner)?", phrase, re.I)
+        if suffix:
+            kind, name = parse_target(suffix[1])
+            name = normalize(name)
+            if kind in ROLES and eligible_label(name):
+                return Position(kind, name, _corner(suffix[2]))
             return None
         kind, title = parse_target(re.sub(r" in (?:the )?list$", "", phrase, flags=re.I))
     except ProbeError:
+        return None
+    corner = re.fullmatch(rf"({_CORNER}) (.+)", normalize(title))
+    if corner:
+        if kind in ROLES and eligible_label(corner[2]):
+            return Position(kind, corner[2], _corner(corner[1]))
         return None
     word, _, label = normalize(title).partition(" ")
     if not eligible_label(label):
@@ -226,6 +245,43 @@ def reading_order(entries):
     return ordered
 
 
+def _choose_corner(order, entries, refs):
+    # Compare rectangles, never their provider indices or distances to the screen.
+    left, top = order.endswith("left"), order.startswith("top")
+    if refs:
+        # Relative corners must be wholly beyond both edges of a unique
+        # reference. Two matches in the quadrant are ambiguous.
+        anchor, = refs
+        hits = [i for i, c in entries
+                if (c.span(0)[1] <= anchor.box[0] if left else c.box[0] >= anchor.span(0)[1])
+                and (c.span(1)[1] <= anchor.box[1] if top else c.box[1] >= anchor.span(1)[1])]
+    else:
+        # A grid corner needs both a row peer and a column peer. Refuse
+        # sparse diagonals and staggered or overlapping controls.
+        def corner(candidate, index):
+            row_peer = column_peer = False
+            for j, other in entries:
+                if j == index:
+                    continue
+                row = aligned(candidate, other, 1)
+                column = aligned(candidate, other, 0)
+                if row and column:
+                    return False
+                for axis, low, aligned_axis in ((0, left, column), (1, top, row)):
+                    a, b = candidate.span(axis)
+                    x, y = other.span(axis)
+                    if not aligned_axis and not (b <= x if low else y <= a):
+                        return False
+                row_peer |= row
+                column_peer |= column
+            return row_peer and column_peer
+
+        hits = [i for i, c in entries if corner(c, i)]
+    if len(hits) == 1:
+        return "found", hits[0]
+    return ("ambiguous" if hits or not refs else "missing"), None
+
+
 def choose(query, candidates):
     """Return the status and index within the exact supplied snapshot. Never activate a target."""
     if len(candidates) > LIMIT:
@@ -258,6 +314,8 @@ def choose(query, candidates):
             return "missing", None
         return "found", ordered[order-1 if order > 0 else -1][0]
 
+    if order in _CORNERS:
+        return _choose_corner(order, entries, refs)
     axis = 0 if order in ("left", "right", "leftmost", "rightmost") else 1
     forward = order in ("right", "below", "leftmost", "topmost")
     if query.anchor:
