@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.165.0/Open-Computer-Use-0.165.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.166.0/Open-Computer-Use-0.166.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.165.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.166.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,10 +23,10 @@ work without a language model.
 
 ## Features
 
-**New in Windows 0.165.0** · Ask “Which sites can run JavaScript in Chrome?”
-to open the matching settings page. Cursor captions appear earlier during
-short menu moves. In Sudoku, **Sudoku hint** can trace an XY-chain to
-explain why a candidate can be ruled out.
+**New in Windows 0.166.0** · Say “How much video memory is free?” to see
+the answer beside the cursor. Ask can also select your second newest
+screenshot and open ten more Windows Settings pages. Sudoku now checks
+whether the original clues have a unique solution before filling cells.
 
 **Windows shortcuts** · Cursor captions move beside wide menu rows.
 Ask **Where can I reduce audio latency?** in a supported settings window
@@ -70,7 +70,7 @@ such as “Show me my uncommitted changes in Visual Studio Code” or
 
 ## Screenshots
 
-**Windows 0.165.0** · A separate pointer glides
+**Windows 0.166.0** · A separate pointer glides
 between menu items and follows supported steps across apps within
 one approved request. Try “Open VS Code to prepare for code review
 then open Chrome to check tab RAM usage”. The pointer can change
@@ -81,18 +81,18 @@ The assistant leaves the physical mouse where you put it.
 
 ![The pointer glides from the menu button to More tools and Task manager](docs/menu-motion.gif)
 
-This synthetic preview shows the Windows 0.165.0 build at one quarter
+This synthetic preview shows the Windows 0.166.0 build at one quarter
 speed with pauses at each destination. Watch how **More tools** appears
 beside the menu while the pointer is still moving. A brief blue ring marks
 where it lands. Live commands can finish before you see every label.
 
-In Windows 0.165.0, the pointer turns away from the screen
+In Windows 0.166.0, the pointer turns away from the screen
 edge as it glides. A soft mint glow fades as it reaches the target.
 If a submenu opens early, the [mid-flight turn](docs/menu-redirect.gif)
 continues from the current position, angle and brightness. Instant mode
 skips the glow and motion. Menu commands never wait for the animation.
 
-In Windows 0.165.0, the app prepares a hidden overlay
+In Windows 0.166.0, the app prepares a hidden overlay
 while looking for the first menu item. If several targets arrive before
 the first frame, the pointer starts at the first position and glides to
 the latest one on the same screen. Instant mode skips the glide.
@@ -135,12 +135,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.165.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.166.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.165.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.166.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -151,7 +151,7 @@ then Problems”. App launches accept no filename or custom command line.
 **Switch back after opening apps.** In the Windows app, try
 “Open Chrome and Visual Studio Code then switch back to Chrome”.
 The final step returns to the same Chrome window. It never launches
-a replacement if that window closes. In Windows 0.165.0,
+a replacement if that window closes. In Windows 0.166.0,
 add **and open Downloads** to finish on Chrome's Downloads page.
 
 **Open an Audacity settings page.** With one English Audacity 3 window
@@ -159,7 +159,7 @@ open, ask “Where can I reduce audio latency in Audacity?” Choose **Open**
 or enable automatic navigation for the session. The cursor opens
 **Edit → Preferences → Audio Settings** and checks the selection.
 Try “Open keyboard shortcuts in Audacity” to switch pages. Both requests
-work offline without a model. In Windows 0.165.0, ask **What is my
+work offline without a model. In Windows 0.166.0, ask **What is my
 buffer length in Audacity?** to read the buffer duration and both sample
 rates without applying preferences. See [Audacity preferences](docs/setup.md#open-audacity-preferences).
 
@@ -258,7 +258,7 @@ to the matching control without changing its value or calling a model.
 While connected it tries the last verified category and tab first
 when searching again, even for a label outside its built-in guide.
 
-**Read audio settings.** In Windows 0.165.0, pick a trusted
+**Read audio settings.** In Windows 0.166.0, pick a trusted
 app and ask **Open preferences and read sample rate and buffer size**.
 With two accessible, unit-labeled sliders, the cursor reports how long
 one buffer lasts. [Requirements and example](docs/setup.md#read-an-audio-buffer-duration).
@@ -283,14 +283,14 @@ the process ID if the rows move.
 
 ![Windows cursor badges for a memory comparison and a tie](docs/task-memory.png)
 
-In Windows 0.165.0, ask "Which Chrome tab uses the most CPU?"
+In Windows 0.166.0, ask "Which Chrome tab uses the most CPU?"
 or "Which Edge tab uses the most CPU?" The cursor compares numeric
 readings for visible tabs and flags unavailable counters. CPU usage
 can change between refreshes.
 
 ![CPU readings beside the cursor, including a missing counter](docs/task-cpu.png)
 
-In Windows 0.165.0, ask **Which Chrome tabs
+In Windows 0.166.0, ask **Which Chrome tabs
 use the most CPU and memory?** Edge works too. The two rows can differ.
 A partial CPU result means some visible tabs had no CPU reading.
 
@@ -304,7 +304,7 @@ its download history first. Explorer selects the PDF without opening it.
 The app checks the file before starting Chrome and again before selection.
 File sequences are excluded from replay.
 
-In Windows 0.165.0, try "Open Chrome to investigate missing
+In Windows 0.166.0, try "Open Chrome to investigate missing
 downloads then select the newest PDF in Downloads". This visits download
 history and download settings before selecting the file in the Windows
 Downloads folder. A custom Chrome download location may differ.
@@ -527,7 +527,7 @@ Try “Open privacy settings then languages” or “Open download settings”.
 The cursor follows the browser menu and Settings navigation, checks the
 destination and leaves the section open. Navigation leaves preferences unchanged.
 It also opens Extensions and Settings in both browsers and Downloads in Chrome.
-In Windows 0.165.0, ask "Where are my favorites in Edge?"
+In Windows 0.166.0, ask "Where are my favorites in Edge?"
 or "Open downloads in Edge". The cursor uses the full-page button in
 the flyout header, verifies the internal page and leaves saved links
 and files unopened. To visit both, try "Open favorites in Edge then
@@ -535,12 +535,12 @@ downloads".
 Ask “Where are my bookmarks in Chrome?” to open Bookmark Manager.
 Saved links stay unopened.
 
-In Windows 0.165.0, ask "Where is my browsing history
+In Windows 0.166.0, ask "Where is my browsing history
 in Edge?" or select **App guide > Tools > Edge > Browsing history**.
 The cursor opens the full History page. Anyone looking at your screen
 can see the entries. The agent leaves them unopened.
 
-In Windows 0.165.0, ask "Where is my browsing history in
+In Windows 0.166.0, ask "Where is my browsing history in
 Chrome?" or choose **App guide > Tools > Chrome > Browsing history**.
 Chrome displays your history, which may be private. The agent checks
 the internal page address and leaves the entries unopened.
@@ -550,7 +550,7 @@ Chrome?” The cursor opens **Privacy and security → Site settings → Camera*
 and verifies the page. You can also ask for microphone, location or
 notification settings. No permission or device selection changes.
 
-In Windows 0.165.0, say **Check camera and microphone permissions
+In Windows 0.166.0, say **Check camera and microphone permissions
 in Chrome**. With one regular English Chrome window running, the agent
 opens both permission pages and reports each default as **Ask** or **Block**.
 Site exceptions may differ. This check leaves the permissions unchanged.
@@ -560,7 +560,7 @@ the permission page without a model. The browser displays the details.
 Open Computer Use leaves the site list unread. With local AI enabled,
 you can also ask “Where can I review webcam access for websites in Chrome?”
 
-In Windows 0.165.0, try **Which sites can run JavaScript
+In Windows 0.166.0, try **Which sites can run JavaScript
 in Chrome?** You can also ask which sites can show images or pop-ups.
 The cursor opens the matching page and leaves the switches unchanged.
 
@@ -610,23 +610,23 @@ including after uninstall.
 
 ### App guide
 
-In Windows 0.165.0, choose **Ask** without a selected window,
+In Windows 0.166.0, choose **Ask** without a selected window,
 then **App guide → Tools**. Search for `Chrome task manager` or `VS Code git`.
-**Preview** shows the route and **Open** runs it. The 195 destinations in 0.165.0 include
+**Preview** shows the route and **Open** runs it. The 205 destinations in 0.166.0 include
 Windows Settings pages. Other apps must be running unless you enable app startup
 in Ask.
 
-On the Windows development branch, say **Show me my second newest screenshot**
+In Windows 0.166.0, say **Show me my second newest screenshot**
 or **Select the second largest video in Videos**. Explorer selects one file
 without opening it. If the requested position is tied, Ask stops for clarification.
 
-On the Windows development branch, ask **How much RAM do I have?**, **How much video memory is free?** or
+In Windows 0.166.0, ask **How much RAM do I have?**, **How much video memory is free?** or
 **How much free disk space do I have?** with no window selected. Ask shows
 a fresh reading without opening Settings or running a model. Disk space
 covers only the Windows drive. With one supported NVIDIA GPU, Ask also shows the
 estimated model memory budget after the configured reserve.
 
-The Windows development branch adds ten Settings pages for a total of
+Windows 0.166.0 adds ten Settings pages for a total of
 205 destinations. Try **Open installed apps** or **Where are my network
 adapters?** In **App guide** search for **PC specs** or **refresh rate**.
 Device identifiers, network details and app names may appear on screen.
@@ -838,14 +838,14 @@ or Instant to draw the whole hint in one frame. Save and restart. The setting
 only affects visual hints. It leaves your physical cursor, action speed,
 review periods and cancellation controls unchanged.
 
-In Windows 0.165.0, the same speed setting controls the
+In Windows 0.166.0, the same speed setting controls the
 purple dots during local inference, the blue orbit during a sequence and
 the green check after verification. Instant shows the final icon immediately.
 The text appears on the first frame in every mode.
 
 [See the cursor preview in Settings](#settings).
 
-**Windows 0.165.0** - Say **Now open the previous view**
+**Windows 0.166.0** - Say **Now open the previous view**
 after opening two tools in the same window. [Try switching between
 Search and Extensions](docs/setup.md#return-to-the-previous-tool-windows-01640).
 
@@ -900,7 +900,7 @@ pending restart or stops preparation. A manual release leaves AI
 unloaded until you ask for it. Early loading can use GPU memory even
 if you end up using a direct command.
 
-In Windows 0.165.0, **Settings → Connection → Prepare AI
+In Windows 0.166.0, **Settings → Connection → Prepare AI
 while I speak** can load the router during a voice command. Save, reopen
 the panel and enable local AI. Preparation starts at **Listening**, never
 while waiting for the wake phrase. It uses synthetic checks only. Speech
@@ -1025,7 +1025,7 @@ unfamiliar phrases** off unless you already enabled it. It does not
 submit your request or grant access to the screen or app labels.
 
 - Press **Loading · Stop** or Esc in the idle panel to cancel. Cleanup
-  can take longer than cancellation. In 0.165.0, wait for the **Release**
+  can take longer than cancellation. In 0.166.0, wait for the **Release**
   countdown after a manual **Prepare AI**. On the Windows development
   branch you can submit a preview or draft while loading. It waits for
   admission and runs once. Stop cancels the wait without submitting the
@@ -1038,7 +1038,7 @@ submit your request or grant access to the screen or app labels.
   select a compatible installed CUDA runtime for its own private process.
   Set it to `false` or omit it for Ollama's normal discovery. This does
   not change an existing server, driver or system settings.
-- **Windows 0.165.0** · If the private server loads a
+- **Windows 0.166.0** · If the private server loads a
   router entirely on the CPU despite CUDA selection, the app verifies
   eviction and restarts its own server once. It prefers another installed
   CUDA runtime if compatible and checks the same model again before
@@ -1296,7 +1296,7 @@ The **Which folder?** prompt is available in Windows 0.153.0.
 It appears when the microphone is ready for an optional folder answer.
 Say “in Documents” or another supported location. Press Esc to stop.
 
-**After you speak** (Windows 0.165.0), the cursor can show a
+**After you speak** (Windows 0.166.0), the cursor can show a
 short prompt when Ask needs your attention. The panel holds the request
 and the buttons. The bubble is click-through and uses fixed text.
 
@@ -1430,7 +1430,7 @@ eligible control labels in the chosen app. It has no activation command.
 | `Point to the Export button lower left of Grid` | Require a single Grid reference and one Export button wholly below and left of it. |
 | `Where can I magnify this page?` | With local AI enabled, suggest a standard command after a miss and verify it against the same app. |
 
-In Windows 0.165.0, a corner request needs an exact
+In Windows 0.166.0, a corner request needs an exact
 label and role, with another match in both the same row and the same
 column. For a diagonal request, include the reference label. The cursor
 stops if two matches occupy that quadrant.

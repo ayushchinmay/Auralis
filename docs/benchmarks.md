@@ -1,5 +1,35 @@
 # Open Computer Use measurements
 
+## Windows 0.166.0 installer
+
+The [unsigned x64 installer](SHA256SUMS-0.166.0.txt) includes the Python
+runtime and compiled Windows helpers. The installed panel handled nine
+capacity questions, 16 Settings requests and 12 File Explorer voice
+requests with synthetic English speech and no model calls. Explorer
+picked the second newest eligible screenshot and the second largest
+video in disposable folders. The test intercepted Explorer and Settings
+before launch. It checked Settings headings in a private WPF fixture.
+
+Run `python -B -m benchmarks.editor_navigation_lab --installed settings/navigation explorer/navigation settings/heading`.
+
+The installed offline Chrome Sudoku board refused four ambiguous solve
+or hint requests and passed undo. Run
+`python -B -m benchmarks.sudoku_lab --installed --ambiguous`.
+
+An upgrade from 0.29.0 exercised a locked installation, changed runtime
+refusal, uninstall, reinstall and data retention without system Python
+on PATH. The panel appeared in 1,273 and 1,105 ms after upgrade and
+1,267 ms after reinstall. During three simulated accessibility stalls
+with polling enabled, overlay dismissal took 6.1 to 6.5 ms and cancellation
+took 16.6 to 21.7 ms. This excludes physical input latency. The control
+with polling disabled took 839 to 912 ms to cancel.
+
+Run `python -B -m benchmarks.windows_setup_lab ff67a1c41d77ef101fa83d7193c5aa378466e186fb1d7b8b5a6a89a042b69fbe`.
+
+The 0.165.0 to 0.166.0 upgrade preserved preferences, a routine, the
+prior recovery copy and a synthetic note through restart and uninstall.
+Run `python -B -m benchmarks.windows_upgrade_lab`.
+
 ## Windows 0.165.0 installer
 
 The [unsigned x64 build](SHA256SUMS-0.165.0.txt) upgraded an isolated
