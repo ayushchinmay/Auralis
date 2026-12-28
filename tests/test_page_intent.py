@@ -59,6 +59,56 @@ class PageIntentTests(TestCase):
         self.session.model_call.assert_not_called()
         self.navigate.assert_not_called()
 
+    def test_repeat_question_rechecks_ui_without_model_and_drops_on_miss(self):
+        self.model.choose.return_value = "units", 70
+        self.assertTrue(self.ask().inferred)
+        self.assertEqual(len(self.work.page_meanings), 1)
+        self.assertNotIn("inches", repr(self.work.page_meanings))
+        self.assertEqual(self.ask(ai=False).outcome, "abstain")
+        self.navigate.return_value = "present"
+        repeat = self.ask("Where do I switch from inches to millimeters")
+        self.assertFalse(repeat.inferred)
+        self.assertIn("without calling the model", repeat.detail)
+        self.assertEqual(self.navigate.call_count, 2)
+        self.assertEqual(self.navigate.call_args.args[1].labels[0], "units")
+        self.navigate.return_value = "missing"
+        self.assertEqual(self.ask().outcome, "missing")
+        self.assertFalse(self.work.page_meanings)
+        self.session.model_call.assert_called_once()
+        self.navigate.return_value = "opened"
+        self.assertTrue(self.ask().inferred)
+        self.assertEqual(self.session.model_call.call_count, 2)
+        self.work.close()
+        self.assertFalse(self.work.page_meanings)
+
+    def test_reuse_is_bound_to_request_scope_and_picked_window(self):
+        self.model.choose.return_value = "units", 70
+        self.ask()
+        self.assertTrue(self.ask("Open preferences to switch from inches to millimeters").inferred)
+        self.assertTrue(self.ask("Where do I switch from inches to centimeters?").inferred)
+        self.work.handle += 1
+        self.assertTrue(self.ask().inferred)
+        self.work.check = Mock()
+        self.work.check.image_name.return_value = "fixture.exe"
+        self.assertTrue(self.ask().inferred)
+        self.assertEqual(self.session.model_call.call_count, 5)
+        self.navigate.side_effect = ProbeError("tabs_stale")
+        with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+            self.ask()
+        current = tree_goals.request(self.question, "fixture.exe")
+        self.assertIsNone(self.work.known_page(current, False))
+        self.assertEqual(self.session.model_call.call_count, 5)
+
+    def test_only_eight_verified_meanings_survive_and_cancel_cannot_restore_one(self):
+        self.model.choose.return_value = "units", 70
+        for word in ("inches", "feet", "miles", "meters", "mm", "centimeters", "metric", "rulers", "spacing"):
+            self.assertTrue(self.ask("Where do I switch from " + word + " to millimeters?").inferred)
+        self.assertEqual(len(self.work.page_meanings), 8)
+        self.assertIsNone(self.work.known_page(tree_goals.request(self.question, "fixture.exe"), False))
+        self.stop.set()
+        self.ask("Where do I switch from spacing to millimeters?")
+        self.assertEqual(len(self.work.page_meanings), 7)
+
     def test_abstain_and_cross_domain_choice_cannot_navigate(self):
         for answer in ("abstain", "colors", "select 1", "units then open", None):
             self.model.choose.return_value = answer, 10

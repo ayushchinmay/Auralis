@@ -57,6 +57,11 @@ class Purpose:
     phrase: str
     choices: tuple[str, ...]
 
+    def key(self, via_menu):
+        # Session-only. Keep neither free-form user phrases nor any UI text.
+        from hashlib import sha256
+        return bool(via_menu), sha256(self.phrase.encode("ascii")).digest()
+
 
 def question(body):
     if type(body) is not str or not 1 <= len(body) <= 140:

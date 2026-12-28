@@ -1,5 +1,63 @@
 # Open Computer Use measurements
 
+## Finding a moved setting in 0.121.0
+
+The [test app](../benchmarks/SettingsTabsFixture.cs) has no entry in the
+app guide. Its WPF menu opens a modal dialog with a settings sidebar.
+The Audio section loads nested tabs after a delay. The fixture counts
+actual selections, value changes and visits to a private category.
+
+The panel recognized synthesized speech saying “Open preferences to
+reduce audio latency”. The first request used local AI to identify
+Buffer Size. The cursor opened Preferences and reached Audio Buffer Size.
+After the lab released the model, it repeated the question, switched
+to Audio Devices, then moved the buffer setting into Hardware as a
+slider. Repeating the original question found the new location. After
+switching to General with AI off, replay reached Hardware in one
+selection. Trying Audio first would have exhausted the two-move budget
+because one move is reserved for returning.
+
+| Panel action | Source | Installed |
+| --- | ---: | ---: |
+| First spoken request, including cold inference and opening Preferences | 18.82 s | 17.38 s |
+| Repeat after model release, already on the right page | 1.23 s | 0.53 s |
+| Switch to Audio Devices | 3.41 s | 2.74 s |
+| Ask again after relocation to Hardware | 4.25 s | 3.72 s |
+| Return to Hardware from General with the saved category hint | 4.19 s | 3.62 s |
+
+Each column represents one session. The installed run used one call to
+`qwen3.5:4b`, with a 136 ms probe, 3,259 ms load and no reported VRAM
+spill. A repeat on an already selected page skips both inference and
+selection, so the difference does not isolate the cost of inference.
+Timings start at recognized draft delivery or the Open page click and
+end at panel completion. They exclude speech recognition and independent
+fixture checks. A separate diagnostic recorded about two seconds inside
+each Windows expand, invoke or select call on this inactive desktop.
+Experiments with a separate overlay thread, batched UIA metadata and
+per-client focus and timeout changes did not remove the delay. Those
+experiments were removed. The cause on this desktop remains unresolved.
+
+In separate installed tests, a renamed row, cancellation before
+selection, a checkbox row, a mismatched pane, an output-device list
+and a multi-select list caused zero selections. A page that failed
+to appear after a selection produced an uncertain result without a retry.
+The original standalone tab layout still opened and verified on replay.
+Upgrade from 0.120.0, restart and uninstall retained a recovery copy,
+preferences, a saved routine and a synthetic note.
+
+These runs used temporary profiles and simulated foreground transitions,
+physical input history and initial WPF mouse capture on inactive Windows
+desktops. The observations do not measure other applications, a live
+microphone or a competing product.
+
+To reproduce on a Windows lab branch with both local installers and
+an eligible local model, run
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed tree/sidebar-stale tree/sidebar-stop tree/sidebar-toggle tree/sidebar-wrong tree/sidebar-stalled tree/sidebar-values tree/sidebar-multiple tree/standalone tree/menu-sidebar-ai
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Planning the puzzle opening in 0.120.0
 
 The installed Windows panel recognized a synthesized request to open

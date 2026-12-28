@@ -137,7 +137,8 @@ static class SettingsTabsFixture
                     item.Click += delegate { ++actions; report(); };
                 prefs.Click += delegate {
                     if (!isolated() || invoked >= (mode == "menu-uia-late" ? 3 : 1) ||
-                        (mode != "menu-uia" && mode != "menu-uia-late" && mode != "menu-uia-voice")) {
+                        (mode != "menu-uia" && mode != "menu-uia-late" && mode != "menu-uia-voice" &&
+                         mode != "menu-uia-sidebar")) {
                         ++actions; report(); return;
                     }
                     ++invoked;
@@ -238,6 +239,7 @@ static class SettingsTabsFixture
             decoyButton.Click += delegate { ++actions; report(); };
             window.Loaded += delegate { report(); };
         }
+        if (mode.Contains("sidebar")) return Sidebar(app,window,host,mode,isolated);
         if (mode == "standalone") {
             // This unowned window already exposes settings. Opening a
             // similarly labeled command would leave the correct surface.
@@ -280,6 +282,104 @@ static class SettingsTabsFixture
             };
             report();
         };
+        return app.Run(window);
+    }
+
+    static int Sidebar(Application app, Window window, Window host, string mode, Func<bool> isolated)
+    {
+        int selections = 0, outer = 0, inner = 0, privatePages = 0, loads = 0, changes = 0;
+        var frame = new DockPanel { Margin = new Thickness(10) };
+        var list = new ListBox { Width = 138, FontSize = 16 };
+        VirtualizingPanel.SetIsVirtualizing(list,false);
+        AutomationProperties.SetName(list,mode == "sidebar-values" ? "Output devices" : "Settings categories");
+        var pane = new GroupBox { Margin = new Thickness(10) };
+        var audio = Group(Page("Audio Devices"),Page("Audio Buffer Size"),Page("Mixer"));
+        var display = Group(Page("Renderer"),Page("Colors"),Page("Colours"));
+        var slider = new Slider { Width = 180, Height = 32, Value = 15 };
+        AutomationProperties.SetName(slider,"Sample Rate");
+        var move = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(45) };
+        move.Tick += delegate {
+            var folder = AppDomain.CurrentDomain.BaseDirectory;
+            if (!System.IO.File.Exists(System.IO.Path.Combine(folder,"move.flag"))) return;
+            move.Stop();
+            if (!isolated()) return;
+            if (mode == "sidebar-stale" && list.SelectedIndex == 0) {
+                var row = (ListBoxItem)list.Items[2];
+                row.Content = "Security";
+                AutomationProperties.SetName(row,"Security");
+            } else {
+                if (list.SelectedIndex != 2) return;
+                var old = (TabItem)audio.Items[1];
+                old.Header = "Routing";
+                AutomationProperties.SetName(old,"Routing");
+                AutomationProperties.SetName(slider,"Buffer Size");
+            }
+            host.UpdateLayout();
+            System.IO.File.WriteAllText(System.IO.Path.Combine(folder,"moved.flag"),"");
+        };
+        move.Start();
+        var titles = new[] { "General","Display","Audio","Fonts","Security","Hardware" };
+        foreach (string name in titles) {
+            var item = new ListBoxItem { Content = name };
+            AutomationProperties.SetName(item,name);
+            if (mode == "sidebar-toggle" && name == "Audio") item.Content = new CheckBox { Content = name };
+            list.Items.Add(item);
+        }
+        list.SelectedIndex = 0;
+        if (mode == "sidebar-multiple") list.SelectionMode = SelectionMode.Multiple;
+        var start = new StackPanel();
+        var decoy = new Button { Content = "Buffer Size" };
+        start.Children.Add(decoy);
+        var password = new PasswordBox();
+        AutomationProperties.SetName(password,"Audio Devices");
+        start.Children.Add(password);
+        if (host == window) {
+            window.ShowInTaskbar = true;
+            if (mode == "sidebar") {
+                var bar = new ToolBar();
+                var shortcut = new Button { Content = "Preferences" };
+                shortcut.Click += delegate { ++changes; };
+                bar.Items.Add(shortcut);
+                DockPanel.SetDock(bar,Dock.Top);
+                frame.Children.Add(bar);
+            }
+        }
+        frame.Children.Add(list);
+        frame.Children.Add(pane);
+        host.Content = frame;
+        Action report = delegate {
+            int page = list.SelectedIndex+1;
+            if (page == 2) page = 21 + display.SelectedIndex;
+            if (page == 3 && pane.Content == audio) page = 31 + audio.SelectedIndex;
+            window.Title = "OCU tree " + String.Join(" ",page,selections,outer,inner,privatePages,loads,changes);
+        };
+        Action show = delegate {
+            int n = list.SelectedIndex;
+            pane.Header = mode == "sidebar-wrong" ? "Unrelated" : titles[n];
+            AutomationProperties.SetName(pane,(string)pane.Header);
+            pane.Content = new object[] { start, display, audio, null, Group(Page("MIDI")), slider }[n];
+            report();
+        };
+        show();
+        list.SelectionChanged += delegate {
+            ++selections; ++outer;
+            if (list.SelectedIndex == 4) ++privatePages;
+            if (list.SelectedIndex != 2 || loads > 0) { show(); return; }
+            report();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(170) };
+            timer.Tick += delegate {
+                timer.Stop();
+                if (!isolated() || list.SelectedIndex != 2 || mode == "sidebar-stalled") return;
+                ++loads; show();
+            };
+            timer.Start();
+        };
+        foreach (var tabs in new[] { audio, display })
+            tabs.SelectionChanged += delegate { ++selections; ++inner; report(); };
+        decoy.Click += delegate { ++changes; report(); };
+        slider.ValueChanged += delegate { ++changes; report(); };
+        password.PasswordChanged += delegate { ++changes; report(); };
+        host.Loaded += delegate { report(); };
         return app.Run(window);
     }
 }

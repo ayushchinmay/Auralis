@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.120.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.121.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.120.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.121.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -62,9 +62,11 @@ in KiCad PCB Editor” to switch pages within that same dialog.
 For another trusted app, pick its main window. Try “Where is the buffer
 size?” or, with local AI enabled, “Where can I reduce audio latency?”
 The cursor can open settings through native Windows menus, WPF menus
-or an accessible toolbar. It checks the app owns the dialog and navigates
-to the page. On a repeat request it tries the last verified WPF menu
-heading first. **Replay** checks the current layout again
+or an accessible toolbar. It checks the app owns the dialog and follows
+trees, tabs or labeled settings sidebars. On a repeat request it tries
+the last verified WPF menu heading and settings category first. With local AI enabled, repeating
+a verified question can reuse its topic without reloading the model.
+**Replay** checks the current layout again
 without another model call. See [settings navigation](docs/setup.md#open-a-nested-settings-page).
 
 **Run a sequence across apps.** Try “Open Chrome then open Downloads

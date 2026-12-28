@@ -92,21 +92,25 @@ def exercise_tree(name, home, job, task):
                    "menu-bar", "menu-bar-duplicate", "menu-stale", "menu-uia", "menu-uia-stop",
                    "menu-uia-stale", "menu-uia-toggle", "menu-uia-disabled", "menu-uia-duplicate",
                    "menu-uia-missing", "menu-uia-forms", "menu-uia-late", "menu-uia-voice",
-                   "menu-natural", "menu-bar-natural"),
+                   "menu-natural", "menu-bar-natural", "menu-uia-sidebar", "sidebar", "sidebar-values",
+                   "sidebar-toggle", "sidebar-multiple", "sidebar-wrong", "sidebar-stalled", "menu-sidebar-ai",
+                   "sidebar-stale", "sidebar-stop"),
           "Windows tree lab only")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     run, config = Run(), load_config(Path("config.yaml"))
-    ai = task in ("intent", "sheet-intent", "menu-ai")
+    ai = task in ("intent", "sheet-intent", "menu-ai", "menu-sidebar-ai")
     menu = task.startswith("menu-")
-    mode = {"intent": "discover", "sheet-intent": "sheets", "ring": "sheets"}.get(task, task)
+    mode = {"intent": "discover", "sheet-intent": "sheets", "ring": "sheets",
+            "menu-sidebar-ai": "menu-uia-sidebar"}.get(task, task)
     config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     focus, results, layers = [], [], set()
+    durations = []
     desktop = named_window.Desktop()
     with (fixture(desk, name, home, job, mode=mode) as (pid, hwnd, state),
           closing(Session(config, run)) as session, closing(Panel(tk.Tk(), session, start_in_ask=True)) as panel):
         root = panel.root
-        if task in ("ring", "standalone") or menu:
+        if task in ("ring", "standalone") or menu or task.startswith("sidebar"):
             root.geometry("+740+12")
         root.update()
         origin = root.winfo_id()
@@ -148,6 +152,7 @@ def exercise_tree(name, home, job, task):
             check(panel.navigation_action() == "Open page" and panel.open_button.winfo_manager()
                   and panel.open_button.cget("text") == "Open page", "missing tree action")
             start = len(run.events)
+            begin = time.perf_counter()
             if draft is not None:
                 panel.voice_draft(draft)
             elif mode == "voice":
@@ -157,6 +162,7 @@ def exercise_tree(name, home, job, task):
             else:
                 panel.open_button.invoke()
             wait()
+            durations.append(round((time.perf_counter() - begin) * 1000))
             rows = [e["status"] for e in run.events[start:] if e["event"] == "tree_navigation"]
             check(rows == [status], f"expected {status}, received {rows}, state {state()}, {panel.summary.cget('text')}")
             results.append(status)
@@ -227,7 +233,7 @@ def exercise_tree(name, home, job, task):
                     stop.set()
 
             result = panel.work.navigate_tree(buffer, boundary=(70, origin), stop=stop, progress=interrupt)
-            check(result.outcome == "interrupted" and steps == ["Checking settings tab", "Selecting page"]
+            check(result.outcome == "interrupted" and steps == ["Checking settings category", "Selecting page"]
                   and state() == (31, 8, 8, 0, 0, 1, 0), "late action after interruption")
             results.append(result.outcome)
             navigate("Find the General page in settings", "opened")
@@ -426,7 +432,7 @@ def exercise_tree(name, home, job, task):
             check(calls.call_count == 1, "layout change reran inference")
 
         def menu_pages():
-            natural = task.endswith("-natural") or task == "menu-uia-voice"
+            natural = task.endswith("-natural") or task in ("menu-uia-voice", "menu-uia-sidebar")
             text = "Where is the buffer size" if natural else "Open preferences and find the buffer size"
             panel.text.set(text)
             panel.preview()
@@ -488,9 +494,15 @@ def exercise_tree(name, home, job, task):
                 panel.ai.set(True)
                 panel.change_ai()
                 navigate(voice.text, "opened", draft=voice)
-                panel.ai.set(False)
-                panel.change_ai()
-                wait()
+                if task == "menu-sidebar-ai":
+                    session.release_model()
+                    check(session.router is None and len(panel.work.page_meanings) == 1, "missing reusable topic")
+                    navigate(voice.text, "present", draft=voice)
+                    check(calls.call_count == 1 and session.router is None, "reloaded on same question")
+                else:
+                    panel.ai.set(False)
+                    panel.change_ai()
+                    wait()
             elif task == "menu-uia-voice":
                 with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
                     speech_only(engine)
@@ -533,9 +545,25 @@ def exercise_tree(name, home, job, task):
                               "moved menu not rediscovered")
             if ai:
                 relocate()
-                navigate(replay, "opened")
+                if task == "menu-sidebar-ai":
+                    navigate(voice.text, "opened", draft=voice)
+                    panel.ai.set(False)
+                    panel.change_ai()
+                    wait()
+                    check(not panel.work.page_meanings, "retained meaning after disabling AI")
+                    navigate(replay, "present")
+                else:
+                    navigate(replay, "opened")
                 check(target_window() == popup and state() == (6,4,2,2,0,1,0)
                       and calls.call_count == 1 and session.router is None, "moved setting not found offline")
+                if task == "menu-sidebar-ai":
+                    navigate("Open preferences and find the General page", "opened")
+                    check(state() == (1,5,3,2,0,1,0), "did not leave the hardware category")
+                    # Audio comes first by default. With a two-move budget,
+                    # visiting Audio would require an immediate return.
+                    with patch.dict(config["safety"], max_batch=2):
+                        navigate(replay, "opened")
+                    check(state() == (6,6,4,2,0,1,0), "did not reuse verified hardware category")
 
         desktop.activate = activate
         with (patch.object(named_window, "Desktop", return_value=desktop),
@@ -549,6 +577,38 @@ def exercise_tree(name, home, job, task):
             check(panel.target_image == "treefixture.exe" and not panel.auto_open.get(), "unexpected pick")
             if menu:
                 menu_pages()
+            elif task in ("sidebar-stale", "sidebar-stop"):
+                stop, moves = ApprovalStop(), []
+                def before_selection(index, total, label):
+                    moves.append(index)
+                    if task == "sidebar-stop":
+                        stop.set()
+                    else:
+                        relocate()
+                review = panel.work.navigate_tree("Where is the buffer size?", boundary=(70,origin),
+                                                  stop=stop, progress=before_selection)
+                expected = "changed" if task == "sidebar-stale" else "interrupted"
+                check(review.outcome == expected and moves == [1] and not panel.work.tree_replay,
+                      f"sidebar {review.outcome} {moves}")
+                verify(1,0,0)
+                results.append(review.outcome)
+            elif task.startswith("sidebar-"):
+                stalled = task == "sidebar-stalled"
+                navigate("Where is the buffer size?", "uncertain" if stalled else "unavailable")
+                expected = (3,1,1,0,0,0,0) if stalled else (1,0,0,0,0,0,0)
+                check(state() == expected and not panel.work.tree_replay, "unsafe sidebar action")
+            elif task == "sidebar":
+                with patch.dict(config["safety"], max_batch=2):
+                    navigate("Where is the buffer size?", "opened")
+                check(state() == (32,2,1,1,0,1,0), "wrong sidebar page")
+                navigate(panel.work.tree_replay, "present")
+                check(state() == (32,2,1,1,0,1,0), "repeated sidebar selection")
+                navigate("Where is the sample rate?", "opened")
+                check(state() == (6,3,2,1,0,1,0), "wrong sidebar slider")
+                navigate("Where can I change the colors?", "returned_ambiguous")
+                check(state() == (6,5,4,1,0,1,0), "ambiguous page not restored")
+                navigate("Where are the MIDI settings?", "returned_missing")
+                check(state() == (6,7,6,1,0,1,0), "missing setting not restored")
             elif task == "standalone":
                 check(not desktop.owner(hwnd, 4), "fixture is owned")
                 with patch.dict(config["safety"], max_batch=2):
@@ -576,15 +636,17 @@ def exercise_tree(name, home, job, task):
                   "fixture data in audit")
             panel.attach(None)
             wait()
-            check(not panel.auto_open.get() and not panel.work.tree_replay and not panel.work.preference_heading,
+            check(not panel.auto_open.get() and not panel.work.tree_replay and not panel.work.preference_heading
+                  and not panel.work.page_categories and not panel.work.page_meanings,
                   "navigation state survived detach")
     run.finish(False)
     if menu:
         return dict(statuses=results, selections=selections, decoy_actions=actions, model_calls=calls.call_count,
+                    panel_ms=durations,
                     speech=ai or task == "menu-uia-voice", relocated=ai, reused="present" in results,
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
-    if mode in ("sheets", "documents", "standalone"):
+    if mode in ("sheets", "documents", "standalone") or mode.startswith("sidebar"):
         return dict(statuses=results, selections=selections, lazy_loads=loaded, decoy_actions=actions,
                     speech=task in ("sheet-intent", "sheets"), model_calls=calls.call_count, ring_positions=len(layers),
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}

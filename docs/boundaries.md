@@ -1539,6 +1539,12 @@ the helper can switch to searching the picked window directly when
 it finds a labeled settings surface or no menu route before any action.
 After expansion or dispatch it cannot fall back to a different surface.
 
+A verified tab or sidebar match can similarly prioritize a category
+in the public topic vocabulary. Only the vocabulary index crosses the
+helper boundary. It cannot supply a new category, select an arbitrary
+row or change the move budget. This hint stays in memory for the
+current connection, independent of the optional model.
+
 Before any page selection, require a matching caption and an enabled
 modal owned by the disabled main window, on its original thread and in
 the same process. Recheck these conditions for each move. A different
@@ -1569,6 +1575,17 @@ stable raw ancestry and a matching selection container. Only a tab's
 selection pattern can act. Navigation can load content or persist the
 last visited tab. It cannot authorize another kind of UI action.
 
+For a settings sidebar, require a single-selection list explicitly
+labeled Settings, Preferences or Options followed by Categories or Pages.
+The window title alone is insufficient. Check row identities, labels and
+selection containers. Exclude rows exposing invoke, toggle, expand or
+value patterns and rows with interactive child controls. The selected
+row must match a visible sibling group or pane by name. Its content can
+contain a nested tab strip. Wait briefly for the pane to appear after a
+selection. Stop if it never matches. Selection can trigger app-defined
+handlers, so only pick trusted apps. The helper cannot prove that a
+misleadingly labeled list is safe.
+
 Only a recognized topic can also match a selector's accessible name.
 Compare slider, combo box, checkbox and radio button labels locally.
 Do not inspect values, edits, documents or protected controls. A literal
@@ -1590,6 +1607,15 @@ The helper gets only validated candidate labels. A successful request
 arms one in-memory replay command for the connection. It stores the
 topic or explicit path and never stores a handle, coordinates or a
 permission to act again.
+
+Separately, up to eight successful topic choices can be reused while
+local AI stays enabled. A lookup requires the same connection, PID,
+window handle, menu scope, matching digest of the parsed question and
+a topic still allowed for that question. No wording, page text or
+coordinates are retained by this cache. A hit skips only model inference.
+It is removed before navigation and restored only on success. Turning
+off AI or disconnecting clears the cache. An incorrect interpretation
+can recur until cleared.
 
 Named requests for a KiCad page identify a single standalone editor.
 The request grants no continuing attachment. Automatic opening is

@@ -18,14 +18,14 @@ class TreeNavigationTests(TestCase):
         self.goal = tree_goals.request("Open settings tree Preferences > Display > Units")
         self.child = SimpleNamespace(stdin=BytesIO())
 
-    def exchange(self, replies, *, goal=None, limit=5, progress=None, allow_tabs=True):
+    def exchange(self, replies, *, goal=None, limit=5, progress=None, allow_tabs=True, category=None):
         def verify():
             if self.stop.is_set():
                 raise ProbeError("tabs_cancelled")
 
         lines = iter(replies)
         return tree_navigation.exchange(self.child, lambda **kw: next(lines), goal or self.goal,
-                                        limit, verify, self.stop, progress, allow_tabs=allow_tabs)
+                                        limit, verify, self.stop, progress, allow_tabs=allow_tabs, category=category)
 
     def commands(self):
         return self.child.stdin.getvalue().splitlines()
@@ -132,6 +132,26 @@ class TreeNavigationTests(TestCase):
             self.exchange(["visit 1", "return 2"], goal=query,
                           progress=lambda i, total, title: self.stop.set() if i == 2 else None)
         self.assertEqual(self.commands().count(b"go"), 1)
+
+    def test_category_rank_is_scoped_to_topic_discovery_and_never_approves_a_move(self):
+        topic = tree_goals.request("Where is the buffer size?", "fixture.exe")
+        hint = tree_navigation.CategoryHint(6)
+        self.assertEqual(self.exchange(["visit 1", "reached 9"], goal=topic, category=hint), "opened")
+        self.assertEqual(hint.verified, 9)
+        self.assertEqual(self.commands()[0].split()[0], b"discover-6")
+        self.assertEqual(self.commands()[1:], [b"go"])
+        for bad in ("present 0", "opened 1", "reached 1", "present 16", "present Audio", "visit 1 2"):
+            with self.subTest(bad=bad), self.assertRaises(ProbeError):
+                self.exchange([bad], goal=topic, category=hint)
+            self.assertEqual(hint.verified, 0)
+        for goal in (self.goal, tree_goals.request("Find the Units page in settings")):
+            with self.assertRaises(ProbeError):
+                self.exchange(["present 6"], goal=goal, category=hint)
+        for value in (-1, True, "1", 16):
+            with self.assertRaises(ProbeError):
+                self.exchange(["present"], goal=topic, category=tree_navigation.CategoryHint(value))
+        with self.assertRaises(ProbeError):
+            self.exchange(["present 6"], goal=topic)
 
     def test_kicad_only_shortcuts_and_voice_size(self):
         for image, parent in (("pcbnew.exe","pcb editor"), ("eeschema.exe","schematic editor")):

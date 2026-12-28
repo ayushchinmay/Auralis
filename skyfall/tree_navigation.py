@@ -2,6 +2,7 @@
 
 from base64 import b64encode
 from contextlib import ExitStack
+from dataclasses import dataclass
 import os
 from pathlib import Path
 import re
@@ -16,7 +17,7 @@ from .windows import compiled_helper, helper_process
 OUTCOMES = {
     "opened": ("Page selected", "Verified the requested settings page."),
     "present": ("Already selected", "Verified the requested settings page is selected."),
-    "returned_missing": ("Page not found", "Checked the related tabs and returned to the starting category."),
+    "returned_missing": ("Page not found", "Checked related categories and returned to the starting page."),
     "returned_ambiguous": ("Several matches", "Returned to the starting category without choosing a page."),
     "returned_limit": ("Move limit reached", "Used the last move to return to the starting category."),
     "missing": ("Page not found", "Check each label and start at the top level. Expanded categories stay open."),
@@ -27,7 +28,7 @@ OUTCOMES = {
     "menu_missing": ("No settings command", "Open the app’s settings dialog and pick that window to continue."),
     "menu_limit": ("Move limit reached", "No more menu steps are available. Check the current menu before continuing."),
     "menu_exhausted": ("No settings command", "Closed the checked menus. Pick the app’s settings dialog to continue."),
-    "unavailable": ("Settings unavailable", "Use a trusted window with one settings tree or a labeled settings tab strip."),
+    "unavailable": ("Settings unavailable", "Pick a trusted settings window with a tree, labeled tabs or a settings sidebar."),
     "interrupted": ("Stopped", "Check the last category. No more moves will run."),
     "uncertain": ("Check the selection", "A move may have taken effect. Nothing will be retried automatically."),
 }
@@ -42,7 +43,13 @@ def _valid(goal):
     return type(goal) in (tree_goals.Goal, page_goals.Search) and tree_goals.request(goal.command()) == goal
 
 
-def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=True):
+@dataclass
+class CategoryHint:
+    preferred: int = 0
+    verified: int = 0
+
+
+def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=True, category=None):
     """Exact routes count path depth. Discovery counts individual approved moves."""
     discovering = type(goal) is page_goals.Search
     if not _valid(goal) or type(limit) is not int or not 1 <= limit <= 8:
@@ -52,14 +59,27 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
     selected = visiting = returning = False
     verify()
     mode = "discover" if discovering else "tree"
+    if category is not None:
+        if (not discovering or not allow_tabs or len(labels) < 2 or type(category) is not CategoryHint
+                or type(category.preferred) is not int or not 0 <= category.preferred <= 15):
+            raise ProbeError("tabs_invalid_request")
+        category.verified = 0
+        mode += f"-{category.preferred}"
     _send(child, f"{mode} {limit} " + " ".join(labels))
     while True:
         line = receive(cancelled=stop)
         verify()
+        rank = 0
+        if match := re.fullmatch(r"(opened|reached|present) ([1-9]|1[0-5])", line):
+            if category is None or (moves and not (visiting or selected)):
+                raise ProbeError("tabs_unverified")
+            line, rank = match[1], int(match[2])
         if line == "reached":
             # The newly selected category opened on the requested page.
             if not visiting or selected or returning:
                 raise ProbeError("tabs_unverified")
+            if rank:
+                category.verified = rank
             return "opened"
         if line in OUTCOMES:
             if (line.startswith("returned_") != returning or
@@ -70,6 +90,8 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
                     or (line == "opened" and not selected) or (line == "present" and selected)
                     or (line == "limit" and moves < limit - int(discovering))):
                 raise ProbeError("tabs_unverified")
+            if rank:
+                category.verified = rank
             return line
         match = re.fullmatch(r"(expand|select|visit|return) ([1-8])", line)
         if not match or moves >= limit or selected or returning:
@@ -90,7 +112,7 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
             raise ProbeError("tabs_unverified")
         if progress:
             caption = {"select": "Selecting page", "expand": "Expanding category",
-                       "visit": "Checking settings tab", "return": "Returning to the starting tab"}
+                       "visit": "Checking settings category", "return": "Returning to the starting category"}
             progress(depth, None if discovering else len(labels), caption[match[1]])
         verify()
         _send(child, "go")
@@ -226,6 +248,10 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                 verify()
                 if guard.boundary[1] != picked:
                     raise ProbeError("named_focus")
+            category = None
+            if (workspace is not None and not (kicad or audacity) and
+                    type(goal) is page_goals.Search and len(goal.labels) > 1):
+                category = CategoryHint(workspace.page_categories.pop(goal.labels[0], 0))
             with helper_process(program, str(pid), str(picked), guard.signal.key, *extra,
                                 run=run) as (child, receive):
                 if goal is None:
@@ -237,9 +263,11 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                     result = "present"
                 else:
                     result = exchange(child, receive, goal, limit, verify, stop, progress,
-                                      allow_tabs=not (kicad or audacity))
+                                      allow_tabs=not (kicad or audacity), category=category)
                 receive(cancelled=stop, eof=True)
             verify()
+            if category and category.verified and result in ("opened", "present"):
+                workspace.page_categories[goal.labels[0]] = category.verified
             if workspace is not None and opening_settings and result in ("opened", "present"):
                 # A hint only. Re-read every identity and menu item next time.
                 workspace.preference_heading = guard.heading

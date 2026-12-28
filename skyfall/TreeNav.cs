@@ -317,6 +317,11 @@ static partial class TreeNav
             return "verified";
         }
         var fields = line.Split(' ');
+        if (!kicad && !audacity && fields.Length >= 4 &&
+            Regex.IsMatch(fields[0],@"\Adiscover-(?:[0-9]|1[0-5])\z")) {
+            preferredCategory = int.Parse(fields[0].Substring(9));
+            fields[0] = "discover";
+        }
         if ((fields.Length == 2 || fields.Length == 3) && (fields[0] == "menu" || fields[0] == "locate")) {
             bool locate = fields[0] == "locate";
             string preferred = fields.Length == 3 ? fields[2] : null;

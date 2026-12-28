@@ -44,6 +44,10 @@ static partial class TreeNav
             Require(budget >= 0);
             foreach (AutomationElement bar in items) {
                 var type = bar.Current.ControlType;
+                if (type == ControlType.List && bar.FindFirst(TreeScope.Element,Sheets.Sidebar) != null) {
+                    sheet = true;
+                    continue;
+                }
                 if (type == ControlType.Tab || type == ControlType.Tree) {
                     if (bar.FindFirst(TreeScope.Element,Sheets.Settings) != null) sheet = true;
                     continue;

@@ -1090,7 +1090,11 @@ class Panel(RoutinePanel):
             if isinstance(goal, PagePurpose) and not self.ai.get():
                 self.message("Name the page", "Enable local AI or try “Where can I adjust the buffer size?”")
                 return
-            topic = "a topic chosen by local AI" if isinstance(goal, PagePurpose) else goal.preview
+            if isinstance(goal, PagePurpose):
+                known = self.work.known_page(goal, bool(explicit))
+                topic = known.preview if isinstance(known, Search) else "a topic chosen by local AI"
+            else:
+                topic = goal.preview
             where = ("Open settings from the app’s menu or toolbar." if explicit else
                      "Use the current settings window or open one from the app’s menu or toolbar.")
             self.message("Open app settings", f"{where} Find {topic}. The app may remember your selection.")
@@ -1107,7 +1111,7 @@ class Panel(RoutinePanel):
             self.detail.configure(height=0)
             where = "KiCad Preferences" if self.target_image in ("pcbnew.exe", "eeschema.exe") else "this window"
             self.message("Open page", f"Find {goal.preview} in {where}.\n"
-                         "The cursor may switch settings tabs or expand categories. The app may remember the selection.")
+                         "The cursor may switch tabs or select a sidebar category. The app may remember the selection.")
             return
         path = " → ".join(label.title() for label in goal.labels)
         if self.target_image in ("pcbnew.exe", "eeschema.exe"):
@@ -1273,7 +1277,9 @@ class Panel(RoutinePanel):
                           lambda result: self.message(result.title, result.detail))
             return
         if action == "Open page":
-            inferred = isinstance(tree_request(text, self.target_image), PagePurpose)
+            goal = tree_request(text, self.target_image)
+            inferred = isinstance(goal, PagePurpose) and not self.work.known_page(
+                goal, bool(menu_body(text, self.target_image)))
             self.message("Choosing a page with local AI…" if inferred else "Finding the settings page…",
                          "Move the mouse or press Esc to stop.")
             self.dispatch(lambda: self.work.navigate_tree(
@@ -1566,6 +1572,8 @@ class Panel(RoutinePanel):
         self.work.rule_receipt = None
         self.work.tab_replay = ""
         self.work.tree_replay = ""
+        self.work.page_meanings.clear()
+        self.work.page_categories.clear()
         self.work.sudoku_receipt = self.work.sudoku_target = None
         self.auto_sites.set(False)
         self.work.app_replay = None
@@ -1865,6 +1873,8 @@ class Panel(RoutinePanel):
 
     def change_ai(self):
         self.resume_on_insert = False
+        if not self.ai.get():
+            self.work.page_meanings.clear()
         self.reset()
         if self.ai.get():
             if (self.session.config["ollama"].get("prepare_on_enable", False)
@@ -2001,6 +2011,7 @@ class Panel(RoutinePanel):
                       lambda _: self.message("Hint remembered", "This phrase will reuse the meaning until you disconnect."))
 
     def forget_hints(self):
+        self.work.page_meanings.clear()
         self.dispatch(self.session.forget_hints,
                       lambda _: self.message("Hints cleared", "All remembered phrases for this connection were removed."))
 

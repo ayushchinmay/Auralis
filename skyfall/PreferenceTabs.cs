@@ -1,5 +1,5 @@
-// Discover a page in a picked settings dialog with one category strip
-// and at most one nested strip. Select tabs only. Never invoke controls.
+// Discover a page in a picked settings dialog with a category strip
+// or sidebar and at most one nested strip. Never invoke content controls.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -10,6 +10,13 @@ static partial class TreeNav
 {
     static class Sheets
     {
+        // A window title alone cannot distinguish a navigation list from
+        // a list of actual preference values or open documents.
+        public static readonly Condition Sidebar = new OrCondition(
+            new[] { "settings categories", "settings pages", "preferences categories", "preferences pages",
+                    "options categories", "options pages" }
+            .Select(s => (Condition)new PropertyCondition(AutomationElement.NameProperty,s,
+                PropertyConditionFlags.IgnoreCase)).ToArray());
         public static readonly Condition Settings = new OrCondition(
             new[] { "settings", "preferences", "options", "application settings", "application preferences",
                     "application options", "program settings", "program options", "settings categories",
@@ -25,7 +32,9 @@ static partial class TreeNav
 
     sealed class Sheet
     {
-        public string path;
+        public string path, contentKey;
+        public AutomationElement content;
+        public bool sidebar;
         public int active;
         public readonly List<AutomationElement> pages = new List<AutomationElement>();
         public readonly List<string> keys = new List<string>();
@@ -34,9 +43,55 @@ static partial class TreeNav
 
         public bool Same(Sheet other, bool selection = true)
         {
-            return other != null && path == other.path && (!selection || active == other.active) &&
+            return other != null && path == other.path && sidebar == other.sidebar &&
+                   (!selection || (active == other.active && contentKey == other.contentKey)) &&
                    keys.SequenceEqual(other.keys) && labels.SequenceEqual(other.labels);
         }
+    }
+
+    sealed class LoadingPage : Exception {}
+
+    // The active list row and its sibling content pane must independently
+    // name the same page. Never treat a list selection alone as success.
+    static void BindSidebar(Sheet sheet, AutomationElement host, AutomationElement nested)
+    {
+        var title = sheet.labels[sheet.active];
+        Require(!SensitiveBranch.IsMatch(title));
+        var panes = host.FindAll(TreeScope.Children,new AndCondition(
+            Automation.ControlViewCondition,
+            new OrCondition(new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Group),
+                            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Pane)),
+            new PropertyCondition(AutomationElement.IsPasswordProperty,false),
+            new PropertyCondition(AutomationElement.NameProperty,title,PropertyConditionFlags.IgnoreCase)));
+        if (panes.Count == 0) throw new LoadingPage();
+        Require(panes.Count == 1,"ambiguous");
+        var content = panes[0];
+        Require(Safe(content) && DirectChild(host,content));
+        if (nested != null) {
+            var item = nested;
+            for (int depth = 0; !Automation.Compare(item,content); ++depth) {
+                Require(depth < 16 && !Automation.Compare(item,host),"ambiguous");
+                item = TreeWalker.ControlViewWalker.GetParent(item);
+                Require(item != null && Safe(item));
+            }
+        }
+        sheet.content = content;
+        sheet.contentKey = Id(content);
+    }
+
+    static void CheckSidebarRow(AutomationElement page)
+    {
+        object pattern;
+        Require(!page.TryGetCurrentPattern(TogglePattern.Pattern,out pattern) &&
+                !page.TryGetCurrentPattern(InvokePattern.Pattern,out pattern) &&
+                !page.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern) &&
+                !page.TryGetCurrentPattern(ValuePattern.Pattern,out pattern));
+        var parts = page.FindAll(TreeScope.Children,Automation.ControlViewCondition);
+        Require(parts.Count <= 4);
+        foreach (AutomationElement part in parts)
+            Require((part.Current.ControlType == ControlType.Text || part.Current.ControlType == ControlType.Image) &&
+                    !part.Current.IsPassword && part.Current.ProcessId == app.Id &&
+                    part.FindFirst(TreeScope.Children,Automation.ControlViewCondition) == null);
     }
 
     // Never descend into the controls of an unselected page, an edit,
@@ -46,21 +101,29 @@ static partial class TreeNav
         var queue = new Queue<AutomationElement>();
         queue.Enqueue(parent);
         int capacity = 180;
-        AutomationElement tabs = null;
+        AutomationElement tabs = null, sidebar = null, host = null;
         while (queue.Count != 0) {
             Check();
-            var children = queue.Dequeue().FindAll(TreeScope.Children,Automation.ControlViewCondition);
+            var container = queue.Dequeue();
+            var children = container.FindAll(TreeScope.Children,Automation.ControlViewCondition);
             capacity -= children.Count;
             Require(capacity >= 0);
             foreach (AutomationElement item in children) {
                 var role = item.Current.ControlType;
                 Require(role != ControlType.Tree,"changed");
-                if (role == ControlType.Tab) {
+                if (role == ControlType.List && item.FindFirst(TreeScope.Element,Sheets.Sidebar) != null) {
+                    Require(outer && sidebar == null,"ambiguous");
+                    Require(Safe(item) && DirectChild(container,item));
+                    sidebar = item;
+                    host = container;
+                } else if (role == ControlType.Tab) {
                     Require(tabs == null,"ambiguous");
                     tabs = item;
                 } else if (role != ControlType.TabItem && Container(role) && Safe(item)) queue.Enqueue(item);
             }
         }
+        var nested = tabs;
+        if (sidebar != null) tabs = sidebar;
         if (tabs == null) return null;
         Require(Safe(tabs));
         // Check the raw path too. A flattened control view is insufficient.
@@ -73,9 +136,9 @@ static partial class TreeNav
                     node.Current.ControlType != ControlType.TabItem && node.Current.ControlType != ControlType.Tab)));
             chain.Add(Id(node));
         }
-        if (outer) Require(tabs.FindFirst(TreeScope.Element,Sheets.Settings) != null ||
+        if (outer && sidebar == null) Require(tabs.FindFirst(TreeScope.Element,Sheets.Settings) != null ||
                            parent.FindFirst(TreeScope.Element,Sheets.Settings) != null);
-        var sheet = new Sheet { path = String.Join("|",chain), active = -1 };
+        var sheet = new Sheet { path = String.Join("|",chain), active = -1, sidebar = sidebar != null };
         var selection = ((SelectionPattern)tabs.GetCurrentPattern(SelectionPattern.Pattern)).Current;
         var selectedPages = selection.GetSelection();
         Require(!selection.CanSelectMultiple && selectedPages.Length == 1);
@@ -83,7 +146,9 @@ static partial class TreeNav
         Require(headers.Count > 0 && headers.Count <= 24);
         foreach (AutomationElement page in headers) {
             Check();
-            Require(page.Current.ControlType == ControlType.TabItem && Safe(page) && DirectChild(tabs,page));
+            Require(page.Current.ControlType == (sheet.sidebar ? ControlType.ListItem : ControlType.TabItem) &&
+                    Safe(page) && DirectChild(tabs,page));
+            if (sheet.sidebar) CheckSidebarRow(page);
             var selector = (SelectionItemPattern)page.GetCurrentPattern(SelectionItemPattern.Pattern);
             var container = selector.Current.SelectionContainer;
             Require(container != null && Automation.Compare(container,tabs));
@@ -105,6 +170,8 @@ static partial class TreeNav
             sheet.selectors.Add(selector);
         }
         Require(sheet.active >= 0);
+        if (sheet.sidebar) BindSidebar(sheet,host,nested);
+        else sheet.content = sheet.pages[sheet.active];
         return sheet;
     }
 
@@ -132,7 +199,7 @@ static partial class TreeNav
             AutomationElement.NameProperty,s,PropertyConditionFlags.IgnoreCase)).ToArray());
         var result = new List<string>();
         var queue = new Queue<AutomationElement>();
-        queue.Enqueue(strip.pages[strip.active]);
+        queue.Enqueue(strip.content);
         int capacity = 160;
         while (queue.Count > 0) {
             Check();
@@ -169,7 +236,7 @@ static partial class TreeNav
         var top = FindSheet(root,true);
         Require(top != null);
         Require(!SensitiveBranch.IsMatch(top.labels[top.active]));
-        var inner = FindSheet(top.pages[top.active],false);
+        var inner = FindSheet(top.content,false);
         Rectangle box;
         var evidence = Evidence(inner ?? top,out box);
         Check();
@@ -187,7 +254,7 @@ static partial class TreeNav
         bool visiting = move == "visit";
         Require(remaining > (visiting ? 1 : 0),"limit");
         var strip = nested ? prior.inner : prior.top;
-        Require(strip.active != index);
+        Require(strip.active != index && !SensitiveBranch.IsMatch(strip.labels[index]));
         var r = strip.pages[index].Current.BoundingRectangle;
         Require(!r.IsEmpty && r.Width >= 2 && r.Height >= 2);
         var box = new Rectangle((int)r.X,(int)r.Y,(int)r.Width,(int)r.Height);
@@ -200,7 +267,7 @@ static partial class TreeNav
         var fresh = ReadLayout();
         Require(prior.Same(fresh));
         var tab = nested ? fresh.inner : fresh.top;
-        Require(tab.pages[index].Current.BoundingRectangle == r);
+        Require(tab.pages[index].Current.BoundingRectangle == r && Safe(tab.pages[index]));
         Check();
         pending = true;
         tab.selectors[index].Select();
@@ -208,7 +275,12 @@ static partial class TreeNav
         long deadline = age.ElapsedMilliseconds + 1300;
         do {
             Pause(25);
-            var after = ReadLayout();
+            Layout after;
+            try { after = ReadLayout(); }
+            catch (LoadingPage) {
+                if (nested || !strip.sidebar) throw;
+                continue;
+            }
             Require(prior.top.Same(after.top,nested) && (!nested || strip.Same(after.inner,false)));
             var result = nested ? after.inner : after.top;
             if (result.active == index) {
@@ -237,12 +309,27 @@ static partial class TreeNav
         return "returned_" + reason;
     }
 
+    // A one-based index into the built-in public category vocabulary,
+    // never a row number, runtime ID or a label from the window.
+    static int preferredCategory = -1;
+
+    static string FoundPage(Layout state, string outcome)
+    {
+        if (preferredCategory < 0) return outcome;
+        int rank = Array.IndexOf(Categories(),state.top.labels[state.top.active]) + 1;
+        return rank == 0 ? outcome : outcome + " " + rank;
+    }
+
     static string DiscoverTabs()
     {
         var start = ReadLayout();
         var state = start;
         var visited = new HashSet<int> { start.top.active };
         var categories = Categories();
+        if (preferredCategory > 0 && preferredCategory <= categories.Length) {
+            var preferred = categories[preferredCategory-1];
+            categories = categories.OrderBy(name => name == preferred ? 0 : 1).ToArray();
+        }
         for (;;) {
             Check();
             var matches = new List<Tuple<Sheet,int>>();
@@ -259,11 +346,11 @@ static partial class TreeNav
                 if (index == match.Item1.active) {
                     Pause(55);
                     Require(state.Same(ReadLayout()),"changed");
-                    return visited.Count == 1 ? "present" : "reached";
+                    return FoundPage(state,visited.Count == 1 ? "present" : "reached");
                 }
                 var after = ChangeTab(state,nested,index,"select");
                 if (!nested && after.inner != null) Require(!after.inner.labels.Any(wanted.Contains),"changed");
-                return "opened";
+                return FoundPage(after,"opened");
             }
             if (state.evidence.Length > 1) return Miss(start,state,"ambiguous");
             if (state.evidence.Length == 1) {
@@ -276,7 +363,7 @@ static partial class TreeNav
                     Pause(380);
                     Require(state.Same(ReadLayout()),"changed");
                 }
-                return visited.Count == 1 ? "present" : "reached";
+                return FoundPage(state,visited.Count == 1 ? "present" : "reached");
             }
             int next = -1;
             foreach (string name in categories) {

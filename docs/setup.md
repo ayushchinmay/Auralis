@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.120.0
+# Install Open Computer Use 0.121.0
 
 ## Find a file in Explorer
 
@@ -132,8 +132,8 @@ show me where to adjust the spacing between grid lines”. You can use
 **Replay** or save the verified route as a routine with AI off.
 
 To work in a window you select, choose **Ask → Pick window**. Select a trusted desktop
-app's settings dialog with one visible tree or a labeled strip of
-settings tabs. You can also pick a standalone KiCad 10 editor.
+app's settings dialog with a tree, labeled tabs or a settings sidebar.
+You can also pick a standalone KiCad 10 editor.
 **Preview** shows what the cursor will look for. Choose **Open page**.
 This action navigates to a page. You make any changes yourself.
 
@@ -145,6 +145,7 @@ This action navigates to a page. You make any changes yourself.
 | A settings window with an Appearance category | “Open the Fonts page under Appearance” |
 | A settings tree with an audio section | “Where can I adjust the buffer size?” |
 | An Audio tab with more tabs inside | “Open audio devices in preferences” |
+| A settings sidebar with an Audio category | “Where is the buffer size?” |
 | A tabbed settings dialog with a Sample Rate slider | “Where is the sample rate in settings?” |
 | A tree with an unknown layout | “Find the Units page in settings” searches for that exact page name. |
 | A tree with three levels | “Open settings tree Preferences > Display > Units” |
@@ -190,6 +191,12 @@ leaves it open. After a successful WPF request, the cursor tries the
 same heading first on the next search. It checks the controls again
 and forgets the heading on disconnect.
 
+For a familiar topic, the cursor can also remember which category
+contained the answer. For example, if Buffer Size was under Hardware,
+it tries Hardware before Audio the next time it needs to search. It
+still checks the active page first and looks for the target again.
+This works with AI off. Changing connections clears the search order.
+
 These paths are experimental. A custom popup, Windows Forms MenuStrip,
 an unrecognized label or a dialog in another process can stop the
 request. If so, pick the settings dialog directly. An interruption can
@@ -212,7 +219,13 @@ or radio button by its label. It can briefly circle the matching
 control and leaves the value alone. “Find the Sample Rate page in
 settings” requires an actual page with that name.
 
-When the page is hidden, the cursor may visit related tabs. It reserves
+The cursor also recognizes single-selection sidebars labeled **Settings
+categories**, **Settings pages** or the equivalent with **Preferences**
+or **Options**. Each selected row needs a visible content pane with the
+same accessible name. Within that pane the cursor can open a tab or find
+a labeled control. An unlabeled list or a list of values is ineligible.
+
+When the page is hidden, the cursor may visit related tabs or sidebar categories. It reserves
 a move to return to a recognized starting category on a miss, duplicate
 match or move limit. If you interrupt it or the layout changes, it stops
 where it is. **Open page** does not grant permission to change a value.
@@ -223,6 +236,12 @@ phrases**. Try “Where do I switch from inches to millimeters?” or
 local model picks one topic before the cursor moves. The app checks
 for a matching page and stops if it cannot find one. The first request
 may have to load a model. Basic page requests work with AI off.
+
+With AI still enabled, ask the same question again to reuse the topic.
+The cursor remembers up to eight successful interpretations for this
+window in memory. Each request checks the live controls and can find a
+setting that moved. A failed repeat drops that interpretation. Turn off
+local AI or disconnect to clear them all.
 
 After a verified selection, choose **Replay** to preview the same
 search or path. A search checks the live layout again and can follow
@@ -1009,8 +1028,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.120.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.120.0.txt)
+1. Get **Open-Computer-Use-0.121.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.121.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
