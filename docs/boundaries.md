@@ -1103,8 +1103,8 @@ Keep website authority separate from switching tabs, opening tools,
 looking up guide entries and running sequences. Require an explicit
 site and browser or a picked browser. Match only fixed HTTPS origins
 and product paths. A missing tab can offer a separate visit button
-based on the user's request. Never derive a destination from page
-content, a model, a live tab label or an arbitrary URL.
+based on the user's request. Never accept a destination URL from page
+content, a model, a live tab label or an arbitrary URL field.
 
 Website visits on Enter or speech need their own temporary opt-in.
 Starting a closed browser automatically also needs startup permission.
@@ -1127,6 +1127,29 @@ matching query value. A site may add account paths or tracking parameters.
 An address match cannot prove page contents or server success. Redirects
 and profile changes can result in an unverified visit. Never retry after
 handoff. Keep query and site names out of audit events and model input.
+
+### Following a search result
+
+Only a reviewed two-step search can authorize opening a result. Reserve
+both steps before startup. Require a verified search tab, the same
+document and matching search term throughout selection. Inspect visible
+read-only hyperlinks in the top-level document. Exclude password controls
+and nested documents. Limit the list to 160 matching link controls.
+
+For an explicit position, count distinct content IDs in accessibility
+order. For title words, require one distinct ID and keep the label in
+the helper. Compare identities and order or label fingerprint across
+two observations, then recheck before the second handoff. The helper
+only returns a short content ID over the pipe. Validate it again and
+construct a new canonical HTTPS address for that provider. Never click
+the page link, forward its parameters, follow an arbitrary redirect URL
+or let the page choose a command. The browser may redirect on its own.
+
+Require a second new tab and matching document address before reporting
+success. Ranking and titles are controlled by the site. A visible link
+can be misleading or obscured. A matching address does not establish
+content quality, playback or the absence of ads. Stop can prevent the
+next handoff but cannot revoke one already issued.
 
 ## Cross-process tab selection by position
 

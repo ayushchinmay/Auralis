@@ -13,7 +13,7 @@ from skyfall.audit import public_row
 from skyfall.interruption import ApprovalStop
 from skyfall.ollama import ProbeError
 from skyfall.panel import Panel
-from skyfall.websites import request, Visit
+from skyfall.websites import request, Visit, Result
 
 
 class SiteCommands(TestCase):
@@ -47,6 +47,53 @@ class SiteCommands(TestCase):
             self.assertEqual(task.url, "https://" + suffix + "KiCad+C%2B%2B+C%23")
             self.assertNotIn("KiCad", repr(task))
         self.assertEqual(request("search for drum loops", "Chrome.exe"), Visit("chrome", "Google", "drum loops"))
+
+    def test_search_then_open_requires_complete_explicit_rank_and_type(self):
+        for rank, ordinal in enumerate(("first", "second", "third"), 1):
+            self.assertEqual(request(f"Search YouTube for KiCad and open the {ordinal} video in Edge"),
+                             Visit("msedge", "YouTube", "KiCad", rank))
+            self.assertEqual(request(f"Open {ordinal} Stack Overflow question for C++ in Chrome."),
+                             Visit("chrome", "Stack Overflow", "C++", rank))
+            self.assertEqual(request(f"Search stack overflow for C++ then open the {ordinal} result", "chrome.exe"),
+                             Visit("chrome", "Stack Overflow", "C++", rank))
+        for text in ("Search YouTube for KiCad and open the fourth video", "Open the first video",
+                     "Search YouTube for KiCad and open the second question", "Open the first YouTube question for music",
+                     "Open the first YouTube video for password", "Search Google for music and open the first result",
+                     "Search YouTube for KiCad and open the first video then open Google",
+                     "Search GitHub for tools and open the first result", "Search the web for tools then open first result",
+                     "Open first Stack Overflow question for token"):
+            self.assertIsNone(request(text, "chrome.exe"), text)
+
+    def test_result_id_cannot_change_origin_path_or_query(self):
+        video = Visit("chrome", "YouTube", "KiCad", 1)
+        questions = Visit("msedge", "Stack Overflow", "C++", 2)
+        self.assertEqual(questions.url, "https://stackoverflow.com/search?q=C%2B%2B")
+        self.assertEqual(Result(video, "AbC01z-f7_G").url, "https://www.youtube.com/watch?v=AbC01z-f7_G")
+        self.assertEqual(Result(questions, "12345").url, "https://stackoverflow.com/questions/12345/")
+        for site, query, rank in (("YouTube", "", 1), ("Google", "tools", 1), ("YouTube", "tools", True),
+                                  ("YouTube", "tools", 4), ("YouTube", "tools", -1)):
+            with self.assertRaises(ValueError):
+                Visit("msedge", site, query, rank)
+        for search, key in ((video, "https://foo"), (video, "foo&v=12345"), (video, "AbC01z-f7_G\n"),
+                            (video, "123456789012"), (questions, "12/34"), (questions, "08"), (questions, "²"),
+                            (questions, "12345678901"), (Visit("chrome", "YouTube", "KiCad"), "AbC01z-f7_G")):
+            with self.assertRaises(ValueError):
+                Result(search, key)
+
+    def test_title_filter_is_local_and_cannot_become_part_of_the_query(self):
+        task = Visit("msedge", "YouTube", "KiCad", title="board routing")
+        for term in ("containing", "about", "titled"):
+            text = f"Search YouTube for KiCad and open the video {term} board routing in Edge"
+            self.assertEqual(request(text), task)
+        self.assertEqual(task.url, "https://www.youtube.com/results?search_query=KiCad")
+        self.assertEqual(task.instruction(), "video ~Ym9hcmQgcm91dGluZw== " + task.url)
+        self.assertEqual(Result(task, "labVideo002").url, "https://www.youtube.com/watch?v=labVideo002")
+        for title in ("", "a", "bank", "API key", "x"*65, "12/3", "board then open Gmail", "board in Firefox"):
+            self.assertIsNone(request(f"Search YouTube for KiCad then open the video about {title}", "chrome.exe"))
+        with self.assertRaises(ValueError):
+            Visit("chrome", "YouTube", "KiCad", rank=1, title="board")
+        with self.assertRaises(ValueError):
+            Visit("chrome", "Bing", "KiCad", title="board")
 
     def test_no_external_origin_secret_or_tool_as_website(self):
         for words in ("Open my GitHub tab", "Switch to Reddit tab", "Open Chrome Task Manager", "Open settings",
@@ -168,3 +215,49 @@ class WebHandoff(TestCase):
         event = self.work.session.run.emit.call_args.args[0]
         self.assertEqual(event, dict(event="browser_navigation", action="website", status="opened"))
         self.assertEqual(public_row(event), dict(event="browser_navigation", status="verified"))
+
+    def test_two_step_request_checks_whole_budget_before_start(self):
+        text = "Open first YouTube video for KiCad in Chrome"
+        self.work.session.config["safety"]["max_batch"] = 1
+        self.assertEqual(self.act(text, approved_search=True), "limit")
+        self.image.assert_not_called()
+        self.work.session.config["safety"]["max_batch"] = 2
+        self.select.side_effect = ProbeError("named_missing")
+        self.assertEqual(self.act(text, approved_search=True, allow_start=True), "limit")
+        self.start.assert_not_called()
+        self.submit.assert_not_called()
+
+    def test_stop_missing_changed_and_malformed_results_send_no_second_url(self):
+        for responses, expected in ((["unverified"], "unverified"), (["opened"], "unverified"),
+                                    (["results", "missing"], "no_result"),
+                                    (["results", "candidate https://bad"], "no_result"),
+                                    (["results", "candidate AbC01z-f7_G", "changed"], "no_result"),
+                                    (["results", ProbeError("control_cancelled")], "no_result")):
+            self.submit.reset_mock()
+            self.receive.side_effect = ["ready", "stable", *responses]
+            status = self.act("Open first YouTube video for KiCad in Chrome", approved_search=True)
+            self.assertEqual(status, expected)
+            self.submit.assert_called_once_with(self.path, Visit("chrome", "YouTube", "KiCad", 1))
+
+    def test_verified_second_tab_and_distinct_uncertain_result(self):
+        for reply, expected in (("opened", "followed"), ("unverified", "result_unverified"),
+                                (ProbeError("native_timeout"), "result_unverified")):
+            self.submit.reset_mock()
+            alive = Mock()
+            self.receive.side_effect = ["ready", "stable", "results", "candidate 12345", "stable", reply]
+            status = self.act("Open second Stack Overflow question for C++ in Chrome",
+                              approved_search=True, progress=alive)
+            self.assertEqual(status, expected)
+            alive.assert_called_once_with("question")
+            urls = [step.args[1].url for step in self.submit.call_args_list]
+            self.assertEqual(urls, ["https://stackoverflow.com/search?q=C%2B%2B",
+                                    "https://stackoverflow.com/questions/12345/"])
+            self.assertNotIn("12345", str(self.work.session.run.emit.call_args_list))
+            self.work.session.model_call.assert_not_called()
+
+    def test_ambiguous_title_cannot_authorize_a_handoff(self):
+        self.receive.side_effect = ["ready", "stable", "results", "ambiguous"]
+        text = "Search Stack Overflow for python lists then open the question about sorting in Chrome"
+        self.assertEqual(self.act(text, approved_search=True), "several_results")
+        self.assertEqual(self.submit.call_count, 1)
+        self.assertEqual(self.submit.call_args.args[1].url, "https://stackoverflow.com/search?q=python+lists")

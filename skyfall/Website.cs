@@ -13,6 +13,11 @@ static partial class BrowserNav
         public string strip, active;
         public AutomationElement selected;
 
+        public bool Same(VisitStrip before)
+        {
+            return strip == before.strip && active == before.active && ids.SequenceEqual(before.ids);
+        }
+
         public bool AddedOne(VisitStrip before)
         {
             return strip == before.strip && ids.Length == before.ids.Length + 1 &&
@@ -69,19 +74,34 @@ static partial class BrowserNav
         timeLimit = 11000;
         string line = Console.ReadLine();
         Require(line.Length < 1024);
+        var follow = Regex.Match(line, @"\A(video|question) ([1-3]|~[A-Za-z0-9+/=]{4,88}) ");
+        if (follow.Success) {
+            timeLimit = 27000;
+            line = line.Substring(follow.Length);
+        }
         var expected = new Uri(line, UriKind.Absolute);
         var before = VisitTabs();
-        Require(before.ids.Length < 100);
+        Require(before.ids.Length <= (follow.Success ? 98 : 99));
         Console.WriteLine("ready");
         Console.Out.Flush();
         if (Console.ReadLine() != "check") return "stopped";
         var current = VisitTabs();
-        if (current.strip != before.strip || current.active != before.active ||
-            !current.ids.SequenceEqual(before.ids)) return "changed";
+        if (!current.Same(before)) return "changed";
         Console.WriteLine("stable");
         Console.Out.Flush();
         if (Console.ReadLine() != "observe") return "stopped";
         stage = "verify";
+        VisitStrip after;
+        AutomationElement document;
+        if (!ObserveVisit(before, expected, out after, out document)) return "unverified";
+        if (!follow.Success) return "opened";
+        return FollowResult(after, document, expected, new ResultSelector(follow.Groups[1].Value, follow.Groups[2].Value));
+    }
+
+    static bool ObserveVisit(VisitStrip before, Uri expected, out VisitStrip after, out AutomationElement document)
+    {
+        after = null;
+        document = null;
         var deadline = timer.ElapsedMilliseconds + 6800;
         string found = null;
         do {
@@ -96,16 +116,18 @@ static partial class BrowserNav
                             Check();
                             try { PointAt(next.selected, "Website"); }
                             catch (Exception) { /* An optional drawing cannot change the outcome. */ }
-                            return "opened";
+                            after = next;
+                            document = doc;
+                            return true;
                         }
                         found = identity;
                     } else found = null;
                 } else if (!next.ids.SequenceEqual(before.ids) || next.active != before.active)
-                    return "unverified";
+                    return false;
             } catch (ElementNotAvailableException) { found = null; }
               catch (InvalidOperationException) { found = null; }
             Require(!cancel.WaitOne(found == null ? 80 : 130));
         } while (timer.ElapsedMilliseconds < deadline);
-        return "unverified";
+        return false;
     }
 }

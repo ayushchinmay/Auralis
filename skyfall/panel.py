@@ -804,14 +804,21 @@ class Panel:
 
     def preview_visit(self):
         from .launch import CATALOG
-        from .websites import SITES, request
+        from .websites import KINDS, ORDINALS, SITES, request
         task = request(self.text.get(), self.target_image)
         browser = CATALOG[task.app].title
         if task.query:
             self.detail.configure(height=0)
+            follow = ""
+            if task.follow:
+                item = (f"one {KINDS[task.site]} matching “{task.title}”" if task.title else
+                        f"the {ORDINALS[task.rank-1]} visible {KINDS[task.site]} link")
+                follow = f"Open {item} in a second tab. "
+                if task.site == "YouTube":
+                    follow += "Playback may start. "
             self.message("Search " + task.site + " in " + browser,
                          f"Send “{task.query}” to {SITES[task.site]}?\n"
-                         "May start the browser. Use public terms only. Searches can appear in history and process arguments.")
+                         f"{follow}May start the browser. Use public terms only. Searches can appear in history and process arguments.")
             self.reviewed_search = task
         else:
             self.message("Open site in " + browser,
@@ -894,7 +901,8 @@ class Panel:
             allow_start = not automatic or self.allow_start.get()
             self.message("Checking browser…", "Move the mouse or press Esc to stop. A sent address cannot be recalled.")
             self.dispatch(lambda: self.work.visit(text, boundary=boundary, stop=self.stop, allow_start=allow_start,
-                                                   approved_search=action == "Search web" and not automatic),
+                                                   approved_search=action == "Search web" and not automatic,
+                                                   progress=lambda kind: self.app_updates.put((1, 2, f"Checking {kind} link"))),
                           lambda result: self.message(result.title, result.detail), cancellable=True)
             return
         if action in ("Switch tab", "Restore tab"):
@@ -1062,7 +1070,8 @@ class Panel:
                 label = "Undo Chrome" if key == "undo" else OPTIONS[key][1][value]
             if action == "Search web":
                 from .websites import request
-                label = "Search " + request(self.text.get(), self.target_image).site
+                visit = request(self.text.get(), self.target_image)
+                label = "Search and open" if visit.follow else "Search " + visit.site
             self.open_button.configure(text=label)
             self.open_button.pack(side="right")
         else:

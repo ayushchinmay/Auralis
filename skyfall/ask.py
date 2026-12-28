@@ -356,15 +356,20 @@ class Workspace:
         return Review("find", "Follow the menu", " → ".join(result["menu_path"]) +
                       "\nOpen the menus yourself. The pointer follows for up to 8 seconds.", "scheduled")
 
-    def visit(self, text, *, boundary, stop, allow_start=False, approved_search=False):
+    def visit(self, text, *, boundary, stop, allow_start=False, approved_search=False, progress=None):
         from .websites import visit_page
         self.discard()
-        state = visit_page(self, text, boundary, stop, allow_start=allow_start, approved_search=approved_search)
+        state = visit_page(self, text, boundary, stop, allow_start=allow_start, approved_search=approved_search,
+                           progress=progress)
         title, detail = {
             "opened": ("Website opened", "Verified the new tab and destination address. Check the page before signing in."),
             "multiple": ("Several browser windows", "A website request requires one visible browser window."),
             "closed": ("Browser closed", "Choose Open site to start it or enable Start apps if needed."),
-            "limit": ("Batch limit", "Starting the browser and opening the website needs two steps."),
+            "limit": ("Batch limit", "Startup, search and opening a result each need one step. Try a shorter request."),
+            "followed": ("Result opened", "Verified the search and result addresses in two new tabs. Check the page contents."),
+            "no_result": ("Search opened", "Could not verify a stable, visible result. No result address was sent."),
+            "several_results": ("Several results match", "The search is open. Use more title words to identify one result."),
+            "result_unverified": ("Check the result", "The search opened. The result address was sent once but could not be verified."),
             "unavailable": ("Browser unavailable", "Use one normal window with visible horizontal tabs. No address sent."),
             "unverified": ("Check the browser", "The address was sent once. A redirect, interruption or different profile "
                            "may have prevented verification. Check before retrying."),

@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.95.0
+# Install Open Computer Use 0.96.0
 
 ## Open an application
 
@@ -263,7 +263,7 @@ Try speech in preview first. A mistaken recognition can contact a site.
 
 The 48 names come from the [app guide](app-guide.md). Jira and Confluence
 need organization-specific addresses and stay in the guide. Custom URLs
-are unsupported. Type a search using Google, Bing, GitHub, Wikipedia or
+are unsupported. Type a search using Google, Bing, GitHub, Stack Overflow, Wikipedia or
 YouTube, for example “Search YouTube for KiCad tutorials in Edge”.
 “Search the web for drum loops in Chrome” uses Google. Check the
 terms and provider, then click the search button. Enter only previews
@@ -277,6 +277,38 @@ selected tab and a matching document address. This does not confirm
 page contents, successful sign-in or search quality. A redirect or
 profile change may leave the visit unverified. Check the browser before
 retrying. The assistant never retries a visit on its own.
+
+### Search and open a result
+
+In **Ask**, type one of these requests. Omit the browser name if you
+already picked a window.
+
+| Request | What the cursor looks for |
+| --- | --- |
+| Search YouTube for board design and open the second video in Chrome | Second distinct visible video title link |
+| Open the first Stack Overflow question for Python lists in Edge | First distinct visible question link |
+| Search Stack Overflow for Python lists and open the question about slice notation in Chrome | One visible question whose link label contains the words “slice notation” together |
+| Search YouTube for KiCad and open the video containing PCB layout in Edge | One visible video with “PCB layout” in its link label |
+
+Check the query and selection rule. Click **Search and open** once.
+This approves both steps. The browser can start, show search results
+and open a second tab. Video playback may start. Your browser and the
+provider can record the search and visit. Only the search terms go
+into the search URL. Title matching runs locally.
+
+Position can be first, second or third, in accessibility tree order.
+The cursor counts supported links whose centers are in the visible
+page area. This order may differ from visual or sponsored rankings.
+For “about”, “titled” or “containing”, use consecutive whole words from
+the accessible label. There is no automatic scrolling. If several results
+match, the cursor leaves the search page open. A stop between steps
+prevents the second request.
+
+This preview recognizes standard YouTube watch links and Stack Overflow
+question links. It skips Shorts, playlists and redirect links. Changed
+layouts, sign-in prompts, consent screens or delayed results can stop
+the task. These flows were tested against local pages in Chrome and
+Edge. Live provider behavior still needs verification.
 
 ## Open a browser tool
 
@@ -376,8 +408,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.95.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.95.0.txt)
+1. Get **Open-Computer-Use-0.96.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.96.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

@@ -1,5 +1,55 @@
 # Open Computer Use measurements
 
+## Search and open in 0.96.0
+
+The Windows installer ran on a private desktop with fresh Chrome
+and Edge profiles. External browsing was blocked. The harness checked
+each generated provider address and substituted a loopback test page.
+A local request log and the final browser title provided independent
+checks of the two tab transitions. The test simulated foreground
+transfer and used no model.
+
+Each number is one observation in milliseconds from invoking **Search
+and open** to the panel reporting **Result opened** in a running
+browser. This includes UI Automation verification of both new tabs.
+It excludes human review, browser startup and real network delays.
+
+| Visible result requested | Chrome | Edge |
+| --- | ---: | ---: |
+| Second distinct video | 1410 | 1404 |
+| First question | 1416 | 4455 |
+| Question containing “slice notation” | 1450 | 1429 |
+
+The fixture included lookalike hosts, a repeated query key, a hidden
+link, duplicate targets, a button and unrelated links. A second
+title query with two matching IDs left the user on the results page.
+Signalling Stop after candidate selection prevented the second address
+from being sent. The earlier one-tab cases also passed.
+
+The first run recorded all results but Edge held a temporary database
+open during cleanup. The harness now waits for the private browser
+process handles before releasing its temporary profile. Both
+profiles closed cleanly on repeat. The three repeat times in table
+order were 1,419, 1,412 and 1,502 ms in Chrome and 1,438, 1,367 and
+1,421 ms in Edge. The slower 4,455 ms observation remains in the table.
+These local fixtures do not establish live provider compatibility,
+media playback, public search ranking or performance relative to
+Skydive or Freefall.
+
+Separate installer tests covered an upgrade from 0.95.0, recovery,
+rejection of altered helper and runtime files, uninstall, reinstall
+and preservation of test data. The installed control finder cancelled
+a stalled menu lookup in 6.1 to 16.7 ms across three synthetic stops.
+The same test with interruptible polling disabled took 879 to 953 ms.
+These timings start at a software stop event and exclude hardware
+input detection.
+
+```powershell
+python -m benchmarks.editor_navigation_lab --installed web/chrome web/msedge
+python -m benchmarks.windows_upgrade_lab
+python -m benchmarks.windows_setup_lab 430e52c9ae6ad00521c01dfcb1649e05c0106ea63da42a599dbf8ebf868b8ff6
+```
+
 ## Website visits in 0.95.0
 
 The installed Windows x64 build passed the same cases in Chrome and

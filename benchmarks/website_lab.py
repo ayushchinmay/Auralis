@@ -24,6 +24,24 @@ from skyfall.voice import DEFAULTS, transcribe
 from skyfall.windows import compiled_helper
 
 
+LINKS = {
+    "Videos": """
+    <a id=video-title href="https://www.youtube.com.example.invalid/watch?v=decoy000001">Lookalike</a>
+    <a id=video-title href="https://www.youtube.com/watch?v=decoy000002&v=decoy000003">Repeated key</a>
+    <a id=video-title hidden href="https://www.youtube.com/watch?v=decoy000004">Invisible</a>
+    <a href="https://www.youtube.com/watch?v=decoy000005">Unrelated link</a>
+    <h3><a id=video-title href="https://www.youtube.com/watch?v=labVideo001">One</a></h3>
+    <h3><a id=video-title href="https://www.youtube.com/watch?v=labVideo001">One again</a></h3>
+    <h3><a id=video-title href="https://www.youtube.com/watch?v=labVideo002&pp=search">Two</a></h3>""",
+    "Questions": """
+    <a href="https://stackoverflow.com.example.invalid/questions/999/topic">Lookalike</a>
+    <a href="https://stackoverflow.com/questions/4321/other?next=redirect">Other</a>
+    <a role=button href="https://stackoverflow.com/questions/4321/button">Button</a>
+    <h3><a href="https://stackoverflow.com/questions/12345678/example">Python lists and loops</a></h3>
+    <h3><a href="https://stackoverflow.com/questions/87654321/another">Slice notation in Python lists</a></h3>""",
+}
+
+
 def exercise_sites(name, home, job, app):
     check(branch().startswith("lab/") and app in ("chrome", "msedge"), "private browser required")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
@@ -37,7 +55,12 @@ def exercise_sites(name, home, job, app):
     flags.insert(-1, "--proxy-bypass-list=127.0.0.1")
     catalog = {"github.com/": "Project page", "www.youtube.com/results?search_query=KiCad+tutorials": "Search page",
                "www.wikipedia.org/": "Redirect", "www.reddit.com/": "Forum",
-               "www.bing.com/search?q=instrument": "Changed query"}
+               "www.bing.com/search?q=instrument": "Changed query",
+               "www.youtube.com/results?search_query=board+design": "Videos",
+               "www.youtube.com/watch?v=labVideo002": "Second video",
+               "stackoverflow.com/search?q=python+lists": "Questions",
+               "stackoverflow.com/questions/12345678/": "First question",
+               "stackoverflow.com/questions/87654321/": "Question by title"}
     prefix = "/" + name + "/"
     pages = {prefix + path: title for path, title in catalog.items()}
     pages[prefix + "www.bing.com/search?q=puzzle"] = "Other results"
@@ -59,9 +82,10 @@ def exercise_sites(name, home, job, app):
                 self.end_headers()
                 return
             data = ("<!doctype html><meta charset=utf-8><title>" + title +
-                    "</title><h1>Offline page</h1><input type=password>").encode("ascii")
+                    "</title><h1>Offline page</h1><input type=password>" + LINKS.get(title, "")).encode("ascii")
             self.send_response(200)
             self.send_header("Content-Security-Policy", "default-src 'none'")
+            self.send_header("X-DNS-Prefetch-Control", "off")
             self.send_header("Content-Type", "text/html")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
@@ -73,8 +97,12 @@ def exercise_sites(name, home, job, app):
     desktop = named_window.Desktop()
     browser = launch.CATALOG[app].title
     real = websites.Visit.url.fget
+    result_url = websites.Result.url.fget
+    stop_after_match = False
+    matches = []
     submitted = []
     images = []
+    children = []
     requested = []
     preempt = False
     with ExitStack() as stack, closing(Session(config, run)) as session:
@@ -91,7 +119,14 @@ def exercise_sites(name, home, job, app):
         origin = root.winfo_id()
 
         def offline(visit):
-            approved = real(visit)
+            if isinstance(visit, websites.Result):
+                approved = result_url(visit)
+                if not matches or matches[-1] != approved or stop_after_match:
+                    matches.append(approved)
+                if stop_after_match:
+                    panel.stop.set()
+            else:
+                approved = real(visit)
             check(approved.startswith("https://") and approved[8:] in catalog, "unexpected website")
             return base + approved[8:]
 
@@ -115,7 +150,9 @@ def exercise_sites(name, home, job, app):
                        HOME=str(home), USERPROFILE=str(home), APPDATA=str(home/"roaming"), LOCALAPPDATA=str(home/"local"),
                        HTTPS_PROXY="http://127.0.0.1:1", HTTP_PROXY="http://127.0.0.1:1")
             with patch.dict(os.environ, env, clear=True):
-                return stack.enter_context(lab.launch(desk, name, command, home))
+                child = stack.enter_context(lab.launch(desk, name, command, home))
+                children.append(child)
+                return child
 
         def activate(handle):
             lab.isolated(desk, name)
@@ -150,6 +187,7 @@ def exercise_sites(name, home, job, app):
         stack.enter_context(patch.object(launch, "subprocess", commands))
         stack.enter_context(patch.object(websites, "subprocess", commands))
         stack.enter_context(patch.object(websites.Visit, "url", property(offline)))
+        stack.enter_context(patch.object(websites.Result, "url", property(offline)))
         try:
             wait()
             check(panel.site_toggle.winfo_ismapped() and not panel.auto_sites.get(), "website default")
@@ -213,9 +251,53 @@ def exercise_sites(name, home, job, app):
             panel.open_button.invoke()
             check(not panel.busy and panel.reviewed_search and len(submitted) == 5 and
                   seen[5:] == ["Changed query", "Other results"], "query replay or missed redirect")
+            requested.clear()
+            panel.text.set("Search YouTube for board design and open the second video")
+            check(panel.open_button.cget("text") == "Search and open" and
+                  "second visible video" in panel.detail.cget("text") and not panel.automatic_action(), "result preview")
+            times = []
+            start = time.monotonic()
+            panel.open_button.invoke()
+            wait("Result opened")
+            times.append(round(1000 * (time.monotonic()-start)))
+            active("Second video")
+            check(submitted[5:] == ["Videos", "Second video"] and seen[7:] == submitted[5:], "video order")
+            requested.clear()
+            panel.text.set("Open the first Stack Overflow question for python lists")
+            start = time.monotonic()
+            panel.open_button.invoke()
+            wait("Result opened")
+            times.append(round(1000 * (time.monotonic()-start)))
+            active("First question")
+            check(submitted[7:] == ["Questions", "First question"] and seen[9:] == submitted[7:], "question order")
+            requested.clear()
+            panel.text.set("Search Stack Overflow for python lists and open the question about slice notation")
+            check("slice notation" in panel.detail.cget("text") and not panel.automatic_action(), "title preview")
+            start = time.monotonic()
+            panel.open_button.invoke()
+            wait("Result opened")
+            times.append(round(1000 * (time.monotonic()-start)))
+            active("Question by title")
+            check(submitted[9:] == ["Questions", "Question by title"] and seen[11:] == submitted[9:], "wrong title")
+            requested.clear()
+            panel.text.set("Search Stack Overflow for python lists and open the result containing python lists")
+            panel.open_button.invoke()
+            wait("Several results match")
+            active("Questions")
+            check(submitted[11:] == ["Questions"] and seen[13:] == ["Questions"], "ambiguous link opened")
+            requested.clear()
+            stop_after_match = True
+            panel.text.set("Search YouTube for board design then open the second result")
+            panel.open_button.invoke()
+            wait()
+            active("Videos")
+            check(panel.stop.is_set() and len(matches) == 4 and submitted[12:] == ["Videos"] and
+                  seen[14:] == ["Videos"], "handoff after stop")
             check(not session.router and not any(word in str(run.events).lower() for word in
-                  ("github", "kicad", "reddit", "youtube", "wikipedia", "instrument", authority)), "web log")
-            return dict(browser=browser, voice=True, confirmed=3, redirects_rejected=2, stopped=True)
+                  ("github", "kicad", "reddit", "youtube", "wikipedia", "instrument", authority,
+                   "labvideo", "12345678", "87654321", "design", "python lists", "slice notation")), "web log")
+            return dict(browser=browser, voice=True, confirmed=3, redirects_rejected=2, stopped=True,
+                        search_then_open=3, two_step_ms=times, ambiguous=True, stopped_after_match=True)
         finally:
             panel.close()
             run.finish(False)
@@ -223,6 +305,9 @@ def exercise_sites(name, home, job, app):
             if images:
                 for hwnd, _, _ in owned(desk, job, images[0]):
                     lab.user.PostMessageW(hwnd, 0x10, 0, 0)
-                deadline = time.monotonic()+5
-                while owned(desk, job, images[0]) and time.monotonic() < deadline:
-                    time.sleep(.04)
+                # A closed window can outlive its final profile writes. Wait
+                # on only the process handles created for this private job.
+                deadline = time.monotonic()+15
+                for child in children:
+                    remaining = max(0, int(1000 * (deadline-time.monotonic())))
+                    check(lab.kernel.WaitForSingleObject(child.process, remaining) == 0, "browser shutdown")
