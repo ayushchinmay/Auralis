@@ -55,7 +55,16 @@ def profile_flags(app, home, name, *, hidden_bar=False):
 
 
 DESIGN = ("sequence-design", "sequence-design-voice")
-SEQUENCES = (*DESIGN, "sequence-files", "sequence", "sequence-return", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
+INSPECTIONS = {
+    "sequence-review": ("Open VS Code to prepare for code review then open Chrome to check tab RAM usage",
+                        ("code", "chrome"), ("scm", "problems", "tasks")),
+    "sequence-edge-memory": ("Open Edge to investigate high memory usage", ("msedge",), ("system", "tasks")),
+    "sequence-memory": ("Open Chrome to investigate high memory usage", ("chrome",), ("performance", "tasks")),
+    "sequence-build": ("Open VS Code to investigate a failed build", ("code",), ("output", "problems")),
+    "sequence-downloads": ("Open Chrome to troubleshoot missing downloads", ("chrome",), ("downloads", "downloadprefs")),
+    "sequence-extensions": ("Open VS Code to troubleshoot extensions", ("code",), ("addons", "output")),
+}
+SEQUENCES = (*DESIGN, *INSPECTIONS, "sequence-files", "sequence", "sequence-return", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
              "sequence-routines", "sequence-plan", "sequence-purpose-launch", "sequence-purpose-ai")
 
 
@@ -440,6 +449,43 @@ def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=Fals
                     verified=actions())
 
 
+def inspection(panel, children, requested, run, desk, wait, task):
+    from skyfall.navigation import LABELS
+    phrase, apps, expected = INSPECTIONS[task]
+    with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+        audio = synthesize(sample, phrase.lower(), "Zira")
+        draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                           Event(), ask=True, browser="named")
+    check(draft.text == phrase, "inspection speech")
+    panel.auto_toggle.invoke()
+    panel.voice_draft(draft)
+    wait()
+    preview = panel.detail.cget("text")
+    check(panel.navigation_action() == "Run plan" and not children and not requested
+          and all(LABELS[key] in preview for key in expected), "incomplete preview")
+    panel.launch_toggle.invoke()
+    with patch.object(panel.session, "model_call", side_effect=AssertionError("unexpected inference")):
+        panel.voice_draft(draft)
+        wait()
+    rows = [e for e in run.events if e["event"] in ("editor_navigation", "browser_navigation")]
+    check(tuple(e["action"] for e in rows) == expected and all(e["status"] in ("opened", "present") for e in rows),
+          "inspection destinations " + str([(e["action"], e["status"]) for e in rows]) + panel.detail.cget("text"))
+    check(len(children) == len(requested) == len(apps), "duplicate launch")
+    if "code" in apps:
+        check_code(requested[0], children[0].pid, expected[1])
+        if expected[0] == "scm":
+            check_code(requested[0], children[0].pid, "scm")
+    if apps[-1] in ("chrome", "msedge"):
+        windows = dict(lab.windows(desk, children[-1].pid))
+        if expected[-1] == "tasks":
+            title = "Browser Task Manager" if apps[-1] == "msedge" else "Task Manager - Google Chrome"
+            check(title in windows.values(), "task window")
+        else:
+            check(windows[requested[-1]].startswith("Settings"), "download settings")
+    check(panel.work.app_replay and not panel.session.router, "missing verified replay")
+    return dict(speech=True, verified=expected, preview=True, replay=True, model_calls=0)
+
+
 def launch_by_purpose(panel, children, requested, run, desk, wait):
     from skyfall.workspace_plan import LAUNCH_SPOKEN
     phrase = LAUNCH_SPOKEN[1]
@@ -566,6 +612,8 @@ def sequence(panel, task, children, requested, run, desk, wait):
     check(not children and not requested and "VS Code" in panel.detail.cget("text"), "preview activated apps")
     if task in ("sequence-plan", "sequence-purpose-ai"):
         return workspace_plan(panel, children, requested, run, desk, wait, explicit=task == "sequence-purpose-ai")
+    if task in INSPECTIONS:
+        return inspection(panel, children, requested, run, desk, wait, task)
     if task == "sequence-purpose-launch":
         return launch_by_purpose(panel, children, requested, run, desk, wait)
     if task in ("sequence-goals", "sequence-recover"):
@@ -788,6 +836,8 @@ def exercise_start(name, home, job, task):
     desktop = named_window.Desktop()
     requested, children, images = [], [], []
     apps = ("chrome", "code") if task in SEQUENCES else (app,)
+    if task in INSPECTIONS:
+        apps = INSPECTIONS[task][1]
     profiles = {key: home/key if task in SEQUENCES else home for key in apps}
     if task in DESIGN:
         apps = ("code", "pcbnew")

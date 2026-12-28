@@ -69,12 +69,40 @@ _INSPECTION_TOPICS = {
 _INSPECTION_TERMS = {app: _INSPECTION.union(topics.split()) for app, topics in _INSPECTION_TOPICS.items()}
 
 
-def _clause(part, owner=None):
+# Inspection only. The order keeps complementary panels visible where possible
+# and visits a modal last. No app name, argument or action is taken from a match.
+_WORKFLOWS = (
+    (r"(?:prepare|get ready) for (?:a |my |the )?code review", {"code": ("scm", "problems")}),
+    (r"(?:troubleshoot|investigate) (?:a |my |the )?(?:failed build|build failure|build errors)",
+     {"code": ("output", "problems")}),
+    (r"(?:troubleshoot|investigate) (?:my |the )?(?:extensions|extension errors|extension issues)",
+     {"code": ("addons", "output")}),
+    (r"(?:troubleshoot|investigate) (?:my |the )?(?:missing downloads|download issues|download problems)",
+     {"chrome": ("downloads", "downloadprefs")}),  # Edge Downloads is an unverified flyout.
+    (r"(?:troubleshoot|investigate) (?:high (?:memory|ram) usage|slow browsing)",
+     {"chrome": ("performance", "tasks"), "msedge": ("system", "tasks")}),
+    (r"(?:find|check for|identify) (?:the )?(?:memory hungry|cpu heavy|resource hungry) tabs",
+     {"chrome": ("tasks",), "msedge": ("tasks",)}),
+)
+
+
+def _expand(part, owner):
     scope, body = goal_views.split_scope(part)
-    if owner:
-        if scope:
-            return None
-        scope = owner
+    if owner and scope:
+        return ()
+    app = owner or scope
+    for pattern, choices in _WORKFLOWS:
+        if re.fullmatch(pattern, body):
+            # Only the unqualified code review goal has an unambiguous editor.
+            if not app and body.endswith("code review"):
+                app = "code"
+            return tuple(goal_views.Purpose(app, "", ((key, navigation.LABELS[key]),), key)
+                         for key in choices.get(app, ()))
+    item = _clause(body, app)
+    return (item,) if item else ()
+
+
+def _clause(body, scope):
     match = _VERB.fullmatch(body)
     if not match:
         return None
@@ -138,10 +166,10 @@ def parse(text):
                 part = named[2]
             if not owner:
                 return ()
-        item = _clause(part, owner)
-        if not item:
+        group = _expand(part, owner)
+        if not group or len(items) + len(group) > 4:
             return ()
-        items.append(item)
+        items.extend(group)
     if len(set(items)) != len(items):
         return ()
     ordered = explicit or " then " in body
@@ -307,6 +335,13 @@ LAUNCH_SPOKEN = (
     "Open VS Code to review my Git changes then open Chrome to check tab memory usage",
     "Open Chrome to see where downloads go then open VS Code to review Git changes",
     "Open VS Code to review Git changes and check for compiler warnings",
+    "Open VS Code to prepare for a code review",
+    "Open VS Code to investigate a failed build",
+    "Open VS Code to troubleshoot extensions",
+    "Open Chrome to troubleshoot missing downloads",
+    "Open Chrome to investigate high memory usage",
+    "Open Edge to investigate high memory usage",
+    "Open VS Code to prepare for code review then open Chrome to check tab RAM usage",
 )
 
 
@@ -316,4 +351,8 @@ SPOKEN = (
     "Help me review my Git changes and see which tabs use the most memory in Chrome",
     "Help me review my Git changes and see which tabs use the most memory in Edge",
     "Help me find my project files and check for build errors",
+    "Help me prepare for a code review",
+    "Help me troubleshoot missing downloads in Chrome",
+    "Help me investigate high memory usage in Chrome",
+    "Help me prepare for a code review and find memory hungry tabs in Chrome",
 )

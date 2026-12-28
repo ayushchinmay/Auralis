@@ -1,5 +1,30 @@
 # Open Computer Use measurements
 
+## Windows source build · Inspection workflows
+
+Windows speech recognition transcribed six synthetic requests. Each
+used a fresh private desktop and disposable offline application profiles.
+The preview opened no apps. After both permissions were enabled, the
+agent verified the following destinations without a model call and
+produced a replay command.
+
+| Scenario | Observed navigation |
+| --- | --- |
+| Prepare for review and check tab RAM usage | VS Code Source Control → Problems → Chrome Task Manager |
+| Investigate a failed build | VS Code Output → Problems |
+| Troubleshoot extensions | VS Code Extensions → Output |
+| Troubleshoot missing downloads | Chrome Downloads → Download settings |
+| Investigate high memory usage in Chrome | Performance → Browser Task Manager |
+| Investigate high memory usage in Edge | System and performance → Browser Task Manager |
+
+The lab used real applications with simulated foreground transfer and
+input timing. It checked navigation and the final windows, not whether a
+real build failed or a particular tab consumed excess memory.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab launch/sequence-review launch/sequence-build launch/sequence-extensions launch/sequence-downloads launch/sequence-memory launch/sequence-edge-memory
+```
+
 ## Windows 0.153.0
 
 The [installer](SHA256SUMS-0.153.0.txt) upgraded a disposable 0.152.0

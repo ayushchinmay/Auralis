@@ -110,6 +110,31 @@ class WorkspacePlanTests(TestCase):
         self.assertEqual(app_sequence.fixed_steps(app_sequence.fixed_command(ids)), ids)
         return tuple(r for step in steps for r in step.routes())
 
+    def test_inspection_goals_expand_and_round_trip_without_ai(self):
+        for goal, app, keys in (
+            ("prepare for a code review", "code", ("scm", "problems")),
+            ("investigate a failed build in VS Code", "code", ("output", "problems")),
+            ("troubleshoot extension errors in VS Code", "code", ("addons", "output")),
+            ("troubleshoot missing downloads in Chrome", "chrome", ("downloads", "downloadprefs")),
+            ("investigate high RAM usage in Chrome", "chrome", ("performance", "tasks")),
+            ("troubleshoot slow browsing in Edge", "msedge", ("system", "tasks")),
+        ):
+            self.assertEqual(self.routes("Help me " + goal), tuple((app, key) for key in keys))
+        self.assertEqual(self.routes("Help me find memory hungry tabs in Chrome and prepare for a code review"),
+                         (("code", "scm"), ("code", "problems"), ("chrome", "tasks")))
+
+    def test_inspection_plans_require_safe_scopes_and_complete_routes(self):
+        for goal in ("investigate download issues in Edge", "investigate high memory usage", "investigate a failed build",
+                     "troubleshoot missing downloads", "troubleshoot extensions in Edge",
+                     "prepare for a code review in Excel", "prepare for a code review and commit my changes",
+                     "investigate a failed build in VS Code then run the build",
+                     "investigate high RAM usage in Chrome then review Git changes",
+                     "prepare for a code review and check for compiler errors",
+                     "prepare for a code review and inspect local changes",
+                     "prepare for a code review and troubleshoot missing downloads in Chrome and check page margins",
+                     "troubleshoot missing downloads in Chrome and delete the files"):
+            self.assertFalse(plans.parse("Help me " + goal), goal)
+
     def test_independent_goals_are_grouped_with_terminal_windows_last(self):
         self.assertEqual(self.routes("Help me see which tabs use the most memory in Edge, "
                                      "inspect local changes and check for compiler errors."),

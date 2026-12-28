@@ -326,6 +326,36 @@ class AppSequenceTests(TestCase):
                      "Open Word and Excel then switch back to Word then switch back to Excel"):
             self.assertFalse(app_sequence.parse(text, ai=True), text)
 
+    def test_expanded_goals_reserve_each_view_and_both_launches(self):
+        self.windows.clear()
+        text = "Open VS Code to prepare for a code review then open Chrome to find memory hungry tabs"
+        self.work.session.config["safety"]["max_batch"] = 7
+        with self.assertRaisesRegex(ProbeError, "sequence_limit"):
+            self.send(text, workspace=True, automatic=True, startup=True)
+        self.assertFalse(self.focus or self.opened or self.tools)
+        self.work.session.config["safety"]["max_batch"] = 8
+        self.assertEqual(self.send(text, workspace=True, automatic=True, startup=True).outcome, "opened")
+        self.assertEqual(self.opened, ["code", "chrome"])
+        self.assertEqual(app_sequence.fixed_steps(self.work.app_replay),
+                         (("code", True, ("scm", "problems")), ("chrome", True, ("tasks",))))
+        self.work.session.model_call.assert_not_called()
+
+    def test_fixed_workflow_plus_inferred_goal_only_sends_the_unfamiliar_part(self):
+        text = "Help me prepare for a code review and see where my downloaded items land in Chrome"
+        router = Mock()
+        self.work.session.model_call.side_effect = lambda compute, check: compute()
+        self.work.session._infer.side_effect = lambda route: route(router)
+        self.assertEqual(self.send(text, workspace=True, ai=True, automatic=True).outcome, "abstain")
+        self.work.session.model_call.assert_not_called()
+        router.choose.return_value = ("downloadprefs", False)
+        self.assertEqual(self.send(text, workspace=True, ai=True).outcome, "opened")
+        self.assertEqual(self.tools, [(("code", "scm"), ("code", "problems")), (("chrome", "downloadprefs"),)])
+        self.assertEqual(router.choose.call_count, 1)
+        self.assertNotIn("code review", str(router.choose.call_args))
+        self.focused = self.initial
+        self.assertEqual(self.send(text, workspace=True).outcome, "opened")
+        self.assertEqual(router.choose.call_count, 1)
+
     def test_explicit_outcomes_cold_start_and_replay(self):
         text = "Open Chrome to see where downloads go then open VS Code to review Git changes"
         self.windows.clear()

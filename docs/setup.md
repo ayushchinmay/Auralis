@@ -881,6 +881,39 @@ matches in other plans, and the matching Replay shortcut. Saved routines
 are independent. Failed repeats drop the reused matches. Switching modes,
 changing connections or quitting clears the session matches.
 
+### Open several views for one goal
+
+In Windows source builds after 0.153.0, use **Ask** with no window
+selected. Type or say one of these requests. Preview shows the individual
+views in order. Choose **Run plan** to start the named apps if needed.
+
+| Request | Views opened in order |
+| --- | --- |
+| Open VS Code to prepare for a code review | Source Control → Problems |
+| Open VS Code to investigate a failed build | Output → Problems |
+| Open VS Code to troubleshoot extensions | Extensions → Output |
+| Open Chrome to troubleshoot missing downloads | Downloads → Download settings |
+| Open Chrome to investigate high memory usage | Performance → Browser Task Manager |
+| Open Edge to investigate high memory usage | System and performance → Browser Task Manager |
+
+These requests open the tools for inspection. They do not analyze the
+contents of a log, run a build, end processes or change settings. Some
+views share a panel, so the last view can replace the previous one.
+Edge’s download flyout is unsupported.
+
+For a combined request, try “Open VS Code to prepare for code review
+then open Chrome to check tab RAM usage”. Starting both apps and
+navigating all three views fits the default eight-action limit. With
+both apps running, try “Help me prepare for a code review and find
+memory hungry tabs in Chrome”. The preview maps an unqualified code
+review to VS Code. Name the browser explicitly.
+
+The four-view limit applies after expansion. The planner rejects an
+unsupported clause, repeated view or over-budget plan before opening
+any apps. Familiar goals work without a model. When a plan also needs
+local AI, only unfamiliar goals go to the model and you must choose
+**Run plan**. A verified plan can be replayed without inference.
+
 ### Repeat a workspace plan by voice
 
 Use **Run my plan** to repeat a verified sequence without another model call. Complete

@@ -233,6 +233,13 @@ and reuses open ones. Enable both automatic navigation and **Start apps
 if needed** for hands-free use with recognized commands. See
 [workspace plans](docs/setup.md#open-tools-for-a-workspace).
 
+**Prepare for a code review (source build after 0.153.0).** Say “Open
+VS Code to prepare for code review then open Chrome to check tab RAM
+usage”. The agent opens Source Control and Problems, then brings up
+Chrome’s Browser Task Manager. Each destination is verified before the
+next one runs. The agent does not edit files or change settings.
+See [inspection requests](docs/setup.md#open-several-views-for-one-goal).
+
 **Review code and hardware together.** In the Windows preview,
 try “Help me review Git changes and check the number of pads”.
 **Run plan** opens Source Control in VS Code and Board Statistics in
