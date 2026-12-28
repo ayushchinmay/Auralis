@@ -1,6 +1,7 @@
 """Guard the handoff from a picked app's menu to its settings dialog."""
 
 import ctypes as c
+from dataclasses import dataclass
 from ctypes import wintypes as w
 import re
 import time
@@ -38,6 +39,31 @@ def _owned(d, editor, pid, popup):
     owner, current = w.DWORD(), w.DWORD()
     thread = d.identity(editor, c.byref(owner))
     return bool(thread and d.identity(popup, c.byref(current)) == thread and owner.value == pid and current.value == pid)
+
+
+@dataclass(frozen=True, repr=False)
+class DialogRef:
+    lease: object
+    pid: int
+    editor: int
+    popup: int
+    thread: int
+    caption: str
+
+    @classmethod
+    def capture(cls, guard, lease):
+        guard.check_dialog()
+        hwnd = guard.destination
+        pid = w.DWORD()
+        thread = guard.desktop.identity(hwnd, c.byref(pid))
+        caption = _caption(hwnd)
+        if not thread or pid.value != guard.pid or caption not in _CAPTIONS.get(guard.command, ()):
+            raise ProbeError("tabs_stale")
+        return cls(lease, guard.pid, guard.editor, hwnd, thread, caption)
+
+    def matches(self, guard, lease):
+        return (self.lease is lease and self.editor == guard.editor and self.pid == guard.pid
+                and self.popup == guard.destination and self == self.capture(guard, lease))
 
 
 class MenuGuard(DispatchGuard):

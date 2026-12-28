@@ -1,5 +1,24 @@
 # Open Computer Use measurements
 
+## Preferences follow-ups in 0.139.0
+
+The installed Windows preview followed Display → Colors in a disposable
+app with two Colors pages. A request before opening the dialog and two
+follow-ups after closing it stopped before focus transfer. Across three
+fixture sessions there were no decoy actions and no model calls.
+
+On the tabbed fixture, “Now open the Fonts page” took 2.65 seconds.
+Verifying the already selected page took 0.44 seconds. “Now find audio
+devices” took 2.81 seconds from delivery of the recognized synthetic
+voice command. The separate WPF fixture took 15.49 seconds to find
+Preferences under a later menu heading and reach the first destination.
+The inactive desktop still shows substantial delays during UIA actions.
+
+These are individual panel timings on private desktops with simulated
+foreground input. They exclude speech recognition. Run the installed
+fixture checks on a Windows lab branch with
+`python -B -m benchmarks.editor_navigation_lab --installed tree/menu-pages tree/menu-path tree/menu-uia-late`.
+
 ## Windows Sudoku checks in 0.138.0
 
 The installed preview solved 51 empty cells in a single offline practice

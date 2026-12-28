@@ -23,7 +23,7 @@ from .session import Session
 from .settings_pages import request as settings_request
 from .explorer_goals import request as explorer_request
 from .tabs import Strip
-from .tree_goals import eligible as tree_eligible, menu_body, request as tree_request
+from .tree_goals import eligible as tree_eligible, is_continuation, menu_body, request as tree_request
 from .voice import listen
 from .views import Settings, label as view_label, meaning
 
@@ -1142,6 +1142,13 @@ class Panel(RoutinePanel):
         if not _tree_window(self) or goal is None:
             self.message("Pick a window", "Pick a trusted app or its settings dialog.")
             return
+        if is_continuation(self.text.get()):
+            if self.work.settings_dialog is None:
+                self.message("No active dialog", "Try “Open preferences and find the buffer size” first.")
+                return
+            target = goal.preview if isinstance(goal, Search) else " → ".join(n.title() for n in goal.labels)
+            self.message("Continue in preferences", f"Find {target} in the same dialog. No menus will open.")
+            return
         explicit = menu_body(self.text.get(), self.target_image)
         if explicit and not isinstance(goal, (Search, PagePurpose)):
             self.detail.configure(height=0)
@@ -1652,6 +1659,7 @@ class Panel(RoutinePanel):
         self.work.rule_receipt = None
         self.work.tab_replay = ""
         self.work.tree_replay = ""
+        self.work.settings_dialog = None
         self.work.page_meanings.clear()
         self.work.page_categories.clear()
         self.work.plan_memory.clear()

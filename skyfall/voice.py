@@ -354,6 +354,10 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 phrases.update(topic_commands(browser))
             if browser == "desktop-tabs":
                 phrases.update(desktop_tab_commands())
+                for target in ("audio devices", "the sample rate", "the buffer size", "keyboard shortcuts",
+                               "the Fonts page", "the Colors page under Display"):
+                    text = "Now find " + target
+                    phrases[text.lower()] = text
                 for page in ("Colors", "Units", "Fonts"):
                     text = f"Open preferences and find the {page} page under Display"
                     phrases[text.lower()] = text

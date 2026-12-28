@@ -97,14 +97,40 @@ def menu_command(goal):
     return "Open preferences and find " + title
 
 
+def is_continuation(text):
+    return (type(text) is str and len(text) <= 140 and text.isascii() and text.isprintable()
+            and text.lstrip().lower().startswith("now "))
+
+
+def _continuation(text, image):
+    """A follow-up cannot open a menu or ask the model to guess a destination."""
+    from .page_goals import Search
+    if not eligible(image) or image.lower() in _KICAD:
+        return None
+    match = re.fullmatch(r"now (?:open|show(?: me)?|find|go to) (?:the )?(.+)",
+                         " ".join(text.lower().split()))
+    if match:
+        body = menu_body("Open preferences and find " + match[1], image)
+        goal = _destination(body, image) if body else None
+        if type(goal) in (Goal, Search):
+            return goal
+
+
 def request(text, image=None):
     from . import page_goals
+    if is_continuation(text):
+        return _continuation(text, image)
     if body := menu_body(text, image):
-        if body.startswith("open "):
-            path = _path(body, image)
-            return path if path and len(path.labels) >= 2 and len(menu_command(path)) <= 180 else None
-        return page_goals.request(body, image)
+        return _destination(body, image)
     return _path(text, image) or page_goals.request(text, image)
+
+
+def _destination(body, image):
+    from . import page_goals
+    if body.startswith("open "):
+        path = _path(body, image)
+        return path if path and len(path.labels) >= 2 and len(menu_command(path)) <= 180 else None
+    return page_goals.request(body, image)
 
 
 def _path(text, image=None) -> Goal | None:

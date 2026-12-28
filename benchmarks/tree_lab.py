@@ -637,6 +637,19 @@ def exercise_tree(name, home, job, task):
             check(focus == [popup] and state() == (32,2,1,1,0,1,0), "repeated action")
             navigate("Where can I change the audio device?" if natural else "Open settings and find audio devices", "opened")
             check(target_window() == popup and state() == (31,3,1,2,0,1,0), "owned window changed")
+            if task == "menu-pages":
+                navigate("Now open the Fonts page", "opened", mode="enter")
+                check(target_window() == popup and state() == (4,4,2,2,0,1,0), "wrong follow-up tab")
+                check(panel.work.tree_replay == "Now open the Fonts page", "lost follow-up scope")
+                navigate(panel.work.tree_replay, "present")
+                with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
+                    speech_only(engine)
+                    pcm = synthesize(speaker, "now find audio devices", "Zira")
+                    follow = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
+                                        Event(), ask=True, browser="desktop-tabs")
+                check(follow.text == "Now find audio devices", "follow-up voice recognition")
+                navigate(follow.text, "opened", draft=follow)
+                check(target_window() == popup and state()[0] == 31, "wrong follow-up category")
             if task == "menu-uia-late":
                 check(panel.work.preference_heading == "edit", "missing verified heading")
                 for attempt in (1, 2):
@@ -647,6 +660,9 @@ def exercise_tree(name, home, job, task):
                     while not Path(str(flag)+".done").exists() or target_window() != hwnd:
                         check(time.monotonic() < until, "fixture did not close the dialog")
                         time.sleep(.02)
+                    navigate("Now find audio devices", "dialog_missing")
+                    check(not focus and target_window() == hwnd and panel.work.settings_dialog is None,
+                          "follow-up reopened preferences")
                     if attempt == 1:
                         # Three moves fit only if the verified Edit heading comes first.
                         with patch.dict(config["safety"], max_batch=3):
@@ -718,6 +734,8 @@ def exercise_tree(name, home, job, task):
             elif "sidebar-routing" in task:
                 audio_routing()
             elif task == "menu-path":
+                navigate("Now find the Colors page under Display", "dialog_missing")
+                check(not focus and target_window() == hwnd, "follow-up without prior dialog")
                 text = "Open preferences and find the Colors page under Display"
                 panel.text.set(text)
                 panel.preview()
@@ -734,6 +752,7 @@ def exercise_tree(name, home, job, task):
                 check(popup != hwnd and state() == (1,2,1,1,0,0,0), "wrong Colors branch")
                 check(panel.work.tree_replay == text, "lost exact route")
                 navigate(panel.work.tree_replay, "present")
+                navigate("Now find the Colors page under Display", "present")
                 check(focus == [popup] and state() == (1,2,1,1,0,0,0), "repeated selection")
             elif menu:
                 menu_pages()
@@ -798,13 +817,13 @@ def exercise_tree(name, home, job, task):
             panel.attach(None)
             wait()
             check(not panel.auto_open.get() and not panel.work.tree_replay and not panel.work.preference_heading
-                  and not panel.work.page_categories and not panel.work.page_meanings,
+                  and not panel.work.page_categories and not panel.work.page_meanings and panel.work.settings_dialog is None,
                   "navigation state survived detach")
     run.finish(False)
     if menu:
         return dict(statuses=results, selections=selections, decoy_actions=actions, model_calls=calls.call_count,
                     panel_ms=durations,
-                    speech=ai or task in ("menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
+                    speech=ai or task in ("menu-pages", "menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
                     relocated=ai, reused="present" in results,
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])

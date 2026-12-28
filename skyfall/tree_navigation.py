@@ -26,6 +26,7 @@ OUTCOMES = {
     "changed": ("Settings layout changed", "Check the selected page. No more moves will run."),
     "budget": ("Move limit", "Opening preferences and selecting a page requires at least three steps."),
     "path_budget": ("Move limit reached", "The full settings path exceeds the remaining moves. No category selected."),
+    "dialog_missing": ("Preferences no longer connected", "Open preferences and find a page first. No menu opened."),
     "menu_missing": ("No settings command", "Open the app’s settings dialog and pick that window to continue."),
     "menu_limit": ("Move limit reached", "No more menu steps are available. Check the current menu before continuing."),
     "menu_exhausted": ("No settings command", "Closed the checked menus. Pick the app’s settings dialog to continue."),
@@ -164,7 +165,7 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
         moves += 1
 
 
-def navigate(work, goal, boundary, stop, progress, *, via_menu=False):
+def navigate(work, goal, boundary, stop, progress, *, via_menu=False, continuing=False):
     if (os.name != "nt" or not boundary or stop is None or work.writable is not True
             or type(work.pid) is not int or work.pid <= 0 or type(work.handle) is not int or work.handle <= 0):
         raise ProbeError("tabs_window")
@@ -180,6 +181,13 @@ def navigate(work, goal, boundary, stop, progress, *, via_menu=False):
     if via_menu and (via_menu is not True or
                      tree_goals.request(tree_goals.menu_command(goal), image) != goal):
         raise ProbeError("tabs_invalid_request")
+    if type(continuing) is not bool or (continuing and (via_menu or image.lower() in
+            ("audacity.exe", "pcbnew.exe", "eeschema.exe"))):
+        raise ProbeError("tabs_invalid_request")
+    previous = work.settings_dialog if continuing else None
+    work.settings_dialog = None
+    if continuing and previous is None:
+        return "dialog_missing"
     limit = min(8, work.session.config["safety"]["max_batch"])
 
     def verify_workspace(_):
@@ -189,7 +197,7 @@ def navigate(work, goal, boundary, stop, progress, *, via_menu=False):
             raise ProbeError("tabs_stale")
 
     return _navigate(work.session.run, image.lower()[:-4], pid, handle, lease, goal, limit, boundary,
-                     stop, verify_workspace, None, progress, via_menu=via_menu, workspace=work)
+                     stop, verify_workspace, None, progress, via_menu=via_menu, workspace=work, previous=previous)
 
 
 def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, focus):
@@ -207,18 +215,18 @@ def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, foc
 
 
 def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_source, focus, progress,
-              *, via_menu=False, workspace=None):
+              *, via_menu=False, workspace=None, previous=None):
     desktop = named_window.Desktop()
     kicad = app in ("pcbnew", "eeschema")
     audacity = app == "audacity"
     # Only a catalog topic in a picked app can imply entry through an app
     # menu. Literal tree paths, single page names and owned windows stay local.
-    locate = (not via_menu and not kicad and not audacity and type(goal) is page_goals.Search
+    locate = (previous is None and not via_menu and not kicad and not audacity and type(goal) is page_goals.Search
               and len(goal.labels) > 1 and not desktop.owner(handle, 4))
-    menu = via_menu or audacity or locate
+    menu = via_menu or audacity or locate or previous is not None
     if goal is None and not (audacity and limit == 2):
         raise ProbeError("tabs_invalid_request")
-    depth = len(goal.labels) if via_menu and type(goal) is tree_goals.Goal else 1
+    depth = len(goal.labels) if type(goal) is tree_goals.Goal else 1
     with ExitStack() as stack:
         extra = ()
         if kicad or audacity:
@@ -227,9 +235,12 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                 raise ProbeError("named_changed")
             extra = ("audacity" if audacity else "preferences",)
         if menu:
-            from .menu_preferences import MenuGuard
+            from .menu_preferences import DialogRef, MenuGuard
             monitor = MenuGuard(boundary, stop, desktop, pid, handle, audacity=audacity)
-            if via_menu and limit < depth + (2 if monitor.destination == monitor.editor else 0):
+            if previous is not None and (type(previous) is not DialogRef or
+                                         not previous.matches(monitor, lease)):
+                return "dialog_missing"
+            if (via_menu or previous is not None) and limit < depth + (2 if monitor.destination == monitor.editor else 0):
                 return "path_budget" if depth > 1 else "budget"
             if audacity and monitor.destination == monitor.editor and limit < (2 if goal is None else 3):
                 return "budget"
@@ -255,7 +266,10 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
             if kicad and guard.destination != guard.editor and not guard.valid(guard.destination):
                 raise ProbeError("tabs_stale")
             if in_dialog:
-                guard.check_dialog()
+                if previous is None:
+                    guard.check_dialog()
+                elif not previous.matches(guard, lease):
+                    raise ProbeError("tabs_stale")
             guard.check()
 
         program = stack.enter_context(compiled_helper(run, "TreeNav"))
@@ -330,6 +344,8 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
             receive(cancelled=stop, eof=True)
             helpers.close()  # Require a clean helper exit before caching either hint.
             verify()
+            if workspace is not None and in_dialog and not audacity and result in ("opened", "present"):
+                workspace.settings_dialog = DialogRef.capture(guard, lease)
             if category and category.verified and result in ("opened", "present"):
                 _remember(workspace.page_categories, key, category)
             if workspace is not None and opening_settings and result in ("opened", "present"):

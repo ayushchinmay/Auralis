@@ -120,6 +120,7 @@ class Workspace:
         self.tab_replay = ""
         self.tree_replay = ""
         self.preference_heading = None
+        self.settings_dialog = None
         self.page_meanings = {}
         self.page_categories = {}
         self.sudoku_target = None
@@ -179,6 +180,7 @@ class Workspace:
         self.app_replay = None
         self.plan_memory.clear()
         self.preference_heading = None
+        self.settings_dialog = None
         self.page_meanings.clear()
         self.page_categories.clear()
         self.sudoku_target = None
@@ -703,6 +705,7 @@ class Workspace:
         image = self.check.image_name() if self.check else None
         goal = tree_goals.request(text, image)
         via_menu = tree_goals.menu_body(text, image) is not None
+        continuing = tree_goals.is_continuation(text)
         purpose = goal if isinstance(goal, page_intent.Purpose) else None
         remembered = None
         if purpose:
@@ -721,11 +724,13 @@ class Workspace:
         self._drop_adapter()
         lease = self.check
         options = {"via_menu": True} if via_menu else {}
+        if continuing:
+            options["continuing"] = True
         state = tree_navigation.navigate(self, goal, boundary, stop, progress, **options)
         self.session.run.emit(dict(event="tree_navigation", status=state))
         title, detail = tree_navigation.OUTCOMES[state]
         if state in ("present", "opened") and not stop.is_set():
-            self.tree_replay = tree_goals.menu_command(goal) if via_menu else goal.command()
+            self.tree_replay = text if continuing else tree_goals.menu_command(goal) if via_menu else goal.command()
             if isinstance(goal, page_goals.Search) and goal.control:
                 title = "Setting found"
                 detail = "The requested control is visible. Its value is unchanged."

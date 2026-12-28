@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.138.0
+# Install Open Computer Use 0.139.0
 
 ## Find a file in Explorer
 
@@ -199,7 +199,7 @@ or settings pages on Enter or voice** for this connection.
 | “Where can I find the grid spacing?” | Grid settings |
 | “Open settings and find keyboard shortcuts” | Hotkeys or a keyboard bindings page |
 | “Open preferences and find audio devices” | A page or selector for sound devices |
-| “Open preferences and find the Colors page under Display” | Display → Colors in a settings tree (source preview) |
+| “Open preferences and find the Colors page under Display” | Display → Colors in a settings tree |
 | “Open preferences and find the sample rate” | The sample rate page or control |
 | “Open preferences to reduce audio latency” | A topic selected by local AI, such as buffer size |
 
@@ -208,8 +208,8 @@ or open the app’s dialog itself. For an exact page name, “Find the
 Channels page in settings” stays in the picked window. “Open preferences
 and find the Channels page” asks the cursor to open the dialog first.
 
-If several categories have a Colors page, name its parent. In the source
-preview, “Open preferences and find the Colors page under Display” opens
+If several categories have a Colors page, name its parent.
+“Open preferences and find the Colors page under Display” opens
 the dialog and follows only that branch of its settings tree. For deeper
 paths, type “Open settings then open the Units page under Display under
 Layout”. The cursor allows up to five levels and checks the minimum move
@@ -228,6 +228,22 @@ The cursor checks that the original app owns the English dialog and
 leaves it open. After a successful WPF request, the cursor tries the
 same heading first on the next search. It checks the controls again
 and forgets the heading on disconnect.
+
+### Continue in the same Preferences dialog
+
+After a successful menu request, keep the dialog open and the same app
+connected. Try “Now find audio devices” or “Now find the Fonts page”.
+For a custom label, type “Now find the playback offset setting”. For a
+specific branch, try “Now find the Colors page under Display”.
+Use **Open page** or enable automatic navigation for Enter or voice.
+Preview leaves the app alone.
+
+“Now” limits the search to the last verified dialog. The cursor checks its
+owner, process, thread, window handle and caption again. It will not open
+a menu to replace a closed dialog. If the search fails or you disconnect,
+start again with “Open preferences and find …”. These follow-ups use
+the local accessibility tree and require no model. They apply to the
+general menu workflow above, excluding app-specific KiCad and Audacity routes.
 
 For a familiar topic, the cursor can also remember which category
 contained the answer. For example, if Buffer Size was under Hardware,
@@ -1239,8 +1255,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.138.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.138.0.txt)
+1. Get **Open-Computer-Use-0.139.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.139.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

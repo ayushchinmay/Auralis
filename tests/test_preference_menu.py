@@ -6,7 +6,7 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from skyfall import page_goals, page_intent, tree_goals, voice
-from skyfall.menu_preferences import MenuGuard
+from skyfall.menu_preferences import DialogRef, MenuGuard
 from skyfall.ollama import ProbeError
 
 
@@ -51,6 +51,21 @@ class MenuRequests(TestCase):
                      "Open settings to enable the microphone", "Open preferences and find audio devices and save",
                      "Open preferences to change the audio buffer and exit",
                      "Open preferences and find the settings tree audio > devices"):
+            self.assertIsNone(tree_goals.request(text, "Mixer.exe"), text)
+
+    def test_follow_up_requires_picked_target_and_known_intent(self):
+        speech = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        for words, label in (("now find the fonts page", "fonts"), ("now find audio devices", "audio devices"),
+                             ("now find the colors page under display", "display")):
+            self.assertTrue(tree_goals.is_continuation(speech[words]))
+            self.assertEqual(tree_goals.request(speech[words], "Mixer.exe").labels[0], label)
+            self.assertIsNone(tree_goals.menu_body(speech[words], "Mixer.exe"))
+            for image in (None, "chrome.exe", "audacity.exe", "pcbnew.exe", "pwsh.exe"):
+                self.assertIsNone(tree_goals.request(speech[words], image))
+        self.assertTrue(tree_goals.request("Now show me the playback offset setting", "Mixer.exe").control)
+        for text in ("Now find audio devices and save", "Now open settings and find audio devices",
+                     "Now open the password page", "Now find my secret", "Now open a browser",
+                     "Now find the units page under security", "Now change the sample rate"):
             self.assertIsNone(tree_goals.request(text, "Mixer.exe"), text)
 
     def test_speech_for_picked_desktop_only(self):
@@ -184,6 +199,32 @@ class MenuController(TestCase):
         with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
             self.exchange(["inspect tools", "invoke options"], progress=lambda n, *_: self.stop.set() if n == 2 else None)
         self.assertEqual(self.child.stdin.getvalue().splitlines(), [b"menu 6", b"go"])
+
+    def test_dialog_reference_rechecks_identity_caption_and_lease(self):
+        thread = 100
+        def identity(h, ref):
+            ref._obj.value = 45
+            return thread
+        self.d.identity.side_effect = identity
+        self.d.owner.side_effect = lambda h, k: {(80, 6): 91, (91, 4): 80}.get((h, k), 0)
+        self.d.enabled.side_effect = lambda h: h == 91
+        lease = object()
+        with patch("skyfall.menu_preferences._caption", return_value="Preferences") as caption:
+            guard = MenuGuard((60, 70), self.stop, self.d, 45, 80)
+            ref = DialogRef.capture(guard, lease)
+            self.assertTrue(ref.matches(guard, lease))
+            self.assertFalse(ref.matches(guard, object()))
+            caption.return_value = "Program Preferences"
+            self.assertFalse(ref.matches(guard, lease))
+            caption.return_value = "Preferences"
+            thread = 101
+            self.assertFalse(ref.matches(guard, lease))
+            thread = 100
+            self.d.enabled.return_value = True
+            self.d.enabled.side_effect = None
+            with self.assertRaises(ProbeError):
+                ref.matches(guard, lease)
+            self.assertFalse(ref.matches(self.guard, lease))
 
     def test_transfers_only_after_dispatch_to_correct_popup(self):
         def identity(h, ref):
