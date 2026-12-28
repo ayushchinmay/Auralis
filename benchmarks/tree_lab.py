@@ -103,6 +103,7 @@ def exercise_tree(name, home, job, task):
                    "sidebar-routing-control-tree-late", "sidebar-routing-control-caption",
                    "sidebar-routing-control-caption-unit", "sidebar-routing-control-caption-crowded",
                    "menu-uia-sidebar-routing-control-pair", "sidebar-routing-control-pair-stop",
+                   "sidebar-routing-control-pair-aliases", "sidebar-routing-control-pair-aliases-duplicate",
                    "sidebar-routing-control-pair", "sidebar-routing-control-pair-split", "sidebar-routing-control-pair-duplicate",
                    "sidebar-routing-control-caption-duplicate", "sidebar-routing-control-caption-extra",
                    "sidebar-routing-control-tree-values", "sidebar-routing-control-tree-toggle",
@@ -203,7 +204,8 @@ def exercise_tree(name, home, job, task):
                 check(state() == (34,2,1,1,0,1,0), "topic replay changed tree")
                 return
             if "control-pair" in task:
-                text = "Find both playback offset and playback volume settings in preferences"
+                text = ("Find both sample rate and buffer size settings in preferences" if "-aliases" in task
+                        else "Find both playback offset and playback volume settings in preferences")
                 draft = None
                 if task.endswith("-stop"):
                     stop, moves = ApprovalStop(), []
@@ -244,8 +246,19 @@ def exercise_tree(name, home, job, task):
                     navigate(panel.work.tree_replay, "present")
                 else:
                     verify_rings(panel.work.tree_replay, 2)
+                    if "-aliases" in task:
+                        navigate("Find the buffer size setting in preferences", "present")
+                        navigate("Find the sample rate setting in preferences", "present")
+                        navigate(text, "present")
+                    from skyfall.tree_navigation import _hint_key
+                    from skyfall.tree_goals import request
+                    remaining_hints = dict(panel.work.page_categories)
+                    key = _hint_key(request(panel.work.tree_replay))
+                    check(key in remaining_hints, "missing verified route")
+                    remaining_hints.pop(key)
                     verify_rings(panel.work.tree_replay, 2, interrupt=True)
-                    check(not panel.work.tree_replay and not panel.work.page_categories, "stale interrupted route")
+                    check(not panel.work.tree_replay and panel.work.page_categories == remaining_hints,
+                          "interruption must only discard the interrupted route")
                 check(state() == (34,2,1,1,0,1,0), "pair replay moved")
                 return
             if "routing-control" in task and not task.endswith("-replay"):
@@ -940,7 +953,8 @@ def exercise_tree(name, home, job, task):
             check(not any(s in str(run.events).lower() for s in (
                 "colors", "preferences", "channels", "advanced", "fonts", "units", "fixture text", "millimeters",
                 "buffer size", "audio device", "sample rate", "midi", "synthetic value",
-                "audio output", "output device", "recording device", "playback offset", "playback volume")),
+                "audio output", "output device", "recording device", "playback offset", "playback volume",
+                "sampling frequency", "audio buffer length")),
                   "fixture data in audit")
             panel.attach(None)
             wait()

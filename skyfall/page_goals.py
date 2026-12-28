@@ -31,6 +31,26 @@ _GROUPS = (
     ("buffer size", "audio buffer", "audio buffer size", "buffer settings"),
 )
 _TOPICS = {title: group for group in _GROUPS for title in group}
+# Passive control names only. Page synonyms (e.g. "buffer settings")
+# are broader and cannot establish that a particular field was found.
+_CONTROL_GROUPS = (
+    ("sample rate", "sampling rate", "sampling frequency", "audio sample rate"),
+    ("buffer size", "buffer length", "audio buffer size", "audio buffer length"),
+    ("input device", "recording device", "audio input device"),
+    ("output device", "playback device", "audio output device"),
+    ("font size", "text size"),
+    ("color theme", "colour theme"),
+    ("frame rate", "frames per second"),
+    ("hardware acceleration", "hardware graphics acceleration"),
+)
+_CONTROL_NAMES = {name: group for group in _CONTROL_GROUPS for name in group}
+
+
+def control_names(label):
+    """Preserve the requested spelling first and keep each target independent."""
+    return (label,) + tuple(name for name in _CONTROL_NAMES.get(label, ()) if name != label)
+
+
 _ALIASES = {
     "keyboard shortcut": "hotkeys", "shortcut bindings": "hotkeys", "key bindings": "hotkeys",
     "unit of measurement": "units", "units of measurement": "units", "drawing units": "units",
@@ -72,7 +92,7 @@ class Search:
         if (type(self.labels) is not tuple or not 1 <= len(self.labels) <= 4 or type(self.control) is not bool
                 or (self.control and len(self.labels) > 2)
                 or not all(_label(label) and not _RESERVED.search(label) for label in self.labels)
-                or (self.control and len(self.labels) == 2 and self.labels[0] == self.labels[1])
+                or (self.control and len(self.labels) == 2 and self.labels[1] in control_names(self.labels[0]))
                 or (not self.control and len(self.labels) > 1 and self.labels not in _GROUPS)):
             raise ValueError("Invalid settings page search")
 
@@ -91,9 +111,15 @@ class Search:
 
     @property
     def preview(self) -> str:
+        if self.control:
+            def describe(label):
+                variants = control_names(label)
+                title = label.title().replace("Ui ", "UI ").replace("Midi", "MIDI")
+                if len(variants) == 1:
+                    return title
+                return title + " (or " + ", ".join(variants[1:]) + ")"
+            return " and ".join(map(describe, self.labels))
         names = [label.title().replace("Ui ", "UI ").replace("Midi", "MIDI") for label in self.labels]
-        if self.pair:
-            return " and ".join(names)
         return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
 
 

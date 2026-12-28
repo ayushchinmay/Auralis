@@ -40,6 +40,22 @@ class PageGoalTests(TestCase):
         self.assertIsNone(request("Change both playback offset and playback volume settings", "Mixer.exe"))
         self.assertFalse(Search(page_goals._TOPICS["playback"]).pair)
 
+    def test_control_variants_do_not_merge_page_titles_or_distinct_controls(self):
+        names = set()
+        for group in page_goals._CONTROL_GROUPS:
+            self.assertLessEqual(len(group), 4)
+            self.assertTrue(names.isdisjoint(group))
+            names.update(group)
+            for label in group:
+                self.assertEqual(page_goals.control_names(label)[0], label)
+                self.assertCountEqual(page_goals.control_names(label), group)
+                self.assertEqual(request(Search((label,), control=True).command()).labels, (label,))
+            self.assertIsNone(request(f"Find both {group[0]} and {group[1]} settings in preferences"))
+        self.assertNotIn("buffer settings", page_goals.control_names("buffer size"))
+        self.assertNotIn("input device", page_goals.control_names("output device"))
+        self.assertEqual(page_goals.control_names("playback offset"), ("playback offset",))
+        self.assertEqual(request("Find the sample rate page in settings").labels, ("sample rate",))
+
     def test_spoken_pairs_roundtrip_without_granting_menu_access_to_a_dialog_search(self):
         grammar = voice.vocabulary(False, ask=True, browser="desktop-tabs")
         pairs = {key: value for key, value in grammar.items()

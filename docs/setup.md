@@ -326,7 +326,17 @@ A slider caption can include a colon and a unit such as (ms), (Hz),
 separate caption directly above or to its left when the accessibility
 group contains only that text and slider. It skips crowded groups.
 
-Use **page** for a page title. The exact setting search checks the
+In the Windows source build, Preview lists equivalent labels for eight
+common settings. For example, “Find both sample rate and buffer size
+settings in preferences” can locate **Sampling frequency (kHz)** and
+**Audio buffer length**. Other groups cover input devices, output devices,
+font size, color theme, frame rate and hardware acceleration. The app
+checks the alternatives in the same pass without extra clicks or a model.
+It rejects a pair that asks for two names for the same control. Two
+matching controls on a page count as ambiguous, even if one label is
+exact. Other control names still require the requested wording.
+
+Use **page** for a page title. The setting search checks the
 current view and a limited set of related categories and tabs. A matching
 page title alone cannot complete it. The cursor stops at the first view
 with one visible match and leaves the value alone. Other views may have

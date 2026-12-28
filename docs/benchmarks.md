@@ -1,5 +1,22 @@
 # Open Computer Use measurements
 
+## Equivalent setting labels in the Windows source build
+
+In a disposable WPF app the cursor found a Sampling frequency (kHz)
+slider and an Audio buffer length dropdown from a request for sample
+rate and buffer size. It made two selections and displayed two passive
+rings. A button and password field with the exact requested names were
+ignored. Replays for both settings and either setting individually added
+no selections. Simulated input cleared the interrupted pair hint and
+kept the two unrelated single-control hints. With another Buffer size
+control present the app reported ambiguity and returned to the starting
+page. Neither fixture recorded a decoy action or model call. These tests
+use inactive Windows desktops with simulated input and focus.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-pair-aliases tree/sidebar-routing-control-pair-aliases-duplicate
+```
+
 ## Windows 0.147.0
 
 The [checksum-verified installer](SHA256SUMS-0.147.0.txt) upgraded an

@@ -42,6 +42,22 @@ class TreeNavigationTests(TestCase):
         with self.assertRaisesRegex(ProbeError, "tabs_invalid_request"):
             self.exchange([], goal=goal, allow_tabs=False)
 
+    def test_control_alternatives_keep_two_independent_groups_and_one_budget(self):
+        from base64 import b64decode
+        from skyfall.page_goals import control_names
+        goal = tree_goals.request("Find both sample rate and buffer size settings in preferences")
+        self.assertEqual(self.exchange(["visit 1", "inspect 2", "reached"], goal=goal, limit=4), "opened")
+        header, *actions = self.commands()
+        self.assertLessEqual(len(header), 340)
+        mode, budget, *groups = header.split()
+        self.assertEqual((mode, budget, actions), (b"pair", b"4", [b"go", b"go"]))
+        self.assertEqual([tuple(b64decode(part, validate=True).decode("ascii") for part in group.split(b":"))
+                          for group in groups], [control_names(label) for label in goal.labels])
+        self.child.stdin = BytesIO()
+        exact = tree_goals.request("Find the sample rate page in settings")
+        self.assertEqual(self.exchange(["present"], goal=exact), "present")
+        self.assertNotIn(b":", self.commands()[0])
+
     def test_pair_keeps_one_move_budget_and_independent_hint(self):
         goal = tree_goals.request("Find both playback offset and playback volume settings in preferences")
         single = tree_goals.request("Find the playback offset setting in preferences")

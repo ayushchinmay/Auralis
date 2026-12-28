@@ -104,10 +104,8 @@ def menu_command(goal):
     if type(goal) is Goal:
         return ("Open preferences and find the " + goal.labels[-1].title() + " page under " +
                 " under ".join(name.title() for name in reversed(goal.labels[:-1])))
-    if goal.pair:
-        return "Open preferences and find both " + goal.preview + " settings"
     if goal.control:
-        return "Open preferences and find the " + goal.labels[0].title() + " setting"
+        return "Open preferences and find " + goal.command().removeprefix("Find ").removesuffix(" in preferences")
     title = goal.labels[0].title() + (" page" if len(goal.labels) == 1 else "")
     return "Open preferences and find " + title
 

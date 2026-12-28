@@ -72,11 +72,14 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
     discovering = type(goal) is page_goals.Search
     if not _valid(goal) or type(limit) is not int or not 1 <= limit <= 8:
         raise ProbeError("tabs_invalid_request")
-    labels = [b64encode(label.encode("ascii")).decode("ascii") for label in goal.labels]
+    control = discovering and goal.control
+    labels = []
+    for label in goal.labels:
+        names = page_goals.control_names(label) if control else (label,)
+        labels.append(":".join(b64encode(name.encode("ascii")).decode("ascii") for name in names))
     last = moves = 0
     selected = visiting = returning = False
     inside = back = False
-    control = discovering and goal.control
     if control and not allow_tabs:
         raise ProbeError("tabs_invalid_request")
     nested_ok = discovering and allow_tabs and (len(labels) > 1 or control)

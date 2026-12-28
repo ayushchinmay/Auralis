@@ -338,12 +338,17 @@ static class SettingsTabsFixture
         var devices = new StackPanel();
         if (routing) {
             bool exact = mode.Contains("routing-control");
+            bool aliases = mode.Contains("-aliases");
             if (exact) button.Content = "Playback offset";
             foreach (var device in new[] { output, input }) {
                 device.Items.Add("Synthetic value");
                 device.Items.Add("Unused");
                 device.SelectedIndex = 0;
                 AutomationProperties.SetName(device,device == output ? (exact ? "Playback offset" : "Output device") : "Recording device");
+            }
+            if (aliases) {
+                AutomationProperties.SetName(output,"Audio buffer length");
+                button.Content = "Buffer size";
             }
             audio = Group(Page("General"), Page("Recording",input), Page("Security"), Page("Playback",player));
             if (mode.EndsWith("-replay")) {
@@ -357,7 +362,7 @@ static class SettingsTabsFixture
                 delay.Stop();
                 if (!isolated() || audio.SelectedIndex != 3 || player.Children.Count != 0) return;
                 player.Children.Add(button);
-                AutomationProperties.SetName(protectedEdit,exact ? "Playback offset" : "Audio output");
+                AutomationProperties.SetName(protectedEdit,aliases ? "Sample rate" : exact ? "Playback offset" : "Audio output");
                 player.Children.Add(protectedEdit);
                 if (mode.Contains("-caption")) {
                     var level = new Slider { Height = 24, Width = 210, Value = 3 };
@@ -376,12 +381,12 @@ static class SettingsTabsFixture
                 if (mode.Contains("-pair") && !mode.EndsWith("-split")) {
                     var volume = new Slider { Height = 24, Width = 180, Value = 4 };
                     volume.ValueChanged += delegate { ++changes; window.Title = "changed"; };
-                    AutomationProperties.SetName(volume,"Playback volume (dB)");
+                    AutomationProperties.SetName(volume,aliases ? "Sampling frequency (kHz):" : "Playback volume (dB)");
                     player.Children.Add(volume);
                 }
-                if (mode.EndsWith("-pair-duplicate") || mode == "sidebar-routing-duplicate" || mode == "sidebar-routing-control-duplicate" || mode == "sidebar-routing-control-tree-duplicate") {
+                if (mode.EndsWith("-aliases-duplicate") || mode.EndsWith("-pair-duplicate") || mode == "sidebar-routing-duplicate" || mode == "sidebar-routing-control-duplicate" || mode == "sidebar-routing-control-tree-duplicate") {
                     var other = new Slider { Height = 28, Width = 110 };
-                    AutomationProperties.SetName(other,exact ? "Playback offset" : "Playback device");
+                    AutomationProperties.SetName(other,aliases ? "Buffer size" : exact ? "Playback offset" : "Playback device");
                     player.Children.Add(other);
                 }
             };

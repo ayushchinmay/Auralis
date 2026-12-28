@@ -408,7 +408,14 @@ static partial class TreeNav
                     (owner != IntPtr.Zero && pageBudget > 0 && fields.Length >= 4 &&
                      fields.Length - 2 <= remaining)));
         }
-        labels = fields.Skip(2).Select(Label).ToArray();
+        if (controlOnly) {
+            var groups = fields.Skip(2).Select(field => field.Split(':')).ToArray();
+            Require(groups.All(group => group.Length <= 4));
+            controlNames = groups.Select(group => group.Select(Label).ToArray()).ToArray();
+            var names = controlNames.SelectMany(group => group).ToArray();
+            Require(names.Distinct().Count() == names.Length && !names.Any(s => SensitiveBranch.IsMatch(s)));
+            labels = controlNames.Select(group => group[0]).ToArray();
+        } else labels = fields.Skip(2).Select(Label).ToArray();
         if (audacity) {
             Require(fields[0] == "tree" && labels.Length == 1 && remaining <= 3);
             if (labels[0] == "import export") labels[0] = "import / export";

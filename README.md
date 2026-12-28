@@ -50,7 +50,9 @@ See [Windows page requests](docs/setup.md#open-a-windows-settings-page).
 **Find two settings on one page.** Pick a trusted desktop
 app and ask “Open preferences and find both sample rate and buffer size
 settings”. The cursor navigates to the page, checks for both controls
-and leaves their values unchanged. See [supported phrases and limits](docs/setup.md#find-two-settings-together).
+and leaves their values unchanged. In the Windows source build it also
+recognizes equivalent labels such as “sampling frequency” and “audio
+buffer length”. See [supported phrases and limits](docs/setup.md#find-two-settings-together).
 
 **Find the right tab in a desktop app.** In Ask, choose **Pick window**
 for a trusted program with a single accessible tab strip. Try “Open the

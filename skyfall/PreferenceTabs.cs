@@ -273,6 +273,7 @@ static partial class TreeNav
         @"\A(?: \((?:ms|s|hz|khz|db|px|pt|mm|cm|dpi|fps|%|samples)\))?:?\z",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    static string[][] controlNames;
     static bool Pair { get { return controlOnly && wanted.Length == 2; } }
 
     static string CaptionMatch(string name, out int index)
@@ -280,9 +281,12 @@ static partial class TreeNav
         index = -1;
         if (String.IsNullOrEmpty(name) || name.Length > 64) return null;
         for (int i = 0; i < wanted.Length; ++i) {
-            if (!name.StartsWith(wanted[i],StringComparison.OrdinalIgnoreCase)) continue;
-            var suffix = name.Substring(wanted[i].Length);
-            if (CaptionUnit.IsMatch(suffix)) { index = i; return i + "|" + suffix; }
+            var variants = controlOnly ? controlNames[i] : new[] { wanted[i] };
+            for (int j = 0; j < variants.Length; ++j) {
+                if (!name.StartsWith(variants[j],StringComparison.OrdinalIgnoreCase)) continue;
+                var suffix = name.Substring(variants[j].Length);
+                if (CaptionUnit.IsMatch(suffix)) { index = i; return i + "|" + j + "|" + suffix; }
+            }
         }
         return null;
     }
@@ -322,7 +326,10 @@ static partial class TreeNav
         box = second = Rectangle.Empty;
         if ((!controlOnly && wanted.Length < 2) || SensitiveBranch.IsMatch(strip.labels[strip.active]))
             return new string[0];
-        var names = wanted.Select(s => (Condition)new PropertyCondition(
+        // Keep the exact matched variant in the proof so a caption change
+        // invalidates an earlier observation even within an equivalent group.
+        var variants = controlOnly ? controlNames.SelectMany(group => group).ToArray() : wanted;
+        var names = variants.Select(s => (Condition)new PropertyCondition(
             AutomationElement.NameProperty,s,PropertyConditionFlags.IgnoreCase)).ToArray();
         Condition condition = names.Length == 1 ? names[0] : new OrCondition(names);
         var result = new List<string>();
@@ -347,9 +354,12 @@ static partial class TreeNav
                 string proof;
                 if (type == ControlType.Slider)
                     proof = SliderEvidence(parent,children,child,out index);
-                else if (Pair) {
-                    index = Array.FindIndex(names,n => child.FindFirst(TreeScope.Element,n) != null);
-                    proof = index < 0 ? null : "exact" + index;
+                else if (controlOnly && names.Length > 1) {
+                    if (child.FindFirst(TreeScope.Element,condition) == null) continue;
+                    int variant = Array.FindIndex(names,n => child.FindFirst(TreeScope.Element,n) != null);
+                    Require(variant >= 0,"changed");
+                    index = variant < controlNames[0].Length ? 0 : 1;
+                    proof = "exact" + variant;
                 } else proof = child.FindFirst(TreeScope.Element,condition) == null ? null : "exact";
                 if (proof == null) continue;
                 var r = child.Current.BoundingRectangle;
@@ -516,7 +526,7 @@ static partial class TreeNav
     // Category and tab moves always come from these fixed public names.
     static string[] ControlCategories()
     {
-        var words = String.Join(" ",wanted).Split(' ', '-');
+        var words = String.Join(" ",controlNames.SelectMany(group => group)).Split(' ', '-');
         if (words.Intersect(new[]{"audio","sound","playback","recording","midi","buffer","latency",
                                   "volume","microphone","sample","output","input"}).Any())
             return new[]{"audio","sound","devices","playback","recording","hardware"};
@@ -533,7 +543,7 @@ static partial class TreeNav
     {
         switch (ControlCategories()[0]) {
             case "audio":
-                if (String.Join(" ",wanted).Split(' ', '-').Intersect(new[]{"microphone","recording","input"}).Any())
+                if (String.Join(" ",controlNames.SelectMany(group => group)).Split(' ', '-').Intersect(new[]{"microphone","recording","input"}).Any())
                     return new[]{"recording","input","devices","hardware","advanced"};
                 return new[]{"playback","output","devices","hardware","advanced"};
             case "input": return new[]{"mouse","keyboard","controls","input","advanced"};
