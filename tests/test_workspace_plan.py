@@ -29,6 +29,24 @@ class WorkspacePlanTests(TestCase):
         self.assertTrue(memory.lookup(browser))
         self.assertFalse(memory.lookup(code))
 
+    def test_shortcut_requires_the_exact_completed_plan(self):
+        memory = plans.PlanMemory()
+        steps = plans.parse("Help me review my local changes and check for compiler warnings")
+        self.assertTrue(steps)
+        memory.remember(steps, "Open Source Control in VS Code")
+        self.assertFalse(memory.candidate(steps))
+        replay = app_sequence.replay_command(steps, [(s.routes(), False) for s in steps])
+        memory.remember(steps, replay)
+        self.assertFalse(memory.repeat(False))
+        memory.enable(memory.candidate(steps), False)
+        self.assertEqual(memory.repeat(False), steps)
+        self.assertFalse(memory.repeat(True))
+        memory.disable()
+        self.assertFalse(memory.repeat(False))
+        memory.enable(steps, False)
+        memory.clear()
+        self.assertFalse(memory.repeat(False))
+
     def test_invalid_last_choice_cannot_teach_a_prefix(self):
         memory = plans.PlanMemory()
         steps = plans.parse("Help me inspect files with pending Git edits and see where my downloaded items land in Chrome")

@@ -150,10 +150,38 @@ def hands_free(steps, startup):
         step.workspace and not step.purposes and step.explicit is startup for step in steps)
 
 
+REPEAT = "Run my plan"
+
+
+def repeat_request(text):
+    return type(text) is str and text.strip().lower() == REPEAT.lower()
+
+
 class PlanMemory:
-    """Session-only choices. Never remember a window, startup permission or the original request."""
+    """Keep only route IDs and an optional session shortcut. No window or prompt survives."""
     def __init__(self):
         self._routes = {}
+        self.last = ()
+        self.enabled = ()
+
+    def disable(self, *_):
+        self.enabled = ()
+
+    def candidate(self, steps):
+        if not self.last or not steps:
+            return ()
+        resolved = self.lookup(steps) if any(s.purposes for s in steps) else steps
+        return self.last if resolved == self.last else ()
+
+    def enable(self, reviewed, startup):
+        if not self.last or reviewed != self.last or not hands_free(self.last, startup):
+            raise ValueError("Review the completed plan and startup permission")
+        self.enabled = self.last
+
+    def repeat(self, startup):
+        if self.enabled == self.last and hands_free(self.enabled, startup):
+            return self.enabled
+        return ()
 
     @staticmethod
     def _key(step, purpose):
@@ -163,8 +191,12 @@ class PlanMemory:
 
     def clear(self):
         self._routes.clear()
+        self.last = ()
+        self.disable()
 
     def forget(self, steps):
+        self.disable()
+        self.last = ()
         for step in steps:
             for purpose in step.purposes:
                 if step.workspace and not purpose.exact:
@@ -205,7 +237,16 @@ class PlanMemory:
         return tuple(result)
 
     def remember(self, steps, replay):
-        if not steps or not replay or not all(s.workspace and s.purposes for s in steps):
+        self.disable()
+        self.last = ()
+        if not steps or not replay or not all(s.workspace for s in steps):
+            return
+        if not any(s.purposes for s in steps):
+            routes = [(s.routes(), False) for s in steps]
+            if all(group for group, _ in routes) and app_sequence.replay_command(steps, routes) == replay:
+                self.last = tuple(steps)
+            return
+        if not all(s.purposes for s in steps):
             return
         try:
             entries = app_sequence.fixed_steps(replay)
@@ -228,6 +269,7 @@ class PlanMemory:
             self._routes[digest] = key
         while len(self._routes) > 16:
             self._routes.pop(next(iter(self._routes)))
+        self.last = self.lookup(steps)
 
 
 LAUNCH_SPOKEN = (

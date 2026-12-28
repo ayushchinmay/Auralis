@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.140.0
+# Install Open Computer Use 0.141.0
 
 ## Find a file in Explorer
 
@@ -579,6 +579,25 @@ the app, wording or explicit launch scope can require fresh planning.
 matches in other plans, and the matching Replay shortcut. Saved routines
 are independent. Failed repeats drop the reused matches. Switching modes,
 changing connections or quitting clears the session matches.
+
+### Repeat a workspace plan by voice
+
+Use **Run my plan** to repeat a verified sequence without another model call. Complete
+a **Run plan** request and check that its verified views match your goal.
+Keep the original request in Ask and turn on automatic navigation. For a
+“Help me” or “Set me up to” plan, leave **Start apps if needed** off.
+For a plan that explicitly names apps to start, enable it.
+
+Choose **Enable “Run my plan” for this session**. The panel shows the
+fixed destinations in order. Enabling the shortcut does not open anything.
+Say “Run my plan” through Voice, or type it and press Enter. The cursor
+checks the apps and destinations again with local AI off. If you change
+the wording or order of an inferred request, review that new plan as usual.
+
+Only one plan can be enabled. To revoke it, choose **Disable “Run my plan”**.
+Changing the startup or navigation permission, switching modes or targets,
+forgetting a plan, completing a different workspace plan, an interrupted
+repeat or closing the panel also disables it. Saved routines are separate.
 
 ## Save and run a routine
 
@@ -1275,8 +1294,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.140.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.140.0.txt)
+1. Get **Open-Computer-Use-0.141.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.141.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

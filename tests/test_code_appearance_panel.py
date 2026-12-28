@@ -40,7 +40,7 @@ class CodeAppearancePanelTests(TestCase):
         for name in ("entry", "root", "detail", "pid", "auto_toggle", "launch_toggle", "site_toggle",
                      "sudoku_toggle", "checkbox", "mode_button", "ask_button", "view_button",
                      "crop_button", "caption", "open_button", "undo", "replay", "apply",
-                     "remember", "forget", "forget_plan_button", "menu_hint_button", "model_controls", "app_choices"):
+                     "remember", "forget", "forget_plan_button", "menu_hint_button", "plan_button", "model_controls", "app_choices"):
             setattr(p, name, Mock())
         p.root.focus_get.return_value = p.entry
         p.crop_button.winfo_manager.return_value = ""

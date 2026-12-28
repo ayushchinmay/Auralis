@@ -270,6 +270,63 @@ class AppSequenceTests(TestCase):
         self.assertIsNone(self.work.app_replay)
         self.assertEqual(self.send(text, workspace=True).outcome, "abstain")
 
+    def test_only_enabled_fixed_plan_can_repeat_without_inference(self):
+        text = "Set me up to see where my downloaded items land in Chrome and review files with pending Git edits"
+        self.work.session.model_call.return_value = ("downloadprefs", "scm")
+        self.assertEqual(self.send(text, workspace=True, ai=True).outcome, "opened")
+        memory = self.work.plan_memory
+        alias = vocabulary(False, ask=True, browser="named")["run my plan"]
+        self.assertNotIn("run my plan", vocabulary(False, ask=True, browser="chrome.exe"))
+        self.assertEqual(self.send(alias, workspace=True, automatic=True).outcome, "abstain")
+        with self.assertRaises(ValueError):
+            memory.enable(tuple(reversed(memory.last)), False)
+        with self.assertRaises(ValueError):
+            memory.enable(memory.last, True)
+        memory.enable(memory.last, False)
+        self.focused = self.initial
+        self.assertEqual(self.send(alias, workspace=True, automatic=True, startup=True).outcome, "abstain")
+        self.assertEqual(self.send(alias + " then open Edge", workspace=True, automatic=True).outcome, "abstain")
+        self.assertEqual(self.send(alias, workspace=True, ai=True, automatic=True).outcome, "opened")
+        self.assertEqual(self.focus, ["chrome", "code"]*2)
+        self.assertEqual(self.signed, ["chrome", "code"]*2)
+        self.assertFalse(self.opened)
+        self.assertTrue(memory.enabled)
+        self.focused = self.initial
+        self.windows.clear()
+        with self.assertRaisesRegex(ProbeError, "named_missing"):
+            self.send(alias, workspace=True, automatic=True)
+        self.assertFalse(memory.enabled)
+        self.assertEqual(self.send(alias, workspace=True, automatic=True).outcome, "abstain")
+        self.work.session.model_call.assert_called_once()
+
+    def test_completed_repeat_does_not_restore_a_revoked_grant(self):
+        text = "Help me review my local changes and check for compiler warnings"
+        self.assertEqual(self.send(text, workspace=True).outcome, "opened")
+        memory = self.work.plan_memory
+        memory.enable(memory.last, False)
+        self.focused = self.initial
+        review = self.send("Run my plan", workspace=True, automatic=True,
+                           progress=lambda *_: memory.disable())
+        self.assertEqual(review.outcome, "opened")
+        self.assertFalse(memory.repeat(False))
+        self.work.session.model_call.assert_not_called()
+
+    def test_explicit_plan_shortcut_keeps_startup_scope_and_stops(self):
+        text = "Open Chrome to see where my downloaded items land then start VS Code to inspect files with pending Git edits"
+        self.work.session.model_call.return_value = ("downloadprefs", "scm")
+        self.assertEqual(self.send(text, workspace=True, ai=True).outcome, "opened")
+        memory = self.work.plan_memory
+        memory.enable(memory.last, True)
+        self.focused = self.initial
+        self.assertEqual(self.send("Run my plan", workspace=True, automatic=True).outcome, "abstain")
+        self.windows.clear()
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.send("Run my plan", workspace=True, automatic=True, startup=True,
+                      progress=lambda i, *args: self.stop.set() if i else None)
+        self.assertEqual(self.opened, ["chrome"])
+        self.assertFalse(memory.enabled)
+        self.work.session.model_call.assert_called_once()
+
     def test_cached_launch_cannot_bypass_budget_stop_or_manual_review(self):
         text = "Open Chrome to see where my downloaded items land then start VS Code to inspect files with pending Git edits"
         self.work.session.model_call.return_value = ("downloadprefs", "scm")

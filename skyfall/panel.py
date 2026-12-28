@@ -260,6 +260,8 @@ class Panel(RoutinePanel):
             self.reset()
         self.text.trace_add("write", lambda *_: self.reset() if not self.busy else None)
         self.pid_text.trace_add("write", self.pid_changed)
+        self.auto_open.trace_add("write", self.work.plan_memory.disable)
+        self.allow_start.trace_add("write", self.work.plan_memory.disable)
         self.entry.focus_set()
         self.idle_check = root.after(500, self.check_idle)
 
@@ -608,6 +610,7 @@ class Panel(RoutinePanel):
         self.detail.pack(fill="x", pady=(3, 10))
         self.site_fallback = self.button(note, "", lambda: None, theme.SELECTED, theme.ACCENT, y=6)
         self.menu_hint_button = self.button(note, "", self.change_menu_hint, theme.SELECTED, theme.ACCENT, y=5)
+        self.plan_button = self.button(note, "", self.toggle_plan, theme.SELECTED, theme.ACCENT, y=5)
         self.forget_plan_button = self.button(note, "Forget plan", self.forget_plan, theme.LINE, theme.TEXT, y=5)
         actions = tk.Frame(note, bg=theme.NAV)
         actions.pack(fill="x")
@@ -685,6 +688,8 @@ class Panel(RoutinePanel):
         if self.auto_sites.get():
             self.voice_detail.configure(text="Recognized website requests can contact sites immediately. "
                                              "Use public site names. Search terms always need a click.")
+        if self.routine_scope() and self.work.plan_memory.repeat(self.allow_start.get()):
+            self.voice_title.configure(text="Voice · “Run my plan” enabled")
         if _desktop_tabs(self):
             mode = "The cursor can switch tabs immediately." if self.auto_open.get() else "You can review before moving."
             self.voice_detail.configure(text=f'After “{phrase}”, wait for Listening. Try “Open the Playback tab”. '
@@ -895,6 +900,8 @@ class Panel(RoutinePanel):
                 not self.target_image and not self.pid_text.get().strip()):
             from .app_sequence import parse
             text = self.text.get().strip()
+            if workspace_plan.repeat_request(text):
+                return self.work.plan_memory.repeat(self.allow_start.get()) if self.auto_open.get() is True else ()
             return parse(text, ai=self.ai.get()) or workspace_plan.parse(self.text.get())
         return ()
 
@@ -905,7 +912,9 @@ class Panel(RoutinePanel):
         partial = self.work.plan_memory.prefill(steps) if not verified else ()
         detail = [s.describe(startup) for s in verified or partial or steps]
         plan = bool(steps and steps[0].workspace)
-        if verified:
+        if workspace_plan.repeat_request(self.text.get()):
+            detail.append("Say “Run my plan” or press Enter to repeat these steps without local AI.")
+        elif verified:
             detail.append("Run plan rechecks these views without local AI.")
         elif partial and all(p.exact for s in partial for p in s.purposes):
             detail.append("These views cannot be combined in this order. Change the request or forget the plan.")
@@ -923,6 +932,22 @@ class Panel(RoutinePanel):
         if verified:
             title = "Reusing verified views"
         self.message(title, "\n".join(detail))
+
+    def toggle_plan(self):
+        if self.busy or self.closing or not self.routine_scope():
+            return
+        memory = self.work.plan_memory
+        if memory.enabled:
+            memory.disable()
+            self.reset()
+            return
+        verified = memory.candidate(self.app_steps())
+        startup = self.allow_start.get()
+        if (self.auto_open.get() is not True or not verified or verified != memory.last
+                or not workspace_plan.hands_free(verified, startup)):
+            return
+        memory.enable(verified, startup)
+        self.text.set(workspace_plan.REPEAT)
 
     def forget_plan(self):
         if self.busy or self.closing:
@@ -1611,6 +1636,17 @@ class Panel(RoutinePanel):
             self.menu_hint_button.pack(after=self.detail, anchor="w", pady=(0, 7))
         else:
             self.menu_hint_button.pack_forget()
+        memory = self.work.plan_memory
+        if not self.busy and self.routine_scope() and memory.enabled:
+            self.plan_button.configure(text="Disable “Run my plan”")
+            self.plan_button.pack(after=self.detail, anchor="w", pady=(0, 7))
+        elif (not self.busy and action == "Run plan" and self.auto_open.get() is True and memory.last
+              and memory.candidate(self.app_steps())
+              and workspace_plan.hands_free(memory.last, self.allow_start.get())):
+            self.plan_button.configure(text="Enable “Run my plan” for this session")
+            self.plan_button.pack(after=self.detail, anchor="w", pady=(0, 7))
+        else:
+            self.plan_button.pack_forget()
         if action == "Run plan" and self.work.plan_memory.prefill(self.app_steps()):
             self.forget_plan_button.pack(after=self.detail, anchor="w", pady=(0, 7))
         else:
@@ -2170,6 +2206,8 @@ class Panel(RoutinePanel):
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        if workspace_plan.repeat_request(text) and not self.app_steps():
+            return self.message("No enabled plan", "Run a workspace plan, review the result and enable it for this session.")
         if routine_request(text):
             return self.request_routine(automatic=False)
         if rule_request(text) or new_game(text):

@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.140.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.141.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.140.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.141.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -123,6 +123,12 @@ the tasks or combine parts of earlier plans. Ask remembers which views
 opened in this session. Check the preview and choose **Run plan**. Only
 unfamiliar steps need local AI. **Forget plan** clears the remembered
 choices in this request, including those shared with other plans.
+
+**Repeat by voice.** After verifying a workspace plan, enable automatic
+navigation and choose **Enable “Run my plan” for this session**. Say
+“Run my plan” to revisit those exact views without calling a model.
+[Check startup permissions](docs/setup.md#repeat-a-workspace-plan-by-voice)
+before enabling the shortcut.
 
 **Save a routine.** After opening the tools you want, choose **Routines**
 in Ask, check the steps and save them as “Morning setup”. Next time, type

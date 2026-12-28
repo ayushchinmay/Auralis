@@ -603,6 +603,20 @@ class Workspace:
         partial = ()
         if workspace:
             from . import workspace_plan
+            if workspace_plan.repeat_request(text):
+                fixed = self.plan_memory.repeat(allow_start)
+                if not fixed or explicit is not False:
+                    return Review("navigation", "Plan unavailable", "Enable a verified plan first.", "abstain")
+                # Never re-arm a permission revoked while the worker was running.
+                complete = False
+                try:
+                    result = execute(self, fixed, boundary, stop, ai=False, startup=allow_start,
+                                     explicit=fixed[0].explicit, progress=progress)
+                    complete = result.outcome == "opened" and bool(self.app_replay) and not stop.is_set()
+                    return result
+                finally:
+                    if not complete:
+                        self.plan_memory.disable()
             steps = workspace_plan.parse(text)
             verified = self.plan_memory.lookup(steps)
             if not verified:

@@ -319,6 +319,11 @@ def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=Fals
         audio = synthesize(sample, phrase, "Zira")
         draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
                            Event(), ask=True, browser="named")
+        if hasattr(panel, "plan_button") and not explicit:
+            audio = synthesize(sample, "run my plan", "Zira")
+            repeat = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                Event(), ask=True, browser="named")
+            check(repeat.text == "Run my plan", "plan recognition")
     check(draft.text and draft.text.lower() == phrase, "workspace speech")
     text = "Set me up to see where my downloaded items land in Chrome and inspect files with pending Git edits"
     if explicit:
@@ -389,6 +394,27 @@ def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=Fals
         check(requested == [chrome, code] and actions() == prefix and inference.call_count == 1,
               "repeated request inferred or skipped verification")
         requested.clear()
+        shortcut = hasattr(panel, "plan_button") and not explicit
+        if shortcut:
+            check(panel.plan_button.winfo_ismapped(), "missing plan shortcut")
+            panel.plan_button.invoke()
+            check(panel.text.get() == "Run my plan" and panel.automatic_action() and not panel.busy
+                  and not requested, "shortcut dispatched before request")
+            panel.voice_draft(repeat)
+            wait()
+            prefix += expected
+            check(requested == [chrome, code] and actions() == prefix and inference.call_count == 1
+                  and len(children) == 2, "voice repeat changed apps or inferred")
+            check_code(code, children[1].pid, "scm")
+            requested.clear()
+            panel.launch_toggle.invoke()
+            panel.launch_toggle.invoke()
+            check(not panel.work.plan_memory.enabled and not panel.automatic_action(), "startup scope survived")
+            panel.voice_draft(repeat)
+            wait()
+            check(not requested and actions() == prefix, "expired plan ran")
+            panel.text.set(text)
+            panel.preview()
         panel.forget_plan_button.invoke()
         check(not panel.forget_plan_button.winfo_manager() and not panel.work.app_replay
               and panel.open_button.cget("state") == "disabled", "forgotten plan still usable")
@@ -408,7 +434,7 @@ def workspace_plan(panel, children, requested, run, desk, wait, *, explicit=Fals
         check(len(children) == 2 and inference.call_count == 1 and not panel.ai.get() and not panel.allow_start.get()
               and not panel.work.pid and not panel.work.check, "unexpected startup, inference or connection")
         check("pending git edits" not in str(run.events).lower(), "prompt in events")
-        return dict(model=model, calls=inference.call_count, voice=True, replay=True, repeated=True, reordered=combined, forgot=True,
+        return dict(model=model, calls=inference.call_count, voice=True, replay=True, repeated=True, reordered=combined, forgot=True, voice_shortcut=shortcut,
                     verified=actions())
 
 

@@ -1,5 +1,21 @@
 # Open Computer Use measurements
 
+## Voice replay of a workspace plan in 0.141.0
+
+The installed Windows panel used one local qwen3.5:4b call to resolve
+a two-app request. The lab checked Chrome Download settings and VS Code
+Source Control with disposable profiles. It disabled local AI, verified
+the steps in both orders and enabled **Run my plan** for the original
+order. The synthesized voice command returned to both windows in order
+without another model call or process launch. Toggling startup permission
+on and back off cleared the shortcut. Repeating the voice
+request then made no moves.
+
+The trial used synthetic speech, an isolated desktop and simulated
+foreground changes. It tested routing, permission and navigation
+behavior. It did not measure microphone accuracy or live desktop speed.
+Run with `python -B -m benchmarks.editor_navigation_lab --installed launch/sequence-plan`.
+
 ## Saved menu order in 0.140.0
 
 In a single installed Windows trial, the panel found Preferences under
