@@ -45,6 +45,8 @@ SPEECH = (
     ("select the newest p d f in downloads", "downloads", "newest", "pdf"),
     ("select the largest video in videos", "videos", "largest", "video"),
     ("show me my latest screenshot", "screenshots", "newest", "image"),
+    ("show me my second newest screenshot", "screenshots", "second newest", "image"),
+    ("select the second largest video in videos", "videos", "second largest", "video"),
     ("open my screenshots folder", "screenshots", "folder", ""),
     ("open my camera roll folder", "camera roll", "folder", ""),
     ("select the newest photo in camera roll", "camera roll", "newest", "image"),
@@ -114,7 +116,7 @@ def exercise_explorer(name, home, job, task):
     newest = create("downloads", "LaterDraft.pdf", 64, base+60)
     create("downloads", "DraftNotes.txt", 256, base+180)
     largest = create("videos", "LongDemo.mp4", 512, base)
-    create("videos", "ShortDemo.mp4", 64, base+60)
+    smaller = create("videos", "ShortDemo.mp4", 64, base+60)
     create("videos", "DemoNotes.txt", 1024, base+180)
     studio = create("documents", "Demo track.flp", 48, base)
     create("documents", "Newer track.als", 96, base+120)
@@ -122,7 +124,7 @@ def exercise_explorer(name, home, job, task):
     create("documents", "OtherLedger.pdf", 512, base+60)
     create("downloads", "Studio Invoice.pdf", 24, base-90)
     invoice = create("downloads", "Studio Invoice (2).pdf", 80, base-60)
-    create("screenshots", "Screenshot (1).png", 32, base)
+    previous = create("screenshots", "Screenshot (1).png", 32, base)
     shot = create("screenshots", "Screenshot (12).png", 32, base+60)
     create("screenshots", "Password list.png", 24, base+120)
     create("screenshots", "Fake (2).exe.png", 24, base+180)
@@ -132,7 +134,8 @@ def exercise_explorer(name, home, job, task):
     config["ollama"].update(auto_pull=False, panel_inventory=False)
     prepare_only(run, folders["downloads"], newest)
     prepare_only(run, folders["screenshots"], shot)
-    folder_voice, pdf_voice, video_voice, shot_voice, shots, camera, picture, pdf_prompt, studio_prompt, studio_scoped = recognize(run)
+    (folder_voice, pdf_voice, video_voice, shot_voice, previous_voice, smaller_voice,
+     shots, camera, picture, pdf_prompt, studio_prompt, studio_scoped) = recognize(run)
     waiting, stale = Event(), Event()
     pending = None
     statuses = []
@@ -319,6 +322,8 @@ def exercise_explorer(name, home, job, task):
             submit("videos", largest, "verified", lambda: panel.voice_draft(video_voice))
             submit("screenshots", None, "verified", lambda: panel.voice_draft(shots))
             submit("screenshots", shot, "verified", lambda: panel.voice_draft(shot_voice))
+            submit("screenshots", previous, "verified", lambda: panel.voice_draft(previous_voice))
+            submit("videos", smaller, "verified", lambda: panel.voice_draft(smaller_voice))
             submit("camera roll", None, "verified", lambda: panel.voice_draft(camera))
             submit("camera roll", photo, "verified", lambda: panel.voice_draft(picture))
             panel.text.set('Find the latest PDF matching "invoice" in Downloads')

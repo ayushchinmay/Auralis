@@ -78,6 +78,13 @@ def safe_fragment(text):
             and safe_name(text + ".txt"))
 
 
+RANKS = MappingProxyType({
+    prefix + metric: (position, metric)
+    for position, prefix in enumerate(("", "second ", "third "), 1)
+    for metric in ("newest", "oldest", "largest", "smallest")
+})
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class Goal:
     folder: str
@@ -95,7 +102,7 @@ class Goal:
         elif self.order == "exact":
             valid = not self.kind and not self.fragment and safe_name(self.name)
         else:
-            valid = ((self.order in ("newest", "oldest", "largest", "smallest")
+            valid = ((self.order in RANKS
                       or (self.order == "matching" and self.fragment))
                      and self.kind in _TYPES and not self.name
                      and (not self.fragment or safe_fragment(self.fragment)))
@@ -115,6 +122,9 @@ _ORDERS = {
     "oldest": "oldest", "least recently modified": "oldest",
     "largest": "largest", "biggest": "largest", "smallest": "smallest",
 }
+_ORDERS.update({ordinal + separator + words: ordinal + " " + canonical
+                for ordinal in ("second", "third") for separator in (" ", "-")
+                for words, canonical in _ORDERS.items()})
 _RANKED = re.compile(r"(?:(?:the|my) )?(" + "|".join(_ORDERS) + r") ([a-z0-9 ]+?)(?: file)?")
 _KINDS = {"p d f": "pdf", "photo": "image", "picture": "image", "music": "audio", "zip archive": "zip",
           "f l studio project": "fl studio project", "flp": "fl studio project",
@@ -216,6 +226,8 @@ def vocabulary() -> dict[str, str]:
     return {
         **prompts,
         **{words + " in documents": text + " in Documents" for words, text in prompts.items()},
+        "show me my second newest screenshot": "Show me my second newest screenshot",
+        "select the second largest video in videos": "Select the second largest video in Videos",
         "show me my latest screenshot": "Show me my latest screenshot",
         "open my screenshots folder": "Open my Screenshots folder",
         "open my camera roll folder": "Open my Camera Roll folder",

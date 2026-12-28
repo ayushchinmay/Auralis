@@ -9,7 +9,7 @@ from subprocess import TimeoutExpired
 from uuid import UUID
 
 from . import launch, named_window, target
-from .explorer_goals import Goal, safe_name
+from .explorer_goals import Goal, RANKS, safe_name
 from .interruption import DispatchGuard
 from .ollama import ProbeError
 from .photo_store import Folder
@@ -44,7 +44,7 @@ def preview(goal, automatic):
         what = f"one {goal.kind}"
     if goal.fragment:
         what += " with the quoted text in its filename"
-    by = " by modified time" if goal.order in ("newest", "oldest") else ""
+    by = " by modified time" if goal.order.endswith(("newest", "oldest")) else ""
     return f"Select {what}{by} in {place}. Explorer may show previews. {how}"
 
 
@@ -66,6 +66,9 @@ def outcome(goal, state):
     if state == "too_many":
         return "Folder too large", f"I stopped after {_LIMIT:,} entries. Use File Explorer to narrow the search."
     if state == "missing":
+        position = RANKS.get(goal.order, (1, None))[0]
+        if position > 1:
+            return "File unavailable", f"Fewer than {position} eligible files matched in {goal.folder.title()}."
         return "File unavailable", "No eligible local file matched in this folder. Subfolders arenâ€™t searched."
     return "File unavailable", "I couldnâ€™t safely access the local folder or start File Explorer."
 
@@ -99,8 +102,9 @@ def _stamp(info):
 def _select(folder, goal, stop):
     if goal.order == "folder":
         return None
-    match = best = None
-    tie = False
+    position, metric = RANKS.get(goal.order, (1, goal.order))
+    # Keep one extra neighbor to detect ties on either side of the requested file.
+    ranked = []
     with os.scandir(folder) as entries:
         for index, entry in enumerate(entries):
             if stop.is_set():
@@ -123,14 +127,17 @@ def _select(folder, goal, stop):
                 continue
             _, _, size, modified = stamp
             rank = {"exact": 0, "matching": 0, "newest": modified, "oldest": -modified,
-                    "largest": size, "smallest": -size}[goal.order]
-            if best is None or rank > best:
-                best, match, tie = rank, (entry.name, stamp), False
-            elif rank == best:
-                tie = True
-    if tie or match is None:
-        raise ProbeError("ambiguous" if tie else "missing")
-    return match
+                    "largest": size, "smallest": -size}[metric]
+            if len(ranked) <= position or rank > ranked[-1][0]:
+                ranked.append((rank, entry.name, stamp))
+                ranked.sort(reverse=True)
+                del ranked[position+1:]
+    if len(ranked) < position:
+        raise ProbeError("missing")
+    score, name, stamp = ranked[position-1]
+    if sum(row[0] == score for row in ranked) > 1:
+        raise ProbeError("ambiguous")
+    return name, stamp
 
 
 @contextmanager

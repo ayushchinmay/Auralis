@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest import TestCase, skipUnless
 from unittest.mock import Mock, patch
 
-from skyfall import audit, explorer
+from skyfall import audit, explorer, explorer_goals
 from skyfall.ask import Workspace
 from skyfall.explorer_goals import FOLDERS, Goal
 from skyfall.ollama import ProbeError
@@ -47,6 +47,32 @@ class SelectionTests(TestCase):
             self.assertEqual(explorer._select(self.folder, exact, self.stop)[0], self.b.name)
             with patch.object(explorer.os, "scandir", side_effect=AssertionError("folder enumeration")):
                 self.assertIsNone(explorer._select(self.folder, Goal("desktop"), self.stop))
+
+    def test_second_and_third_rank_after_filtering_and_ties_on_either_side(self):
+        def pick(words):
+            goal = explorer_goals.request(words)
+            return explorer._select(self.folder, goal, self.stop)[0]
+
+        text = "Select the third-largest PDF in Downloads"
+        with self.assertRaisesRegex(ProbeError, "missing"):
+            pick(text)
+        goal = explorer_goals.request(text)
+        self.assertIn("Fewer than 3", explorer.outcome(goal, "missing")[1])
+        self.assertIn("third largest", explorer.preview(goal, False))
+        for index, size in enumerate((9, 2, 6, 4)):
+            path = self.folder / f"Mix {size}.pdf"
+            path.write_bytes(b"x" * size)
+            os.utime(path, (1600000000 + index * 60,) * 2)
+        with patch.object(Path, "open", side_effect=AssertionError("file contents")):
+            for order, size in (("second most recent", 6), ("third oldest", 6),
+                                ("second smallest", 4), ("third largest", 4)):
+                words = f'Find the {order} PDF matching "Mix" in Downloads'
+                self.assertEqual(pick(words), f"Mix {size}.pdf")
+        (self.folder / "Equal.pdf").write_bytes(b"x" * 6)
+        for order in ("second", "third"):
+            with self.assertRaisesRegex(ProbeError, "ambiguous"):
+                pick(f"Select the {order} largest PDF in Downloads")
+        self.assertEqual(pick("Select the largest PDF in Downloads"), "Mix 9.pdf")
 
     def test_filename_filter_precedes_ranking_and_requires_unique_unranked_result(self):
         a, b = self.folder/"Grid Plan.pdf", self.folder/"Grid Plan (1).PDF"

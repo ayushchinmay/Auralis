@@ -169,10 +169,22 @@ class ExplorerGoalTests(TestCase):
                          Goal("documents", "matching", "excel workbook", fragment="Sales"))
         self.assertIsNone(request("Find the latest Word macro in Documents"))
 
+    def test_ordinal_selection_preserves_folder_and_quoted_filter(self):
+        text = 'Find the third most recent PDF matching "Draft"'
+        goal = Goal("documents", "third newest", "pdf", fragment="Draft")
+        self.assertEqual(request(explorer_goals.with_folder(text, "documents")), goal)
+        self.assertEqual(request("Show my second latest screenshot"), Goal("screenshots", "second newest", "image"))
+        self.assertEqual(explorer_goals.sequence_file("Open Chrome then " + text + " in Documents"),
+                         ("Open Chrome", goal))
+        for bad in ("Select the third file in Documents", "Open my second newest screenshot",
+                    "Select the second largest PDF in Downloads and upload it", "Select my third latest exe in Downloads",
+                    "Find the second third newest PDF in Downloads", "Show my second last screenshot"):
+            self.assertIsNone(request(bad))
+
     def test_closed_voice_commands_fit_without_overriding_existing_grammar(self):
         aliases = tuple(chr(97 + i) * 32 for i in range(12))
         commands = vocabulary()
-        self.assertEqual(len(commands), 21)
+        self.assertEqual(len(commands), 23)
         self.assertIn("open my downloads folder", commands)
         self.assertIn("select the newest p d f in downloads", commands)
         self.assertIn("select the largest video in videos", commands)
@@ -195,4 +207,4 @@ class ExplorerGoalTests(TestCase):
                         self.assertEqual(request(explorer_goals.with_folder(spoken, folder)), target)
                     continue
                 self.assertEqual(request(spoken), request(draft))
-                self.assertIn(request(draft).order, ("folder", "newest", "oldest", "largest", "smallest"))
+                self.assertIn(request(draft).order, ("folder", *explorer_goals.RANKS))

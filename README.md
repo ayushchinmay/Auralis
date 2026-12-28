@@ -616,6 +616,10 @@ then **App guide → Tools**. Search for `Chrome task manager` or `VS Code git`.
 Windows Settings pages. Other apps must be running unless you enable app startup
 in Ask.
 
+On the Windows development branch, say **Show me my second newest screenshot**
+or **Select the second largest video in Videos**. Explorer selects one file
+without opening it. If the requested position is tied, Ask stops for clarification.
+
 On the Windows development branch, ask **How much RAM do I have?**, **How much video memory is free?** or
 **How much free disk space do I have?** with no window selected. Ask shows
 a fresh reading without opening Settings or running a model. Disk space

@@ -116,12 +116,20 @@ narrow the search to one extension. Newest means most recently modified.
 | Request | How to use it |
 | --- | --- |
 | Show me my latest screenshot | Type or speak to select the newest eligible image in Screenshots |
+| Show me my second newest screenshot | Type or speak on the Windows development branch |
+| Select the second largest video in Videos | Type or speak on the Windows development branch |
 | Open my Screenshots folder | Type or speak |
 | Open my Camera Roll folder | Type or speak |
 | Select the newest photo in Camera Roll | Type or speak |
 | Open my Saved Pictures folder | Type or choose it in Apps |
 | `Find the newest PDF matching "invoice" in Downloads` | Type a quoted filename fragment |
 | `Find a project in Documents with "Drum loop" in its name` | Type a filter and choose an order if needed |
+
+On the development branch, use **second** or **third** before newest,
+oldest, largest or smallest. For example, type
+`Find the third newest PDF matching "invoice" in Downloads`.
+Only eligible matches count. If too few qualify or the requested
+position is tied, the assistant stops without selecting a substitute.
 
 Filtering checks the filename before the extension, ignoring letter case.
 Use 2–40 characters and up to six words with single spaces, underscores
