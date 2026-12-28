@@ -313,7 +313,30 @@ To repeat the Windows trial from this release’s lab checkout, place
 the matching installer in `artifacts/distributions` and run
 `python -B -m benchmarks.editor_navigation_lab --installed grid/grounding`.
 
-## Windows development build - Menu captions
+## Windows 0.159.0 - Installed Windows checks
+
+Tested the x64 [setup executable](SHA256SUMS-0.159.0.txt) in disposable
+profiles. Upgrade from 0.158.0 preserved the prior build, saved routine,
+preferences and synthetic note. The note and routine survived uninstall.
+The setup window appeared in 2.43 s and three panel launches took
+1.19 to 1.28 s. These are observations on this laptop.
+
+On private Windows desktops with simulated foreground and input boundaries,
+the installed Chrome and Edge Task Manager trials observed four and five
+distinct vertical overlay positions respectively and checked cleanup.
+These counts depend on sampling. An earlier Chrome source trial saw only
+two positions and failed the three-position check. A repeat observed three.
+They are not frame rates. Chrome History opened once and a second request
+recognized the existing destination. The interruption trial kept the
+original page. A synthesized voice request checked Camera Ask and Microphone
+Block in a disposable profile. Reversing the order returned the same result.
+The device trial made zero model calls. It did not test a physical microphone.
+
+In the installed stalled-menu fixture, three interruptible trials returned
+in 16 to 27 ms. Three control runs with polling deliberately disabled took
+836 to 912 ms. These timings cover a simulated stall, not every application.
+
+## Windows 0.159.0 - Menu captions
 
 The current [menu preview](menu-motion.gif) and [redirect preview](menu-redirect.gif)
 use synthetic targets. Run `python -B -m benchmarks.ink_lab --motion` on a Windows
