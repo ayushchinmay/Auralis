@@ -53,6 +53,9 @@ def request(text):
         return None
     if not tail:
         return app, ""
+    from .editors import ambiguous_explorer
+    if app == "code" and ambiguous_explorer(text):
+        return None
     from .navigation import plan
     if app in named_window.APPS and plan(tail[0], app+".exe"):
         return app, tail[0]

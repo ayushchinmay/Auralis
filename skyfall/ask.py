@@ -509,7 +509,9 @@ class Workspace:
             if command:
                 result = self._navigate(prepared, pid, handle, verify, boundary, stop, focus,
                                         spare=spare - int(launched))
-                if prepared[1] and result.outcome in ("opened", "present") and not stop.is_set():
+                from .navigation import fixed_plan
+                if (result.outcome in ("opened", "present") and not stop.is_set() and
+                        (prepared[1] or not fixed_plan(command, app+".exe"))):
                     from .navigation import LABELS, plan
                     replay = " then ".join("Open " + LABELS[key] for _, key in prepared[0])
                     replay += " in " + launch.CATALOG[app].title
@@ -683,11 +685,16 @@ class Workspace:
                 return Review("navigation", "Navigation preview", goal_views.describe(group)
                               + ". Choose Open with AI to continue.", "preview")
         if (callable(image) and os.name == "nt" and type(text) is str and
-                text.lower().startswith(("where", "open", "show ", "go to", "take me", "bring up", "navigate", "please"))):
-            from .navigation import LABELS, SECTIONS, plan as nav_plan, navigation_question
+                text.lower().startswith(("where", "open", "show ", "go to", "take me", "bring up", "navigate",
+                                         "please", "in ", "help me ", "let me ", "i need ", "i want "))):
+            from .navigation import LABELS, SECTIONS, fixed_plan, plan as nav_plan, navigation_question, preview_path
             from .editors import DESTINATIONS, IMAGES, OFFICE
             program = image()
             routes = nav_plan(text, program)
+            if routes and not fixed_plan(text, program):
+                self._verify(stop)
+                steps = " → ".join(preview_path(*route) for route in routes)
+                return Review("navigation", "Navigation preview", steps + ". Choose Open to navigate.", "preview")
             if isinstance(program, str) and program.lower() in IMAGES:
                 if routes and (routes[0][0] in OFFICE or len(routes) > 1 or not text.lower().startswith("where")):
                     self._verify(stop)

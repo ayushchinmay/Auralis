@@ -1,5 +1,40 @@
 # Open Computer Use measurements
 
+## Direct navigation from plain English in 0.103.0
+
+The Windows installer was tested in temporary profiles. The same request,
+“Open the tab where I can make things bigger”, was the first active search
+on the same four-page WPF fixture in both trials. The panel had a connection
+to the fixture and AI was permitted. Both runs verified the page containing
+Zoom in after three selections. Neither invoked a control.
+
+| Windows build | Time from request to verified page | Local model calls |
+| --- | ---: | ---: |
+| 0.102.0 | 7,987 ms | 1, including cold startup and probe |
+| 0.103.0 | 1,436 ms | 0 |
+
+This comparison uses one observation per build. It measures avoiding an
+inference call for a recognized request. Model generation speed and the
+time to switch real foreground windows were outside this comparison.
+An unfamiliar variant, “magnify the active illustration”, required
+opt-in and one local call to `qwen3.5:4b` at 2,048 tokens with no reported
+VRAM spill. The direct trial verified eight openings and reviewed undos,
+five returns after unsuccessful searches, reordered replay, stopping
+between selections and refusal after a stale undo preview.
+
+On inactive desktops, synthetic Windows Zira speech initiated two
+cross-app trials with actual Chrome and VS Code windows. Each previewed
+the recognized tools. Startup and automatic execution were granted
+separately. The first opened Chrome's Download settings and VS Code
+Problems. The second opened Download settings and Source Control with
+the Activity Bar hidden. VS Code used the View menu once, then recognized
+the open view during replay. Further requests verified Source Control →
+Problems, Explorer → Problems and Chrome Task Manager. Neither trial used
+a model. These trials simulated the focus handoff and used blank profiles.
+They make no claim about live microphone accuracy or other assistants.
+The offline update from 0.102.0 kept the saved preferences and prior
+version for recovery. Restart and uninstall preserved the test note.
+
 ## Finding tabs in a Windows app in 0.102.0
 
 The installed build worked against an offscreen four-page WPF fixture.

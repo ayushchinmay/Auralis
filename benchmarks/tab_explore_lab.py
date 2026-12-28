@@ -25,6 +25,7 @@ DIRECT = "Open the Playback tab"
 MONITOR = "Open the tab with the Monitor button"
 ZOOM = "Open the tab with the Zoom in button"
 BIGGER = "Open the tab where I can make things bigger"
+MAGNIFY = "Open the tab where I can magnify the active illustration"
 
 
 @contextmanager
@@ -55,6 +56,8 @@ def fixture(program, config, run, *, ai=False):
         with (closing(Session(config, run)) as session, closing(Workspace(session)) as work,
               patch.object(session, "model_call", wraps=session.model_call) as calls,
               patch.object(named_window, "focus_window", no_focus)):
+            if not ai:
+                calls.side_effect = AssertionError("unexpected model inference")
             work.connect(app.pid, handle, writable=True)
             check(send("state") == (1, 0), "fixture initialization")
             yield work, send
@@ -74,7 +77,7 @@ def restore(work, send, active, selections):
           "undo did not return to initial tab")
 
 
-def replay(work, send):
+def replay(work, send, *, repeat_intent=False):
     active, prior = send("state")
     check(active == 1 and work.can_replay and work.tab_replay == ZOOM.lower(), "wrong replay label")
     review = work.preview("replay")
@@ -84,6 +87,12 @@ def replay(work, send):
     check(send("state") == (1, prior), "unexpected tab change while reordering")
     check(explore(work, work.tab_replay).outcome == "opened" and send("state") == (2, prior + 1),
           "replay did not follow the control to its new position")
+    if repeat_intent:
+        restore(work, send, 2, prior + 1)
+        prior += 2
+        reply = explore(work, BIGGER, ai=True)
+        check(not reply.inferred and reply.outcome == "opened" and send("state") == (2, prior + 1),
+              "direct intent should follow the control after reorder even with AI enabled")
     check(explore(work, ZOOM).outcome == "present" and send("state") == (2, prior + 1),
           "changed tabs for an already active target")
 
@@ -102,19 +111,20 @@ def routes(work, send):
         check(reply.outcome == outcome and active == 1 and selections - prior == 4,
               "failed to restore after " + name + " " + reply.outcome)
     for text, target in ((DIRECT, 2), (MONITOR, 3), ("Open the tab with the Mute checkbox", 2),
-                         ("Open the tab with the Landscape radio button", 3), (ZOOM, 4)):
+                         ("Open the tab with the Landscape radio button", 3), (ZOOM, 4), (BIGGER, 4)):
         _, prior = send("state")
         reply = explore(work, text)
         active, selections = send("state")
-        check(reply.outcome == "opened" and active == target and selections - prior == target - 1,
+        check(not reply.inferred and reply.outcome == "opened" and active == target and selections - prior == target - 1,
               f"expected tab {target}, got {active} after {selections - prior} selections ({reply.outcome})")
         restore(work, send, active, selections)
-    replay(work, send)
+    replay(work, send, repeat_intent=True)
 
 
 def semantic(work, send):
-    check(explore(work, BIGGER).outcome == "abstain" and send("state") == (1, 0), "missing AI consent")
-    reply = explore(work, BIGGER, ai=True)
+    check(explore(work, MAGNIFY).outcome == "abstain" and send("state") == (1, 0), "missing AI consent")
+    work.session.model_call.assert_not_called()
+    reply = explore(work, MAGNIFY, ai=True)
     check(reply.inferred and reply.outcome == "opened" and send("state") == (4, 3),
           "could not resolve the intended control")
     row = work.session.router.row
@@ -167,6 +177,13 @@ def exercise(*, installed=False, ai=False):
                 with fixture(program, config, run, ai=True) as (work, send):
                     report = semantic(work, send)
             else:
+                # Same four tabs, three moves and first active request as the 0.102.0 AI trial.
+                with fixture(program, config, run) as (work, send):
+                    reply = explore(work, BIGGER, ai=True)
+                    check(not reply.inferred and reply.outcome == "opened" and send("state") == (4, 3),
+                          "cold navigation")
+                    first, = [row["tab_ms"] for row in run.events if row["event"] == "tabs"]
+                    restore(work, send, 4, 3)
                 with fixture(program, config, run) as (work, send):
                     routes(work, send)
                 with fixture(program, config, run) as (work, send):
@@ -176,10 +193,11 @@ def exercise(*, installed=False, ai=False):
                         stale(work, send, mutation)
                 with fixture(program, config, run) as (work, send):
                     stale_undo(work, send)
-                report = dict(opened=5, undo=5, restored=5, stop=True, stale=2, stale_undo=True)
+                report = dict(opened=8, undo=8, restored=5, stop=True, stale=2, stale_undo=True, first_ms=first)
         check(run.events and not any(term in str(run.events).lower() for term in (
             "general", "playback", "recording", "advanced", "monitor", "mute", "channels", "zoom in",
-            "private", "balance", "width", "synthetic entry", "dormant", "landscape", "things bigger")),
+            "private", "balance", "width", "synthetic entry", "dormant", "landscape", "things bigger",
+            "active illustration")),
               "fixture data in run events")
         print(json.dumps(dict(installed=installed, replay=True, already_open=True, control_actions=0,
                               model_calls=int(ai), **report)), flush=True)
@@ -198,13 +216,16 @@ def main():
     from benchmarks.installed_menu_lab import install
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab branch required")
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as folder:
-        app, _ = install(Path(folder)/"private", "0.102.0")
+        app, _ = install(Path(folder)/"private", "0.103.0")
         command = ("import sys, pathlib; sys.path[:0]=[sys.argv[1], str(pathlib.Path.cwd())]; "
                    "import skyfall; assert pathlib.Path(skyfall.__file__).resolve().parent == "
                    "pathlib.Path(sys.argv[1]) / 'skyfall'; "
                    f"from benchmarks.tab_explore_lab import exercise; exercise(installed=True, ai={args.ai!r})")
-        subprocess.run([app/"runtime/python.exe", "-I", "-B", "-S", "-c", command, app],
-                       check=True, timeout=120, creationflags=subprocess.CREATE_NO_WINDOW)
+        trial = subprocess.run([app/"runtime/python.exe", "-I", "-B", "-S", "-c", command, app],
+                               check=True, stdout=subprocess.PIPE, timeout=120, creationflags=subprocess.CREATE_NO_WINDOW)
+        report = json.loads(trial.stdout)
+        check(report["installed"] and report["model_calls"] == int(args.ai), "installed report")
+        print(json.dumps(report), flush=True)
 
 
 if __name__ == "__main__":

@@ -57,20 +57,12 @@ SEQUENCES = ("sequence", "sequence-stop", "sequence-voice", "sequence-ai", "sequ
 
 
 def purposes(panel, children, requested, run, desk, wait, *, recover):
-    from skyfall.router import ViewerRouter
-    calls = []
-    choose = ViewerRouter.choose_views
-    single = ViewerRouter.choose
-
-    def one(router, prompt, menu):
-        check(not requested, "focus before selection")
-        calls.append(1)
-        return single(router, prompt, menu)
-
-    def observed(router, prompt, menus):
-        check(not requested, "focus before planning")
-        calls.append(len(menus))
-        return choose(router, prompt, menus)
+    """Recognize familiar goals without model access, including a missing Activity Bar."""
+    def actions():
+        rows = [e for e in run.events if e["event"] in ("browser_navigation", "editor_navigation")]
+        check(all(e["status"] in ("present", "opened") for e in rows),
+              "unverified navigation "+panel.detail.cget("text"))
+        return [e["action"] for e in rows]
 
     target, view, title = (("local changes", "scm", "Source Control") if recover
                            else ("compiler warnings", "problems", "Problems"))
@@ -80,59 +72,74 @@ def purposes(panel, children, requested, run, desk, wait, *, recover):
         draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
                            Event(), ask=True, browser="named")
     check(draft.text and draft.text.lower() == phrase, "purpose recognition")
-    panel.voice_draft(draft)
-    check(not panel.navigation_action() and not panel.busy, "AI permission")
-    panel.checkbox.invoke()
-    wait()
-    panel.launch_toggle.invoke()
-    panel.preview()
-    check(panel.navigation_action() == "Run tools" and not children and not requested
-          and target in panel.detail.cget("text"), "purpose preview")
-    panel.auto_toggle.invoke()
-    with patch.object(ViewerRouter, "choose_views", observed), patch.object(ViewerRouter, "choose", one):
+    check(not panel.ai.get() and not panel.auto_open.get() and not panel.allow_start.get(), "initial permissions")
+    with patch.object(panel.session, "model_call", side_effect=RuntimeError("unexpected inference")) as inference:
+        # Startup permission alone must still show the resolved destinations for review.
+        for startup in (False, True):
+            if startup:
+                panel.launch_toggle.invoke()
+            panel.voice_draft(draft)
+            detail = panel.detail.cget("text")
+            check(panel.navigation_action() == "Run tools" and panel.allow_start.get() == startup
+                  and not panel.automatic_action() and not panel.busy and not children and not requested
+                  and panel.summary.cget("text") == "2 apps · Preview"
+                  and "Download settings" in detail and title in detail and "Local AI" not in detail,
+                  "purpose preview "+detail)
+        panel.launch_toggle.invoke()
+        panel.auto_toggle.invoke()
         panel.voice_draft(draft)
         wait()
-        def actions():
-            return [e["action"] for e in run.events if e["event"] in ("browser_navigation", "editor_navigation")
-                    and e["status"] in ("present", "opened")]
-        check(calls == [2] and actions() == ["downloadprefs", view] and len(children) == len(requested) == 2,
+        check(panel.automatic_action() and not panel.allow_start.get() and not children
+              and not requested and not actions() and not panel.work.app_replay, "implicit startup")
+
+        panel.launch_toggle.invoke()
+        panel.voice_draft(draft)
+        wait()
+        expected = ["downloadprefs", view]
+        check(actions() == expected and len(children) == len(requested) == 2
+              and panel.summary.cget("text") == "Verified 2 apps",
               "voice plan "+str(actions())+" "+panel.detail.cget("text"))
         chrome, code = requested
         check(dict(lab.windows(desk, children[0].pid))[chrome].startswith("Settings"), "settings window")
         check_code(code, children[1].pid, view, hidden=recover)
-        row = panel.session.router.row
-        check(row["vram_spill"] is False and row["num_ctx"] == 2048, "residency")
         requested.clear()
         panel.replay.invoke()
         check(panel.text.get() == "Open Download settings in Chrome then Open "+title+" in VS Code"
-              and not requested, "purpose replay preview")
-        with patch.object(panel.session, "model_call", side_effect=RuntimeError("repeated inference")):
-            panel.open_button.invoke()
-            wait()
-        check(requested == [chrome, code] and actions() == ["downloadprefs", view]*2,
+              and not panel.busy and not requested and actions() == expected, "purpose replay preview")
+        panel.open_button.invoke()
+        wait()
+        expected *= 2
+        check(requested == [chrome, code] and actions() == expected and panel.summary.cget("text") == "Verified 2 apps",
               "replay "+str(actions())+" "+panel.detail.cget("text"))
         if recover:
             route = [(e.get("via"),e["status"]) for e in run.events if e["event"] == "editor_navigation"]
             check(route == [("view","opened"), (None,"present")], "unexpected menu dispatch "+str(route))
             check_code(code, children[1].pid, view, hidden=True)
-            return dict(model=row["selected_model"], vram_spill=row["vram_spill"], voice=True, calls=calls,
-                        replay_without_model=True, verified=actions(), via_view=1)
-        requested.clear()
-        panel.text.set("In VS Code, show me files with unstaged changes then show me compiler warnings")
-        panel.open_button.invoke()
-        wait()
-        check(requested == [code] and actions()[-2:] == ["scm", "problems"], "editor goals "+panel.detail.cget("text"))
-        check_code(code, children[1].pid, "scm")
-        check_code(code, children[1].pid, "problems")
-        requested.clear()
-        panel.text.set("Show me which tabs are using the most memory in Chrome")
-        panel.open_button.invoke()
-        wait()
-        check(requested == [chrome] and actions()[-1:] == ["tasks"] and calls == [2, 2, 1],
-              "tab usage "+str(actions())+" "+panel.detail.cget("text"))
-        check("Task Manager - Google Chrome" in dict(lab.windows(desk, children[0].pid)).values(), "no Task Manager")
-        return dict(model=row["selected_model"], vram_spill=row["vram_spill"], voice=True, calls=calls,
-                    replay_without_model=True, verified=actions())
+        else:
+            for command, sidebar in (
+                    ("In VS Code, show me files with unstaged changes then show me compiler warnings", "scm"),
+                    ("In VS Code, help me find project files then show me the build errors", "explorer")):
+                requested.clear()
+                panel.text.set(command)
+                panel.open_button.invoke()
+                wait()
+                expected.extend((sidebar, "problems"))
+                check(requested == [code] and actions() == expected, "editor goals "+panel.detail.cget("text"))
+                check_code(code, children[1].pid, sidebar)
+                check_code(code, children[1].pid, "problems")
+            requested.clear()
+            panel.text.set("Show me which tabs are using the most memory in Chrome")
+            panel.open_button.invoke()
+            wait()
+            check(requested == [chrome] and actions() == expected + ["tasks"],
+                  "tab usage "+str(actions())+" "+panel.detail.cget("text"))
+            check("Task Manager - Google Chrome" in dict(lab.windows(desk, children[0].pid)).values(), "no Task Manager")
+        check(len(children) == 2 and not panel.work.pid and not panel.work.check, "unexpected startup or connection")
+        check(not panel.ai.get() and not inference.called and panel.session.router is None
+              and not any(e["event"] == "probe" for e in run.events), "unexpected model access")
+        return dict(model=None, voice=True, calls=inference.call_count, preview=True, startup_opt_in=True,
+                    replay_without_model=True, verified=actions(),
+                    via_view=sum(e.get("via") == "view" for e in run.events if e["event"] == "editor_navigation"))
 
 
 def sequence(panel, task, children, requested, run, desk, wait):

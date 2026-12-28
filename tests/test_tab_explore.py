@@ -4,13 +4,49 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from skyfall import ask
+from skyfall import ask, meaning
 from skyfall.ollama import ProbeError
 from skyfall.tab_explore import Goal, eligible, request, resolve, seek
 from skyfall.tabs import Strip, WinTabs
 
 
 class TabRequestTests(TestCase):
+    def test_clear_intents_resolve_to_exact_buttons_without_ai(self):
+        session, guard = Mock(), Mock()
+        phrases = {
+            "make things bigger": "zoom in", "make the view larger": "zoom in",
+            "increase the zoom": "zoom in", "make everything smaller": "zoom out",
+            "decrease zoom": "zoom out", "save my changes": "save", "open a file": "open",
+            "print this document": "print", "copy the selected text": "copy", "cut my selection": "cut",
+            "paste from the clipboard": "paste", "undo the last change": "undo",
+            "reapply my last edit": "redo", "find a word": "search", "reload this page": "refresh",
+            "open settings": "settings", "get help": "help", "go to the previous item": "previous",
+            "go to the next page": "next", "make text bold": "bold", "italicize my selection": "italic",
+            "underline the text": "underline",
+        }
+        phrases.update((label, label) for label in meaning.OPERATIONS if label != "abstain")
+        for phrase, label in phrases.items():
+            with self.subTest(phrase=phrase):
+                goal = request("Open the tab where I can " + phrase)
+                self.assertEqual(goal, Goal("button", label))
+                self.assertEqual(request("Show me the tab with the button to " + phrase + "?"), goal)
+                self.assertEqual(request(goal.command()), goal)
+                self.assertIs(resolve(session, goal, guard), goal)
+        session.model_call.assert_not_called()
+
+    def test_no_substring_or_literal_label_translation(self):
+        for role in ("button", "checkbox", "radio button"):
+            self.assertEqual(request("Open the tab with the make things bigger " + role).label, "make things bigger")
+        self.assertEqual(request("Open the Make Things Bigger tab"), Goal("tab", "make things bigger"))
+        self.assertEqual(request("Open the tab where I can save a file elsewhere"),
+                         Goal("button", "save a file elsewhere", True))
+        for phrase in ("zoom", "change the zoom", "zoom in or out", "zoom in out", "make things bigger smaller",
+                       "make things bigger then save", "save before printing", "copy plus paste", "next previous",
+                       "copy paste", "undo redo", "zoom in-out",
+                       "save my password", "print the access token", "open settings and press delete", "abstain"):
+            with self.subTest(phrase=phrase):
+                self.assertIsNone(request("Open the tab where I can " + phrase))
+
     def test_exact_and_canonical_labels(self):
         for text, desired in (
             ("Where is the Sound Effects tab?", Goal("tab", "sound effects")),
@@ -46,15 +82,15 @@ class TabRequestTests(TestCase):
         session, guard, router = Mock(), Mock(), Mock()
         session.model_call.side_effect = lambda compute, check: compute()
         session._infer.side_effect = lambda operation: operation(router)
-        query = request("Open the tab where I can make things bigger")
-        self.assertEqual(query, Goal("button", "make things bigger", True))
+        query = request("Open the tab where I can magnify the active illustration")
+        self.assertEqual(query, Goal("button", "magnify the active illustration", True))
         for label in ("zoom out", "delete", "zoom in then save", "other", "click Zoom in", "abstain"):
             router.labels.return_value = (label,)
             self.assertIsNone(resolve(session, query, guard))
         router.labels.return_value = ("zoom in",)
         exact = resolve(session, query, guard)
         self.assertEqual(exact, Goal("button", "zoom in"))
-        self.assertTrue(router.labels.call_args.args[0].endswith('["make things bigger"]'))
+        self.assertTrue(router.labels.call_args.args[0].endswith('["magnify the active illustration"]'))
         session.model_call.reset_mock()
         self.assertEqual(resolve(session, request(exact.command()), guard), exact)
         session.model_call.assert_not_called()
@@ -63,7 +99,7 @@ class TabRequestTests(TestCase):
         work = ask.Workspace(Mock())
         work.pid, work.handle, work.check = 111, 33, Mock()
         work.check.image_name.return_value = "Test App.exe"
-        query = "Open the tab where I can make things bigger"
+        query = "Open the tab where I can magnify the active illustration"
         args = dict(boundary=(7, 5), stop=Event())
         with patch.object(ask, "os", SimpleNamespace(name="nt")):
             for writable, handle, image in ((False, 33, "Test App.exe"), (True, 0, "Test App.exe"),

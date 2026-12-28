@@ -12,8 +12,10 @@ from skyfall.router import ViewerRouter
 from skyfall.voice import grammar_frame, purpose_commands, vocabulary
 
 
-PAIR = "Show me where downloads go in Chrome, then show me compiler warnings in VS Code"
-SINGLE = "In VS Code, show me files with unstaged changes then show me compiler warnings"
+# These descriptions deliberately require the opt-in planner. Common labels are
+# covered by the direct navigation tests and should never reach a model.
+PAIR = "Show me where my downloaded items land in Chrome, then show me unresolved compiler warnings in VS Code"
+SINGLE = "In VS Code, show me files with pending edits then show me unresolved compiler warnings"
 
 
 class PurposeTests(TestCase):
@@ -71,23 +73,28 @@ class PurposeTests(TestCase):
             self.assertFalse(nav.named_app(text, ai=True), text)
             self.assertFalse(app_sequence.parse(text, ai=True), text)
 
-    def test_voice_phrases_are_all_routable_only_with_opt_in(self):
+    def test_voice_phrases_have_direct_routes_with_ai_off_or_on(self):
         words = vocabulary(False, ask=True, browser="puzzle")
         self.assertLessEqual(len(grammar_frame(words)), 72*1024 + 4)
         for phrase, text in purpose_commands().items():
             self.assertEqual(words[phrase], text)
-            self.assertFalse(nav.named_app(text) or app_sequence.parse(text), text)
-            self.assertTrue(nav.named_app(text, ai=True) or app_sequence.parse(text, ai=True), text)
+            if app := nav.named_app(text):
+                self.assertEqual(nav.named_app(text, ai=True), app)
+                self.assertTrue(nav.plan(text, app+".exe"), text)
+            else:
+                steps = app_sequence.parse(text)
+                self.assertTrue(steps and all(step.routes() for step in steps), text)
+                self.assertEqual(steps, app_sequence.parse(text, ai=True))
 
     def test_inspection_and_preferences_use_different_destinations(self):
         for name, app, pref in (("Chrome", "chrome", "performance"), ("Edge", "msedge", "system")):
-            inspect = "Show me which tabs are using the most memory in " + name
-            savings = "Show me where to save memory in " + name
+            inspect = "Show me which tabs are consuming excessive memory in " + name
+            savings = "Show me ways of saving memory in " + name
             self.assertFalse(self.resolve(inspect, pref))
             self.assertFalse(self.resolve(savings, "tasks"))
             self.assertEqual(self.resolve(inspect, "tasks")[0][0], ((app, "tasks"),))
             self.assertEqual(self.resolve(savings, pref)[0][0], ((app, pref),))
-            question = "Where can I see which tabs use the most memory in " + name + "?"
+            question = "Where can I see which tabs use lots of memory in " + name + "?"
             self.assertIsNone(nav.settings_question(question, app+".exe"))
             self.assertEqual(nav.named_app(question, ai=True), app)
             self.assertEqual(self.resolve(question, "tasks")[0][0], ((app, "tasks"),))
@@ -96,10 +103,10 @@ class PurposeTests(TestCase):
         for answer in (("downloadprefs",), ("downloadprefs", "abstain"), ("downloadprefs", "scm"),
                        ("problems", "downloadprefs"), ("downloadprefs", "problems", "tasks"), (None, "problems")):
             self.assertFalse(self.resolve(PAIR, *answer))
-        self.assertFalse(self.resolve("In VS Code, show me keyboard shortcuts then show me local changes", "bindings", "scm"))
-        self.assertEqual(self.resolve("In VS Code, show me compiler errors then show me local changes", "problems", "scm"),
+        self.assertFalse(self.resolve("In VS Code, show me command hotkeys then show me edits in git", "bindings", "scm"))
+        self.assertEqual(self.resolve("In VS Code, show me outstanding compiler errors then show me edits in git", "problems", "scm"),
                          (((("code", "problems"), ("code", "scm")), True),))
-        self.assertFalse(self.resolve("In VS Code, show me git changes then show me local changes", "scm", "scm"))
+        self.assertFalse(self.resolve("In VS Code, show me git differences then show me edits in git", "scm", "scm"))
         self.session.config["safety"]["max_batch"] = 5
         self.session.model_call.reset_mock()
         with self.assertRaisesRegex(ProbeError, "sequence_limit"):
@@ -155,13 +162,13 @@ class PurposeTests(TestCase):
 
     def test_inferred_views_round_trip_through_the_fixed_grammar(self):
         for text, app, key in (
-            ("Show me where downloads go in Chrome", "chrome", "downloadprefs"),
-            ("Show me compiler warnings in VS Code", "code", "problems"),
-            ("Show me where to keep rows visible in Excel", "excel", "menufreezepanes"),
-            ("Show me where to change paper dimensions in Word", "winword", "menusize"),
-            ("Show me how to adjust the slide aspect ratio in PowerPoint", "powerpnt", "menuslidesize"),
-            ("Show me the three dimensional preview in KiCad PCB Editor", "pcbnew", "viewer"),
-            ("Show me the circuit simulation in KiCad Schematic Editor", "eeschema", "simulator"),
+            ("Show me where downloaded items land in Chrome", "chrome", "downloadprefs"),
+            ("Show me unresolved compiler warnings in VS Code", "code", "problems"),
+            ("Show me how rows stay visible during scrolling in Excel", "excel", "menufreezepanes"),
+            ("Show me where to specify paper dimensions in Word", "winword", "menusize"),
+            ("Show me where to alter the slide aspect ratio in PowerPoint", "powerpnt", "menuslidesize"),
+            ("Show me the rendering of my board in KiCad PCB Editor", "pcbnew", "viewer"),
+            ("Show me waveform simulation in KiCad Schematic Editor", "eeschema", "simulator"),
         ):
             self.assertEqual(self.resolve(text, key), ((((app, key),), True),), text)
 

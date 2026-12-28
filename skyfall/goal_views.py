@@ -112,6 +112,12 @@ def _options(app, phrase):
     return tuple((key, detail) for key, (detail, cues) in views.items() if words.intersection(cues.split()))
 
 
+def split_scope(part):
+    """Only an explicit, unambiguous program name can scope a description."""
+    scope = _PREFIX.fullmatch(part) or _SUFFIX.fullmatch(part)
+    return (_SCOPES[scope["app"]], scope["body"]) if scope else (None, part)
+
+
 def groups(text):
     """Only users can name apps and order clauses. No inferred startup or cross-app transfer."""
     if type(text) is not str or not text.isascii() or not text.isprintable() or len(text) > 240:
@@ -125,10 +131,8 @@ def groups(text):
     inferred = False
     for part in parts:
         part = re.sub(r"[?.!]$", "", part)
-        scope = _PREFIX.fullmatch(part) or _SUFFIX.fullmatch(part)
-        if scope:
-            app = _SCOPES[scope["app"]]
-            part = scope["body"]
+        app, part = split_scope(part)
+        if app:
             if app != current and app in result:
                 return ()
             current = app

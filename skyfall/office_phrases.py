@@ -1,0 +1,84 @@
+"""Exact, app-scoped descriptions of Office menus and KiCad tools."""
+import re
+
+from .editors import DESTINATIONS
+
+
+# Each pair is a tool description and a purpose. Only an explicit "where to"
+# or "how to" permits the latter, so "change the paper size" is never a route.
+_ADJUST = r"(?:change|set|adjust|choose) (?:the )?"
+_ORIENTATION = r"(?:page orientation|(?:portrait|landscape) (?:mode|orientation))"
+_SIZE = r"(?:paper|page) (?:size|dimensions)"
+_SLIDE = r"slide (?:size|dimensions|aspect ratio)"
+_ROWS = r"(?:the )?(?:rows|columns|(?:first|top|header) row|first column|(?:column )?headers)"
+_SHAPES = (r"shapes(?: menu| gallery)?", r"(?:add|insert|draw) (?:a shape|shapes)")
+_KICAD = {
+    "preferences": (r"(?:application|editor) preferences", r"(?:change|adjust) (?:the )?editor preferences"),
+    "page": (r"(?:page setup|page settings|sheet size)", _ADJUST + r"(?:sheet|page) size"),
+}
+_ROUTES = {
+    "winword": {
+        "menuorientation": (_ORIENTATION, _ADJUST + _ORIENTATION + rf"|use {_ORIENTATION}"
+                            r"|(?:switch|set the page) to (?:landscape|portrait)"),
+        "menusize": (_SIZE, _ADJUST + _SIZE),
+        "menumargins": (r"(?:page |document )?margins", _ADJUST + r"(?:page |document )?margins"),
+        "menucolumns": (r"text columns|column layout", r"(?:split|divide|put) (?:the )?text into columns"),
+        "menupagenumber": (r"page (?:numbers?|numbering)", r"(?:insert|add) page numbers|number (?:the )?pages"),
+        "menutableofcontents": (r"table of contents|list of document headings",
+                                r"(?:create|insert|add) (?:a |the )?table of contents"),
+        "menubullets": (r"bullet points|bulleted lists?", r"(?:add|insert) bullet points|create a bulleted list"),
+        "menunumbering": (r"list numbering|numbered lists?", r"(?:create|make) a numbered list"),
+        "menushapes": _SHAPES,
+    },
+    "excel": {
+        "menufreezepanes": (r"freeze panes(?: menu| options)?",
+                            rf"(?:keep {_ROWS} (?:visible|fixed|pinned)|freeze {_ROWS})(?: (?:when|while) scrolling)?"),
+        "menuconditionalformatting": (r"conditional formatting(?: rules)?|highlight cells rules",
+                                      r"(?:highlight|color|format) cells (?:based on|according to|by) (?:their )?values?"
+                                      r"|highlight duplicate values|(?:use|apply) conditional formatting"),
+        "menuformatastable": (r"table styles|format as table menu", r"format (?:data|cells|a range) as a table"),
+        "menucellstyles": (r"cell styles(?: gallery)?", r"(?:use|apply) (?:a cell style|cell styles)"),
+        "menushapes": _SHAPES,
+    },
+    "powerpnt": {
+        "menuslidesize": (_SLIDE, _ADJUST + _SLIDE + r"|(?:use|choose) widescreen slides|make slides widescreen"),
+        "menulayout": (r"slide layouts?|slide placeholder (?:layout|arrangement)", _ADJUST + r"slide layout"),
+        "menuarrange": (r"object alignment|object order|arrange menu",
+                        r"(?:align|arrange|group|reorder) (?:the )?(?:objects|shapes)|change the order of objects"),
+        "menushapes": _SHAPES,
+    },
+    "pcbnew": {
+        **_KICAD,
+        "board": (r"board setup|board settings", _ADJUST + r"board settings"),
+        "stats": (r"board stat(?:s|istics)|(?:number|count) of (?:pads|vias|components|footprints)"
+                  r"|(?:pad|via|component|footprint) counts?|how many (?:pads|vias|components|footprints) are on the board",
+                  r"count (?:pads|vias|components|footprints)"),
+        "hotkeys": (r"(?:list of )?(?:keyboard shortcuts|hotkeys)|hotkey list", r"list (?:keyboard shortcuts|hotkeys)"),
+        "drc": (r"design rules? (?:checker|checks|violations)|drc", r"check (?:the )?design rules"),
+        "viewer": (r"(?:three[ -]dimensional|three d|3d) (?:board )?(?:preview|viewer|view)"
+                   r"|board in (?:three dimensions|three d|3d)", r"preview (?:the )?board in (?:three dimensions|three d|3d)"),
+    },
+    "eeschema": {
+        **_KICAD,
+        "erc": (r"electrical rules? (?:checker|checks|violations)|erc", r"check (?:the )?electrical rules"),
+        "bus": (r"bus syntax(?: help)?", r"check (?:the )?bus syntax"),
+        "fields": (r"symbol fields(?: table)?", r"edit (?:the )?symbol fields"),
+        "simulator": (r"(?:circuit|spice) simulat(?:or|ion)", r"simulate (?:the |a )?circuit"),
+    },
+}
+_LOOKUP = re.compile(r"^(?:(?:how|where) to )?(?:find|locate|view|see|look up) ")
+_RULES = {app: tuple((key, re.compile(label), re.compile(action)) for key, (label, action) in rules.items())
+          for app, rules in _ROUTES.items()}
+
+
+def match(app, phrase):
+    """Return one existing destination for a normalized public phrase, or abstain."""
+    if (type(app) is not str or app not in _RULES or type(phrase) is not str
+            or not 2 <= len(phrase) <= 140 or not re.fullmatch(r"[a-z3]+(?:[ -][a-z3]+){0,19}", phrase)):
+        return None
+    name = _LOOKUP.sub("", phrase).removeprefix("the ")
+    purpose = phrase.partition(" to ")[2] if phrase.startswith(("where to ", "how to ")) else ""
+    hits = [key for key, label, action in _RULES[app]
+            if label.fullmatch(name) or (purpose and action.fullmatch(purpose))]
+    if len(hits) == 1 and hits[0] in DESTINATIONS[app]:
+        return hits[0]

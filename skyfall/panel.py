@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 import os
+import re
 from queue import Empty, SimpleQueue
 import time
 from threading import Thread
@@ -705,11 +706,6 @@ class Panel:
         self.text.set(draft.text)
         self.entry.focus_set()
         self.entry.icursor("end")
-        if self.ask_mode.get() and not self.ai.get() and not self.work.pid:
-            from .voice import purpose_commands
-            if draft.text in purpose_commands().values():
-                self.message("Local AI is off", "Enable Use local AI for unfamiliar phrases, then review this request.")
-                return
         if self.automatic_action() is True:
             self.open_destination(automatic=True)
             return
@@ -1721,6 +1717,12 @@ class Panel:
                          (" → " + steps if steps else "") + ". Choose Open to proceed.")
             return
         if os.name == "nt":
+            from .editors import ambiguous_explorer
+            if (ambiguous_explorer(text) and (self.target_image == "code.exe" or
+                    re.search(r"\b(?:visual studio code|vs code|vscode)\b", text, re.I))):
+                self.message("Which Explorer?", "Try “Open Explorer in VS Code” for project files "
+                             "or “Open Windows Explorer” for the Windows app.")
+                return
             from .chrome_appearance import request as preference
             if preference(text, "chrome.exe"):
                 if self.navigation_action() == "Change Chrome":

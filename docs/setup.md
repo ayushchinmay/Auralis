@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.102.0
+# Install Open Computer Use 0.103.0
 
 ## Find a tab by its controls
 
@@ -11,12 +11,16 @@ requests with labels from your app.
 | “Open the Playback tab” | **Open tab** selects the matching header directly. |
 | “Open the tab with the Monitor button” | **Find in tabs** looks for an enabled button with that name. |
 | “Open the tab with the Mute checkbox” | A button called Mute is skipped. The checkbox stays unchanged. |
-| “Open the tab where I can make things bigger” | With **Use local AI for unfamiliar phrases**, the local model can suggest a label such as Zoom in. Only a matching button counts. |
+| “Open the tab where I can make things bigger” | Looks for the Zoom in button. No model is needed. The zoom level stays unchanged. |
+| “Open the tab where I can undo the last change” | Finds Undo without invoking it. |
 
 Enter previews by default. Choose the action button or enable **Open or
 explore tabs on Enter or voice** for this connection. Speech supports a
 small fixed vocabulary including these examples. Type other short English
 labels. Picking another window or editing the PID clears automatic permission.
+With **Use local AI for unfamiliar phrases** enabled, descriptions outside
+the built-in vocabulary can also suggest one button label. Only a matching
+control on the selected page counts.
 
 The cursor checks the current page first, then other tabs in order. It
 leaves the first page with a single match open. The app must expose controls
@@ -111,10 +115,9 @@ mode, window or PID clears it.
 
 ## Describe what you need
 
-In **Ask**, enable **Use local AI for unfamiliar phrases**. Use a local
-Ollama model that passes the router checks. **Prepare AI** can load it
-before you ask. Leave the PID blank and use one visible window per
-program. You can also pick a window for a single-app request.
+In **Ask**, leave the PID blank and use one visible window per program.
+You can also pick a window for a single-app request. The examples below
+work with local AI off. You can type or speak common descriptions.
 
 | Try typing | Expected destination |
 | --- | --- |
@@ -123,9 +126,13 @@ program. You can also pick a window for a single-app request.
 | Show me where downloads go in Chrome then show me compiler warnings in VS Code | Chrome Downloads settings, then VS Code Problems |
 | Show me where downloads go in Chrome then show me local changes in VS Code | Chrome Downloads settings, then VS Code Source Control |
 | Show me where to keep the first row visible in Excel | Freeze Panes menu, with no item selected |
+| Where can I make text larger in Edge? | Appearance settings |
+| In VS Code, help me find project files then show me the build errors | Explorer, then Problems |
+| Show me how to adjust the slide aspect ratio in PowerPoint | Slide Size menu |
+| Show me the number of vias in KiCad PCB Editor | Board Statistics |
 
-**Preview** shows the requested steps without running the model. Choose
-**Open with AI** for one app or **Run tools** for several. **Start apps
+**Preview** shows the resolved views. Choose the Open button for one
+app or **Run tools** for several. **Start apps
 if needed** lets the cursor launch a missing app. For voice, also enable
 **Open tools or switch tabs by title in named apps on Enter or voice**.
 Use **Voice → Arm wake phrase**, say “Hey cursor”, wait for Listening
@@ -139,7 +146,11 @@ The cursor opens supported views and verifies them. It cannot infer
 permission to change a preference, choose a menu item, type into an
 editor or end a process. Existing Office compatibility limits apply.
 
-The model receives your task descriptions and possible views. Leave
+For other wording, enable **Use local AI for unfamiliar phrases** and
+choose **Open with AI** or **Run tools**. Try “Where can I change the
+keys for commands in VS Code?”. **Prepare AI** can load a local Ollama
+model before you ask. In a mixed request only unresolved descriptions
+and their possible views go to the model. Leave
 out personal details. It can decline or select the wrong view. If a
 step is unclear, try the exact name of the view. **Replay apps** brings
 back a completed named request using the verified view names.
@@ -574,8 +585,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.102.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.102.0.txt)
+1. Get **Open-Computer-Use-0.103.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.103.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

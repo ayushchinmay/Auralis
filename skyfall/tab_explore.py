@@ -1,4 +1,4 @@
-"""Select pages in a picked desktop tab strip. Only a user-supplied label enters the bridge."""
+"""Select pages in a picked desktop tab strip. Only an exact target label enters the bridge."""
 
 from base64 import b64encode
 from dataclasses import dataclass
@@ -17,6 +17,56 @@ _EXCLUDED = frozenset({
     "windowssecurity", "sechealthui", "wsl", "cmd", "windowsterminal", "powershell", "pwsh",
 })
 _ROLES = {"radio button": "radio", "check box": "checkbox", "checkbox": "checkbox", "button": "button"}
+
+# Only for "where I can ..." requests. Never translate a literal tab or control name.
+# The result names a button to look for, never an operation to perform on that button.
+_VIEW = r"(?:things|everything|it|(?:the |this |my )?(?:page|view|screen))"
+_FILE = r"(?:a |an existing |the |this |my )?(?:file|document)"
+_TEXT = r"(?:(?:the |this |my )?(?:selected )?text|(?:the |my )selection)"
+_BUTTONS = {name: re.compile(pattern) for name, pattern in {
+    "zoom in": rf"make {_VIEW} (?:bigger|larger)|magnify {_VIEW}|increase (?:the )?zoom|zoom in on {_VIEW}",
+    "zoom out": rf"make {_VIEW} smaller|shrink {_VIEW}|(?:decrease|reduce) (?:the )?zoom|zoom out of {_VIEW}",
+    "save": rf"save (?:{_FILE}|(?:my |the )?(?:work|changes))",
+    "open": rf"(?:open|load) {_FILE}",
+    "print": rf"print (?:{_FILE}|(?:the |this )?page)",
+    "copy": rf"copy {_TEXT}",
+    "cut": rf"cut {_TEXT}",
+    "paste": r"paste (?:text|from (?:the )?clipboard)",
+    "undo": r"(?:undo|reverse) (?:the |my )?last (?:change|edit|action)",
+    "redo": r"(?:redo|reapply) (?:the |my )?last (?:change|edit|action)",
+    "search": r"find (?:text|a word)|search for (?:text|a word)|search (?:the |this )?(?:document|page)",
+    "refresh": r"reload|(?:refresh|reload) (?:the |this )?(?:page|view)",
+    "settings": r"(?:open|change|adjust) (?:the |my )?(?:settings|preferences)",
+    "help": r"(?:get|find|open) help",
+    "previous": r"go (?:back )?to (?:the )?previous (?:page|item)",
+    "next": r"go to (?:the )?next (?:page|item)",
+    "bold": rf"make {_TEXT} bold",
+    "italic": rf"make {_TEXT} italic|italicize {_TEXT}",
+    "underline": rf"underline {_TEXT}",
+}.items()}
+
+
+def _button_goal(phrase):
+    if phrase in meaning.OPERATIONS:
+        return None if phrase == "abstain" else Goal("button", phrase)
+    matches = [label for label, pattern in _BUTTONS.items() if pattern.fullmatch(phrase)]
+    if matches:
+        return Goal("button", matches[0]) if len(matches) == 1 else None
+    # A model should not choose a direction or one half of a compound request.
+    words = set(re.findall("[a-z]+", phrase))
+    if (words & {"before", "after", "plus", "also", "either", "neither", "nor", "no", "avoid"}
+            or len(words.intersection(meaning.OPERATIONS)) > 1):
+        return None
+    larger = words & {"magnify", "enlarge", "increase", "bigger", "larger"}
+    smaller = words & {"shrink", "reduce", "decrease", "smaller"}
+    if "zoom" in words:
+        larger |= words & {"in"}
+        smaller |= words & {"out"}
+        if not larger and not smaller:
+            return None
+    if larger and smaller:
+        return None
+    return Goal("button", phrase, inferred=True)
 
 
 def eligible(image):
@@ -65,7 +115,7 @@ def request(text):
             or re.search(r"[0-9]{4}|\b(?:tab|new|close|switch|select|navigate|remove|reset|disable|enable|unlock|auth|key)\b", label)
             or not meaning.permitted(label if inferred else re.sub("[0-9]", "x", label))):
         return None
-    return Goal(role, label, inferred)
+    return _button_goal(label) if inferred else Goal(role, label)
 
 
 def resolve(session, goal, guard):

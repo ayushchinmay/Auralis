@@ -136,7 +136,7 @@ def named_commands():
 
 
 def purpose_commands():
-    """Spoken requests go through the same opt-in planner as typed requests."""
+    """Common spoken goals must resolve to complete, verified routes without model access."""
     phrases = []
     for name in ("Chrome", "Edge"):
         for request in ("Show me where downloads go", "Show me which tabs are using the most memory",
@@ -199,7 +199,9 @@ def desktop_tab_commands():
     requests.extend(f"Open the tab with the {name}" for name in (
         "Monitor button", "Zoom in button", "Channels button", "Mute checkbox", "Preview button", "Search button",
         "Portrait radio button", "Landscape radio button"))
-    requests.append("Open the tab where I can make things bigger")
+    requests.extend("Open the tab where I can " + goal for goal in (
+        "make things bigger", "make things smaller", "undo the last change", "refresh the page",
+        "open settings", "get help", "print the document", "find text"))
     return {text.lower(): text for text in requests}
 
 

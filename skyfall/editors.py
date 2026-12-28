@@ -135,11 +135,19 @@ def office_resource():
     return "\n".join(lines).encode("ascii")
 
 
+def ambiguous_explorer(text):
+    """In VS Code an unqualified File Explorer step can name two different apps."""
+    if type(text) is not str or not text.isprintable() or len(text) > 240:
+        return False
+    return bool(re.search(r"\b(?:then|and) (?:please )?(?:open|bring up) (?:the )?file explorer"
+                          r"(?:[.?!]?$|,? (?:then|and) )", " ".join(text.lower().split())))
+
+
 def plan(text, app):
     if type(text) is not str or not text.isprintable() or len(text) > 240 or app not in DESTINATIONS:
         return ()
     parts = re.split(r",? (?:and )?then ", " ".join(text.lower().replace("’", "'").split()))
-    if len(parts) > 4:
+    if len(parts) > 4 or (app == "code" and ambiguous_explorer(text)):
         return ()
     routes = []
     for part in parts:

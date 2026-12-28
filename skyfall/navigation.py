@@ -76,7 +76,7 @@ def intent(text, image):
     return browser, action
 
 
-def plan(text, image):
+def fixed_plan(text, image):
     """Resolve the whole request before the first UI action. Never dispatch a partial parse."""
     if not isinstance(text, str) or not text.isprintable() or len(text) > 240:
         return ()
@@ -99,6 +99,14 @@ def plan(text, image):
             routes.pop()  # Opening a section already includes the Settings menu.
         routes.append(item)
     return tuple(routes)
+
+
+def plan(text, image):
+    routes = fixed_plan(text, image)
+    if routes or not isinstance(image, str) or type(text) is not str or len(text) > 240:
+        return routes
+    from .view_phrases import route
+    return route(text, image)
 
 
 def settings_question(text, image):
@@ -128,6 +136,12 @@ def named_app(text, *, ai=False):
     parts = re.split(r",? (?:and )?then ", " ".join(text.lower().replace("’", "'").split()))
     if len(parts) > 4:
         return None
+    from .goal_views import split_scope
+    scoped = {app for part in parts if (app := split_scope(part.rstrip("?.!"))[0])}
+    if len(scoped) == 1:
+        app, = scoped
+        if plan(text, app+".exe"):
+            return app
     matches = []
     for app in APP_NAMES:
         image = app + ".exe"

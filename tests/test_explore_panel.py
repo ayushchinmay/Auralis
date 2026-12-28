@@ -146,9 +146,35 @@ class ExplorePanelTests(TestCase):
             self.assertNotEqual(listen.call_args.kwargs["browser"], "desktop-tabs")
         p.work.explore_tabs.assert_not_called()
 
+    def test_clear_phrasing_needs_only_the_tab_grant_for_automatic_navigation(self):
+        p = self.p
+        phrase = "Open the tab where I can make things bigger"
+        self.assertEqual(voice.desktop_tab_commands()[phrase.lower()], phrase)
+        p.text.set(phrase)
+        self.assertEqual(p.navigation_action(), "Find in tabs")
+        p.open_destination(automatic=True)
+        self.assertIn("zoom in", p.message.call_args.args[1])
+        self.assertNotIn("local AI", p.message.call_args.args[1])
+        p.dispatch.assert_not_called()
+        p.auto_open.set(True)
+        for enabled in (False, True):
+            with self.subTest(ai=enabled):
+                p.ai.set(enabled)
+                self.assertTrue(p.automatic_action())
+                p.controls()
+                p.open_button.configure.assert_called_with(state="normal")
+                p.open_destination(automatic=True)
+                p.voice_draft(SimpleNamespace(text=phrase))
+                self.assertEqual(p.work.explore_tabs.call_count, 2)
+                for call in p.work.explore_tabs.call_args_list:
+                    self.assertEqual(call.args, (phrase,))
+                    self.assertEqual(call.kwargs["boundary"], (17, 33))
+                    self.assertIs(call.kwargs["ai"], enabled)
+                p.work.explore_tabs.reset_mock()
+
     def test_unfamiliar_phrasing_also_needs_ai_permission(self):
         p = self.p
-        p.text.set("Open the tab where I can make things bigger")
+        p.text.set("Open the tab where I can magnify the active illustration")
         p.auto_open.set(True)
         self.assertFalse(p.automatic_action())
         p.controls()
@@ -188,7 +214,9 @@ class ExplorePanelTests(TestCase):
         self.assertTrue(voice.grammar_frame(active))
         for phrase, command in commands.items():
             self.assertEqual(active[phrase], command)
-            self.assertIsNotNone(tab_explore.request(command), command)
+            goal = tab_explore.request(command)
+            self.assertIsNotNone(goal, command)
+            self.assertFalse(goal.inferred, command)
         for context in (None, "named", "puzzle", "code.exe", "chrome.exe", "msedge.exe"):
             self.assertFalse(commands.keys() & voice.vocabulary(False, ask=True, browser=context).keys())
         self.assertFalse(commands.keys() & voice.vocabulary(False, browser="desktop-tabs").keys())

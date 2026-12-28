@@ -113,8 +113,16 @@ permission, window handles or user text in the replay entry.
 
 ### Describing a navigation goal
 
-Require local AI opt-in and an explicit app for each group. Split the
-request into at most four steps before inference. Keep exact routes out
+Require an explicit app for each group or a previously picked window.
+Match common English descriptions against whole phrases for the target
+app. Convert each match to an existing catalog destination and validate
+the complete route again. Reuse the same startup, voice and budget
+permissions as literal view names. Ambiguous requests for File Explorer
+within VS Code require disambiguation. Opening a menu gives no permission
+to change a setting, execute a command or edit content.
+
+For remaining descriptions require local AI opt-in. Split the request
+into at most four steps before inference. Keep exact routes out
 of the prompt. For each unresolved step, restrict candidates by program
 and vocabulary in that step. Never include window data or material from
 the accessibility tree. The model can select a view ID or decline.

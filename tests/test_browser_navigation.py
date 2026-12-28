@@ -111,7 +111,7 @@ class BrowserNavigation(unittest.TestCase):
         work.check = Mock()
         work.check.image_name.return_value = "chrome.exe"
         work.pid, work.handle, work.writable = 1, 2, True
-        query = "Where can I make text larger in Chrome?"
+        query = "Where can I increase the size of lettering in Chrome?"
         stop = ApprovalStop()
         guard = Mock()
         guard.check.side_effect = ProbeError("tabs_cancelled")
