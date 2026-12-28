@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.158.0/Open-Computer-Use-0.158.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.159.0/Open-Computer-Use-0.159.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.158.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.159.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -25,14 +25,20 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.158.0** · In **Ask**, leave the window unselected and open
-**App guide → Tools**. Search 189 destinations by app or task. Try
+**New in 0.159.0** · With one English Chrome window open, ask
+**Check camera and microphone permissions in Chrome**. The assistant
+opens both pages and reports the defaults without changing them.
+Individual sites may have exceptions.
+
+**Find a tool** · In **Ask**, leave the window unselected and open
+**App guide → Tools**. Search 190 destinations by app or task. Try
 `VS Code git`, then choose **Preview** to review the command or **Open**
 to jump to Source Control. Windows Settings opens directly. Other apps
 must be running unless you allow startup in Ask.
 
 | Try this in Ask | What the assistant does |
 | --- | --- |
+| "Where is my browsing history in Chrome?" | Opens Chrome History without opening any entries. Your history will be visible on screen. |
 | "Open favorites in Edge" | Opens the full Favorites page and checks the destination. |
 | "Open Chrome to investigate missing downloads then select the newest PDF in Downloads" | Checks history and download settings, then selects the PDF in File Explorer. |
 | “Which Chrome tab uses the most CPU?” | Compares visible tab readings in Chrome or Edge and shows the result beside the cursor. |
@@ -62,7 +68,8 @@ transitions, choose **Settings → Cursor & overlays → Instant**, save and res
 ![The pointer moves from the browser menu to More tools and Task manager](docs/menu-motion.gif)
 
 The pointer turns smoothly near the screen edge and its mint glow fades
-on arrival. This synthetic menu uses the Windows renderer. Movement is slowed four
+on arrival. Labels fade in beside the destination as the pointer approaches.
+This synthetic menu uses the Windows renderer. Movement is slowed four
 times and captions pause for readability. In the app, a fast action
 can finish before its caption appears. Watch the pointer [turn as a
 submenu opens](docs/menu-redirect.gif).
