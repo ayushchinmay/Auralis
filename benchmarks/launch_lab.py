@@ -1031,6 +1031,13 @@ def exercise_start(name, home, job, task):
             check(follow_draft.text == "What about memory" and not follow_draft.review_only, "follow speech")
             check(combined_draft.text == phrase and not combined_draft.review_only, "combined speech")
 
+        if task in ("app", "code"):
+            with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+                audio = synthesize(sample, "now open extensions", "Zira")
+                next_draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                        Event(), ask=True, browser="named")
+            check(next_draft.text == "Now open extensions" and not next_draft.review_only, "follow-up speech")
+
         if task in ("sequence-review", "sequence-stop"):
             stack.enter_context(patch.object(subprocess, "Popen", ObservePointer))
 
@@ -1233,7 +1240,10 @@ def exercise_start(name, home, job, task):
             root.update()
             choices = {button.cget("text"): button for button in panel.app_choices.winfo_children()
                        if button.winfo_class() == "Button"}
-            check(len(choices) == len(launch.CATALOG) + 6 and all(b.winfo_ismapped() for b in choices.values()), "app choices")
+            expected_choices = {item.title for item in launch.CATALOG.values()} | {
+                "Downloads folder", "Documents folder", "Pictures folder", "Screenshots folder",
+                "Camera Roll folder", "Saved Pictures folder", "Windows Settings", "Sound settings", "Display settings"}
+            check(set(choices) == expected_choices and all(b.winfo_ismapped() for b in choices.values()), "app choices")
             size = (root.winfo_width(), root.winfo_height())
             choices["Chrome"].invoke()
             root.update()
@@ -1299,6 +1309,30 @@ def exercise_start(name, home, job, task):
                 panel.open_button.invoke()
                 wait()
                 check(len(children)==1 and "Switched" in panel.detail.cget("text"), "duplicate startup")
+            if task in ("app", "code"):
+                original = requested[0]
+                requested.clear()
+                panel.text.set(next_draft.text)
+                panel.preview()
+                check(not requested and "same window" in panel.detail.cget("text"), "follow-up preview")
+                if not panel.auto_open.get():
+                    panel.auto_toggle.invoke()
+                with patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")):
+                    panel.voice_draft(next_draft)
+                    wait()
+                check(requested == [original] and len(children) == 1, "wrong window " + panel.detail.cget("text"))
+                if task == "code":
+                    check_code(original, pid, "addons")
+                    panel.text.set("Now open Source Control then Output")
+                    panel.open_button.invoke()
+                    wait()
+                    check_code(original, pid, "scm")
+                    check_code(original, pid, "output")
+                    keys.extend(["addons", "scm", "output"])
+                else:
+                    check(dict(lab.windows(desk, pid))[original].startswith("Extensions"), "wrong browser page")
+                    keys.append("extensions")
+                check(len(children) == 1 and all(h == original for h in requested), "unexpected launch")
             panel.practice()
             wait()
             check(not panel.allow_start.get() and not panel.auto_open.get(), "start permission survived")

@@ -268,6 +268,8 @@ def trial(task, desk, name, pid, hwnd, desktop, exe, stack, audio):
             panel.auto_toggle.invoke()
             request(draft.text, 0, draft=draft)
             check("Buffer 100 ms. Project 44,100 Hz. Default 44,100 Hz." in panel.detail.cget("text"), "wrong readings")
+            request("Now open Playback settings",1)
+            request("Now open Audio timing",0)
             request(panel.work.app_replay,0,status="present")
             check("Buffer 100 ms" in panel.detail.cget("text"), "repeat")
             request("Open playback settings in Audacity",1)

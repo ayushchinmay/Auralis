@@ -86,6 +86,51 @@ class NamedWindowTests(TestCase):
         self.assertIsNone(self.work.check)
         self.assertFalse(self.work.writable)
 
+    def test_followup_requires_recent_window_and_complete_fixed_route(self):
+        from skyfall.guide_tools import catalog
+        from skyfall.navigation import ToolContext, next_tool
+        for name, rows in catalog():
+            if name != "Windows Settings":
+                for row in rows:
+                    previous = ToolContext(row.app, 99, 501)
+                    self.assertEqual(next_tool(previous, "Now open " + row.title), ((row.app, row.key),))
+        code = ToolContext("code", 99, 501)
+        chrome = ToolContext("chrome", 99, 501)
+        words = vocabulary(False, ask=True, browser="named")
+        command = words["now open extensions"]
+        self.assertEqual(next_tool(code, command), (("code", "addons"),))
+        self.assertEqual(next_tool(chrome, command), (("chrome", "extensions"),))
+        self.assertEqual(next_tool(code, "Now open Search then Problems"), (("code", "find"), ("code", "problems")))
+        for bad in ("Open Search", "Now open Search then delete", "Now open Extensions in Edge",
+                    "Now open a terminal", "Now open Search\n", "Now open Settings then run git"):
+            self.assertFalse(next_tool(code, bad), bad)
+        self.assertFalse(next_tool(None, command))
+        self.assertFalse(next_tool(ToolContext("code", 99, 501, code.created - 121), command))
+
+    def test_followup_cannot_start_an_app_or_move_to_another_window(self):
+        with (self.windows(), patch("skyfall.launch.start") as start,
+              patch("skyfall.navigation.navigate_many", return_value=["opened"]) as native):
+            def request(text):
+                return self.work.navigate_named(text, boundary=(77,900), stop=self.signal, ai=True, allow_start=True)
+            self.assertEqual(request("Now open extensions").outcome, "abstain")
+            native.assert_not_called()
+            self.browser("settings")
+            self.assertEqual(request("Now open extensions").outcome, "opened")
+            self.assertEqual(native.call_args.args[3], (("chrome", "extensions"),))
+            self.assertEqual(self.work.app_replay, "Open Extensions in Chrome")
+            for roots, reason in (([], "named_missing"), ([(99, 502, 12)], "named_changed"),
+                                  ([(100, 501, 12)], "named_changed")):
+                self.desktop.roots.return_value = [(99, 501, 12)]
+                self.browser("settings")
+                native.reset_mock()
+                self.desktop.roots.return_value = roots
+                with self.assertRaisesRegex(ProbeError, reason):
+                    request("Now open extensions")
+                native.assert_not_called()
+                self.assertIsNone(self.work.tool_context)
+            start.assert_not_called()
+            self.session.model_call.assert_not_called()
+
     def test_no_guessing_and_no_launch(self):
         for roots, reason in [
                 ([], "named_missing"),

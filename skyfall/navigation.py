@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 import os
 import re
 import subprocess
+from time import monotonic
 
 from .interruption import DispatchGuard, DispatchNotice
 from .windows import compiled_helper
@@ -139,6 +140,27 @@ def fixed_plan(text, image):
             routes.pop()  # Opening a section already includes the Settings menu.
         routes.append(item)
     return tuple(routes)
+
+
+@dataclass(frozen=True, repr=False)
+class ToolContext:
+    app: str
+    pid: int
+    handle: int
+    created: float = field(default_factory=monotonic)
+
+
+def continuing(text):
+    return type(text) is str and text.strip().lower().startswith("now open ")
+
+
+def next_tool(context, text):
+    """Only resolve complete, fixed navigation requests in the last verified app."""
+    if (not continuing(text) or not text.isprintable() or len(text) > 240
+            or type(context) is not ToolContext or context.app not in APP_NAMES
+            or not 0 <= monotonic() - context.created < 120):
+        return ()
+    return fixed_plan(text.strip()[4:], context.app + ".exe")
 
 
 def plan(text, image):

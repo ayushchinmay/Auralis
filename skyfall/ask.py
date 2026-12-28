@@ -117,7 +117,7 @@ class Workspace:
         self.writable = self.restore = False
         self._view_binding = self._pending_phrase = None
         self.completed = 0
-        self.tab_context = None
+        self.tool_context = self.tab_context = None
         self.app_replay = None
         self.tab_replay = ""
         self.tree_replay = ""
@@ -191,7 +191,7 @@ class Workspace:
             self.session.disconnect()
 
     def close(self):
-        self.tab_context = None
+        self.tool_context = self.tab_context = None
         self.app_replay = None
         self.plan_memory.clear()
         self.preference_heading = None
@@ -629,7 +629,7 @@ class Workspace:
             raise ProbeError("tabs_window")
         from . import workspace_plan
         follow = workspace_plan.follow_steps(self, text) if workspace else ()
-        self.tab_context = self.app_replay = None
+        self.tool_context = self.tab_context = self.app_replay = None
         if follow:
             if explicit is not False:
                 raise ProbeError("named_changed")
@@ -680,12 +680,21 @@ class Workspace:
         """Grant only this request. Never connect the discovered app to other tools."""
         from . import launch
         from .interruption import DispatchGuard
-        from .navigation import cost, named_app, preference_page
+        from .navigation import ToolContext, continuing, cost, named_app, next_tool, preference_page
         if (os.name != "nt" or self.pid is not None or self.check is not None or
                 boundary is None or stop is None):
             raise ProbeError("tabs_window")
-        explicit = launch.request(text)
-        app, command = explicit or (named_app(text, ai=ai), text)
+        prior = self.tool_context if continuing(text) else None
+        self.tool_context = self.tab_context = None
+        if continuing(text):
+            routes = next_tool(prior, text)
+            if not routes:
+                return Review("navigation", "Name the app", "No matching recent tool. Include the app name.", "abstain")
+            explicit, allow_start = None, False
+            app, command = prior.app, text.strip()[4:]
+        else:
+            explicit = launch.request(text)
+            app, command = explicit or (named_app(text, ai=ai), text)
         if not app:
             raise ProbeError("tabs_window")
         if stop.is_set():
@@ -693,7 +702,12 @@ class Workspace:
         self.app_replay = None
         # Resolve before launch. An abstention or over-budget command must
         # have no side effects, including starting the named program.
-        prepared = self._plan_navigation(command, app+".exe", boundary, stop, ai) if command else ((), False)
+        if prior:
+            prepared = routes, False
+            if cost(routes) > self.session.config["safety"]["max_batch"]:
+                return Review("navigation", "Batch limit", "Use fewer steps.", "abstain")
+        else:
+            prepared = self._plan_navigation(command, app+".exe", boundary, stop, ai) if command else ((), False)
         if isinstance(prepared, Review):
             return prepared
         spare = self.session.config["safety"]["max_batch"] - cost(prepared[0])
@@ -703,12 +717,26 @@ class Workspace:
             options["browser_route"] = (self.session.run, prepared[0])
         with launch.acquire(app, boundary, stop, allow_start=allow_start is True and fits, **options) as (window, launched):
             pid, handle, verify, focus = window
+            if prior:
+                if launched or pid != prior.pid:
+                    raise ProbeError("named_changed")
+                if handle != prior.handle:
+                    # select() can return the original editor's validated Preferences
+                    # dialog after a first request opened it. Check ownership again.
+                    from . import named_window
+                    if not options.get("preferences") or app not in ("audacity", "pcbnew", "eeschema"):
+                        raise ProbeError("named_changed")
+                    desktop = named_window.Desktop()
+                    if desktop.owner(handle, 4) != prior.handle or desktop.owner(prior.handle, 6) != handle:
+                        raise ProbeError("named_changed")
+                    verify(stop)
             if command:
                 result = self._navigate(prepared, pid, handle, verify, boundary, stop, focus,
                                         spare=spare - int(launched))
                 if result.outcome in ("opened", "present") and not stop.is_set():
                     from .app_sequence import Step, replay_command
                     self.app_replay = replay_command((Step(app, explicit=bool(explicit)),), (prepared,))
+                    self.tool_context = ToolContext(app, pid, handle)
                 return result
             with DispatchGuard(boundary, stop, target_focus=handle) as guard:
                 verify(stop)
@@ -721,6 +749,7 @@ class Workspace:
             self.session.run.emit(dict(event="application", status=state))
             if not stop.is_set():
                 self.app_replay = "Open " + launch.CATALOG[app].title
+                self.tool_context = ToolContext(app, pid, handle)
             return Review("navigation", launch.CATALOG[app].title,
                           "Started and verified." if launched else "Switched to the open window.", state)
 

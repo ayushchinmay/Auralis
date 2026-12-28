@@ -341,6 +341,9 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                     phrases["run routine " + name.lower()] = "Run routine " + name
                 tools = named_commands()
                 phrases.update(tools)
+                for spoken, command in tools.items():
+                    phrase = spoken.rsplit(" in ", 1)[0]
+                    phrases["now " + phrase] = "Now " + command.rsplit(" in ", 1)[0].replace("Open ", "open ", 1)
                 phrases.update(purpose_commands())
                 from .workspace_plan import FOLLOW_UPS, LAUNCH_SPOKEN, REPEAT, SPOKEN
                 phrases.update((phrase.lower(), phrase) for phrase in FOLLOW_UPS)

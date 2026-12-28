@@ -10,6 +10,7 @@ from threading import Thread
 import tkinter as tk
 
 from . import theme, workspace_plan
+from .navigation import continuing, next_tool
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
 from .editors import IMAGES as EDITOR_IMAGES, NAMES as EDITOR_NAMES
@@ -916,6 +917,8 @@ class Panel(RoutinePanel):
         if getattr(draft, "review_only", False) is True:
             self.message("Review what I heard", "Check or edit the request before continuing. No action has run.")
             return
+        if continuing(draft.text) and not self.named_app():
+            return self.message("Name the app", "Try Open Search in VS Code. Follow-ups last two minutes.")
         if workspace_plan.follow_metric(draft.text) and not self.app_steps():
             return self.message("Name the browser", "Try Which Chrome tab uses the most CPU? Follow-ups last two minutes.")
         if routine_request(draft.text):
@@ -1033,6 +1036,9 @@ class Panel(RoutinePanel):
                 not self.target_image and not self.pid_text.get().strip()):
             from .launch import request
             from .navigation import named_app
+            if continuing(self.text.get()):
+                routes = next_tool(self.work.tool_context, self.text.get())
+                return routes[0][0] if routes else None
             if command := request(self.text.get().strip()):
                 return command[0]
             return named_app(self.text.get().strip(), ai=self.ai.get())
@@ -1107,7 +1113,7 @@ class Panel(RoutinePanel):
         if verified or self.work.plan_memory.prefill(steps):
             from .app_sequence import replay_command
             if verified and self.work.app_replay == replay_command(verified, [(s.routes(), False) for s in verified]):
-                self.work.tab_context = self.work.app_replay = None
+                self.work.tool_context = self.work.tab_context = self.work.app_replay = None
             self.work.plan_memory.forget(steps)
             self.reset()
 
@@ -1122,6 +1128,8 @@ class Panel(RoutinePanel):
         from .tab_titles import request as by_title
         from .websites import request as website
         if os.name == "nt" and self.ask_mode.get():
+            if continuing(self.text.get()):
+                return "Open" if self.named_app() else None
             if routine_request(self.text.get()):
                 return "Run routine" if self.reviewed_routine and self.routine_scope() else None
             if task := rule_request(self.text.get()):
@@ -1627,6 +1635,8 @@ class Panel(RoutinePanel):
             return
         if origin is None:
             self.stop.clear()
+        if not continuing(text):
+            self.work.tool_context = None
         if not workspace_plan.follow_metric(text):
             self.work.tab_context = None
         if action == "Open Settings":
@@ -1729,9 +1739,19 @@ class Panel(RoutinePanel):
                      else "Opening tool…", "Move the mouse or press Esc to stop.")
         named = self.named_app()
         navigate = self.work.navigate_named if named else self.work.navigate
-        options = {"allow_start": self.allow_start.get() or action == "Open app"} if named else {}
+        options = {"allow_start": not continuing(text) and (self.allow_start.get() or action == "Open app")} if named else {}
+
+        def show_tool(result):
+            detail = result.detail
+            if named in ("code", "chrome", "msedge") and result.outcome in ("opened", "present"):
+                from .launch import CATALOG
+                example = "Settings" if "extensions" in text.lower() else "Extensions"
+                detail += f'\nFor two minutes, try "Now open {example}" in the same {CATALOG[named].title} window.'
+                self.detail.configure(height=0)
+            self.message(result.title, detail)
+
         self.dispatch(lambda: navigate(text, boundary=boundary, stop=self.stop, ai=ai, **options),
-                      lambda result: self.message(result.title, result.detail), cancellable=True)
+                      show_tool, cancellable=True)
 
     def open_documents(self):
         if self.busy or self.closing:
@@ -1984,7 +2004,7 @@ class Panel(RoutinePanel):
         self.work.plan_memory.clear()
         self.work.sudoku_receipt = self.work.sudoku_target = None
         self.auto_sites.set(False)
-        self.work.tab_context = self.work.app_replay = None
+        self.work.tool_context = self.work.tab_context = self.work.app_replay = None
         self.auto_open.set(False)
         self.allow_start.set(False)
         self.auto_sudoku.set(False)
@@ -2386,7 +2406,7 @@ class Panel(RoutinePanel):
         self.work.plan_memory.clear()
         self.work.sudoku_receipt = self.work.sudoku_target = None
         self.work.rule_receipt = None
-        self.work.tab_context = self.work.app_replay = None
+        self.work.tool_context = self.work.tab_context = self.work.app_replay = None
         find = self.find_mode.get()
         for button in (self.undo, self.replay, self.apply, self.forget, self.remember, self.crop_button, self.names_button):
             button.pack_forget()
@@ -2486,6 +2506,8 @@ class Panel(RoutinePanel):
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        if continuing(text) and not self.named_app():
+            return self.message("Name the app", "Try Open Search in VS Code. Follow-ups last two minutes.")
         if workspace_plan.follow_metric(text) and not self.app_steps():
             return self.message("Name the browser", "Try Which Chrome tab uses the most CPU? Follow-ups last two minutes.")
         if workspace_plan.repeat_request(text) and not self.app_steps():
@@ -2515,6 +2537,12 @@ class Panel(RoutinePanel):
         if app := self.named_app():
             from .launch import CATALOG, request as start_request
             from .navigation import DEVICE_PREVIEW, device_pair, plan, preview_path
+            if continuing(text):
+                routes = next_tool(self.work.tool_context, text)
+                path = " > ".join(preview_path(*step) for step in routes)
+                self.detail.configure(height=0)
+                return self.message(CATALOG[app].title + " follow-up",
+                                    "Use the same window only. " + path + ". No apps will start.")
             explicit = start_request(text)
             command = explicit[1] if explicit else text
             routes = plan(command, app + ".exe") if command else ()

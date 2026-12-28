@@ -1010,6 +1010,28 @@ a momentary reading. A dash counts as unavailable. If no numeric
 reading can be verified, the window stays open for inspection.
 The assistant never ends a process or closes a tab during this check.
 
+### Continue in the same app
+
+On the Windows development branch, start in Ask without a picked window.
+After a verified app request, type or say **Now open** followed by a tool
+name. The previous app determines the destination. For example, try these
+with a single running window of each app.
+
+| Start with | Follow up with | Result |
+| --- | --- | --- |
+| Open Chrome | Now open Extensions | Chrome opens its Extensions page. |
+| Open Search in VS Code | Now open Extensions | VS Code shows the Extensions sidebar. |
+| Open Extensions in VS Code | Now open Source Control then Output | VS Code visits both views in order. |
+| Open Audio settings in Audacity | Now open Playback settings | The same editor switches its Preferences page. |
+
+Use **Preview** to see the app and path. With automatic tool opening enabled,
+Enter or voice runs a recognized route. The last successful app stays in
+scope for two minutes. The assistant checks the process and window again,
+including ownership for a Preferences dialog. It cannot launch another app
+or choose a replacement window for a follow-up. If the previous window is
+unavailable, a dialog blocks navigation or the command is unfamiliar, name
+the app again. The **Now open** command uses built-in routes without a model.
+
 ### Follow up on browser resource use
 
 In the Windows development build after 0.160.0, start with one running

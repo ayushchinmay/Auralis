@@ -508,6 +508,8 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
             complete.append("File Explorer → " + detail)
     if not stop.is_set() and not file_goal:
         work.app_replay = replay_command(steps, prepared)
+        if not step.tab_metric and step.app in navigation.APP_NAMES:
+            work.tool_context = navigation.ToolContext(step.app, pid, handle)
         if len(steps) == 1 and readings and readings[-1].manager and work.app_replay:
             from .workspace_plan import TabContext
             work.tab_context = TabContext(step.app, step.tab_metric, pid, readings[-1].manager, work.app_replay)
