@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.131.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.132.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.131.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.132.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -78,6 +78,12 @@ and choose **Open apps**. For existing windows, try “Open Explorer in
 VS Code then open Task Manager in Chrome” and choose **Run tools**.
 **Replay apps** previews the last verified sequence without another
 model call. See [multi-app requests and permissions](docs/setup.md#use-several-apps-in-one-request).
+
+**Open Windows apps together.** Try “Open Paint and Notepad” with no
+window picked. These two preview entries require the Microsoft Store
+x64 versions in the default location. The agent can start or switch to
+them. It leaves their documents untouched. Windows may restore a previous
+session. See [app scope](docs/setup.md#open-an-application).
 
 **Ask for an outcome.** Try “Help me review my Git changes and see
 which tabs use the most memory in Chrome”. **Run plan** opens VS Code

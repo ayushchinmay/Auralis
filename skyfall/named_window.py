@@ -12,6 +12,7 @@ import ntpath
 import os
 import time
 
+from . import store_apps
 from .ollama import ProbeError
 from .target import bind
 
@@ -37,12 +38,16 @@ APPS = {
 # separate, smaller sets of applications and actions.
 WINDOWS_APPS = {
     **APPS,
+    **{app: (category, relative) for app, (_, category, relative) in store_apps.APPS.items()},
     "onenote": ("Framework::CFrame", r"Microsoft Office\root\Office16\ONENOTE.EXE"),
     "explorer": ("CabinetWClass", "explorer.exe"),
 }
 
 
 def _paths(app, folder):
+    if app in store_apps.APPS:
+        yield store_apps.path(app, folder(PROGRAMS))
+        return
     relative = WINDOWS_APPS[app][1]
     for source in ((WINDOWS,) if app == "explorer" else (PROGRAMS, X86, LOCAL)):
         if source == LOCAL and app not in ("chrome", "msedge", "code"):
@@ -136,6 +141,8 @@ def _matching(desktop, app, paths, stop):
                 continue
             if ntpath.normcase(path) not in paths:
                 raise ProbeError("named_unavailable")
+            if app in store_apps.APPS and not store_apps.matches(app, path, check.package_identity()):
+                raise ProbeError("launch_untrusted")
             yield candidate
 
 

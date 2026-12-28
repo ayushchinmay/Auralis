@@ -80,13 +80,26 @@ cannot authorize startup.
 
 Only the absence of a matching window can trigger a start. Recheck
 absence after verifying one standard installation. Require an unelevated
-panel, lock the image and its ancestors against replacement, reject
+panel. For traditional desktop apps, lock the image and its ancestors against replacement, reject
 reparse points and check the embedded signature, signer and signed
 version resource. File Explorer also requires a matching desktop shell.
 Use the fixed executable directly, with no user arguments, shell command,
 document or URL. Normal profile loading can still run extensions,
 restore previous work and start network activity. Users need to trust
 their Windows installation, certificate store and application profiles.
+
+Paint and Notepad have a separate package check. Require one current-user
+x64 main registration for the fixed Microsoft package family, the
+[Store origin](https://learn.microsoft.com/en-us/windows/win32/api/appmodel/nf-appmodel-getstagedpackageorigin)
+and an exact versioned WindowsApps path. Recheck the registration before
+[activation](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-iapplicationactivationmanager-activateapplication).
+Only the fixed family plus its App entry is passed, with no arguments.
+Require the worker desktop to be receiving input before calling the
+activation broker. Store launches in a VM require its interactive desktop.
+Require the returned PID, expected window class, process image, package
+full name and app user model ID. Never fall back to an executable alias.
+Windows controls package updates. A replacement during activation may
+open a new version and fail verification. No automatic retry follows.
 
 The [Windows trust check](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/nf-wintrust-winverifytrust)
 requires success and uses [cache-only retrieval](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/ns-wintrust-wintrust_data).
@@ -185,7 +198,8 @@ must not trigger another action.
 
 Resolve the entire command and all optional model selections before
 acting. Permit two to four distinct catalog apps in order. Verify and
-hold the original panel, signed images and existing processes. Charge
+hold the original panel, signed desktop images and existing processes.
+For Store apps retain the verified versioned path and recheck before activation. Charge
 the shared action budget for all required startups before the first
 effect. Recheck missing windows before launching. Never replace a
 vanished preselected window by starting the application.

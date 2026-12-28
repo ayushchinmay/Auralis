@@ -34,7 +34,7 @@ class AppSequenceTests(TestCase):
                      "Open Chrome then show bookmarks bar then open Excel", "Open Excel and Excel",
                      "Open the task manager in Chrome then open VS Code",
                      "Open Keyboard Shortcuts in KiCad then open Word", "Open Word and Chrome\n",
-                     "Open Chrome then open Notepad", "Open Chrome, Edge, Word, Excel, OneNote",
+                     "Open Chrome then open Notepad with notes.txt", "Open Chrome, Edge, Word, Excel, OneNote",
                      "Open Chrome then open VS Code then open Chrome", "Open Chrome",
                      "Open Word and start Edge --help", "Open Word then go to https://example.org",
                      "Open VS Code then open file explorer then open Word",

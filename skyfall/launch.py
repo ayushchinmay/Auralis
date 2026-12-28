@@ -7,7 +7,7 @@ import re
 import subprocess
 import time
 
-from . import named_window, target, win_trust
+from . import named_window, store_apps, target, win_trust
 from .interruption import DispatchGuard, input_boundary
 from .ollama import ProbeError
 
@@ -24,6 +24,8 @@ class Application:
 MS = "Microsoft Corporation"
 KICAD = "KICAD SERVICES CORPORATION"
 CATALOG = {
+    "mspaint": Application("Paint", MS, "paint", "paint", ("ms paint", "microsoft paint")),
+    "notepad": Application("Notepad", MS, "notepad", "notepad", ("windows notepad",)),
     "chrome": Application("Chrome", "Google LLC", "google chrome", "chrome", ("google chrome",)),
     "msedge": Application("Edge", MS, "microsoft edge", "edge", ("microsoft edge",)),
     "code": Application("VS Code", MS, "visual studio code", "vs code", ("visual studio code", "vscode")),
@@ -72,6 +74,11 @@ def verified(app, path, handle):
 
 @contextmanager
 def executable(app, desktop):
+    if app in store_apps.APPS:
+        # Windows owns the package files. Pin the resolved version and
+        # check it again immediately before activation and on window bind.
+        yield Path(store_apps.path(app, desktop.folder(named_window.PROGRAMS)))
+        return
     try:
         paths = [Path(p) for p in dict.fromkeys(named_window._paths(app, desktop.folder)) if Path(p).is_file()]
         if not paths:
@@ -170,7 +177,7 @@ def start(app, boundary, stop):
 
 
 def _start_checked(app, desktop, path, boundary, stop, verify_source):
-    """Caller holds the signed image lock and the original panel lease."""
+    """Caller holds the image lock or Store path, and the original panel lease."""
     with DispatchGuard(boundary, stop) as guard:
         allowed = {_shell_pid(desktop, path)} if app == "explorer" else set()
         _absent(desktop, app, set(named_window._paths(app, desktop.folder)), stop)
@@ -181,8 +188,18 @@ def _start_checked(app, desktop, path, boundary, stop, verify_source):
     # foreground watcher while the new app creates its splash window.
     if stop.is_set() or input_boundary() != boundary:
         raise ProbeError("tabs_cancelled")
-    child = _spawn(path)
-    allowed.add(child.pid)
+    if app in store_apps.APPS:
+        with store_apps.manager() as activate:
+            if Path(store_apps.path(app, desktop.folder(named_window.PROGRAMS))) != path:
+                raise ProbeError("named_changed")
+            _absent(desktop, app, {str(path).lower()}, stop)
+            verify_source()
+            if stop.is_set() or input_boundary() != boundary:
+                raise ProbeError("tabs_cancelled")
+            allowed.add(activate(app))
+    else:
+        child = _spawn(path)
+        allowed.add(child.pid)
     return _wait(desktop, app, path, allowed, boundary, stop)
 
 

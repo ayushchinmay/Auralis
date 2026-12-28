@@ -1,5 +1,19 @@
 # Open Computer Use measurements
 
+## Store application startup preview in 0.132.0
+
+Source and installed trials resolved the two installed Microsoft Store
+packages and recognized synthesized “Open Paint”, “Open Notepad” and
+“Open Paint and Notepad” on a private desktop. The installed trial
+confirmed the activation guard rejected that desktop. A separate check
+bound and released the Windows activation interface without starting apps.
+
+Unit tests simulated activation, interruption, registration changes and
+process identity mismatches. No Store app was opened during testing.
+Live startup, package process identity and foreground handoff still need
+an interactive disposable VM. The isolated 0.131.0 upgrade passed recovery,
+preferences, routine retention, restart, uninstall and note retention checks.
+
 ## Nested Office navigation in 0.131.0
 
 On a private Windows desktop the packaged helper selected Home, expanded

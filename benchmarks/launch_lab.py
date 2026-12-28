@@ -520,11 +520,33 @@ def sequence(panel, task, children, requested, run, desk, wait):
 
 def exercise_start(name, home, job, task):
     check(branch().startswith("lab/") and task in ("chrome","msedge","code","app","stop","ai","pcbnew","eeschema",
-                                                "puzzle-chrome", "puzzle-msedge", *SEQUENCES), "lab request")
+                                                "puzzle-chrome", "puzzle-msedge", "store-voice", *SEQUENCES), "lab request")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir())
           and home.parent.parent == Path("artifacts/runs").resolve(), "blank lab required")
+    if task == "store-voice":
+        # Store activation may escape a private desktop. Only resolve registrations
+        # and recognize synthesized audio here. Never invoke the activation broker.
+        from skyfall import app_sequence, store_apps
+        check(not store_apps._input_desktop(), "Store activation must be blocked on a private desktop")
+        run = Run()
+        desktop = named_window.Desktop()
+        with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+            for words, apps in (("open paint", ["mspaint"]), ("open notepad", ["notepad"]),
+                                ("open paint and notepad", ["mspaint", "notepad"])):
+                audio = synthesize(sample, words, "Zira")
+                draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                   Event(), ask=True, browser="named")
+                check(draft.text and draft.text.lower() == words, "unexpected draft for " + words)
+                if len(apps) == 1:
+                    check(launch.request(draft.text) == (apps[0], ""), "wrong application")
+                    with launch.executable(apps[0], desktop) as path:
+                        check(path.name == apps[0]+".exe", "wrong package")
+                else:
+                    check([s.app for s in app_sequence.parse(draft.text)] == apps, "wrong sequence")
+        run.finish(False)
+        return "two registrations and three voice requests verified without activation"
     puzzle = task.startswith("puzzle-")
     app = {"app": "chrome", "stop": "chrome", "ai": "code"}.get(task, task.removeprefix("puzzle-"))
     kicad = app in ("pcbnew", "eeschema")

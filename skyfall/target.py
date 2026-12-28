@@ -74,6 +74,20 @@ def _windows(pid, window):
             path = image_path()
             return os.path.basename(path) if path else None
 
+        def package_identity():
+            check()
+            values = []
+            for fn in (kernel.GetPackageFullName, kernel.GetApplicationUserModelId):
+                query = api(fn, w.LONG, w.HANDLE, c.POINTER(w.UINT), w.LPWSTR)
+                buf = c.create_unicode_buffer(256)
+                size = w.UINT(len(buf))
+                if query(process, c.byref(size), buf) or not buf.value:
+                    return None
+                values.append(buf.value)
+            check()
+            return tuple(values)
+
+        check.package_identity = package_identity
         check.image_path = image_path
         check.image_name = image_name
         check()

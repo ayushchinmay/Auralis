@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.131.0
+# Install Open Computer Use 0.132.0
 
 ## Find a file in Explorer
 
@@ -300,6 +300,15 @@ window, edit the PID, change modes or restart.
 | VLC | Start or switch, then [open a Tools dialog](#open-a-vlc-tool) |
 | Audacity | Start or switch, then [open a Preferences page](#open-audacity-preferences) |
 | OneNote, File Explorer | Start or switch only |
+| Paint, Notepad | Start or switch only, Microsoft Store x64 preview |
+
+Try “Open Paint”, “Open Notepad” or “Open Paint and Notepad”. Leave
+the PID blank. Windows may restore previous tabs in either app. These
+commands never specify a document or type into the window. The preview
+requires the Microsoft Store packages on the system drive under Program
+Files. An older desktop version or an app execution alias cannot substitute.
+Package discovery and speech have isolated checks. Live Store activation
+and foreground handoff still need validation in a disposable Windows VM.
 
 Use a trusted installation. The catalog matches specific Windows
 installation paths, publishers, products and window classes. It targets
@@ -1139,8 +1148,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.131.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.131.0.txt)
+1. Get **Open-Computer-Use-0.132.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.132.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

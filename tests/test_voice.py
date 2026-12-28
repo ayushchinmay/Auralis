@@ -221,16 +221,16 @@ class VoiceTests(unittest.TestCase):
     def test_bounded_grammar_and_failed_handshake(self):
         self.assertTrue(grammar_frame({"a"*80: 1, "b"*80: 2}))
         suffixes = [chr(97+i//26) + chr(97+i%26) + suffix
-                    for suffix in ("a", "b", "c", "d") for i in range(600)]
+                    for suffix in ("a", "b", "c", "d") for i in range(640)]
         boundary = ["a"*68+s for s in suffixes[:1024]]
         boundary[0] += "b"
         self.assertEqual(len(grammar_frame(dict.fromkeys(boundary))), 72*1024+4)
         boundary[0] += "b"
         with self.assertRaisesRegex(ProbeError, "voice_engine"):
             grammar_frame(dict.fromkeys(boundary))
-        self.assertTrue(grammar_frame(dict.fromkeys(suffixes[:2380])))
+        self.assertTrue(grammar_frame(dict.fromkeys(suffixes[:2460])))
         for words in ({"first": 1}, {"first": 1, "  ": 2}, {"first": 1, "x|y": 2},
-                      {"first": 1, "a"*81: 2}, dict.fromkeys(suffixes[:2381]),
+                      {"first": 1, "a"*81: 2}, dict.fromkeys(suffixes[:2461]),
                       dict.fromkeys("a"*75+s for s in suffixes[:1000])):
             with self.assertRaisesRegex(ProbeError, "voice_engine"):
                 grammar_frame(words)

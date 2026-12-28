@@ -62,7 +62,7 @@ class LaunchTests(unittest.TestCase):
     def test_no_free_form_arguments_or_implicit_partial_launch(self):
         for text in ("Open chrome.exe", "Open Chrome --help", "Open Chrome https://example.org",
                      "Open Word then save", "Open Edge and open settings in Chrome",
-                     "Open Word and Excel", "Open Chrome then delete downloads", "Open notepad",
+                     "Open Word and Excel", "Open Chrome then delete downloads", "Open notepad.exe",
                      "Open VS Code then run task", "Open Word\n", "Launch calculator", "open command prompt",
                      "start excel /safe", "Open ...", "please launch Chrome;exit", "open chrome and open passwords",
                      "Open Chrome then open settings then remove account", "Open powershell", "", 7):
