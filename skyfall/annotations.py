@@ -1,7 +1,8 @@
 """Pipe to the owned Windows ink process. No text is written to the run log."""
 
 from base64 import b64encode
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
+from contextvars import ContextVar
 import os
 from threading import Condition, Thread
 from time import monotonic
@@ -97,6 +98,54 @@ class Annotations:
 
     def clear(self):
         self._send("clear")
+
+
+_pointer = ContextVar("navigation_pointer", default=None)
+
+
+@contextmanager
+def pointer_batch(run, stop, count):
+    """One passive surface per approved sequence, never shared across requests."""
+    from .audit import Run
+    from .interruption import ApprovalStop, StopSignal
+    if (count < 2 or os.name != "nt" or not isinstance(run, Run)
+            or not isinstance(stop, ApprovalStop) or stop.is_set() or _pointer.get() is not None):
+        yield
+        return
+
+    stack = ExitStack()
+    token = None
+    try:
+        try:
+            path = stack.enter_context(compiled_helper(run, "Annotations"))
+            signal = StopSignal()
+            stack.callback(signal.close)
+            stop.attach(signal)
+            stack.callback(stop.detach, signal)
+            child, _ = stack.enter_context(helper_process(path, "pointer", signal.key, run=run))
+            stack.callback(signal.set)
+            token = _pointer.set((run, stop, child))
+        except (OSError, ProbeError, RuntimeError):
+            # A missing renderer leaves each navigator's own pointer in use.
+            pass
+        yield
+    finally:
+        if token is not None:
+            _pointer.reset(token)
+        try:
+            stack.close()
+        except (OSError, ProbeError, RuntimeError):
+            # Never invalidate a completed action because its overlay failed.
+            pass
+
+
+def pointer_stream(run, stop):
+    active = _pointer.get()
+    if active is not None and active[0] is run and active[1] is stop and not stop.is_set():
+        child = active[2]
+        if child.poll() is None and not child.stdin.closed:
+            return child.stdin
+    return None
 
 
 class TaskBadge:

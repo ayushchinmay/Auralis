@@ -378,7 +378,7 @@ static partial class BrowserNav
                            Environment.SpecialFolder.LocalApplicationData}.Any(folder =>
                 String.Equals(image, Path.Combine(Environment.GetFolderPath(folder), relative), StringComparison.OrdinalIgnoreCase)));
             using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize))
-            using (pointer = new NavigationPointer(cancel)) {
+            using (pointer = new NavigationPointer(cancel, args[4])) {
                 if (args[3] == "tabmemory" && args.Length == 6) {
                     Console.WriteLine(TabMemory(new IntPtr(long.Parse(args[5]))));
                     return 0;

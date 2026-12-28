@@ -860,6 +860,21 @@ def exercise_start(name, home, job, task):
         panel = Panel(root, session, start_in_ask=True)
         root.update()
         origin = root.winfo_id()
+        renderers, senders = [], []
+        surfaces, locations = set(), {"code": set(), "chrome": set()}
+
+        class ObservePointer(subprocess.Popen):
+            def __init__(self, args, *extra, **options):
+                super().__init__(args, *extra, **options)
+                if not isinstance(args, list):
+                    return
+                if args[1:2] == ["pointer"]:
+                    renderers.append(self)
+                elif options.get("env", {}).get("OCU_POINTER_STREAM"):
+                    senders.append(args[3])
+
+        if task in ("sequence-review", "sequence-stop"):
+            stack.enter_context(patch.object(subprocess, "Popen", ObservePointer))
 
         def wait(target=panel):
             until = time.monotonic()+65
@@ -867,7 +882,14 @@ def exercise_start(name, home, job, task):
                 lab.isolated(desk, name)
                 check(time.monotonic() < until, "app timeout")
                 root.update()
-                time.sleep(.02)
+                if renderers and senders and renderers[0].poll() is None:
+                    owner = renderers[0].pid
+                    positions = lab.layers(desk, owner)
+                    if positions:
+                        surfaces.update(h for h, _ in lab.windows(desk, owner)
+                                        if lab.user.GetWindowLongW(h, -20) & 0x8080020 == 0x8080020)
+                        locations[senders[-1]].update(positions)
+                time.sleep(.008 if renderers else .02)
             root.update()
 
         def activate(hwnd):
@@ -956,7 +978,19 @@ def exercise_start(name, home, job, task):
             if task == "sequence-routines":
                 return routine_trial(panel, children, requested, run, desk, wait, home/"routine-data")
             if task in SEQUENCES:
-                return sequence(panel, task, children, requested, run, desk, wait)
+                result = sequence(panel, task, children, requested, run, desk, wait)
+                if task == "sequence-stop":
+                    check(len(renderers) == 1 and senders == ["chrome"] and len(surfaces) == 1,
+                          "missing pointer before stop")
+                    check(renderers[0].poll() == 0 and not lab.layers(desk, renderers[0].pid), "stale pointer")
+                    result.update(pointer_stopped=True)
+                if task == "sequence-review":
+                    counts = [len(positions) for positions in locations.values()]
+                    check(len(renderers) == 1 and senders == ["code", "code", "chrome"] and len(surfaces) == 1
+                          and min(counts) >= 2, "handoff " + str((len(renderers), senders, len(surfaces), counts)))
+                    check(renderers[0].poll() == 0 and not lab.layers(desk, renderers[0].pid), "pointer leaked")
+                    result.update(pointer_windows=len(surfaces), positions=counts)
+                return result
             panel.shortcuts[0].invoke()
             root.update()
             choices = {button.cget("text"): button for button in panel.app_choices.winfo_children()

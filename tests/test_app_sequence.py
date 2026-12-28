@@ -6,7 +6,8 @@ from unittest import TestCase
 from unittest.mock import Mock, call, patch
 from threading import Event
 
-from skyfall.annotations import TaskBadge
+from skyfall.annotations import TaskBadge, pointer_batch, pointer_stream
+from skyfall.audit import Run
 
 from skyfall import app_sequence, explorer, launch, named_window, websites
 from skyfall.ask import Workspace, Review
@@ -190,6 +191,39 @@ class AppSequenceTests(TestCase):
             self.send("Open Chrome and VS Code", progress=lambda i, *_: self.stop.set() if i else None)
         self.assertEqual(badge.post.call_args_list, [call(123, 1, 2, "Chrome", "running"),
                                                    call(123, 1, 2, "Chrome", "stopped")])
+
+    def test_pointer_pipe_is_local_to_one_approval_and_stops_with_it(self):
+        run, stop, child = Mock(spec=Run), ApprovalStop(), Mock()
+        child.poll.return_value = None
+        child.stdin.closed = False
+        with (patch("skyfall.annotations.os", SimpleNamespace(name="nt")),
+              patch("skyfall.interruption.StopSignal") as signals,
+              patch("skyfall.annotations.compiled_helper", return_value=nullcontext("ink.exe")),
+              patch("skyfall.annotations.helper_process", return_value=nullcontext((child, None))) as launch_ink):
+            with pointer_batch(run, stop, 1):
+                self.assertIsNone(pointer_stream(run, stop))
+            with pointer_batch(run, stop, 3):
+                with pointer_batch(run, stop, 2):
+                    self.assertIs(pointer_stream(run, stop), child.stdin)
+                    self.assertIsNone(pointer_stream(Mock(spec=Run), stop))
+                    self.assertIsNone(pointer_stream(run, ApprovalStop()))
+                launch_ink.assert_called_once()
+                self.assertIs(pointer_stream(run, stop), child.stdin)
+                stop.set()
+                signals.return_value.set.assert_called_once()
+                self.assertIsNone(pointer_stream(run, stop))
+            signals.return_value.close.assert_called_once()
+            stop.clear()
+            self.assertFalse(stop.is_set())
+            self.assertIsNone(pointer_stream(run, stop))
+
+    def test_pointer_failure_does_not_retry_or_suppress_navigation_errors(self):
+        run, stop = Mock(spec=Run), ApprovalStop()
+        with (patch("skyfall.annotations.os", SimpleNamespace(name="nt")),
+              patch("skyfall.annotations.compiled_helper", side_effect=ProbeError("native_failed"))):
+            with self.assertRaisesRegex(ProbeError, "named_changed"), pointer_batch(run, stop, 2):
+                self.assertIsNone(pointer_stream(run, stop))
+                raise ProbeError("named_changed")
 
     def test_slow_badge_launch_drops_superseded_updates_and_rejects_private_text(self):
         badge = TaskBadge(None)

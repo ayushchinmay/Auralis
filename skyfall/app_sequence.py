@@ -378,9 +378,11 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
     current, previous = boundary, None
     complete = []
     app_count = len(steps) - int(file_goal is not None)
+    from .annotations import pointer_batch
     with (ExitStack() as leases,
           destinations(steps[:app_count], prepared[:app_count], boundary, stop, startup=startup,
-                       explicit=explicit, limit=limit - int(file_goal is not None)) as (acquire, spare)):
+                       explicit=explicit, limit=limit - int(file_goal is not None)) as (acquire, spare),
+          pointer_batch(work.session.run, stop, sum(len(option[0]) for option in prepared))):
         if file_goal:
             from . import explorer
             try:

@@ -346,7 +346,8 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
     editor = routes[0][0] in editors.DESTINATIONS
     video = tuple(routes) == (("vlc", "vlcvideo"),)
     monitor = _VlcVideoGuard(boundary, stop, handle, pid) if video else DispatchGuard(boundary, stop, target_focus=handle)
-    with (monitor as guard,
+    from .annotations import pointer_batch, pointer_stream
+    with (monitor as guard, pointer_batch(run, stop, len(routes)),
           checked_image(routes, pid, handle),
           compiled_helper(run, "EditorNav" if editor else "BrowserNav") as program):
         for index, (app, action) in enumerate(routes):
@@ -374,10 +375,15 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
             via_menu = None
             if video:
                 guard.opening = True
+            stream = pointer_stream(run, stop)
+            env = dict(os.environ, OCU_GUIDE_MOTION=getattr(run, "motion", "standard"))
+            env.pop("OCU_POINTER_STREAM", None)
+            if stream is not None:
+                env["OCU_POINTER_STREAM"] = guard.signal.key
             try:
-                result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                        env=dict(os.environ, OCU_GUIDE_MOTION=getattr(run, "motion", "standard")),
-                                        stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW, timeout=10)
+                result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env=env,
+                                        stderr=stream if stream is not None else subprocess.DEVNULL,
+                                        creationflags=subprocess.CREATE_NO_WINDOW, timeout=10)
             except subprocess.TimeoutExpired:
                 state = "timeout"
             else:

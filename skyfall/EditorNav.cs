@@ -99,7 +99,7 @@ static partial class EditorNav
             thread = GetWindowThreadProcessId(root, out owner);
             Require(thread != 0 && owner == pid && AllowedImage(Process.GetProcessById(pid).MainModule.FileName));
             using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize))
-            using (pointer = new NavigationPointer(cancel)) {
+            using (pointer = new NavigationPointer(cancel, args[4])) {
                 Require(!cancel.WaitOne(0));
                 if (app == "code" && args[3] == "codeoption") {
                     Require(args.Length == 5);

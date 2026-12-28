@@ -43,8 +43,11 @@ such as “Show me my uncommitted changes in Visual Studio Code” or
 ## Screenshots
 
 **Windows source build after 0.154.0** · A separate pointer glides
-between menu items during the same navigation request. The animation
-follows the latest target and can change direction before it arrives.
+between menu items and follows supported steps across apps within
+one approved request. Try “Open VS Code to prepare for code review
+then open Chrome to check tab RAM usage”. The pointer can change
+direction mid-flight. The previous caption clears while the next app
+starts.
 Choose **Settings → Cursor & overlays → Instant** to skip the glide.
 The assistant leaves the physical mouse where you put it.
 

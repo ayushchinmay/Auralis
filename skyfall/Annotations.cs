@@ -559,6 +559,10 @@ internal sealed class Annotations : ApplicationContext
         using (var drawn = new AutoResetEvent(false))
         using (var pointer = new NavigationPointer(stop))
         {
+            foreach (string invalid in new[] { "quit", "draw pen blue QQ==", "point 0 0 0 9 96 QQ==",
+                        "point 0 0 9 9 300 QQ==", "point 0 0 9 9 96 AA==", "point 0 0 9 9 96 ???",
+                        "point 0 0 9 9 96 QQ== extra", "point 2147483647 0 9 9 96 QQ==" })
+                if (pointer.Receive(invalid) || pointer.Running) return false;
             var left = Ink.ForControl("point", new Rectangle(area.Left + 20, 75, 70, 24), area, "First");
             var right = Ink.ForControl("point", new Rectangle(area.Right - 90, 145, 70, 24), area, "Second");
             var last = Ink.ForControl("point", new Rectangle(area.Left + 180, 95, 70, 24), area, "Last");
@@ -596,6 +600,21 @@ internal sealed class Annotations : ApplicationContext
         try { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
         catch (EntryPointNotFoundException) { }
         Application.EnableVisualStyles();
+        if (args.Length == 2 && args[0] == "pointer" &&
+            System.Text.RegularExpressions.Regex.IsMatch(args[1], @"\A[a-f0-9]{32}\z"))
+        {
+            try {
+                using (var stop = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[1],
+                    System.Security.AccessControl.EventWaitHandleRights.Synchronize))
+                using (var pointer = new NavigationPointer(stop)) {
+                    string line;
+                    while (!stop.WaitOne(0) && (line = Console.ReadLine()) != null) {
+                        if (!pointer.Receive(line)) break;
+                    }
+                }
+                return 0;
+            } catch (Exception) { return 2; }
+        }
         if (args.Length == 1 && args[0] == "motion-test")
         {
             var area = new Rectangle(SystemInformation.VirtualScreen.Left - 2000, 10, 480, 240);

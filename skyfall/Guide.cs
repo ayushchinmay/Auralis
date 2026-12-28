@@ -548,6 +548,7 @@ internal sealed class NavigationPointer : IDisposable
         internal Ink Mark;
         internal Rectangle Screen, Bounds;
         internal float Scale;
+        internal bool TemporaryCaption;
         internal PointF End { get { return Mark.Path[0]; } }
 
         internal double Duration(PointF start, double speed)
@@ -568,9 +569,9 @@ internal sealed class NavigationPointer : IDisposable
                               (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*t - dx*bend)));
         }
 
-        internal void Draw(Graphics g, PointF tip, double fraction)
+        internal void Draw(Graphics g, PointF tip, double fraction, bool caption = true)
         {
-            if (fraction >= 1) { Mark.Paint(g, Bounds, Scale, 1); return; }
+            if (caption && fraction >= 1) { Mark.Paint(g, Bounds, Scale, 1); return; }
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var cursor = Ink.CursorBounds(tip, Screen, Scale);
             Ink.Pointer(g, tip, Scale, (float)(-9 * Math.Sin(Math.PI * fraction)),
@@ -578,11 +579,59 @@ internal sealed class NavigationPointer : IDisposable
         }
     }
 
-    internal NavigationPointer(Threads.WaitHandle signal) { cancel = signal; }
-
-    internal void Post(Ink ink, Rectangle screen, float scale)
+    readonly bool relay;
+    internal NavigationPointer(Threads.WaitHandle signal, string key = null)
     {
-        var next = new Move { Mark = ink, Screen = screen, Scale = scale,
+        cancel = signal;
+        relay = key != null && Environment.GetEnvironmentVariable("OCU_POINTER_STREAM") == key;
+    }
+
+    // The stream is an inherited write-only pipe to the passive renderer.
+    // It has no response channel and accepts no input or automation commands.
+    static void Send(Ink ink, float scale)
+    {
+        var r = ink.Target;
+        var label = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(ink.Caption));
+        if (label.Length > 384) return;
+        try {
+            Console.Error.WriteLine(String.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "point {0} {1} {2} {3} {4} {5}", r.Left, r.Top, r.Width, r.Height, (int)Math.Round(scale*96), label));
+        } catch (System.IO.IOException) { }
+    }
+
+    internal bool Receive(string line)
+    {
+        if (line.Length > 480 || cancel.WaitOne(0)) return false;
+        var args = line.Split(' ');
+        if (args.Length != 7 || args[0] != "point" || args[6].Length > 384) return false;
+        int[] values = new int[5];
+        for (int i = 0; i < values.Length; ++i)
+            if (!Int32.TryParse(args[i+1], System.Globalization.NumberStyles.AllowLeadingSign,
+                System.Globalization.CultureInfo.InvariantCulture, out values[i])) return false;
+        var box = new Rectangle(values[0], values[1], values[2], values[3]);
+        if (box.X < -100000 || box.X > 100000 || box.Y < -100000 || box.Y > 100000 ||
+            box.Width <= 0 || box.Width >= 4096 || box.Height <= 0 || box.Height >= 1024 ||
+            values[4] < 96 || values[4] > 192) return false;
+        string label;
+        try { label = new System.Text.UTF8Encoding(false, true).GetString(Convert.FromBase64String(args[6])); }
+        catch (FormatException) { return false; }
+        catch (System.Text.DecoderFallbackException) { return false; }
+        if (label.Length == 0 || label.Length > 128) return false;
+        foreach (char c in label) if (Char.IsControl(c)) return false;
+        var screen = Screen.FromRectangle(box).Bounds;
+        var ink = Ink.ForControl("point", box, screen, label);
+        if (!screen.Contains(ink.Path[0])) return false;
+        Post(ink, screen, values[4] / 96f, true);
+        return true;
+    }
+
+    internal void Post(Ink ink, Rectangle screen, float scale, bool temporaryCaption = false)
+    {
+        if (relay) {
+            if (!cancel.WaitOne(0)) Send(ink, scale);
+            return;
+        }
+        var next = new Move { Mark = ink, Screen = screen, Scale = scale, TemporaryCaption = temporaryCaption,
                               Bounds = InkLayer.DrawingBounds(ink, screen, scale) };
         lock (gate) {
             if (closed || cancel.WaitOne(0)) return;
@@ -604,7 +653,7 @@ internal sealed class NavigationPointer : IDisposable
             PointF tip = PointF.Empty, start = PointF.Empty;
             double duration = 0;
             var clock = new Stopwatch();
-            bool moving = false;
+            bool moving = false, caption = true;
             var signals = new Threads.WaitHandle[] { cancel, wake };
             while (Threads.WaitHandle.WaitAny(signals, moving ? 14 : 200) != 0) {
                 Application.DoEvents();
@@ -615,20 +664,26 @@ internal sealed class NavigationPointer : IDisposable
                         duration = move == null || move.Screen != pending.Screen ? 0 : pending.Duration(start, speed);
                         move = pending;
                         pending = null;
+                        caption = true;
                         clock.Restart();
-                    } else if (!moving) continue;
+                    } else if (!moving) {
+                        // Don't leave a previous app's caption on top of the next one during startup.
+                        if (move == null || !move.TemporaryCaption || !caption || clock.ElapsedMilliseconds < 600)
+                            continue;
+                        caption = false;
+                    }
                 }
                 double t = duration == 0 ? 1 : Math.Min(1, clock.Elapsed.TotalMilliseconds / duration);
                 moving = t < 1;
                 tip = move.Position(start, t);
                 // Only the pointer needs pixels in flight, even across a 4K display.
                 int r = (int)Math.Ceiling(42 * move.Scale);
-                var frame = moving ? Rectangle.Intersect(move.Screen,
+                var frame = moving || !caption ? Rectangle.Intersect(move.Screen,
                     new Rectangle((int)tip.X-r, (int)tip.Y-r, 2*r, 2*r)) : move.Bounds;
                 bool first = layer == null;
                 if (first) layer = new InkLayer(frame);
                 if (cancel.WaitOne(0)) return;
-                layer.RenderAt(frame, g => move.Draw(g, tip, t));
+                layer.RenderAt(frame, g => move.Draw(g, tip, t, caption));
                 if (first) layer.ShowPassive();
                 if (Painted != null) Painted(layer.Handle, tip, !moving);
             }
