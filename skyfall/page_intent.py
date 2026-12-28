@@ -36,7 +36,7 @@ _DESCRIPTIONS = {
     "audio devices": "general audio hardware or interface configuration",
     "audio output": "choose playback device, speakers or headphones",
     "audio input": "choose recording device or microphone",
-    "buffer size": "audio latency and buffer size",
+    "buffer size": "reduce recording or playback latency by adjusting the audio buffer",
     "sample rate": "audio sampling frequency",
     "midi": "MIDI instruments and connections",
     "playback": "playback behavior",

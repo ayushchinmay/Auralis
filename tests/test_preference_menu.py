@@ -33,8 +33,8 @@ class MenuRequests(TestCase):
         self.assertEqual(exact.labels, ("routing",))
         self.assertEqual(tree_goals.request(tree_goals.menu_command(exact), "Mixer.exe"), exact)
         self.assertIsNone(tree_goals.menu_body("Where can I change the buffer size?", "Mixer.exe"))
-        self.assertIsInstance(tree_goals.request("Open preferences to reduce audio latency", "Mixer.exe"),
-                              page_intent.Purpose)
+        self.assertEqual(tree_goals.request("Open preferences to reduce audio latency", "Mixer.exe").labels[0],
+                         "buffer size")
 
     def test_open_and_follow_exact_settings_path(self):
         words = voice.vocabulary(False, ask=True, browser="desktop-tabs")
@@ -82,7 +82,9 @@ class MenuRequests(TestCase):
     def test_speech_for_picked_desktop_only(self):
         words = voice.vocabulary(False, ask=True, browser="desktop-tabs")
         key = "open preferences to reduce audio latency"
-        self.assertIsInstance(tree_goals.request(words[key], "Mixer.exe"), page_intent.Purpose)
+        self.assertEqual(tree_goals.request(words[key], "Mixer.exe").labels[0], "buffer size")
+        self.assertIsInstance(tree_goals.request(words["open preferences to reduce latency for audio recordings"],
+                                                  "Mixer.exe"), page_intent.Purpose)
         self.assertNotIn(key, voice.vocabulary(False, ask=True, browser="named"))
 
 

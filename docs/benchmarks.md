@@ -1,5 +1,25 @@
 # Open Computer Use measurements
 
+## Windows lab - Direct audio questions
+
+With the same disposable sidebar fixture and synthesized question
+"Where can I reduce audio latency?", the development build launched
+TreeNav at 961 ms and reached Audio > Playback in 8,202 ms without
+loading a model. The earlier cold run took 15,927 ms. These are single
+source runs timed from voice draft submission, excluding recognition.
+The direct route made two selections, found Audio buffer length and
+verified the open page again in 1,722 ms. Competing controls returned
+to the starting page. A layout change stopped navigation after one
+selection. No fixture recorded a decoy action.
+
+The AI case now asks "Where can I reduce latency for audio recordings?"
+An initial attempt failed the topic or page check. After clarifying the
+buffer description, qwen3.5:4b reached the expected control in 24,941 ms
+including a 4,694 ms load. This remains slow. The native renderer rejected
+the simulated foreground boundary. The direct route requires no AI badge.
+
+Run `python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-topic-direct tree/sidebar-routing-topic-ai tree/sidebar-routing-topic-duplicate tree/sidebar-routing-stale`.
+
 ## Windows lab - Feedback during cold inference
 
 In `tree/sidebar-routing-topic-ai`, enabling AI immediately before a spoken

@@ -70,6 +70,18 @@ class PageIntentTests(TestCase):
         self.assertEqual(result.outcome, "returned_missing")
         self.assertFalse(self.work.tree_replay)
 
+    def test_familiar_audio_goals_reuse_verified_topic_navigation_without_inference(self):
+        for phrase, topic in (("reduce audio latency", "buffer size"), ("lower my sound latency", "buffer size"),
+                              ("choose my headphones", "audio output"), ("select the speakers", "audio output"),
+                              ("pick my microphone", "audio input")):
+            reply = self.ask("Where can I " + phrase + "?", ai=False)
+            self.assertFalse(reply.inferred)
+            self.assertEqual(self.navigate.call_args.args[1], page_goals.Search(page_goals._TOPICS[topic]))
+        self.session.model_call.assert_not_called()
+        for tail in (" and save", " in Chrome", " and lower volume", " to 5 ms"):
+            self.assertNotIsInstance(tree_goals.request("Where can I reduce audio latency" + tail, "Mixer.exe"),
+                                     page_goals.Search)
+
     def test_audio_questions_allow_only_checked_topics(self):
         self.model.choose.return_value = "audio_output", 60
         result = self.ask("Where can I switch to my headphones?")

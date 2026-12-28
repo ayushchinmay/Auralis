@@ -103,7 +103,7 @@ def exercise_tree(name, home, job, task):
                    "sidebar-toggle", "sidebar-multiple", "sidebar-wrong", "sidebar-stalled", "menu-sidebar-ai",
                    "sidebar-stale", "sidebar-stop", "menu-uia-sidebar-routing", "sidebar-routing-missing",
                    "sidebar-routing-duplicate", "sidebar-routing-budget", "sidebar-routing-stop", "sidebar-routing-stale",
-                   "sidebar-routing-topic-ai", "sidebar-routing-topic-duplicate",
+                   "sidebar-routing-topic-ai", "sidebar-routing-topic-direct", "sidebar-routing-topic-duplicate",
                    "sidebar-routing-replay", "sidebar-routing-control-replay", "sidebar-routing-control-aliases-replay",
                    "sidebar-routing-control", "sidebar-routing-control-duplicate",
                    "sidebar-routing-control-tree", "sidebar-routing-control-tree-duplicate",
@@ -127,6 +127,7 @@ def exercise_tree(name, home, job, task):
     menu = task.startswith("menu-")
     mode = {"menu-dialog": "menu-pages", "menu-uia-dialog": "menu-uia", "menu-dialog-wrong": "menu-wrong",
             "intent": "discover", "sheet-intent": "sheets", "ring": "sheets",
+            "sidebar-routing-topic-direct": "sidebar-routing-control-pair-aliases-read",
             "sidebar-routing-topic-ai": "sidebar-routing-control-pair-aliases-read",
             "sidebar-routing-topic-duplicate": "sidebar-routing-control-pair-aliases-duplicate",
             "menu-sidebar-ai": "menu-uia-sidebar", "handoff": "standalone"}.get(task, task)
@@ -264,14 +265,16 @@ def exercise_tree(name, home, job, task):
                 check(state() == (1,4,2,2,0,1,0) and not panel.work.tree_replay and
                       not panel.work.page_categories, "ambiguous alias matched")
                 return
-            if task == "sidebar-routing-topic-ai":
+            if task in ("sidebar-routing-topic-ai", "sidebar-routing-topic-direct"):
                 spoken_latency()
                 replay = panel.work.tree_replay
-                check("buffer size" in replay.lower() and state() == (34,2,1,1,0,1,0) and
-                      calls.call_count == 1, "wrong latency topic or changed value")
-                panel.ai.set(False)
-                panel.change_ai()
-                wait()
+                check("buffer size" in replay.lower(), "latency did not resolve to buffer size")
+                check(state() == (34,2,1,1,0,1,0), "wrong page or changed value")
+                check(calls.call_count == int(ai), "unexpected inference count")
+                if ai:
+                    panel.ai.set(False)
+                    panel.change_ai()
+                    wait()
                 check(session.router is None and not session.models.failed.is_set(), "release failed")
                 verify_rings(replay, 1)
                 navigate("Where is the sample rate?", "present")
@@ -523,7 +526,8 @@ def exercise_tree(name, home, job, task):
             check(not panel.work.tree_replay and not panel.work.page_categories, "failed route saved")
 
         def spoken_latency():
-            words = "where can i reduce audio latency"
+            words = ("where can i reduce latency for audio recordings" if ai else
+                     "where can i reduce audio latency")
             with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
                 speech_only(engine)
                 pcm = synthesize(speaker, words, "Zira")
@@ -531,6 +535,10 @@ def exercise_tree(name, home, job, task):
                                    Event(), ask=True, browser="desktop-tabs")
             check(voice.text and voice.text.lower() == words, "latency speech mismatch")
             panel.auto_toggle.invoke()
+            if not ai:
+                check(not panel.ai.get(), "unexpected AI permission")
+                navigate(voice.text, "opened", draft=voice)
+                return
             panel.voice_draft(voice)
             check(not panel.busy and not focus and not calls.called and not panel.automatic_action(), "AI off")
             panel.ai.set(True)
@@ -920,7 +928,7 @@ def exercise_tree(name, home, job, task):
                 return
             panel.auto_toggle.invoke()
             if ai:
-                words = "open preferences to reduce audio latency"
+                words = "open preferences to reduce latency for audio recordings"
                 with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
                     speech_only(engine)
                     pcm = synthesize(speaker, words, "Zira")
@@ -1173,7 +1181,7 @@ def exercise_tree(name, home, job, task):
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
     if mode in ("sheets", "documents", "standalone") or mode.startswith("sidebar"):
         return dict(statuses=results, selections=selections, lazy_loads=loaded, decoy_actions=actions, panel_ms=durations,
-                    helper_ms=traces, selection_ms=transitions, **stop_metrics, speech=task in ("sheet-intent", "sheets", "sidebar-routing-topic-ai"),
+                    helper_ms=traces, selection_ms=transitions, **stop_metrics, speech=task in ("sheet-intent", "sheets", "sidebar-routing-topic-ai", "sidebar-routing-topic-direct"),
                     model_calls=calls.call_count, ring_positions=len(layers),
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])

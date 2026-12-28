@@ -88,6 +88,13 @@ _PICKED_QUESTION = re.compile(
     r"audio (?:input|output)(?: device)?|(?:input|output|playback|recording) device|"
     r"keyboard shortcuts|key bindings|hotkeys|grid spacing|measurement units|interface language|"
     r"font size|snap settings)")
+# A few common user goals have a single established settings destination.
+# Match the entire question. Never infer a value or authorize editing it.
+_AUDIO_GOAL = re.compile(
+    r"(?:where (?:can|do|should) i|how (?:can|do) i|show me where to) "
+    r"(?:(?:reduce|lower|decrease|adjust) (?:my |the )?(audio latency|sound latency)|"
+    r"(?:choose|select|pick|change) (?:my |the )?(headphones|speakers|microphone))")
+_AUDIO_DESTINATIONS = {"headphones": "audio output", "speakers": "audio output", "microphone": "audio input"}
 _RESERVED = re.compile(r"\b(?:windows|hotkeys? list|keyboard shortcuts list)\b")
 
 
@@ -174,6 +181,9 @@ def request(text, image=None):
         labels = _TOPICS.get(_ALIASES.get(match[1], match[1]))
         if labels:
             return Search(labels)
+    if controls_allowed and (match := _AUDIO_GOAL.fullmatch(body)):
+        topic = _AUDIO_DESTINATIONS[match[2]] if match[2] else "buffer size"
+        return Search(_TOPICS[topic])
     from .page_intent import question
     return question(body)
 
@@ -214,6 +224,10 @@ def vocabulary(image) -> dict[str, str]:
                         "Where is the buffer size in settings", "Open audio devices in preferences",
                         "Where is the sample rate in settings", "Show me where to adjust the sample rate",
                         "Where can I reduce audio latency", "Where can I choose a microphone",
+                        "Where can I lower audio latency", "Where can I choose my headphones",
+                        "Where can I choose my microphone",
+                        "Where can I reduce latency for audio recordings",
+                        "Open preferences to reduce latency for audio recordings",
                         "Where do I change the sample rate", "Where can I change the midi settings",
                         "Where can I adjust the playback settings"))
     return {text.lower(): text for text in phrases}

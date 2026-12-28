@@ -221,7 +221,9 @@ Choose **Open** or enable opening on Enter or voice. The cursor opens
 Preferences and verifies Colors under PCB Editor. Try “Open grid settings
 in KiCad PCB Editor” to switch pages within that same dialog.
 For another trusted app, pick its main window. Try “Where is the buffer
-size?” or, with local AI enabled, “Where can I reduce audio latency?”
+size?” or “Where can I reduce audio latency?” The second question uses
+local AI in 0.163.0. On the Windows development branch, both questions
+find buffer settings without loading a model.
 The cursor can open settings through native Windows menus, WPF menus
 or an accessible toolbar. The Windows preview can also follow
 **Tools → Options → Preferences** in a WPF app. It checks the app owns

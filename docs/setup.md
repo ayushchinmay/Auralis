@@ -366,7 +366,7 @@ or settings pages on Enter or voice** for this connection.
 | “Open preferences and find audio devices” | A page or selector for sound devices |
 | “Open preferences and find the Colors page under Display” | Display → Colors in a settings tree |
 | “Open preferences and find the sample rate” | The sample rate page or control |
-| “Open preferences to reduce audio latency” | A topic selected by local AI, such as buffer size |
+| “Open preferences to reduce audio latency” | Buffer size on the development branch. Version 0.163.0 uses local AI. |
 
 Try “Open preferences” in a picked app with a standard settings dialog.
 The cursor checks that the dialog belongs to the app and that its accessible
@@ -628,9 +628,15 @@ During the same connection, a verified tab can be tried first next
 time. The cursor checks for the requested control again. If an update
 moved it, the search can continue within the remaining move budget.
 
+On the Windows development branch, try “Where can I reduce audio latency?”
+with AI off. The cursor looks for buffer size. “Where can I choose my
+headphones?” looks for audio output. Neither request edits a value.
+An app may have other sources of latency, so finding the buffer control
+does not establish what caused a delay.
+
 For less familiar questions, turn on **Use local AI for unfamiliar
 phrases**. Try “Where do I switch from inches to millimeters?” or
-“Where can I reduce audio latency?” The
+“Where can I reduce latency for audio recordings?” The
 local model picks one topic before the cursor moves. The app checks
 for a matching page. For example, a buffer size request can find an
 **Audio buffer length** slider. If two controls match on the same
