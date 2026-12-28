@@ -110,8 +110,8 @@ internal sealed class Ink
                     Colors = new[] {
                         System.Drawing.Color.FromArgb(0, 64, 220, 194),
                         System.Drawing.Color.FromArgb(4 + (int)(6 * flight), 64, 220, 194),
-                        System.Drawing.Color.FromArgb(21 + (int)(24 * flight), 86, 244, 203),
-                        System.Drawing.Color.FromArgb(36 + (int)(28 * flight), 142, 255, 219)
+                        System.Drawing.Color.FromArgb(15 + (int)(21 * flight), 86, 244, 203),
+                        System.Drawing.Color.FromArgb(28 + (int)(26 * flight), 142, 255, 219)
                     }
                 };
                 g.FillPath(light, haze);
@@ -119,21 +119,21 @@ internal sealed class Ink
         }
         using (var p = new GraphicsPath())
         {
-            // Rounded shoulders flow into a narrow concave notch.
-            p.AddBezier(.45f, 6.6f, -1.05f, 1.6f, 1.6f, -1.05f, 6.6f, .45f);
-            p.AddLine(6.6f, .45f, 18.4f, 4.65f);
-            p.AddBezier(18.4f, 4.65f, 23.95f, 6.63f, 23.25f, 13.15f, 17.95f, 13.9f);
-            p.AddBezier(17.95f, 13.9f, 15.35f, 14.27f, 14.27f, 15.35f, 13.9f, 17.95f);
-            p.AddBezier(13.9f, 17.95f, 13.15f, 23.25f, 6.63f, 23.95f, 4.65f, 18.4f);
+            // Continuous rounded nose and two broad lobes with a shallow saddle.
+            p.AddBezier(.35f, 7.1f, -1.15f, 2.1f, 2.1f, -1.15f, 7.1f, .35f);
+            p.AddLine(7.1f, .35f, 18.6f, 4.1f);
+            p.AddBezier(18.6f, 4.1f, 24.8f, 6.1f, 24.1f, 13.7f, 18.2f, 14.5f);
+            p.AddBezier(18.2f, 14.5f, 15.9f, 14.8f, 14.8f, 15.9f, 14.5f, 18.2f);
+            p.AddBezier(14.5f, 18.2f, 13.7f, 24.1f, 6.1f, 24.8f, 4.1f, 18.6f);
             p.CloseFigure();
             g.TranslateTransform(0, 1.4f);
             for (int i = 6; i >= 2; i -= 2)
                 using (var shadow = new Pen(System.Drawing.Color.FromArgb(19, 3, 13, 22), i))
                     g.DrawPath(shadow, p);
             g.TranslateTransform(0, -1.4f);
-            using (var fill = new SolidBrush(System.Drawing.Color.FromArgb(3, 4, 6)))
+            using (var fill = new SolidBrush(System.Drawing.Color.Black))
                 g.FillPath(fill, p);
-            using (var edge = new Pen(System.Drawing.Color.White, 1.65f) { LineJoin = LineJoin.Round })
+            using (var edge = new Pen(System.Drawing.Color.White, 1.9f) { LineJoin = LineJoin.Round })
                 g.DrawPath(edge, p);
         }
         g.Restore(state);
@@ -197,7 +197,7 @@ internal sealed class Ink
             float height = (detail ? 58 : 36) * scale;
             var box = CaptionBounds(anchor, bounds, target, width, height, scale, side);
             if (box.IsEmpty) return;
-            float x = box.Left, y = box.Top + (float)(3 * scale * (1 - visibility));
+            float x = box.Left, y = box.Top + (float)(5 * scale * (1 - visibility));
             float radius = (detail ? 16 : 18) * scale;
             if (check < 0 && ink.ToArgb() == System.Drawing.Color.FromArgb(30, 112, 252).ToArgb())
                 ink = System.Drawing.Color.FromArgb(105, 238, 202);
@@ -252,6 +252,14 @@ internal sealed class Ink
             pen.Color = ink;
             g.DrawPath(pen, path);
         }
+    }
+
+    internal static double Glide(double t)
+    {
+        t = Math.Max(0, Math.Min(1, t));
+        // Bias time toward the destination, then ease acceleration at both ends.
+        t += .38 * t * (1 - t);
+        return t * t * t * (10 + t * (6 * t - 15));
     }
 
     internal static double Ease(double fraction)
@@ -348,11 +356,11 @@ internal sealed class Ink
         }
         if (pointer && (Follow || Tool == "ring" || Tool == "point"))
         {
-            double t = Follow ? 1 - Ease(progress / .28) : Math.Pow(1 - progress, 3);
+            double t = Follow ? 1 - Glide(progress / .28) : 1 - Glide(progress);
             float sx = tip.X + 130 * scale > screen.Right ? -1 : 1;
             var origin = approach ?? new PointF(tip.X + sx * 108 * scale, tip.Y + 62 * scale);
             tip.X += (float)((origin.X - tip.X) * t);
-            tip.Y += (float)((origin.Y - tip.Y) * t - scale * 22 * Math.Sin(t * Math.PI));
+            tip.Y += (float)((origin.Y - tip.Y) * t - scale * 9 * Math.Sin(t * Math.PI));
             // Keep the tip near the stroke even when the stroke extends beyond the display.
             float inset = 3 * scale;
             tip.X = Math.Max(screen.Left + inset, Math.Min(tip.X, screen.Right - inset));
@@ -625,7 +633,7 @@ internal sealed class NavigationPointer : IDisposable
             double dx = End.X - start.X, dy = End.Y - start.Y;
             double distance = Math.Sqrt(dx * dx + dy * dy) / Scale;
             return distance < 4 || !Screen.Contains(Point.Round(start)) ? 0 :
-                speed * Math.Min(130, 60 + .18 * distance);
+                speed * Math.Min(188, 86 + .23 * distance);
         }
 
         PointF tangent;
@@ -706,7 +714,7 @@ internal sealed class NavigationPointer : IDisposable
         {
             if (fraction >= 1) return End;
             // Front-load travel and brake gently without overshooting the target.
-            double t = Ink.Ease(fraction) + 2.5 * fraction * fraction * (1 - fraction) * (1 - fraction);
+            double t = Ink.Glide(fraction);
             double dx = End.X - start.X, dy = End.Y - start.Y;
             double bend = 4 * t * (1 - t) * Math.Min(.018, 6 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
             double carry = fraction * (1 - fraction) * (1 - fraction);

@@ -366,7 +366,7 @@ class SettingsDialog:
         row.pack(fill="x")
         canvas = tk.Canvas(box, bg=theme.BASE, highlightthickness=0, height=int(154*self.scale), width=1)
         canvas.pack(fill="x", pady=(18, 12))
-        from .cursor_preview import Preview, ease
+        from .cursor_preview import Preview, ease, glide
         pointer = None
 
         def preview(animate=True):
@@ -393,7 +393,7 @@ class SettingsDialog:
                 path.append(point)
 
             def frame(t):
-                travel = 1 - ease(t/.28)
+                travel = 1 - glide(t/.28)
                 length = lengths[-1]*ease((t-.28)/.62)
                 i = next(n for n in range(1, len(path)) if lengths[n] >= length)
                 f = (length-lengths[i-1])/(lengths[i]-lengths[i-1])
@@ -405,10 +405,12 @@ class SettingsDialog:
                 if t > .92:
                     top = cy-54*scale
                     canvas.create_line(cx-32*scale, top, cx+32*scale, top, width=29*scale,
-                                       capstyle="round", fill="#edf1f5", tags="ink")
-                    canvas.create_text(cx, top, text="Button", font=(FONT, 9), fill=theme.BASE, tags="ink")
+                                       capstyle="round", fill="#1a1b1e", tags="ink")
+                    canvas.create_oval(cx-34*scale, top-3*scale, cx-28*scale, top+3*scale,
+                                       fill="#69eeca", outline="", tags="ink")
+                    canvas.create_text(cx+6*scale, top, text="Button", font=(FONT, 9), fill=theme.TEXT, tags="ink")
                 pointer.draw(x+travel*min(78*scale, max(0, w-x-31*scale)),
-                             y+scale*(18*travel-22*sin(pi*travel)), t < .9)
+                             y+scale*(18*travel-9*sin(pi*travel)), t < .9)
 
             pointer.play(duration, frame)
 
