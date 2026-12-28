@@ -72,6 +72,38 @@ random regular grid. An independent reader checked all clues, rows,
 columns and boxes, then checked that undo restored each original board.
 Neither trial used a model. These results cover the offline sheet only.
 
+## Windows 0.162.0 - Installed checks
+
+The [Windows installer](SHA256SUMS-0.162.0.txt) passed a fresh install,
+upgrade from 0.29.0, restart, uninstall and reinstall in a disposable
+profile. Changing a bundled Python library blocked startup and uninstall.
+Settings and an unrelated test note survived reinstallation.
+
+In six stalled menu trials on an isolated desktop the overlay disappeared
+2.4 to 7.6 ms after dismissal. The three blocked lookups with polling
+enabled cancelled in 10.7 to 25.9 ms. With polling disabled they took
+871 to 918 ms. These timings start at the fixture signal and exclude
+physical input detection. They do not measure reversal of a prior action.
+
+The 0.161.0 upgrade preserved the recovery copy, saved routine, settings
+and test note. The installed overlay matched the reference images for
+voice, review, progress, memory and CPU.
+
+With synthetic speech and a disposable VS Code profile, the packaged
+assistant waited for approval before using qwen3.5:4b to select Source
+Control. It reused that view with AI off, continued to Output and opened
+Problems by a fixed command. On local Sudoku sheets it filled and undid
+55 cells in Edge (hard) and 51 in Chrome without inference. On a Windows
+control grid it located 24 targets, declined six ambiguous requests and
+activated zero controls. These tests exclude live microphone recognition,
+third-party puzzle sites and competitor applications.
+
+```powershell
+python -B -m benchmarks.windows_setup_lab cfe689d0bdb70609265310dfeb73470e1457c1fd1d4a272e8bd87999b499fc05
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.editor_navigation_lab --installed launch/follow-ai launch/fresh-msedge launch/fresh-chrome grid/corners
+```
+
 ## Windows 0.161.0 - Installed checks
 
 The [Windows installer](SHA256SUMS-0.161.0.txt) passed fresh install,
