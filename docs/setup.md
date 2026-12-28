@@ -84,6 +84,8 @@ requests with labels from your app.
 | “Open the Playback tab” | **Open tab** selects the matching header directly. |
 | “Open the tab with the Monitor button” | **Find in tabs** looks for an enabled button with that name. |
 | “Open the tab with the Mute checkbox” | A button called Mute is skipped. The checkbox stays unchanged. |
+| “Find out if the Mute checkbox is checked” | Opens the first matching tab and reports checked, unchecked or partly checked. |
+| “Find out whether the Landscape radio button is selected” | Reads the selection twice and leaves the radio button unchanged. |
 | “Open the tab where I can make things bigger” | Looks for the Zoom in button. No model is needed. The zoom level stays unchanged. |
 | “Open the tab where I can undo the last change” | Finds Undo without invoking it. |
 
@@ -107,6 +109,9 @@ check the selected page. No automatic return is attempted.
 Choose **Review undo** to check the starting tab before returning to it.
 **Replay** previews a fresh search using the verified label. It works
 without a second model call even if the tabs have been rearranged.
+For state questions, replay reads the control again. The answer describes
+the first matching tab only. If the app doesn't expose the state or the
+two observations disagree, the cursor stops without guessing.
 Browsers and supported editors have separate commands.
 
 ## Open a nested settings page

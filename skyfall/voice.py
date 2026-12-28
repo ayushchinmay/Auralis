@@ -211,6 +211,9 @@ def desktop_tab_commands():
     requests.extend(f"Open the tab with the {name}" for name in (
         "Monitor button", "Zoom in button", "Channels button", "Mute checkbox", "Preview button", "Search button",
         "Portrait radio button", "Landscape radio button"))
+    requests.extend(("Find out if the Mute checkbox is checked",
+                     "Find out whether the Landscape radio button is selected",
+                     "Find out whether the Portrait radio button is selected"))
     requests.extend("Open the tab where I can " + goal for goal in (
         "make things bigger", "make things smaller", "undo the last change", "refresh the page",
         "open settings", "get help", "print the document", "find text"))

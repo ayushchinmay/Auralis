@@ -83,11 +83,15 @@ class Goal:
     role: str
     label: str
     inferred: bool = False
+    question: str = ""
 
     def command(self):
         if self.role == "tab":
             return f"open the {self.label} tab"
         role = "radio button" if self.role == "radio" else self.role
+        if self.question:
+            state = "not selected" if self.question == "unselected" else self.question
+            return f"find out if the {self.label} {role} is {state}"
         return f"open the tab with the {self.label} {role}"
 
 
@@ -96,6 +100,16 @@ def request(text):
             or not text.isascii() or not text.isprintable() or SENSITIVE.search(text)):
         return None
     phrase = " ".join(text.lower().split()).rstrip(".!?")
+    question = ""
+    inquiry = re.fullmatch(r"(?:please )?find out (?:if|whether) (.+? (?:check ?box|radio button)) is "
+                           r"(checked|unchecked|on|off|selected|not selected)", phrase)
+    if inquiry:
+        from .control_questions import parse
+        parsed = parse(f"is {inquiry[1]} {inquiry[2]}")
+        if not parsed:
+            return None
+        question = parsed.goal
+        phrase = f"open the tab with {inquiry[1]}"
     prefix = r"(?:(?:please|could you|can you) )?(?:open|select|show(?: me)?|switch to|go to|where is) (?:the )?"
     match = re.fullmatch(prefix + r"(.+)", phrase)
     if not match:
@@ -115,7 +129,7 @@ def request(text):
             or re.search(r"[0-9]{4}|\b(?:tab|new|close|switch|select|navigate|remove|reset|disable|enable|unlock|auth|key)\b", label)
             or not meaning.permitted(label if inferred else re.sub("[0-9]", "x", label))):
         return None
-    return _button_goal(label) if inferred else Goal(role, label)
+    return _button_goal(label) if inferred else Goal(role, label, question=question)
 
 
 def resolve(session, goal, guard):
@@ -138,7 +152,8 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
     if guard.signal is None or not re.fullmatch("[a-f0-9]{32}", guard.signal.key):
         raise ProbeError("tabs_input_unavailable")
     label = b64encode(goal.label.encode("ascii")).decode("ascii")
-    command = f"seek {goal.role} {label} {limit} {guard.signal.key} {boundary_string(guard.boundary)}"
+    mode = ("read-" if goal.question else "") + goal.role
+    command = f"seek {mode} {label} {limit} {guard.signal.key} {boundary_string(guard.boundary)}"
     direct = goal.role == "tab"
     order = [n for n in range(1, origin.count+1) if n != origin.active]
     current = origin
@@ -148,10 +163,17 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
         guard.check()
         reply = bridge._ask(command, cancelled=guard.stop)
         guard.check()
-        match = re.fullmatch(r"(step|found|missing|ambiguous|limit) ([1-9][0-9]?)", reply)
+        match = re.fullmatch(r"(step|found|missing|ambiguous|limit) ([1-9][0-9]?)(?: ([a-z]+))?", reply)
         if not match:
             raise ProbeError("tabs_unverified")
         state, destination = match[1], Strip(origin.count, int(match[2]))
+        reading = match[3]
+        if goal.question and state == "found":
+            allowed = ("checked", "unchecked", "mixed") if goal.role == "checkbox" else ("selected", "unselected")
+            if reading not in allowed:
+                raise ProbeError("tabs_unverified")
+        elif reading:
+            raise ProbeError("tabs_unverified")
         if state != "step":
             break
         if current == destination or moves >= limit or (moves and (current == origin or direct)):
@@ -176,4 +198,4 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
         raise ProbeError("tabs_stale")
     guard.check()
     verify(guard.stop)
-    return state, current, moves
+    return reading or state, current, moves

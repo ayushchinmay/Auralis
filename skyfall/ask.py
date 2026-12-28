@@ -776,7 +776,7 @@ class Workspace:
                 raise
         self.completed = self.session.completed = moves
         self.session.verified_view = view
-        if result != "found":
+        if result in ("missing", "ambiguous", "limit"):
             title = {"missing": "No matching tab", "ambiguous": "Multiple matches", "limit": "Tab limit"}[result]
             detail = ("The search needs more steps than allowed." if result == "limit" else
                       "Returned to the starting tab." if moves else "The starting tab is still open.")
@@ -791,7 +791,11 @@ class Workspace:
             except (OSError, ProbeError):
                 pass
         detail = "Verified open." if state == "opened" else "Already open."
-        if goal.role != "tab":
+        if goal.question:
+            from .control_questions import answer
+            observed = "Not selected" if result == "unselected" else result.title()
+            detail = f"“{goal.label}” · {answer(goal.question, observed)}"
+        elif goal.role != "tab":
             detail += " Found “" + goal.label + "” without activating it."
         if self.session.can_undo:
             detail += " Review undo to return."

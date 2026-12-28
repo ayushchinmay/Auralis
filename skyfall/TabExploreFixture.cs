@@ -40,11 +40,12 @@ static class TabExploreFixture
         return new TabItem { Header = title, Content = panel };
     }
 
-    static TabItem Playback()
+    static TabItem Playback(bool? initial = false)
     {
-        var mute = new CheckBox { Content = "Mute", Height = 26 };
+        var mute = new CheckBox { Content = "Mute", Height = 26, IsChecked = initial };
         mute.Checked += delegate { ++actions; };
         mute.Unchecked += delegate { ++actions; };
+        mute.Indeterminate += delegate { ++actions; };
         return Page("Playback", mute);
     }
 
@@ -103,6 +104,13 @@ static class TabExploreFixture
                                     return;
                                 case "rename": ((TabItem)tabs.Items[1]).Header = "Output"; break;
                                 case "replace": tabs.Items[1] = Playback(); break;
+                                case "checked":
+                                case "mixed":
+                                    var page = Playback(line == "checked" ? (bool?)true : null);
+                                    var content = page.Content;
+                                    page.Content = null;
+                                    ((TabItem)tabs.Items[1]).Content = content;
+                                    break;
                                 case "reorder":
                                     var last = tabs.Items[3];
                                     tabs.Items.RemoveAt(3);

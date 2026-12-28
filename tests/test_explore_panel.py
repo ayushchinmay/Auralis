@@ -22,6 +22,16 @@ class Value:
 
 
 class ExplorePanelTests(TestCase):
+    def test_indicator_question_uses_explicit_tab_navigation(self):
+        p = self.p
+        p.text.set("Find out if the Mute checkbox is checked")
+        self.assertEqual(p.navigation_action(), "Find in tabs")
+        p.open_destination(preview=True)
+        self.assertIn("read its state", p.message.call_args.args[1])
+        p.work.explore_tabs.assert_not_called()
+        p.open_destination()
+        p.work.explore_tabs.assert_called_once()
+
     def setUp(self):
         self.enterContext(patch.object(panel, "os", SimpleNamespace(name="nt")))
         self.boundary = self.enterContext(patch.object(panel, "input_boundary", return_value=(17, 33)))

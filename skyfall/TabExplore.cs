@@ -88,7 +88,28 @@ sealed partial class TabBridge
 
     // Walk only through allowed, non-editable containers in the selected
     // TabItem. Never request any name for an edit, document or menu.
-    string[] Matches(View view, ControlType role, string label, EventWaitHandle stop)
+    static string ReadIndicator(AutomationElement node, ControlType role)
+    {
+        if (role == ControlType.RadioButton)
+        {
+            object selected = node.GetCurrentPropertyValue(SelectionItemPattern.IsSelectedProperty, true);
+            if (selected is bool) return (bool)selected ? "selected" : "unselected";
+        }
+        else if (role == ControlType.CheckBox)
+        {
+            object value = node.GetCurrentPropertyValue(TogglePattern.ToggleStateProperty, true);
+            if (value is ToggleState)
+                switch ((ToggleState)value)
+                {
+                    case ToggleState.On: return "checked";
+                    case ToggleState.Off: return "unchecked";
+                    case ToggleState.Indeterminate: return "mixed";
+                }
+        }
+        return "unknown";
+    }
+
+    string[] Matches(View view, ControlType role, string label, EventWaitHandle stop, bool read = false)
     {
         CheckInput(stop);
         var cache = new CacheRequest { TreeScope = TreeScope.Element };
@@ -123,7 +144,8 @@ sealed partial class TabBridge
                 if (Normalize(name) != label) continue;
                 var id = child.GetRuntimeId();
                 Require(id != null && id.Length > 0, "identity");
-                matches.Add(String.Join(",", id) + "|" + Fingerprint(name));
+                matches.Add(String.Join(",", id) + "|" + Fingerprint(name) +
+                            (read ? "|" + ReadIndicator(child, role) : ""));
             }
         }
         CheckOwner();
@@ -131,19 +153,19 @@ sealed partial class TabBridge
         return matches.ToArray();
     }
 
-    string[] InspectPage(View state, ControlType role, string label, EventWaitHandle stop)
+    string[] InspectPage(View state, ControlType role, string label, EventWaitHandle stop, bool read)
     {
-        var matches = Matches(state, role, label, stop);
+        var matches = Matches(state, role, label, stop, read);
         Require(!stop.WaitOne(55), "cancelled");
         var fresh = Observe(state, stop);
         Require(fresh.current == state.current &&
-                matches.SequenceEqual(Matches(fresh, role, label, stop)) &&
+                matches.SequenceEqual(Matches(fresh, role, label, stop, read)) &&
                 Observe(state, stop).current == state.current, "stale");
         return matches;
     }
 
     View SeekMove(View state, int destination, int origin, EventWaitHandle stop,
-                  ControlType role, string label, string[] evidence)
+                  ControlType role, string label, string[] evidence, bool read = false)
     {
         CheckInput(stop);
         Require(destination != state.current && destination >= 1 && destination <= state.selectors.Length, "range");
@@ -155,7 +177,7 @@ sealed partial class TabBridge
         Require(fresh.current == state.current, "stale");
         if (role != ControlType.TabItem)
         {
-            Require(evidence.SequenceEqual(Matches(fresh, role, label, stop)), "stale");
+            Require(evidence.SequenceEqual(Matches(fresh, role, label, stop, read)), "stale");
             fresh = Observe(state, stop);
             Require(fresh.current == state.current, "stale");
         }
@@ -189,8 +211,12 @@ sealed partial class TabBridge
         completedPath = null;
         Require(args.Length == 7, "range");
         ControlType role;
+        bool read = false;
+        string indicator = "";
         switch (args[1])
         {
+            case "read-checkbox": role = ControlType.CheckBox; read = true; break;
+            case "read-radio": role = ControlType.RadioButton; read = true; break;
             case "tab": role = ControlType.TabItem; break;
             case "button": role = ControlType.Button; break;
             case "checkbox": role = ControlType.CheckBox; break;
@@ -228,7 +254,7 @@ sealed partial class TabBridge
             }
             else
             {
-                var matches = InspectPage(state, role, label, stop);
+                var matches = InspectPage(state, role, label, stop, read);
                 int count = state.selectors.Length;
                 // Reserve the worst case, including the final trip back.
                 if (matches.Length == 0 && count > max) result = "limit";
@@ -237,18 +263,23 @@ sealed partial class TabBridge
                     for (int i = 1; i <= count && matches.Length == 0; ++i)
                     {
                         if (i == origin) continue;
-                        state = SeekMove(state, i, origin, stop, role, label, matches);
-                        matches = InspectPage(state, role, label, stop);
+                        state = SeekMove(state, i, origin, stop, role, label, matches, read);
+                        matches = InspectPage(state, role, label, stop, read);
                     }
                     result = matches.Length == 1 ? "found" : matches.Length == 0 ? "missing" : "ambiguous";
                     if (matches.Length != 1 && state.current != origin)
-                        state = SeekMove(state, origin, origin, stop, role, label, matches);
+                        state = SeekMove(state, origin, origin, stop, role, label, matches, read);
+                    if (read && matches.Length == 1)
+                    {
+                        indicator = " " + matches[0].Split('|').Last();
+                        Require(indicator != " unknown", "unverified");
+                    }
                 }
             }
             Require(Observe(state, stop).current == state.current, "stale_after");
             CheckInput(stop);
             verified = state;
-            Console.WriteLine(result + " " + state.current);
+            Console.WriteLine(result + " " + state.current + indicator);
         }
     }
 }

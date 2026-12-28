@@ -110,6 +110,22 @@ def routes(work, send):
         active, selections = send("state")
         check(reply.outcome == outcome and active == 1 and selections - prior == 4,
               "failed to restore after " + name + " " + reply.outcome)
+    for text, target, answer in (
+            ("Find out if the Mute checkbox is checked", 2, "No, it's unchecked."),
+            ("Find out whether the Landscape radio button is not selected", 3, "Yes, it's not selected.")):
+        _, prior = send("state")
+        reply = explore(work, text)
+        check(reply.outcome == "opened" and answer in reply.detail and
+              send("state") == (target, prior + target - 1), "wrong indicator or tab")
+        changes = (("checked", "Yes, it's checked."), ("mixed", "Partly checked.")) if target == 2 else ((None, answer),)
+        for change, expected in changes:
+            if change:
+                send(change)
+            again = explore(work, work.tab_replay)
+            check(again.outcome == "present" and expected in again.detail and
+                  send("state") == (target, prior + target - 1), "repeat inquiry moved tabs or reused state")
+        check(explore(work, "Open the General tab").outcome == "opened" and
+              send("state") == (1, prior + target), "return from inquiry")
     for text, target in ((DIRECT, 2), (MONITOR, 3), ("Open the tab with the Mute checkbox", 2),
                          ("Open the tab with the Landscape radio button", 3), (ZOOM, 4), (BIGGER, 4)):
         _, prior = send("state")
@@ -193,7 +209,7 @@ def exercise(*, installed=False, ai=False):
                         stale(work, send, mutation)
                 with fixture(program, config, run) as (work, send):
                     stale_undo(work, send)
-                report = dict(opened=8, undo=8, restored=5, stop=True, stale=2, stale_undo=True, first_ms=first)
+                report = dict(opened=12, inquiries=5, undo=8, restored=5, stop=True, stale=2, stale_undo=True, first_ms=first)
         check(run.events and not any(term in str(run.events).lower() for term in (
             "general", "playback", "recording", "advanced", "monitor", "mute", "channels", "zoom in",
             "private", "balance", "width", "synthetic entry", "dormant", "landscape", "things bigger",

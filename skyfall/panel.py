@@ -1100,6 +1100,8 @@ class Panel(RoutinePanel):
             title = "Find in tabs"
             role = "radio button" if goal.role == "radio" else goal.role
             target = "a button using local AI" if goal.inferred else f"the “{goal.label}” {role}"
+            if goal.question:
+                target += " and read its state on the first matching tab"
             plan = (f"Look for {target}. Up to {limit} tab move{'s' if limit != 1 else ''}. "
                     "If no match is found and the window stays stable, return to the starting tab.")
         self.message(title, plan + " No buttons will be pressed.")

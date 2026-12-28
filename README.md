@@ -50,7 +50,11 @@ See [Windows page requests](docs/setup.md#open-a-windows-settings-page).
 **Find the right tab in a desktop app.** In Ask, choose **Pick window**
 for a trusted program with a single accessible tab strip. Try “Open the
 Playback tab” or “Open the tab with the Monitor button”. The cursor
-selects the page and leaves the control untouched. You can opt into
+selects the page and leaves the control untouched. Try “Find out if the
+Mute checkbox is checked” or “Find out whether the Landscape radio
+button is selected”. The cursor reports the state on the first matching
+tab, starting with the current tab. Repeating the question reads the
+state again. You can opt into
 automatic navigation for this connection. See
 [finding a tab by its controls](docs/setup.md#find-a-tab-by-its-controls).
 

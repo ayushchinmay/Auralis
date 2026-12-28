@@ -11,6 +11,18 @@ from skyfall.tabs import Strip, WinTabs
 
 
 class TabRequestTests(TestCase):
+    def test_indicator_inquiry_needs_explicit_search_and_safe_role(self):
+        for text, expected in (
+                ("Find out if the Word wrap check box is on?", Goal("checkbox", "word wrap", question="checked")),
+                ("Find out whether Landscape radio button is not selected",
+                 Goal("radio", "landscape", question="unselected"))):
+            self.assertEqual(request(text), expected)
+            self.assertEqual(request(expected.command()), expected)
+        for text in ("Is Mute checked?", "Find out if Mute is on", "Find out if Pin checkbox is checked",
+                     "Find out if Mute checkbox is selected", "Find out if Mute radio button is checked",
+                     "Find out if Mute checkbox is checked and turn it off"):
+            self.assertIsNone(request(text))
+
     def test_clear_intents_resolve_to_exact_buttons_without_ai(self):
         session, guard = Mock(), Mock()
         phrases = {
@@ -118,6 +130,17 @@ class TabRequestTests(TestCase):
 
 
 class SeekTests(TestCase):
+    def test_indicator_protocol_rejects_missing_wrong_role_and_unsolicited_state(self):
+        with self.assertRaises(ProbeError):
+            self.run_seek("found 2 checked")
+        self.goal = request("Find out if Mute checkbox is checked")
+        for reply in ("found 2", "found 2 selected", "step 1 mixed", "missing 2 unchecked"):
+            with self.assertRaises(ProbeError):
+                self.run_seek(reply)
+        for indicator in ("checked", "unchecked", "mixed"):
+            self.assertEqual(self.run_seek("found 2 " + indicator, "window 35", "view 3 2"),
+                             (indicator, self.origin, 0))
+
     def setUp(self):
         self.guard = Mock(boundary=(21, 35), stop=Event(), signal=SimpleNamespace(key="a"*32))
         self.check = Mock()
