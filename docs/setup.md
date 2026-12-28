@@ -199,6 +199,7 @@ or settings pages on Enter or voice** for this connection.
 | “Where can I find the grid spacing?” | Grid settings |
 | “Open settings and find keyboard shortcuts” | Hotkeys or a keyboard bindings page |
 | “Open preferences and find audio devices” | A page or selector for sound devices |
+| “Open preferences and find the Colors page under Display” | Display → Colors in a settings tree (source preview) |
 | “Open preferences and find the sample rate” | The sample rate page or control |
 | “Open preferences to reduce audio latency” | A topic selected by local AI, such as buffer size |
 
@@ -206,6 +207,15 @@ For a known settings topic, the cursor can use an open settings window
 or open the app’s dialog itself. For an exact page name, “Find the
 Channels page in settings” stays in the picked window. “Open preferences
 and find the Channels page” asks the cursor to open the dialog first.
+
+If several categories have a Colors page, name its parent. In the source
+preview, “Open preferences and find the Colors page under Display” opens
+the dialog and follows only that branch of its settings tree. For deeper
+paths, type “Open settings then open the Units page under Display under
+Layout”. The cursor allows up to five levels and checks the minimum move
+budget before opening a menu. Expanding a category may select it. If the
+path stops partway, the dialog and expanded categories can remain open.
+Replaying a verified path checks the current tree again without local AI.
 
 The cursor looks for **Preferences**, **Options** or **Settings** in a
 standard Windows menu, a supported WPF menu bar or an accessible toolbar.

@@ -25,6 +25,7 @@ OUTCOMES = {
     "limit": ("Move limit reached", "Expanded categories stay open. Check the path before continuing."),
     "changed": ("Settings layout changed", "Check the selected page. No more moves will run."),
     "budget": ("Move limit", "Opening preferences and selecting a page requires at least three steps."),
+    "path_budget": ("Move limit reached", "The full settings path exceeds the remaining moves. No category selected."),
     "menu_missing": ("No settings command", "Open the app’s settings dialog and pick that window to continue."),
     "menu_limit": ("Move limit reached", "No more menu steps are available. Check the current menu before continuing."),
     "menu_exhausted": ("No settings command", "Closed the checked menus. Pick the app’s settings dialog to continue."),
@@ -176,7 +177,7 @@ def navigate(work, goal, boundary, stop, progress, *, via_menu=False):
         raise ProbeError("tabs_window")
     if type(goal) is page_goals.Search and goal.control and tree_goals.request(goal.command(), image) != goal:
         raise ProbeError("tabs_invalid_request")
-    if via_menu and (via_menu is not True or type(goal) is not page_goals.Search or
+    if via_menu and (via_menu is not True or
                      tree_goals.request(tree_goals.menu_command(goal), image) != goal):
         raise ProbeError("tabs_invalid_request")
     limit = min(8, work.session.config["safety"]["max_batch"])
@@ -217,6 +218,7 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
     menu = via_menu or audacity or locate
     if goal is None and not (audacity and limit == 2):
         raise ProbeError("tabs_invalid_request")
+    depth = len(goal.labels) if via_menu and type(goal) is tree_goals.Goal else 1
     with ExitStack() as stack:
         extra = ()
         if kicad or audacity:
@@ -227,7 +229,9 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
         if menu:
             from .menu_preferences import MenuGuard
             monitor = MenuGuard(boundary, stop, desktop, pid, handle, audacity=audacity)
-            if not locate and monitor.destination == monitor.editor and limit < (2 if goal is None else 3):
+            if via_menu and limit < depth + (2 if monitor.destination == monitor.editor else 0):
+                return "path_budget" if depth > 1 else "budget"
+            if audacity and monitor.destination == monitor.editor and limit < (2 if goal is None else 3):
                 return "budget"
         elif kicad:
             from .preference_window import PreferencesGuard
@@ -285,6 +289,8 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                     elif status:
                         return status
                     else:
+                        if via_menu and left < depth:
+                            return "path_budget"
                         picked, limit = guard.destination, left
                         in_dialog = True
                 verify()

@@ -228,7 +228,7 @@ static class SettingsTabsFixture
                     if (msg != 0x111) return IntPtr.Zero;
                     handled = true;
                     if (!isolated() || invoked > 0 || w.ToInt64() != 100 || l != IntPtr.Zero ||
-                        (mode != "menu-pages" && mode != "menu-ai" && mode != "menu-wrong" && mode != "menu-natural")) {
+                        (mode != "menu-pages" && mode != "menu-path" && mode != "menu-ai" && mode != "menu-wrong" && mode != "menu-natural")) {
                         ++actions; report(); return IntPtr.Zero;
                     }
                     ++invoked;
@@ -239,6 +239,34 @@ static class SettingsTabsFixture
             };
             decoyButton.Click += delegate { ++actions; report(); };
             window.Loaded += delegate { report(); };
+        }
+        if (mode == "menu-path") {
+            var tree = new TreeView { Height = 320 };
+            AutomationProperties.SetName(tree,"Settings");
+            var displayNode = new TreeViewItem { Header = "Display" };
+            var colors = new TreeViewItem { Header = "Colors" };
+            displayNode.Items.Add(colors);
+            var printer = new TreeViewItem { Header = "Printer" };
+            printer.Items.Add(new TreeViewItem { Header = "Colors" });
+            var overview = new TreeViewItem { Header = "Overview" };
+            tree.Items.Add(overview);
+            tree.Items.Add(printer);
+            tree.Items.Add(displayNode);
+            host.Loaded += delegate {
+                overview.IsSelected = true;
+                tree.UpdateLayout();
+                tree.SelectedItemChanged += delegate {
+                    // WPF selects Display while expanding it, then Colors.
+                    if (tree.SelectedItem != (selections == 0 ? displayNode : colors)) ++actions;
+                    if (tree.SelectedItem == colors) ++inner;
+                    ++selections;
+                    report();
+                };
+            };
+            displayNode.Expanded += delegate { ++outer; report(); };
+            printer.Expanded += delegate { ++actions; report(); };
+            host.Content = tree;
+            return app.Run(window);
         }
         if (mode.Contains("sidebar")) return Sidebar(app,window,host,mode,isolated);
         if (mode == "standalone") {

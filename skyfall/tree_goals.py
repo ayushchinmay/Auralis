@@ -82,10 +82,15 @@ def menu_body(text, image):
         return None
     if match[2]:
         return "where can i " + match[2]
+    if " page under " in match[1]:
+        return "open " + match[1]
     return "find " + match[1] + " in settings"
 
 
 def menu_command(goal):
+    if type(goal) is Goal:
+        return ("Open preferences and find the " + goal.labels[-1].title() + " page under " +
+                " under ".join(name.title() for name in reversed(goal.labels[:-1])))
     if goal.control:
         return "Open preferences and find the " + goal.labels[0].title() + " setting"
     title = goal.labels[0].title() + (" page" if len(goal.labels) == 1 else "")
@@ -95,6 +100,9 @@ def menu_command(goal):
 def request(text, image=None):
     from . import page_goals
     if body := menu_body(text, image):
+        if body.startswith("open "):
+            path = _path(body, image)
+            return path if path and len(path.labels) >= 2 and len(menu_command(path)) <= 180 else None
         return page_goals.request(body, image)
     return _path(text, image) or page_goals.request(text, image)
 

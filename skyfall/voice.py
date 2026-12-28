@@ -354,6 +354,9 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 phrases.update(topic_commands(browser))
             if browser == "desktop-tabs":
                 phrases.update(desktop_tab_commands())
+                for page in ("Colors", "Units", "Fonts"):
+                    text = f"Open preferences and find the {page} page under Display"
+                    phrases[text.lower()] = text
             if browser in ("desktop-tabs", "pcbnew.exe", "eeschema.exe"):
                 from .tree_goals import vocabulary as tree_commands
                 from .page_goals import vocabulary as discovery_commands

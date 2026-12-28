@@ -88,7 +88,7 @@ def fixture(desk, name, home, job, *, mode):
 def exercise_tree(name, home, job, task):
     check(os.name == "nt" and branch().startswith("lab/") and
           task in ("navigation", "discover", "intent", "sheets", "documents", "sheet-intent", "ring", "standalone",
-                   "menu-pages", "menu-ai", "menu-wrong", "menu-stop", "menu-toggle", "menu-duplicate", "menu-collision",
+                   "menu-pages", "menu-path", "menu-ai", "menu-wrong", "menu-stop", "menu-toggle", "menu-duplicate", "menu-collision",
                    "menu-bar", "menu-bar-duplicate", "menu-stale", "menu-uia", "menu-uia-stop",
                    "menu-uia-stale", "menu-uia-toggle", "menu-uia-disabled", "menu-uia-duplicate",
                    "menu-uia-missing", "menu-uia-forms", "menu-uia-late", "menu-uia-voice",
@@ -717,6 +717,24 @@ def exercise_tree(name, home, job, task):
                             signal.close()
             elif "sidebar-routing" in task:
                 audio_routing()
+            elif task == "menu-path":
+                text = "Open preferences and find the Colors page under Display"
+                panel.text.set(text)
+                panel.preview()
+                wait()
+                check("Display" in panel.detail.cget("text") and target_window() == hwnd and not focus,
+                      "missing preview or early dispatch")
+                with patch.dict(config["safety"], max_batch=3):
+                    navigate(text, "path_budget")
+                    check(not focus and target_window() == hwnd, "path exceeded budget")
+                panel.auto_toggle.invoke()
+                with patch.dict(config["safety"], max_batch=4):
+                    navigate(text, "opened", mode="enter")
+                popup = target_window()
+                check(popup != hwnd and state() == (1,2,1,1,0,0,0), "wrong Colors branch")
+                check(panel.work.tree_replay == text, "lost exact route")
+                navigate(panel.work.tree_replay, "present")
+                check(focus == [popup] and state() == (1,2,1,1,0,0,0), "repeated selection")
             elif menu:
                 menu_pages()
             elif task in ("sidebar-stale", "sidebar-stop"):

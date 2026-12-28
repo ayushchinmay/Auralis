@@ -374,7 +374,13 @@ static partial class TreeNav
                 (fields[0] == "tree" || (fields[0] == "discover" && fields.Length <= 6)) &&
                 Regex.IsMatch(fields[1],@"\A[1-8]\z"));
         remaining = int.Parse(fields[1]);
-        if (combined) Require(fields[0] == "discover" && remaining == pageBudget);
+        if (combined) {
+            // Literal paths require a successful transfer to an owned dialog.
+            // A locate miss on the original window only permits discovery.
+            Require(remaining == pageBudget && (fields[0] == "discover" ||
+                    (owner != IntPtr.Zero && pageBudget > 0 && fields.Length >= 4 &&
+                     fields.Length - 2 <= remaining)));
+        }
         labels = fields.Skip(2).Select(Label).ToArray();
         if (audacity) {
             Require(fields[0] == "tree" && labels.Length == 1 && remaining <= 3);

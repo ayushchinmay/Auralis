@@ -25,6 +25,21 @@ class MenuRequests(TestCase):
         self.assertIsInstance(tree_goals.request("Open preferences to reduce audio latency", "Mixer.exe"),
                               page_intent.Purpose)
 
+    def test_open_and_follow_exact_settings_path(self):
+        words = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        text = words["open preferences and find the colors page under display"]
+        for command, labels in ((text, ("display", "colors")),
+                                ("Open settings then open the Units page under Display under Layout",
+                                 ("layout", "display", "units"))):
+            goal = tree_goals.request(command, "Mixer.exe")
+            self.assertEqual(goal, tree_goals.Goal(labels))
+            self.assertEqual(tree_goals.request(tree_goals.menu_command(goal), "Mixer.exe"), goal)
+            for image in (None, "chrome.exe", "pcbnew.exe", "powershell.exe", "audacity.exe"):
+                self.assertIsNone(tree_goals.request(command, image))
+        for suffix in ("Display and save", "Security", "Passwords", "Display then reset", "Display > Colors"):
+            self.assertIsNone(tree_goals.request("Open preferences and find the Colors page under " + suffix,
+                                                 "Mixer.exe"))
+
     def test_no_menu_without_a_compatible_picked_target(self):
         text = "Open preferences and find the buffer size"
         for image in (None, "", "chrome.exe", "editor.exe.exe", "bitwarden.exe", "powershell.exe",

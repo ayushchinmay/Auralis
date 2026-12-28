@@ -1143,6 +1143,11 @@ class Panel(RoutinePanel):
             self.message("Pick a window", "Pick a trusted app or its settings dialog.")
             return
         explicit = menu_body(self.text.get(), self.target_image)
+        if explicit and not isinstance(goal, (Search, PagePurpose)):
+            self.detail.configure(height=0)
+            path = " → ".join(name.title() for name in goal.labels)
+            self.message("Open app settings", f"Open preferences and follow {path}. The app may remember the page.")
+            return
         if isinstance(goal, Search) and goal.control:
             self.detail.configure(height=0)
             where = "Open app preferences and search" if explicit else "Search this settings window"
