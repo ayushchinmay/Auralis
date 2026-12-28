@@ -520,6 +520,41 @@ class AppSequenceTests(TestCase):
             self.assertFalse(self.focus or self.tools or self.opened or self.work.tab_context)
             self.read_memory.assert_not_called()
 
+    def test_inferred_tab_question_reuses_route_but_resamples_usage(self):
+        text = "Help me inspect which tabs are hogging RAM in Chrome"
+        self.work.session.model_call.return_value = ("tasks",)
+        self.assertEqual(self.send(text, workspace=True, ai=True, automatic=True).outcome, "abstain")
+        self.assertFalse(self.focus)
+        self.work.session.model_call.assert_not_called()
+        for i in range(2):
+            self.focused = self.initial
+            result = self.send(text, workspace=True, ai=i == 0, reading=f"Reading {i}")
+            self.assertEqual(result.outcome, "opened")
+            self.assertIn(f"Reading {i}", result.detail)
+            self.assertEqual(self.read_memory.call_args.kwargs["metric"], "memory")
+            self.assertEqual(self.work.app_replay, "Which Chrome tab uses the most memory?")
+        self.work.session.model_call.assert_called_once()
+        self.focused = self.initial
+        self.assertEqual(self.send(text, workspace=True, reading=None).outcome, "uncertain")
+        self.assertFalse(self.work.app_replay)
+        self.assertEqual(self.send(text, workspace=True).outcome, "abstain")
+
+    def test_inferred_usage_at_end_of_editor_workflow(self):
+        text = "Help me review Git changes and inspect which tabs are hogging CPU in Chrome"
+        self.work.session.model_call.return_value = ("performance",)
+        self.assertEqual(self.send(text, ai=True, workspace=True).outcome, "abstain")
+        self.read_memory.assert_not_called()
+        self.assertFalse(self.focus)
+        self.work.session.model_call.return_value = ("tasks",)
+        for i in range(2):
+            self.focused = self.initial
+            result = self.send(text, ai=not i, workspace=True, reading=f"CPU sample {i}")
+            self.assertEqual(result.outcome, "opened")
+            self.assertEqual(self.focus[-2:], ["code", "chrome"])
+            self.assertIn(f"CPU sample {i}", result.detail)
+            self.assertEqual(self.read_memory.call_args.kwargs["metric"], "cpu")
+        self.assertEqual(self.work.session.model_call.call_count, 2)
+
     def test_compare_memory_only_for_specific_requests(self):
         answer = self.send("Which Chrome tab uses the most memory?", workspace=True)
         self.assertIn("Measured visible tabs", answer.detail)

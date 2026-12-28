@@ -73,6 +73,32 @@ class WorkspacePlanTests(TestCase):
         memory.clear()
         self.assertFalse(any(memory.lookup(group) for group in steps))
 
+    def test_tab_questions_carry_only_the_requested_comparison(self):
+        for browser, metric, label in (("Chrome", "memory", "RAM"), ("Edge", "cpu", "CPU")):
+            exact, = plans.parse(f"Which {browser} tabs are hogging {label}?")
+            self.assertEqual(exact.tab_metric, metric)
+            self.assertFalse(exact.purposes)
+            steps = plans.parse(f"Help me inspect which tabs are hogging {label} in {browser}")
+            step, = steps
+            self.assertEqual(step.tab_metric, metric)
+            self.assertTrue(step.purposes)
+            self.assertFalse(plans.hands_free(steps, False))
+            self.assertIn("Compare visible tab", step.describe(False))
+            memory = plans.PlanMemory()
+            for wrong in ("Which Chrome tab uses the most CPU?", "Which Edge tab uses the most memory?",
+                          "Open Browser Task Manager in " + browser):
+                memory.remember(steps, wrong)
+                self.assertFalse(memory.lookup(steps))
+            replay = app_sequence.replay_command(steps, [(exact.routes(), True)])
+            memory.remember(steps, replay)
+            self.assertEqual(memory.lookup(steps), (exact,))
+        for goal in ("which processes are hogging memory", "which browser tabs are using memory",
+                     "which tabs are hogging cpu ram"):
+            self.assertFalse(any(s.tab_metric for s in plans.parse("Help me inspect "+goal+" in Chrome")))
+        for text in ("Which tabs are hogging RAM?", "Which Chrome tabs are hogging CPU in Edge?",
+                     "Which Chrome tabs are hogging memory then close them?"):
+            self.assertFalse(plans.parse(text))
+
     def test_cpu_preview_and_shortcut_require_the_requested_metric(self):
         memory = plans.PlanMemory()
         cpu = plans.parse("Which tab is using the most CPU in Edge?")

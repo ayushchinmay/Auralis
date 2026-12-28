@@ -1099,6 +1099,13 @@ page and download settings use seven actions, leaving one of the eight
 default actions to start Edge if needed. With Edge already running,
 try "Open favorites in Edge then downloads" to visit both pages.
 
+On the Windows development branch, type **Which Chrome tabs are hogging
+RAM?** for a direct comparison. For a multi-app request, enable local AI
+and type **Help me review Git changes and inspect which tabs are hogging
+CPU in Chrome**. Review the comparison in the preview before clicking
+**Run plan**. Repeating the same request can reuse verified destinations
+with AI off. The assistant reads the counters again each time.
+
 For a tab memory comparison, ask “Which Chrome tab uses the most
 memory?” or “Which tab is using the most RAM in Edge?” Use **Run plan**
 with the named browser already open. Ask compares two matching readings

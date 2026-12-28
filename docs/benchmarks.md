@@ -1,5 +1,18 @@
 # Open Computer Use measurements
 
+## Windows development branch - Local AI and tab measurements
+
+Run `python -B -m benchmarks.editor_navigation_lab launch/sequence-tabs-ai`.
+On an inactive Windows desktop with simulated focus, the panel took
+"Open Chrome to inspect which tabs are hogging RAM". Local qwen3.5:4b
+selected the Browser Task Manager once. A new private Chrome profile
+loaded synthetic tabs and Ask reported memory and a process ID. With
+AI disabled, repeating the same request returned another measurement
+without another launch or model call. Tab titles and the request wording
+stayed out of the recorded events. This test covers the single-browser
+path. The combined VS Code and Chrome plan uses simulated windows in
+the unit suite.
+
 ## Windows development branch - Correct Sudoku mistakes
 
 Run `python -B -m benchmarks.sudoku_lab`. On separate private Chrome

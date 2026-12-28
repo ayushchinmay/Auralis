@@ -170,6 +170,21 @@ def file_plan(tools):
             any(not p.exact for s in tools for p in s.purposes))
 
 
+def _tab_comparison(item):
+    """The user supplies the measurement. Inference may only select the view."""
+    if (item.app not in ("chrome", "msedge") or item.exact
+            or tuple(key for key, _ in item.choices) != ("tasks",)):
+        return ""
+    words = set(item.phrase.split())
+    if (not words.intersection({"tab", "tabs"}) or words.intersection({"process", "processes", "pages"})
+            or "which" not in words or not words.intersection({"most", "hogging"})):
+        return ""
+    cpu, memory = "cpu" in words, bool(words.intersection({"memory", "ram"}))
+    if cpu == memory:
+        return ""
+    return "cpu" if cpu else "memory"
+
+
 def _tools(text):
     raw = re.sub(r"[.?!]$", "", " ".join(text.lower().split()))
     # Keep a paired measurement together before splitting app clauses.
@@ -181,7 +196,9 @@ def _tools(text):
         raw = "help me find resource hungry tabs in " + (paired[1] or paired[2])
     raw = re.sub(r"\bcheck tab " + pair + r" usage\b", "find resource hungry tabs", raw)
     question = re.fullmatch(
-        r"(?:please )?which (?:(chrome|edge) tab|tab) (?:uses|is using) the most (memory|ram|cpu)(?: in (chrome|edge))?", raw)
+        r"(?:please )?which (?:(chrome|edge) tabs?|tabs?) "
+        r"(?:(?:uses?|is using|are using|is eating|are eating) the most |(?:is|are) hogging (?:the most )?)"
+        r"(memory|ram|cpu)(?: in (chrome|edge))?", raw)
     if question and bool(question[1]) != bool(question[3]):
         kind = "cpu heavy" if question[2] == "cpu" else "memory hungry"
         raw = f"help me find {kind} tabs in " + (question[1] or question[3])
@@ -212,6 +229,9 @@ def _tools(text):
         elif metric := re.search(r"\b(memory|ram|cpu|processor time)\b", part):
             unit = "cpu" if metric[1] in ("cpu", "processor time") else "memory"
             compare.update((item.app, unit) for item in group if item.exact == "tasks")
+        for item in group:
+            if metric := _tab_comparison(item):
+                compare[item.app] = metric
         items.extend(group)
     if len(set(items)) != len(items):
         return ()
@@ -386,10 +406,20 @@ class PlanMemory:
             return
         if not all(s.purposes for s in steps):
             return
-        try:
-            entries = app_sequence.fixed_steps(replay)
-        except ValueError:
-            return
+        # A single comparison replays as a question without launch permission.
+        # Validate the exact metric and browser before remembering the route.
+        if len(steps) == 1 and steps[0].tab_metric and len(steps[0].purposes) == 1:
+            step, = steps
+            route = ((step.app, "tasks"),)
+            if (step.tab_metric != _tab_comparison(step.purposes[0]) or
+                    replay != app_sequence.replay_command(steps, [(route, True)])):
+                return
+            entries = ((step.app, step.explicit, ("tasks",)),)
+        else:
+            try:
+                entries = app_sequence.fixed_steps(replay)
+            except ValueError:
+                return
         if tuple((app, start) for app, start, _ in entries) != tuple((s.app, s.explicit) for s in steps):
             return
         additions = {}

@@ -62,6 +62,7 @@ INSPECTIONS = {
     "sequence-cpu-stop": ("Open Chrome to check tab CPU usage", ("chrome",), ("tasks",)),
     "sequence-cpu": ("Open Chrome to check tab CPU usage", ("chrome",), ("tasks",)),
     "sequence-edge-cpu": ("Open Edge to check tab CPU usage", ("msedge",), ("tasks",)),
+    "sequence-tabs-ai": ("Open Chrome to inspect which tabs are hogging RAM", ("chrome",), ("tasks",)),
     "sequence-memory": ("Open Chrome to investigate high memory usage", ("chrome",), ("performance", "tasks")),
     "sequence-build": ("Open VS Code to investigate a failed build", ("code",), ("output", "problems")),
     "sequence-downloads": ("Open Chrome to troubleshoot missing downloads", ("chrome",), ("downloads", "downloadprefs")),
@@ -485,6 +486,35 @@ def check_busy_tab(hwnd, detail):
 def inspection(panel, children, requested, run, desk, wait, task):
     from skyfall.navigation import LABELS
     phrase, apps, expected = INSPECTIONS[task]
+    if task == "sequence-tabs-ai":
+        panel.text.set(phrase)
+        panel.preview()
+        check(panel.navigation_action() == "Run plan" and "Compare visible tab memory" in panel.detail.cget("text")
+              and not requested and not children, "missing measurement disclosure")
+        panel.checkbox.invoke()
+        wait()
+        panel.launch_toggle.invoke()
+        panel.auto_toggle.invoke()
+        with patch.object(panel.session, "model_call", wraps=panel.session.model_call) as inference:
+            check(not panel.automatic_action(), "inference cannot run automatically")
+            panel.open_button.invoke()
+            wait()
+            detail = panel.detail.cget("text")
+            check(inference.call_count == 1 and len(children) == 1 and "PID" in detail and "MiB" in detail,
+                  "missing inferred reading "+detail[-140:])
+            model = panel.session.router.row["selected_model"]
+            check(panel.work.app_replay == "Which Chrome tab uses the most memory?", "wrong replay")
+            requested.clear()
+            panel.checkbox.invoke()
+            wait()
+            panel.open_button.invoke()
+            wait()
+            detail = panel.detail.cget("text")
+            check(inference.call_count == 1 and len(children) == 1 and len(requested) == 1
+                  and "PID" in detail and "MiB" in detail, "failed route reuse "+detail[-140:])
+            check("SampleA" not in detail + str(run.events) and "SampleB" not in detail + str(run.events)
+                  and "hogging" not in str(run.events).lower(), "private text escaped")
+        return dict(model=model, model_calls=1, verified=expected, comparisons=2, launches=1)
     with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
         audio = synthesize(sample, phrase.lower(), "Zira")
         draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
@@ -1015,7 +1045,9 @@ def exercise_start(name, home, job, task):
         profiles = {"code": home/"code", "pcbnew": home}
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     flags = {key: profile_flags(key, path, name, hidden_bar=task == "sequence-recover") for key, path in profiles.items()}
-    if task in ("sequence-memory", "sequence-edge-memory"):
+    if task == "sequence-tabs-ai":
+        config["ollama"].update(panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
+    if task in ("sequence-memory", "sequence-edge-memory", "sequence-tabs-ai"):
         flags[apps[0]].extend(["data:text/html,<title>SampleA</title>", "data:text/html,<title>SampleB</title>"])
     if task in ("sequence-cpu", "sequence-edge-cpu"):
         # Isolated tab with a bounded CPU pulse. No page resources or network access.
@@ -1184,7 +1216,7 @@ def exercise_start(name, home, job, task):
         def sample_input():
             # No physical activation on an inactive desktop. Simulate Windows
             # moving focus to the real new native Task Manager as soon as it appears.
-            if task in ("sequence-cpu", "sequence-edge-cpu", "sequence-cpu-stop") and requested and children:
+            if task in ("sequence-cpu", "sequence-edge-cpu", "sequence-cpu-stop", "sequence-tabs-ai") and requested and children:
                 title = "Browser Task Manager" if apps[-1] == "msedge" else "Task Manager - Google Chrome"
                 for hwnd, caption in lab.windows(desk, children[-1].pid):
                     if caption == title:
