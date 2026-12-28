@@ -1,5 +1,15 @@
 # Open Computer Use measurements
 
+## Prepared Windows settings follow-ups
+
+In the isolated tree/menu-pages WPF fixture the Fonts request, its repeat,
+and a simulated voice request for audio devices took 526, 339 and 656 ms.
+An earlier prepared run took 490, 370 and 627 ms. The previous cold run
+took 1375, 1089 and 1447 ms. The fixture waits for readiness between
+requests outside these timings. Initial settings launch still took 2900 ms
+and an immediate audio request took 1448 ms. These are individual panel
+observations on a private desktop with no model calls or microphone input.
+
 ## Windows WPF settings selection after 0.171.0
 
 The [settings fixture](../benchmarks/tree_lab.py) ran on private Windows

@@ -12,6 +12,7 @@ from . import launch, named_window, page_goals, tree_goals
 from .interruption import DispatchGuard
 from .ollama import ProbeError
 from .windows import compiled_helper, helper_process
+from .tree_standby import TreeStandby
 
 
 OUTCOMES = {
@@ -258,9 +259,18 @@ def navigate(work, goal, boundary, stop, progress, *, via_menu=False, continuing
                 or lease.image_name() != image):
             raise ProbeError("tabs_stale")
 
-    return _navigate(work.session.run, image.lower()[:-4], pid, handle, lease, None if dialog else goal,
-                     limit, boundary, stop, verify_workspace, None, progress, via_menu=via_menu,
-                     workspace=work, previous=previous)
+    result = _navigate(work.session.run, image.lower()[:-4], pid, handle, lease, None if dialog else goal,
+                       limit, boundary, stop, verify_workspace, None, progress, via_menu=via_menu,
+                       workspace=work, previous=previous)
+    if work.tree_standby is not None and (work.settings_dialog is None or work.tree_standby.retire.is_set()):
+        work.tree_standby.close()
+        work.tree_standby = None
+    if work.settings_dialog is not None and not stop.is_set() and work.tree_standby is None:
+        try:
+            work.tree_standby = TreeStandby(work.session.run).start()
+        except RuntimeError:
+            pass  # Optional preparation must never turn success into a retry.
+    return result
 
 
 def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, focus, *, timing=None):
@@ -396,8 +406,16 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                 verify()
                 _send(channel[0], f"bind {picked}")
             else:
-                channel = helpers.enter_context(helper_process(
-                    program, str(pid), str(picked), guard.signal.key, *extra, run=run))
+                if in_dialog and workspace is not None and not (audacity or opening_settings):
+                    standby, workspace.tree_standby = workspace.tree_standby, None
+                    if standby is not None:
+                        channel = standby.take(helpers, program, run, stop)
+                verify()
+                if channel is not None:
+                    _send(channel[0], f"{pid} {picked} {guard.signal.key}")
+                else:
+                    channel = helpers.enter_context(helper_process(
+                        program, str(pid), str(picked), guard.signal.key, *extra, run=run))
             child, receive = channel
             if goal is None:
                 # Inspect the navigator but leave the user's current page intact.

@@ -180,6 +180,48 @@ class PreparedTests(unittest.TestCase):
             refused()
             compiler.assert_not_called()
 
+    @unittest.skipUnless(os.name == "nt", "Windows file sharing")
+    def test_standby_holds_the_installed_image_lock_through_transfer(self):
+        from contextlib import ExitStack
+        from skyfall.tree_standby import TreeStandby
+        app = self.run_dir.directory.resolve()
+        folder = app/"runtime"/"bridges"
+        folder.mkdir(parents=True)
+        pins = {}
+        for name in BUNDLE_NAMES:
+            image = b"MZ" + name.encode()
+            (folder/(name+".exe")).write_bytes(image)
+            pins[name] = sha256(image).hexdigest()
+        path = folder/"TreeNav.exe"
+        process = Mock()
+        process.poll.return_value = None
+
+        @contextmanager
+        def child(program, mode, run):
+            self.assertEqual((program, mode), (str(path), "standby"))
+            yield process, Mock(return_value="ready")
+
+        with (patch("skyfall.windows.__file__", str(app/"skyfall/windows.py")),
+              patch("skyfall.windows._BUNDLED", pins), patch("skyfall.tree_standby.helper_process", child)):
+            idle = TreeStandby(self.run_dir)
+            idle.delay_seconds = 0
+            idle.start()
+            try:
+                with ExitStack() as owner:
+                    self.assertTrue(idle.ready.wait(4))
+                    with self.assertRaises(PermissionError), path.open("ab"):
+                        self.fail("standby image was writable")
+                    with compiled_helper(self.run_dir, "TreeNav") as program:
+                        channel = idle.take(owner, program, self.run_dir, self.cancel)
+                        self.assertIs(channel[0], process)
+                    idle.close()
+                    with self.assertRaises(PermissionError), path.open("ab"):
+                        self.fail("image unlocked during foreground use")
+                with path.open("ab"):
+                    pass
+            finally:
+                idle.close()
+
     def test_skip_failed_malformed_oversize_and_linked_inputs(self):
         @contextmanager
         def malformed(run, name, **kwargs):

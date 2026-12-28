@@ -80,6 +80,18 @@ _navigation_images = WeakKeyDictionary()
 _image_lock = Lock()
 
 
+def tree_image_digest(run, program):
+    """Compare only inside compiled_helper, after its source or installed checks."""
+    if bundled_helpers():
+        return _BUNDLED["TreeNav"]
+    if isinstance(run, Run):
+        with _image_lock:
+            _, image = _navigation_images.get(run, {}).get("TreeNav", (None, None))
+        if image is not None:
+            return sha256(image).hexdigest()
+    return sha256(Path(program).read_bytes()).hexdigest()
+
+
 def _navigation_key(source, extras):
     digest = sha256()
     for arg in [str(source), *extras]:

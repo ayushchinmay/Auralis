@@ -563,6 +563,11 @@ start again with “Open preferences and find …”. The examples above use
 the local accessibility tree and require no model. These follow-ups apply
 to the general menu workflow, excluding app-specific KiCad and Audacity routes.
 
+In development builds, after verifying a Preferences dialog the app can
+prepare one helper during a pause. It receives no target until the next
+request passes validation. It handles one request or exits after 20 seconds
+of inactivity. Immediate requests can still use the normal launch path.
+
 Development builds also accept questions such as **Now where is the sample
 rate?** and **Now where are the keyboard shortcuts?** For less familiar
 wording, enable **Use local AI for unfamiliar phrases** and try **Now where

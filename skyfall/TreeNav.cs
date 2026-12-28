@@ -390,13 +390,10 @@ static partial class TreeNav
         app.Refresh();
         Require(app.StartTime.Ticks == started && !pending && menuMoves < limit);
         Check();
-        // Locating an existing preferences surface made no changes. An
-        // unsupported first snapshot is unavailable, not a stale selection.
-        if (same) failure = "unavailable";
-        return Navigate(limit - menuMoves);
+        return Navigate(limit - menuMoves, same);
     }
 
-    static string Navigate(int pageBudget = 0)
+    static string Navigate(int pageBudget = 0, bool existingSurface = false)
     {
         Check();
         string line = Console.ReadLine();
@@ -470,6 +467,9 @@ static partial class TreeNav
             Require(fields[0] == "tree" && labels.Length == 1 && remaining <= 3);
             if (labels[0] == "import export") labels[0] = "import / export";
         }
+        // Invalid handoffs must still report a changed request. Only a
+        // validated same-window search can find an unsupported first layout.
+        if (existingSurface) failure = "unavailable";
         if (fields[0] == "discover") return Discover();
         ids = new string[labels.Length];
         return Follow();
@@ -505,6 +505,17 @@ static partial class TreeNav
     {
         string reply;
         try {
+            bool standby = args.Length == 1 && args[0] == "standby";
+            if (standby) {
+                // No target lookup or UIA work before a fresh foreground grant.
+                Console.WriteLine("ready");
+                Console.Out.Flush();
+                string grant = Console.ReadLine();
+                if (grant == null) return 0;
+                Require(Regex.IsMatch(grant,@"\A[1-9][0-9]{0,9} [1-9][0-9]{0,18} [a-f0-9]{32}\z"));
+                args = grant.Split(' ');
+                age.Restart();
+            }
             kicad = args.Length == 4 && args[3] == "preferences";
             bool timing = args.Length == 4 && args[3] == "audtiming";
             audacity = timing || (args.Length == 4 && args[3] == "audacity");
@@ -513,6 +524,7 @@ static partial class TreeNav
             Require(SetProcessDpiAwarenessContext(new IntPtr(-4)));
             window = new IntPtr(long.Parse(args[1]));
             owner = GetWindow(window,4);
+            if (standby) Require(owner != IntPtr.Zero && !IsWindowEnabled(owner) && GetWindow(owner,6) == window);
             int pid;
             thread = GetWindowThreadProcessId(window,out pid);
             Require(window != IntPtr.Zero && thread != 0 && pid == int.Parse(args[0]));

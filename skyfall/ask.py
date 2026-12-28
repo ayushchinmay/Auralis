@@ -124,6 +124,7 @@ class Workspace:
         self.preference_heading = None
         self.menu_hints = None
         self.settings_dialog = None
+        self.tree_standby = None
         self.page_meanings = {}
         self.windows_meanings = {}
         self.view_meanings = {}
@@ -197,6 +198,9 @@ class Workspace:
         self.preference_heading = None
         self.menu_hints = None
         self.settings_dialog = None
+        if self.tree_standby is not None:
+            self.tree_standby.close()
+            self.tree_standby = None
         self.page_meanings.clear()
         self.windows_meanings.clear()
         self.view_meanings.clear()

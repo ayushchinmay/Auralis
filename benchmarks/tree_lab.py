@@ -1065,10 +1065,24 @@ def exercise_tree(name, home, job, task):
             navigate("Where can I change the audio device?" if natural else "Open settings and find audio devices", "opened")
             check(target_window() == popup and state() == (31,3,1,2,0,1,0), "owned window changed")
             if task == "menu-pages":
+                # Simulate the user pausing between requests. Exclude this wait
+                # from the panel timer and prove the helper does nothing alone.
+                def prepared():
+                    idle = panel.work.tree_standby
+                    before = state()
+                    check(idle is not None and idle.ready.wait(5) and idle.slot is not None, "missing idle helper")
+                    check(target_window() == popup and state() == before, "idle helper acted")
+                    return idle.slot[1][0]
+
+                idle_child = prepared()
                 navigate("Now open the Fonts page", "opened", mode="enter")
+                check(idle_child.poll() == 0 and not traces[-1], "follow-up did not use one prepared helper")
                 check(target_window() == popup and state() == (4,4,2,2,0,1,0), "wrong follow-up tab")
                 check(panel.work.tree_replay == "Now open the Fonts page", "lost follow-up scope")
+                next_child = prepared()
+                check(next_child is not idle_child, "reused a prior action process")
                 navigate(panel.work.tree_replay, "present")
+                check(next_child.poll() == 0 and not traces[-1], "repeat did not consume its own helper")
                 with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
                     speech_only(engine)
                     pcm = synthesize(speaker, "now find audio devices", "Zira")
@@ -1159,6 +1173,33 @@ def exercise_tree(name, home, job, task):
                 # An already visible settings window may only continue on
                 # that same handle for one search with the original budget.
                 with compiled_helper(run, "TreeNav") as program:
+                    # Standby can accept only a fresh grant to an owned dialog.
+                    # This top-level fixture is deliberately not an owned popup.
+                    from skyfall.tree_standby import TreeStandby
+                    idle = TreeStandby(run)
+                    idle.idle_seconds = .3
+                    idle.start()
+                    try:
+                        check(idle.ready.wait(5) and idle.slot, "standby not ready")
+                        unused = idle.slot[1][0]
+                        idle.worker.join(5)
+                        check(not idle.worker.is_alive() and unused.poll() == 0 and idle.slot is None,
+                              "idle helper failed to expire")
+                        verify(1,0,0)
+                    finally:
+                        idle.close()
+                    signal = StopSignal()
+                    try:
+                        for grant in ("menu 2", f"{pid} {hwnd} {signal.key} settings", f"{pid} {hwnd} {signal.key}"):
+                            with helper_process(program, "standby", run=run) as (child, receive):
+                                check(receive() == "ready", "unexpected standby output")
+                                child.stdin.write((grant + "\n").encode("ascii"))
+                                child.stdin.flush()
+                                check(receive() == "unavailable", "invalid grant accepted")
+                                receive(eof=True)
+                                verify(1,0,0)
+                    finally:
+                        signal.close()
                     for target, command in ((origin, None), (hwnd, "discover 3 Zm9udHM="),
                                             (hwnd, "menu 2"), (hwnd, "tree 2 Zm9udHM=")):
                         signal = StopSignal()
@@ -1172,7 +1213,8 @@ def exercise_tree(name, home, job, task):
                                 if command:
                                     child.stdin.write((command+"\n").encode("ascii"))
                                 child.stdin.flush()
-                                check(receive() == "changed", "invalid continuation accepted")
+                                reply = receive()
+                                check(reply == "changed", "invalid continuation status " + str(reply))
                                 receive(eof=True)
                                 verify(1,0,0)
                                 results.append("rejected")
@@ -1282,8 +1324,14 @@ def exercise_tree(name, home, job, task):
                 "audio output", "output device", "recording device", "playback offset", "playback volume",
                 "sampling frequency", "audio buffer length")),
                   "fixture data in audit")
+            if task == "menu-pages":
+                unused = panel.work.tree_standby
+                check(unused and unused.ready.wait(5) and unused.slot, "missing cleanup fixture")
+                unused_child = unused.slot[1][0]
             panel.attach(None)
             wait()
+            if task == "menu-pages":
+                check(unused_child.poll() is not None and not unused.worker.is_alive(), "idle process survived detach")
             check(not panel.auto_open.get() and not panel.work.tree_replay and not panel.work.preference_heading
                   and not panel.work.page_categories and not panel.work.page_meanings and panel.work.settings_dialog is None,
                   "navigation state survived detach")
