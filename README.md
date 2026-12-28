@@ -254,6 +254,12 @@ can change between refreshes.
 
 ![CPU readings beside the cursor, including a missing counter](docs/task-cpu.png)
 
+In the Windows development build after 0.159.0, ask **Which Chrome tabs
+use the most CPU and memory?** Edge works too. The two rows can differ.
+A partial CPU result means some visible tabs had no CPU reading.
+
+![The cursor reports separate CPU and memory leaders, including a partial CPU tie](docs/task-both.png)
+
 These examples come from the Windows renderer on a synthetic background.
 
 **Finish in File Explorer.** Try “Open Chrome

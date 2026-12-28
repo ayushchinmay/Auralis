@@ -463,6 +463,29 @@ class AppSequenceTests(TestCase):
         badge.post(11, 1, 1, "Chrome", "check", reading=value(1, 256, 42, 1, False))
         self.assertIsNone(badge.thread)
 
+    def test_combined_tab_question_reads_once_and_keeps_both_winners(self):
+        summary = app_sequence.navigation.usage_summary
+        reading = summary(b"1,-,65536,24 2,378,8192,42 5,378,512,89", "both")
+        badge = self.work.session.task_badge = TaskBadge(None)
+        sent = Event()
+        badge.ink = Mock()
+        badge.ink._send.side_effect = lambda command: sent.set() if " both " in command else None
+        try:
+            answer = self.send("Which Chrome tabs use the most CPU and memory?", workspace=True, reading=reading)
+            self.assertEqual(self.read_memory.call_count, 1)
+            self.assertEqual(self.read_memory.call_args.kwargs["metric"], "both")
+            self.assertIn("Tied for highest of 2 readings (1 unavailable)", answer.detail)
+            self.assertIn("37.8% CPU", answer.detail)
+            self.assertIn("64.0 MiB", answer.detail)
+            self.assertIn("PID 42", answer.detail)
+            self.assertIn("PID 24", answer.detail)
+            self.assertTrue(sent.wait(2))
+            self.assertEqual(badge.ink._send.call_args, call("task 123 1 1 both 2 378 2 1 1 1 65536 3 0"))
+        finally:
+            badge.close()
+        for data in (b"1,-,1,23", b"1,1,2", b"1,1,0,23", b"1,1,2,23 1,2,3,24", b"1,1,2,3 title"):
+            self.assertIsNone(summary(data, "both"))
+
     def test_cpu_question_uses_visible_counters_only(self):
         reading = app_sequence.navigation.usage_summary(b"1,-,24 2,0,42 5,378,89", "cpu")
         badge = self.work.session.task_badge = TaskBadge(None)

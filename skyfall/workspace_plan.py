@@ -171,6 +171,14 @@ def file_plan(tools):
 
 def _tools(text):
     raw = re.sub(r"[.?!]$", "", " ".join(text.lower().split()))
+    # Keep a paired measurement together before splitting app clauses.
+    pair = r"(?:cpu and (?:memory|ram)|(?:memory|ram) and cpu)"
+    paired = re.fullmatch(
+        r"(?:please )?which (?:(chrome|edge) tabs?|tabs?) (?:use|uses|is using|are using) the most "
+        + pair + r"(?: in (chrome|edge))?", raw)
+    if paired and bool(paired[1]) != bool(paired[2]):
+        raw = "help me find resource hungry tabs in " + (paired[1] or paired[2])
+    raw = re.sub(r"\bcheck tab " + pair + r" usage\b", "find resource hungry tabs", raw)
     question = re.fullmatch(
         r"(?:please )?which (?:(chrome|edge) tab|tab) (?:uses|is using) the most (memory|ram|cpu)(?: in (chrome|edge))?", raw)
     if question and bool(question[1]) != bool(question[3]):
@@ -198,7 +206,9 @@ def _tools(text):
         group = _expand(part, owner)
         if not group or len(items) + len(group) > 4:
             return ()
-        if metric := re.search(r"\b(memory|ram|cpu|processor time)\b", part):
+        if "resource hungry tabs" in part:
+            compare.update((item.app, "both") for item in group if item.exact == "tasks")
+        elif metric := re.search(r"\b(memory|ram|cpu|processor time)\b", part):
             unit = "cpu" if metric[1] in ("cpu", "processor time") else "memory"
             compare.update((item.app, unit) for item in group if item.exact == "tasks")
         items.extend(group)
@@ -384,6 +394,8 @@ SPOKEN = (
     "Which Edge tab uses the most memory",
     "Which Chrome tab uses the most CPU",
     "Which Edge tab uses the most CPU",
+    "Which Chrome tabs use the most CPU and memory",
+    "Which Edge tabs use the most CPU and memory",
     "Help me review Git changes and check the number of pads",
     "Help me review my local changes and check for compiler warnings",
     "Help me review my Git changes and see which tabs use the most memory in Chrome",

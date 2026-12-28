@@ -263,6 +263,16 @@ class WorkspacePlanTests(TestCase):
                        "Open PowerPoint to check slide size in Word"):
             self.assertFalse(plans.parse(prompt), prompt)
 
+    def test_joint_resource_question_requires_one_browser(self):
+        for text in ("Which tab uses the most RAM and CPU in Edge?", "Open Edge to check tab CPU and memory usage"):
+            step, = plans.parse(text)
+            self.assertEqual(step.routes(), (("msedge", "tasks"),))
+            self.assertEqual(step.tab_metric, "both")
+            self.assertIn("Compare visible tab CPU and memory", step.describe(False))
+        for text in ("Which tabs use the most CPU and RAM?", "Which Edge tabs use the most CPU and RAM in Chrome?",
+                     "Open Edge to check tab CPU and memory usage and close the busiest tab"):
+            self.assertFalse(plans.parse(text))
+
     def test_voice_plans_are_exact_and_only_for_unconnected_ask(self):
         named = vocabulary(False, ask=True, browser="named")
         picked = vocabulary(False, ask=True, browser="chrome.exe")

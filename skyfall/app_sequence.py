@@ -11,6 +11,9 @@ from .interruption import DispatchGuard
 from .ollama import ProbeError
 
 
+_METRIC_NAMES = {"cpu": "CPU", "memory": "memory", "both": "CPU and memory"}
+
+
 @dataclass(frozen=True, repr=False)
 class Step:
     app: str
@@ -46,7 +49,7 @@ class Step:
             routes = self.routes()
             text += " → " + (" → ".join(navigation.LABELS[key] for _, key in routes) or "Local AI picks one view")
         if self.tab_metric:
-            text += " \u2192 Compare visible tab " + ("CPU" if self.tab_metric == "cpu" else "memory")
+            text += " \u2192 Compare visible tab " + _METRIC_NAMES[self.tab_metric]
         return text
 
 
@@ -270,7 +273,7 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
                     window = leases.enter_context(named_window.select(app, stop, expected_path=path, **options))
                 except ProbeError as error:
                     if (str(error) == "named_ambiguous" and run is not None and app in ("chrome", "msedge")
-                            and step.tab_metric in ("cpu", "memory") and tuple(routes) == ((app, "tasks"),)):
+                            and step.tab_metric in _METRIC_NAMES and tuple(routes) == ((app, "tasks"),)):
                         # Reuse only a verified Task Manager for a read. Two browser
                         # windows or profiles never authorize choosing one by title.
                         window = leases.enter_context(named_window.select_browser_pair(
@@ -450,11 +453,11 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                 answer = navigation.tab_usage(work.session.run, pid, handle, step.app, current, stop, verify,
                                               metric=step.tab_metric)
                 if not answer:
-                    metric = "CPU" if step.tab_metric == "cpu" else "memory"
+                    metric = _METRIC_NAMES[step.tab_metric]
                     return Review("navigation", title, f"Task Manager opened. Could not verify visible tab {metric}.",
                                   "uncertain")
                 title += "\n" + str(answer)
-                if len(complete) + 1 == len(steps) and isinstance(answer, navigation.TabReading):
+                if len(complete) + 1 == len(steps) and isinstance(answer, (navigation.TabReading, navigation.TabComparison)):
                     readings.append(answer)
             complete.append("Returned to " + title if step.returning else title)
             previous, current = window, (boundary[0], handle)

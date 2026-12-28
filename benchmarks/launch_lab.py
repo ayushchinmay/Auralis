@@ -1018,6 +1018,15 @@ def exercise_start(name, home, job, task):
                 elif options.get("env", {}).get("OCU_POINTER_STREAM"):
                     senders.append(args[3])
 
+        if task in ("sequence-cpu", "sequence-edge-cpu"):
+            browser = "Chrome" if apps[0] == "chrome" else "Edge"
+            phrase = f"Which {browser} tabs use the most CPU and memory"
+            with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+                audio = synthesize(sample, phrase.lower(), "Zira")
+                combined_draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                            Event(), ask=True, browser="named")
+            check(combined_draft.text == phrase and not combined_draft.review_only, "combined speech")
+
         if task in ("sequence-review", "sequence-stop"):
             stack.enter_context(patch.object(subprocess, "Popen", ObservePointer))
 
@@ -1160,6 +1169,20 @@ def exercise_start(name, home, job, task):
                           "MiB" in panel.detail.cget("text") and "PID" in panel.detail.cget("text"),
                           "repeat lookup failed " + panel.detail.cget("text")[-110:])
                     result["reuse"] = True
+                    requested.clear()
+                    # The earlier launch grant is for explicit startup commands.
+                    # Exercise the hands-free running-window path with it off.
+                    check(panel.allow_start.get(), "missing startup permission")
+                    panel.launch_toggle.invoke()
+                    with patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")):
+                        panel.voice_draft(combined_draft)
+                        wait()
+                    detail = panel.detail.cget("text")
+                    check(len(children) == 1 and requested == task_focus and detail.count("PID") == 2
+                          and "% CPU" in detail and "MiB" in detail, "combined lookup failed " + detail[-160:])
+                    check("SampleBusy" not in detail + str(run.events) and "SampleIdle" not in detail + str(run.events),
+                          "tab name escaped combined lookup")
+                    result["combined"] = True
                 if task == "sequence-stop":
                     check(len(renderers) == 1 and senders == ["chrome"] and len(surfaces) == 1,
                           "missing pointer before stop")

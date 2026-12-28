@@ -320,7 +320,32 @@ class TabReading:
         return f"{label} \u00b7 row {self.row} \u00b7 {amount} \u00b7 PID {self.pid}"
 
 
+@dataclass(frozen=True)
+class TabComparison:
+    cpu: TabReading
+    memory: TabReading
+
+    def __str__(self):
+        return f"{self.cpu}\n{self.memory}"
+
+
 def usage_summary(data, metric="memory"):
+    if metric == "both":
+        # A single row index and PID bind both measurements. Apply the
+        # existing column-specific checks to the exact same set of rows.
+        if not data or len(data) > 3400:
+            return None
+        cpu, memory = [], []
+        for item in data.split(b" "):
+            fields = item.split(b",")
+            if len(fields) != 4:
+                return None
+            row, usage, amount, pid = fields
+            cpu.append(b",".join((row, usage, pid)))
+            memory.append(b",".join((row, amount, pid)))
+        first = usage_summary(b" ".join(cpu), "cpu")
+        second = usage_summary(b" ".join(memory), "memory")
+        return TabComparison(first, second) if first and second else None
     if metric not in ("cpu", "memory") or not data or len(data) > 2800:
         return None
     rows = []
@@ -346,7 +371,7 @@ def usage_summary(data, metric="memory"):
 
 def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric):
     from .interruption import input_boundary
-    if stop.is_set() or app not in ("chrome", "msedge") or metric not in ("cpu", "memory"):
+    if stop.is_set() or app not in ("chrome", "msedge") or metric not in ("cpu", "memory", "both"):
         return None
     current = input_boundary()
     if current[0] != boundary[0]:
@@ -358,7 +383,7 @@ def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric):
             result = subprocess.run([program, str(pid), str(handle), app, "tab" + metric,
                                      guard.signal.key, str(current[1])], stdin=subprocess.DEVNULL,
                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                    creationflags=subprocess.CREATE_NO_WINDOW, timeout=6 if metric == "cpu" else 4)
+                                    creationflags=subprocess.CREATE_NO_WINDOW, timeout=4 if metric == "memory" else 6)
         except subprocess.TimeoutExpired:
             return None
         verify(None)

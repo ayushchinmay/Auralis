@@ -975,6 +975,18 @@ a momentary reading. A dash counts as unavailable. If no numeric
 reading can be verified, the window stays open for inspection.
 The assistant never ends a process or closes a tab during this check.
 
+In the Windows development build after 0.159.0, try **Which Chrome tabs
+use the most CPU and memory?** or name Edge. Start in Ask without a
+picked window. For hands-free use with a running browser, enable opening
+tools on voice and leave **Start apps if needed** off. Otherwise review
+the preview and choose **Run plan**. Keep the memory column visible along with Task, CPU
+and Process ID. The assistant compares both metrics in one table and
+requires two matching snapshots. Each line identifies the highest
+visible reading for that metric. A tie shows the first matching row.
+A partial CPU result excludes missing readings. Ask shows how many
+were unavailable. If either column cannot be verified, the assistant
+reports that instead of presenting a partial comparison.
+
 You can leave Task Manager open and ask another direct CPU or memory
 question in Windows 0.159.0. Keep one regular browser window
 open alongside its Task Manager. Ask verifies both windows and takes a
