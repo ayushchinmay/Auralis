@@ -1,4 +1,75 @@
-# SkyFall
+# Open Computer Use
+
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.150.0/Open-Computer-Use-0.150.0-Windows-x64-Setup.exe)
+
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.150.0) ·
+Unsigned Windows preview. Keep Windows protections enabled.
+
+Double-click the installer, choose **Install**, then **Launch**. Python is included.
+The first-run tour lets you practice stopping a simulated task before trying a
+real request. Select **Tour** to replay it anytime.
+
+Open Computer Use is a local desktop assistant for **Windows x64**. Type or say
+“Where is the Task Manager in Chrome?” and it can follow Chrome’s menus, open
+Task Manager and check that the window appeared. Built-in tasks like this work
+without a language model.
+
+**[Get started with the Windows preview](https://github.com/ayushchinmay/Open-Computer-Use/tree/lab/windows-autonomy#install-configure-and-maintain-open-computer-use)** ·
+[Features](#features) · [Screenshots](#screenshots) · [Settings](#settings)
+
+The desktop app shown here lives on the [Windows development branch](https://github.com/ayushchinmay/Open-Computer-Use/tree/lab/windows-autonomy).
+The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-on-main).
+
+## Features
+
+| Try this in Ask | What the assistant does |
+| --- | --- |
+| “Start VS Code then open Search then Problems” | Opens the editor and visits both views in order. |
+| “Select the newest PDF in Downloads” | Selects the file in Explorer and leaves it unopened. |
+| “Where can I choose my speakers in Windows?” | Opens Sound settings and leaves the current device unchanged. |
+| “Open and solve Sudoku in Chrome” | Opens the built-in offline puzzle, fills the blanks and checks every digit. |
+
+For a visual hint, choose **Find controls** to point out a button. Use
+**Draw on screen** to add arrows, circles or text and **Clear marks** to remove them.
+
+## Screenshots
+
+These two captures show the **Ask** panel after real Windows runs with
+disposable Chrome profiles. Select either screenshot to enlarge it.
+
+| Opening Chrome’s Task Manager | Solving the offline Sudoku board |
+| --- | --- |
+| [![Ask shows the Chrome request and the result “Browser Task Manager — Verified open.”](docs/ask-chrome.png)](docs/ask-chrome.png) | [![Ask reports 51 cells filled and all 81 verified, with Review undo available](docs/ask-sudoku.png)](docs/ask-sudoku.png) |
+| The assistant followed Chrome’s menu and verified the window opened. | It filled 51 blanks and checked all 81 cells. **Review undo** lets you restore the starting board. |
+
+**Try it yourself** in the Windows preview
+
+1. Open Chrome. In **Ask**, type “Where is the Browser task manager in Google Chrome?”
+2. Choose **Preview** to review the steps, then **Open in Chrome** to run them.
+3. Look for **Verified open** in the result. To interrupt navigation, move the mouse or press a key.
+
+## Settings
+
+Open **Settings** in the top bar. Under **Cursor & overlays**, choose a speed
+and select **Preview** to see the guide circle a sample button. Choose
+**Instant** to skip the animation. Select **Save settings** and restart the app
+to apply changes.
+
+![Dark settings panel showing the four cursor speeds and a blue circle around the sample Print button](docs/settings-overlays.png)
+
+| Settings page | What you can change |
+| --- | --- |
+| **Voice** | Change “Hey cursor”, adjust the pause after speech and choose Windows speech or Vosk. The microphone starts off. Use **Voice → Arm wake phrase** in the main panel to listen. |
+| **Connection** | Configure the local Ollama connection for optional AI features. |
+| **Models** | Set your preferred models for routing, visual recognition and planning. |
+| **Limits & safety** | Adjust memory limits, timeouts and interruption controls. |
+| **Installation** | Find local AI setup and installation management options. |
+
+For hands-free navigation, enable **Open tools, tabs, folders or Settings on
+Enter or voice** in **Ask**. Starting apps, visiting sites and filling Sudoku
+each have a separate checkbox. See the [Windows setup guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/lab/windows-autonomy/docs/setup.md) for details.
+
+## SkyFall diagnostics on main
 
 Slice 0 discovers and tests local inference roles and exercises desktop action safeguards
 against immutable fixtures. It issues no desktop input. A successful model probe gives
