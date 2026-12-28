@@ -1,6 +1,6 @@
 """Private browser command in an inactive Windows desktop. Only a pinned offline editor is allowed."""
 from base64 import b64encode
-from contextlib import closing, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 import os
 from pathlib import Path
 from threading import Event
@@ -19,7 +19,7 @@ from skyfall import game_browser as game, named_window
 from skyfall.audit import Run, branch
 from skyfall.config import load_config
 from skyfall.panel import Panel
-from skyfall.rule_solver import candidate
+from skyfall.rule_solver import candidate, compact
 from skyfall.session import Session
 from skyfall.voice import DEFAULTS, transcribe
 from skyfall.windows import compiled_helper
@@ -38,7 +38,7 @@ def exercise_game(name, home, job, task):
     if case in ("decoy", "symbol"):
         # Take focus on the first event of the first supplementary character,
         # including the high surrogate alone if the renderer exposes it.
-        trigger = 1 if case == "decoy" else len(candidate(8)) + 1
+        trigger = 1 if case == "decoy" else len(compact()) - len("VII") + 1
         markup = markup.replace("events++;", f"""events++; if (events === {trigger}) {{""" + """
         const extra = document.createElement("input"); extra.type="password";
         extra.oninput = () => { events += 1000; showCounts(); };
@@ -106,8 +106,19 @@ def exercise_game(name, home, job, task):
         return True
 
     desktop.activate = activate
+    helper = []
+    positions = set()
+    spawn_helper = game.helper_process
+
+    @contextmanager
+    def observe_helper(*args, **kwargs):
+        with spawn_helper(*args, **kwargs) as (process, receive):
+            helper.append(process.pid)
+            yield process, receive
+
     try:
         with (fixture_helper(run, address) as program,
+              patch.object(game, "helper_process", observe_helper),
               patch.object(game, "compiled_helper", side_effect=lambda r,n: nullcontext(program)),
               patch.object(game, "_profile_parent", return_value=home),
               patch.object(game, "_spawn", side_effect=isolated),
@@ -137,6 +148,8 @@ def exercise_game(name, home, job, task):
                 deadline = time.monotonic() + 40
                 while panel.busy:
                     lab.isolated(desk, name)
+                    if case == "group" and helper:
+                        positions.update(lab.layers(desk, helper[0]))
                     check(time.monotonic() < deadline, "panel timeout")
                     if case == "interrupt" and focus and not panel.stop.is_set():
                         for hwnd, caption in windows():
@@ -161,8 +174,10 @@ def exercise_game(name, home, job, task):
                 check(statuses == [expected] and len(focus) == 1 and len(children) == 1,
                       f"status {statuses}, checks {mask}, levels {labels}, events {events}")
                 if case == "group":
+                    check(len(helper) == 1 and positions and not lab.layers(desk, helper[0]),
+                          "missing or stale click-through cursor")
                     check(mask == 31 and labels.endswith("-10") and
-                          int(events) - len(candidate(9)) in (2, 4),
+                          int(events) - len(compact()) in (2, 4),
                           f"wrong group answer {mask} {labels} {events}")
                 elif case == "symbol":
                     check(labels.endswith("-9") and int(events) == trigger and mask in (3, 11),
@@ -170,7 +185,7 @@ def exercise_game(name, home, job, task):
                 elif case == "decoy":
                     check(labels == "0-1" and events == "1", f"unexpected transition {labels} events {events} mutations {mutations}")
                 elif case == "interrupt":
-                    check(panel.stop.is_set() and 0 < int(events) < len(candidate(9)), "continued after interruption")
+                    check(panel.stop.is_set() and 0 < int(events) < len(compact()), "continued after interruption")
                     time.sleep(.25)
                     check([TITLE.match(t).groups() for h,t in windows() if h == focus[0]] == [visible[0].groups()],
                           "late event after stop")
@@ -179,7 +194,7 @@ def exercise_game(name, home, job, task):
                           f"bad result {labels}, events {events}")
                     if not case:
                         check(mask == 31, "planned symbols missing")
-                check(all(value not in str(run.events) for value in (address, "ProseMirror", candidate(9))),
+                check(all(value not in str(run.events) for value in (address, "ProseMirror", candidate(9), compact())),
                       "private data logged")
                 run.finish(False)
                 return dict(browser=app, case=case or "solve", speech=spoken, status=expected,

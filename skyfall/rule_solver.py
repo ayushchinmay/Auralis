@@ -220,13 +220,57 @@ def _candidate(rule: int) -> str:
     return entry
 
 
+@lru_cache(maxsize=1)
+def compact() -> str:
+    """Pack a complete one-shot opening, independent of the incremental prefixes."""
+    year = _year("", 25)
+    # Let the year supply all digits. The punctuation separates the first
+    # Roman factor from any letters in the month and sponsor. The second
+    # factor must be last, even after inserting the two game symbols.
+    rules = Constraints(min_length=5, digit=True, uppercase=True, punctuation=True,
+                        digit_sum=25, roman_product=35)
+    left, right = _encode(5), _encode(7)
+    prefix = year + left + "!"
+    fillers = {number: symbol for symbol, number in _ELEMENTS.items() if not _RUNS.search(symbol)}
+    fillers[0] = ""
+    best = None
+    for month, sponsor in product(sorted(_MONTHS, key=len), sorted(_SPONSORS, key=len)):
+        # Longer words cannot improve the number of required input events.
+        if best and len(prefix + month + sponsor + right) >= len(best):
+            continue
+        # Explore casing only on the short words. A capital can carry
+        # element weight without requiring another editor operation.
+        word = month + sponsor
+        if len(word) > 8:
+            continue
+        for letters in product(*((ch, ch.upper()) for ch in word)):
+            stem = prefix + "".join(letters)
+            if _RUNS.search(stem[len(prefix):]):
+                continue
+            missing = 200 - atomic_total(stem + right)
+            extra = fillers.get(missing)
+            if extra is None:
+                continue
+            text = stem + extra + right
+            if best and len(text) >= len(best):
+                continue
+            if (satisfies(text, rules) and atomic_total(text) == 200
+                    and any(text[i:i+2] in _ELEMENTS for i in range(len(text)-1))):
+                best = text
+    if not best:
+        raise ValueError("No compact game entry")
+    return best
+
+
 def planned(when: datetime) -> str:
     """An ASCII wire token. The native writer expands only two fixed game symbols."""
-    return f"{candidate(9)}~{moon_phase(when)}"
+    return f"{compact()}~{moon_phase(when)}"
 
 
 def complete(token: str) -> bool:
     if type(token) is not str:
         return False
-    base = candidate(9)
-    return token == base or (token.startswith(base) and bool(re.fullmatch(r"~[0-7]", token[len(base):])))
+    if token == candidate(9):
+        return True
+    base, marker, phase = token.partition("~")
+    return bool(marker and re.fullmatch("[0-7]", phase) and base == compact())

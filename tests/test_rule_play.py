@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 from skyfall import audit, panel, rule_play as play, voice
 from skyfall.ask import Workspace
 from skyfall.ollama import ProbeError
-from skyfall.rule_solver import candidate
+from skyfall.rule_solver import candidate, compact
 
 
 IDENTITY = "a"*64
@@ -59,6 +59,7 @@ class RulePlayTests(TestCase):
         digest = sha256(candidate(9).encode("ascii")).hexdigest()
         self.assertIn(f'const string OpeningDigest = "{digest}";', native)
         self.assertIn(f'const string Opening = "{candidate(9)}";', native)
+        self.assertIn(f'const string CompactOpening = "{compact()}";', native)
         lengths = sorted({len(candidate(i)) for i in range(10)})
         self.assertIn("{" + ",".join(map(str, lengths)) + "}.Contains(core.Length)", native)
         parts = [f"part {i}" for i in range(1, len(candidate(9)))]
@@ -75,7 +76,7 @@ class RulePlayTests(TestCase):
 
     def test_full_plan_uses_only_the_initial_capability_and_undo_keeps_original_phase(self):
         ready = f"ready {IDENTITY} 0 symbols"
-        plan = f"{candidate(9)}~4"
+        plan = f"{compact()}~4"
         with patch.object(play, "datetime") as clock:
             clock.now.return_value = datetime(2026, 2, 1, 22, 9, tzinfo=timezone.utc)
             self.assertEqual(self.interact([ready, 10], "solve"), "handoff")

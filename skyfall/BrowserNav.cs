@@ -38,7 +38,7 @@ static partial class BrowserNav
 
     // Draw at the actual UIA target while the browser transitions. Never move
     // the physical pointer or keep a UI action waiting for an animation.
-    static void PointAt(AutomationElement node, string caption)
+    static void PointAt(AutomationElement node, string caption, bool refresh = false)
     {
         var rect = node.Current.BoundingRectangle;
         Require(!rect.IsEmpty && rect.Width > 0 && rect.Height > 0 && rect.Width < 4096 && rect.Height < 1024);
@@ -47,6 +47,10 @@ static partial class BrowserNav
         var ink = Ink.ForControl("point", box, screen, caption);
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(root) / 96f));
         var bounds = InkLayer.DrawingBounds(ink, screen, scale);
+        if (refresh && pointer != null && pointer.Bounds == bounds) {
+            pointer.Render(g => ink.Paint(g, bounds, scale, 1));
+            return;
+        }
         if (pointer != null) pointer.Dispose();
         pointer = new InkLayer(bounds);
         pointer.Render(g => ink.Paint(g, bounds, scale, 1));

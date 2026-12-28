@@ -14,6 +14,7 @@ static partial class BrowserNav
     // the page or the request can be supplied to the new-window writer.
     const string OpeningDigest = "3a9768eefbb5b67a5537f3fcc5cdb4a62f683cbc8deffc55d18bebfc5befe0b8";
     const string Opening = "play1A!1968mayVpepsiArZnVII";
+    const string CompactOpening = "1996V!maypePSiKVII";
 
     // The input language is finite, even for a picked tab. A tilde and
     // one digit encode the moon and egg as two Unicode scalar values.
@@ -23,11 +24,13 @@ static partial class BrowserNav
         Require(Regex.IsMatch(token,@"\A[A-Za-z0-9!]{1,64}(?:~[0-7])?\z"));
         var parts = token.Split('~');
         string core = parts[0];
-        Require(Opening.StartsWith(core,StringComparison.Ordinal) &&
-                new[] {5,6,7,11,14,15,24,27}.Contains(core.Length));
-        if (full || parts.Length == 2) Require(Digest(core) == OpeningDigest);
-        if (parts.Length == 1) return core;
-        Require(symbols);
+        if (parts.Length == 1) {
+            Require(Opening.StartsWith(core,StringComparison.Ordinal) &&
+                    new[] {5,6,7,11,14,15,24,27}.Contains(core.Length));
+            if (full) Require(Digest(core) == OpeningDigest);
+            return core;
+        }
+        Require(symbols && core == CompactOpening);
         string moon = Char.ConvertFromUtf32(0x1f311 + parts[1][0] - '0');
         return core.Insert(core.Length-3,moon + Char.ConvertFromUtf32(0x1f95a));
     }
@@ -232,7 +235,7 @@ static partial class BrowserNav
     static void WriteGroup(RuleView before,string next)
     {
         Require(newGame && before.Matches("") && (Digest(next) == OpeningDigest ||
-                Enumerable.Range(0,8).Any(n => GameEntry(Opening+"~"+n,true,true) == next)));
+                Enumerable.Range(0,8).Any(n => GameEntry(CompactOpening+"~"+n,true,true) == next)));
         GameForeground();
         before.field.SetFocus();
         long focusUntil = timer.ElapsedMilliseconds + 850;
@@ -242,6 +245,7 @@ static partial class BrowserNav
         }
         int high = before.number;
         int count = 0;
+        int total = next.Count(c => !Char.IsLowSurrogate(c));
         for (int i=0; i<next.Length; ) {
             int scalar = Char.ConvertToUtf32(next,i);
             int end = i + (scalar > 0xffff ? 2 : 1);
@@ -276,6 +280,13 @@ static partial class BrowserNav
             }
             ++count;
             i = end;
+            // Only verified Unicode characters count. The label contains
+            // no page strings and never reports a partially written symbol.
+            if (count % 4 == 0 || count == total) {
+                GameForeground();
+                PointAt(live.field,"Puzzle opening  " + count.ToString("00") + " / " + total +
+                        (count == total ? "\nChecking the rules" : "\nMove mouse to stop"),true);
+            }
             if (i < next.Length) {
                 Console.WriteLine("part " + count);
                 Console.Out.Flush();
@@ -287,7 +298,7 @@ static partial class BrowserNav
     static RuleView WriteRule(RuleView before, string previous, string next)
     {
         Check();
-        PointAt(before.field,next == "" ? "Clear puzzle" : "Puzzle");
+        PointAt(before.field,next == "" ? "Clear puzzle" : "Puzzle opening\nMove mouse to stop");
         var live = ObserveRules(before);
         Require(live.number == before.number && live.Matches(previous));
         if (live.field.Current.ControlType == ControlType.Group) {

@@ -1,5 +1,27 @@
 # Open Computer Use measurements
 
+## Compact puzzle opening in 0.135.0
+
+The Chrome source trial and Edge installed trial reached Rule 10
+in the offline rich text fixture. Each used 22 input events for 20
+characters, down from 31 events for 29 characters in 0.120.0. The
+form confirmed the leap year, two-letter element, atomic sum, one
+moon symbol and an egg. It accepts any moon phase. The private desktop
+observer saw a click-through overlay and confirmed its removal.
+
+The installed Chrome fixture shifted focus halfway through the first
+symbol. The helper stopped at 16 events with zero password-field
+events. A separate Chrome textbox trial checked incremental play,
+one-edit solve, undo and refusal after an identity change. The Edge
+source interruption trial stopped after four input events.
+
+No model calls were needed. The fixtures used simulated foreground
+and input history, disposable profiles and offline-only helpers built
+from the corresponding sources. These trials establish neither elapsed
+time improvement nor live game completion. The isolated upgrade from
+0.134.0 passed recovery, preferences, routine retention, restart,
+uninstall and user note retention checks.
+
 ## Remembering unfamiliar settings in 0.134.0
 
 The installed Windows panel searched a disposable sidebar fixture for

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import re
 from unittest import TestCase
 
-from skyfall.rule_solver import Constraints, atomic_total, candidate, complete, moon_phase, planned, satisfies, solve
+from skyfall.rule_solver import Constraints, atomic_total, candidate, compact, complete, moon_phase, planned, satisfies, solve
 
 
 class RuleSolverTests(TestCase):
@@ -18,6 +18,23 @@ class RuleSolverTests(TestCase):
         self.assertEqual(atomic_total("HeHOg"), 2+1+118)
         self.assertEqual(atomic_total(final), 200)
 
+    def test_compact_plan_reuses_digits_and_element_symbols(self):
+        entry = compact()
+        self.assertEqual(len(entry), 18)
+        self.assertLess(len(entry), len(candidate(9)))
+        self.assertTrue(isleap(int(entry[:4])))
+        self.assertEqual(sum(map(int, re.findall("[0-9]", entry))), 25)
+        self.assertIn("!", entry)
+        self.assertIn("may", entry.lower())
+        self.assertIn("pepsi", entry.lower())
+        self.assertEqual(re.findall("[IVXLCDM]+", entry), ["V", "VII"])
+        self.assertEqual(re.findall("[A-Z][a-z]?", entry), ["V", "P", "Si", "K", "V", "I", "I"])
+        self.assertEqual(atomic_total(entry), 23+15+14+19+23+53+53)
+        self.assertFalse(complete(entry))
+        self.assertFalse(complete(candidate(9)+"~4"))
+        for i in range(len(entry)):
+            self.assertFalse(complete(entry[:i]+"Z"+entry[i+1:]+"~4"))
+
     def test_phase_selection_and_encoding_for_all_eight_symbols(self):
         # Principal phases from USNO, with intervening dates well away from boundaries.
         samples = ("01-18T19:52", "01-22T12:00", "01-26T04:47", "01-29T12:00",
@@ -26,12 +43,12 @@ class RuleSolverTests(TestCase):
             utc = datetime.fromisoformat(f"2026-{stamp}+00:00")
             self.assertEqual(moon_phase(utc), phase)
             self.assertEqual(moon_phase(utc.astimezone(timezone(timedelta(hours=-6)))), phase)
-            self.assertEqual(planned(utc), f"{candidate(9)}~{phase}")
+            self.assertEqual(planned(utc), f"{compact()}~{phase}")
             self.assertTrue(complete(planned(utc)))
         with self.assertRaises(ValueError):
             planned(datetime(2026, 1, 18))
         for suffix in ("~", "~8", "~00", "~1\n", "~４", "~1~2", "\U0001f311", "any"):
-            self.assertFalse(complete(candidate(9) + suffix))
+            self.assertFalse(complete(compact() + suffix))
         self.assertFalse(complete(candidate(8) + "~1"))
 
     def test_opening_rules_are_revealed_in_order(self):

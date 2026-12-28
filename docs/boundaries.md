@@ -412,8 +412,9 @@ instructions, clipboard, global input injection, submission, OCR, model
 prompt or arbitrary user text participate. The initial entry must be empty,
 allowing an empty paragraph break.
 
-The native helper accepts only exact opening prefixes or the complete
-entry, with an optional phase index from 0 through 7 on the full entry.
+The native helper accepts only exact incremental opening prefixes, the
+complete ASCII opening or a separate fixed compact entry with a phase
+index from 0 through 7. No partial compact entry is a valid command.
 It expands that index to a moon and an egg before the last Roman numeral.
 The estimate uses UTC and a short lunar longitude approximation. It does
 not rely on an external service. The opening plans for later rules without
@@ -443,6 +444,8 @@ Between the two UTF-16 units of a symbol, recheck the window, input
 history, focus, document, editor and rule. Verify the exact prefix after
 the full character and wait for authorization to continue. Interruption
 can leave a partial character. The controller cannot supply other text.
+The click-through progress caption uses verified character counts only.
+No editor text enters the caption.
 The check and the window message are separate operations. A page can
 change focus in between. Treat the website as an external recipient of
 the entire synthetic entry.

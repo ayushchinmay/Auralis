@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.134.0
+# Install Open Computer Use 0.135.0
 
 ## Find a file in Explorer
 
@@ -751,8 +751,10 @@ This Windows experiment is limited to the opening of
 form. The live site's current editor and rule labels are unverified. Use
 only a fresh game and never enter a real password.
 
-The solver chooses a leap year that fits the digit sum. It counts the
-elements in the Roman numerals and adds two-letter symbols to reach 200.
+In the short opening a leap year supplies every digit. The solver tries
+different capitalizations of a sponsor name so its letters can also supply
+element symbols. It counts the elements in the Roman numerals too and
+balances the total to 200.
 **Solve opening** and **Open & solve** also include an egg and an estimated
 moon phase in supported editors. These prepare for [later game rules](https://dotesports.com/word-games/news/every-password-game-rule-full-list).
 They do not advance past the human check. The game may choose a different
@@ -769,7 +771,9 @@ The cursor requests a new private window with a separate browser profile
 and visits neal.fun. This contacts an external website. It can see the
 public puzzle entry. The cursor checks the page and editor before making
 one attempt. If the browser exposes a rich text group, the cursor checks
-the result after every character. Move the mouse or press Esc to stop.
+the result after every character. The cursor updates the count every four
+verified characters. The moon and egg each count as one. The counter
+tracks characters entered. Move the mouse or press Esc to stop.
 A character already sent may appear. Check any partial entry yourself.
 
 Take over at Rule 10 for human verification and the remaining rules.
@@ -1174,8 +1178,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.134.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.134.0.txt)
+1. Get **Open-Computer-Use-0.135.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.135.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

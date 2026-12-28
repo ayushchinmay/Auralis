@@ -56,8 +56,8 @@ function firstFailure(s) {
 }
 function showCounts() {
     const text = editor.textContent;
-    const weights = {V:23, I:53, Ar:18, Zn:30};
-    const elements = text.match(/Ar|Zn|V|I/g) || [];
+    const weights = {V:23, I:53, Ar:18, Zn:30, P:15, Si:14, K:19, S:16};
+    const elements = text.match(/Ar|Zn|Si|V|I|P|K|S/g) || [];
     const year = Number((text.match(/[0-9]{4}/) || [0])[0]);
     const moon = Array.from(text).filter(c => c.codePointAt(0) >= 0x1f311 && c.codePointAt(0) <= 0x1f318);
     const mask = Number(elements.some(e => e.length === 2)) +
