@@ -22,7 +22,8 @@ PREFIXES = ("circle", "point to", "underline", "draw an arrow to")
 # Keep aligned with SpeechBridge. This bounds the ASCII list, excluding
 # the four-byte frame header. Phrase count and length are independent caps.
 MAX_GRAMMAR_BYTES = 72 * 1024
-MAX_PHRASES = 2500
+MAX_ENTRIES = 2500
+MAX_PHRASES = 4096
 SPOKEN_ALIASES = {
     "Measure Tool": "ruler", "Route Differential Pair": "differential pair router",
     "Manage Footprint Libraries": "footprint libraries", "Design Rules Checker": "d r c",
@@ -166,8 +167,30 @@ def purpose_commands():
                     "Where can I change the sample rate in Audacity",
                     "Where can I choose my microphone in Audacity",
                     "Where can I choose my headphones in Audacity",
-                    "Where can I change keyboard shortcuts in Audacity"))
-    words = {phrase.lower().replace("powerpoint", "power point"): phrase for phrase in phrases}
+                    "Where can I change keyboard shortcuts in Audacity",
+                    "Where can I change page orientation in Word",
+                    "Where can I insert page numbers in Word",
+                    "Where can I change the paper size in Word",
+                    "Where can I add a table of contents in Word",
+                    "Where can I freeze the top row in Excel",
+                    "Where can I highlight duplicate values in Excel",
+                    "Where can I change the slide size in PowerPoint",
+                    "Where can I align objects in PowerPoint",
+                    "Where can I fix subtitle delay in VLC",
+                    "Where can I adjust audio sync in VLC",
+                    "Where can I change my toolbar layout in VLC",
+                    "Show me which codec this video uses in VLC",
+                    "Where can I change video effects in VLC",
+                    "Where can I change the editor font size in VS Code",
+                    "Show me my uncommitted changes in VS Code",
+                    "Show me extension logs in VS Code",
+                    "Show me where to search across all files in VS Code"))
+    words = {}
+    for phrase in phrases:
+        spoken = phrase.lower().replace("powerpoint", "power point").replace(" in vlc", " in v l c")
+        words[spoken] = phrase
+        if spoken.endswith(" in vs code") and len(spoken.replace("vs code", "visual studio code")) <= 80:
+            words[spoken.replace("vs code", "visual studio code")] = phrase
     for spoken, editor in (("key cad p c b editor", "PCB Editor"), ("key cad schematic", "Schematic Editor")):
         for goal in ("keyboard shortcuts", "the grid spacing", "colors"):
             words[f"where can i change {goal} in {spoken}"] = f"Where can I change {goal} in KiCad {editor}?"
@@ -412,6 +435,9 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
             if browser in IMAGES:
                 for item in DESTINATIONS[IMAGES[browser]].values():
                     phrases["open " + item.title.lower().replace("3d", "three d")] = "Open " + item.title
+            if browser == "vlc.exe":
+                phrases.update({key.removesuffix(" in v l c"): text.removesuffix(" in VLC")
+                                for key, text in purpose_commands().items() if key.endswith(" in v l c")})
             if browser == "audacity.exe":
                 phrases.update({key.removesuffix(" in audacity"): text.removesuffix(" in Audacity")
                                 for key, text in purpose_commands().items() if key.endswith(" in audacity")})
@@ -464,7 +490,7 @@ def grammar_frame(phrases):
             not re.fullmatch("[a-z ]{2,80}", word) or not word.strip() for word in phrases):
         raise ProbeError("voice_engine")
     payload = "|".join(phrases).encode("ascii")
-    if len(payload) > MAX_GRAMMAR_BYTES:
+    if len(phrases) > MAX_ENTRIES or len(payload) > MAX_GRAMMAR_BYTES:
         # Encode only a leading prefix. The markers are outside the input
         # alphabet. SpeechBridge reconstructs the same phrases in order.
         def compress(word):
@@ -474,7 +500,20 @@ def grammar_frame(phrases):
                 if word.startswith(prefix):
                     return marker + word[len(prefix):]
             return word
-        payload = "|".join(map(compress, phrases)).encode("ascii")
+        # Merge only adjacent, exact article variants in their original order.
+        # SAPI already treats the article as optional for these pairs. The
+        # bridge restores both entries before matching a recognition index.
+        entries = []
+        for word in map(compress, phrases):
+            if entries and word[0] in "?@":
+                full, pair = ("~", "$") if word[0] == "?" else ("^", "%")
+                if entries[-1] == full + word[1:]:
+                    entries[-1] = pair + word[1:]
+                    continue
+            entries.append(word)
+        if len(entries) > MAX_ENTRIES:
+            raise ProbeError("voice_engine")
+        payload = "|".join(entries).encode("ascii")
     if len(payload) > MAX_GRAMMAR_BYTES:
         raise ProbeError("voice_engine")
     return len(payload).to_bytes(4, "little") + payload

@@ -69,23 +69,32 @@ static class SpeechBridge
                 // Match voice.MAX_GRAMMAR_BYTES before allocating the frame.
                 if (size < 5 || size > 72 * 1024) return 2;
                 byte[] bytes = reader.ReadBytes(size);
-                if (bytes.Length != size) return 2;
-                var words = System.Text.Encoding.ASCII.GetString(bytes).Split('|');
-                if (words.Length < 2 || words.Length > 2500) return 2;
-                // One bounded prefix expansion. Validate each decoded phrase before SAPI.
-                for (int i = 0; i < words.Length; i++)
-                    if (words[i].StartsWith("~", StringComparison.Ordinal))
-                        words[i] = "where is the " + words[i].Substring(1);
-                    else if (words[i].StartsWith("^", StringComparison.Ordinal))
-                        words[i] = "where are the " + words[i].Substring(1);
-                    else if (words[i].StartsWith("?", StringComparison.Ordinal))
-                        words[i] = "where is " + words[i].Substring(1);
-                    else if (words[i].StartsWith("!", StringComparison.Ordinal))
-                        words[i] = "open " + words[i].Substring(1);
-                    else if (words[i].StartsWith("@", StringComparison.Ordinal))
-                        words[i] = "where are " + words[i].Substring(1);
-                    else if (words[i].StartsWith("+", StringComparison.Ordinal))
-                        words[i] = "switch to " + words[i].Substring(1);
+                if (bytes.Length != size || bytes.Any(b => b > 127)) return 2;
+                var entries = System.Text.Encoding.ASCII.GetString(bytes).Split('|');
+                if (entries.Length > 2500) return 2;
+                var expanded = new System.Collections.Generic.List<string>(entries.Length);
+                foreach (var entry in entries)
+                {
+                    if (entry.Length == 0 || entry.Length > 80) return 2;
+                    // A paired entry always occupies two consecutive command
+                    // indexes. Do not recursively decode or infer missing forms.
+                    string suffix = entry.Substring(1);
+                    switch (entry[0])
+                    {
+                        case '$': expanded.Add("where is the " + suffix); goto case '?';
+                        case '%': expanded.Add("where are the " + suffix); goto case '@';
+                        case '~': expanded.Add("where is the " + suffix); break;
+                        case '^': expanded.Add("where are the " + suffix); break;
+                        case '?': expanded.Add("where is " + suffix); break;
+                        case '!': expanded.Add("open " + suffix); break;
+                        case '@': expanded.Add("where are " + suffix); break;
+                        case '+': expanded.Add("switch to " + suffix); break;
+                        default: expanded.Add(entry); break;
+                    }
+                    if (expanded.Count > 4096) return 2;
+                }
+                if (expanded.Count < 2) return 2;
+                var words = expanded.ToArray();
                 if (words.Any(s => String.IsNullOrWhiteSpace(s) || !Regex.IsMatch(s, @"\A[a-z ]{2,80}\z")) ||
                     words.Distinct().Count() != words.Length) return 2;
                 return Recognize(words, pipe);

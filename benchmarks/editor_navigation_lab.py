@@ -21,6 +21,8 @@ from skyfall.session import Session
 SPEECH = {"stats": "open board statistics", "palette": "open command palette",
           "player-voice": "where are preferences in v l c",
           "video-voice": "open video effects in v l c",
+          "delay-voice": "where can i fix subtitle delay in v l c",
+          "named-scm": "show me my uncommitted changes in visual studio code",
           "audacity-pages": "where can i reduce audio latency in audacity",
           "erc": "open electrical rules checker", "named-palette": "open command palette in vs code",
           "named-stats": "open board statistics in key cad",
@@ -294,7 +296,9 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                                 speech_only(engine)
                                 draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
                                                    Event(), ask=True, browser="named")
-                            check(draft.text == named_commands()[SPEECH[task]], "speech "+task)
+                            expected = ("Show me my uncommitted changes in VS Code" if task == "named-scm"
+                                        else named_commands()[SPEECH[task]])
+                            check(draft.text == expected, "speech "+task)
                             panel.auto_toggle.invoke()
                             panel.voice_draft(draft)
                             result([task.removeprefix("named-")])

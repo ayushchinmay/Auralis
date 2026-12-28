@@ -22,6 +22,10 @@ work without a language model.
 For visual help, use **Find controls** to point out a button or **Draw on screen**
 to add text, arrows and circles. Save frequently used text in **Shortcuts**.
 
+In the Windows source build, try [voice requests](docs/setup.md#ask-for-a-tool-by-describing-the-task)
+such as “Show me my uncommitted changes in Visual Studio Code” or
+“Where can I fix subtitle delay in VLC?” Both work without a language model.
+
 ## Screenshots
 
 These screenshots come from two Windows runs with disposable Chrome profiles.

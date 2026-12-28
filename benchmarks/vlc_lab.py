@@ -87,6 +87,8 @@ def exercise_vlc(name, home, job, task, audio):
             "prefs": ("Open preferences in VLC", "vlcprefs", "Simple Preferences", None),
             "workspace": ("Help me inspect audio timing for subtitles in VLC", "vlcsync",
                           "Adjustments and Effects", "Synchronization"),
+            "delay-voice": ("Where can I fix subtitle delay in VLC", "vlcsync",
+                            "Adjustments and Effects", "Synchronization"),
             "sync": ("Where can I fix subtitle delay in VLC?", "vlcsync", "Adjustments and Effects", "Synchronization"),
             "player-voice": ("Where are Preferences in VLC?", "vlcprefs", "Simple Preferences", None),
             "video-voice": ("Open Video Effects in VLC", "vlcvideo", "Adjustments and Effects", "Video Effects"),
@@ -171,7 +173,7 @@ def exercise_vlc(name, home, job, task, audio):
                 check(calls.call_count == 1 and session.router, "model selection " + panel.detail.cget("text"))
                 model = session.router.row["selected_model"]
             panel.checkbox.invoke()
-        elif task in ("player-voice", "video-voice"):
+        elif task in ("player-voice", "video-voice", "delay-voice"):
             from threading import Event
             from benchmarks.installed_voice_lab import speech_only
             from benchmarks.voice_lab import chunks
@@ -179,7 +181,8 @@ def exercise_vlc(name, home, job, task, audio):
             with compiled_helper(run, "SpeechBridge") as engine:
                 speech_only(engine)
                 draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
-                                   Event(), ask=True, browser="named")
+                                   Event(), ask=True, browser="named",
+                                   routine_names=tuple("a"*31+c for c in "abcdefghijkl") if task == "delay-voice" else ())
             check(draft.text == command, "speech mismatch")
             panel.auto_toggle.invoke()
             panel.voice_draft(draft)

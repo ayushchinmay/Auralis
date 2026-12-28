@@ -1737,6 +1737,29 @@ within two minutes, wait for Listening, then say “circle tab three” in Tabs.
 Review the draft. Esc or switching away cancels listening. Each request
 requires a fresh activation. Linux users can type the same request.
 
+### Ask for a tool by describing the task
+
+In the Windows source build, leave the window picker empty, open the
+target app and choose **Voice → Listen once** in Ask. Try a question
+from the table. The local English recognizer supports these forms
+without a language model. Check the draft before enabling automatic
+navigation. Office needs a visible English ribbon with a document open.
+
+| Say | Destination |
+| --- | --- |
+| Show me my uncommitted changes in Visual Studio Code | Source Control |
+| Show me extension logs in VS Code | Output |
+| Where can I fix subtitle delay in VLC? | Synchronization |
+| Where can I change page orientation in Word? | Orientation menu |
+| Where can I freeze the top row in Excel? | Freeze Panes menu |
+| Where can I change the slide size in PowerPoint? | Slide Size menu |
+
+To open the tool automatically, enable **Open tools, tabs, folders or
+Settings on Enter or voice**. With the wake phrase armed, wait for
+**Listening** before speaking your request. The cursor stops at the
+requested tool and leaves the final choice to you. When you have already
+picked VLC, you can omit “in VLC”.
+
 **Show microphone status by the cursor** is on by default on Windows.
 The dark badge follows your pointer without moving it. Mint bars mean
 the microphone is waiting for the wake phrase. Coral bars respond to

@@ -2,6 +2,7 @@
 from dataclasses import FrozenInstanceError
 from unittest import TestCase
 
+from tests.voice_wire import expand
 from skyfall import page_goals, tree_goals, voice
 from skyfall.page_goals import Search, request
 from skyfall.page_intent import Purpose
@@ -203,14 +204,7 @@ class PageGoalTests(TestCase):
             self.assertIn("where can i change keyboard shortcuts", phrases)
             self.assertIn("where do i switch from inches to millimeters", phrases)
             grammar = voice.vocabulary(False, ask=True, browser=mode)
-            wire = voice.grammar_frame(grammar)[4:].decode("ascii").split("|")
-            decoded = [("where is the " + word[1:] if word.startswith("~") else
-                        "where are the " + word[1:] if word.startswith("^") else
-                        "where is " + word[1:] if word.startswith("?") else
-                        "open " + word[1:] if word.startswith("!") else
-                        "where are " + word[1:] if word.startswith("@") else
-                        "switch to " + word[1:] if word.startswith("+") else
-                        word) for word in wire]
+            decoded = expand(voice.grammar_frame(grammar))
             self.assertEqual(list(grammar), decoded)
             for spoken, text in phrases.items():
                 self.assertEqual(grammar[spoken], text)

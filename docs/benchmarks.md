@@ -1,5 +1,27 @@
 # Open Computer Use measurements
 
+## Windows source build · Spoken requests
+
+With 12 synthetic routine names, Ask accepted 2,523 spoken forms in
+1,781 entries and 51,786 bytes. The previous catalog used 2,499 entries
+and 72,037 bytes under the same conditions. Adjacent forms with and
+without “the” share an entry and retain separate recognition indexes.
+The bridge accepts at most 2,500 entries, 4,096 expanded phrases and
+72 KiB of input. It rejected five malformed or oversized test frames.
+
+Windows David and Zira each produced six correct drafts and one refusal
+for a synthetic password question. This tests recognition with supplied
+audio, not microphone quality or wake phrase detection. Separate private
+desktop runs verified Source Control in a blank VS Code profile and
+Synchronization in the blank VLC fixture below, both without inference.
+Office questions were checked through recognition and route planning
+only. The number of spoken forms includes aliases and saved routine names.
+
+```powershell
+python -B -m benchmarks.voice_catalog_lab
+python -B -m benchmarks.editor_navigation_lab code/named-scm vlc/delay-voice
+```
+
 ## Windows source build · VLC Video Effects
 
 With an English VLC 3 player in a disposable portable profile, a synthetic

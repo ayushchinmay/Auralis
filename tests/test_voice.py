@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from benchmarks.endpoint_lab import clean_end, measure, summarize
+from tests.voice_wire import expand
 from skyfall.audit import Run, packet, public_row, timings
 from skyfall.config import load_config, validate_config
 from skyfall.endpoint import Endpoint, level
@@ -130,14 +131,13 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(int.from_bytes(header[:4], "little"), len(header)-4)
         # Large catalogs use SpeechBridge's bounded prefix encoding.
         # Each position must still identify the same draft after expansion.
-        encoded = header[4:].decode("ascii").split("|")
-        prefixes = {"~": "where is the ", "^": "where are the ", "?": "where is ", "!": "open ",
-                    "@": "where are ", "+": "switch to "}
-        self.assertEqual([prefixes.get(word[0], word[0]) + word[1:] for word in encoded], list(ask))
+        self.assertEqual(expand(header), list(ask))
         names = tuple("a"*31 + c for c in "abcdefghijkl")
         named = vocabulary(False, ask=True, browser="named", routine_names=names)
-        frame = grammar_frame(named)[4:].decode("ascii").split("|")
-        self.assertEqual([prefixes.get(word[0], word[0]) + word[1:] for word in frame], list(named))
+        frame = grammar_frame(named)
+        self.assertGreater(len(named), 2500)
+        self.assertLess(frame[4:].count(b"|"), 2500)
+        self.assertEqual(expand(frame), list(named))
         self.assertEqual(decode(f"match {len(ask)-1} 90".encode(), ask, 65), list(ask.values())[-1])
         self.assertTrue(set(guide).isdisjoint(vocabulary(True, ask=True)))
         self.assertTrue(set(guide).isdisjoint(vocabulary(False)))
@@ -222,6 +222,19 @@ class VoiceTests(unittest.TestCase):
               self.assertRaisesRegex(ProbeError, "voice_engine")):
             transcribe("engine", source, False, DEFAULTS, Event())
         source.assert_not_called()
+
+    def test_article_encoding_never_adds_or_reorders_a_command(self):
+        # Include reversed, separated, similar and unpaired forms.
+        entries = ["where is display", "where is the display", "where are the menus",
+                   "open settings", "where are menus", "where is the tab", "where is tabs"]
+        for i in range(1300):
+            name = str(i).translate(str.maketrans("0123456789", "abcdefghij"))
+            entries.extend(["where are the "+name, "where are "+name])
+        frame = grammar_frame(dict.fromkeys(entries))
+        self.assertEqual(frame[4:].count(b"%"), 1300)
+        self.assertEqual(expand(frame), entries)
+        with self.assertRaisesRegex(ProbeError, "voice_engine"):
+            grammar_frame(dict.fromkeys(["open test", "$test"]))
 
     def test_bounded_grammar_and_failed_handshake(self):
         self.assertTrue(grammar_frame({"a"*80: 1, "b"*80: 2}))
