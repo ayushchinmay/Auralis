@@ -210,7 +210,7 @@ static partial class BrowserNav
                 Check();
             }
             if (hubDispatch != null) {
-                Require(edge && (label == "Downloads" || label == "Favorites") && chain.Length == 1);
+                Require(edge && (label == "Downloads" || label == "Favorites" || label == "History") && chain.Length == 1);
                 using (var sent = EventWaitHandle.OpenExisting(@"Local\OCU-TaskDispatch-" + hubDispatch,
                                                               EventWaitHandleRights.Modify))
                     Require(sent.Set());
@@ -351,18 +351,30 @@ static partial class BrowserNav
         return first ? "first" : "second";
     }
     // Only the header of a verified Edge flyout may open the full page.
-    // Never traverse a favorites tree, downloads list or web page for a match.
-    static AutomationElement HubButton(IntPtr hub, bool favorites)
+    static string EdgeHubLabel(string action)
+    {
+        if (!edge) return null;
+        switch (action) {
+            case "downloads": return "Downloads";
+            case "favorites": return "Favorites";
+            case "history": return "History";
+            default: return null;
+        }
+    }
+
+    // Only match the header. Never traverse saved sites, downloads or history entries.
+    static AutomationElement HubButton(IntPtr hub, string action)
     {
         Check();
         Require(edge && BrowserWindow(hub) && GetWindow(hub, 4) == root &&
                 Windows(true).SequenceEqual(new[]{hub}));
         var doc = VisibleDocument(AutomationElement.FromHandle(hub));
-        string url = favorites ? "edge://favorites/hub.html" : "edge://downloads-hub/";
+        string url = action == "favorites" ? "edge://favorites/hub.html" :
+                     action == "history" ? "edge://history/hub" : "edge://downloads-hub/";
         if (doc == null || DocumentAddress(doc) != url) return null;
-        if (favorites)
+        if (action == "favorites" || action == "history")
             return Children(doc).SingleOrDefault(n => n.Cached.ClassName == "open-full-page-button" &&
-                MenuControl(n, ControlType.Button, "Favorites"));
+                MenuControl(n, ControlType.Button, EdgeHubLabel(action)));
         var group = Children(doc).SingleOrDefault(n => MenuControl(n, ControlType.Group, "Downloads"));
         if (group == null) return null;
         var buttons = Children(group).Where(n => n.Cached.ControlType == ControlType.Button &&
@@ -374,19 +386,19 @@ static partial class BrowserNav
     static string OpenEdgeHub(List<IntPtr> before, string action)
     {
         stage = "submenu";
-        bool favorites = action == "favorites";
+        string label = EdgeHubLabel(action);
         IntPtr hub = IntPtr.Zero;
         AutomationElement button = null;
         if (!DestinationWait.Confirm(cancel, 2100, Check, delegate {
             var owned = Windows(true);
             if (owned.Count != 1 || before.Contains(owned[0])) return false;
             hub = owned[0];
-            button = HubButton(hub, favorites);
+            button = HubButton(hub, action);
             return button != null;
         })) return stage;
         var invoke = (InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern);
-        PointAt(button, favorites ? "Open Favorites page" : "Open Downloads page");
-        var fresh = HubButton(hub, favorites);
+        PointAt(button, "Open " + label + " page");
+        var fresh = HubButton(hub, action);
         Require(fresh != null && Automation.Compare(fresh, button) &&
                 Windows(false).Except(before).SequenceEqual(new[]{hub}));
         Check();
@@ -402,7 +414,7 @@ static partial class BrowserNav
         bool history = !edge && action == "history";
         bool bookmarks = !edge && action == "bookmarks";
         Require(section || action == "tasks" || action == "settings" || action == "extensions" ||
-                action == "downloads" || (edge && action == "favorites") || bookmarks || history);
+                action == "downloads" || (edge && (action == "favorites" || action == "history")) || bookmarks || history);
         Check();
         if (action == "tasks" && expected == null && TaskWindow(root)) {
             Check();
@@ -430,7 +442,7 @@ static partial class BrowserNav
             if (!edge && ((action == "micprefs" && expected == "cameraprefs") ||
                           (action == "cameraprefs" && expected == "micprefs")))
                 return OpenSection(action,expected);
-            if (expected != null || (!edge && previous.StartsWith("History", StringComparison.Ordinal)) ||
+            if (expected != null || previous.StartsWith("History", StringComparison.Ordinal) ||
                 previous.StartsWith("Bookmarks", StringComparison.Ordinal) ||
                 previous.StartsWith("Settings", StringComparison.Ordinal) ||
                 previous.StartsWith("Extensions", StringComparison.Ordinal) ||
@@ -463,8 +475,8 @@ static partial class BrowserNav
             Act(second, history ? HistoryCommand : bookmarks ? BookmarkManager :
                 action == "tasks" ? (edge ? "Browser task manager" : "Task manager") :
                 "Manage extensions", false, first, second);
-        } else if (edge && (action == "downloads" || action == "favorites")) {
-            Act(first, action == "favorites" ? "Favorites" : "Downloads", false, first);
+        } else if (EdgeHubLabel(action) != null) {
+            Act(first, EdgeHubLabel(action), false, first);
             return OpenEdgeHub(before, action);
         } else Act(first, action == "downloads" ? "Downloads" : "Settings", false, first);
         stage = "verify";
@@ -545,7 +557,7 @@ static partial class BrowserNav
                     Require(taskDispatch == null || (taskDispatch != args[4] &&
                         Regex.IsMatch(taskDispatch, @"\A[a-f0-9]{32}\z")));
                 }
-                if (edge && (args[3] == "downloads" || args[3] == "favorites")) {
+                if (EdgeHubLabel(args[3]) != null) {
                     hubDispatch = Environment.GetEnvironmentVariable("OCU_HUB_DISPATCH");
                     Require(hubDispatch != null && hubDispatch != args[4] &&
                             Regex.IsMatch(hubDispatch, @"\A[a-f0-9]{32}\z"));

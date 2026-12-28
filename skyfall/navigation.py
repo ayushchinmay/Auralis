@@ -71,7 +71,7 @@ def intent(text, image):
     topic = match["topic"]
     if browser == "msedge" and topic in ("favorites", "favourites", "favorites manager"):
         return browser, "favorites"
-    if browser == "chrome" and topic in ("history", "browsing history"):
+    if topic in ("history", "browsing history"):
         return browser, "history"
     if browser == "chrome" and topic in ("bookmarks", "bookmark manager", "bookmarks manager"):
         return browser, "bookmarks"
@@ -308,7 +308,7 @@ def named_app(text, *, ai=False):
 def preview_path(app, key):
     if app == "msedge" and key in ("downloads", "favorites"):
         return f"{LABELS[key]} \u2192 Open {LABELS[key]} page"
-    if app == "chrome" and key == "history":
+    if key == "history":
         return "History \u2192 Open history page"
     if app == "chrome" and key == "bookmarks":
         return "Bookmarks and lists → Open bookmarks manager"
@@ -506,7 +506,7 @@ def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric, focus=No
 
 
 class _HubGuard(DispatchGuard):
-    """Permit only the selected Edge window's transient Downloads or Favorites UI on unchanged input."""
+    """Permit only the selected Edge window's transient Downloads, Favorites or History UI on unchanged input."""
 
     def __init__(self, boundary, stop, handle, pid):
         super().__init__(boundary, stop, target_focus=handle)
@@ -651,7 +651,7 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
     editor = routes[0][0] in editors.DESTINATIONS
     video = tuple(routes) == (("vlc", "vlcvideo"),)
     task = routes[-1] in (("chrome", "tasks"), ("msedge", "tasks"))
-    hubs = {("msedge", "downloads"), ("msedge", "favorites")}.intersection(routes)
+    hubs = {("msedge", "downloads"), ("msedge", "favorites"), ("msedge", "history")}.intersection(routes)
     if any(key == "tasks" for _, key in routes[:-1]):
         from .ollama import ProbeError
         raise ProbeError("tabs_invalid_request")

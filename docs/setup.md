@@ -1933,6 +1933,13 @@ Edge. Live provider behavior still needs verification.
    settings”. For speech, use **Voice → Listen once** and say “Open privacy
    settings”. Speech uses a fixed vocabulary and can be misheard.
 
+On the Windows development branch, try "Open history in Edge" with
+English Edge. The cursor selects **History** in the browser menu, uses
+the header button in Edge's own flyout and verifies `edge://history/all`.
+This can expose private browsing activity on screen. The command does
+not search, open or delete history entries. If the flyout layout or
+address differs, navigation stops without confirming success.
+
 In Windows 0.162.0, try "Open history in
 Chrome" with English Chrome. The cursor follows **History > Open history
 page** and checks `chrome://history/`. History and recently closed tabs

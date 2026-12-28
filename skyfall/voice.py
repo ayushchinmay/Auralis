@@ -442,9 +442,11 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
             else:
                 phrases.update(menus)
             if browser in ("named", "chrome.exe", "msedge.exe"):
+                if not continuing:
+                    for suffix in ((" in Chrome", " in Edge") if browser == "named" else ("",)):
+                        question = "Where is my browsing history" + suffix
+                        phrases[question.lower()] = question + "?"
                 if browser in ("named", "chrome.exe") and not continuing:
-                    question = "Where is my browsing history" + (" in Chrome" if browser == "named" else "")
-                    phrases[question.lower()] = question + "?"
                     devices = "Check camera and microphone permissions" + (" in Chrome" if browser == "named" else "")
                     phrases[devices.lower()] = devices
                 phrases.update(title_commands(browser))

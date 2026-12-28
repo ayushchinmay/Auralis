@@ -300,6 +300,19 @@ python -B -m benchmarks.browser_navigation_lab --edge-favorites
 python -B -m benchmarks.browser_navigation_lab --edge-downloads
 ```
 
+## Windows development branch · Edge History
+
+On a private Windows desktop, offline Edge opened Downloads and then
+History in a disposable profile. The helper verified both internal
+addresses and recognized History on a repeat request. The sequence
+used no model calls. A separate simulated input change during the
+History flyout stopped navigation on the original fixture page.
+This does not measure physical interruption latency.
+
+```powershell
+python -B -m benchmarks.browser_navigation_lab --edge-history
+```
+
 ## Earlier Windows development build · Edge Downloads
 
 An offline Edge trial used a disposable profile on a private desktop.

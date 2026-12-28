@@ -40,6 +40,7 @@ class GuideToolTests(unittest.TestCase):
     def test_queries_only_filter_existing_routes(self):
         for words, key in (("VS Code git", "scm"), ("chrome TASK manager", "tasks"),
                            ("chrome history", "history"),
+                           ("Edge history", "history"),
                            ("Edge favorites", "favorites")):
             groups = guide_tools.browse(words)
             self.assertEqual(groups[0][1][0].key, key)

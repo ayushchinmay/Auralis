@@ -520,6 +520,11 @@ downloads".
 Ask “Where are my bookmarks in Chrome?” to open Bookmark Manager.
 Saved links stay unopened.
 
+On the Windows development branch, ask "Where is my browsing history
+in Edge?" or select **App guide > Tools > Edge > Browsing history**.
+The cursor opens the full History page. Anyone looking at your screen
+can see the entries. The agent leaves them unopened.
+
 In Windows 0.162.0, ask "Where is my browsing history in
 Chrome?" or choose **App guide > Tools > Chrome > Browsing history**.
 Chrome displays your history, which may be private. The agent checks

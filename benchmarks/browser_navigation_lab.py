@@ -74,7 +74,13 @@ def edge_hubs(desk, name, pid, hwnd, window, mode):
     stop = ApprovalStop()
     interrupt = mode.endswith("stop")
     favorites = mode.startswith("favorites")
-    if favorites:
+    history = mode.startswith("history")
+    if history:
+        phrase = "Where is my browsing history in Edge?" if interrupt else "Open downloads in Edge then browsing history"
+        routes = navigation.plan(phrase, "msedge.exe")
+        expected = (("msedge", "history"),) if interrupt else (("msedge", "downloads"), ("msedge", "history"))
+        check(routes == expected, "history route")
+    elif favorites:
         routes = navigation.plan("Open favorites in Edge then downloads", "msedge.exe")
         check(routes == (("msedge", "favorites"), ("msedge", "downloads")), "favorites route")
     else:
@@ -114,7 +120,8 @@ def edge_hubs(desk, name, pid, hwnd, window, mode):
 
     with (patch("skyfall.interruption.input_reader", return_value=lambda: boundary),
           patch.object(navigation, "_HubGuard", ObserveHub)):
-        check(navigation.cost(routes) == (6 if favorites else 7) and window() == [(hwnd, pid)], "preflight")
+        budget = 3 * len(routes) if history or favorites else 7
+        check(navigation.cost(routes) == budget and window() == [(hwnd, pid)], "preflight")
         try:
             states = navigation.navigate_many(run, pid, hwnd, routes, boundary, stop, verify)
         except ProbeError as error:
@@ -124,11 +131,11 @@ def edge_hubs(desk, name, pid, hwnd, window, mode):
             check(str(error) == "tabs_cancelled" and stop.is_set() and
                   active_windows - {hwnd} and window() == [(hwnd, pid)], "unexpected stop")
             return dict(interrupted=True, original_page=True)
-        check(not interrupt and states == ["opened", "opened"] and hwnd in active_windows
+        check(not interrupt and states == ["opened"] * len(routes) and hwnd in active_windows
               and len(active_windows) >= 2, "Edge route " + str(states))
-        title = "Downloads" if favorites else "Settings"
+        title = "History" if history else "Downloads" if favorites else "Settings"
         check(dict(lab.windows(desk, pid))[hwnd].startswith(title), "unexpected destination")
-        if favorites:
+        if favorites or history:
             check(navigation.navigate(run, pid, hwnd, routes[-1], boundary, stop, verify) == "present",
                   "repeat opened another page")
         return dict(verified=states, focus_windows=len(active_windows), model_calls=0)
@@ -137,7 +144,7 @@ def edge_hubs(desk, name, pid, hwnd, window, mode):
 def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, speech_home=None):
     if app == "Chrome" and os.environ.get("OCU_HISTORY_TRIAL") in ("open", "stop"):
         return history_trial(desk, name, pid, hwnd, window)
-    if app == "Edge" and (mode := os.environ.get("OCU_EDGE_DOWNLOADS")) in ("open", "stop", "favorites", "favorites-stop"):
+    if app == "Edge" and (mode := os.environ.get("OCU_EDGE_DOWNLOADS")) in ("open", "stop", "favorites", "favorites-stop", "history", "history-stop"):
         return edge_hubs(desk, name, pid, hwnd, window, mode)
     run = Run()
     rows = []
@@ -288,6 +295,10 @@ if __name__ == "__main__":
             for mode in ("open", "stop"):
                 os.environ["OCU_HISTORY_TRIAL"] = mode
                 print(json.dumps(trial("Chrome", package, paths=2)), flush=True)
+        elif "--edge-history" in sys.argv:
+            for mode in ("history", "history-stop"):
+                os.environ["OCU_EDGE_DOWNLOADS"] = mode
+                print(json.dumps(trial("Edge", package, paths=2)), flush=True)
         elif "--edge-downloads" in sys.argv or "--edge-favorites" in sys.argv:
             for mode in (("favorites", "favorites-stop") if "--edge-favorites" in sys.argv else ("open", "stop")):
                 os.environ["OCU_EDGE_DOWNLOADS"] = mode
