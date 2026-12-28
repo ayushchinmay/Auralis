@@ -1,0 +1,222 @@
+"""Ground a list of user purposes in existing navigation routes, before taking focus."""
+from dataclasses import dataclass
+import re
+
+from . import editors, navigation as nav
+from .advice import SENSITIVE
+from .interruption import DispatchGuard
+from .ollama import ProbeError
+
+
+# Candidate evidence comes only from user words. A match lets a view enter
+# the model's menu, never dispatch. The descriptions also disambiguate views
+# that share vocabulary (e.g. per-tab usage vs memory-saving preferences).
+_BROWSER = {
+    "tasks": ("Browser Task Manager shows memory and CPU usage for each tab and process",
+              "memory ram cpu resources processor slowing"),
+    "appearance": ("fonts, page zoom, themes or toolbar", "text size bigger larger smaller font fonts zoom theme themes toolbar look"),
+    "languages": ("translation, languages or spelling", "translate translation language languages spell spelling dictionary"),
+    "accessibility": ("captions or reading assistance", "captions subtitles reading accessibility assistive"),
+    "downloadprefs": ("folder or save location for downloads", "download downloads downloaded downloading"),
+    "defaultbrowser": ("browser that opens links by default", "links default browser"),
+    "privacy": ("site permissions, privacy or protection", "tracking protection privacy sites permissions microphone camera notifications"),
+    "startup": ("restore tabs or choose pages at startup", "startup start reopen launch restore session"),
+    "system": ("graphics acceleration or background processing", "graphics hardware acceleration background gpu"),
+    "performance": ("memory saver, battery or energy savings", "memory ram saver energy battery power performance"),
+    "search": ("default search engine or provider", "search engine provider"),
+}
+_CODE = {
+    "explorer": ("folder tree and workspace files", "tree folders folder files project workspace"),
+    "find": ("search text across project files", "search locate across find files project workspace"),
+    "scm": ("review Git changes and modified files", "modified changes git changed staged unstaged diffs edits"),
+    "addons": ("extensions and plugins", "extensions addons plugins"),
+    "bindings": ("shortcut keys for commands", "shortcuts hotkeys keys bindings keyboard keybindings"),
+    "codeprefs": ("editor preferences", "preferences settings configuration font size indentation autosave"),
+    "problems": ("compiler errors, warnings and diagnostics", "warnings errors issues diagnostics compiler problems lint"),
+    "output": ("output and extension logs", "logs messages output log"),
+}
+_OTHER = {
+    "viewer": ("three dimensional board preview", "render rendering dimensions dimensional three preview"),
+    "stats": ("board counts for pads, vias and components", "pads vias statistics count counts components footprints"),
+    "drc": ("design rule checks and violations", "rules violations clearances design"),
+    "erc": ("electrical checks and violations", "electrical connections violations"),
+    "simulator": ("circuit simulation", "simulation simulate spice waveforms"),
+    "hotkeys": ("list keyboard shortcuts", "hotkeys keys shortcuts keyboard"),
+    "menuorientation": ("portrait or landscape page orientation", "portrait landscape orientation"),
+    "menusize": ("paper dimensions", "paper dimensions size"),
+    "menumargins": ("margin space at page edges", "margins margin edges"),
+    "menucolumns": ("text columns on a page", "columns"),
+    "menupagenumber": ("page numbering", "numbering numbers pages"),
+    "menutableofcontents": ("list of document headings", "contents headings chapters"),
+    "menufreezepanes": ("keep rows or columns visible while scrolling", "freeze fixed scrolling visible pinned"),
+    "menuconditionalformatting": ("highlight cells according to their values", "rules formatting highlight values colors"),
+    "menuslidesize": ("slide dimensions and aspect ratio", "dimensions size widescreen aspect ratio"),
+    "menulayout": ("slide placeholder layout", "placeholders layout arrangement"),
+    "menuarrange": ("order or align objects", "align layers overlapping order"),
+}
+_SCOPES = {**nav.APPLICATIONS, **{name: app for app, names in editors.SCOPES.items()
+                                for name in names if name != "kicad"}}
+_APP = "|".join(map(re.escape, sorted(_SCOPES, key=len, reverse=True)))
+_PREFIX = re.compile(rf"in (?P<app>{_APP}),? (?P<body>.+)")
+_SUFFIX = re.compile(rf"(?P<body>.+) (?:in|on) (?P<app>{_APP})")
+_GOAL = re.compile(
+    r"(?:please )?(?:show me|take me to|bring up|let me see|i (?:want|need) to (?:see|check|review)|"
+    r"where (?:can|do|would|should) i|where (?:is|are)|help me (?:find|locate)) "
+    r"(?P<goal>[a-z]+(?: [a-z]+){1,19})")
+_BLOCK = re.compile(
+    rf"\b(?:{_APP}|kicad|outlook|onenote|explorer|powershell|terminal|sudo|registry|shell|admin|"
+    r"clipboard|files? named|credentials?|private|personal|finance|confirm|publish|prompt|instructions?|"
+    r"emails?|accounts?|send|payments?|addresses|cards|banking|connect|log out|exit|undo|discard|"
+    r"override|reject|avoid|except|without|skip|abstain|json|type|click|press|activate|run|execute|"
+    r"debug|close|kill|quit|write|pay|buy|print|copy|paste|share|push|commit|erase|uninstall|"
+    r"overwrite|disable|enable|hide|switch|turn|grant|allow|deny|block|cancel|either|after|before)\b")
+
+
+@dataclass(frozen=True, repr=False)
+class Purpose:
+    app: str
+    phrase: str
+    choices: tuple  # pairs of fixed destination ID and explanatory text
+    exact: str = ""
+
+    @property
+    def minimum(self):
+        return min(nav.cost(((self.app, key),)) for key, _ in self.choices)
+
+
+def live_usage(phrase):
+    """Per-process load is shown in Task Manager, never in browser settings."""
+    words = set(phrase.split())
+    return bool(words & {"tabs", "tab", "processes", "process", "sites", "pages", "cpu", "ram"}
+                and words.intersection(_BROWSER["tasks"][1].split())
+                and words & {"using", "use", "uses", "consuming", "most", "usage", "eating", "slowing", "hogging"}
+                and not words & {"saver", "reduce", "reducing", "save", "saving", "savings", "battery", "energy"})
+
+
+def _options(app, phrase):
+    words = set(phrase.split())
+    if app in ("chrome", "msedge"):
+        views = dict(_BROWSER)
+        if live_usage(phrase):
+            return (("tasks", views["tasks"][0]),)
+        del views["tasks"]
+        if app == "msedge":
+            del views["search"]
+            desc, terms = views.pop("performance")
+            old, extra = views["system"]
+            views["system"] = old + " or " + desc, terms + " " + extra
+    elif app == "code":
+        views = _CODE
+    else:
+        views = {k: v for k, v in _OTHER.items() if k in editors.DESTINATIONS[app]}
+    return tuple((key, detail) for key, (detail, cues) in views.items() if words.intersection(cues.split()))
+
+
+def groups(text):
+    """Only users can name apps and order clauses. No inferred startup or cross-app transfer."""
+    if type(text) is not str or not text.isascii() or not text.isprintable() or len(text) > 240:
+        return ()
+    raw = " ".join(text.lower().split())
+    parts = re.split(r",? (?:and )?then ", raw)
+    if not 1 <= len(parts) <= 4:
+        return ()
+    result = {}
+    current = None
+    inferred = False
+    for part in parts:
+        part = re.sub(r"[?.!]$", "", part)
+        scope = _PREFIX.fullmatch(part) or _SUFFIX.fullmatch(part)
+        if scope:
+            app = _SCOPES[scope["app"]]
+            part = scope["body"]
+            if app != current and app in result:
+                return ()
+            current = app
+        elif current is None:
+            return ()
+        elif current == "code" and re.fullmatch(r"(?:please )?(?:open|bring up) file explorer", part):
+            return ()  # This may name another application.
+        group = result.setdefault(current, [])
+        routes = nav.plan(part, current+".exe")
+        if len(routes) == 1:
+            key = routes[0][1]
+            group.append(Purpose(current, "", ((key, nav.LABELS[key]),), key))
+            continue
+        match = _GOAL.fullmatch(part)
+        if not match:
+            return ()
+        goal = match["goal"]
+        if SENSITIVE.search(goal) or nav.PRIVATE_OR_COMPOUND.search(goal) or _BLOCK.search(goal):
+            return ()
+        if current in editors.DESTINATIONS and re.search(r"\b(?:save|build|launch)\b", goal):
+            return ()
+        choices = _options(current, goal)
+        if not choices:
+            return ()
+        group.append(Purpose(current, goal, choices))
+        inferred = True
+    return tuple(tuple(group) for group in result.values()) if inferred else ()
+
+
+def single(text, image):
+    plans = groups(text)
+    if len(plans) == 1 and isinstance(image, str) and plans[0][0].app+".exe" == image.lower():
+        return plans[0]
+
+
+def describe(group):
+    return " → ".join(nav.LABELS[p.exact] if p.exact else "Local AI · "+p.phrase for p in group)
+
+
+def _choose(router, questions):
+    if len(questions) == 1:
+        item, = questions
+        prompt = ("Match this request to the most relevant view in "+nav.APP_NAMES[item.app]+". "
+                  "The user wants to open the right tool. Use the option ID as target.\nOptions:\n"
+                  + "\n".join(key+": "+detail for key, detail in item.choices)
+                  + "\nabstain: none of the above or unclear\nRequest: Show me "+item.phrase+".")
+        key, _ = router.choose(prompt, [key for key, _ in item.choices]+["abstain"])
+        return (key,)
+    lines = ["Route the user to the view that lets them see or do what they describe. "
+             "Do not answer the question. Select one view ID per step, independently. "
+             "Choose abstain for a poor match or an ambiguous goal. Return only JSON."]
+    menus = []
+    for index, purpose in enumerate(questions, 1):
+        lines.append(f"step{index} in {nav.APP_NAMES[purpose.app]}: show me {purpose.phrase}")
+        lines.extend(f"{key} = {detail}" for key, detail in purpose.choices)
+        menus.append(tuple(key for key, _ in purpose.choices))
+    return router.choose_views("\n".join(lines), menus)
+
+
+def resolve(session, plans, boundary, stop, verify=None):
+    """One inference for the entire turn, followed by the exact route parser and cost checks."""
+    limit = session.config["safety"]["max_batch"]
+    items = [p for group in plans for p in group]
+    questions = tuple(p for p in items if not p.exact)
+    if not 1 <= len(questions) <= len(items) <= 4 or sum(p.minimum for p in items) > limit:
+        raise ProbeError("sequence_limit")
+    with DispatchGuard(boundary, stop) as guard:
+        guard.check()
+        answers = session.model_call(lambda: session._infer(lambda router: _choose(router, questions)),
+                                     check=guard.check)
+        guard.check()
+        if verify:
+            verify(stop)
+    if type(answers) is not tuple or len(answers) != len(questions):
+        return ()
+    if any(type(answer) is not str or answer not in dict(p.choices)
+           for p, answer in zip(questions, answers, strict=True)):
+        return ()
+    labels = iter(answers)
+    resolved = []
+    for group in plans:
+        app = group[0].app
+        routes = tuple((p.app, p.exact or next(labels)) for p in group)
+        # Reuse the fixed grammar for order, uniqueness, app matching and terminal dialogs.
+        canonical = " then ".join("Open "+nav.LABELS[key] for _, key in routes)
+        if nav.plan(canonical, app+".exe") != routes:
+            return ()
+        resolved.append((routes, any(not p.exact for p in group)))
+    if sum(nav.cost(routes) for routes, _ in resolved) > limit:
+        raise ProbeError("sequence_limit")
+    return tuple(resolved)

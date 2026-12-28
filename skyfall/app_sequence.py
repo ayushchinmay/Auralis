@@ -5,7 +5,7 @@ from functools import partial
 from pathlib import Path
 import re
 
-from . import launch, named_window, navigation, target
+from . import goal_views, launch, named_window, navigation, target
 from .interruption import DispatchGuard
 from .ollama import ProbeError
 
@@ -15,13 +15,18 @@ class Step:
     app: str
     command: str = ""
     explicit: bool = False
+    purposes: tuple = ()
 
     def routes(self):
+        if self.purposes and all(p.exact for p in self.purposes):
+            return tuple((self.app, p.exact) for p in self.purposes)
         return navigation.plan(self.command, self.app + ".exe") if self.command else ()
 
     def describe(self, startup):
         text = ("Open " if startup or self.explicit else "Use running ") + launch.CATALOG[self.app].title
-        if self.command:
+        if self.purposes:
+            text += " → " + goal_views.describe(self.purposes)
+        elif self.command:
             routes = self.routes()
             text += " → " + (" → ".join(navigation.LABELS[key] for _, key in routes) or "Local AI picks one view")
         return text
@@ -50,6 +55,8 @@ def parse(text, *, ai=False):
     text = " ".join(text.lower().replace("’", "'").split())
     if not text.isascii() or launch.request(text) or navigation.named_app(text, ai=ai):
         return ()
+    if ai is True and len(plans := goal_views.groups(text)) >= 2:
+        return tuple(Step(group[0].app, purposes=group) for group in plans)
     steps = _app_list(text) or []
     if not steps:
         parts = re.split(r",? (?:and then |then |and (?=(?:open|start|launch|bring up) ))", text)
@@ -186,15 +193,22 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress):
     limit = work.session.config["safety"]["max_batch"]
     prepared = []
     budget = 0
+    batch = ()
+    if any(step.purposes for step in steps):
+        if ai is not True or not all(step.purposes and not step.explicit for step in steps):
+            raise ProbeError("named_changed")
+        batch = goal_views.resolve(work.session, tuple(s.purposes for s in steps), boundary, stop)
+        if not batch:
+            return Review("navigation", "No clear plan", "Try naming each view. No apps were opened.", "abstain")
     for index, step in enumerate(steps):
         if stop.is_set():
             raise ProbeError("tabs_cancelled")
-        option = (work._plan_navigation(step.command, step.app+".exe", boundary, stop, ai)
+        option = batch[index] if batch else (work._plan_navigation(step.command, step.app+".exe", boundary, stop, ai)
                   if step.command else ((), False))
         if isinstance(option, Review):
             return option
         routes, _ = option
-        if step.command and (not routes or any(app != step.app for app, _ in routes)):
+        if (step.command or step.purposes) and (not routes or any(app != step.app for app, _ in routes)):
             raise ProbeError("named_changed")
         if index < len(steps)-1 and not _can_continue(step.app, routes):
             return Review("navigation", "Put the dialog last", "A separate window must end the sequence.", "abstain")
@@ -213,11 +227,11 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress):
             window, launched = acquire(step.app, current, previous)
             pid, handle, verify, focus = window
             activate = partial(focus, previous=previous)
-            if step.command:
+            if option[0]:
                 reply = work._navigate(option, pid, handle, verify, current, stop, activate)
                 if reply.outcome not in ("opened", "present"):
                     return Review("navigation", f"Stopped at {title}", reply.detail, reply.outcome)
-                title += " → " + navigation.LABELS[option[0][-1][1]]
+                title += " → " + " → ".join(navigation.LABELS[key] for _, key in option[0])
             else:
                 with DispatchGuard(current, stop, target_focus=handle) as guard:
                     verify(stop)

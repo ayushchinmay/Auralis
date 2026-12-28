@@ -108,7 +108,8 @@ def settings_question(text, image):
     if not match or PRIVATE_OR_COMPOUND.search(match["goal"]):
         return None
     browser = APPLICATIONS[match["app"]]
-    if image.lower() == browser + ".exe":
+    from .goal_views import live_usage
+    if image.lower() == browser + ".exe" and not live_usage(match["goal"]):
         return browser, match["goal"]
 
 
@@ -137,6 +138,11 @@ def named_app(text, *, ai=False):
             matches.append(app)
         elif ai is True and navigation_question(text, image):
             matches.append(app)
+    if not matches and ai is True:
+        from .goal_views import groups
+        plans = groups(text)
+        if len(plans) == 1:
+            return plans[0][0].app
     return matches[0] if len(matches) == 1 else None
 
 

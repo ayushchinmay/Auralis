@@ -672,6 +672,11 @@ class Panel:
         self.text.set(draft.text)
         self.entry.focus_set()
         self.entry.icursor("end")
+        if self.ask_mode.get() and not self.ai.get() and not self.work.pid:
+            from .voice import purpose_commands
+            if draft.text in purpose_commands().values():
+                self.message("Local AI is off", "Enable Use local AI for unfamiliar phrases, then review this request.")
+                return
         if self.automatic_action() is True:
             self.open_destination(automatic=True)
             return
@@ -771,7 +776,7 @@ class Panel:
         detail = [s.describe(startup) for s in steps]
         if startup or any(s.explicit for s in steps):
             detail.append("Starting apps can restore work or use the network.")
-        self.detail.configure(height=max(3, len(detail)+sum(len(line) > 45 for line in detail)))
+        self.detail.configure(height=max(3, sum(1 + len(line)//45 for line in detail)))
         self.message(f"{len(steps)} apps · Preview", "\n".join(detail))
 
     def navigation_action(self):
@@ -806,8 +811,10 @@ class Panel:
                 return {"step": "Fill one", "solve": "Solve", "undo": "Undo cells"}[task]
             if plan(text, self.target_image):
                 return "Open"
-            if self.ai.get() and navigation_question(text, self.target_image):
-                return "Open with AI"
+            if self.ai.get():
+                from .goal_views import single
+                if navigation_question(text, self.target_image) or single(text, self.target_image):
+                    return "Open with AI"
 
     def describe_puzzle(self):
         from .launch import CATALOG
@@ -928,11 +935,13 @@ class Panel:
             return
         if action in ("Open apps", "Run tools"):
             startup = self.allow_start.get()
-            self.message("Checking all apps…", "Move the mouse or press Esc to stop.")
+            planning = any(s.purposes for s in self.app_steps())
+            self.message("Planning with local AI…" if planning else "Checking all apps…",
+                         "Move the mouse or press Esc to stop.")
             self.dispatch(lambda: self.work.navigate_sequence(
                 text, boundary=boundary, stop=self.stop, ai=ai, allow_start=startup, explicit=action == "Open apps",
                 progress=lambda done, count, app: self.app_updates.put((done, count, app))),
-                lambda result: self.message(result.title, result.detail))
+                lambda result: self.message(result.title, result.detail), cancellable=True)
             return
         if action == "Change Chrome":
             self.message("Checking Chrome…", "Move the mouse or press Esc to stop. Check Appearance if interrupted.")
@@ -952,7 +961,7 @@ class Panel:
                                                  preview=preview, progress=report),
                           lambda result: self.message(result.title, result.detail), cancellable=preview)
             return
-        self.message("Opening app…" if action == "Open app" else "Finding a view with local AI…" if action == "Open with AI"
+        self.message("Opening app…" if action == "Open app" else "Planning with local AI…" if action == "Open with AI"
                      else "Opening tool…", "Move the mouse or press Esc to stop.")
         named = self.named_app()
         navigate = self.work.navigate_named if named else self.work.navigate
@@ -1566,7 +1575,10 @@ class Panel:
             routes = plan(command, app + ".exe") if command else ()
             steps = " → ".join(preview_path(*step) for step in routes)
             if command and not steps:
-                steps = "Local AI can select one view"
+                from .goal_views import single, describe
+                goals = single(command, app+".exe")
+                steps = describe(goals) if goals else "Local AI can select one view"
+                self.detail.configure(height=max(3, 2 + len(steps)//45))
             scope = ("Start or switch to " if explicit or self.allow_start.get() else "Use a running window of ")
             self.message(CATALOG[app].title + " · Preview", scope + CATALOG[app].title +
                          (" → " + steps if steps else "") + ". Choose Open to proceed.")

@@ -135,6 +135,22 @@ def named_commands():
     return words
 
 
+def purpose_commands():
+    """Spoken requests go through the same opt-in planner as typed requests."""
+    phrases = []
+    for name in ("Chrome", "Edge"):
+        for request in ("Show me where downloads go", "Show me which tabs are using the most memory",
+                        "Show me where to change the font size", "Show me how to restore my tabs"):
+            phrases.append(request + " in " + name)
+    phrases.extend(("Show me compiler warnings in VS Code", "Show me local changes in VS Code",
+                    "Show me where to find keyboard shortcuts in VS Code",
+                    "Show me where downloads go in Chrome then show me compiler warnings in VS Code",
+                    "Show me where to use landscape mode in Word",
+                    "Show me where to keep the first row visible in Excel",
+                    "Show me where to change slide dimensions in PowerPoint"))
+    return {phrase.lower().replace("powerpoint", "power point"): phrase for phrase in phrases}
+
+
 WEB_SPOKEN = {"ChatGPT": "chat g p t", "GitHub": "git hub", "GitLab": "git lab",
               "OneDrive": "one drive", "Microsoft 365": "microsoft three sixty five"}
 
@@ -194,6 +210,7 @@ def vocabulary(finder, *, ask=False, browser=None):
                 from .launch import CATALOG
                 tools = named_commands()
                 phrases.update(tools)
+                phrases.update(purpose_commands())
                 for name in ("Chrome", "Edge"):
                     for action in ("Open and solve Sudoku", "Open Sudoku", "Solve Sudoku", "Solve this Sudoku",
                                    "Next Sudoku move", "Undo Sudoku"):

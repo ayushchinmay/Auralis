@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.97.0
+# Install Open Computer Use 0.98.0
 
 ## Open an application
 
@@ -76,6 +76,40 @@ views already opened stay open. Check them before retrying.
 keeps only fixed app and view names for replay in this session. Replay
 checks permissions and windows again and skips inference. A change of
 mode, window or PID clears it.
+
+## Describe what you need
+
+In **Ask**, enable **Use local AI for unfamiliar phrases**. Use a local
+Ollama model that passes the router checks. **Prepare AI** can load it
+before you ask. Leave the PID blank and use one visible window per
+program. You can also pick a window for a single-app request.
+
+| Try typing | Expected destination |
+| --- | --- |
+| Show me which tabs are using the most memory in Chrome | Browser Task Manager |
+| In VS Code, show me files with unstaged changes then show me compiler warnings | Source Control, then Problems |
+| Show me where downloads go in Chrome then show me compiler warnings in VS Code | Chrome Downloads settings, then VS Code Problems |
+| Show me where to keep the first row visible in Excel | Freeze Panes menu, with no item selected |
+
+**Preview** shows the requested steps without running the model. Choose
+**Open with AI** for one app or **Run tools** for several. **Start apps
+if needed** lets the cursor launch a missing app. For voice, also enable
+**Open tools or switch tabs by title in named apps on Enter or voice**.
+Use **Voice → Arm wake phrase**, say “Hey cursor”, wait for Listening
+and speak the first or third example. The Windows recognizer accepts
+a limited set of English phrases. Type other descriptions.
+
+Use up to four steps separated by “then”. Name the app at the start
+or end of its first step. The other steps in that group use the same
+app. All steps, including startups, share the normal action limit.
+The cursor opens supported views and verifies them. It cannot infer
+permission to change a preference, choose a menu item, type into an
+editor or end a process. Existing Office compatibility limits apply.
+
+The model receives your task descriptions and possible views. Leave
+out personal details. It can decline or select the wrong view. If a
+step is unclear, try the exact name of the view. **Replay apps** brings
+back a completed named request using the verified view names.
 
 ## Name a running app
 
@@ -353,7 +387,8 @@ and checks each destination before continuing. The last section stays open.
 It will not change any preferences. Both browsers support Appearance, Languages,
 Accessibility, Download settings, Default browser, Privacy, Startup and System.
 Chrome also supports Performance and Search engine. Edge groups performance
-under System. Type multi-step requests, and use single commands for voice.
+under System. Type custom multi-step requests. A few built-in examples
+also work [by voice](#describe-what-you-need).
 
 One request may include up to four destinations in the same browser.
 The default eight-action limit allows two Settings sections. The app reserves
@@ -422,8 +457,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.97.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.97.0.txt)
+1. Get **Open-Computer-Use-0.98.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.98.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

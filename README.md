@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.97.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.98.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.97.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.98.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -29,6 +29,14 @@ and choose **Open apps**. For existing windows, try “Open Explorer in
 VS Code then open Task Manager in Chrome” and choose **Run tools**.
 **Replay apps** previews the last verified sequence without another
 model call. See [multi-app requests and permissions](docs/setup.md#use-several-apps-in-one-request).
+
+**Describe what you need.** Enable **Use local AI for unfamiliar phrases**
+and try “Show me where downloads go in Chrome then show me compiler
+warnings in VS Code”. Choose **Run tools**. The cursor opens Chrome's
+Downloads settings and the VS Code Problems panel. For a single app,
+try “Show me which tabs are using the most memory in Chrome” and choose
+**Open with AI**. This opens the browser's Task Manager. See
+[planning by voice or text](docs/setup.md#describe-what-you-need).
 
 With one normal Chrome window running, type
 “Where is the task manager in Chrome?” and choose **Open in Chrome**.
@@ -104,7 +112,7 @@ These routes use English controls and work offline without a model.
 For one request, leave the switch off and choose **Open**.
 With **Use local AI for unfamiliar phrases** enabled, type “Where can I
 choose where to save downloaded files in Chrome?” and choose **Open with AI**.
-Only the fixed list of browser sections is available to the model.
+For settings questions the model can choose only a listed section.
 **Preview** still shows guidance. Switching targets clears the permission.
 Moving the mouse or pressing a key interrupts remaining steps. A menu can
 stay open after interruption. See [scope and limitations](docs/setup.md).

@@ -111,6 +111,23 @@ and require the same programs, routes and startup scope. Replay previews
 that command and takes a fresh grant. Never cache process IDs, focus
 permission, window handles or user text in the replay entry.
 
+### Describing a navigation goal
+
+Require local AI opt-in and an explicit app for each group. Split the
+request into at most four steps before inference. Keep exact routes out
+of the prompt. For each unresolved step, restrict candidates by program
+and vocabulary in that step. Never include window data or material from
+the accessibility tree. The model can select a view ID or decline.
+Treat its answer as untrusted. Validate completion, keys, types and
+membership for every step. Reject duplicate keys, extra steps, partial
+answers and out-of-scope IDs. Replay the proposed names through the
+fixed parser to check order and terminal views before dispatch.
+
+Monitor the original input boundary through inference. Revalidate
+the picked process afterward. Never acquire a new window, transfer
+focus or launch a program on a partial plan. Navigation verification
+confirms which destination opened. The model can still misinterpret a goal.
+
 ## Office ribbons on Windows
 
 For both picked windows and named requests, verify the signed Office16
@@ -133,7 +150,7 @@ Only the verified, non-elevated editor window can receive a request. Preview
 has no authority to navigate. A one-time Open or the current window's
 Enter and voice switch authorizes opening fixed views and dialogs. Picking a
 different window clears that switch. A local model may select one listed
-destination from the user's question. It cannot supply a menu string,
+destination per requested view. It cannot supply a menu string,
 keystroke, command ID or path. The helper receives fixed action names.
 
 VS Code requires the Windows workbench and its live view or menu structure.

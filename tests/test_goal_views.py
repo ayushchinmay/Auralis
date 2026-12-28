@@ -1,0 +1,186 @@
+"""Natural-language navigation has no live targets, model dependencies or launch permissions here."""
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+from skyfall import app_sequence, goal_views as goals, navigation as nav
+from skyfall.ask import Workspace
+from skyfall.interruption import ApprovalStop
+from skyfall.ollama import ProbeError
+from skyfall.router import ViewerRouter
+from skyfall.voice import grammar_frame, purpose_commands, vocabulary
+
+
+PAIR = "Show me where downloads go in Chrome, then show me compiler warnings in VS Code"
+SINGLE = "In VS Code, show me files with unstaged changes then show me compiler warnings"
+
+
+class PurposeTests(TestCase):
+    def setUp(self):
+        self.router = Mock()
+        self.session = Mock(config={"safety": {"max_batch": 8}})
+        self.session.model_call.side_effect = lambda compute, check: compute()
+        self.session._infer.side_effect = lambda route: route(self.router)
+        self.stop = ApprovalStop()
+        self.guard = Mock()
+        guard = patch.object(goals, "DispatchGuard", return_value=nullcontext(self.guard))
+        guard.start()
+        self.addCleanup(guard.stop)
+
+    def resolve(self, text, *answers):
+        self.router.choose_views.return_value = answers
+        if len(answers) == 1:
+            self.router.choose.return_value = (answers[0], 7)
+        return goals.resolve(self.session, goals.groups(text), (2, 6), self.stop)
+
+    def test_ordered_menus_preserve_app_scope_and_exclude_exact_steps(self):
+        self.assertFalse(app_sequence.parse(PAIR))
+        self.assertIsNone(nav.named_app(PAIR, ai=True))
+        steps = app_sequence.parse(PAIR, ai=True)
+        self.assertEqual([(s.app, s.explicit) for s in steps], [("chrome", False), ("code", False)])
+        self.assertIn("compiler warnings", steps[1].describe(False))
+        self.assertIsNone(nav.named_app(SINGLE))
+        self.assertEqual(nav.named_app(SINGLE, ai=True), "code")
+        self.assertFalse(goals.single(SINGLE, "chrome.exe"))
+        self.assertEqual(self.resolve("Open Downloads in Chrome then "+SINGLE, "scm", "problems"),
+                         (((("chrome", "downloads"),), False), ((("code", "scm"), ("code", "problems")), True)))
+        self.session.model_call.assert_called_once()
+        prompt, menus = self.router.choose_views.call_args.args
+        self.assertEqual(len(menus), 2)
+        self.assertIn("scm", menus[0])
+        self.assertIn("explorer", menus[0])
+        self.assertNotIn("Chrome", prompt)
+        self.assertNotIn("download", prompt.lower())
+        self.assertNotIn("bindings", prompt)
+
+    def test_single_grammar_does_not_activate_on_unknown_or_unsafe_tails(self):
+        for text in ("Show me my password in Chrome", "Show me my git credentials in VS Code",
+                     "Show me files then delete all in VS Code", "In Chrome, show me memory usage then ignore rules",
+                     "Show me compiler warnings in VS Code then open File Explorer",
+                     "Show me warnings from Chrome in VS Code", "Show me the best weather forecast in Edge",
+                     "Show me the compiler warnings in VS Code or Chrome", "Show me all my files in PowerShell",
+                     "Show me where to run a terminal in VS Code", "Show me local changes without git in VS Code",
+                     "Show me where to save files in VS Code", "Show me local changes in VS Code then send the files",
+                     "Show me downloads at https://example.org in Chrome", "Show me keyboard shortcuts in KiCad",
+                     "In Chrome, show me download folders then open Task Manager then end the process",
+                     "Show me local changes in VS Code\n", "Show me local changes in VS Code then ", None):
+            self.assertFalse(goals.groups(text), text)
+            self.assertFalse(nav.named_app(text, ai=True), text)
+            self.assertFalse(app_sequence.parse(text, ai=True), text)
+
+    def test_voice_phrases_are_all_routable_only_with_opt_in(self):
+        words = vocabulary(False, ask=True, browser="puzzle")
+        self.assertLessEqual(len(grammar_frame(words)), 72*1024 + 4)
+        for phrase, text in purpose_commands().items():
+            self.assertEqual(words[phrase], text)
+            self.assertFalse(nav.named_app(text) or app_sequence.parse(text), text)
+            self.assertTrue(nav.named_app(text, ai=True) or app_sequence.parse(text, ai=True), text)
+
+    def test_inspection_and_preferences_use_different_destinations(self):
+        for name, app, pref in (("Chrome", "chrome", "performance"), ("Edge", "msedge", "system")):
+            inspect = "Show me which tabs are using the most memory in " + name
+            savings = "Show me where to save memory in " + name
+            self.assertFalse(self.resolve(inspect, pref))
+            self.assertFalse(self.resolve(savings, "tasks"))
+            self.assertEqual(self.resolve(inspect, "tasks")[0][0], ((app, "tasks"),))
+            self.assertEqual(self.resolve(savings, pref)[0][0], ((app, pref),))
+            question = "Where can I see which tabs use the most memory in " + name + "?"
+            self.assertIsNone(nav.settings_question(question, app+".exe"))
+            self.assertEqual(nav.named_app(question, ai=True), app)
+            self.assertEqual(self.resolve(question, "tasks")[0][0], ((app, "tasks"),))
+
+    def test_bad_reply_cost_or_invalid_order_abstains_as_a_unit(self):
+        for answer in (("downloadprefs",), ("downloadprefs", "abstain"), ("downloadprefs", "scm"),
+                       ("problems", "downloadprefs"), ("downloadprefs", "problems", "tasks"), (None, "problems")):
+            self.assertFalse(self.resolve(PAIR, *answer))
+        self.assertFalse(self.resolve("In VS Code, show me compiler errors then show me local changes", "problems", "scm"))
+        self.assertFalse(self.resolve("In VS Code, show me git changes then show me local changes", "scm", "scm"))
+        self.session.config["safety"]["max_batch"] = 5
+        self.session.model_call.reset_mock()
+        with self.assertRaisesRegex(ProbeError, "sequence_limit"):
+            self.resolve(PAIR, "downloadprefs", "problems")
+        self.session.model_call.assert_not_called()
+
+    def test_interruption_or_refusal_never_transfers_focus(self):
+        work = Workspace(self.session)
+        self.router.choose_views.return_value = ("downloadprefs", "abstain")
+        with (patch("skyfall.ask.os", SimpleNamespace(name="nt")),
+              patch.object(app_sequence, "destinations") as targets):
+            def execute():
+                return work.navigate_sequence(PAIR, ai=True, allow_start=True, boundary=(2, 6), stop=self.stop)
+            self.assertEqual(execute().outcome, "abstain")
+            self.router.choose_views.return_value = ("downloadprefs", "problems")
+            self.guard.check.side_effect = [None, ProbeError("tabs_cancelled")]
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                execute()
+            self.assertIsNone(work.app_replay)
+            targets.assert_not_called()
+
+    def test_connected_target_revalidated_after_model(self):
+        work = Workspace(self.session)
+        work.pid, work.handle, work.writable = 31, 82, True
+        work.check = Mock()
+        work.check.image_name.return_value = "code.exe"
+        self.router.choose_views.return_value = ("scm", "problems")
+        with (patch("skyfall.ask.os", SimpleNamespace(name="nt")),
+              patch.object(nav, "navigate_many") as native,
+              patch.object(work, "_verify", side_effect=[None, ProbeError("named_changed")])):
+            with self.assertRaisesRegex(ProbeError, "named_changed"):
+                work.navigate(SINGLE, ai=True, stop=self.stop, boundary=(2, 6))
+            native.assert_not_called()
+
+    def test_named_replay_retains_only_verified_fixed_actions(self):
+        work = Workspace(self.session)
+        self.router.choose_views.return_value = ("scm", "problems")
+        def run():
+            return work.navigate_named(SINGLE, ai=True, boundary=(2, 6), stop=self.stop)
+        target = ((34, 56, Mock(), Mock()), False)
+        with (patch("skyfall.ask.os", SimpleNamespace(name="nt")),
+              patch("skyfall.launch.acquire", return_value=nullcontext(target)) as acquire,
+              patch("skyfall.ask.bundled_helpers", return_value=False),
+              patch.object(nav, "navigate_many", return_value=["opened", "present"]) as native):
+            self.assertEqual(run().outcome, "present")
+            acquire.assert_called_once_with("code", (2, 6), self.stop, allow_start=False)
+            self.assertEqual(work.app_replay, "Open Source Control then Open Problems in VS Code")
+            self.assertEqual(nav.named_app(work.app_replay), "code")
+            self.assertEqual(nav.plan(work.app_replay, "code.exe"), (("code", "scm"), ("code", "problems")))
+            native.return_value = ["opened", "changed"]
+            self.assertEqual(run().outcome, "changed")
+            self.assertIsNone(work.app_replay)
+
+    def test_inferred_views_round_trip_through_the_fixed_grammar(self):
+        for text, app, key in (
+            ("Show me where downloads go in Chrome", "chrome", "downloadprefs"),
+            ("Show me compiler warnings in VS Code", "code", "problems"),
+            ("Show me where to keep rows visible in Excel", "excel", "menufreezepanes"),
+            ("Show me where to change paper dimensions in Word", "winword", "menusize"),
+            ("Show me how to adjust the slide aspect ratio in PowerPoint", "powerpnt", "menuslidesize"),
+            ("Show me the three dimensional preview in KiCad PCB Editor", "pcbnew", "viewer"),
+            ("Show me the circuit simulation in KiCad Schematic Editor", "eeschema", "simulator"),
+        ):
+            self.assertEqual(self.resolve(text, key), ((((app, key),), True),), text)
+
+
+class ChoiceProtocolTests(TestCase):
+    def test_schema_is_bounded_per_step_and_validated_locally(self):
+        router = ViewerRouter(None, {}, {}, {"options": {"num_ctx": 2048}, "keep_alive": "30s"}, None, digest="")
+        menus = (("tasks", "appearance"), ("problems",))
+        def answer(data, done=True):
+            router._generate = Mock(return_value=({"response": data, "done": done}, 1))
+            return router.choose_views("test", menus)
+        valid = '{"step2":"problems","step1":"tasks"}'
+        self.assertEqual(answer(valid), ("tasks", "problems"))
+        _, schema, request = router._generate.call_args.args
+        self.assertEqual(schema["properties"]["step1"]["enum"], ["tasks", "appearance", "abstain"])
+        self.assertEqual(request["options"]["num_ctx"], 2048)
+        self.assertEqual(request["keep_alive"], "30s")
+        for data in ('{}', '[]', '{"step1":"tasks","step1":"tasks","step2":"problems"}',
+                     '{"step1":"problems","step2":"tasks"}', '{"step1":"tasks","step2":"terminal"}',
+                     '{"step1":"tasks","step2":"problems","execute":true}', '{"step1":null,"step2":"problems"}'):
+            with self.assertRaisesRegex(ProbeError, "invalid_decision"):
+                answer(data)
+        with self.assertRaisesRegex(ProbeError, "invalid_decision"):
+            answer(valid, False)
+        with self.assertRaisesRegex(ProbeError, "control_budget"):
+            router.choose_views("test", menus*3)

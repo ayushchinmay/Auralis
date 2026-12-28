@@ -484,6 +484,7 @@ class Workspace:
             raise ProbeError("tabs_window")
         if stop.is_set():
             raise ProbeError("tabs_cancelled")
+        self.app_replay = None
         # Resolve before launch. An abstention or over-budget command must
         # have no side effects, including starting the named program.
         prepared = self._plan_navigation(command, app+".exe", boundary, stop, ai) if command else ((), False)
@@ -493,7 +494,14 @@ class Workspace:
         with launch.acquire(app, boundary, stop, allow_start=allow_start is True and fits) as (window, launched):
             pid, handle, verify, focus = window
             if command:
-                return self._navigate(prepared, pid, handle, verify, boundary, stop, focus)
+                result = self._navigate(prepared, pid, handle, verify, boundary, stop, focus)
+                if prepared[1] and result.outcome in ("opened", "present") and not stop.is_set():
+                    from .navigation import LABELS, plan
+                    replay = " then ".join("Open " + LABELS[key] for _, key in prepared[0])
+                    replay += " in " + launch.CATALOG[app].title
+                    if named_app(replay) == app and plan(replay, app+".exe") == prepared[0]:
+                        self.app_replay = replay
+                return result
             with DispatchGuard(boundary, stop, target_focus=handle) as guard:
                 verify(stop)
                 focus(guard)
@@ -523,6 +531,12 @@ class Workspace:
         routes = nav_plan(text, image)
         question = navigation_question(text, image) if not routes and ai is True else None
         if not routes and not question:
+            from . import goal_views
+            if ai is True and (group := goal_views.single(text, image)):
+                options = goal_views.resolve(self.session, (group,), boundary, stop, verify)
+                if options:
+                    return options[0]
+                return Review("navigation", "No clear plan", "Try naming each view. No views were opened.", "abstain")
             return Review("navigation", "Unavailable", "No matching action for this window.", "abstain")
         limit = self.session.config["safety"]["max_batch"]
         if (not question and cost(routes) > limit) or (question and question[0] in ("chrome", "msedge") and limit < 4):
@@ -578,6 +592,12 @@ class Workspace:
             return self._follow_menu(text, start, stop)
         topic = question(text)
         image = getattr(self.check, "image_name", None)
+        if callable(image) and os.name == "nt" and ai is True:
+            from . import goal_views
+            if group := goal_views.single(text, image()):
+                self._verify(stop)
+                return Review("navigation", "Navigation preview", goal_views.describe(group)
+                              + ". Choose Open with AI to continue.", "preview")
         if (callable(image) and os.name == "nt" and type(text) is str and
                 text.lower().startswith(("where", "open", "show ", "go to", "take me", "bring up", "navigate", "please"))):
             from .navigation import LABELS, SECTIONS, plan as nav_plan, navigation_question

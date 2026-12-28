@@ -37,7 +37,8 @@ CASES = (
 def synthesize(exe, phrase, speaker):
     result = subprocess.run([exe, phrase, speaker], stdin=subprocess.DEVNULL, capture_output=True,
                             timeout=8, creationflags=subprocess.CREATE_NO_WINDOW)
-    if result.returncode or not 3200 < len(result.stdout) <= 160000:
+    # Leave 1 s of the 7 s endpoint budget for lead-in and trailing silence.
+    if result.returncode or not 3200 < len(result.stdout) <= 6*32000:
         raise RuntimeError("offline voice unavailable")
     return bytes(6400) + result.stdout + bytes(48000)
 

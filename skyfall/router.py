@@ -62,6 +62,27 @@ class ViewerRouter:
         result, generation_ms = self._generate(prompt, schema, self.request)
         return decode_target(result, choices), generation_ms
 
+    def choose_views(self, prompt, menus):
+        """One ordered, closed menu per user clause. No executable model output."""
+        if not 1 <= len(menus) <= 4 or len(prompt.encode()) > 3200:
+            raise ProbeError("control_budget")
+        fields = {}
+        for i, menu in enumerate(menus, 1):
+            if not 1 <= len(menu) <= 16 or "abstain" in menu:
+                raise ProbeError("control_budget")
+            fields[f"step{i}"] = {"type": "string", "enum": [*menu, "abstain"]}
+        schema = {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
+        request = {**self.request, "options": {**self.request["options"], "num_predict": 12 + 14*len(fields)}}
+        result, _ = self._generate(prompt, schema, request)
+        try:
+            choices = json.loads(result["response"], object_pairs_hook=unique_keys)
+        except (KeyError, ValueError, TypeError, RecursionError):
+            raise ProbeError("invalid_decision") from None
+        if (result.get("done") is not True or type(choices) is not dict or choices.keys() != fields.keys()
+                or any(type(choices[k]) is not str or choices[k] not in fields[k]["enum"] for k in fields)):
+            raise ProbeError("invalid_decision")
+        return tuple(choices[k] for k in fields)
+
     def labels(self, prompt, count):
         """Produce one bounded batch of candidate titles. The caller checks each against its phrase."""
         if type(count) is not int or not 1 <= count <= 6 or len(prompt.encode()) > 2800:

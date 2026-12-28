@@ -51,7 +51,78 @@ def profile_flags(app, home, name):
     return flags
 
 
-SEQUENCES = ("sequence", "sequence-stop", "sequence-voice", "sequence-ai")
+SEQUENCES = ("sequence", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals")
+
+
+def purposes(panel, children, requested, run, desk, wait):
+    from skyfall.router import ViewerRouter
+    calls = []
+    choose = ViewerRouter.choose_views
+    single = ViewerRouter.choose
+
+    def one(router, prompt, menu):
+        check(not requested, "focus before selection")
+        calls.append(1)
+        return single(router, prompt, menu)
+
+    def observed(router, prompt, menus):
+        check(not requested, "focus before planning")
+        calls.append(len(menus))
+        return choose(router, prompt, menus)
+
+    phrase = "show me where downloads go in chrome then show me compiler warnings in vs code"
+    with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+        audio = synthesize(sample, phrase, "Zira")
+        draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                           Event(), ask=True, browser="named")
+    check(draft.text and draft.text.lower() == phrase, "purpose recognition")
+    panel.voice_draft(draft)
+    check(not panel.navigation_action() and not panel.busy, "AI permission")
+    panel.checkbox.invoke()
+    wait()
+    panel.launch_toggle.invoke()
+    panel.preview()
+    check(panel.navigation_action() == "Run tools" and not children and not requested
+          and "compiler warnings" in panel.detail.cget("text"), "purpose preview")
+    panel.auto_toggle.invoke()
+    with patch.object(ViewerRouter, "choose_views", observed), patch.object(ViewerRouter, "choose", one):
+        panel.voice_draft(draft)
+        wait()
+        def actions():
+            return [e["action"] for e in run.events if e["event"] in ("browser_navigation", "editor_navigation")
+                    and e["status"] in ("present", "opened")]
+        check(calls == [2] and actions() == ["downloadprefs", "problems"] and len(children) == len(requested) == 2,
+              "voice plan "+str(actions())+" "+panel.detail.cget("text"))
+        chrome, code = requested
+        check(dict(lab.windows(desk, children[0].pid))[chrome].startswith("Settings"), "settings window")
+        check_code(code, children[1].pid, "problems")
+        row = panel.session.router.row
+        check(row["vram_spill"] is False and row["num_ctx"] == 2048, "residency")
+        requested.clear()
+        panel.replay.invoke()
+        check(panel.text.get() == "Open Download settings in Chrome then Open Problems in VS Code"
+              and not requested, "purpose replay preview")
+        with patch.object(panel.session, "model_call", side_effect=RuntimeError("repeated inference")):
+            panel.open_button.invoke()
+            wait()
+        check(requested == [chrome, code] and actions() == ["downloadprefs", "problems"]*2,
+              "replay "+str(actions())+" "+panel.detail.cget("text"))
+        requested.clear()
+        panel.text.set("In VS Code, show me files with unstaged changes then show me compiler warnings")
+        panel.open_button.invoke()
+        wait()
+        check(requested == [code] and actions()[-2:] == ["scm", "problems"], "editor goals "+panel.detail.cget("text"))
+        check_code(code, children[1].pid, "scm")
+        check_code(code, children[1].pid, "problems")
+        requested.clear()
+        panel.text.set("Show me which tabs are using the most memory in Chrome")
+        panel.open_button.invoke()
+        wait()
+        check(requested == [chrome] and actions()[-1:] == ["tasks"] and calls == [2, 2, 1],
+              "tab usage "+str(actions())+" "+panel.detail.cget("text"))
+        check("Task Manager - Google Chrome" in dict(lab.windows(desk, children[0].pid)).values(), "no Task Manager")
+        return dict(model=row["selected_model"], vram_spill=row["vram_spill"], voice=True, calls=calls,
+                    replay_without_model=True, verified=actions())
 
 
 def sequence(panel, task, children, requested, run, desk, wait):
@@ -63,6 +134,8 @@ def sequence(panel, task, children, requested, run, desk, wait):
     panel.text.set(command)
     panel.preview()
     check(not children and not requested and "VS Code" in panel.detail.cget("text"), "preview activated apps")
+    if task == "sequence-goals":
+        return purposes(panel, children, requested, run, desk, wait)
     if task == "sequence-voice":
         with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
             audio = synthesize(sample, "open chrome and visual studio code", "Zira")

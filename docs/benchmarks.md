@@ -1,5 +1,28 @@
 # Open Computer Use measurements
 
+## Planning across Windows apps in 0.98.0
+
+The installed panel recognized synthetic Windows Zira speech asking
+“Show me where downloads go in Chrome then show me compiler warnings
+in VS Code”. The test enabled local AI, automatic navigation and app
+startup in a disposable profile. The role selector admitted
+`qwen3.5:4b` at 2,048 tokens of context with no reported VRAM spill.
+
+| Request | Model selections in one call | Verified destinations |
+| --- | ---: | --- |
+| Spoken two-app request | 2 | Chrome Downloads settings, VS Code Problems |
+| Replay the same tools | 0 calls | Same two views in the existing windows |
+| Files with unstaged changes, then compiler warnings | 2 | VS Code Source Control, then Problems |
+| Which tabs use the most memory | 1 | Chrome Task Manager |
+
+Run `python -m benchmarks.editor_navigation_lab --installed launch/sequence-goals`
+on a Windows lab branch with the matching installer. The test uses
+signed apps and UI Automation on an inactive desktop. It simulates
+foreground transfer and the input clock. An independent observer
+checks the Chrome window titles and selected VS Code views.
+This checks a specific workflow. It does not measure microphone accuracy,
+determine whether every paraphrase works or compare competitor products.
+
 ## One-command Sudoku in 0.97.0
 
 On Windows x64 the installed panel heard a synthesized Windows Zira
