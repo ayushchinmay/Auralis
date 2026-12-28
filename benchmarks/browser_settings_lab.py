@@ -97,6 +97,7 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                 run.finish(False)
                 return dict(app=app, verified=actions, speech_checks=2*len(keys), model=model)
             if app == "Chrome" and os.environ.get("OCU_DEVICES") == "1":
+                follow_trial = os.environ.get("OCU_PERMISSION_FOLLOW") == "1"
                 text = "Check camera and microphone permissions in Chrome"
                 with patch.object(session, "model_call", side_effect=AssertionError("unexpected model")):
                     check(work.preview(text).outcome == "preview", "check preview")
@@ -116,23 +117,37 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                         draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
                                            Event(), ask=True, browser="named")
                         check(draft.text == text and not draft.review_only, "device speech recognition")
+                        if follow_trial:
+                            audio = synthesize(sample, "what about notifications", "Zira")
+                            follow = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                                Event(), ask=True, browser="named")
+                            check(follow.text == "What about notifications" and not follow.review_only, "follow-up speech")
                     import tkinter as tk
                     origin = tk.Tk()
                     try:
                         origin.update()
                         source = origin.winfo_id()
-                        with closing(Workspace(session)) as named, foreground(desk, name, hwnd, source):
-                            report = named.navigate_named(draft.text, boundary=(100, source), stop=ApprovalStop())
-                            check(report.outcome == "opened" and not named.pid, "named device navigation "+report.outcome)
+                        with closing(Workspace(session)) as named:
+                            with foreground(desk, name, hwnd, source):
+                                report = named.navigate_named(draft.text, boundary=(100, source), stop=ApprovalStop())
+                                check(report.outcome == "opened" and not named.pid, "named device navigation "+report.outcome)
+                            if follow_trial:
+                                with foreground(desk, name, hwnd, source):
+                                    reply = named.navigate_named(follow.text, boundary=(100, source), stop=ApprovalStop())
+                                    check(reply.outcome == "opened" and
+                                          named.app_replay == "Check notification permissions in Chrome", "follow-up replay")
                     finally:
                         origin.destroy()
                     observed = [row["action"] for row in run.events if row["event"] == "browser_navigation"]
-                    check(observed == ["cameraprefs", "micprefs"], "named device route")
+                    expected_route = ["cameraprefs", "micprefs"] + (["notificationprefs"] if follow_trial else [])
+                    check(observed == expected_route, "named device route")
                     actions.extend(observed)
                     check("Camera Ask" in report.detail and "Microphone Block" in report.detail, "unexpected default")
                     location_blocked = os.environ.get("OCU_LOCATION_BLOCK") == "1"
                     location = "Location Block" if location_blocked else "Location Ask"
                     notification = "Notification Ask" if location_blocked else "Notification Block"
+                    if follow_trial:
+                        check(notification in reply.detail and "Camera" not in reply.detail, "follow-up default")
                     for device, key, expected, other in (("camera", "cameraprefs", "Camera Ask", "Microphone"),
                                                          ("microphone", "micprefs", "Microphone Block", "Camera"),
                                                          ("location", "locationprefs", location, "Camera"),
@@ -173,7 +188,7 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                               ("://", "Microphone Block", "Camera Ask", location, notification)),
                           "private state in audit")
                 run.finish(False)
-                return dict(verified=actions, interrupted=True, model_calls=0, mixed_defaults=True, speech=True)
+                return dict(verified=actions, interrupted=True, model_calls=0, mixed_defaults=True, speech=True, follow_up=follow_trial)
             if app == "Chrome" and os.environ.get("OCU_PERMISSION_TRIAL") == "1":
                 from skyfall.navigation import plan
                 from skyfall.voice import SITE_QUESTIONS
@@ -260,7 +275,7 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
 
 if __name__ == "__main__":
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
-    check(set(sys.argv[1:]) <= {"--installed", "--ai", "--permissions", "--devices", "--location-block", "--content"}, "unexpected arguments")
+    check(set(sys.argv[1:]) <= {"--installed", "--ai", "--permissions", "--devices", "--location-block", "--follow", "--content"}, "unexpected arguments")
     os.environ["OCU_LAB_SETTINGS_AI"] = "1" if "--ai" in sys.argv else "0"
     os.environ["OCU_PERMISSION_TRIAL"] = "1" if "--permissions" in sys.argv else "0"
     lab.api()
@@ -271,7 +286,8 @@ if __name__ == "__main__":
             os.environ["OCU_CONTENT_LINKS"] = "1"
             print(json.dumps(trial("Chrome", package, paths=3)), flush=True)
             raise SystemExit(0)
-        if "--devices" in sys.argv or "--location-block" in sys.argv:
+        if {"--devices", "--location-block", "--follow"}.intersection(sys.argv):
+            os.environ["OCU_PERMISSION_FOLLOW"] = "1" if "--follow" in sys.argv else "0"
             os.environ["OCU_LOCATION_BLOCK"] = "1" if "--location-block" in sys.argv else "0"
             os.environ["OCU_DEVICES"] = "1"
             print(json.dumps(trial("Chrome", package, paths=3)), flush=True)

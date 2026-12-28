@@ -2186,6 +2186,13 @@ English Chrome window. Each command reads one browser default. It does
 not request your location or send a notification. The page may display
 site names. **Open location settings in Chrome** just opens the page.
 
+On the Windows development branch, ask **Check location permissions in
+Chrome** in Ask with no window picked. Within two minutes, try **What
+about notifications?** You can also ask about **the camera**, **the
+microphone** or **location**. The assistant checks the same Chrome window
+again. If the window changes or the request expires, use the full command.
+Opening a page without checking its default does not enable this shortcut.
+
 You can also include a check in a routine.
 With Chrome and VS Code running, type **Check microphone permissions in
 Chrome then open Search in VS Code** in Ask. Review the two steps and

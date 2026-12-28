@@ -380,7 +380,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                     phrases["now " + phrase] = "Now " + command.rsplit(" in ", 1)[0].replace("Open ", "open ", 1)
                 phrases.update(purpose_commands())
                 phrases.update(follow_up_commands())
-                from .navigation import PREVIOUS_VIEW
+                from .navigation import PERMISSION_FOLLOWUPS, PREVIOUS_VIEW
+                phrases.update((phrase.lower(), phrase) for phrase in PERMISSION_FOLLOWUPS)
                 phrases[PREVIOUS_VIEW.lower()] = PREVIOUS_VIEW
                 from .workspace_plan import FOLLOW_UPS, LAUNCH_SPOKEN, REPEAT, SPOKEN
                 phrases.update((phrase.lower(), phrase) for phrase in FOLLOW_UPS)

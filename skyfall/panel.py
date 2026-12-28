@@ -10,7 +10,7 @@ from threading import Thread
 import tkinter as tk
 
 from . import theme, workspace_plan
-from .navigation import PREVIOUS_VIEW, continuing, next_goals, next_tool
+from .navigation import PREVIOUS_VIEW, continuing, next_goals, next_tool, permission_followup
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
 from .editors import IMAGES as EDITOR_IMAGES, NAMES as EDITOR_NAMES
@@ -1689,6 +1689,8 @@ class Panel(RoutinePanel):
     def open_destination(self, *, preview=False, automatic=False, origin=None):
         if self.busy or self.closing or not (action := self.navigation_action()):
             return
+        if action == "Open" and (preview or (automatic and not self.automatic_action())):
+            return self.preview_request()
         if action in ("Open with AI", "Reuse views") and continuing(self.text.get()) and (preview or automatic):
             return self.preview_request()
         if action == "Run routine":
@@ -1871,7 +1873,11 @@ class Panel(RoutinePanel):
                 example = "Settings" if "extensions" in text.lower() else "Extensions"
                 if next_tool(self.work.tool_context, PREVIOUS_VIEW):
                     example = "the previous view"
-                detail += f'\nFor two minutes, try "Now open {example}" in the same {CATALOG[named].title} window.'
+                suggestion = "Now open " + example
+                if next_tool(self.work.tool_context, "What about notifications?"):
+                    suggestion = ("What about location?" if self.work.tool_context.views[-1] == "notificationprefs"
+                                  else "What about notifications?")
+                detail += f'\nFor two minutes, try "{suggestion}" in the same {CATALOG[named].title} window.'
                 self.detail.configure(height=0)
             self.message(result.title, detail)
 
@@ -2648,6 +2654,8 @@ class Panel(RoutinePanel):
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
         if continuing(text) and not self.named_app():
+            if check := permission_followup(text):
+                return self.message("Check Chrome permissions", f'Try "{check} in Chrome". Follow up within two minutes.')
             if text.lower() == PREVIOUS_VIEW.lower():
                 return self.message("No previous view", "Open two different tools in the same window. Follow up within two minutes.")
             if not ai and next_goals(self.work.tool_context, text, ai=True):
@@ -2688,6 +2696,9 @@ class Panel(RoutinePanel):
             from .navigation import device_preview, plan, preview_path
             if continuing(text):
                 routes = next_tool(self.work.tool_context, text)
+                if routes and (check := permission_followup(text)):
+                    self.detail.configure(height=0)
+                    return self.message("Chrome follow-up", "Use the same window only. " + device_preview(check, routes))
                 path = " > ".join(preview_path(*step) for step in routes)
                 if not routes:
                     from .navigation import LABELS

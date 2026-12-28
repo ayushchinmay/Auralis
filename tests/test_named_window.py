@@ -126,6 +126,48 @@ class NamedWindowTests(TestCase):
         for suffix in (" then delete", " in Chrome", "\n"):
             self.assertFalse(next_tool(context, command + suffix))
 
+    def test_permission_followups_require_a_recent_read_and_a_complete_question(self):
+        from dataclasses import replace
+        from skyfall.navigation import ToolContext, next_tool
+        context = ToolContext("chrome", 99, 501, views=("locationprefs",), permission_read=True)
+        words = vocabulary(False, ask=True, browser="named")
+        for topic, key in (("notifications", "notificationprefs"), ("location", "locationprefs"),
+                           ("the camera", "cameraprefs"), ("the microphone", "micprefs")):
+            spoken = words["what about " + topic]
+            self.assertEqual(next_tool(context, spoken + "?"), (("chrome", key),))
+            for invalid in (None, replace(context, permission_read=False), replace(context, app="msedge"),
+                            replace(context, created=context.created - 121), replace(context, views=("settings",))):
+                self.assertFalse(next_tool(invalid, spoken))
+            for suffix in (" in Edge", " for example.com", " then grant access", "\n"):
+                self.assertFalse(next_tool(context, spoken + suffix))
+
+    def test_permission_followups_recheck_scope_and_save_only_the_explicit_check(self):
+        def read(*args, **kwargs):
+            if "defaults" in kwargs:
+                kwargs["defaults"][args[3][0][1]] = "block"
+            return ["opened"]
+
+        def request(text):
+            return self.work.navigate_named(text, boundary=(77, 900), stop=self.signal, ai=True, allow_start=True)
+
+        with (self.windows(), patch("skyfall.launch.start") as start,
+              patch("skyfall.navigation.navigate_many", side_effect=read) as native):
+            self.assertEqual(request("Open location settings in Chrome").outcome, "opened")
+            self.assertEqual(request("What about notifications?").outcome, "abstain")
+            self.assertEqual(native.call_count, 1)
+            self.assertIn("Location Block", request("Check location permissions in Chrome").detail)
+            self.assertIn("Notification Block", request("What about notifications?").detail)
+            self.session.ink.device_defaults.assert_called_with(99, 501, 77, {"notificationprefs": "block"})
+            self.assertEqual(self.work.app_replay, "Check notification permissions in Chrome")
+            native.reset_mock()
+            self.desktop.roots.return_value = [(99, 502, 12)]
+            with self.assertRaisesRegex(ProbeError, "named_changed"):
+                request("What about the microphone?")
+            self.assertIsNone(self.work.tool_context)
+            native.assert_not_called()
+            start.assert_not_called()
+            self.session.model_call.assert_not_called()
+
     def test_previous_view_rechecks_the_browser_window_before_dispatch(self):
         from skyfall.navigation import PREVIOUS_VIEW
         with (self.windows(), patch("skyfall.launch.start") as start,

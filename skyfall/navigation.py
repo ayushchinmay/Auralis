@@ -191,8 +191,9 @@ class ToolContext:
     created: float = field(default_factory=monotonic)
     choices: tuple = ()
     views: tuple = ()
+    permission_read: bool = False
 
-    def record_views(self, routes):
+    def record_views(self, routes, *, permission_read=False):
         """Keep only two distinct, verified tool IDs. Never capture OS or browser history."""
         views = self.views
         for app, key in routes:
@@ -200,15 +201,15 @@ class ToolContext:
                 views = ()
             elif views[-1:] != (key,):
                 views = (*views[-1:], key)
-        return replace(self, views=views)
+        return replace(self, views=views, permission_read=permission_read)
 
-    def after_success(self, pid, handle, goals, routes):
+    def after_success(self, pid, handle, goals, routes, *, permission_read=False):
         """Carry only verified destination IDs forward within one window."""
         from .goal_views import valid_routes
         fresh = ToolContext(self.app, pid, handle)
         if (pid, handle) != (self.pid, self.handle):
             return fresh.record_views(routes)
-        fresh = replace(fresh, views=self.views).record_views(routes)
+        fresh = replace(fresh, views=self.views).record_views(routes, permission_read=permission_read)
         saved = dict(self.choices)
         if goals and valid_routes(goals, routes):
             for goal, (_, key) in zip(goals, routes, strict=True):
@@ -227,8 +228,23 @@ def _choice_key(goal):
 PREVIOUS_VIEW = "Now open the previous view"
 
 
+PERMISSION_FOLLOWUPS = {
+    "What about the camera": "Check camera permissions",
+    "What about the microphone": "Check microphone permissions",
+    "What about location": "Check location permissions",
+    "What about notifications": "Check notification permissions",
+}
+
+
+def permission_followup(text):
+    if type(text) is str and len(text) <= 80 and text.isascii() and text.isprintable():
+        phrase = re.sub(r"[?.]$", "", text.strip().lower())
+        return next((command for key, command in PERMISSION_FOLLOWUPS.items() if key.lower() == phrase), None)
+
+
 def continuing(text):
-    return type(text) is str and text.strip().lower().startswith(("now open ", "now show me "))
+    return type(text) is str and (text.strip().lower().startswith(("now open ", "now show me "))
+                                  or bool(permission_followup(text)))
 
 
 def recent_tool(context):
@@ -263,6 +279,11 @@ def next_tool(context, text):
     if (not continuing(text) or not text.isprintable() or len(text) > 240
             or not recent_tool(context)):
         return ()
+    if check := permission_followup(text):
+        if (context.app != "chrome" or not context.permission_read or not context.views
+                or context.views[-1] not in PERMISSION_NAMES):
+            return ()
+        return single_device(check)
     if text.strip().lower() == PREVIOUS_VIEW.lower():
         if len(context.views) != 2:
             return ()

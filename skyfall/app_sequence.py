@@ -574,7 +574,8 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
             # A return uses the same pinned window. Preserve only its verified views.
             views = tuple(route for visit, (routes, _) in zip(steps, prepared, strict=True)
                           if visit.app == step.app for route in routes)
-            work.tool_context = navigation.ToolContext(step.app, pid, handle).record_views(views)
+            read = not option[1] and navigation.device_report(step.command, option[0])
+            work.tool_context = navigation.ToolContext(step.app, pid, handle).record_views(views, permission_read=read)
         if len(steps) == 1 and readings and readings[-1].manager and work.app_replay:
             from .workspace_plan import TabContext
             work.tab_context = TabContext(step.app, step.tab_metric, pid, readings[-1].manager, work.app_replay)

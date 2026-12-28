@@ -690,7 +690,7 @@ class Workspace:
         from . import launch
         from .interruption import DispatchGuard
         from .navigation import (ToolContext, continuing, cost, named_app, next_goals, next_tool,
-                                 preference_page, recent_tool)
+                                 device_report, permission_followup, preference_page, recent_tool)
         if (os.name != "nt" or self.pid is not None or self.check is not None or
                 boundary is None or stop is None):
             raise ProbeError("tabs_window")
@@ -702,7 +702,7 @@ class Workspace:
             if not routes and not goals:
                 return Review("navigation", "Name the app", "No matching recent tool. Include the app name.", "abstain")
             explicit, allow_start = None, False
-            app, command = prior.app, text.strip()[4:]
+            app, command = prior.app, permission_followup(text) or text.strip()[4:]
         else:
             explicit = launch.request(text)
             app, command = explicit or (named_app(text, ai=ai), text)
@@ -760,8 +760,10 @@ class Workspace:
                 if result.outcome in ("opened", "present") and not stop.is_set():
                     from .app_sequence import Step, replay_command
                     self.app_replay = replay_command((Step(app, command, explicit=bool(explicit)),), (prepared,))
-                    self.tool_context = (prior.after_success(pid, handle, goals, prepared[0]) if prior
-                                         else ToolContext(app, pid, handle).record_views(prepared[0]))
+                    read = not prepared[1] and device_report(command, prepared[0])
+                    self.tool_context = (prior.after_success(pid, handle, goals, prepared[0], permission_read=read)
+                                         if prior else ToolContext(app, pid, handle).record_views(
+                                             prepared[0], permission_read=read))
                 return result
             with DispatchGuard(boundary, stop, target_focus=handle) as guard:
                 verify(stop)

@@ -108,6 +108,27 @@ class ExplorePanelTests(TestCase):
         p.app_choices.winfo_manager.return_value = ""
         p.auto_toggle.winfo_manager.return_value = ""
 
+    def test_permission_followup_preview_and_auto_open_stay_scoped(self):
+        from skyfall.navigation import ToolContext
+        p = self.p
+        p.work.pid, p.target_image = None, ""
+        p.pid_text.set("")
+        p.text.set("What about notifications?")
+        p.work.tool_context = None
+        p.preview_request()
+        self.assertIn("Check notification permissions in Chrome", p.message.call_args.args[1])
+        p.work.tool_context = ToolContext("chrome", 11, 12, views=("locationprefs",), permission_read=True)
+        p.preview_request()
+        self.assertIn("No permission changes", p.message.call_args.args[1])
+        self.assertIn("same window", p.message.call_args.args[1])
+        p.allow_start.set(True)
+        p.open_destination(automatic=True)
+        p.work.navigate_named.assert_not_called()
+        p.auto_open.set(True)
+        p.work.navigate_named.return_value = SimpleNamespace(title="Chrome", detail="Notification Ask", outcome="opened")
+        p.open_destination(automatic=True)
+        self.assertFalse(p.work.navigate_named.call_args.kwargs["allow_start"])
+
     def test_menu_hint_is_opt_in_and_requires_a_fresh_pick(self):
         p = self.p
         p.applying = False
