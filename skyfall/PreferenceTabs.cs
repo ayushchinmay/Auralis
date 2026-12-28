@@ -346,31 +346,35 @@ static partial class TreeNav
         return null;
     }
 
-    // Some providers expose a separate caption and an unnamed slider.
-    // Require one isolated two-element row, not just nearby screen text.
-    static string SliderEvidence(AutomationElement parent, AutomationElementCollection siblings,
-                                 AutomationElement slider, out int index)
+    // An unnamed selector may have a separate static caption. Never use
+    // the selected value as a label or look through an editable dropdown.
+    static string RowEvidence(AutomationElement parent, AutomationElementCollection siblings,
+                              AutomationElement selector, out int index)
     {
         index = -1;
-        string name = slider.Current.Name;
-        if (name != "") return CaptionMatch(name,out index);
         if (siblings.Count != 2 || parent.Current.ControlType != ControlType.Group ||
-            !Automation.Compare(siblings[1],slider)) return null;
+            !Automation.Compare(siblings[1],selector)) return null;
+        if (selector.Current.ControlType == ControlType.ComboBox) {
+            object pattern;
+            if (!selector.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern) ||
+                ((ExpandCollapsePattern)pattern).Current.ExpandCollapseState != ExpandCollapseState.Collapsed ||
+                selector.FindFirst(TreeScope.Children,Filters.UnsafeHeader) != null) return null;
+        }
         var caption = siblings[0];
         if (caption.Current.ControlType != ControlType.Text || !Safe(caption) ||
             !DirectChild(parent,caption)) return null;
-        var link = slider.Current.LabeledBy;
+        var link = selector.Current.LabeledBy;
         if (link != null && !Automation.Compare(link,caption)) return null;
         var text = CaptionMatch(caption.Current.Name,out index);
         if (text == null) return null;
         var a = caption.Current.BoundingRectangle;
-        var b = slider.Current.BoundingRectangle;
+        var b = selector.Current.BoundingRectangle;
         if (a.IsEmpty || b.IsEmpty || a.Width < 2 || a.Height < 2) return null;
         bool above = a.Bottom <= b.Top && b.Top - a.Bottom <= a.Height &&
                      a.Left < b.Right && b.Left < a.Right;
         bool beside = a.Right <= b.Left && b.Left - a.Right <= 2*a.Height &&
                       a.Top < b.Bottom && b.Top < a.Bottom;
-        return above || beside ? "row|" + Id(caption) + "|" + text : null;
+        return above || beside ? "row|" + Id(caption) + (link == null ? "|near|" : "|linked|") + text : null;
     }
 
     // A question by purpose may refer to a setting rather than a page
@@ -387,6 +391,7 @@ static partial class TreeNav
         var names = variants.Select(s => (Condition)new PropertyCondition(
             AutomationElement.NameProperty,s,PropertyConditionFlags.IgnoreCase)).ToArray();
         Condition condition = names.Length == 1 ? names[0] : new OrCondition(names);
+        var unnamed = new PropertyCondition(AutomationElement.NameProperty,"");
         var result = new List<string>();
         var seen = new HashSet<string>();
         var queue = new Queue<AutomationElement>();
@@ -414,9 +419,14 @@ static partial class TreeNav
                 if (group) { queue.Enqueue(child); continue; }
                 int index = 0;
                 string proof;
-                if (type == ControlType.Slider)
-                    proof = SliderEvidence(parent,children,child,out index);
-                else if (names.Length > 1) {
+                if (type == ControlType.Slider) {
+                    var name = child.Current.Name;
+                    proof = name == "" ? RowEvidence(parent,children,child,out index) : CaptionMatch(name,out index);
+                } else if (children.Count == 2 && Automation.Compare(child,children[1]) &&
+                           parent.Current.ControlType == ControlType.Group &&
+                           child.FindFirst(TreeScope.Element,unnamed) != null) {
+                    proof = RowEvidence(parent,children,child,out index);
+                } else if (names.Length > 1) {
                     if (child.FindFirst(TreeScope.Element,condition) == null) continue;
                     int variant = Array.FindIndex(names,n => child.FindFirst(TreeScope.Element,n) != null);
                     Require(variant >= 0,"changed");

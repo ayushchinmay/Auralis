@@ -396,6 +396,23 @@ static class SettingsTabsFixture
                     buffer.ValueChanged += delegate { ++changes; window.Title = "changed"; };
                     AutomationProperties.SetName(buffer,"Audio buffer length (samples)");
                     player.Children.Add(buffer);
+                } else if (mode.Contains("-selector")) {
+                    var row = new StackPanel();
+                    row.Children.Add(new TextBlock { Text = aliases ? "Audio buffer length (samples):" : "Playback offset (ms):", Height = 19 });
+                    if (mode.EndsWith("-toggle") || mode.EndsWith("-radio")) {
+                        var toggle = mode.EndsWith("-toggle") ?
+                            (System.Windows.Controls.Primitives.ToggleButton)new CheckBox() : new RadioButton();
+                        toggle.Width = 30;
+                        toggle.Height = 18;
+                        toggle.Click += delegate { ++changes; window.Title = "changed"; };
+                        row.Children.Add(toggle);
+                    } else {
+                        AutomationProperties.SetName(output,mode.EndsWith("-conflict") ? "Unrelated" : "");
+                        output.IsEditable = mode.EndsWith("-editable");
+                        row.Children.Add(output);
+                    }
+                    if (mode.EndsWith("-crowded")) row.Children.Add(new RadioButton());
+                    player.Children.Add(new GroupBox { Content = row });
                 } else if (mode.Contains("-caption")) {
                     var level = new Slider { Height = 24, Width = 210, Value = 3 };
                     level.ValueChanged += delegate { ++changes; window.Title = "changed"; };

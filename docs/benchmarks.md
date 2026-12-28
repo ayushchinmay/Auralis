@@ -1,5 +1,29 @@
 # Open Computer Use measurements
 
+## Windows development branch · Separate settings captions
+
+In an isolated WPF window, a synthesized question about reducing
+recording latency routed to Buffer size using one local qwen3.5:4b
+call. The cursor opened Audio and Playback and identified an unnamed
+dropdown under a static Audio buffer length (samples) caption. After
+AI was disabled, replay marked it again. Asking for sample rate and
+buffer size together produced two simultaneous rings. The numeric
+reading request declined because only one selector was a slider.
+
+Separate checks located an unnamed checkbox and radio button. Editable
+dropdowns, conflicting names and crowded groups returned to the starting
+page with no saved route. The fixture recorded zero decoy actions.
+
+The source run took about 15 seconds including cold model startup and
+helper preparation. Replay on the open page took about 1.9 seconds.
+These are single runs on an inactive desktop with simulated focus.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-selector-ai
+python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-selector tree/sidebar-routing-control-selector-toggle tree/sidebar-routing-control-selector-radio
+python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-selector-conflict tree/sidebar-routing-control-selector-crowded tree/sidebar-routing-control-selector-editable
+```
+
 ## Windows 0.167.0 installer
 
 The [unsigned x64 installer](SHA256SUMS-0.167.0.txt) upgraded 0.166.0

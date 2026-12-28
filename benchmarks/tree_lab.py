@@ -112,6 +112,10 @@ def exercise_tree(name, home, job, task):
                    "sidebar-routing-dedicated-miss", "sidebar-routing-control-dedicated-output",
                    "sidebar-routing-control-loading", "sidebar-routing-control-loading-stuck",
                    "sidebar-routing-control-tree-late", "sidebar-routing-control-caption",
+                   "sidebar-routing-control-selector", "sidebar-routing-control-selector-toggle",
+                   "sidebar-routing-control-selector-radio",
+                   "sidebar-routing-control-selector-editable", "sidebar-routing-control-selector-crowded",
+                   "sidebar-routing-control-selector-conflict", "sidebar-routing-selector-ai",
                    "sidebar-routing-control-caption-unit", "sidebar-routing-control-caption-crowded",
                    "menu-uia-sidebar-routing-control-pair", "sidebar-routing-control-pair-stop",
                    "sidebar-routing-control-pair-aliases", "sidebar-routing-control-pair-aliases-duplicate",
@@ -128,10 +132,12 @@ def exercise_tree(name, home, job, task):
     lab.isolated(desk, name)
     run, config = Run(), load_config(Path("config.yaml"))
     voice_load = task == "sidebar-routing-topic-voice"
-    ai = voice_load or task in ("intent", "sheet-intent", "menu-ai", "menu-sidebar-ai", "sidebar-routing-topic-ai")
+    ai = voice_load or task in ("intent", "sheet-intent", "menu-ai", "menu-sidebar-ai", "sidebar-routing-topic-ai",
+                               "sidebar-routing-selector-ai")
     menu = task.startswith("menu-")
     mode = {"menu-dialog": "menu-pages", "menu-uia-dialog": "menu-uia", "menu-dialog-wrong": "menu-wrong",
             "intent": "discover", "sheet-intent": "sheets", "ring": "sheets",
+            "sidebar-routing-selector-ai": "sidebar-routing-control-pair-aliases-selector",
             "sidebar-routing-topic-direct": "sidebar-routing-control-pair-aliases-read",
             "sidebar-routing-topic-voice": "sidebar-routing-control-pair-aliases-read",
             "sidebar-routing-topic-ai": "sidebar-routing-control-pair-aliases-read",
@@ -286,7 +292,7 @@ def exercise_tree(name, home, job, task):
                 check(state() == (1,4,2,2,0,1,0) and not panel.work.tree_replay and
                       not panel.work.page_categories, "ambiguous alias matched")
                 return
-            if voice_load or task in ("sidebar-routing-topic-ai", "sidebar-routing-topic-direct"):
+            if voice_load or task in ("sidebar-routing-topic-ai", "sidebar-routing-topic-direct", "sidebar-routing-selector-ai"):
                 spoken_latency()
                 replay = panel.work.tree_replay
                 check("buffer size" in replay.lower(), "latency did not resolve to buffer size")
@@ -299,6 +305,11 @@ def exercise_tree(name, home, job, task):
                 check(session.router is None and not session.models.failed.is_set(), "release failed")
                 verify_rings(replay, 1)
                 navigate("Where is the sample rate?", "present")
+                if task == "sidebar-routing-selector-ai":
+                    navigate("Where are my sample rate and buffer size?", "present")
+                    verify_rings(panel.work.tree_replay, 2)
+                    navigate("Read sample rate and buffer size in preferences", "unreadable")
+                    check(not panel.work.tree_replay, "saved an unverified dropdown reading")
                 check(state() == (34,2,1,1,0,1,0), "unnecessary move on the verified page")
                 return
             text = "Where do I choose the audio output"
@@ -430,6 +441,11 @@ def exercise_tree(name, home, job, task):
                     navigate(text, "uncertain")
                     check(state() == (34,2,1,1,0,1,0) and not panel.work.tree_replay and
                           not panel.work.page_categories, "accepted unfinished content or retried")
+                    return
+                if "-selector" in task and task.endswith(("-editable", "-conflict", "-crowded")):
+                    navigate(text, "returned_missing")
+                    check(state() == (1,4,2,2,0,1,0) and not panel.work.tree_replay and
+                          not panel.work.page_categories, "unsafe selector or failed restoration")
                     return
                 if "-caption" in task:
                     text = "Where can I adjust the playback offset setting?"
@@ -1252,7 +1268,8 @@ def exercise_tree(name, home, job, task):
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
     if mode in ("sheets", "documents", "standalone") or mode.startswith("sidebar"):
         return dict(statuses=results, selections=selections, lazy_loads=loaded, decoy_actions=actions, panel_ms=durations,
-                    helper_ms=traces, selection_ms=transitions, **stop_metrics, speech=voice_load or task in ("sheet-intent", "sheets", "sidebar-routing-topic-ai", "sidebar-routing-topic-direct"),
+                    helper_ms=traces, selection_ms=transitions, **stop_metrics, speech=voice_load or task in ("sheet-intent", "sheets", "sidebar-routing-topic-ai",
+                        "sidebar-routing-topic-direct", "sidebar-routing-selector-ai"),
                     model_calls=calls.call_count, ring_positions=len(layers),
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])

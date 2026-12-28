@@ -540,6 +540,16 @@ A slider caption can include a colon and a unit such as (ms), (Hz),
 separate caption directly above or to its left when the accessibility
 group contains only that text and slider. It skips crowded groups.
 
+On the Windows development branch, separate captions also work with
+unnamed checkboxes, radio buttons and closed, non-editable dropdowns.
+For example, pick a supported settings window and ask **Where is the
+buffer size?** The cursor can find a dropdown below a static **Audio
+buffer length (samples)** label and mark it without opening it. The
+label and selector must share a group with no other controls. A
+conflicting accessible name or label association blocks this match.
+The assistant leaves the selected value alone. **Read sample rate and
+buffer size** still requires two numeric sliders with explicit units.
+
 In the Windows preview, Preview lists equivalent labels for eight
 common settings. For example, “Find both sample rate and buffer size
 settings in preferences” can locate **Sampling frequency (kHz)** and
