@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.172.0
+# Install Open Computer Use 0.173.0
 
 ## Install the Windows preview
 
@@ -6,8 +6,8 @@ The assistant pointer has a soft mint accent.
 It brightens while moving and stays steady in Instant mode. Your Windows
 mouse pointer stays unchanged.
 
-1. Get **Open-Computer-Use-0.172.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.172.0.txt)
+1. Get **Open-Computer-Use-0.173.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.173.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -364,7 +364,7 @@ rechecks both the selected tab and the checkbox before applying it.
 You can also type “Find a setting to make long lines fit in the editor
 on the Display tab”. The model cannot choose a different tab.
 
-In development builds you can ask **Is Mute checked on the Recording tab?**
+In Windows 0.173.0 you can ask **Is Mute checked on the Recording tab?**
 or **Where is the Zoom in button on the Advanced tab?** in a picked desktop
 app. The cursor opens the named tab and checks only that page. It reads
 the checkbox again on replay and never presses the button. If the page
@@ -815,7 +815,7 @@ window. Type **Open Audacity to find recording latency settings** to
 include an explicit launch in the plan. The assistant opens Audio
 Settings and leaves your devices and buffer values alone.
 
-In development builds, pick a trusted desktop application and try
+In Windows 0.173.0, pick a trusted desktop application and try
 **Where can I use my graphics card to speed up rendering?** The assistant
 looks for hardware acceleration without switching it on. **Where is the
 frame rate?**, **Where is vertical sync?** and **Where can I change the
@@ -841,7 +841,7 @@ local AI or disconnect to clear them all.
 
 ### Keep a verified topic across restarts
 
-In development builds with a local profile, choose **Remember Hardware
+In Windows 0.173.0 with a local profile, choose **Remember Hardware
 Acceleration on this PC** after the assistant verifies an AI interpretation.
 The button names the topic it will save. Reconnect to the same application
 and ask the same question with local AI enabled to skip the model call.

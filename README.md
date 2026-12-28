@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.172.0/Open-Computer-Use-0.172.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.173.0/Open-Computer-Use-0.173.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.172.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.173.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,7 +23,13 @@ work without a language model.
 
 ## Features
 
-**New in 0.172.0** · Follow the rounded cursor and dark captions during menu
+**New in 0.173.0** · Pick a supported desktop app and ask **Compare the Mute
+checkbox on the Playback and Recording tabs**. The cursor checks both
+states and returns to the starting tab. Try **Where is hardware acceleration?**
+to navigate graphics preferences without changing them. After a verified
+AI lookup, choose **Remember** to reuse the topic on this PC.
+
+Follow the rounded cursor and dark captions during menu
 navigation. In a supported Preferences dialog opened by the assistant, try
 **Now where is the sample rate?** The assistant checks the same dialog
 before navigating and leaves the setting unchanged.
@@ -181,12 +187,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.172.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.173.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.172.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.173.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
