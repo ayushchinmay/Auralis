@@ -2418,6 +2418,12 @@ Models → Find installed models**. Choosing a tag moves it to the front for one
 role and retains your fallbacks. Save and restart. Inventory does not load weights.
 The existing capability, memory and response checks still apply when preparing AI.
 
+On the Windows development branch, if the app starts its own Ollama
+server and recovers from a CPU-only router load, it tries the working
+CUDA runtime first on the next load in that session. It checks driver
+compatibility and available memory again. This preference stays in memory
+and leaves existing servers and GPU environment settings alone.
+
 ## First session
 
 1. Start in **Practice** and enter `next tab`. Preview the destination.

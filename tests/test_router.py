@@ -134,7 +134,8 @@ class RouterTests(unittest.TestCase):
         primary.private_cuda = "cuda_v13" if auto else None
 
         @contextmanager
-        def start(settings, executable, *, retry_after=None):
+        def start(settings, executable, *, retry_after=None, preferred=None):
+            self.assertIsNone(preferred)
             if retry_after:
                 self.assertEqual(retry_after, "cuda_v13")
                 self.assertEqual(order, ["start", "stop"])

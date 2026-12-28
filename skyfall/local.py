@@ -21,10 +21,10 @@ def offline(port):
 
 
 @contextmanager
-def private_server(settings, executable, *, retry_after=None):
+def private_server(settings, executable, *, retry_after=None, preferred=None):
     """Use a private loopback port and stop only the process we spawned."""
     library, free = backend(executable, os.environ, settings.get("windows_auto_cuda", False),
-                            previous=retry_after)
+                            previous=retry_after, preferred=preferred)
     check_model_stop()
     if retry_after is not None and (not library or free is None):
         raise ProbeError("vram_unavailable")
@@ -83,7 +83,7 @@ def private_server(settings, executable, *, retry_after=None):
 
 
 @contextmanager
-def panel_client(settings):
+def panel_client(settings, *, preferred=None):
     check_model_stop()
     client = Ollama(settings)
     if os.name != "nt" or client.port != 11434 or not offline(client.port):
@@ -95,15 +95,15 @@ def panel_client(settings):
     if not local.is_absolute() or not exe.is_file():
         raise ProbeError("unavailable")
     check_model_stop()
-    with _owned_client(settings, exe) as private:
+    with _owned_client(settings, exe, preferred=preferred) as private:
         yield private
 
 
 @contextmanager
-def _owned_client(settings, exe):
+def _owned_client(settings, exe, *, preferred=None):
     """Only the owner may replace a private process, under the original admission lock."""
     with ExitStack() as servers:
-        private = servers.enter_context(private_server(settings, exe))
+        private = servers.enter_context(private_server(settings, exe, preferred=preferred))
 
         def restart():
             check_model_stop()

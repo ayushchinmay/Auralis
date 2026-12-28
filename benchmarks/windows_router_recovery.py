@@ -1,5 +1,5 @@
 """Force one synthetic CPU load in a private Windows server. No application actions."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 import json
 import os
@@ -9,8 +9,7 @@ from benchmarks.linux_lab import check
 from skyfall import local
 from skyfall.audit import Run, branch
 from skyfall.config import load_config
-from skyfall.router import router_session
-from skyfall.safety import BargeIn
+from skyfall.session import Session
 
 
 def main():
@@ -28,17 +27,21 @@ def main():
     @contextmanager
     def server(*args, **kwargs):
         retry = kwargs.get("retry_after") is not None
-        check(lifecycle == (["start", "closed"] if retry else []), "overlap or extra server")
+        resumed = len(lifecycle) == 4
+        if resumed:
+            check(not retry and kwargs.get("preferred") == libraries[-1], "lost verified preference")
+        else:
+            check(lifecycle == (["start", "closed"] if retry else []), "overlap or extra server")
         with original(*args, **kwargs) as client:
             check(client.private_cuda, "auto-selected CUDA required")
             libraries.append(client.private_cuda)
-            lifecycle.append("restart" if retry else "start")
+            lifecycle.append("resume" if resumed else "restart" if retry else "start")
             call = client.call
 
             def generate(endpoint, body=None):
                 if endpoint == "generate" and body["keep_alive"] != 0:
                     prompts.append(body["prompt"])
-                    if not retry:
+                    if not retry and not resumed:
                         check(len(prompts) == 1 and body["prompt"] == 'Return exactly {"ok":true} as JSON.',
                               "unexpected first request")
                         body = dict(body, options=dict(body["options"], num_gpu=0))
@@ -49,22 +52,32 @@ def main():
             check(not client.models("ps"), "server not empty")
         lifecycle.append("closed")
 
-    stop = BargeIn(cfg["safety"]["double_esc_ms"])
-    with (patch.object(local, "private_server", server),
-          router_session(None, cfg, run.directory.parent, run.emit, stop,
-                         source=local.panel_client(settings)) as router):
+    prompt = "Return the target next as JSON."
+    def choose(router):
+        check(router.choose(prompt, ["next"])[0] == "next", "router unavailable")
+
+    with patch.object(local, "private_server", server), closing(Session(cfg, run)) as session:
+        session._infer(choose)
+        session.release_model()
         failed, selected = [event for event in run.events if event["event"] == "probe" and event["cold_ms"]]
         check(failed["status"] == "spill" and failed["evicted"] and failed["vram_bytes"] == 0 and
               selected["cuda_restart"] and selected["selected_model"] == failed["candidate"] and
               selected["vram_bytes"] == selected["resident_bytes"] > 0, "admission")
-        prompt = "Return the target next as JSON."
-        check(router.choose(prompt, ["next"])[0] == "next", "router unavailable")
-    check(lifecycle == ["start", "closed", "restart", "closed"] and
-          prompts == [prompts[0]]*3 + [prompt], "unexpected requests")
+        check(local.offline(11434), "daemon appeared")
+        session._infer(choose)
+        session.release_model()
+        resumed = [event for event in run.events if event["event"] == "probe" and event["cold_ms"]][-1]
+        check(resumed["selected_model"] == selected["selected_model"] and not resumed.get("cuda_restart")
+              and resumed["vram_bytes"] == resumed["resident_bytes"] > 0, "unverified second load")
+    check(lifecycle == ["start", "closed", "restart", "closed", "resume", "closed"] and
+          libraries[-1] == libraries[-2] and prompts == [prompts[0]]*3 + [prompt] + [prompts[0]]*2 + [prompt],
+          "unexpected requests")
     run.finish(False)
     print(json.dumps(dict(lifecycle=lifecycle, libraries=libraries, requests=len(prompts), model=selected["selected_model"],
                           context=selected["num_ctx"], vram_bytes=selected["vram_bytes"],
-                          probe_ms=selected["probe_ms"], empty_servers=2)))
+                          probe_ms=selected["probe_ms"], empty_servers=3,
+                          load_ms=[row["load_ms"] for row in (failed, selected, resumed)],
+                          resumed_probe_ms=resumed["probe_ms"])))
 
 
 if __name__ == "__main__":

@@ -109,7 +109,7 @@ def vram_monitor(*, include_total=False):
         nv.nvmlShutdown()
 
 
-def backend(executable, env, enabled, *, previous=None):
+def backend(executable, env, enabled, *, previous=None, preferred=None):
     """Select only a known compatible installed runtime. Never override user GPU policy."""
     if not enabled or os.name != "nt" or _OVERRIDES.intersection(env):
         return None, None
@@ -119,9 +119,10 @@ def backend(executable, env, enabled, *, previous=None):
             return None, None
         device = _device()
         if device and (7, 5) <= device.capability < (13, 0):
-            # A replacement gets one chance with another compatible runtime.
-            # Keep the original as a fallback when only one runtime qualifies.
-            for major in ((12, 13) if previous == "cuda_v13" else (13, 12)):
+            # A retry favors the alternate. A new server can favor the
+            # last verified runtime, subject to every compatibility check.
+            prefer_12 = previous == "cuda_v13" if previous else preferred == "cuda_v12"
+            for major in ((12, 13) if prefer_12 else (13, 12)):
                 if device.driver < major * 1000 or (major == 12 and device.capability >= (10, 0)):
                     continue
                 folder = root / f"cuda_v{major}"

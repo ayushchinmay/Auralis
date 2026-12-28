@@ -1,5 +1,25 @@
 # Open Computer Use measurements
 
+## Windows router startup after CUDA recovery
+
+The [recovery lab](../benchmarks/windows_router_recovery.py) forced a CPU-only
+first smoke request on a private server with CUDA 13 selected. This
+simulates failed GPU discovery. In the same panel session, the app
+released the failed load, recovered with CUDA 12, released the router,
+then used CUDA 12 first on a fresh server.
+
+| Attempt | Model load | Warm JSON probe | GPU residency |
+| --- | ---: | ---: | ---: |
+| Forced CPU probe | 3,319 ms | Skipped | 0 bytes |
+| Recovery | 3,280 ms | 132 ms | 3,071,289,588 bytes |
+| Fresh load after release | 3,118 ms | 130 ms | 3,071,289,588 bytes |
+
+Each server reported zero loaded models before exiting. Both successful
+loads used Qwen 3.5 4B with a 2,048-token context and at least
+2,404,724,736 free GPU bytes at the recorded residency checks. This
+verifies selection order and clean shutdown. A single forced failure
+cannot establish the frequency of natural failures or a typical time saving.
+
 ## Verified follow-ups in a named VS Code window
 
 In `python -B -m benchmarks.editor_navigation_lab code/named-reuse`, the

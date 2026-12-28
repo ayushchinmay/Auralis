@@ -78,6 +78,7 @@ class Session:
         self.to_review = None
         self.fallback_request = self.active_review = None
         self.router = None
+        self._preferred_cuda = None
         self.release_at = None
         self.pid = None
         self.can_undo = False
@@ -249,9 +250,15 @@ class Session:
             check_model_stop()
             if self.router is None:
                 stop = BargeIn(self.config["safety"]["double_esc_ms"])
+                # Consume the hint before admission. A failed load must not
+                # keep steering later attempts toward the same runtime.
+                preferred, self._preferred_cuda = self._preferred_cuda, None
                 self.router = self.inference.enter_context(router_session(
                     None, self.config, self.run.directory.parent, self.run.emit, stop,
-                    source=panel_client(self.config["ollama"])))
+                    source=panel_client(self.config["ollama"], preferred=preferred)))
+                library = self.router.client.private_cuda
+                if library in ("cuda_v12", "cuda_v13") and self.router.row["vram_spill"] is False:
+                    self._preferred_cuda = library
             check_model_stop()
             result = route(self.router)
             check_model_stop()

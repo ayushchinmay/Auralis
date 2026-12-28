@@ -180,6 +180,27 @@ class StartupTests(unittest.TestCase):
                 self.fail("started without CUDA")
         spawn.assert_not_called()
 
+    def test_preference_only_reorders_currently_compatible_runtimes(self):
+        self.install(12)
+        self.install(13)
+        with (patch.object(startup, "os", SimpleNamespace(name="nt")),
+              patch.object(startup, "_device") as inspect):
+            def select(**kwargs):
+                return startup.backend(self.exe, {}, True, preferred="cuda_v12", **kwargs)
+            inspect.return_value = startup.Device(13050, (8, 6), 3010)
+            self.assertEqual(select(), ("cuda_v12", 3010))
+            self.assertEqual(select(previous="cuda_v12"), ("cuda_v13", 3010))
+            self.assertEqual(startup.backend(self.exe, {"OLLAMA_LLM_LIBRARY": "cpu"}, True,
+                                             preferred="cuda_v12"), (None, None))
+            self.assertEqual(startup.backend(self.exe, {}, False, preferred="cuda_v12"), (None, None))
+            inspect.return_value = startup.Device(13050, (10, 0), 2010)
+            self.assertEqual(select(), ("cuda_v13", 2010))
+            inspect.return_value = startup.Device(13050, (8, 6), 1200)
+            (self.root/"lib/ollama/cuda_v12/cudart64_12.dll").rename(self.root/"held.dll")
+            self.assertEqual(select(), ("cuda_v13", 1200))
+            inspect.return_value = None
+            self.assertEqual(select(), (None, None))
+
     def test_preserve_every_user_override_and_non_windows(self):
         self.install(13)
         with patch.object(startup, "_device") as inspect:
@@ -331,6 +352,24 @@ class PreparationTests(unittest.TestCase):
         handle = self.session.prepare_model(allow_wait=allow_wait)
         self.assertTrue(self.start.wait(2))
         return handle
+
+    def test_cuda_hint_is_session_local_and_consumed_before_admission(self):
+        self.client.private_cuda = "cuda_v12"
+        with patch("skyfall.session.panel_client", return_value=self.context()) as source:
+            self.assertEqual(self.session._infer(lambda router: router.row["status"]), "ok")
+            self.assertIsNone(source.call_args.kwargs["preferred"])
+            self.session.release_model()
+            self.assertFalse(self.client.running)
+            source.side_effect = ProbeError("daemon_busy")
+            with self.assertRaisesRegex(ProbeError, "daemon_busy"):
+                self.session._infer(lambda router: self.fail("unverified request"))
+            self.assertEqual(source.call_args.kwargs["preferred"], "cuda_v12")
+            source.side_effect = None
+            self.client.private_cuda = None
+            self.assertEqual(self.session._infer(lambda router: router.row["status"]), "ok")
+            self.assertIsNone(source.call_args.kwargs["preferred"])
+            self.assertIsNone(self.session._preferred_cuda)
+            self.assertNotIn("cuda_v12", str(self.config))
 
     def test_opt_in_wait_hands_off_one_checked_request(self):
         handle = self.delayed(allow_wait=True)

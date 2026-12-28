@@ -48,9 +48,9 @@ def timings(times):
     compose = pages.compose
 
     @contextmanager
-    def measured_server(*args):
+    def measured_server(*args, **kwargs):
         start = time.perf_counter_ns()
-        with server(*args) as client:
+        with server(*args, **kwargs) as client:
             times["server_ms"].append(elapsed(start))
             yield client
 
