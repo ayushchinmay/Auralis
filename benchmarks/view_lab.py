@@ -86,7 +86,7 @@ def fixture(exe):
             app.stdin.write((msg + "\n").encode("ascii"))
             app.stdin.flush()
             reply = read()
-            if msg in ("state", "mixed", "nested"):
+            if msg in ("state", "mixed", "nested", "nested-wrap"):
                 return reply
             check(reply == "ok", "fixture update")
 
@@ -107,6 +107,50 @@ def verify(send, n, bits=START):
 
 def apply(session):
     session.confirm(session.pending, input_boundary())
+
+
+def nested_ai(exe, config, run):
+    from contextlib import closing
+    from skyfall import named_window
+    from skyfall.ask import Workspace
+    from skyfall.interruption import ApprovalStop
+
+    config["ollama"]["auto_pull"] = False
+    with (fixture(exe) as (pid, send), closing(Session(config, run)) as session,
+          closing(Workspace(session)) as work, patch.object(named_window, "focus_window") as focus,
+          patch.object(session, "model_call", wraps=session.model_call) as calls):
+        handle = int(send("nested-wrap"))
+        work.connect(pid, handle, writable=True)
+        task = "Find a setting to wrap overflowing lines at the edge of the editor"
+        def search(ai):
+            return work.explore_tabs(task, boundary=input_boundary(), stop=ApprovalStop(), ai=ai)
+        check(search(False).outcome == "abstain" and send("mixed") == "mixed 1 0", "missing AI consent")
+        calls.assert_not_called()
+        focus.assert_not_called()
+        review = search(True)
+        check(review is work.pending and review.inferred and review.kind == "views" and
+              work.ticket.changes == (("word_wrap", True),) and send("mixed") == "mixed 2 1",
+              "wrong display suggestion or tab")
+        verify(send, 0)
+        row = session.router.row
+        check(row["selected_model"] and row["num_ctx"] == 2048 and row["vram_spill"] is False, "residency")
+        check(work.confirm(review, input_boundary()) == 1, "wrong change count")
+        verify(send, 1, START[:2] + "1" + START[3:])
+        check(work.confirm(work.preview("undo"), input_boundary()) == 1, "undo failed")
+        verify(send, 2)
+        repeated = search(True)
+        check(repeated is work.pending and work.ticket.source == "replay" and
+              work.ticket.changes == (("word_wrap", True),) and send("mixed") == "mixed 2 1",
+              "expected a fresh review on the same tab")
+        verify(send, 2)
+        work.discard()
+        send("switch")
+        refuse(lambda: search(True), "view_stale")
+        check(work.pending is None and send("mixed") == "mixed 3 2", "stale replay moved tabs")
+        verify(send, 2)
+        calls.assert_called_once()
+        print("Verified cross-tab local suggestion, review, change and undo.",
+              row["selected_model"], row["num_ctx"], "no spill", flush=True)
 
 
 def nested(exe, config, run):
@@ -341,7 +385,9 @@ def main():
     run, status = Run(), "failed"
     try:
         with compiled_helper(run, "ViewFixture") as exe:
-            if args.ai:
+            if args.ai and args.nested:
+                nested_ai(exe, config, run)
+            elif args.ai:
                 semantic(exe, config, run, FRESH if args.fresh else SEMANTIC)
             elif args.nested:
                 nested(exe, config, run)

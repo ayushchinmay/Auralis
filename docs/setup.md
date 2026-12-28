@@ -88,6 +88,8 @@ requests with labels from your app.
 | “Find out whether the Landscape radio button is selected” | Reads the selection twice and leaves the radio button unchanged. |
 | “Find and turn on gridlines” | Searches tabs for Gridlines or Show gridlines and prepares a change only if it is off. |
 | “Find and turn off word wrap” | Finds Word wrap and offers a separate review when it is on. |
+| “Find a setting to make long lines fit in the editor” | Looks for Word wrap without starting a model. |
+| “Find a setting to show spreadsheet cell boundaries” | Looks for Gridlines without starting a model. |
 | “Open the tab where I can make things bigger” | Looks for the Zoom in button. No model is needed. The zoom level stays unchanged. |
 | “Open the tab where I can undo the last change” | Finds Undo without invoking it. |
 
@@ -102,6 +104,15 @@ tab and prepare this review. It cannot approve a change. Use a trusted
 app and keep the checkbox uncovered. **Review undo** restores the value
 after a verified change and leaves the tab open. Mixed checkboxes and
 unknown preferences are excluded. An app may save preferences immediately.
+
+Use **Find a setting to** to explicitly search across tabs by purpose.
+For less familiar typed descriptions such as “Find a setting to wrap
+overflowing lines at the edge of the editor”, enable **Use local AI for
+unfamiliar phrases**. The model sees the description and a fixed list of
+display preferences. It can suggest one change or abstain. Check the
+setting and direction before applying. After Apply and a verified undo,
+repeating the same wording on the same connection can prepare another
+review without calling the model. A changed layout or value stops replay.
 
 With **Use local AI for unfamiliar phrases** enabled, descriptions outside
 the built-in vocabulary can also suggest one button label. Only a matching

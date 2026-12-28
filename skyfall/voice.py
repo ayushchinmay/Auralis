@@ -216,6 +216,9 @@ def desktop_tab_commands():
                      "Find out whether the Portrait radio button is selected"))
     requests.extend(f"Find and turn {state} {name}" for name in
                     ("gridlines", "word wrap", "line numbers", "the ruler") for state in ("on", "off"))
+    requests.extend(f"Find a setting to {purpose}" for purpose in (
+        "make long lines fit in the editor", "show spreadsheet cell boundaries",
+        "show the measuring scale", "hide the panel on the side", "show the document outline"))
     requests.extend("Open the tab where I can " + goal for goal in (
         "make things bigger", "make things smaller", "undo the last change", "refresh the page",
         "open settings", "get help", "print the document", "find text"))

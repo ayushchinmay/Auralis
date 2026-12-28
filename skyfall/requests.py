@@ -111,7 +111,7 @@ def _plain_request(text, windows):
     if re.fullmatch(r"(?:stop|start) wrapping (?:my |the )?(?:long )?lines in (?:the )?editor", text):
         return Request("views", ("hide" if text.startswith("stop") else "show") + " word wrap")
     if re.fullmatch(r"let (?:the editor wrap long (?:lines|sentences)|long lines wrap at the window edge)"
-                    r"|make long lines fit (?:across|inside) the (?:editor )?window", text):
+                    r"|make long lines fit (?:(?:across|inside|in) the (?:editor )?window|in (?:the|this|my) editor)", text):
         return Request("views", "show word wrap")
     if re.fullmatch(r"(?:start|stop) coloring (?:the )?keywords(?: in the editor)?"
                     r"|make (?:the )?keywords appear in color(?: again)?", text):
@@ -156,6 +156,16 @@ def _filter(match, infer):
         number = infer(lambda router: filtering.ordinal(phrase, router))
     if number or expression:
         return Request("filter", phrase, inferred, query, number, expression)
+
+
+def display_candidate(text):
+    """Screen a single indirect display request before starting local inference."""
+    return bool(re.fullmatch(r"[a-z' -]{4,120}", text, re.I)
+                and _DISPLAY.search(text) and _SETTING_VERB.search(text)
+                and not any(rule.search(text) for rule in
+                            (SENSITIVE, _COMPOUND, _UNSAFE, _EDIT, _TAB, views.BLOCKED))
+                and not re.match(r"^(?:is|does|why|when|which|what|how|where)\b", text, re.I)
+                and any(re.search(r"\b(?:" + terms + r")\b", text, re.I) for terms in views.EVIDENCE.values()))
 
 
 def resolve(text, *, windows, limit, infer=None, image_name=None):
@@ -232,11 +242,8 @@ def resolve(text, *, windows, limit, infer=None, image_name=None):
         if choice in ("next", "previous", "first", "last"):
             return Request("tabs", choice + " tab", inferred=True)
         return None
-    if (windows and _DISPLAY.search(text) and _SETTING_VERB.search(text)
-            and not re.match(r"^(?:is|does|why|when|which|what|how|where)\b", text, re.I)):
+    if windows and display_candidate(text):
         def suggest(phrase):
-            if not any(re.search(r"\b(?:" + terms + r")\b", phrase) for terms in views.EVIDENCE.values()):
-                return None
             return infer(lambda router: views.infer(phrase, router))
         changes, used = views.parse(text, limit, suggest)
         if used and len(changes) == 1:

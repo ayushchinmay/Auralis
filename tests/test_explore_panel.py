@@ -22,6 +22,21 @@ class Value:
 
 
 class ExplorePanelTests(TestCase):
+    def test_unfamiliar_display_purpose_requires_ai_and_navigation_grants(self):
+        p = self.p
+        p.text.set("Find a setting to wrap overflowing lines at the edge of the editor")
+        self.assertEqual(p.navigation_action(), "Find in tabs")
+        for automatic, ai in ((True, False), (False, True)):
+            p.auto_open.set(automatic)
+            p.ai.set(ai)
+            p.open_destination(automatic=True)
+            p.work.explore_tabs.assert_not_called()
+        self.assertIn("one display setting", p.message.call_args.args[1])
+        p.auto_open.set(True)
+        p.open_destination(automatic=True)
+        self.assertTrue(p.work.explore_tabs.call_args.kwargs["ai"])
+        p.work.confirm.assert_not_called()
+
     def test_auto_navigation_only_arms_a_separate_display_review(self):
         p = self.p
         p.text.set("Find and turn on gridlines")

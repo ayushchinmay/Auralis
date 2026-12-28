@@ -80,9 +80,11 @@ static class ViewFixture
                             switch (line)
                             {
                                 case "nested":
-                                    root.Children.Remove(boxes[0]);
+                                case "nested-wrap":
+                                    var nested = boxes[line == "nested" ? 0 : 2];
+                                    root.Children.Remove(nested);
                                     tabs.Height = 74;
-                                    ((TabItem)tabs.Items[1]).Content = boxes[0];
+                                    ((TabItem)tabs.Items[1]).Content = nested;
                                     root.UpdateLayout();
                                     Console.WriteLine(host.Handle.ToInt64());
                                     return;

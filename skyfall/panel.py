@@ -1100,6 +1100,8 @@ class Panel(RoutinePanel):
             title = "Find in tabs"
             role = "radio button" if goal.role == "radio" else goal.role
             target = "a button using local AI" if goal.inferred else f"the “{goal.label}” {role}"
+            if goal.inferred and goal.role == "checkbox":
+                target = "one display setting suggested by local AI. Apply is separate"
             if goal.question:
                 target += " and read its state on the first matching tab"
             if goal.desired is not None:

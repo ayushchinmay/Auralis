@@ -1,5 +1,23 @@
 # Open Computer Use measurements
 
+## Searching tabs by display purpose
+
+Run `python -B -m benchmarks.view_lab --nested --ai` on a Windows lab
+branch with a suitable installed Ollama model. The offscreen WPF trial
+used “Find a setting to wrap overflowing lines at the edge of the editor”.
+With AI disabled, the search abstained before focusing or moving tabs.
+With AI enabled, qwen3.5:4b selected Word wrap on tab two. The fixture
+verified zero changes before review, one after confirmation and a second
+for undo. Another review required no inference. Switching to tab three
+caused a stale replay refusal.
+
+One source run recorded 8.35 seconds through the initial tab search,
+including a 3.32 second model load, 2,048 context tokens and no VRAM
+spill. After undo the replay preview took 113 ms. The latter measurement
+covers only the review on the already selected tab. The fixture skips
+foreground activation and real desktop hit testing. Neither timing is a
+competitive comparison.
+
 ## Cross-tab display settings in 0.136.0
 
 The source and privately installed builds found Show gridlines on the

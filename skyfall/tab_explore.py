@@ -87,6 +87,8 @@ class Goal:
     desired: bool | None = None
 
     def command(self):
+        if self.inferred and self.role == "checkbox":
+            return "find a setting to " + self.label
         if self.desired is not None:
             return f"find and turn {'on' if self.desired else 'off'} {self.label}"
         if self.role == "tab":
@@ -98,11 +100,25 @@ class Goal:
         return f"open the tab with the {self.label} {role}"
 
 
+def _display_goal(phrase, infer=None):
+    from . import requests, views
+    action = requests.resolve(phrase, windows=True, limit=1, infer=infer)
+    if action is None and infer is None and requests.display_candidate(phrase):
+        return Goal("checkbox", phrase, inferred=True)
+    if not action or action.kind != "views":
+        return None
+    commands, _ = views.parse(action.text, 1)
+    return Goal("checkbox", commands[0][0], desired=commands[0][1]) if len(commands) == 1 else None
+
+
 def request(text):
     if (type(text) is not str or not 1 <= len(text) <= 140
             or not text.isascii() or not text.isprintable() or SENSITIVE.search(text)):
         return None
     phrase = " ".join(text.lower().split()).rstrip(".!?")
+    purpose = re.fullmatch(r"(?:please )?find (?:a|the) setting to ([a-z' -]{4,120})", phrase)
+    if purpose:
+        return _display_goal(purpose[1])
     change = re.fullmatch(r"(?:please )?find and ((?:turn |switch |show |hide |enable |disable |set ).+)", phrase)
     if change:
         from .views import parse
@@ -141,9 +157,17 @@ def request(text):
 
 
 def resolve(session, goal, guard):
-    """The local model proposes a label only. It never receives UI information or chooses actions."""
+    """Only user words reach inference. A proposed display change needs separate approval."""
     if not goal.inferred:
         return goal
+    if goal.role == "checkbox":
+        if request(goal.command()) != goal:
+            return None
+        def infer(operation):
+            return session.model_call(lambda: session._infer(operation), check=guard.check)
+        proposal = _display_goal(goal.label, infer)
+        guard.check()
+        return proposal if proposal and request(proposal.command()) == proposal else None
     labels = session.model_call(
         lambda: session._infer(lambda router: meaning.infer(router, (goal.label,))), check=guard.check)
     guard.check()

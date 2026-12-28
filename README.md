@@ -55,7 +55,9 @@ Mute checkbox is checked” or “Find out whether the Landscape radio
 button is selected”. The cursor reports the state on the first matching
 tab, starting with the current tab. Repeating the question reads the
 state again. To change a display preference on another tab, try
-“Find and turn on gridlines”. Check the marked control and choose
+“Find and turn on gridlines”. If you don't know its name, describe
+the result with “Find a setting to make long lines fit in the editor”.
+Check the marked control and choose
 **Apply** to confirm. You can opt into
 automatic navigation for this connection. See
 [finding a tab by its controls](docs/setup.md#find-a-tab-by-its-controls).

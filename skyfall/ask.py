@@ -733,15 +733,19 @@ class Workspace:
                           f"Local AI chose {topic.title()}. The same question can reuse this topic.")
         return Review("navigation", title, detail, state, bool(purpose and not remembered))
 
-    def _review_discovered_view(self, goal, reading, view, guard):
+    def _review_discovered_view(self, goal, reading, view, guard, *, phrase=None):
         """Bind one off-page display change to the exact element found by the tab search."""
         from .views import meaning
         observed, identity = reading
+        inferred = phrase is not None
         location = f"Tab {view.active} of {view.count}"
+        if inferred:
+            location += " · Local AI suggestion"
         if observed == "mixed":
-            return Review("navigation", location, "Partly checked. No change prepared.", "abstain")
+            return Review("navigation", location, f"{goal.label.capitalize()} is partly checked. No change prepared.",
+                          "abstain", inferred)
         if (observed == "checked") == goal.desired:
-            return Review("navigation", location, f"{goal.label.capitalize()} is already {observed}.", "unchanged")
+            return Review("navigation", location, f"{goal.label.capitalize()} is already {observed}.", "unchanged", inferred)
         self._open(Request("views", ""), guard.stop)
         guard.check()
         self._verify(guard.stop)
@@ -756,9 +760,17 @@ class Workspace:
             raise ProbeError("view_stale")
         self._verify(guard.stop)
         guard.check()
-        self.pending = Review("views", f"{location} · Review change", ticket.lines()[0], "preview")
+        self.pending = Review("views", f"{location} · Review change", ticket.lines()[0], "preview", inferred)
         self.ticket, self.expires = ticket, ticket.expires
+        self._pending_phrase = phrase
         return self.pending
+
+    def _can_repeat_display(self, text, ai):
+        binding = self._view_binding
+        return (binding is not None and binding.restored and ai is True and self.writable
+                and self.kind == "views" and type(text) is str and binding.phrase == text
+                and binding.route is self.session.last_route and binding.route is self.session.backend.replay
+                and not self.session.backend.closed)
 
     def explore_tabs(self, text, *, boundary, stop, ai=False, progress=None):
         """Open a named tab or find a page by one accessible control. Never invoke the control."""
@@ -777,8 +789,25 @@ class Workspace:
         start = time.perf_counter_ns()
         limit = self.session.config["safety"]["max_batch"]
         with DispatchGuard(boundary, stop) as guard:
+            if query.inferred and query.role == "checkbox" and self._can_repeat_display(text, ai):
+                try:
+                    guard.check()
+                    review = self.preview("replay", stop=stop)
+                    guard.check()
+                    if review is not self.pending or review.kind != "views":
+                        raise ProbeError("view_stale")
+                    self._pending_phrase = text
+                    self.pending = replace(review, title="Review previous display change",
+                                           detail=review.detail + "\nPreviously approved AI suggestion. No new model call.")
+                    return self.pending
+                except BaseException:
+                    self._view_binding = None
+                    self.discard()
+                    raise
             goal = tab_explore.resolve(self.session, query, guard)
             if goal is None:
+                if query.role == "checkbox":
+                    return Review("navigation", "No clear setting", "Try “Find and turn on gridlines”.", "abstain")
                 return Review("navigation", "No clear label", "Try the exact name of a button.", "abstain")
             self._verify(stop)
             self._open(Request("tabs", ""), stop)
@@ -801,7 +830,8 @@ class Workspace:
                     self.session.verified_view = view
                     self.session.can_undo = view != origin
                     self.session.run.emit(dict(event="tabs", status="verified", tab_ms=elapsed(start)))
-                    return self._review_discovered_view(goal, result, view, guard)
+                    return self._review_discovered_view(goal, result, view, guard,
+                                                        phrase=text if query.inferred else None)
             except BaseException as error:
                 # Abandon the private bridge, even if it is waiting on a step acknowledgement.
                 self.kind = self.pending = self.ticket = None
@@ -813,6 +843,8 @@ class Workspace:
             title = {"missing": "No matching tab", "ambiguous": "Multiple matches", "limit": "Tab limit"}[result]
             detail = ("The search needs more steps than allowed." if result == "limit" else
                       "Returned to the starting tab." if moves else "The starting tab is still open.")
+            if query.inferred and goal.role == "checkbox":
+                detail = f"Local AI suggested {goal.label}. " + detail
             return Review("navigation", title, detail, result, query.inferred)
         self.session.can_undo = view != origin
         self.tab_replay = goal.command()
@@ -1007,11 +1039,7 @@ class Workspace:
             return result
 
         # A verified undo arms a connection-local alias for the normal replay path.
-        binding = self._view_binding
-        repeat = (binding is not None and binding.restored and ai is True and self.writable
-                  and self.kind == "views" and not destination and type(text) is str
-                  and binding.phrase == text and binding.route is self.session.last_route
-                  and binding.route is self.session.backend.replay and not self.session.backend.closed)
+        repeat = not destination and self._can_repeat_display(text, ai)
         if toolbar_steps:
             request = Request("find", text, steps=toolbar_steps)
         elif repeat:
