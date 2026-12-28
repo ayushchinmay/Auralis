@@ -90,7 +90,10 @@ class TitleRequest(TestCase):
             decoded = ["where is the " + item[1:] if item.startswith("~") else
                        "where are the " + item[1:] if item.startswith("^") else
                        "where is " + item[1:] if item.startswith("?") else
-                       "open " + item[1:] if item.startswith("!") else item
+                       "open " + item[1:] if item.startswith("!") else
+                       "where are " + item[1:] if item.startswith("@") else
+                       "switch to " + item[1:] if item.startswith("+") else
+                       item
                        for item in wire[4:].decode("ascii").split("|")]
             self.assertEqual(decoded, list(words))
             if browser != "named":

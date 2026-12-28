@@ -191,7 +191,10 @@ class PageGoalTests(TestCase):
             decoded = [("where is the " + word[1:] if word.startswith("~") else
                         "where are the " + word[1:] if word.startswith("^") else
                         "where is " + word[1:] if word.startswith("?") else
-                        "open " + word[1:] if word.startswith("!") else word) for word in wire]
+                        "open " + word[1:] if word.startswith("!") else
+                        "where are " + word[1:] if word.startswith("@") else
+                        "switch to " + word[1:] if word.startswith("+") else
+                        word) for word in wire]
             self.assertEqual(list(grammar), decoded)
             for spoken, text in phrases.items():
                 self.assertEqual(grammar[spoken], text)
