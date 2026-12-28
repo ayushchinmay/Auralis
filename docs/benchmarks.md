@@ -1,5 +1,28 @@
 # Open Computer Use measurements
 
+## Following documentation links in 0.100.0
+
+The installed Windows build ran in Chrome and Edge on separate inactive
+desktops with temporary browser profiles. Both browsers opened the same
+local test pages. The test used synthetic Windows Zira speech, simulated
+foreground signals, real browser accessibility controls and an independent
+check of the selected page title and requests to the loopback server.
+
+| Request or condition | Observed in both browsers |
+| --- | --- |
+| Voice request for Python docs and Tutorial | Preview made no request. With both permissions enabled, the browser started and opened two tabs. |
+| Continue from Tutorial | The phrase “Control Flow Tools” opened the corresponding chapter. |
+| Open the guide and follow both links in one typed request | All three addresses opened in order. |
+| Different guide, ambiguous title or self-link | No further address was sent. |
+| Stop after finding a matching link | No handoff followed cancellation. |
+| Unexpected redirect to another chapter within the guide | The cursor reported an unverified visit and stopped the sequence. |
+
+The test pages included lookalike origins, links outside the guide,
+duplicate links, a password field, a hidden link and unsupported paths.
+No model was loaded. The trials cover browser behavior on fixtures.
+Public sites, microphone accuracy, real foreground changes and competing
+products were outside this check.
+
 ## Recovering a missing VS Code tab in 0.99.0
 
 On a private Windows desktop, the installed panel recognized a synthetic

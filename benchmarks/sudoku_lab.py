@@ -249,7 +249,7 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.99.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.100.0") if "--installed" in sys.argv else None
         for app in ("Chrome", "Edge"):
             for tampered in (False, True):
                 print(json.dumps(trial(app, package, tampered, paths=4)), flush=True)

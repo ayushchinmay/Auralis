@@ -1,0 +1,86 @@
+// Read-only documentation traversal. The parent supplies a fixed catalog root.
+// Only an eligible relative link path may leave this helper, never page text.
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using System.Windows.Automation;
+
+static partial class BrowserNav
+{
+    // Match the independent Python gate in web_guides.Page before crossing the pipe.
+    static readonly Regex GuideSlug = new Regex(
+        @"\A(?:(?:[A-Za-z0-9_-]{1,80}|v?[0-9]{1,3}(?:\.[0-9]{1,3}){1,2})/){0,12}" +
+        @"[A-Za-z0-9_-]{1,96}(?:\.html?|/)?(?:#[A-Za-z0-9_-]{1,80})?\z");
+    static readonly Regex ReservedPath = new Regex(
+        @"(?:\A|/)(?:login|logout|sign-in|sign-out|signin|signout|auth|oauth|accounts?|" +
+        @"users?|admin|redirect|download|downloads|register|billing|payment|checkout|" +
+        @"delete|edit|upload|submit|raw)(?:[./#]|\z)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    static string GuidePath(string prefix, string address)
+    {
+        if (String.IsNullOrEmpty(address) || !address.StartsWith(prefix, StringComparison.Ordinal)) return null;
+        var path = address.Substring(prefix.Length);
+        return path.Length <= 320 && GuideSlug.IsMatch(path) && !ReservedPath.IsMatch(path) ? path : null;
+    }
+
+    static string WatchGuide(string line)
+    {
+        timeLimit = 52000;
+        var args = line.Split(' ');
+        Require(args.Length == 5 && (args[1] == "open" || args[1] == "current"));
+        bool current = args[1] == "current";
+        int count = int.Parse(args[4]);
+        Require(count >= (current ? 1 : 0) && count <= 3);
+        string prefix = args[2], landing = args[3];
+        var origin = new Uri(prefix, UriKind.Absolute);
+        // Production roots are HTTPS. Offline lab pages use a literal loopback host.
+        Require((origin.Scheme == "https" || (origin.Scheme == "http" && origin.Host == "127.0.0.1")) &&
+                origin.AbsoluteUri == prefix && prefix.EndsWith("/", StringComparison.Ordinal) &&
+                origin.UserInfo == "" && origin.Fragment == "" && origin.Query == "" &&
+                (landing == prefix || landing == prefix.TrimEnd('/') || GuidePath(prefix, landing) != null));
+        var tabs = VisitTabs();
+        Require(tabs.ids.Length + count + (current ? 0 : 1) <= 100);
+        AutomationElement doc = null;
+        string address = landing;
+        if (current) {
+            doc = VisibleDocument();
+            if (doc == null) return "wrong-guide";
+            address = DocumentAddress(doc);
+            if (address != landing && GuidePath(prefix, address) == null) return "wrong-guide";
+        }
+        var expected = new Uri(address, UriKind.Absolute);
+        Console.WriteLine("ready");
+        Console.Out.Flush();
+        if (Console.ReadLine() != "check") return "stopped";
+        if (!VisitTabs().Same(tabs)) return "changed";
+        if (current) {
+            var visible = VisibleDocument();
+            if (visible == null || !Automation.Compare(doc, visible) || !MatchesPage(expected, visible, true))
+                return "wrong-guide";
+        }
+        Console.WriteLine("stable");
+        Console.Out.Flush();
+        stage = "verify";
+        if (!current) {
+            if (Console.ReadLine() != "observe") return "stopped";
+            if (!ObserveVisit(tabs, expected, out tabs, out doc, true)) return "unverified";
+        }
+        var visited = new HashSet<string>(StringComparer.Ordinal) { address };
+        for (int index = 0; index < count; ++index) {
+            if (index > 0 || !current) {
+                Console.WriteLine("page");
+                Console.Out.Flush();
+            }
+            string find = Console.ReadLine();
+            if (find == null || !Regex.IsMatch(find, @"\Afind [A-Za-z0-9+/=]{4,88}\z")) return "stopped";
+            var selection = new ResultSelector("guide", "~" + find.Substring(5), prefix);
+            Uri target;
+            string status = ConfirmLink(tabs, doc, expected, selection, visited, out target);
+            if (status != "stable") return status;
+            if (!ObserveVisit(tabs, target, out tabs, out doc, true)) return "unverified";
+            expected = target;
+            visited.Add(target.OriginalString);
+        }
+        return "page";
+    }
+}

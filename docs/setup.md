@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.99.0
+# Install Open Computer Use 0.100.0
 
 ## Open an application
 
@@ -316,7 +316,7 @@ the destination and choose **Open site**. A click can start a closed
 browser for a named request. Use one normal Chrome or Edge window
 with visible horizontal tabs.
 
-For voice, enable **Visit known websites on Enter or voice**. With the
+For voice, enable **Visit known sites or follow docs links on Enter or voice**. With the
 wake phrase armed, say “Hey cursor”, wait for Listening and say “Open
 GitHub in Chrome”. Enable **Start apps if needed** to allow voice or
 Enter to start a closed browser. The website permission starts off
@@ -339,6 +339,34 @@ selected tab and a matching document address. This does not confirm
 page contents, successful sign-in or search quality. A redirect or
 profile change may leave the visit unverified. Check the browser before
 retrying. The assistant never retries a visit on its own.
+
+### Follow documentation links
+
+In **Ask**, type “Open Python docs then follow Tutorial then follow
+Control Flow Tools in Chrome”. Check the route and number of new tabs.
+Choose **Open guide**. Each stop opens in a new tab so you can return
+to earlier pages. To continue in the selected tab, try “In the Python
+docs, follow Control Flow Tools in Chrome” from the tutorial. Choose
+**Follow links**. This form needs an existing tab in the named guide.
+
+You can type requests for Python, Git, GitHub, VS Code, Rust, MDN,
+PowerShell, PowerToys, KiCad, Photoshop and FL Studio. Use “docs”,
+“documentation” or “manual” after the name. Include “in Chrome” or
+“in Edge” unless you picked the browser. Name up to three links in
+order with “then follow”. Each title phrase must appear in a visible
+link and identify one eligible destination. If the cursor stops, scroll
+the link into view or use more words from its title before continuing.
+
+The voice vocabulary includes “Open Python docs then follow Tutorial
+in Chrome” and “Open Python docs”, “Open VS Code docs”, “Open GitHub
+docs”, “Open KiCad docs” and “Open PowerToys docs” with either browser.
+The same website and startup permissions apply. Type other routes.
+
+The cursor checks the address in each new tab. A redirect, translated
+site, different page layout, missing accessibility data or unsupported
+link can stop a route. A matching address does not verify that a page
+loaded correctly. The browser may contact other sites, redirect or log
+visits. Move the mouse or press Esc to stop pending steps.
 
 ### Search and open a result
 
@@ -471,8 +499,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.99.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.99.0.txt)
+1. Get **Open-Computer-Use-0.100.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.100.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

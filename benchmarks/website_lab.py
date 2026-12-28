@@ -15,7 +15,7 @@ from benchmarks.edge_page_lab import owned
 from benchmarks.launch_lab import profile_flags
 from benchmarks.linux_lab import check
 from benchmarks.voice_lab import chunks, synthesize
-from skyfall import launch, named_window, websites
+from skyfall import launch, named_window, web_guides, websites
 from skyfall.audit import Run, branch
 from skyfall.config import load_config
 from skyfall.panel import Panel
@@ -25,6 +25,22 @@ from skyfall.windows import compiled_helper
 
 
 LINKS = {
+    "Python guide": """
+    <a href="https://docs.python.org.example.invalid/3/tutorial/">Tutorial</a>
+    <a href="../tutorial/">Tutorial</a>
+    <a href="login/">Tutorial</a>
+    <a hidden href="secret/">Tutorial</a>
+    <a href="guide.exe">Tutorial</a>
+    <a href="guide/?next=bad">Tutorial</a>
+    <h3><a href="tutorial/">Tutorial</a></h3>
+    <a href="tutorial/">Tutorial</a>""",
+    "Python tutorial": """
+    <h3><a href="control.html">4. More Control Flow Tools</a></h3>
+    <a href="functions.html">5. More Functions</a>""",
+    "Control flow": """
+    <a href="control.html">This page</a>
+    <a href="changed.html">Next chapter</a>
+    <a href="functions.html">More Functions</a>""",
     "Videos": """
     <a id=video-title href="https://www.youtube.com.example.invalid/watch?v=decoy000001">Lookalike</a>
     <a id=video-title href="https://www.youtube.com/watch?v=decoy000002&v=decoy000003">Repeated key</a>
@@ -43,6 +59,8 @@ LINKS = {
 
 
 def exercise_sites(name, home, job, app):
+    guides = app.startswith("guide-")
+    app = app.removeprefix("guide-")
     check(branch().startswith("lab/") and app in ("chrome", "msedge"), "private browser required")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
@@ -53,7 +71,11 @@ def exercise_sites(name, home, job, app):
           "--proxy-server=127.0.0.1:1" in flags, "offline profile required")
     flags[flags.index("--host-resolver-rules=MAP * ~NOTFOUND")] += ", EXCLUDE 127.0.0.1"
     flags.insert(-1, "--proxy-bypass-list=127.0.0.1")
-    catalog = {"github.com/": "Project page", "www.youtube.com/results?search_query=KiCad+tutorials": "Search page",
+    catalog = {"docs.python.org/3/": "Python guide", "docs.python.org/3/tutorial/": "Python tutorial",
+               "docs.python.org/3/tutorial/control.html": "Control flow",
+               "docs.python.org/3/tutorial/functions.html": "Functions",
+               "docs.python.org/3/tutorial/changed.html": "Changed chapter",
+               "github.com/": "Project page", "www.youtube.com/results?search_query=KiCad+tutorials": "Search page",
                "www.wikipedia.org/": "Redirect", "www.reddit.com/": "Forum",
                "www.bing.com/search?q=instrument": "Changed query",
                "www.youtube.com/results?search_query=board+design": "Videos",
@@ -76,9 +98,11 @@ def exercise_sites(name, home, job, app):
                 return
             title = pages[self.path]
             seen.append(title)
-            if title in ("Redirect", "Changed query"):
+            if title in ("Redirect", "Changed query", "Changed chapter"):
                 self.send_response(302)
-                self.send_header("Location", prefix + ("github.com/" if title == "Redirect" else "www.bing.com/search?q=puzzle"))
+                other = {"Redirect": "github.com/", "Changed query": "www.bing.com/search?q=puzzle",
+                         "Changed chapter": "docs.python.org/3/tutorial/functions.html"}
+                self.send_header("Location", prefix + other[title])
                 self.end_headers()
                 return
             data = ("<!doctype html><meta charset=utf-8><title>" + title +
@@ -188,9 +212,65 @@ def exercise_sites(name, home, job, app):
         stack.enter_context(patch.object(websites, "subprocess", commands))
         stack.enter_context(patch.object(websites.Visit, "url", property(offline)))
         stack.enter_context(patch.object(websites.Result, "url", property(offline)))
+        stack.enter_context(patch.object(web_guides.Guide, "prefix",
+                                         property(lambda task: base + web_guides.GUIDES[task.site][0])))
         try:
             wait()
             check(panel.site_toggle.winfo_ismapped() and not panel.auto_sites.get(), "website default")
+            if guides:
+                suffix = " in " + browser
+                with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+                    audio = synthesize(sample, "open python docs then follow tutorial" + suffix.lower(), "Zira")
+                    draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                                       Event(), ask=True, browser="named")
+                check(draft.text == "Open Python docs then follow Tutorial" + suffix, "guide voice mismatch")
+                panel.auto_toggle.invoke()
+                panel.voice_draft(draft)
+                panel.preview()
+                check(not images and not panel.busy and not panel.automatic_action() and
+                      "Tutorial" in panel.detail.cget("text") and "2 new tabs" in panel.detail.cget("text") and
+                      panel.open_button.cget("text") == "Open guide", "guide preview")
+                panel.site_toggle.invoke()
+                panel.launch_toggle.invoke()
+                panel.voice_draft(draft)
+                wait("Guide opened")
+                active("Python tutorial")
+                check(submitted == seen == ["Python guide", "Python tutorial"], "guide startup")
+
+                def follow(text, expected):
+                    requested.clear()
+                    panel.text.set(text + suffix)
+                    panel.open_button.invoke()
+                    wait(expected)
+
+                follow("In the Git docs, follow Tutorial", "Check the current tab")
+                follow("In the Python docs, follow More", "Several links match")
+                check(len(submitted) == 2 and seen == submitted, "wrong guide or ambiguous")
+                active("Python tutorial")
+                follow("In the Python docs, follow Control Flow Tools", "Guide opened")
+                active("Control flow")
+                follow("In the Python docs, follow This page", "Stopped at the guide")
+                check(len(submitted) == 3 and seen == submitted, "self link")
+                follow("Open Python docs then follow Tutorial then follow Control Flow Tools", "Guide opened")
+                active("Control flow")
+                check(submitted == seen == ["Python guide", "Python tutorial", "Control flow"] * 2, "multi-step")
+
+                page_url = web_guides.Page.url.fget
+                def cancel_link(page):
+                    panel.stop.set()
+                    return page_url(page)
+
+                with patch.object(web_guides.Page, "url", property(cancel_link)):
+                    follow("In the Python docs, follow More Functions", None)
+                check(panel.stop.is_set() and len(submitted) == 6 and seen == submitted, "guide after stop")
+                follow("In the Python docs, follow Next Chapter then follow More Functions", "Check the guide")
+                active("Functions")
+                check(len(submitted) == 7 and submitted[-1] == "Changed chapter" and seen == submitted + ["Functions"],
+                      "guide redirect or replay")
+                check(not session.router and not any(word in str(run.events).lower() for word in
+                      ("tutorial", "python guide", "control flow", "functions", authority, "docs.python.org")), "guide log")
+                return dict(browser=browser, voice=True, current=True, chain=3, ambiguous=True,
+                            wrong_guide=True, self_link=True, stopped=True, redirect_rejected=True)
             with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
                 audio = synthesize(sample, "open git hub in "+browser.lower(), "Zira")
                 draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,

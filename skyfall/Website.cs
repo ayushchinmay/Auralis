@@ -1,5 +1,5 @@
 // A read-only observer for an approved browser handoff. Never type into a
-// browser field, invoke a page control or send the observed address to Python.
+// browser field, invoke a page control or return a document address to Python.
 using System;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -74,6 +74,7 @@ static partial class BrowserNav
         timeLimit = 11000;
         string line = Console.ReadLine();
         Require(line.Length < 1024);
+        if (line.StartsWith("guide ", StringComparison.Ordinal)) return WatchGuide(line);
         var follow = Regex.Match(line, @"\A(video|question) ([1-3]|~[A-Za-z0-9+/=]{4,88}) ");
         if (follow.Success) {
             timeLimit = 27000;
@@ -98,7 +99,14 @@ static partial class BrowserNav
         return FollowResult(after, document, expected, new ResultSelector(follow.Groups[1].Value, follow.Groups[2].Value));
     }
 
-    static bool ObserveVisit(VisitStrip before, Uri expected, out VisitStrip after, out AutomationElement document)
+    static bool MatchesPage(Uri expected, AutomationElement document, bool exact)
+    {
+        var address = DocumentAddress(document);
+        return exact ? address == expected.OriginalString : Destination(expected, address);
+    }
+
+    static bool ObserveVisit(VisitStrip before, Uri expected, out VisitStrip after, out AutomationElement document,
+                             bool exact = false)
     {
         after = null;
         document = null;
@@ -110,11 +118,11 @@ static partial class BrowserNav
                 var next = VisitTabs();
                 if (next.AddedOne(before)) {
                     var doc = VisibleDocument();
-                    if (doc != null && Destination(expected, DocumentAddress(doc))) {
+                    if (doc != null && MatchesPage(expected, doc, exact)) {
                         string identity = next.active + "|" + RuntimeKey(doc);
                         if (found == identity) {
                             Check();
-                            try { PointAt(next.selected, "Website"); }
+                            try { PointAt(next.selected, exact ? "Documentation" : "Website"); }
                             catch (Exception) { /* An optional drawing cannot change the outcome. */ }
                             after = next;
                             document = doc;

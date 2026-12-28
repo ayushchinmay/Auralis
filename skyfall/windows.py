@@ -188,6 +188,7 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     if name == "BrowserNav":
         extras.append(str(source.with_name("BrowserTabs.cs")))
         extras.append(str(source.with_name("Website.cs")))
+        extras.append(str(source.with_name("WebGuide.cs")))
         extras.append(str(source.with_name("SearchResults.cs")))
         extras.append(str(source.with_name("BrowserPages.cs")))
         extras.append(str(source.with_name("ChromeAppearance.cs")))

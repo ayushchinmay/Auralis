@@ -489,7 +489,7 @@ class Panel:
                                             font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.BASE,
                                             activebackground=theme.BASE, activeforeground=theme.ACCENT,
                                             command=self.reset, cursor="hand2", padx=0)
-        self.site_toggle = tk.Checkbutton(outer, text="Visit known websites on Enter or voice",
+        self.site_toggle = tk.Checkbutton(outer, text="Visit known sites or follow docs links on Enter or voice",
                                           variable=self.auto_sites, selectcolor=theme.BASE, **self.indicators,
                                           font=(FONT, 10, "bold"), fg=theme.ACCENT, bg=theme.BASE,
                                           activebackground=theme.BASE, activeforeground=theme.ACCENT,
@@ -834,10 +834,18 @@ class Panel:
 
     def preview_visit(self):
         from .launch import CATALOG
+        from .web_guides import Guide
         from .websites import KINDS, ORDINALS, SITES, request
         task = request(self.text.get(), self.target_image)
         browser = CATALOG[task.app].title
-        if task.query:
+        if isinstance(task, Guide):
+            self.detail.configure(height=0)
+            start = f"Current {task.site} page" if task.current else task.url
+            route = " → ".join((start, *task.steps))
+            tabs = "1 new tab" if task.count == 1 else f"{task.count} new tabs"
+            self.message(f"{task.site} documentation in {browser}",
+                         f"{route}\n{tabs}. Uses your browser profile. The site can see each visit.")
+        elif task.query:
             self.detail.configure(height=0)
             follow = ""
             if task.follow:
@@ -922,10 +930,12 @@ class Panel:
         self.stop.clear()
         if action in ("Open site", "Search web"):
             allow_start = not automatic or self.allow_start.get()
+            def progress(step):
+                self.app_updates.put(step if isinstance(step, tuple) else (1, 2, f"Checking {step} link"))
             self.message("Checking browser…", "Move the mouse or press Esc to stop. A sent address cannot be recalled.")
             self.dispatch(lambda: self.work.visit(text, boundary=boundary, stop=self.stop, allow_start=allow_start,
                                                    approved_search=action == "Search web" and not automatic,
-                                                   progress=lambda kind: self.app_updates.put((1, 2, f"Checking {kind} link"))),
+                                                   progress=progress),
                           lambda result: self.message(result.title, result.detail), cancellable=True)
             return
         if action in ("Switch tab", "Restore tab"):
@@ -1093,10 +1103,14 @@ class Panel:
                 from .chrome_appearance import OPTIONS, request
                 key, value = request(self.text.get().strip(), self.target_image)
                 label = "Undo Chrome" if key == "undo" else OPTIONS[key][1][value]
-            if action == "Search web":
+            if action in ("Open site", "Search web"):
+                from .web_guides import Guide
                 from .websites import request
                 visit = request(self.text.get(), self.target_image)
-                label = "Search and open" if visit.follow else "Search " + visit.site
+                if isinstance(visit, Guide):
+                    label = "Follow links" if visit.current else "Open guide"
+                elif action == "Search web":
+                    label = "Search and open" if visit.follow else "Search " + visit.site
             self.open_button.configure(text=label)
             self.open_button.pack(side="right")
         else:

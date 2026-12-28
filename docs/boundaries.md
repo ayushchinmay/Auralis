@@ -1152,7 +1152,8 @@ looking up guide entries and running sequences. Require an explicit
 site and browser or a picked browser. Match only fixed HTTPS origins
 and product paths. A missing tab can offer a separate visit button
 based on the user's request. Never accept a destination URL from page
-content, a model, a live tab label or an arbitrary URL field.
+content, a model, a live tab label or an arbitrary URL field. A guide
+may supply a constrained relative path as described below.
 
 Website visits on Enter or speech need their own temporary opt-in.
 Starting a closed browser automatically also needs startup permission.
@@ -1198,6 +1199,27 @@ success. Ranking and titles are controlled by the site. A visible link
 can be misleading or obscured. A matching address does not establish
 content quality, playback or the absence of ads. Stop can prevent the
 next handoff but cannot revoke one already issued.
+
+### Following documentation links
+
+The user names a catalog guide and up to three link titles. Only the
+catalog supplies an HTTPS origin and guide root. Reserve one action per
+new tab plus any startup. Continuing from a current page requires a
+matching root before focus and the same tab, document and exact address
+after focus. Never start a browser for a continuation.
+
+Use the same visible, read-only hyperlink checks as search results.
+Match whole title words locally. Collapse duplicate destinations and
+stop on distinct matches. Recheck tab, document, address, link identity,
+title digest and path before each handoff. Reject repeated addresses.
+The native observer and Python separately constrain relative paths to
+short documentation slugs, numeric version directories, HTML pages
+and simple fragments. Reject queries, escapes, dot steps, unsupported
+extensions and common account or action paths. No page click or script
+execution is requested. Each handoff requires an exact new tab address
+on two observations to continue. The browser can still load scripts,
+redirect or initiate a download. Sites control link titles and server
+responses. The app cannot undo network requests.
 
 ## Cross-process tab selection by position
 

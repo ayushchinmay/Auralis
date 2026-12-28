@@ -10,12 +10,13 @@ static partial class BrowserNav
 {
     sealed class ResultSelector
     {
-        public readonly string kind, words;
+        public readonly string kind, words, prefix;
         public readonly int rank;
 
-        public ResultSelector(string type, string value)
+        public ResultSelector(string type, string value, string guidePrefix = null)
         {
             kind = type;
+            prefix = guidePrefix;
             if (value[0] == '~') {
                 string term = Encoding.ASCII.GetString(Convert.FromBase64String(value.Substring(1)));
                 Require(term.Length >= 2 && term.Length <= 64 &&
@@ -85,9 +86,15 @@ static partial class BrowserNav
             if (!pattern.IsReadOnly || !UnderDocument(link, doc) || link.Current.IsPassword) continue;
             string href = pattern.Value;
             if (String.IsNullOrEmpty(href) || href.Length > 512) continue;
-            var match = (selection.kind == "video" ? VideoAddress : QuestionAddress).Match(href);
-            if (!match.Success) continue;
-            string id = match.Groups[1].Value;
+            string id;
+            if (selection.prefix != null) {
+                id = GuidePath(selection.prefix, href);
+                if (id == null) continue;
+            } else {
+                var match = (selection.kind == "video" ? VideoAddress : QuestionAddress).Match(href);
+                if (!match.Success) continue;
+                id = match.Groups[1].Value;
+            }
             if (selection.words != null) {
                 Require(!link.Current.IsPassword);
                 string title = link.Current.Name;
@@ -112,9 +119,10 @@ static partial class BrowserNav
     {
         Require(VisitTabs().Same(tabs));
         var visible = VisibleDocument();
-        Require(visible != null && Automation.Compare(doc, visible) && Destination(expected, DocumentAddress(visible)));
+        bool exact = selection.prefix != null;
+        Require(visible != null && Automation.Compare(doc, visible) && MatchesPage(expected, visible, exact));
         var hit = ResultAt(visible, selection);
-        Require(Destination(expected, DocumentAddress(visible)) && VisitTabs().Same(tabs));
+        Require(MatchesPage(expected, visible, exact) && VisitTabs().Same(tabs));
         return hit;
     }
 
@@ -123,6 +131,18 @@ static partial class BrowserNav
         Console.WriteLine("results");
         Console.Out.Flush();
         if (Console.ReadLine() != "find") return "stopped";
+        Uri target;
+        var result = ConfirmLink(tabs, doc, expected, selection, null, out target);
+        if (result != "stable") return result;
+        VisitStrip opened;
+        AutomationElement page;
+        return ObserveVisit(tabs, target, out opened, out page) ? "opened" : "unverified";
+    }
+
+    static string ConfirmLink(VisitStrip tabs, AutomationElement doc, Uri expected, ResultSelector selection,
+                              HashSet<string> visited, out Uri target)
+    {
+        target = null;
         var deadline = timer.ElapsedMilliseconds + 4600;
         SearchMatch prior = null;
         while (timer.ElapsedMilliseconds < deadline) {
@@ -130,22 +150,23 @@ static partial class BrowserNav
             if (hit != null && hit.key == null) return "ambiguous";
             if (hit != null && prior != null && hit.order == prior.order) {
                 Check();
-                PointAt(hit.anchor, selection.kind == "video" ? "Video" : "Question");
+                if (visited != null && visited.Contains(selection.prefix + hit.key)) return "missing";
+                PointAt(hit.anchor, selection.prefix != null ? "Guide link" :
+                    selection.kind == "video" ? "Video" : "Question");
                 Console.WriteLine("candidate " + hit.key);
                 Console.Out.Flush();
                 string command = Console.ReadLine();
                 if (command == null || command.Length > 1024 || !command.StartsWith("check ", StringComparison.Ordinal))
                     return "stopped";
-                var target = new Uri(command.Substring(6), UriKind.Absolute);
+                target = new Uri(command.Substring(6), UriKind.Absolute);
+                if (selection.prefix != null && target.OriginalString != selection.prefix + hit.key) return "changed";
                 var final = CheckResult(tabs, doc, expected, selection);
                 if (final == null || final.order != hit.order) return "changed";
                 Check();
                 Console.WriteLine("stable");
                 Console.Out.Flush();
                 if (Console.ReadLine() != "observe") return "stopped";
-                VisitStrip opened;
-                AutomationElement page;
-                return ObserveVisit(tabs, target, out opened, out page) ? "opened" : "unverified";
+                return "stable";
             }
             prior = hit;
             Require(!cancel.WaitOne(170));

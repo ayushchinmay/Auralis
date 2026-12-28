@@ -7,7 +7,7 @@ import re
 import subprocess
 from urllib.parse import urlencode
 
-from . import launch, named_window, target
+from . import launch, named_window, target, web_guides
 from .app_guide import public_topic
 from .interruption import DispatchGuard
 from .ollama import ProbeError
@@ -124,8 +124,9 @@ def _follow(app, provider, topic, position, kind, title=""):
 
 
 def request(text, image=None):
-    if type(text) is not str or not text.isascii() or not text.isprintable() or len(text) > 160:
+    if type(text) is not str or not text.isascii() or not text.isprintable() or len(text) > 240:
         return None
+    length = len(text)
     text = " ".join(text.split()).removesuffix(".")
     if text.lower().startswith("please "):
         text = text[7:]
@@ -139,6 +140,10 @@ def request(text, image=None):
     if not app:
         return None
     command = text[:scope.start()] if scope else text
+    if task := web_guides.request(command, app):
+        return task
+    if length > 160:
+        return None
     if match := OPEN.fullmatch(command.lower()):
         if site := ALIASES.get(match[1]):
             return Visit(app, site)
@@ -159,7 +164,7 @@ def request(text, image=None):
 
 def _submit(path, visit):
     # Exactly one argument after the checked executable. The URL is constructed
-    # from constants and one encoded value. Never launch a browser by file association.
+    # from a fixed catalog and validated components. Never launch by file association.
     try:
         return subprocess.Popen([str(path), visit.url], executable=str(path), cwd=str(path.parent),
                                 env=launch.application_environment(), stdin=subprocess.DEVNULL,
@@ -177,6 +182,14 @@ def _observe(run, window, guard, stop, path, visit, progress):
         def send(line):
             proc.stdin.write((line + "\n").encode("ascii"))
             proc.stdin.flush()
+
+        if isinstance(visit, web_guides.Guide):
+            def check():
+                guard.check()
+                verify(stop)
+                guard.check()
+            return web_guides.observe(visit, send, lambda: receive(cancelled=stop), lambda: focus(guard),
+                                      check, lambda item: _submit(path, item), progress)
 
         guard.check()
         send(visit.instruction())
@@ -244,7 +257,8 @@ def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search
         raise ProbeError("tabs_window")
     app = visit.app
     limit = work.session.config["safety"]["max_batch"]
-    steps = 2 if visit.follow else 1
+    guide = isinstance(visit, web_guides.Guide)
+    steps = visit.count if guide else (2 if visit.follow else 1)
     if limit < steps:
         return "limit"
     run = work.session.run
@@ -258,7 +272,7 @@ def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search
                 return "multiple"
             if str(error) != "named_missing":
                 raise
-            if picked or allow_start is not True:
+            if picked or (guide and visit.current) or allow_start is not True:
                 return "closed"
             if limit <= steps:
                 return "limit"
@@ -271,11 +285,11 @@ def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search
         caller()
         guard = stack.enter_context(DispatchGuard(boundary, stop, target_focus=window[1]))
         result = _observe(run, window, guard, stop, path, visit, progress)
-        confirmed = result in ("opened", "followed")
+        confirmed = result in ("opened", "followed", "guide_opened")
         run.emit(dict(event="browser_navigation", action="website", status="opened" if confirmed else result))
         if confirmed and bundled_helpers() and not stop.is_set():
             try:
-                action = KINDS[visit.site] + "result" if result == "followed" else "website"
+                action = KINDS[visit.site] + "result" if result == "followed" else ("webguide" if guide else "website")
                 work.session.ink.confirm(window[0], window[1], boundary[0], action, "opened")
             except (OSError, ProbeError):
                 pass

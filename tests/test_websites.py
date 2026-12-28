@@ -171,6 +171,55 @@ class WebHandoff(TestCase):
         self.image.assert_not_called()
         self.submit.assert_not_called()
 
+    def test_guide_progress_matches_each_verified_tab(self):
+        self.receive.side_effect = ["ready", "stable", "page", "candidate tutorial/", "stable", "page",
+                                    "candidate tutorial/controlflow.html", "stable", "page"]
+        updates = []
+        status = self.act("Open Python docs then follow Tutorial then follow Control Flow Tools in Chrome",
+                          progress=updates.append)
+        self.assertEqual(status, "guide_opened")
+        self.assertEqual([row[:2] for row in updates], [(1, 3), (2, 3)])
+        self.assertEqual([step.args[1].url for step in self.submit.call_args_list],
+                         ["https://docs.python.org/3/", "https://docs.python.org/3/tutorial/",
+                          "https://docs.python.org/3/tutorial/controlflow.html"])
+        self.assertNotIn("tutorial", str(self.work.session.run.emit.call_args_list).lower())
+        self.work.session.model_call.assert_not_called()
+
+    def test_guide_batch_counts_startup_and_current_never_starts(self):
+        text = "Open Python docs then follow Tutorial then follow Tools in Chrome"
+        self.work.session.config["safety"]["max_batch"] = 2
+        self.assertEqual(self.act(text, allow_start=True), "limit")
+        self.select.assert_not_called()
+        self.select.side_effect = ProbeError("named_missing")
+        self.work.session.config["safety"]["max_batch"] = 3
+        self.assertEqual(self.act(text, allow_start=True), "limit")
+        self.assertEqual(self.act("In Python docs follow Tutorial in Chrome", allow_start=True), "closed")
+        self.start.assert_not_called()
+        self.submit.assert_not_called()
+
+    def test_current_guide_rejects_changed_or_untrusted_link_before_handoff(self):
+        text = "In Python docs follow Tutorial in Chrome"
+        self.receive.side_effect = ["wrong-guide"]
+        self.assertEqual(self.act(text), "wrong_guide")
+        self.window[3].assert_not_called()
+        for replies, expected in ((["ambiguous"], "guide_ambiguous"), (["missing"], "guide_missing"),
+                                  (["candidate ../foo"], "guide_missing"), (["candidate //foo"], "guide_missing"),
+                                  (["candidate test?query=1"], "guide_missing"),
+                                  (["candidate tutorial/", "changed"], "guide_missing"),
+                                  (["candidate tutorial/", ProbeError("control_cancelled")], "guide_missing")):
+            self.receive.side_effect = ["ready", "stable", *replies]
+            self.assertEqual(self.act(text), expected)
+        self.submit.assert_not_called()
+
+    def test_guide_does_not_retry_or_continue_after_redirect_or_cycle(self):
+        text = "In Python docs follow Tutorial then follow Tools in Chrome"
+        self.receive.side_effect = ["ready", "stable", "candidate tutorial/", "stable", "unverified"]
+        self.assertEqual(self.act(text), "guide_unverified")
+        self.assertEqual(self.submit.call_count, 1)
+        self.receive.side_effect = ["ready", "stable", "candidate tutorial/", "stable", "page", "candidate tutorial/"]
+        self.assertEqual(self.act(text), "guide_missing")
+        self.assertEqual(self.submit.call_count, 2)
+
     def test_cold_start_and_limits(self):
         self.select.side_effect = [ProbeError("named_ambiguous"), ProbeError("named_missing"),
                                    ProbeError("named_missing"), ProbeError("named_missing"), nullcontext(self.window)]

@@ -163,6 +163,15 @@ def site_commands(browser):
             "Open " + site + suffix for suffix in suffixes for site in SITES}
 
 
+def documentation_commands(browser):
+    forms = {"python docs": "Python docs", "python docs then follow tutorial": "Python docs then follow Tutorial",
+             "vs code docs": "VS Code docs", "git hub docs": "GitHub docs",
+             "key cad docs": "KiCad docs", "power toys docs": "PowerToys docs"}
+    suffixes = (" in Chrome", " in Edge") if browser == "named" else ("",)
+    return {"open " + key + suffix.lower(): "Open " + title + suffix
+            for suffix in suffixes for key, title in forms.items()}
+
+
 def title_commands(browser):
     """Only public names go into speech recognition. Never feed it a live tab list."""
     sites = ("YouTube", "Gmail", "Google Drive", "Google Docs", "Google Sheets", "Google Slides",
@@ -250,6 +259,7 @@ def vocabulary(finder, *, ask=False, browser=None):
             if browser in ("named", "chrome.exe", "msedge.exe"):
                 phrases.update(title_commands(browser))
                 phrases.update(site_commands(browser))
+                phrases.update(documentation_commands(browser))
             if browser in IMAGES:
                 for item in DESTINATIONS[IMAGES[browser]].values():
                     phrases["open " + item.title.lower().replace("3d", "three d")] = "Open " + item.title
