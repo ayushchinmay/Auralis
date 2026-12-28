@@ -242,10 +242,10 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
     run = Run()
     config = load_config(Path("config.yaml"))
     config["ollama"]["auto_pull"] = False
-    if task == "picked-reuse":
+    if task in ("picked-reuse", "named-reuse"):
         from skyfall.local import offline
         check(config["ollama"]["url"] == "http://127.0.0.1:11434" and offline(11434), "private daemon required")
-    if task in ("named-page-ai", "picked-ai", "picked-reuse"):
+    if task in ("named-page-ai", "picked-ai", "picked-reuse", "named-reuse"):
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False)
     boundary = (100, hwnd)
     rows = []
@@ -307,6 +307,39 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                     from benchmarks.kicad_tree_lab import exercise_preferences
                     options = exercise_preferences(desk, name, pid, hwnd, panel, wait, app, run,
                                                    discover=task == "discover")
+                elif task == "named-reuse":
+                    from skyfall import goal_views
+                    panel.checkbox.invoke()
+                    wait()
+                    panel.text.set("In VS Code, show me files with pending edits then show me unresolved compiler warnings")
+                    check(panel.navigation_action() == "Open with AI", "initial request")
+                    with foreground(desk, name, hwnd, root.winfo_id()):
+                        panel.open_button.invoke()
+                        result(["scm", "problems"])
+                    model = session.router.row["selected_model"]
+                    panel.checkbox.invoke()
+                    wait()
+                    check(not panel.ai.get(), "AI still enabled")
+                    panel.text.set("Now show me files with pending edits then open Output")
+                    check(panel.navigation_action() == "Reuse views", "missing initial choices")
+                    with (patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")),
+                          foreground(desk, name, hwnd, root.winfo_id())):
+                        panel.preview()
+                        wait()
+                        check(not panel.automatic_action(), "unexpected automatic grant")
+                        panel.open_button.invoke()
+                        result(["scm", "output"])
+                    panel.checkbox.invoke()
+                    wait()
+                    panel.text.set("Now show me files with pending edits then show me the shortcut keys for commands")
+                    with (patch.object(goal_views, "_choose", wraps=goal_views._choose) as choose,
+                          foreground(desk, name, hwnd, root.winfo_id())):
+                        panel.open_button.invoke()
+                        result(["scm", "bindings"])
+                        check(choose.call_count == 1 and [p.phrase for p in choose.call_args.args[1]]
+                              == ["the shortcut keys for commands"], "repeated inference")
+                    check(not panel.work.pid and not panel.work.writable and not panel.work.check, "leaked target")
+                    options = dict(verified=rows, model=model, reused_with_ai_off=True, new_questions=1)
                 elif named:
                     from skyfall.voice import named_commands
                     panel.text.set("Open settings")
@@ -524,7 +557,7 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                     check(panel.navigation_action() == "Open", "request unavailable")
                     panel.open_button.invoke()
                     result([task])
-            check(task in ("ai", "named-ai", "picked-ai", "picked-reuse") or not session.router, "unexpected inference")
+            check(task in ("ai", "named-ai", "picked-ai", "picked-reuse", "named-reuse") or not session.router, "unexpected inference")
             panel.attach(None)
             wait()
             check(not panel.auto_open.get() and not panel.open_button.winfo_manager(), "stale permission")

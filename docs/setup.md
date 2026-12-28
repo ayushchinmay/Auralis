@@ -1285,6 +1285,13 @@ with Git then open Output**. Preview shows Source Control followed by
 Output. Choose **Reuse views** to open both. Enter and voice alone
 cannot run a remembered description.
 
+On the Windows development branch, the first request can also name the
+app directly. With local AI enabled, try **In VS Code, show me files with
+pending edits then show me unresolved compiler warnings**. After both
+views are verified, switch off AI and enter **Now show me files with
+pending edits then open Output**. Choose **Reuse views**. If you change
+the window or wait more than two minutes, name the app again.
+
 The last verified window keeps up to eight choices in memory using
 phrase and candidate-list fingerprints. Follow up within two minutes
 of the last successful request. Changing windows, a failed navigation

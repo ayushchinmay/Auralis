@@ -283,6 +283,51 @@ class NamedWindowTests(TestCase):
             self.assertEqual(native.call_args.args[3], (("chrome", "appearance"),))
             start.assert_not_called()
 
+    def test_named_first_request_seeds_only_verified_choices(self):
+        first = "Show me the toolbar themes in Chrome"
+        follow = "Now show me the toolbar themes then open Languages"
+        router = Mock()
+        router.choose.return_value = "appearance", 1
+        self.session._infer.side_effect = lambda fn: fn(router)
+        self.session.model_call.side_effect = lambda fn, **kw: fn()
+
+        def request(text, ai=False):
+            return self.work.navigate_named(text, boundary=(77, 900), stop=self.signal, ai=ai, allow_start=True)
+
+        with (self.windows(), patch("skyfall.launch.start") as start,
+              patch("skyfall.goal_views.DispatchGuard", return_value=nullcontext(Mock())),
+              patch("skyfall.navigation.navigate_many", return_value=["opened"]) as native):
+            self.assertEqual(request(first, True).outcome, "opened")
+            self.assertNotIn("toolbar", repr(self.work.tool_context.choices))
+            native.return_value = ["present", "opened"]
+            self.assertIn("Reused", request(follow).detail)
+            self.assertEqual(native.call_args.args[3], (("chrome", "appearance"), ("chrome", "languages")))
+            self.session.model_call.assert_called_once()
+            router.choose.return_value = "performance", 2
+            mixed = "Now show me the toolbar themes then show me how to reduce battery usage"
+            self.assertEqual(request(mixed, True).outcome, "opened")
+            self.assertIn("battery", router.choose.call_args.args[0])
+            self.assertNotIn("toolbar", router.choose.call_args.args[0])
+            self.assertEqual(native.call_args.args[3], (("chrome", "appearance"), ("chrome", "performance")))
+            native.return_value = ["present", "changed"]
+            self.assertEqual(request(follow).outcome, "changed")
+            self.assertEqual(request(follow).outcome, "abstain")
+            self.assertEqual(native.call_count, 4)
+            self.assertEqual(self.session.model_call.call_count, 2)
+            start.assert_not_called()
+
+    def test_named_section_router_does_not_seed_different_view_menus(self):
+        router = Mock()
+        router.choose.return_value = "appearance", 1
+        self.session._infer.side_effect = lambda fn: fn(router)
+        self.session.model_call.side_effect = lambda fn, **kw: fn()
+        with (self.windows(), patch("skyfall.interruption.DispatchGuard", return_value=nullcontext(Mock())),
+              patch("skyfall.navigation.navigate_many", return_value=["opened"])):
+            answer = self.work.navigate_named("Where can I change the toolbar themes in Chrome?",
+                                              boundary=(77, 900), stop=self.signal, ai=True)
+            self.assertEqual(answer.outcome, "opened")
+            self.assertFalse(self.work.tool_context.choices)
+
     def test_verified_choices_are_window_and_menu_specific(self):
         from dataclasses import replace
         from skyfall.navigation import ToolContext, next_goals

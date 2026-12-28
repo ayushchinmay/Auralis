@@ -108,6 +108,17 @@ class ExplorePanelTests(TestCase):
         p.app_choices.winfo_manager.return_value = ""
         p.auto_toggle.winfo_manager.return_value = ""
 
+    def test_forget_hints_removes_named_view_choices(self):
+        from skyfall.navigation import ToolContext, next_goals
+        p = self.p
+        text = "Now show me files with pending edits"
+        ctx = ToolContext("code", 11, 12)
+        p.work.tool_context = ctx.after_success(11, 12, next_goals(ctx, text, ai=True), (("code", "scm"),))
+        self.assertTrue(next_goals(p.work.tool_context, text, ai=False))
+        p.forget_hints()
+        self.assertFalse(next_goals(p.work.tool_context, text, ai=False))
+        self.assertEqual(p.work.tool_context.views, ("scm",))
+
     def test_permission_followup_preview_and_auto_open_stay_scoped(self):
         from skyfall.navigation import ToolContext
         p = self.p

@@ -694,6 +694,7 @@ class Workspace:
         if (os.name != "nt" or self.pid is not None or self.check is not None or
                 boundary is None or stop is None):
             raise ProbeError("tabs_window")
+        routes = goals = ()
         prior = self.tool_context if continuing(text) else None
         self.tool_context = self.tab_context = None
         if continuing(text):
@@ -718,14 +719,14 @@ class Workspace:
             routes = tuple((app, p.exact) for p in goals)
             if not valid_routes(goals, routes):
                 return Review("navigation", "No clear plan", "Try naming each view.", "abstain")
-        if prior and goals and not routes:
-            from .goal_views import resolve
-            options = resolve(self.session, (goals,), boundary, stop)
-            if not options:
-                return Review("navigation", "No clear plan", "Try naming the view. No views were opened.", "abstain")
-            prepared, = options
+        if not prior and command and ai is True:
+            from .goal_views import descriptive_group
+            goals = descriptive_group(command, app+".exe") or ()
+        if goals and not routes:
+            prepared = self._resolve_views(goals, boundary, stop, None)
         elif prior:
-            prepared = routes, False
+            # Reuse never turns an inferred route into a permission reading.
+            prepared = routes, bool(goals)
             if cost(routes) > self.session.config["safety"]["max_batch"]:
                 return Review("navigation", "Batch limit", "Use fewer steps.", "abstain")
         else:
@@ -761,9 +762,11 @@ class Workspace:
                     from .app_sequence import Step, replay_command
                     self.app_replay = replay_command((Step(app, command, explicit=bool(explicit)),), (prepared,))
                     read = not prepared[1] and device_report(command, prepared[0])
-                    self.tool_context = (prior.after_success(pid, handle, goals, prepared[0], permission_read=read)
-                                         if prior else ToolContext(app, pid, handle).record_views(
-                                             prepared[0], permission_read=read))
+                    context = prior or ToolContext(app, pid, handle)
+                    self.tool_context = context.after_success(pid, handle, goals, prepared[0], permission_read=read)
+                    if prior and goals and all(p.exact for p in goals):
+                        detail = result.detail.removeprefix("Local AI chose this destination. ")
+                        result = replace(result, detail=detail + " Reused the verified route without local AI.")
                 return result
             with DispatchGuard(boundary, stop, target_focus=handle) as guard:
                 verify(stop)
@@ -1102,12 +1105,10 @@ class Workspace:
         if os.name != "nt" or not self.writable or not self.handle or boundary is None:
             raise ProbeError("tabs_window")
         from . import goal_views
-        from .navigation import choice_key, cost, navigation_question, plan, reuse_goals
+        from .navigation import choice_key, cost, reuse_goals
         lease, pid, handle = self.check, self.pid, self.handle
         image = lease.image_name()
-        group = None
-        if ai is True and not plan(text, image) and not navigation_question(text, image):
-            group = goal_views.single(text, image, picked=True)
+        group = goal_views.descriptive_group(text, image, picked=True) if ai is True else None
         if group:
             # Consume every participating choice before planning. A changed
             # window, partial result or interruption cannot refresh any of them.

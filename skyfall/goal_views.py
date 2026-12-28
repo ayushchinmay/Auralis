@@ -262,6 +262,13 @@ def single(text, image, *, picked=False):
         return plans[0]
 
 
+def descriptive_group(text, image, *, picked=False):
+    """Only the per-view router's own menus are eligible for choice reuse."""
+    if nav.plan(text, image) or nav.navigation_question(text, image):
+        return None
+    return single(text, image, picked=picked)
+
+
 def valid_routes(group, routes):
     """A saved or proposed destination must still fit every clause and the full grammar."""
     if not group or type(routes) is not tuple or len(routes) != len(group):

@@ -1877,7 +1877,11 @@ class Panel(RoutinePanel):
                 if next_tool(self.work.tool_context, "What about notifications?"):
                     suggestion = ("What about location?" if self.work.tool_context.views[-1] == "notificationprefs"
                                   else "What about notifications?")
-                detail += f'\nFor two minutes, try "{suggestion}" in the same {CATALOG[named].title} window.'
+                if action == "Open with AI" and self.work.tool_context and self.work.tool_context.choices:
+                    detail += ('\nFor two minutes, repeat a description with "Now show me" in this window. '
+                               'Choose Reuse views to skip the model.')
+                else:
+                    detail += f'\nFor two minutes, try "{suggestion}" in the same {CATALOG[named].title} window.'
                 self.detail.configure(height=0)
             self.message(result.title, detail)
 
@@ -2617,6 +2621,8 @@ class Panel(RoutinePanel):
         self.work.windows_meanings.clear()
         self.work.view_meanings.clear()
         self.work.guide_meanings.clear()
+        if self.work.tool_context:
+            self.work.tool_context = replace(self.work.tool_context, choices=())
         self.dispatch(self.session.forget_hints,
                       lambda _: self.message("Hints cleared", "All remembered phrases for this connection were removed."))
 

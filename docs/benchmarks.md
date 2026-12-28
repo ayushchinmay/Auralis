@@ -1,5 +1,20 @@
 # Open Computer Use measurements
 
+## Verified follow-ups in a named VS Code window
+
+In `python -B -m benchmarks.editor_navigation_lab code/named-reuse`, the
+initial request opened Source Control and Problems in a disposable profile.
+With local AI off and model calls configured to fail, the revised request
+verified Source Control and Output. With AI back on, just the Keyboard
+Shortcuts description went to the model. A separate UI Automation observer
+checked each final view. Foreground changes and input timing were simulated.
+
+The first Qwen 3.5 4B probe reported zero GPU bytes after a 3,576 ms load.
+The app evicted that instance in 290 ms before retrying with a private
+CUDA server. The retry loaded in 3,584 ms, with 3,071,289,588 bytes on
+the GPU and no spill. Re-enabling AI for the last request incurred a new
+3,363 ms load. These load times exclude navigation and generation.
+
 ## Reusing individual VS Code views on Windows
 
 Run `python -B -m benchmarks.editor_navigation_lab code/picked-reuse`
