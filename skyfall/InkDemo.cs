@@ -103,13 +103,13 @@ internal static class InkDemo
             AddFrame(file, patch, delay, box.X, box.Y, menu: true);
     }
 
-    static void MenuMotion(bool redirect)
+    static void MenuMotion(bool redirect, bool realtime = false)
     {
         var canvas = new int[Bounds.Width * Bounds.Height];
         var targets = new[] { new Rectangle(968, 70, 46, 32), new Rectangle(704, 244, 300, 42),
                               new Rectangle(398, 289, 290, 42) };
         var labels = new[] { "Browser menu", "More tools", "Task manager" };
-        using (var file = File.Open(redirect ? "menu-redirect.gif" : "menu-motion.gif", FileMode.CreateNew))
+        using (var file = File.Open(realtime ? "cursor-live.gif" : redirect ? "menu-redirect.gif" : "menu-motion.gif", FileMode.CreateNew))
         using (var frame = new Bitmap(Bounds.Width, Bounds.Height))
         using (var title = new Font("Segoe UI", 24, FontStyle.Bold, GraphicsUnit.Pixel))
         using (var body = new Font("Segoe UI", 18, GraphicsUnit.Pixel))
@@ -148,7 +148,8 @@ internal static class InkDemo
                         g.Clear(Color.FromArgb(16, 21, 29));
                         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
                         g.DrawString("Open Computer Use", title, Brushes.White, 50, 50);
-                        g.DrawString((redirect ? "Mid-flight turn" : "Menu motion") + "   /   4\u00d7 slower", body, mint, 51, 93);
+                        if (realtime) g.DrawString("Menu navigation   /   normal speed", body, mint, 51, 93);
+                        else g.DrawString((redirect ? "Mid-flight turn" : "Menu motion") + "   /   4\u00d7 slower", body, mint, 51, 93);
                         g.FillRectangle(card, 692, 60, 332, 54);
                         g.FillRectangle(active, targets[0]);
                         for (int k = 0; k < 3; k++) g.FillEllipse(Brushes.White, 989, 76 + 8*k, 4, 4);
@@ -168,8 +169,11 @@ internal static class InkDemo
                         }
                         move.Draw(g, start, tip, t, true, pulseFrames == 0 ? 1 : (double)(n - frames) / pulseFrames);
                     }
-                    if (!redirect && n == end) frame.Save("menu-" + i + ".png", ImageFormat.Png);
-                    MenuFrame(file, frame, (ushort)(!turn && n == end ? 110 : 4), canvas);
+                    if (!redirect && !realtime && n == frames / 2) frame.Save("glide-" + i + ".png", ImageFormat.Png);
+                    if (!redirect && !realtime && n == end) frame.Save("menu-" + i + ".png", ImageFormat.Png);
+                    if (!realtime || n % 2 == 0 || n == end)
+                        MenuFrame(file, frame, (ushort)(!turn && n == end ? (realtime && i < 2 ? 58 : 110) :
+                            realtime ? 2 : 4), canvas);
                 }
                 prior = move;
                 priorStart = start;
@@ -183,6 +187,18 @@ internal static class InkDemo
     [STAThread]
     static void Main()
     {
+        using (var preview = new Bitmap(520, 172))
+        using (var g = Graphics.FromImage(preview))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.Clear(Color.FromArgb(19, 24, 34));
+            g.FillRectangle(Brushes.White, 260, 0, 260, 172);
+            foreach (int x in new[] { 58, 318 }) {
+                Ink.Pointer(g, new PointF(x, 77), 1, 0);
+                Ink.Pointer(g, new PointF(x + 96, 68), 2, 0, glow: 1);
+            }
+            preview.Save("mint-halo.png", ImageFormat.Png);
+        }
         using (var file = File.Open("activity.gif", FileMode.CreateNew))
         using (var frame = new Bitmap(Bounds.Width, Bounds.Height)) {
             for (int n = 0; n < 24; n++) {
@@ -215,6 +231,7 @@ internal static class InkDemo
         }
         MenuMotion(false);
         MenuMotion(true);
+        MenuMotion(false, true);
         using (var file = File.Open("result.gif", FileMode.CreateNew))
         using (var frame = new Bitmap(Bounds.Width, Bounds.Height)) {
             foreach (var mark in new[] {

@@ -41,6 +41,7 @@ Open-Computer-Use-undo-*.json
 !/docs/task-both.png
 !/docs/settings-preview.png
 !/docs/cursor-preview.png
+!/docs/mint-halo.png
 !/docs/app-guide-preview.png
 # Reviewed screenshots from disposable Windows profiles
 !/docs/ask-chrome.png
@@ -49,6 +50,7 @@ Open-Computer-Use-undo-*.json
 !/docs/guide-motion.gif
 !/docs/cursor-captions.gif
 !/docs/menu-motion.gif
+!/docs/cursor-live.gif
 !/docs/menu-redirect.gif
 !/docs/tour-motion.gif
 *.jpg

@@ -23,7 +23,25 @@ work without a language model.
 
 ## Features
 
-**New in 0.167.0** · Ask **Which Chrome tabs are hogging RAM?** to
+**Windows development preview** · The changes below are in the source
+build. The download button still installs 0.167.0.
+
+![Rounded assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
+
+The mint accent brightens during movement and fades as the pointer
+settles. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
+
+Say **If free RAM exceeds eight gigabytes, run
+routine Morning setup** after [saving a routine](docs/setup.md#save-and-run-a-routine).
+Replay checks free memory again. You can also type a threshold for
+free video memory (VRAM) or Windows drive space.
+
+The cursor waits for slow desktop tabs and recognizes recording and
+playback latency questions offline. After a verified app workflow ending
+in File Explorer, you can change the filename and run the same app steps
+with AI off. File selection still requires a manual review.
+
+**Windows 0.167.0** · Ask **Which Chrome tabs are hogging RAM?** to
 compare visible tabs in Chrome’s English Task Manager. Edge works too.
 After a multi-app task, **Replay apps** previews the same comparison.
 Choose **Run plan** to collect a fresh reading.
@@ -95,14 +113,13 @@ The assistant leaves the physical mouse where you put it.
 
 This synthetic preview shows the Windows 0.166.0 build at one quarter
 speed with pauses at each destination. Watch how **More tools** appears
-beside the menu while the pointer is still moving. A brief blue ring marks
+beside the menu while the pointer is still moving. A brief mint ring marks
 where it lands. Live commands can finish before you see every label.
 
-In Windows 0.166.0, the pointer turns away from the screen
-edge as it glides. A soft mint glow fades as it reaches the target.
+The pointer turns away from the screen edge as it glides.
 If a submenu opens early, the [mid-flight turn](docs/menu-redirect.gif)
 continues from the current position, angle and brightness. Instant mode
-skips the glow and motion. Menu commands never wait for the animation.
+keeps a steady halo without motion. Menu commands never wait for the animation.
 
 In Windows 0.166.0, the app prepares a hidden overlay
 while looking for the first menu item. If several targets arrive before

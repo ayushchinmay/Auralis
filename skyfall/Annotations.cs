@@ -895,6 +895,22 @@ internal sealed class Annotations : ApplicationContext
             glide.TemporaryCaption = true;
             if (glide.WaitPhase(900, 1) >= 0) return false;
             glide.TemporaryCaption = false;
+            // The resting dart has a transparent mint halo, even without motion.
+            using (var sample = new Bitmap(192, 192))
+            using (var g = Graphics.FromImage(sample))
+                foreach (float zoom in new[] { 1f, 1.5f, 2f })
+                    foreach (int sign in new[] { -1, 1 }) {
+                        g.Clear(Color.Transparent);
+                        Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0);
+                        int offset = (int)(17 * sign * zoom);
+                        var mint = sample.GetPixel(96 + offset, 96 + offset);
+                        g.Clear(Color.Transparent);
+                        Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0, 1);
+                        var flying = sample.GetPixel(96 + offset, 96 + offset);
+                        if (mint.A < 4 || mint.A > 90 || flying.A < mint.A + 45 ||
+                            flying.G <= flying.B || flying.B <= flying.R ||
+                            sample.GetPixel(96 - (int)(26 * sign * zoom), 96).A != 0) return false;
+                    }
             // Probe the top of the expanding ring, away from the cursor body.
             using (var probe = new Bitmap(64, 64))
             using (var g = Graphics.FromImage(probe)) {

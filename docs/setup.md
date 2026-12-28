@@ -2,6 +2,10 @@
 
 ## Install the Windows preview
 
+In the development build the assistant pointer has a soft mint accent.
+It brightens while moving and stays steady in Instant mode. Your Windows
+mouse pointer stays unchanged.
+
 1. Get **Open-Computer-Use-0.167.0-Windows-x64-Setup.exe** from a trusted source.
    The preview is unsigned. Check the [release checksum](SHA256SUMS-0.167.0.txt)
    and keep Windows protections enabled.
