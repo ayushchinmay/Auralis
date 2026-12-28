@@ -7,7 +7,9 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
 
-#if EDITOR_NAV
+#if TREE_NAV
+static partial class TreeNav
+#elif EDITOR_NAV
 static partial class EditorNav
 #else
 static partial class BrowserNav
@@ -44,9 +46,15 @@ static partial class BrowserNav
     }
     [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("828055ad-355b-4435-86d5-3b51c14a9b1b")]
     interface ILegacyAccessible {
+#if TREE_NAV
+        void Select(int flags);
+        void _VtblGap1_6();
+        uint CurrentRole();
+#else
         void _VtblGap1_1();
         void DoDefaultAction();
         void SetValue([MarshalAs(UnmanagedType.LPWStr)] string value);
+#endif
     }
 
     static IAutomation2 PassiveClient()
@@ -58,6 +66,53 @@ static partial class BrowserNav
         return api;
     }
 
+#if TREE_NAV
+    static IAutomation2 passiveNavigation;
+    const int TakeSelection = 2; // SELFLAG_TAKESELECTION without SELFLAG_TAKEFOCUS
+
+    // UIA SelectionItem.Select can block for seconds on WPF pages. Resolve
+    // the same verified navigation row by runtime ID, never by caption.
+    static ILegacyAccessible PassiveSelection(AutomationElement item)
+    {
+        Check();
+        if (item == null || item.Current.FrameworkId != "WPF") return null;
+        var type = item.Current.ControlType;
+        bool tree = type == ControlType.TreeItem, list = type == ControlType.ListItem;
+        if ((!tree && !list && type != ControlType.TabItem) ||
+            item.Current.ClassName != (tree ? "TreeViewItem" : list ? "ListBoxItem" : "TabItem"))
+            return null;
+        const int LegacyIAccessiblePatternId = 10018;
+        const uint ListItem = 0x22, OutlineItem = 0x24, PageTab = 0x25;
+        if (passiveNavigation == null) passiveNavigation = PassiveClient();
+        var api = passiveNavigation;
+        // Map only the raw ancestor chain. Never search through a document
+        // or enumerate an unrelated subtree to find the selected control.
+        var path = new System.Collections.Generic.Stack<int[]>();
+        var root = AutomationElement.FromHandle(window);
+        for (var part = item; !Automation.Compare(part,root); ) {
+            Check();
+            Require(path.Count < 48 && part.Current.ProcessId == app.Id && !part.Current.IsPassword, "changed");
+            path.Push(part.GetRuntimeId());
+            part = TreeWalker.RawViewWalker.GetParent(part);
+            Require(part != null, "changed");
+        }
+        var node = api.ElementFromHandle(window);
+        Require(path.Count > 0 && node.GetRuntimeId().SequenceEqual(root.GetRuntimeId()), "changed");
+        foreach (var target in path) {
+            Check();
+            var id = api.CreatePropertyCondition(AutomationElement.RuntimeIdProperty.Id, target);
+            var matches = node.FindAll((int)TreeScope.Children, id);
+            Require(matches.Length() == 1, "changed");
+            node = matches.GetElement(0);
+            Require(node.GetRuntimeId().SequenceEqual(target), "changed");
+        }
+        var result = (ILegacyAccessible)node.GetCurrentPattern(LegacyIAccessiblePatternId);
+        if (result == null) return null;
+        Require(result.CurrentRole() == (tree ? OutlineItem : list ? ListItem : PageTab), "changed");
+        Check();
+        return result;
+    }
+#else
     static ILegacyAccessible DefaultAction(AutomationElement item)
     {
         var api = PassiveClient();
@@ -93,4 +148,5 @@ static partial class BrowserNav
         Require(writer != null);
         return writer;
     }
+#endif
 }

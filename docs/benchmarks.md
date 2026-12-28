@@ -1,5 +1,39 @@
 # Open Computer Use measurements
 
+## Windows WPF settings selection after 0.171.0
+
+The [settings fixture](../benchmarks/tree_lab.py) ran on private Windows
+desktops with simulated foreground focus. These are single source runs
+with no model calls. Times include helper startup and result verification.
+They do not establish typical latency on an active desktop.
+
+| Panel action | Earlier run | Selection-only run |
+| --- | ---: | ---: |
+| Open preferences and navigate to Buffer Size | 7.165 s | 2.905 s |
+| Switch to Audio Devices | 3.679 s | 1.473 s |
+| Open Fonts in the same dialog | 3.296 s | 1.375 s |
+| Spoken follow-up to Audio Devices after recognition | 3.554 s | 1.447 s |
+| Already on Fonts | 1.128 s | 1.089 s |
+
+Both runs used the same menu fixture without timing probes inside the
+native helper. An additional diagnostic run took 8.179 s to open and
+reach Buffer Size. Individual UI Automation selection calls took about
+two seconds. Disabling automatic focus on its own left the delay in
+place. The selection-only path binds the legacy accessibility pattern
+to the same runtime ID and role through the parent chain, then verifies
+the layout again before dispatch. A failed selection is never retried.
+
+The changed sidebar, nested tab and menu fixtures rejected stale targets.
+The duplicate-control case returned to the starting page. Simulated input
+stopped further selections in the tree and paired-control cases. The
+ten fixtures below recorded no decoy actions.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab tree/menu-pages tree/sidebar-routing-tree tree/sidebar-routing-control-pair-aliases-read tree/navigation
+python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-pair-duplicate tree/sidebar-routing-control-pair-stop tree/menu-stale
+python -B -m benchmarks.editor_navigation_lab tree/sidebar-stale tree/sidebar-routing-stale tree/sidebar-routing-tree-stop
+```
+
 ## Settings questions inside an open dialog
 
 The source [Windows fixture](../benchmarks/tree_lab.py) ran on a private

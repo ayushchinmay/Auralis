@@ -211,6 +211,7 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
         extras.append(str(source.with_name("TabExplore.cs")))
     if name == "TreeNav":
         references.append("Accessibility.dll")
+        extras.extend(("/define:TREE_NAV", str(source.with_name("PassiveValue.cs"))))
         extras.append(str(source.with_name("PreferencesTree.cs")))
         extras.append(str(source.with_name("DiscoverPage.cs")))
         extras.append(str(source.with_name("PreferenceTabs.cs")))

@@ -542,6 +542,9 @@ static partial class TreeNav
         Console.Out.Flush();
         Require(Console.ReadLine() == "go","interrupted");
         failure = "changed";
+        // Resolve an optional selection-only pattern before the final
+        // re-read. A failed dispatch must never trigger another attempt.
+        var selection = PassiveSelection(strip.pages[index]);
         var fresh = ReadLayout();
         Require(prior.Same(fresh));
         var tab = nested ? fresh.inner : fresh.top;
@@ -550,7 +553,8 @@ static partial class TreeNav
                 tab.pages[index].Current.Name.ToLowerInvariant() == tab.labels[index]);
         Check();
         pending = true;
-        tab.selectors[index].Select();
+        if (selection != null) selection.Select(TakeSelection);
+        else tab.selectors[index].Select();
         --remaining;
         long deadline = age.ElapsedMilliseconds + 1300;
         do {

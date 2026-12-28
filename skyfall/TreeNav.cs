@@ -199,7 +199,7 @@ static partial class TreeNav
         public Rectangle box;
         public Action perform;
         public bool done, selecting;
-        public AutomationElement branch;
+        public AutomationElement branch, selectionItem;
 
         public Target(Rectangle box, Action perform, bool done, bool selecting)
         {
@@ -241,7 +241,7 @@ static partial class TreeNav
                     Require(entries.Length == 0 || chosen == (active == ids[level]));
                 }
                 Check();
-                return new Target(box,selector.Select,chosen,true);
+                return new Target(box,selector.Select,chosen,true) { selectionItem = item };
             }
             var expand = (ExpandCollapsePattern)item.GetCurrentPattern(ExpandCollapsePattern.Pattern);
             var current = expand.Current.ExpandCollapseState;
@@ -340,12 +340,13 @@ static partial class TreeNav
         Require(Console.ReadLine() == "go","interrupted");
         failure = "changed";
         Check();
+        var selection = PassiveSelection(target.selectionItem);
         if (wanted != null) ConfirmSearch(target.selecting);
         var fresh = Read(level);
         Require(fresh != null && !fresh.done && fresh.selecting == target.selecting);
         Check();
         pending = true;
-        fresh.perform();
+        if (selection != null) selection.Select(TakeSelection); else fresh.perform();
         --remaining;
         long deadline = age.ElapsedMilliseconds + 1050;
         bool seen = false;
