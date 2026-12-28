@@ -1,5 +1,47 @@
 # Open Computer Use measurements
 
+## Windows puzzle editor in 0.106.0
+
+Both installed browsers ran on inactive Windows desktops with temporary
+profiles, blocked networking and a simulated foreground and input clock.
+The production helper refused the offline page. To test actual writes,
+the lab compiled the installed native source with one change to address
+validation. That test build accepts only the exact offline form.
+
+| Check | Chrome | Edge |
+| --- | --- | --- |
+| Advance through synthetic labels 3, 5, 7 and 10 | Passed | Passed |
+| Stop at the configured limit, resume, then undo | Passed | Passed |
+| Cancel after the first verified edit and undo it | Passed | Passed |
+| Reject a changed binding, changed expected text and nonempty start | Passed | Passed |
+| Observed changes to the form across the trial | 11 | 11 |
+| Calls to a language model | 0 | 0 |
+
+The form advanced on changes to its document. Neither browser emitted
+ordinary typing events. Editors that depend on those events may fail to
+advance. The installed lab also checked a blank password field and two
+fields in Chrome and a group in Edge. All three cases had zero changes.
+
+This form counts edits. It does not evaluate game answers. Separate
+unit tests exercise the constraint solver. The live game, real microphone
+input, physical cancellation latency and competing products were outside
+this trial. There is no live game success or speed claim.
+
+The installer upgraded a disposable 0.105.0 profile, retained the old app
+for recovery and kept its settings, saved routine and synthetic note through
+restart and uninstall.
+
+In a separate regression check, a synthesized spoken question opened the
+browser Task Manager in both Chrome and Edge with automatic navigation
+enabled. A second request recognized the existing window. Extensions,
+Settings and Privacy opened in both browsers. Downloads opened in Chrome.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed rules/chrome rules/msedge rules/chrome-password rules/msedge-group rules/chrome-multiple
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.browser_navigation_lab --installed
+```
+
 ## Saved Windows routines in 0.105.0
 
 The installed Windows build opened Downloads in Chrome and Search and

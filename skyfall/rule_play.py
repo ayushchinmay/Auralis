@@ -1,0 +1,176 @@
+"""Bounded, verified opening moves in a single, explicitly picked game editor."""
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import re
+from subprocess import TimeoutExpired
+
+from . import launch, named_window
+from .interruption import DispatchGuard
+from .ollama import ProbeError
+from .windows import compiled_helper, helper_process
+
+
+COMMANDS = {
+    "play the password game": "start",
+    "solve the password game": "start",
+    "play password game": "start",
+    "solve password game": "start",
+    "continue puzzle opening": "continue",
+    "undo puzzle opening": "undo",
+}
+LABELS = {"start": "Play opening", "continue": "Continue opening", "undo": "Undo opening"}
+READY = re.compile(r"ready ([0-9a-f]{64}) ([0-9]|10)")
+
+
+def request(text):
+    if type(text) is str and len(text) <= 80 and text.isascii() and text.isprintable():
+        return COMMANDS.get(" ".join(text.lower().split()).removeprefix("please ").removesuffix("."))
+
+
+@dataclass(frozen=True, repr=False)
+class Receipt:
+    pid: int
+    handle: int
+    identity: str
+    answer: str
+    rule: int
+
+    def valid(self, work):
+        from .rule_solver import candidate
+        return (self.pid == work.pid and self.handle == work.handle and type(self.rule) is int
+                and 0 <= self.rule <= 10 and type(self.identity) is str
+                and re.fullmatch("[0-9a-f]{64}", self.identity) and type(self.answer) is str
+                and any(candidate(i) == self.answer for i in range(min(10, self.rule + 1))))
+
+
+def _send(child, line):
+    child.stdin.write((line + "\n").encode("ascii"))
+    child.stdin.flush()
+
+
+class Refused(Exception):
+    pass
+
+
+def exchange(work, child, receive, task, check, stop, progress):
+    """A reply certifies the previous edit and supplies the next visible rule.
+    Only fixed, program-generated game pieces can travel toward the browser.
+    """
+    from .rule_solver import candidate
+    prior = work.rule_receipt if task != "start" else None
+    if task not in LABELS or (task != "start" and (type(prior) is not Receipt or not prior.valid(work))):
+        work.rule_receipt = None
+        return "stale"
+    identity = prior.identity if prior else None
+    last = prior.rule if prior else 0
+    answer = prior.answer if prior else ""
+    limit = min(8, work.session.config["safety"]["max_batch"])
+    count = 0
+    pending = False
+    try:
+        check()
+        _send(child, "start" if not prior else f"resume {identity} {answer}")
+        while True:
+            line = receive(cancelled=stop)
+            if line in ("page", "editor", "stale", "changed"):
+                if pending:
+                    return "uncertain"
+                if task != "start" and line == "stale":
+                    work.rule_receipt = None
+                return line
+            match = READY.fullmatch(line)
+            if not match or (identity and identity != match[1]):
+                raise Refused()
+            identity, rule = match[1], int(match[2])
+            if pending:
+                if rule < last:
+                    raise Refused()
+                work.rule_receipt = Receipt(work.pid, work.handle, identity, answer, rule)
+                pending = False
+                count += 1
+                if progress:
+                    progress(rule)
+            check()
+            if not count and ((not prior and rule > 3) or (prior and rule < last)):
+                if prior:
+                    work.rule_receipt = None
+                _send(child, "stop")
+                return "stale"
+            if task == "undo":
+                check()
+                pending = True
+                work.rule_receipt = None
+                _send(child, "clear")
+                if receive(cancelled=stop) != "cleared":
+                    raise Refused()
+                return "undone"
+            if rule == 10:
+                _send(child, "stop")
+                return "handoff"
+            if count and rule == last:
+                _send(child, "stop")
+                return "paused"
+            if count >= limit:
+                _send(child, "stop")
+                return "limit"
+            proposal = candidate(rule)
+            if proposal == answer or not re.fullmatch(r"[A-Za-z0-9!]{1,64}", proposal):
+                _send(child, "stop")
+                return "paused"
+            check()
+            last, answer = rule, proposal
+            work.rule_receipt = None
+            pending = True
+            _send(child, "set " + answer)
+    except (OSError, ProbeError, TimeoutExpired, Refused):
+        if pending:
+            return "uncertain"
+        return "interrupted" if stop.is_set() else "changed"
+
+
+def run(work, task, boundary, stop, *, progress=None):
+    if (os.name != "nt" or task not in LABELS or stop is None or not boundary or work.check is None
+            or work.writable is not True or type(work.pid) is not int or work.pid <= 0
+            or type(work.handle) is not int or work.handle <= 0):
+        raise ProbeError("tabs_window")
+    work._verify(stop)
+    pid, handle, lease = work.pid, work.handle, work.check
+    app = {"chrome.exe": "chrome", "msedge.exe": "msedge"}.get((lease.image_name() or "").lower())
+    if not app:
+        raise ProbeError("tabs_window")
+    if task != "start" and (type(work.rule_receipt) is not Receipt or not work.rule_receipt.valid(work)):
+        work.rule_receipt = None
+        return "stale"
+    status = None
+    with DispatchGuard(boundary, stop, target_focus=handle) as guard:
+        desktop = named_window.Desktop()
+        with launch.executable(app, desktop) as image, compiled_helper(work.session.run, "BrowserNav") as program:
+            def check():
+                guard.check()
+                work._verify(stop)
+                if (work.check is not lease or work.pid != pid or work.handle != handle
+                        or work.writable is not True or Path(lease.image_path() or "") != image):
+                    raise ProbeError("named_changed")
+                guard.check()
+
+            check()
+            named_window.focus_window(desktop, handle, stop, guard)
+            check()
+            if guard.boundary[1] != handle:
+                raise ProbeError("named_focus")
+            args = (str(pid), str(handle), app, "playrules", guard.signal.key)
+            try:
+                with helper_process(program, *args, run=work.session.run) as (child, receive):
+                    status = exchange(work, child, receive, task, check, stop, progress)
+                    if status in ("changed", "uncertain", "interrupted"):
+                        raise Refused()
+                    receive(cancelled=stop, eof=True)
+                check()
+            except (OSError, ProbeError, TimeoutExpired, Refused):
+                if status == "uncertain":
+                    return status
+                if stop.is_set():
+                    return "interrupted"
+                return "uncertain" if status in ("undone", "handoff", "limit", "paused") else "changed"
+    return status

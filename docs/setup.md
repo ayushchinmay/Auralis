@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.105.0
+# Install Open Computer Use 0.106.0
 
 ## Find a tab by its controls
 
@@ -334,6 +334,34 @@ Esc to stop. A menu may stay open. A change already submitted to the
 editor can still complete. If the result is uncertain, check **View →
 Appearance** before retrying.
 
+## Try the Password Game opening
+
+This Windows experiment is limited to the opening of
+[The Password Game](https://neal.fun/password-game/). Tests used an offline
+form. The live site's current editor and rule labels are unverified. Use
+only a fresh game and never enter a real password.
+
+1. Open the game in a regular Chrome or Edge window. Leave its editor blank
+   and visible. In **Ask**, use **Pick window** to connect to that browser.
+2. Type or say “Play the Password Game”. Check the preview and click
+   **Play opening**. Voice, Enter and the Sudoku permission only preview
+   this request.
+3. The cursor marks the editor and writes public puzzle text. The website
+   can see that text. Each new move requires visible progress. Move the
+   mouse or press Esc to stop. An edit already sent may take effect.
+4. At Rule 10, take over in the browser. The app leaves human verification
+   and all subsequent rules to you. If the move limit was reached earlier,
+   try “Continue puzzle opening” and click **Continue opening**.
+
+To clear the last verified entry, keep the same connection, type “Undo
+puzzle opening” and click **Undo opening**. The text must still match.
+Clearing the editor cannot undo what the site has seen or reset its progress.
+Changing connections or closing the app discards the undo record.
+
+If you see **Editor unavailable**, the browser may expose a group instead
+of a writable text box. Other fields, embedded frames, existing text or a
+different page layout can also prevent a safe edit. Keep playing manually.
+
 ## Solve a Sudoku
 
 Start in **Ask** with the PID empty. If you picked an app earlier,
@@ -649,8 +677,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.105.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.105.0.txt)
+1. Get **Open-Computer-Use-0.106.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.106.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

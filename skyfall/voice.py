@@ -313,6 +313,9 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 for phrase in COMMANDS:
                     phrases[phrase] = phrase.capitalize().replace("vs code", "VS Code")
             if browser in ("chrome.exe", "msedge.exe"):
+                from .rule_play import COMMANDS as opening_commands
+                for phrase in opening_commands:
+                    phrases[phrase] = phrase.capitalize()
                 from .navigation import SECTIONS, intent
                 if browser == "chrome.exe":
                     from .chrome_appearance import COMMANDS

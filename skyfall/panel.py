@@ -17,6 +17,7 @@ from .interruption import ApprovalStop, input_boundary
 from .ollama import ModelStop, Ollama, ProbeError
 from .probe import inventory
 from .routine_panel import RoutinePanel, routine_request
+from .rule_play import LABELS as RULE_ACTIONS, request as rule_request
 from .session import Session
 from .tabs import Strip
 from .voice import listen
@@ -45,6 +46,10 @@ def _picked_window(panel):
 
 def _picked_code(panel):
     return _picked_window(panel) and panel.target_image.lower() == "code.exe"
+
+
+def _game_browser(panel):
+    return _picked_window(panel) and panel.target_image.lower() in ("chrome.exe", "msedge.exe")
 
 
 def _code_task(panel):
@@ -743,6 +748,8 @@ class Panel(RoutinePanel):
         self.entry.icursor("end")
         if routine_request(draft.text):
             return self.request_routine(automatic=True)
+        if rule_request(draft.text):
+            return self.preview_rules()
         if _code_task(self):
             return self.preview_code()
         if self.automatic_action() is True:
@@ -865,6 +872,8 @@ class Panel(RoutinePanel):
         if os.name == "nt" and self.ask_mode.get():
             if routine_request(self.text.get()):
                 return "Run routine" if self.reviewed_routine and self.routine_scope() else None
+            if task := rule_request(self.text.get()):
+                return RULE_ACTIONS[task] if _game_browser(self) else None
             if _code_task(self):
                 return "Change VS Code" if _picked_code(self) else None
             named = self.work.pid is None and not self.pid_text.get().strip() and not self.target_image
@@ -1017,6 +1026,23 @@ class Panel(RoutinePanel):
             self.message("Switch by title", "Match one open tab locally. Titles can be misleading. "
                          "Switching can reveal the page or resume its activity.")
 
+    def preview_rules(self):
+        if not _game_browser(self):
+            self.message("Pick the game window", "Use Pick window for the game on neal.fun in Chrome or Edge.")
+            return
+        task = rule_request(self.text.get())
+        if task == "start":
+            self.message("Experimental opening", "Writes public game text to a blank editor on neal.fun. "
+                         "The site can read it. Stops at Rule 10 or sooner. Choose Play opening to begin.")
+        elif not self.work.rule_receipt:
+            self.message("No verified move", "Keep the original game window connected after playing the opening.")
+        elif task == "undo":
+            self.message("Clear this entry", "Only the unchanged game entry from this session can be cleared. "
+                         "The game may keep its progress. Choose Undo opening to confirm.")
+        else:
+            self.message("Continue the opening", "Checks the last entry, then plays up to Rule 10. "
+                         "The site can read the text. Choose Continue opening to confirm.")
+
     def preview_code(self):
         from .code_appearance import OPTIONS
         task = _code_task(self)
@@ -1057,6 +1083,10 @@ class Panel(RoutinePanel):
             if preview or automatic:
                 return self.request_routine(automatic=automatic and not preview)
             return self.run_routine(self.reviewed_routine[0], automatic=False)
+        if action in RULE_ACTIONS.values():
+            if (preview or automatic or not _game_browser(self)
+                    or (action != "Play opening" and not self.work.rule_receipt)):
+                return self.preview_rules()
         if action == "Change VS Code":
             task = _code_task(self)
             if (preview or automatic or not task or not _picked_code(self)
@@ -1088,6 +1118,13 @@ class Panel(RoutinePanel):
             self.message("Stopped", "Could not monitor input. Try picking the window again.")
             return
         self.stop.clear()
+        if action in RULE_ACTIONS.values():
+            self.message("Checking game…", "Move the mouse or press Esc to stop.")
+            self.dispatch(lambda: self.work.play_rules(
+                text, boundary=boundary, stop=self.stop,
+                progress=lambda n: self.app_updates.put((n-1, 10, "Game rule")) if n else None),
+                lambda result: self.message(result.title, result.detail))
+            return
         if action in TAB_ACTIONS:
             self.message("Checking tabs…", "Move the mouse or press Esc to stop.")
             self.dispatch(lambda: self.work.explore_tabs(
@@ -1312,6 +1349,8 @@ class Panel(RoutinePanel):
             self.open_button.configure(state="disabled")
         if action == "Change VS Code" and _code_task(self)[0] == "undo" and not self.work.code_receipt:
             self.open_button.configure(state="disabled")
+        if action in ("Continue opening", "Undo opening") and not self.work.rule_receipt:
+            self.open_button.configure(state="disabled")
         for widget in (self.entry, self.pid, self.checkbox, self.mode_button, self.ask_button):
             widget.configure(state=state)
         if os.name == "nt":
@@ -1324,7 +1363,10 @@ class Panel(RoutinePanel):
             self.move_button.configure(state=state)
         if not self.plan:
             self.apply.configure(state="disabled")
-        if action in PUZZLE_ACTIONS:
+        if action in RULE_ACTIONS.values():
+            if not self.work.rule_receipt:
+                self.undo.configure(state="disabled")
+        elif action in PUZZLE_ACTIONS:
             if not self.work.sudoku_receipt:
                 self.undo.configure(state="disabled")
         elif action in ("Switch tab", "Restore tab"):
@@ -1353,6 +1395,7 @@ class Panel(RoutinePanel):
         self.clear_routine_permissions()
         self.work.title_receipt = None
         self.work.code_receipt = None
+        self.work.rule_receipt = None
         self.work.tab_replay = ""
         self.work.sudoku_receipt = self.work.sudoku_target = None
         self.auto_sites.set(False)
@@ -1392,6 +1435,8 @@ class Panel(RoutinePanel):
                        if self.auto_open.get() else "Choose Open to bring one matching window forward. Enter previews.")
                 if routine_request(self.text.get()):
                     self.message("Run a routine", "Use Preview to inspect the steps or Routines to manage saved names.")
+                elif rule_request(self.text.get()):
+                    self.preview_rules()
                 elif _code_task(self):
                     self.preview_code()
                 elif self.navigation_action() in PUZZLE_ACTIONS:
@@ -1417,6 +1462,8 @@ class Panel(RoutinePanel):
                     self.preview_code()
                 else:
                     self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
+            elif rule_request(self.text.get()):
+                self.preview_rules()
             elif _code_task(self):
                 self.preview_code()
             elif _desktop_tabs(self):
@@ -1642,6 +1689,8 @@ class Panel(RoutinePanel):
             self.dispatch(self.session.release_model, lambda _: self.reset())
 
     def quick(self, text):
+        if text == "undo" and self.navigation_action() in RULE_ACTIONS.values() and self.work.rule_receipt:
+            text = "Undo puzzle opening"
         if text == "undo" and self.navigation_action() in PUZZLE_ACTIONS and self.work.sudoku_receipt:
             text = "Undo Sudoku"
         if text == "replay" and self.ask_mode.get() and self.work.tab_replay:
@@ -1723,6 +1772,7 @@ class Panel(RoutinePanel):
     def mode_changed(self, *, initial=False):
         self.clear_routine_permissions()
         self.work.sudoku_receipt = self.work.sudoku_target = None
+        self.work.rule_receipt = None
         self.work.app_replay = None
         find = self.find_mode.get()
         for button in (self.undo, self.replay, self.apply, self.forget, self.remember, self.crop_button, self.names_button):
@@ -1799,6 +1849,8 @@ class Panel(RoutinePanel):
         text, ai = self.text.get().strip(), self.ai.get()
         if routine_request(text):
             return self.request_routine(automatic=False)
+        if rule_request(text):
+            return self.preview_rules()
         if _code_task(self):
             return self.preview_code()
         if self.navigation_action() in TAB_ACTIONS:

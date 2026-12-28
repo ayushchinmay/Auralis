@@ -196,6 +196,7 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
         extras.append(str(source.with_name("BrowserPages.cs")))
         extras.append(str(source.with_name("ChromeAppearance.cs")))
         extras.append(str(source.with_name("Sudoku.cs")))
+        extras.append(str(source.with_name("RuleEditor.cs")))
         extras.append(str(source.with_name("PassiveValue.cs")))
     if name == "WakeSample":
         source = source.with_name("WakeBridge.cs")

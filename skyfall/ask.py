@@ -112,6 +112,7 @@ class Workspace:
         self.sudoku_receipt = None
         self.chrome_receipt = None
         self.code_receipt = None
+        self.rule_receipt = None
         self.title_receipt = None
 
     @property
@@ -163,6 +164,7 @@ class Workspace:
         self.sudoku_receipt = None
         self.chrome_receipt = None
         self.code_receipt = None
+        self.rule_receipt = None
         self.title_receipt = None
         self.pid = self.check = None
         self.writable = False
@@ -455,6 +457,28 @@ class Workspace:
                 "uncertain": ("Check Appearance", "Could not verify the final value. Check Chrome before trying again."),
             }[state]
         return Review("chrome_appearance", title, note, state)
+
+    def play_rules(self, text, *, boundary, stop, progress=None):
+        from .rule_play import request, run
+        self.discard()
+        task = request(text)
+        if task is None:
+            return Review("rule_play", "Check the request", "Try “Play the Password Game”.", "abstain")
+        state = run(self, task, boundary, stop, progress=progress)
+        self.session.run.emit(dict(event="rule_play", status=state))
+        title, note = {
+            "page": ("Check the page", "Pick the original game tab on neal.fun. Challenges and other sites are excluded."),
+            "editor": ("Editor unavailable", "Use a blank, visible game editor. This browser layout may be unsupported."),
+            "changed": ("Game changed", "Could not verify the game. No further actions will run."),
+            "paused": ("No new rule", "Check the game. You can review undo or continue if the next rule appears."),
+            "limit": ("Move limit reached", "Use “Continue puzzle opening” after reviewing the game."),
+            "stale": ("Game changed", "The page, editor or text no longer matches. No edits were sent."),
+            "uncertain": ("Check the game", "An edit may have gone through. No automatic retry."),
+            "interrupted": ("Stopped", "No more moves queued. Check the editor before continuing."),
+            "handoff": ("Rule 10 visible", "Take over in the browser for the remaining rules."),
+            "undone": ("Editor cleared", "Verified that the game editor is empty. Game progress may remain."),
+        }[state]
+        return Review("rule_play", title, note, state)
 
     def sudoku(self, text, *, boundary, stop, preview=False, progress=None):
         from . import puzzle_window

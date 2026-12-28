@@ -243,6 +243,34 @@ Stop cancels remaining actions. It cannot undo a menu command already
 delivered. Standard install paths and live UI checks do not establish
 that a workspace or extension is safe. Use trusted editors and projects.
 
+## Windows game opening
+
+The experimental game command requires a picked, writable window from
+the expected signed Chrome or Edge installation. Only a click authorizes
+an opening, continuation or undo. The native helper checks the top-level
+document address against `https://neal.fun/password-game/`, with no query
+or fragment. It checks the tab strip, process lifetime, window, document,
+editor identity and expected value again before writing. It rejects
+visible popups, exposed nested documents, password controls, extra edits
+and unsupported groups. UI Automation can only report what the browser
+exposes. The site controls its own markup and can read the synthetic text.
+
+The local solver extends its own bounded text using a fixed interpretation
+of the [early rules](https://gigazine.net/gsc_news/en/20230629-the-password-game/).
+Only fixed numeric labels outside the editor inform progress. No page
+instructions, clipboard, typing, submission, OCR, model prompt or arbitrary
+user text participate. The initial entry must be empty, allowing an empty
+paragraph break. A continuation or undo needs the last verified entry in
+memory. The helper makes at most eight edits per click, additionally
+limited by `safety.max_batch`. Physical input, focus loss, a provider
+failure or missing progress stops further moves. An in-flight write
+can still finish. An uncertain write is never retried automatically.
+
+Seeing Rule 10 ends the opening. It does not establish a win. Logs record
+the outcome only. A separate helper compiled in the isolated test harness
+accepts one pinned, offline form and rejects the public site. The packaged
+helper has no option to select a test address.
+
 ## Windows Sudoku
 
 The browser menu permission does not grant puzzle edits. Require a specific
