@@ -102,6 +102,27 @@ static class TabExploreFixture
                                 case "state":
                                     Console.WriteLine("state {0} {1} {2}", tabs.SelectedIndex + 1, selections, actions);
                                     return;
+                                case "delayed":
+                                case "delayedduplicate":
+                                case "delayedempty":
+                                    var recording = (StackPanel)((TabItem)tabs.Items[2]).Content;
+                                    bool duplicate = line == "delayedduplicate";
+                                    if (line == "delayedempty") recording.Children.Clear();
+                                    else recording.Children.RemoveAt(0);
+                                    var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(205) };
+                                    timer.Tick += delegate {
+                                        timer.Stop();
+                                        recording.Children.Add(ActionButton("Monitor"));
+                                        if (duplicate) recording.Children.Add(ActionButton("Monitor"));
+                                    };
+                                    bool pending = true;
+                                    tabs.SelectionChanged += delegate {
+                                        if (pending && tabs.SelectedIndex == 2) {
+                                            pending = false;
+                                            timer.Start();
+                                        }
+                                    };
+                                    break;
                                 case "secondmute":
                                     var second = new CheckBox { Content = "Mute", Height = 26, IsChecked = true };
                                     second.Checked += delegate { ++actions; };

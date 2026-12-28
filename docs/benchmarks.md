@@ -1,5 +1,23 @@
 # Open Computer Use measurements
 
+## Windows development branch · Slow desktop tabs
+
+In the offscreen WPF fixture the Recording tab added a Monitor button
+on a 205 ms timer after selection. The Windows source build found it
+on an explicitly named page, during a search across initially empty
+content and on a previously learned shortcut. The named and shortcut
+cases each needed one tab selection. Two late buttons with the same
+name caused a return to the starting tab. WPF counted selections
+independently. No button was pressed and no model was called.
+
+The helper polls at 55 ms intervals with a 350 ms grace period for
+missing controls on eligible pages. UI Automation and confirmation
+reads add time. Slower pages can still be missed.
+
+```powershell
+python -B -m benchmarks.tab_explore_lab
+```
+
 ## Windows development branch · Conditional routines
 
 On a private Windows desktop with disposable Chrome and VS Code profiles,

@@ -109,8 +109,9 @@ sealed partial class TabBridge
         return "unknown";
     }
 
-    string[] Matches(View view, ControlType role, string label, EventWaitHandle stop, bool read = false)
+    string[] Matches(View view, ControlType role, string label, EventWaitHandle stop, bool read, out bool empty)
     {
+        empty = true;
         CheckInput(stop);
         var cache = new CacheRequest { TreeScope = TreeScope.Element };
         foreach (var prop in new[] { AutomationElement.ProcessIdProperty, AutomationElement.IsEnabledProperty,
@@ -135,6 +136,10 @@ sealed partial class TabBridge
                 CheckInput(stop);
                 var c = child.Cached;
                 Require(c.ProcessId == app.Id, "owner");
+                // WPF can expose the tab header or a loading caption as
+                // children before the page contains any interactive controls.
+                if (!Container(c.ControlType) && c.ControlType != ControlType.Text &&
+                    c.ControlType != ControlType.Image && Visible(child)) empty = false;
                 if ((c.ControlType != role && !Container(c.ControlType)) ||
                     !c.IsEnabled || !Visible(child) || c.IsPassword ||
                     !NoPattern(child, AutomationElement.IsValuePatternAvailableProperty, ValuePattern.Pattern) ||
@@ -159,15 +164,31 @@ sealed partial class TabBridge
         return matches.ToArray();
     }
 
-    string[] InspectPage(View state, ControlType role, string label, EventWaitHandle stop, bool read)
+    // Only a newly selected page can earn a loading grace period. An empty
+    // page, explicit destination or verified hint may still be populating.
+    // Never retry a selection or accept a changed positive observation.
+    string[] InspectPage(View state, ControlType role, string label, EventWaitHandle stop, bool read,
+                         bool moved, bool targeted)
     {
-        var matches = Matches(state, role, label, stop, read);
-        Require(!stop.WaitOne(55), "cancelled");
-        var fresh = Observe(state, stop);
-        Require(fresh.current == state.current &&
-                matches.SequenceEqual(Matches(fresh, role, label, stop, read)) &&
-                Observe(state, stop).current == state.current, "stale");
-        return matches;
+        var age = Stopwatch.StartNew();
+        bool empty;
+        var matches = Matches(state, role, label, stop, read, out empty);
+        bool settling = moved && (targeted || empty);
+        for (;;)
+        {
+            Require(!stop.WaitOne(55), "cancelled");
+            var fresh = Observe(state, stop);
+            Require(fresh.current == state.current, "stale");
+            var next = Matches(fresh, role, label, stop, read, out empty);
+            if (settling && matches.Length == 0 && (next.Length > 0 ||
+                ((targeted || empty) && age.ElapsedMilliseconds < 350)))
+            {
+                matches = next;
+                continue;
+            }
+            Require(matches.SequenceEqual(next) && Observe(state, stop).current == state.current, "stale");
+            return matches;
+        }
     }
 
     View SeekMove(View state, int destination, int origin, EventWaitHandle stop,
@@ -183,7 +204,8 @@ sealed partial class TabBridge
         Require(fresh.current == state.current, "stale");
         if (role != ControlType.TabItem)
         {
-            Require(evidence.SequenceEqual(Matches(fresh, role, label, stop, read)), "stale");
+            bool empty;
+            Require(evidence.SequenceEqual(Matches(fresh, role, label, stop, read, out empty)), "stale");
             fresh = Observe(state, stop);
             Require(fresh.current == state.current, "stale");
         }
@@ -299,7 +321,7 @@ sealed partial class TabBridge
                 int target = state.namedTab;
                 if (tab != null && target != origin)
                     state = SeekMove(state, target, origin, stop, ControlType.TabItem, tab, null);
-                var matches = InspectPage(state, role, label, stop, read);
+                var matches = InspectPage(state, role, label, stop, read, state.current != origin, tab != null);
                 int count = tab == null ? state.selectors.Length : 0;
                 bool jump = matches.Length == 0 && hint != null && preferred <= count &&
                             preferred != origin && max >= 2 &&
@@ -311,13 +333,13 @@ sealed partial class TabBridge
                     if (jump)
                     {
                         state = SeekMove(state, preferred, origin, stop, role, label, matches, read, true);
-                        matches = InspectPage(state, role, label, stop, read);
+                        matches = InspectPage(state, role, label, stop, read, moved: true, targeted: true);
                     }
                     for (int i = 1; count <= max && i <= count && matches.Length == 0; ++i)
                     {
                         if (i == origin || (jump && i == preferred)) continue;
                         state = SeekMove(state, i, origin, stop, role, label, matches, read);
-                        matches = InspectPage(state, role, label, stop, read);
+                        matches = InspectPage(state, role, label, stop, read, moved: true, targeted: false);
                     }
                     result = matches.Length == 1 ? "found" : matches.Length > 1 ? "ambiguous" :
                              count > max ? "limit" : "missing";

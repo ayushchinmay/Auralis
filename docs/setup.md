@@ -343,6 +343,12 @@ rechecks both the selected tab and the checkbox before applying it.
 You can also type “Find a setting to make long lines fit in the editor
 on the Display tab”. The model cannot choose a different tab.
 
+When a newly selected tab looks empty, the cursor briefly checks again
+for controls that load late. It also does this on a named tab or a
+previously verified shortcut when other controls are already visible.
+The cursor waits without selecting the tab again. A new match must
+appear in two consecutive checks. Press Esc or move the mouse to stop.
+
 Without a tab name, the cursor checks the current page first. When you ask
 to open the tab containing a control, it can try the last verified tab next.
 It checks the tab identity and looks for the control again. If the control

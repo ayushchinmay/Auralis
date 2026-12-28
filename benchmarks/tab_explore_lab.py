@@ -160,6 +160,28 @@ def routes(work, send):
     replay(work, send, repeat_intent=True)
 
 
+def delayed_page(work, send, mutation):
+    prior = 0
+    text = "Find the Monitor button on the Recording tab"
+    if mutation == "hint":
+        check(explore(work, MONITOR).outcome == "opened", "could not learn shortcut")
+        restore(work, send, 3, 2)
+        prior = 3
+        text = MONITOR
+    elif mutation == "delayedempty":
+        text = MONITOR
+    send("delayed" if mutation == "hint" else mutation)
+    with patch.dict(work.session.config["safety"], max_batch=4 if mutation == "delayedempty" else 2):
+        result = explore(work, text)
+    if mutation == "delayedduplicate":
+        check(result.outcome == "ambiguous" and send("state") == (1, 2), "late duplicate did not restore")
+    else:
+        moves = 2 if mutation == "delayedempty" else 1
+        check(result.outcome == "opened" and send("state") == (3, prior + moves),
+              f"late control {mutation} {result.outcome}")
+        restore(work, send, 3, prior + moves)
+
+
 def learned_route(work, send, mutation):
     check(explore(work, ZOOM).outcome == "opened" and send("state") == (4, 3), "first route")
     restore(work, send, 4, 3)
@@ -253,6 +275,9 @@ def exercise(*, installed=False, ai=False):
                     routes(work, send)
                 with fixture(program, config, run) as (work, send):
                     scoped_routes(work, send)
+                for mutation in ("delayed", "delayedempty", "delayedduplicate", "hint"):
+                    with fixture(program, config, run) as (work, send):
+                        delayed_page(work, send, mutation)
                 for mutation in ("forget", "rename", "move", "fallback"):
                     with fixture(program, config, run) as (work, send):
                         learned_route(work, send, mutation)
@@ -263,7 +288,7 @@ def exercise(*, installed=False, ai=False):
                         stale(work, send, mutation)
                 with fixture(program, config, run) as (work, send):
                     stale_undo(work, send)
-                report = dict(shortcut_checks=4, scoped=True, opened=12, inquiries=5, undo=8, restored=5, stop=True, stale=2, stale_undo=True, first_ms=first)
+                report = dict(delayed_checks=4, shortcut_checks=4, scoped=True, opened=12, inquiries=5, undo=8, restored=5, stop=True, stale=2, stale_undo=True, first_ms=first)
         check(run.events and not any(term in str(run.events).lower() for term in (
             "general", "playback", "recording", "advanced", "monitor", "mute", "channels", "zoom in",
             "private", "balance", "width", "synthetic entry", "dormant", "landscape", "things bigger",
