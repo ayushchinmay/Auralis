@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from threading import Event
+from threading import Event, Thread
 import time
 import tkinter as tk
 from unittest.mock import patch
@@ -148,12 +148,22 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, spe
         helper = None
         positions = set()
 
+        # Sample independently of Tk. A busy panel can spend several pointer
+        # frames in one update, especially during a cold installed launch.
+        finished = Event()
+        def sample_pointer(process):
+            while not finished.is_set() and process.poll() is None:
+                positions.update(lab.layers(desk, process.pid))
+                finished.wait(.002)
+
         class ObservePointer(subprocess.Popen):
             def __init__(self, args, *extra, **kwargs):
                 nonlocal helper
                 super().__init__(args, *extra, **kwargs)
                 if isinstance(args, list) and args[4:5] == ["tasks"]:
                     helper = self
+                    self.sampler = Thread(target=sample_pointer, args=(self,), daemon=True)
+                    self.sampler.start()
 
         def wait():
             deadline = time.monotonic()+15
@@ -161,8 +171,6 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, spe
                 lab.isolated(desk, name)
                 check(time.monotonic() < deadline, "panel timeout")
                 root.update()
-                if helper is not None and helper.poll() is None:
-                    positions.update(lab.layers(desk, helper.pid))
                 time.sleep(.006 if helper is not None else .015)
             root.update()
 
@@ -208,9 +216,14 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, spe
                     before = len(run.events)
                     if not rows:
                         with foreground(desk, name, hwnd, root.winfo_id()), patch.object(subprocess, "Popen", ObservePointer):
-                            panel.voice_draft(draft)
-                            wait()
-                            check(helper is not None, "helper missing")
+                            try:
+                                panel.voice_draft(draft)
+                                wait()
+                            finally:
+                                finished.set()
+                                if helper is not None:
+                                    helper.sampler.join(2)
+                            check(helper is not None and not helper.sampler.is_alive(), "helper missing or sampler stalled")
                             check(len(positions) >= 3, app + " pointer positions " + str(sorted(positions)) +
                                   " " + panel.detail.cget("text"))
                             check(not lab.layers(desk, helper.pid), "pointer left behind")
@@ -270,7 +283,7 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.159.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.160.0") if "--installed" in sys.argv else None
         if "--chrome-history" in sys.argv:
             for mode in ("open", "stop"):
                 os.environ["OCU_HISTORY_TRIAL"] = mode

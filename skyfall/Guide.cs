@@ -779,9 +779,9 @@ internal sealed class NavigationPointer : IDisposable
             double duration = 0, lastMs = 0, frameMs = 0, fraction = 1;
             PointF previous = PointF.Empty;
             var clock = new Stopwatch();
-            bool moving = false, caption = true;
+            bool moving = false, caption = true, firstLabel = false;
             var signals = new Threads.WaitHandle[] { cancel, wake };
-            while (Threads.WaitHandle.WaitAny(signals, moving ? 14 : 200) != 0) {
+            while (Threads.WaitHandle.WaitAny(signals, moving || firstLabel ? 10 : 200) != 0) {
                 Application.DoEvents();
                 lock (gate) {
                     if (closed || cancel.WaitOne(0)) return;
@@ -802,7 +802,7 @@ internal sealed class NavigationPointer : IDisposable
                         lastMs = 0;
                         caption = true;
                         clock.Restart();
-                    } else if (!moving) {
+                    } else if (!moving && !firstLabel) {
                         // Don't leave a previous app's caption on top of the next one during startup.
                         if (move == null || !move.TemporaryCaption || !caption || clock.ElapsedMilliseconds < 600)
                             continue;
@@ -819,19 +819,22 @@ internal sealed class NavigationPointer : IDisposable
                 tip = move.Position(start, t);
                 // Expand the pointer frame only for nearby labels.
                 int r = (int)Math.Ceiling(42 * move.Scale);
-                var frame = moving || !caption ? Rectangle.Intersect(move.Screen,
+                // Paint the cold pointer before loading text rendering. If a new target
+                // arrives on the next tick, skip the obsolete first label entirely.
+                firstLabel = first && !moving && speed > 0;
+                var frame = moving || !caption || firstLabel ? Rectangle.Intersect(move.Screen,
                     new Rectangle((int)tip.X-r, (int)tip.Y-r, 2*r, 2*r)) : move.Bounds;
                 if (cancel.WaitOne(0)) return;
                 if (moving && caption && move.Reveal(tip, t) > 0)
                     frame = Rectangle.Union(frame, move.Bounds);
-                layer.RenderAt(frame, g => move.Draw(g, start, tip, t, caption));
+                layer.RenderAt(frame, g => move.Draw(g, start, tip, t, caption && !firstLabel));
                 if (first) {
                     // Never block a UIA post on a Windows display call.
                     if (closed || cancel.WaitOne(0)) return;
                     layer.ShowPassive();
                     first = false;
                 }
-                if (Painted != null) Painted(layer.Handle, tip, !moving);
+                if (Painted != null && !firstLabel) Painted(layer.Handle, tip, !moving);
             }
         } catch (Exception) {
             // A lost display or cancelled request must never retry a UI action.

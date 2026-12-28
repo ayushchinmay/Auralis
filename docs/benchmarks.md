@@ -1,5 +1,45 @@
 # Open Computer Use measurements
 
+## Windows 0.160.0 - Installed checks
+
+In disposable profiles, the [Windows installer](SHA256SUMS-0.160.0.txt)
+passed fresh install, legacy update, restart, modified runtime refusal,
+uninstall and reinstall. The initial restart test searched for the former
+task progress label. Updating that test to use the new label fixed it
+without changing the installer. Updating 0.159.0 retained the saved
+routine, configuration, recovery copy and synthetic note. The note and
+routine survived uninstall.
+
+The setup window appeared after 2.32 s. Three panel launches took
+1.23 to 1.68 s. In the stalled menu fixture, the three polling trials
+returned in 8 to 19 ms after interruption. These timings describe the
+fixture on one laptop.
+
+On a private desktop with simulated focus and input, a synthesized
+voice request opened Audio Settings in a blank Audacity 3.7.6 profile.
+It verified 100 ms and 44,100 Hz for both rates. The initial navigation
+and read took 2.43 s, the repeat 452 ms and a return from Playback
+526 ms. These measurements exclude speech recognition. No model was
+called. The microphone was not used.
+
+The original installer candidate opened Chrome Task Manager but the
+observer recorded only two vertical overlay positions in three runs.
+Sampling separately from the Tk event loop alone did not resolve this.
+The revised renderer draws the first pointer before its caption and
+checks for a new target after 10 ms. With the rebuilt installer the
+observer saw four vertical positions each in Chrome and Edge, then
+verified cleanup. Ten Chrome and five Edge operations passed. Layer
+bounds can change as captions appear, so these counts cannot establish
+frame rate or cursor travel distance.
+
+One Chrome trial during concurrent browser tests opened Task Manager
+but could not verify CPU readings. It withheld the answer. After the
+other browser trials closed, both browsers passed the CPU, memory and
+combined questions with synthetic speech. Reusing an open Task Manager
+took 670 ms in Edge and 701 ms in Chrome for the combined request,
+excluding recognition. Both withheld readings under simulated interruption.
+These individual runs do not establish the cause of the initial failure.
+
 ## Windows development build after 0.158.0
 
 A synthetic preferences window offered both an Audio category with a
