@@ -184,6 +184,8 @@ foreach($node in $root.FindAll([System.Windows.Automation.TreeScope]::Descendant
     if($type -in 'List','ToolBar' -and $c.Name -ceq 'Source Control actions'){$source=$true}
     # VS Code exposes the search placeholder as Text in a fresh profile.
     if($type -eq 'Window' -and $c.Name -eq 'Settings'){$settings=$true}
+    if($type -eq 'Group' -and $c.Name -ceq 'Settings' -and
+       $c.ClassName.Split(' ') -contains 'settings-toc-wrapper'){$settings=$true}
     if($type -eq 'TabItem' -and $c.Name -ceq 'Settings' -and $c.ClassName.Split(' ') -contains 'active'){
         $settings=$node.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected
     }
@@ -383,7 +385,7 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                     def events():
                         return [r for r in run.events if r["event"] == "editor_navigation"]
 
-                    if task == "layout-tabs":
+                    if task in ("layout-tabs", "layout-single", "layout-none"):
                         for title, key in (("Settings", "codeprefs"), ("Keyboard Shortcuts", "bindings"),
                                            ("Settings", "codeprefs")):
                             for status in ("opened", "present"):

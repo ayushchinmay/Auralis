@@ -1,5 +1,20 @@
 # Open Computer Use measurements
 
+## VS Code preferences with single or hidden tabs
+
+In separate VS Code profiles on a private Windows desktop, the source
+build opened Settings, Keyboard Shortcuts and Settings again. It also
+recognized each immediate repeat without another selection. All six
+requests passed in each of the single, hidden and multiple tab layouts
+with modal editors off. Each profile started with a disposable file named
+Settings. A separate accessibility observer checked each destination.
+Both commands also passed individually in the default layout. The trials
+used no language model. Split editor groups were outside this test.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab code/layout-none code/layout-single code/layout-tabs code/codeprefs code/bindings
+```
+
 ## Windows WPF menu dispatch
 
 On the same private desktop fixture as the two-submenu trial below,

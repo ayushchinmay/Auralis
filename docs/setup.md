@@ -1693,6 +1693,13 @@ window or a compact menu hides **View**, it first opens **More** or
 follow the nested **File → Preferences** path. You can leave the
 window at its current size.
 
+In the Windows development build, **Open Settings in VS Code** and
+**Open Keyboard Shortcuts in VS Code** also work with a single tab or
+hidden tabs when VS Code opens those pages in the editor. Use one editor
+group and the English interface. The assistant checks the built-in page
+controls and leaves an already open page in place. A file named Settings
+does not count as the Settings page.
+
 Going through **View** for a missing sidebar tab costs one extra
 action. Opening the compact menu costs one more. The cursor reserves
 the actions for later steps and app launches first. If there is no

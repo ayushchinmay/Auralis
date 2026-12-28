@@ -194,13 +194,40 @@ static partial class EditorNav
             box.Top >= center.Bottom-2 && box.Left >= left.Left-16 && box.Right <= right.Right+16;
     }
 
-    // With workbench.editor.useModal off, the destination lives in the
-    // editor strip. Never inspect editor contents or trust a filename alone.
+    // Single and hidden tabs have no selected tab peer. Match the built-in
+    // page's fixed chrome, never a document title, edit value or list row.
+    static bool PreferencePage(AutomationElement editor, string key)
+    {
+        // A visible page in an inactive split must not count as the destination.
+        var headers = Children(editor, ControlType.Group).Where(n => Visible(n) && Has(n,"title")).Take(2).ToArray();
+        Require(headers.Length == 1 && !Has(headers[0],"tabs"));
+        if (key == "codeprefs") {
+            var instance = Children(editor, ControlType.Group).SingleOrDefault(n =>
+                Visible(n) && Has(n,"editor-instance"));
+            if (instance == null) return false;
+            var page = Children(instance, ControlType.Group).SingleOrDefault(n =>
+                Visible(n) && Has(n,"settings-editor"));
+            return page != null && Children(page, ControlType.Tree, "Settings")
+                .SingleOrDefault(n => Visible(n) && Has(n,"settings-editor-tree") && Has(n,"monaco-list")) != null;
+        }
+        var list = Children(editor, ControlType.List, "Keybindings")
+            .SingleOrDefault(n => Visible(n) && Has(n,"monaco-list"));
+        if (list == null) return false;
+        var search = Children(editor, ControlType.Edit).SingleOrDefault(n => Visible(n) && Has(n,"input"));
+        if (search == null || !Regex.IsMatch(search.Current.Name, @"\AShowing [0-9]{1,7} Keybindings\b"))
+            return false;
+        var toolbar = TreeWalker.ControlViewWalker.GetNextSibling(search);
+        return toolbar != null && Visible(toolbar) && toolbar.Current.ControlType == ControlType.ToolBar &&
+            Has(toolbar,"actions-container") && Automation.Compare(editor,TreeWalker.ControlViewWalker.GetParent(toolbar));
+    }
+
+    // With workbench.editor.useModal off, verify the active built-in editor.
     static bool PreferenceTab(AutomationElement work, string expected, string key)
     {
         var editor = Children(work, ControlType.Group).SingleOrDefault(n =>
-            Visible(n) && Has(n,"part") && Has(n,"editor") && Has(n,"editor-tabs-multiple"));
+            Visible(n) && Has(n,"part") && Has(n,"editor"));
         if (editor == null) return false;
+        if (!Has(editor,"editor-tabs-multiple")) return PreferencePage(editor,key);
         var strip = Children(editor, ControlType.Group).Where(n => Visible(n) && Has(n,"title") && Has(n,"tabs"))
             .SelectMany(n => Children(n, ControlType.Tab))
             .Where(n => Visible(n) && Has(n,"tabs-container")).Take(2).ToArray();

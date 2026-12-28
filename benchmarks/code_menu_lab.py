@@ -243,8 +243,10 @@ def measure(name, home, style, *, exercise=None, layout=None):
         if layout == "options":
             settings["extensions.autoUpdate"] = "off"
     elif layout:
-        check(nested and layout in ("hidden", "top", "bottom", "remap", "minimal", "compact", "narrow", "tabs"), "unknown layout")
-        if layout == "tabs":
+        check(nested and layout in ("hidden", "top", "bottom", "remap", "minimal", "compact", "narrow", "tabs", "single", "none"), "unknown layout")
+        if layout in ("tabs", "single", "none"):
+            if layout != "tabs":
+                settings["workbench.editor.showTabs"] = layout
             settings["workbench.editor.useModal"] = "off"
         elif layout == "compact":
             settings["window.menuBarVisibility"] = "compact"
@@ -267,7 +269,7 @@ def measure(name, home, style, *, exercise=None, layout=None):
             "--host-resolver-rules=MAP * ~NOTFOUND", "--proxy-server=127.0.0.1:1"]
     if exercise is not None:
         args.remove("--force-renderer-accessibility")
-    if layout == "tabs":
+    if layout in ("tabs", "single", "none"):
         # A selected document with the same name must not count as the built-in editor.
         decoy = home / "Settings"
         with decoy.open("xb") as output:
