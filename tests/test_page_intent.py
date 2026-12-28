@@ -28,7 +28,7 @@ class PageIntentTests(TestCase):
         return self.work.navigate_tree(question or self.question, boundary=(123, 44), stop=self.stop, ai=ai)
 
     def test_graphics_topics_are_bounded_and_replay_without_inference(self):
-        phrase = "Where can I use my graphics processor to speed up rendering?"
+        phrase = "Where can I make rendering use more GPU power?"
         self.model.choose.return_value = "hardware_acceleration", 80
         self.assertTrue(self.ask(phrase).inferred)
         prompt, options = self.model.choose.call_args.args
@@ -42,6 +42,35 @@ class PageIntentTests(TestCase):
         self.model.choose.return_value = "audio_devices", 30
         self.assertEqual(self.ask("Where can I reduce screen tearing?").outcome, "abstain")
         self.assertEqual(self.navigate.call_count, 3)
+
+    def test_direct_settings_goals_keep_the_live_search_and_menu_scope(self):
+        for phrase, topic in (
+            ("use my graphics processor to speed up rendering", "hardware acceleration"),
+            ("accelerate rendering with the graphics processing unit", "hardware acceleration"),
+            ("speed up rendering using my GPU", "hardware acceleration"),
+            ("cap my frame rate", "frame rate"), ("limit frames per second", "frame rate"),
+            ("switch the renderer", "rendering backend"), ("choose the graphics API", "rendering backend"),
+            ("adjust my audio buffer length", "buffer size"), ("increase buffer size", "buffer size"),
+            ("change the sampling frequency", "sample rate"), ("set audio sampling rate", "sample rate"),
+            ("remap keyboard shortcuts for tools", "hotkeys"), ("assign shortcut keys", "hotkeys"),
+        ):
+            for prefix, ai in (("How do I ", True), ("Open preferences to ", False)):
+                with self.subTest(phrase=phrase, prefix=prefix):
+                    reply = self.ask(prefix + phrase, ai=ai)
+                    self.assertEqual(reply.outcome, "opened")
+                    self.assertFalse(reply.inferred)
+                    self.assertEqual(self.navigate.call_args.args[1], page_goals.Search(page_goals._TOPICS[topic]))
+                    self.assertEqual(self.navigate.call_args.kwargs.get("via_menu", False), prefix.startswith("Open"))
+        self.session.model_call.assert_not_called()
+        self.assertFalse(self.work.page_meanings)
+
+    def test_no_direct_navigation_for_extra_clauses_values_or_unrelated_targets(self):
+        for phrase in ("cap the frame rate at 60", "set audio sampling rate to 44100", "increase network buffer size",
+                       "assign shortcut keys then save", "change my password", "remap keyboard shortcuts in Chrome",
+                       "accelerate rendering with a payment card", "limit fps and change the renderer"):
+            self.assertNotIsInstance(tree_goals.request("How do I " + phrase, "Mixer.exe"), page_goals.Search)
+        for image in ("SystemSettings.exe", "chrome.exe", "cmd.exe"):
+            self.assertIsNone(tree_goals.request("How do I cap my frame rate?", image))
 
     def test_graphics_card_phrases_never_reach_the_model(self):
         for phrase in ("Where can I use my graphics card to speed up rendering?",

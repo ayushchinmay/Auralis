@@ -1227,10 +1227,10 @@ def exercise_tree(name, home, job, task):
                     navigate(text, "returned_ambiguous")
                     check(state() == (1,4,2,2,0,1,0) and not panel.work.tree_replay, "ambiguous graphics target")
                 else:
-                    if ai:
-                        panel.ai.set(True)
-                        panel.change_ai()
-                        text = "Where can I use my graphics processor to speed up rendering?"
+                    panel.ai.set(True)
+                    panel.change_ai()
+                    text = ("Where can I make rendering use more GPU power?" if ai else
+                            "Where can I use my graphics processor to speed up rendering?")
                     navigate(text, "opened")
                     check(state() == (33,2,1,1,0,1,0) and "hardware acceleration" in panel.work.tree_replay.lower(),
                           "wrong graphics control or unexpected edit")
@@ -1270,6 +1270,7 @@ def exercise_tree(name, home, job, task):
                         panel.change_ai()
                         wait()
                     navigate(panel.work.tree_replay, "present")
+                    navigate("How do I cap my frame rate?", "present")
                     navigate("Where is the frame rate?", "present")
                     navigate("Where is vertical sync?", "present")
                     expected = (33,4,3,1,0,1,0) if ai else (33,2,1,1,0,1,0)
@@ -1376,7 +1377,7 @@ def exercise_tree(name, home, job, task):
                 "colors", "preferences", "channels", "advanced", "fonts", "units", "fixture text", "millimeters",
                 "buffer size", "audio device", "sample rate", "midi", "synthetic value",
                 "audio output", "output device", "recording device", "playback offset", "playback volume",
-                "hardware acceleration", "graphics processor", "sampling frequency", "audio buffer length")),
+                "hardware acceleration", "graphics processor", "gpu power", "sampling frequency", "audio buffer length")),
                   "fixture data in audit")
             if task == "menu-pages":
                 unused = panel.work.tree_standby

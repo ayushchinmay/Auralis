@@ -102,11 +102,27 @@ _AUDIO_GOAL = re.compile(
     r"(?:where (?:can|do|should) i|how (?:can|do) i|show me where to) "
     rf"(?:{LATENCY}|"
     r"(?:choose|select|pick|change) (?:my |the )?(headphones|speakers|microphone))")
-# Keep the general sensitive-word filter for "card". Only these complete
-# graphics questions can bypass inference and resolve to a fixed topic.
-_GRAPHICS_GOAL = re.compile(
-    r"(?:where (?:can|do|should) i|how (?:can|do) i|show me where to) "
-    r"use (?:my |the )?(?:graphics card|gpu) (?:to speed up|for) rendering")
+# Only complete questions with one known destination bypass the model.
+# Never normalize "card" outside the graphics phrase or strip extra clauses.
+_DEVICE = r"(?:my |the )?(?:graphics (?:card|processor|processing unit)|gpu)"
+_GOAL_PREFIX = re.compile(r"(?:where (?:can|do|should|would) i|how (?:can|do) i|show me where to) (.+)")
+_DIRECT_GOALS = (
+    ("hardware acceleration", re.compile(
+        rf"(?:use {_DEVICE} (?:to (?:speed up|accelerate)|for) rendering|"
+        rf"(?:speed up|accelerate) rendering (?:with|using) {_DEVICE})")),
+    ("frame rate", re.compile(
+        r"(?:limit|cap|increase|decrease|lower|reduce|adjust|set|change) (?:the |my )?"
+        r"(?:frame rate|framerate|fps|frames per second)")),
+    ("rendering backend", re.compile(
+        r"(?:switch|choose|select|change) (?:the |my )?(?:rendering engine|graphics api|renderer|graphics backend)")),
+    ("sample rate", re.compile(
+        r"(?:adjust|set|change|choose|select|increase|lower) (?:the |my )?(?:audio )?sampling (?:frequency|rate)")),
+    ("buffer size", re.compile(
+        r"(?:adjust|set|change|increase|lower|reduce|decrease) (?:the |my )?(?:audio )?buffer (?:length|size)")),
+    ("hotkeys", re.compile(
+        r"(?:assign|remap|customize|change|edit) (?:the |my )?(?:keyboard shortcuts|shortcut keys|hotkeys|key bindings)"
+        r"(?: for (?:commands|tools))?")),
+)
 _AUDIO_DESTINATIONS = {"headphones": "audio output", "speakers": "audio output", "microphone": "audio input"}
 _RESERVED = re.compile(r"\b(?:windows|hotkeys? list|keyboard shortcuts list)\b")
 
@@ -163,17 +179,26 @@ class Search:
         return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
 
 
+def _question_body(text):
+    phrase = re.sub(r"[.?!]$", "", " ".join(text.lower().split()).removeprefix("please "))
+    body, _, scope = phrase.rpartition(" in ")
+    return (body, True) if scope in ("settings", "preferences") else (phrase, False)
+
+
+def previous_purpose(text):
+    """Recover a former AI shortcut key for archival only, after a direct match."""
+    from .page_intent import question
+    body, _ = _question_body(text)
+    return question(body)
+
+
 def request(text, image=None):
     if (type(text) is not str or not 1 <= len(text) <= 140 or not text.isascii() or not text.isprintable()
             or (image is not None and not eligible(image)) or windows_request(text)):
         return None
-    phrase = re.sub(r"[.?!]$", "", " ".join(text.lower().split()).removeprefix("please "))
-    body, _, scope = phrase.rpartition(" in ")
-    scoped = scope in ("settings", "preferences")
-    if not scoped:
-        if image is None:
-            return None
-        body = phrase
+    body, scoped = _question_body(text)
+    if not scoped and image is None:
+        return None
     if (scoped and (not image or image.lower() not in ("pcbnew.exe", "eeschema.exe", "audacity.exe"))
             and re.fullmatch(r"(?:read|check|what are) (?:my |the )?(?:audio )?"
                              r"(?:sample rate and buffer size|buffer size and sample rate)", body)):
@@ -197,8 +222,10 @@ def request(text, image=None):
         labels = _TOPICS.get(_ALIASES.get(match[1], match[1]))
         if labels:
             return Search(labels)
-    if controls_allowed and _GRAPHICS_GOAL.fullmatch(body):
-        return Search(_TOPICS["hardware acceleration"])
+    if controls_allowed and (purpose := _GOAL_PREFIX.fullmatch(body)):
+        for topic, pattern in _DIRECT_GOALS:
+            if pattern.fullmatch(purpose[1]):
+                return Search(_TOPICS[topic])
     if controls_allowed and _LATENCY_LOOKUP.fullmatch(body):
         return Search(_TOPICS["buffer size"])
     if controls_allowed and (match := _AUDIO_GOAL.fullmatch(body)):
@@ -229,6 +256,9 @@ def vocabulary(image) -> dict[str, str]:
                             "Where can I change the rendering backend", "Where is vertical sync",
                             "Where can I use my graphics card to speed up rendering",
                             "Where can I use my graphics processor to speed up rendering",
+                            "How do I cap my frame rate", "Where can I switch the renderer",
+                            "Where can I adjust the audio buffer length", "Where can I change the sampling frequency",
+                            "Where can I remap keyboard shortcuts",
                             "Now where can I adjust buffering for audio recordings",
                             "Now where do I switch from inches to millimeters",
                             "Now where is the buffer size", "Now where is the sample rate",

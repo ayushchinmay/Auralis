@@ -1,7 +1,7 @@
 """Small, local Tk controller. All blocking accessibility and model work runs off the UI thread."""
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
+from dataclasses import dataclass, replace
 import os
 import re
 from queue import Empty, SimpleQueue
@@ -17,6 +17,7 @@ from .editors import IMAGES as EDITOR_IMAGES, NAMES as EDITOR_NAMES
 from .finder import LabelReview, eligible_label
 from .interruption import ApprovalStop, input_boundary
 from .ollama import ModelStop, Ollama, ProbeError
+from .page_hints import PageHints
 from .page_intent import Purpose as PagePurpose
 from .probe import inventory
 from .routine_panel import RoutinePanel, routine_request
@@ -201,6 +202,20 @@ def scan_inventory(config, stop, results):
     except (ProbeError, OSError, ValueError):
         if not stop.cancelled.is_set():
             results.put(None)
+
+
+@dataclass(frozen=True, repr=False)
+class TopicOffer:
+    store: PageHints
+    purpose: PagePurpose
+    via_menu: bool
+    topic: str
+    saved: bool
+    retired: bool = False
+
+    @property
+    def can_preview(self):
+        return self.saved and not self.retired
 
 
 class Panel(RoutinePanel):
@@ -1161,7 +1176,7 @@ class Panel(RoutinePanel):
         if self.busy or self.closing:
             return
         if continuing(self.text.get()) and self.work.tool_context:
-            from dataclasses import replace
+            from dataclasses import dataclass, replace
             self.work.tool_context = replace(self.work.tool_context, choices=(), views=())
             self.work.app_replay = None
             self.reset()
@@ -2617,24 +2632,32 @@ class Panel(RoutinePanel):
             return None
         text = self.text.get()
         purpose = tree_request(text, self.target_image)
-        if not isinstance(purpose, PagePurpose) or is_continuation(text):
+        if is_continuation(text):
             return None
-        via = menu_body(text, self.target_image) is not None
+        body = menu_body(text, self.target_image)
+        via = body is not None
         store = self.work.page_hints
+        if not isinstance(purpose, PagePurpose):
+            from .page_goals import Search, previous_purpose
+            if isinstance(purpose, Search):
+                previous = previous_purpose(body or text)
+                if previous and (saved := store.saved(previous, via)):
+                    return TopicOffer(store, previous, via, saved, saved=True, retired=True)
+            return None
         saved = store.saved(purpose, via)
         live = self.work.session_page(purpose, via)
         if saved or live:
-            return store, purpose, via, saved or live.labels[0], bool(saved)
+            return TopicOffer(store, purpose, via, saved or live.labels[0], saved=bool(saved))
 
     def topic_controls(self):
         self.topic_review = self.topic_offer()
         if not self.topic_review:
             self.topic_row.pack_forget()
             return
-        _, _, _, topic, saved = self.topic_review
-        label = f"Archive {topic.title()} shortcut" if saved else f"Remember {topic.title()} on this PC"
+        title = self.topic_review.topic.title()
+        label = f"Archive {title} shortcut" if self.topic_review.saved else f"Remember {title} on this PC"
         self.topic_save.configure(text=label)
-        if saved:
+        if self.topic_review.can_preview:
             self.topic_use.pack(side="left", padx=(6, 0))
         else:
             self.topic_use.pack_forget()
@@ -2644,24 +2667,23 @@ class Panel(RoutinePanel):
         from .page_goals import Search, _TOPICS
         from .tree_goals import menu_command
         offer = self.topic_offer()
-        if offer and offer == self.topic_review and offer[-1] and self.topic_use.winfo_ismapped():
-            _, _, via, topic, _ = offer
-            goal = Search(_TOPICS[topic])
-            self.text.set(menu_command(goal) if via else goal.command())
+        if offer and offer == self.topic_review and offer.can_preview and self.topic_use.winfo_ismapped():
+            goal = Search(_TOPICS[offer.topic])
+            self.text.set(menu_command(goal) if offer.via_menu else goal.command())
             self.preview_tree()
 
     def change_topic(self):
         offer = self.topic_offer()
         if not offer or offer != self.topic_review or not self.topic_save.winfo_ismapped():
             return
-        store, purpose, via, topic, archive = offer
 
         def change():
             try:
-                store.change(self.work, purpose, via, topic, archive=archive, approved=True)
+                offer.store.change(self.work, offer.purpose, offer.via_menu, offer.topic,
+                                   archive=offer.saved, approved=True)
             except (OSError, ValueError, ProbeError, RecursionError):
                 return "Check shortcut", "Reconnect to check the saved topics before trying again."
-            if archive:
+            if offer.saved:
                 return "Shortcut archived", "Earlier local records remain on disk."
             return "Shortcut saved", "Saved a fingerprint and topic on this PC. No permissions saved."
 

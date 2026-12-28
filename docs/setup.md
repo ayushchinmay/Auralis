@@ -824,6 +824,19 @@ enough to finish navigation. The assistant does not read or change GPU
 settings. With local AI enabled, less familiar graphics questions can
 resolve to one of these four topics.
 
+In the development build, these questions also work with local AI off.
+
+- **Where can I use my graphics processor to speed up rendering?**
+- **How do I cap my frame rate?**
+- **Where can I switch the renderer?**
+- **Where can I adjust the audio buffer length?**
+- **Where can I change the sampling frequency?**
+- **Where can I remap keyboard shortcuts?**
+
+Each question opens the matching settings page and leaves its values
+alone. If you saved a shortcut for a question that the app now handles
+directly, you can still archive it. The direct route takes precedence.
+
 For less familiar questions, turn on **Use local AI for unfamiliar
 phrases**. Try “Where do I switch from inches to millimeters?” or
 “Where can I adjust buffering for audio recordings?” The

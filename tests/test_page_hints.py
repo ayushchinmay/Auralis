@@ -11,7 +11,7 @@ from skyfall.ollama import ProbeError
 
 
 class SavedTopics(TestCase):
-    phrase = "Where can I use my graphics processor to speed up rendering?"
+    phrase = "Where can I make rendering use more GPU power?"
     topic = "hardware acceleration"
 
     def setUp(self):
@@ -89,6 +89,29 @@ class SavedTopics(TestCase):
             self.ask(second)
         self.navigate.assert_called_once()
         self.resolve.assert_called_once()
+
+    def test_new_direct_route_keeps_old_shortcut_archivable_only(self):
+        from skyfall.panel import Panel, TopicOffer
+        work = self.connect()
+        phrase = "Where can I use my graphics processor to speed up rendering?"
+        old = page_intent.question(phrase.lower().rstrip("?"))
+        with patch.object(work, "session_page", return_value=page_goals.Search(page_goals._TOPICS["frame rate"])):
+            work.page_hints.change(work, old, False, "frame rate", archive=False, approved=True)
+        panel = Mock(work=work, target_image="Mixer.exe", busy=False, closing=False, applying=False)
+        panel.text.get.return_value = phrase
+        with patch("skyfall.panel._tree_window", return_value=True):
+            offer = Panel.topic_offer(panel)
+            self.assertEqual(offer, TopicOffer(work.page_hints, old, False, "frame rate", saved=True, retired=True))
+            panel.topic_offer.return_value = offer
+            Panel.topic_controls(panel)
+            panel.topic_use.pack.assert_not_called()
+            Panel.preview_topic(panel)
+            panel.text.set.assert_not_called()
+            work.navigate_tree(phrase, boundary=(12, 34), stop=Event(), ai=True)
+            self.assertEqual(self.navigate.call_args.args[1].labels[0], "hardware acceleration")
+            self.resolve.assert_not_called()
+            work.page_hints.change(work, old, False, "frame rate", archive=True, approved=True)
+            self.assertIsNone(Panel.topic_offer(panel))
 
     def test_invalid_record_never_becomes_an_action(self):
         self.save()
