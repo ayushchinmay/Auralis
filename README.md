@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.153.0/Open-Computer-Use-0.153.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.154.0/Open-Computer-Use-0.154.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.153.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.154.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -27,6 +27,8 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 | Try this in Ask | What the assistant does |
 | --- | --- |
+| “Which Chrome tab uses the most memory?” | Compares visible tabs in Chrome’s English Task Manager and reports the row, memory use and process ID. Edge also works. |
+| “Open VS Code to prepare for code review then open Chrome to check tab RAM usage” | Opens Source Control and Problems, then checks tab memory in Chrome. |
 | “Start VS Code then open Search then Problems” | Opens the editor and visits both views in order. |
 | “Open Downloads in Chrome then select the newest PDF in Downloads” | Opens Chrome’s history, then selects the PDF in File Explorer without opening it. |
 | “Find my latest FL Studio project” | Asks which folder to search, then selects the most recently modified FLP file. |
