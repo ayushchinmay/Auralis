@@ -88,6 +88,7 @@ def fixture(desk, name, home, job, *, mode):
 def exercise_tree(name, home, job, task):
     check(os.name == "nt" and branch().startswith("lab/") and
           task in ("navigation", "discover", "intent", "sheets", "documents", "sheet-intent", "ring", "standalone",
+                   "menu-dialog", "menu-uia-dialog", "menu-dialog-wrong",
                    "menu-pages", "menu-path", "menu-ai", "menu-wrong", "menu-stop", "menu-toggle", "menu-duplicate", "menu-collision",
                    "menu-bar", "menu-bar-duplicate", "menu-stale", "menu-uia", "menu-uia-stop",
                    "menu-uia-stale", "menu-uia-toggle", "menu-uia-disabled", "menu-uia-duplicate",
@@ -108,7 +109,8 @@ def exercise_tree(name, home, job, task):
     run, config = Run(), load_config(Path("config.yaml"))
     ai = task in ("intent", "sheet-intent", "menu-ai", "menu-sidebar-ai")
     menu = task.startswith("menu-")
-    mode = {"intent": "discover", "sheet-intent": "sheets", "ring": "sheets",
+    mode = {"menu-dialog": "menu-pages", "menu-uia-dialog": "menu-uia", "menu-dialog-wrong": "menu-wrong",
+            "intent": "discover", "sheet-intent": "sheets", "ring": "sheets",
             "menu-sidebar-ai": "menu-uia-sidebar", "handoff": "standalone"}.get(task, task)
     config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     focus, results, layers = [], [], set()
@@ -562,6 +564,27 @@ def exercise_tree(name, home, job, task):
             check(calls.call_count == 1, "layout change reran inference")
 
         def menu_pages():
+            if task in ("menu-dialog", "menu-uia-dialog", "menu-dialog-wrong"):
+                text = "Where are the app settings?"
+                panel.text.set(text)
+                panel.preview()
+                wait()
+                check(not focus and target_window() == hwnd, "preview opened settings")
+                panel.auto_toggle.invoke()
+                if task == "menu-dialog-wrong":
+                    navigate(text, "interrupted")
+                    check(not panel.work.tree_replay and not panel.work.settings_dialog, "wrong dialog retained")
+                    return
+                navigate(text, "opened", mode="enter")
+                popup = target_window()
+                initial = state()
+                check(popup != hwnd and initial[0] == 1 and not any(initial[2:]), f"page changed {initial}")
+                check(panel.work.tree_replay == "Open app preferences", "dialog replay lost")
+                navigate(panel.work.tree_replay, "present")
+                check(target_window() == popup and state() == initial, "dialog reopened")
+                navigate("Now find audio devices", "opened")
+                check(target_window() == popup and state()[0] == 31, "follow-up left dialog")
+                return
             natural = task.endswith("-natural") or task in ("menu-uia-voice", "menu-uia-sidebar")
             text = "Where is the buffer size" if natural else "Open preferences and find the buffer size"
             panel.text.set(text)

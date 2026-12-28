@@ -339,6 +339,13 @@ static partial class TreeNav
         Check();
         string line = Console.ReadLine();
         Require(line != null && line.Length <= 340);
+        if (!kicad && !audacity && line == "dialog") {
+            var before = DialogSheet();
+            Pause(65);
+            Require(before.Same(DialogSheet()),"changed");
+            Check();
+            return "verified";
+        }
         if (audacity && line == "dialog") {
             Tree();
             Check();

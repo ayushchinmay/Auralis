@@ -1213,6 +1213,10 @@ class Panel(RoutinePanel):
             self.message("Continue in preferences", f"Find {target} in the same dialog. No menus will open.")
             return
         explicit = menu_body(self.text.get(), self.target_image)
+        if explicit == "dialog":
+            self.detail.configure(height=0)
+            self.message("Open app preferences", "Verify the settings dialog without changing pages or values.")
+            return
         if explicit and not isinstance(goal, (Search, PagePurpose)):
             self.detail.configure(height=0)
             path = " → ".join(name.title() for name in goal.labels)

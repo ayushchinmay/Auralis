@@ -300,7 +300,16 @@ static partial class TreeNav
         return result.ToArray();
     }
 
-    static Layout ReadLayout()
+    static Sheet DialogSheet()
+    {
+        Check();
+        int pid;
+        Require(owner != IntPtr.Zero && !IsWindowEnabled(owner) && GetWindow(owner,6) == window &&
+                GetWindowThreadProcessId(owner,out pid) == thread && pid == app.Id);
+        return ReadTop();
+    }
+
+    static Sheet ReadTop()
     {
         Check();
         app.Refresh();
@@ -310,6 +319,12 @@ static partial class TreeNav
         var top = FindSheet(root,true);
         Require(top != null);
         Require(!SensitiveBranch.IsMatch(top.labels[top.active]));
+        return top;
+    }
+
+    static Layout ReadLayout()
+    {
+        var top = ReadTop();
         var inner = FindSheet(top.content,false);
         Rectangle box;
         var evidence = Evidence(inner ?? top,out box);

@@ -11,6 +11,17 @@ from skyfall.ollama import ProbeError
 
 
 class MenuRequests(TestCase):
+    def test_dialog_only_requires_specific_request_and_picked_editor(self):
+        words = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        for text in (words["open preferences"], "Where are the app settings?", "Show me application options"):
+            goal = tree_goals.request(text, "Mixer.exe")
+            self.assertEqual(goal, tree_goals.Dialog())
+            self.assertEqual(tree_goals.request(tree_goals.menu_command(goal), "Mixer.exe"), goal)
+            for image in (None, "chrome.exe", "powershell.exe", "Code.exe", "audacity.exe", "pcbnew.exe"):
+                self.assertIsNone(tree_goals.request(text, image))
+        for text in ("Open Windows settings", "Open preferences and save", "Now open preferences"):
+            self.assertIsNone(tree_goals.request(text, "Mixer.exe"))
+
     def test_explicit_menu_and_deterministic_replay(self):
         for group in page_goals._GROUPS:
             goal = page_goals.Search(group)

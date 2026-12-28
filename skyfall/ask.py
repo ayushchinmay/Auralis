@@ -769,6 +769,9 @@ class Workspace:
         title, detail = tree_navigation.OUTCOMES[state]
         if state in ("present", "opened") and not stop.is_set():
             self.tree_replay = text if continuing else tree_goals.menu_command(goal) if via_menu else goal.command()
+            if isinstance(goal, tree_goals.Dialog):
+                title = "Preferences opened" if state == "opened" else "Preferences already open"
+                detail = "No values changed. Try “Now find audio devices”."
             if isinstance(goal, page_goals.Search) and goal.control:
                 title = "Setting found"
                 detail = "The requested control is visible. Its value is unchanged."

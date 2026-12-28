@@ -198,10 +198,18 @@ or settings pages on Enter or voice** for this connection.
 | “Where are the MIDI settings?” | MIDI or MIDI Devices |
 | “Where can I find the grid spacing?” | Grid settings |
 | “Open settings and find keyboard shortcuts” | Hotkeys or a keyboard bindings page |
+| “Where are the app settings?” | Open the picked app’s preferences without selecting another page |
 | “Open preferences and find audio devices” | A page or selector for sound devices |
 | “Open preferences and find the Colors page under Display” | Display → Colors in a settings tree |
 | “Open preferences and find the sample rate” | The sample rate page or control |
 | “Open preferences to reduce audio latency” | A topic selected by local AI, such as buffer size |
+
+Try “Open preferences” in a picked app with a standard settings dialog.
+The cursor checks that the dialog belongs to the app and that its accessible
+tabs or sidebar have a stable selection. Repeating the request rechecks
+the same dialog. Then try “Now find audio devices”. If the app uses a
+custom settings surface, the dialog may open without verification. In
+that case the cursor stops and does not save a follow-up target.
 
 For a known settings topic, the cursor can use an open settings window
 or open the app’s dialog itself. For an exact page name, “Find the

@@ -170,7 +170,8 @@ def navigate(work, goal, boundary, stop, progress, *, via_menu=False, continuing
             or type(work.pid) is not int or work.pid <= 0 or type(work.handle) is not int or work.handle <= 0):
         raise ProbeError("tabs_window")
     work._verify(stop)
-    if not _valid(goal):
+    dialog = type(goal) is tree_goals.Dialog
+    if (dialog and via_menu is not True) or (not dialog and not _valid(goal)):
         raise ProbeError("tabs_invalid_request")
     lease, pid, handle = work.check, work.pid, work.handle
     image = lease.image_name()
@@ -196,8 +197,9 @@ def navigate(work, goal, boundary, stop, progress, *, via_menu=False, continuing
                 or lease.image_name() != image):
             raise ProbeError("tabs_stale")
 
-    return _navigate(work.session.run, image.lower()[:-4], pid, handle, lease, goal, limit, boundary,
-                     stop, verify_workspace, None, progress, via_menu=via_menu, workspace=work, previous=previous)
+    return _navigate(work.session.run, image.lower()[:-4], pid, handle, lease, None if dialog else goal,
+                     limit, boundary, stop, verify_workspace, None, progress, via_menu=via_menu,
+                     workspace=work, previous=previous)
 
 
 def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, focus):
@@ -224,7 +226,8 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
     locate = (previous is None and not via_menu and not kicad and not audacity and type(goal) is page_goals.Search
               and len(goal.labels) > 1 and not desktop.owner(handle, 4))
     menu = via_menu or audacity or locate or previous is not None
-    if goal is None and not (audacity and limit == 2):
+    explicit_dialog = via_menu is True and workspace is not None and previous is None and not (kicad or audacity)
+    if goal is None and not (explicit_dialog or (audacity and limit == 2)):
         raise ProbeError("tabs_invalid_request")
     depth = len(goal.labels) if type(goal) is tree_goals.Goal else 1
     with ExitStack() as stack:

@@ -68,6 +68,14 @@ _KICAD = {"pcbnew.exe": "pcb editor", "eeschema.exe": "schematic editor"}
 _PAGES = {"colors": "colors", "color settings": "colors", "color preferences": "colors",
           "colour settings": "colors", "display options": "display options"}
 
+@dataclass(frozen=True)
+class Dialog:
+    def command(self) -> str:
+        return "Open app preferences"
+
+
+_DIALOG = re.compile(r"(?:please )?(?:open|show(?: me)?|where are|where can i find) (?:the )?"
+                     r"(?:(?:app|application) (?:preferences|settings|options)|preferences)")
 _MENU = re.compile(r"(?:please )?open (?:the )?(?:app )?(?:settings|preferences|options) "
                    r"(?:(?:and|then) (?:find|show me|open) (?:the )?(.+)|to (.+))")
 
@@ -77,7 +85,10 @@ def menu_body(text, image):
     if (not eligible(image) or image.lower() in _KICAD or type(text) is not str or not text.isascii()
             or not text.isprintable() or len(text) > 180):
         return None
-    match = _MENU.fullmatch(re.sub(r"[.?!]$", "", " ".join(text.lower().split())))
+    phrase = re.sub(r"[.?!]$", "", " ".join(text.lower().split()))
+    if _DIALOG.fullmatch(phrase):
+        return "dialog"
+    match = _MENU.fullmatch(phrase)
     if not match:
         return None
     if match[2]:
@@ -88,6 +99,8 @@ def menu_body(text, image):
 
 
 def menu_command(goal):
+    if type(goal) is Dialog:
+        return goal.command()
     if type(goal) is Goal:
         return ("Open preferences and find the " + goal.labels[-1].title() + " page under " +
                 " under ".join(name.title() for name in reversed(goal.labels[:-1])))
@@ -121,6 +134,8 @@ def request(text, image=None):
     if is_continuation(text):
         return _continuation(text, image)
     if body := menu_body(text, image):
+        if body == "dialog":
+            return Dialog()
         return _destination(body, image)
     return _path(text, image) or page_goals.request(text, image)
 
@@ -165,6 +180,7 @@ def _path(text, image=None) -> Goal | None:
 def vocabulary() -> dict[str, str]:
     """Only fixed public phrases enter speech recognition."""
     phrases = (
+        "Open preferences", "Open app preferences", "Open app settings", "Where are the app settings?",
         "Open the Colors page under Appearance", "Open the Fonts page under Appearance",
         "Open the Colors page under Display", "Open the Units page under Display",
         "Open the Units page under Display under Preferences",
