@@ -29,7 +29,7 @@ static partial class TreeNav
                 groups = "audio|sound|devices|playback|recording|hardware";
             else if (Regex.IsMatch(topic,@"\b(?:mouse|keyboard|hotkeys|shortcuts|bindings|keybindings|touchpad|gestures|input)\b"))
                 groups = "keyboard|input|controls|interface|editor|general|tools";
-            else if (Regex.IsMatch(topic,@"\b(?:graphics|quality|rendering|resolution|performance|video|animation)\b"))
+            else if (Regex.IsMatch(topic,@"\b(?:graphics|quality|rendering|resolution|performance|video|animation|acceleration|frame|vsync)\b"))
                 groups = "graphics|video|display|performance|advanced";
             else if (Regex.IsMatch(topic,@"\b(?:language|languages|layout|panels|interface|workspace|accessibility)\b"))
                 groups = "general|interface|appearance|display|editor";

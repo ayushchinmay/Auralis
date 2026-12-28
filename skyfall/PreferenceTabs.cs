@@ -727,6 +727,10 @@ static partial class TreeNav
             case "audio input": return new[] { "recording", "input", "devices", "audio devices", "hardware" };
             case "sample rate":
             case "buffer size": return new[] { "hardware", "quality", "playback", "advanced" };
+            case "hardware acceleration":
+            case "frame rate":
+            case "rendering backend":
+            case "vertical sync": return new[] { "renderer", "quality", "display", "performance", "advanced" };
             case "hotkeys":
             case "mouse": return new[] { "input", "keyboard", "controls" };
             case "grid":

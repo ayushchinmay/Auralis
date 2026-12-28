@@ -27,6 +27,33 @@ class PageIntentTests(TestCase):
     def ask(self, question=None, ai=True):
         return self.work.navigate_tree(question or self.question, boundary=(123, 44), stop=self.stop, ai=ai)
 
+    def test_graphics_topics_are_bounded_and_replay_without_inference(self):
+        phrase = "Where can I use my graphics processor to speed up rendering?"
+        self.model.choose.return_value = "hardware_acceleration", 80
+        self.assertTrue(self.ask(phrase).inferred)
+        prompt, options = self.model.choose.call_args.args
+        self.assertEqual(options, ["hardware_acceleration", "frame_rate", "rendering_backend",
+                                   "vertical_sync", "abstain"])
+        self.assertNotIn("fixture.exe", prompt)
+        self.assertEqual(self.navigate.call_args.args[1], page_goals.Search(page_goals._TOPICS["hardware acceleration"]))
+        self.assertFalse(self.ask(phrase).inferred)
+        self.assertFalse(self.ask(self.work.tree_replay, ai=False).inferred)
+        self.model.choose.assert_called_once()
+        self.model.choose.return_value = "audio_devices", 30
+        self.assertEqual(self.ask("Where can I reduce screen tearing?").outcome, "abstain")
+        self.assertEqual(self.navigate.call_count, 3)
+
+    def test_graphics_card_phrases_never_reach_the_model(self):
+        for phrase in ("Where can I use my graphics card to speed up rendering?",
+                       "How do I use the GPU for rendering?", "Where is graphics acceleration?"):
+            self.assertFalse(self.ask(phrase).inferred)
+            self.assertEqual(self.navigate.call_args.args[1].labels[0], "hardware acceleration")
+        for phrase in ("Where can I use my credit card for rendering?", "Where can I use my graphics card to pay?",
+                       "Where can I use my graphics card for rendering then apply?",
+                       "Where can I use my GPU for audio recording?", "Where can I use my GPU for rendering in Chrome?"):
+            self.assertIsNone(tree_goals.request(phrase, "fixture.exe"), phrase)
+        self.session.model_call.assert_not_called()
+
     def test_one_constrained_call_before_navigation_and_zero_token_replay(self):
         self.model.choose.return_value = "units", 70
         result = self.ask()

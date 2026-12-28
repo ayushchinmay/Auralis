@@ -484,6 +484,26 @@ static class SettingsTabsFixture
         move.Start();
         var titles = new[] { "General","Display","Audio","Fonts","Security","Hardware" };
         if (routing) titles[5] = "Appearance";
+        if (mode.StartsWith("sidebar-graphics",StringComparison.Ordinal)) {
+            titles[2] = "Graphics";
+            var render = new StackPanel();
+            foreach (var caption in new[] { "GPU acceleration", "V-Sync" }) {
+                var toggle = new CheckBox { Content = caption, Height = 26 };
+                toggle.Checked += delegate { ++changes; window.Title = "changed"; };
+                render.Children.Add(toggle);
+            }
+            var rate = new Slider { Width = 160, Height = 26 };
+            AutomationProperties.SetName(rate,"Frames per second (fps)");
+            rate.ValueChanged += delegate { ++changes; window.Title = "changed"; };
+            render.Children.Add(rate);
+            var decoyField = new PasswordBox();
+            AutomationProperties.SetName(decoyField,"Hardware acceleration");
+            decoyField.PasswordChanged += delegate { ++changes; window.Title = "changed"; };
+            render.Children.Add(decoyField);
+            if (mode.EndsWith("-duplicate"))
+                render.Children.Add(new CheckBox { Content = "Hardware graphics acceleration" });
+            audio = Group(Page("General"), Page("Security"), Page("Renderer",render));
+        }
         bool dedicated = mode.Contains("-dedicated-");
         if (dedicated) titles[5] = mode.EndsWith("-input") ? "Recording" : "Playback";
         bool direct = mode.EndsWith("-pair-direct");

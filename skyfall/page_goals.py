@@ -26,6 +26,10 @@ _GROUPS = (
     ("snapping", "snap settings", "snap options"),
     ("dimensions", "dimension settings", "dimension defaults"),
     ("routing", "routing settings", "routing options"),
+    ("hardware acceleration", "gpu acceleration", "graphics acceleration", "hardware graphics acceleration"),
+    ("frame rate", "frames per second", "framerate", "fps"),
+    ("rendering backend", "graphics backend", "rendering engine", "renderer"),
+    ("vertical sync", "vertical synchronization", "vsync", "v-sync"),
     ("midi", "midi settings", "midi devices"),
     ("playback", "audio playback", "playback settings"),
     ("sample rate", "sample rates", "audio sample rate"),
@@ -88,7 +92,8 @@ _PICKED_QUESTION = re.compile(
     r"(audio buffer(?: size)?|buffer size|sample rate|audio devices?|midi (?:devices|settings)|"
     r"audio (?:input|output)(?: device)?|(?:input|output|playback|recording) device|"
     r"keyboard shortcuts|key bindings|hotkeys|grid spacing|measurement units|interface language|"
-    r"font size|snap settings)")
+    r"hardware acceleration|gpu acceleration|graphics acceleration|frame rate|framerate|fps|"
+    r"rendering backend|graphics backend|vertical sync|vsync|v-sync|font size|snap settings)")
 # A few common user goals have a single established settings destination.
 # Match the entire question. Never infer a value or authorize editing it.
 _LATENCY_LOOKUP = re.compile(
@@ -97,6 +102,11 @@ _AUDIO_GOAL = re.compile(
     r"(?:where (?:can|do|should) i|how (?:can|do) i|show me where to) "
     rf"(?:{LATENCY}|"
     r"(?:choose|select|pick|change) (?:my |the )?(headphones|speakers|microphone))")
+# Keep the general sensitive-word filter for "card". Only these complete
+# graphics questions can bypass inference and resolve to a fixed topic.
+_GRAPHICS_GOAL = re.compile(
+    r"(?:where (?:can|do|should) i|how (?:can|do) i|show me where to) "
+    r"use (?:my |the )?(?:graphics card|gpu) (?:to speed up|for) rendering")
 _AUDIO_DESTINATIONS = {"headphones": "audio output", "speakers": "audio output", "microphone": "audio input"}
 _RESERVED = re.compile(r"\b(?:windows|hotkeys? list|keyboard shortcuts list)\b")
 
@@ -146,7 +156,10 @@ class Search:
                     return title
                 return title + " (or " + ", ".join(variants[1:]) + ")"
             return " and ".join(map(describe, self.labels))
-        names = [label.title().replace("Ui ", "UI ").replace("Midi", "MIDI") for label in self.labels]
+        if self.labels == _TOPICS["hardware acceleration"]:
+            return "Hardware Acceleration, GPU Acceleration or Graphics Acceleration variants"
+        names = [label.title().replace("Ui ", "UI ").replace("Midi", "MIDI").replace("Fps", "FPS")
+                 for label in self.labels]
         return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
 
 
@@ -184,6 +197,8 @@ def request(text, image=None):
         labels = _TOPICS.get(_ALIASES.get(match[1], match[1]))
         if labels:
             return Search(labels)
+    if controls_allowed and _GRAPHICS_GOAL.fullmatch(body):
+        return Search(_TOPICS["hardware acceleration"])
     if controls_allowed and _LATENCY_LOOKUP.fullmatch(body):
         return Search(_TOPICS["buffer size"])
     if controls_allowed and (match := _AUDIO_GOAL.fullmatch(body)):
@@ -210,7 +225,11 @@ def vocabulary(image) -> dict[str, str]:
                 pair = " and ".join(labels)
                 phrases.extend((f"Where are my {pair}", f"Find both {pair} settings in preferences",
                                 f"Open preferences and find both {pair} settings"))
-            phrases.extend(("Now where can I adjust buffering for audio recordings",
+            phrases.extend(("Where is hardware acceleration", "Where is the frame rate",
+                            "Where can I change the rendering backend", "Where is vertical sync",
+                            "Where can I use my graphics card to speed up rendering",
+                            "Where can I use my graphics processor to speed up rendering",
+                            "Now where can I adjust buffering for audio recordings",
                             "Now where do I switch from inches to millimeters",
                             "Now where is the buffer size", "Now where is the sample rate",
                             "Now where are the keyboard shortcuts", "Now where are the audio devices",

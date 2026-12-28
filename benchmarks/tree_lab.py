@@ -101,6 +101,7 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-missing", "menu-uia-forms", "menu-uia-late", "menu-uia-voice",
                    "menu-natural", "menu-bar-natural", "menu-uia-sidebar", "sidebar", "sidebar-values",
                    "sidebar-toggle", "sidebar-multiple", "sidebar-wrong", "sidebar-stalled", "menu-sidebar-ai",
+                   "sidebar-graphics", "sidebar-graphics-ai", "sidebar-graphics-duplicate",
                    "sidebar-stale", "sidebar-stop", "menu-uia-sidebar-routing", "sidebar-routing-missing",
                    "sidebar-routing-duplicate", "sidebar-routing-budget", "sidebar-routing-stop", "sidebar-routing-stale",
                    "sidebar-routing-topic-ai", "sidebar-routing-topic-direct", "sidebar-routing-topic-duplicate",
@@ -132,7 +133,7 @@ def exercise_tree(name, home, job, task):
     lab.isolated(desk, name)
     run, config = Run(), load_config(Path("config.yaml"))
     voice_load = task == "sidebar-routing-topic-voice"
-    ai = voice_load or task in ("intent", "sheet-intent", "menu-ai", "menu-dialog-ai", "menu-sidebar-ai", "sidebar-routing-topic-ai",
+    ai = voice_load or task in ("sidebar-graphics-ai", "intent", "sheet-intent", "menu-ai", "menu-dialog-ai", "menu-sidebar-ai", "sidebar-routing-topic-ai",
                                "sidebar-routing-selector-ai")
     menu = task.startswith("menu-")
     mode = {"menu-dialog-ai": "menu-pages", "menu-dialog": "menu-pages", "menu-uia-dialog": "menu-uia", "menu-dialog-wrong": "menu-wrong",
@@ -1220,6 +1221,28 @@ def exercise_tree(name, home, job, task):
                                 results.append("rejected")
                         finally:
                             signal.close()
+            elif task.startswith("sidebar-graphics"):
+                text = "Where can I use my graphics card to speed up rendering?"
+                if task.endswith("-duplicate"):
+                    navigate(text, "returned_ambiguous")
+                    check(state() == (1,4,2,2,0,1,0) and not panel.work.tree_replay, "ambiguous graphics target")
+                else:
+                    if ai:
+                        panel.ai.set(True)
+                        panel.change_ai()
+                        text = "Where can I use my graphics processor to speed up rendering?"
+                    navigate(text, "opened")
+                    check(state() == (33,2,1,1,0,1,0) and "hardware acceleration" in panel.work.tree_replay.lower(),
+                          "wrong graphics control or unexpected edit")
+                    navigate(text, "present")
+                    if ai:
+                        panel.ai.set(False)
+                        panel.change_ai()
+                        wait()
+                    navigate(panel.work.tree_replay, "present")
+                    navigate("Where is the frame rate?", "present")
+                    navigate("Where is vertical sync?", "present")
+                    check(state() == (33,2,1,1,0,1,0), "replay moved or modified a value")
             elif "sidebar-routing" in task:
                 audio_routing()
             elif task == "menu-path":
@@ -1322,7 +1345,7 @@ def exercise_tree(name, home, job, task):
                 "colors", "preferences", "channels", "advanced", "fonts", "units", "fixture text", "millimeters",
                 "buffer size", "audio device", "sample rate", "midi", "synthetic value",
                 "audio output", "output device", "recording device", "playback offset", "playback volume",
-                "sampling frequency", "audio buffer length")),
+                "hardware acceleration", "graphics processor", "sampling frequency", "audio buffer length")),
                   "fixture data in audit")
             if task == "menu-pages":
                 unused = panel.work.tree_standby

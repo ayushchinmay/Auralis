@@ -815,6 +815,15 @@ window. Type **Open Audacity to find recording latency settings** to
 include an explicit launch in the plan. The assistant opens Audio
 Settings and leaves your devices and buffer values alone.
 
+In development builds, pick a trusted desktop application and try
+**Where can I use my graphics card to speed up rendering?** The assistant
+looks for hardware acceleration without switching it on. **Where is the
+frame rate?**, **Where is vertical sync?** and **Where can I change the
+rendering backend?** also work without a model. A matching page may be
+enough to finish navigation. The assistant does not read or change GPU
+settings. With local AI enabled, less familiar graphics questions can
+resolve to one of these four topics.
+
 For less familiar questions, turn on **Use local AI for unfamiliar
 phrases**. Try “Where do I switch from inches to millimeters?” or
 “Where can I adjust buffering for audio recordings?” The
