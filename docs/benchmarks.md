@@ -1,5 +1,50 @@
 # Open Computer Use measurements
 
+## Finding a setting from the main window in 0.119.0
+
+The test desktop app has no entry in the app guide. The panel was
+given the fixture window as a picked target with local AI and model downloads
+off. The short question “Where is the buffer size?” opens Preferences
+from the main window, then selects Audio and Audio Buffer Size. The
+fixture reports actual selection changes, loads and unexpected actions
+independently from the panel. The test also replays the request and
+switches to Audio Devices without opening a second dialog.
+
+| Challenge | Observed behavior |
+| --- | --- |
+| Existing labeled settings tabs and a competing toolbar command | The cursor reached the nested page in two moves and replayed it with no further selection. |
+| Native menu or accessible toolbar | The cursor found the command and selected the requested page. |
+| Spoken request through Windows speech recognition | The WPF menu opened and the cursor reached the nested page. |
+| Tools had no match | The cursor closed Tools and found Preferences in Edit. |
+| Dialog closed, three moves available | With Edit remembered, the cursor reopened Preferences and selected the page. Searching Tools first would have exhausted the budget. |
+| Command moved back to Tools | The cursor checked Edit, found no command there and rediscovered it in Tools. |
+| Rename to Save As or cancellation at final approval | No invocation or selection. |
+| Windows Forms MenuStrip with an unchecked toggle labeled Preferences | No expansion or invocation. |
+
+In the source lab, a disabled item, a duplicate and a checkable WPF
+command all stopped before invocation. Two menus without any matching
+command closed without a selection. No model call was made. These checks
+measure task outcomes on controlled Windows surfaces.
+
+The [fixture](../benchmarks/SettingsTabsFixture.cs) runs on an inactive
+desktop. Foreground transfer, physical input history and the initial
+mouse capture for WPF menus are simulated. The fixture keeps WPF from
+immediately dismissing a submenu when the desktop cannot capture the
+mouse. Expansion, collapse, invocation, the dialog and tab selections use
+Windows accessibility providers. Speech input is synthetic. This covers
+the tested control layouts and leaves live third-party compatibility,
+physical takeover and comparative product performance unverified.
+
+The update from 0.118.0, restart and uninstall preserved the earlier
+version for recovery, a saved routine, test settings and a synthetic
+note. Reproduce with the local installers on a Windows lab branch.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed tree/standalone tree/menu-uia-voice tree/menu-uia-late tree/menu-natural tree/menu-bar-natural tree/menu-uia-stale tree/menu-uia-stop tree/menu-uia-forms
+python -B -m benchmarks.editor_navigation_lab tree/menu-uia-toggle tree/menu-uia-disabled tree/menu-uia-duplicate tree/menu-uia-missing
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Audacity preferences in 0.118.0
 
 The installed Windows panel navigated all 13 top-level pages of an

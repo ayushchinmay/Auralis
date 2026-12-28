@@ -25,6 +25,8 @@ OUTCOMES = {
     "changed": ("Settings layout changed", "Check the selected page. No more moves will run."),
     "budget": ("Move limit", "Opening preferences and selecting a page requires at least three steps."),
     "menu_missing": ("No settings command", "Open the app’s settings dialog and pick that window to continue."),
+    "menu_limit": ("Move limit reached", "No more menu steps are available. Check the current menu before continuing."),
+    "menu_exhausted": ("No settings command", "Closed the checked menus. Pick the app’s settings dialog to continue."),
     "unavailable": ("Settings unavailable", "Use a trusted window with one settings tree or a labeled settings tab strip."),
     "interrupted": ("Stopped", "Check the last category. No more moves will run."),
     "uncertain": ("Check the selection", "A move may have taken effect. Nothing will be retried automatically."),
@@ -64,7 +66,8 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
                     (line == "returned_limit" and moves != limit) or
                     (visiting and line in ("present", "missing", "ambiguous", "limit"))):
                 raise ProbeError("tabs_unverified")
-            if (line in ("budget", "menu_missing") or (line == "opened" and not selected) or (line == "present" and selected)
+            if (line in ("budget", "menu_missing", "menu_limit", "menu_exhausted")
+                    or (line == "opened" and not selected) or (line == "present" and selected)
                     or (line == "limit" and moves < limit - int(discovering))):
                 raise ProbeError("tabs_unverified")
             return line
@@ -118,7 +121,7 @@ def navigate(work, goal, boundary, stop, progress, *, via_menu=False):
             raise ProbeError("tabs_stale")
 
     return _navigate(work.session.run, image.lower()[:-4], pid, handle, lease, goal, limit, boundary,
-                     stop, verify_workspace, None, progress, via_menu=via_menu)
+                     stop, verify_workspace, None, progress, via_menu=via_menu, workspace=work)
 
 
 def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, focus):
@@ -136,10 +139,15 @@ def navigate_preference(run, app, page, pid, handle, boundary, stop, verify, foc
 
 
 def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_source, focus, progress,
-              *, via_menu=False):
+              *, via_menu=False, workspace=None):
     desktop = named_window.Desktop()
     kicad = app in ("pcbnew", "eeschema")
     audacity = app == "audacity"
+    # Only a catalog topic in a picked app can imply entry through an app
+    # menu. Literal tree paths, single page names and owned windows stay local.
+    locate = (not via_menu and not kicad and not audacity and type(goal) is page_goals.Search
+              and len(goal.labels) > 1 and not desktop.owner(handle, 4))
+    menu = via_menu or audacity or locate
     if goal is None and not (audacity and limit == 2):
         raise ProbeError("tabs_invalid_request")
     with ExitStack() as stack:
@@ -149,10 +157,10 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
             if Path(lease.image_path() or "") != path:
                 raise ProbeError("named_changed")
             extra = ("audacity" if audacity else "preferences",)
-        if via_menu or audacity:
+        if menu:
             from .menu_preferences import MenuGuard
             monitor = MenuGuard(boundary, stop, desktop, pid, handle, audacity=audacity)
-            if monitor.destination == monitor.editor and limit < (2 if goal is None else 3):
+            if not locate and monitor.destination == monitor.editor and limit < (2 if goal is None else 3):
                 return "budget"
         elif kicad:
             from .preference_window import PreferencesGuard
@@ -162,7 +170,6 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
         else:
             monitor = DispatchGuard(boundary, stop, target_focus=handle)
         guard = stack.enter_context(monitor)
-        menu = via_menu or audacity
         in_dialog = menu and guard.destination != guard.editor
         opening_settings = menu and not in_dialog
 
@@ -195,13 +202,21 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
         try:
             if menu:
                 if opening_settings:
-                    status, limit = guard.enter(program, run, limit, verify, progress)
-                    if status:
+                    if workspace is not None:
+                        guard.preferred = workspace.preference_heading
+                        workspace.preference_heading = None
+                    status, left = guard.enter(program, run, limit, verify, progress, locate=locate)
+                    if status == "menu_missing" and locate and guard.command is None:
+                        # No action occurred. The picked window can itself be
+                        # the settings surface. Never retry after a dispatch.
+                        opening_settings = False
+                    elif status:
                         return status
-                    picked = guard.destination
-                in_dialog = True
+                    else:
+                        picked, limit = guard.destination, left
+                        in_dialog = True
                 verify()
-                if guard.boundary[1] != picked or picked == guard.editor:
+                if guard.boundary[1] != picked or (in_dialog and picked == guard.editor):
                     raise ProbeError("named_focus")
             elif kicad and guard.needs_menu:
                 status, limit = guard.enter_preferences(run, app, limit, verify)
@@ -225,6 +240,9 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                                       allow_tabs=not (kicad or audacity))
                 receive(cancelled=stop, eof=True)
             verify()
+            if workspace is not None and opening_settings and result in ("opened", "present"):
+                # A hint only. Re-read every identity and menu item next time.
+                workspace.preference_heading = guard.heading
             return "opened" if opening_settings and result == "present" else result
         except (ProbeError, OSError, TimeoutExpired):
             return "interrupted" if stop.is_set() else "uncertain"

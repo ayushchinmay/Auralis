@@ -50,6 +50,7 @@ class MenuGuard(DispatchGuard):
                 raise ProbeError("tabs_window")
         self.desktop, self.pid, self.editor = desktop, pid, editor
         self.command = None
+        self.preferred = self.heading = None
         self.destination = editor
         if desktop.owner(editor, 4) or not desktop.shown(editor):
             raise ProbeError("tabs_window")
@@ -83,9 +84,9 @@ class MenuGuard(DispatchGuard):
                 or self.dialog_command(self.destination) != self.command):
             raise ProbeError("tabs_stale")
 
-    def enter(self, program, run, limit, verify, progress):
+    def enter(self, program, run, limit, verify, progress, *, locate=False):
         with helper_process(program, str(self.pid), str(self.editor), self.signal.key, run=run) as (child, receive):
-            status, left = self.exchange(child, receive, limit, verify, progress)
+            status, left = self.exchange(child, receive, limit, verify, progress, locate=locate)
             receive(cancelled=self.stop, eof=True)
         if status:
             return status, left
@@ -101,36 +102,63 @@ class MenuGuard(DispatchGuard):
             self.stop.wait(.015)
         return "uncertain", 0
 
-    def exchange(self, child, receive, limit, verify, progress):
-        """Charge for inspection and invocation. Discovery also needs at least one page move."""
-        minimum = 2 if self.audacity else 3
-        if type(limit) is not int or not minimum <= limit <= 8 or self.command or self.destination != self.editor:
+    def exchange(self, child, receive, limit, verify, progress, *, locate=False):
+        """Authorize one checked command. Exploring empty headings spends the same move budget."""
+        minimum = 1 if locate else 2 if self.audacity else 3
+        if (type(limit) is not int or not minimum <= limit <= 8 or self.command or self.destination != self.editor
+                or type(locate) is not bool or (locate and self.audacity)):
+            raise ProbeError("tabs_invalid_request")
+        if self.preferred is not None and (self.audacity or type(self.preferred) is not str
+                                           or self.preferred not in ("tools", "edit", "settings", "file")):
             raise ProbeError("tabs_invalid_request")
         verify()
-        child.stdin.write(f"menu {limit}\n".encode("ascii"))
+        mode = "locate" if locate else "menu"
+        hint = " " + self.preferred if self.preferred else ""
+        child.stdin.write(f"{mode} {limit}{hint}\n".encode("ascii"))
         child.stdin.flush()
-        for moves in range(3):
+        checked, expanded, seen = False, None, set()
+        reserve = 0 if self.audacity else 1
+        for moves in range(limit + 1):
             line = receive(cancelled=self.stop)
             verify()
-            if line == "dispatched" and moves == 2 and self.command:
+            if line == "dispatched" and self.command:
                 return None, limit - moves
             if line in ("changed", "unavailable", "ambiguous", "interrupted", "uncertain"):
                 return line, 0
             if line == "missing" and not moves:
                 return "menu_missing", 0
+            if line == "exhausted" and seen and not expanded and not self.command:
+                return "menu_exhausted", 0
+            if line == "budget" and not self.command and not expanded and limit-moves < 3:
+                return "menu_limit" if moves else "budget", 0
+            if self.command or moves >= limit-reserve:
+                raise ProbeError("tabs_unverified")
             if self.audacity and (moves > 1 or line != ("inspect edit", "invoke preferences")[moves]):
                 raise ProbeError("tabs_unverified")
             if moves == 0 and (step := re.fullmatch(r"inspect (tools|edit|settings|toolbar)", line)):
+                if limit < 2+reserve:
+                    raise ProbeError("tabs_unverified")
+                checked = True
                 caption = "Checking " + step[1].title()
-            elif moves == 1 and (step := re.fullmatch(r"invoke (settings|preferences|options)", line)):
+            elif not checked and not expanded and (step := re.fullmatch(r"expand (tools|edit|settings|file)", line)):
+                if step[1] in seen or limit-moves < 3:
+                    raise ProbeError("tabs_unverified")
+                expanded = step[1]
+                seen.add(expanded)
+                caption = "Opening " + expanded.title()
+            elif expanded and line == "collapse " + expanded:
+                caption = "Closing " + expanded.title()
+                expanded = None
+            elif (expanded or checked) and (step := re.fullmatch(r"invoke (settings|preferences|options)", line)):
                 caption = "Opening " + step[1].title()
             else:
                 raise ProbeError("tabs_unverified")
             if progress:
                 progress(moves + 1, None, caption)
             verify()
-            if moves == 1:
+            if line.startswith("invoke "):
                 self.command = step[1]
+                self.heading = expanded
             child.stdin.write(b"go\n")
             child.stdin.flush()
         raise ProbeError("tabs_unverified")

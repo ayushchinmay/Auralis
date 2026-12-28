@@ -1,5 +1,5 @@
-// For a picked app, use only an unambiguous native menu route or
-// a direct, non-toggle toolbar button. Never search document contents.
+// Search only the application's menu and toolbar surfaces. Never
+// descend through a document, editable control, tab or owned window.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -24,22 +24,40 @@ static partial class TreeNav
         public Rectangle box;
     }
 
-    static SettingsButton ToolbarSettings()
+    static SettingsButton EntryPoints(out AutomationElement menu, out bool sheet)
     {
+        menu = null;
+        sheet = false;
         Check();
         var main = AutomationElement.FromHandle(window);
         Require(main.Current.ControlType == ControlType.Window && Safe(main));
+        sheet = main.FindFirst(TreeScope.Element,Sheets.Settings) != null;
         var queue = new Queue<AutomationElement>();
         queue.Enqueue(main);
         SettingsButton result = null;
         int budget = 180;
         while (queue.Count != 0) {
+            Check();
             var parent = queue.Dequeue();
             var items = parent.FindAll(TreeScope.Children,Automation.ControlViewCondition);
             budget -= items.Count;
             Require(budget >= 0);
             foreach (AutomationElement bar in items) {
                 var type = bar.Current.ControlType;
+                if (type == ControlType.Tab || type == ControlType.Tree) {
+                    if (bar.FindFirst(TreeScope.Element,Sheets.Settings) != null) sheet = true;
+                    continue;
+                }
+                if (type == ControlType.Menu && bar.Current.FrameworkId == "WPF" && bar.Current.ClassName == "Menu") {
+                    Require(menu == null,"ambiguous");
+                    Require(Safe(bar) && DirectChild(parent,bar));
+                    menu = bar;
+                    continue;
+                }
+                // A Windows Forms MenuStrip can present an unchecked
+                // CheckOnClick action as a plain Invoke-only menu item.
+                if (type == ControlType.MenuBar && bar.Current.FrameworkId == "WinForm")
+                    Require(false,"unavailable");
                 if (type == ControlType.Pane || type == ControlType.Group) {
                     if (Safe(bar) && DirectChild(parent,bar)) queue.Enqueue(bar);
                     continue;
@@ -82,16 +100,21 @@ static partial class TreeNav
         Check();
     }
 
-    static string OpenPreferences()
+    static string OpenPreferences(bool locate, string preferred)
     {
-        if (GetMenu(window) != IntPtr.Zero) return NativePreferences();
-        var button = ToolbarSettings();
-        if (button == null) return "missing";
+        if (GetMenu(window) != IntPtr.Zero) return NativePreferences(locate);
+        AutomationElement menu;
+        bool sheet;
+        var button = EntryPoints(out menu,out sheet);
+        if (locate && sheet) return "missing";  // Search the already visible settings surface.
+        if (button == null) return menu == null ? "missing" : OpenMenuBar(menu,preferred);
+        if (locate && remaining < 3) return "budget";
         Require(PointAt(new Target(button.box,null,false,false),"Open " + button.command));
         foreach (string step in new[] { "inspect toolbar", "invoke " + button.command }) {
             PermitMenu(step);
-            var live = ToolbarSettings();
-            Require(GetMenu(window) == IntPtr.Zero && live != null && live.key == button.key && live.box == button.box);
+            var live = EntryPoints(out menu,out sheet);
+            Require(GetMenu(window) == IntPtr.Zero && !(locate && sheet) && live != null &&
+                    live.key == button.key && live.box == button.box);
             button = live;
         }
         Check();

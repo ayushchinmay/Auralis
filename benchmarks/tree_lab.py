@@ -45,6 +45,7 @@ def fixture(desk, name, home, job, *, mode):
     program = home/"TreeFixture.exe"
     source = Path(__file__).resolve().with_name("TreeFixture.cs")
     args = [framework/"csc.exe", "/nologo", "/target:winexe", "/out:"+str(program), "/r:System.Xaml.dll",
+            "/r:System.Drawing.dll", "/r:System.Windows.Forms.dll", "/r:"+str(framework/"WPF/WindowsFormsIntegration.dll"),
             *("/r:"+str(framework/"WPF"/(ref+".dll")) for ref in libraries), source,
             source.with_name("SettingsTabsFixture.cs")]
     build = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=25,
@@ -86,9 +87,12 @@ def fixture(desk, name, home, job, *, mode):
 
 def exercise_tree(name, home, job, task):
     check(os.name == "nt" and branch().startswith("lab/") and
-          task in ("navigation", "discover", "intent", "sheets", "documents", "sheet-intent", "ring",
+          task in ("navigation", "discover", "intent", "sheets", "documents", "sheet-intent", "ring", "standalone",
                    "menu-pages", "menu-ai", "menu-wrong", "menu-stop", "menu-toggle", "menu-duplicate", "menu-collision",
-                   "menu-bar", "menu-bar-duplicate", "menu-stale"),
+                   "menu-bar", "menu-bar-duplicate", "menu-stale", "menu-uia", "menu-uia-stop",
+                   "menu-uia-stale", "menu-uia-toggle", "menu-uia-disabled", "menu-uia-duplicate",
+                   "menu-uia-missing", "menu-uia-forms", "menu-uia-late", "menu-uia-voice",
+                   "menu-natural", "menu-bar-natural"),
           "Windows tree lab only")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
@@ -102,7 +106,7 @@ def exercise_tree(name, home, job, task):
     with (fixture(desk, name, home, job, mode=mode) as (pid, hwnd, state),
           closing(Session(config, run)) as session, closing(Panel(tk.Tk(), session, start_in_ask=True)) as panel):
         root = panel.root
-        if task == "ring" or menu:
+        if task in ("ring", "standalone") or menu:
             root.geometry("+740+12")
         root.update()
         origin = root.winfo_id()
@@ -422,7 +426,8 @@ def exercise_tree(name, home, job, task):
             check(calls.call_count == 1, "layout change reran inference")
 
         def menu_pages():
-            text = "Open preferences and find the buffer size"
+            natural = task.endswith("-natural") or task == "menu-uia-voice"
+            text = "Where is the buffer size" if natural else "Open preferences and find the buffer size"
             panel.text.set(text)
             panel.preview()
             enter()
@@ -430,14 +435,16 @@ def exercise_tree(name, home, job, task):
             verify(1, 0, 0)
             with patch.dict(config["safety"], max_batch=2):
                 navigate(text, "budget")
-                check(not focus, "insufficient budget moved focus")
-            if task in ("menu-stop", "menu-stale"):
+                check((natural or not focus) and target_window() == hwnd and state() == (1,0,0,0,0,0,0),
+                      "insufficient budget dispatched an action")
+            if task in ("menu-stop", "menu-stale", "menu-uia-stop", "menu-uia-stale"):
+                focus.clear()
                 stop, steps = ApprovalStop(), []
                 def interrupt(index, total, label):
                     steps.append(label)
                     if label != "Opening Preferences":
                         return
-                    if task == "menu-stop":
+                    if task.endswith("-stop"):
                         stop.set()
                         return
                     lab.isolated(desk, name)
@@ -447,10 +454,17 @@ def exercise_tree(name, home, job, task):
                         check(time.monotonic() < until, "fixture menu unchanged")
                         time.sleep(.02)
                 review = panel.work.navigate_tree(text, boundary=(70,origin), stop=stop, progress=interrupt)
-                expected = "interrupted" if task == "menu-stop" else "changed"
+                expected = "interrupted" if task.endswith("-stop") else "changed"
                 check(review.outcome == expected and len(steps) == 2 and state() == (1,0,0,0,0,0,0),
                       f"stop failed {review.outcome} {steps} {state()}")
                 results.append(review.outcome)
+                return
+            if task in ("menu-uia-toggle", "menu-uia-disabled", "menu-uia-duplicate", "menu-uia-missing", "menu-uia-forms"):
+                expected = {"menu-uia-duplicate": "ambiguous", "menu-uia-missing": "menu_exhausted",
+                            "menu-uia-forms": "unavailable"}.get(task, "changed")
+                navigate(text, expected)
+                check(state() == (1,0,0,0,0,0,0) and target_window() == hwnd and not panel.work.tree_replay,
+                      "unsafe menu invocation")
                 return
             if task in ("menu-duplicate", "menu-toggle", "menu-collision", "menu-bar-duplicate"):
                 navigate(text, "changed" if task == "menu-toggle" else "ambiguous")
@@ -477,16 +491,46 @@ def exercise_tree(name, home, job, task):
                 panel.ai.set(False)
                 panel.change_ai()
                 wait()
+            elif task == "menu-uia-voice":
+                with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
+                    speech_only(engine)
+                    pcm = synthesize(speaker, text.lower(), "Zira")
+                    voice = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
+                                       Event(), ask=True, browser="desktop-tabs")
+                check(voice.text and voice.text.lower() == text.lower(), "natural menu speech mismatch")
+                navigate(voice.text, "opened", draft=voice)
             else:
                 navigate(text, "opened", mode="enter")
             popup = target_window()
             check(popup != hwnd and state() == (32,2,1,1,0,1,0), "wrong modal page")
             replay = panel.work.tree_replay
-            check(replay and replay.lower() == "open preferences and find buffer size", "wrong replay")
+            check(replay and replay.lower() == ("where can i change buffer size in preferences?" if natural
+                  else "open preferences and find buffer size"), "wrong replay")
             navigate(replay, "present")
             check(focus == [popup] and state() == (32,2,1,1,0,1,0), "repeated action")
-            navigate("Open settings and find audio devices", "opened")
+            navigate("Where can I change the audio device?" if natural else "Open settings and find audio devices", "opened")
             check(target_window() == popup and state() == (31,3,1,2,0,1,0), "owned window changed")
+            if task == "menu-uia-late":
+                check(panel.work.preference_heading == "edit", "missing verified heading")
+                for attempt in (1, 2):
+                    lab.isolated(desk, name)
+                    flag = home/f"dismiss{attempt}.flag"
+                    flag.touch(exist_ok=False)
+                    until = time.monotonic()+4
+                    while not Path(str(flag)+".done").exists() or target_window() != hwnd:
+                        check(time.monotonic() < until, "fixture did not close the dialog")
+                        time.sleep(.02)
+                    if attempt == 1:
+                        # Three moves fit only if the verified Edit heading comes first.
+                        with patch.dict(config["safety"], max_batch=3):
+                            navigate(replay, "opened")
+                        check(state() == (32,4,1,3,0,1,0) and panel.work.preference_heading == "edit",
+                              "verified heading not reused")
+                    else:
+                        # The fixture moved the item into Tools. Never reuse a stale item or ID.
+                        navigate("Where are the audio devices?", "opened")
+                        check(state() == (31,5,1,4,0,1,0) and panel.work.preference_heading == "tools",
+                              "moved menu not rediscovered")
             if ai:
                 relocate()
                 navigate(replay, "opened")
@@ -505,6 +549,13 @@ def exercise_tree(name, home, job, task):
             check(panel.target_image == "treefixture.exe" and not panel.auto_open.get(), "unexpected pick")
             if menu:
                 menu_pages()
+            elif task == "standalone":
+                check(not desktop.owner(hwnd, 4), "fixture is owned")
+                with patch.dict(config["safety"], max_batch=2):
+                    navigate("Where is the buffer size?", "opened")
+                check(state() == (32,2,1,1,0,1,0) and panel.work.preference_heading is None, "left settings window")
+                navigate(panel.work.tree_replay, "present")
+                check(state() == (32,2,1,1,0,1,0), "replayed a selection")
             elif task == "ring":
                 ring()
             elif task == "sheet-intent":
@@ -525,14 +576,15 @@ def exercise_tree(name, home, job, task):
                   "fixture data in audit")
             panel.attach(None)
             wait()
-            check(not panel.auto_open.get() and not panel.work.tree_replay, "navigation permission survived detach")
+            check(not panel.auto_open.get() and not panel.work.tree_replay and not panel.work.preference_heading,
+                  "navigation state survived detach")
     run.finish(False)
     if menu:
         return dict(statuses=results, selections=selections, decoy_actions=actions, model_calls=calls.call_count,
-                    speech=ai, relocated=ai, reused=task in ("menu-pages", "menu-ai", "menu-bar"),
+                    speech=ai or task == "menu-uia-voice", relocated=ai, reused="present" in results,
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
-    if mode in ("sheets", "documents"):
+    if mode in ("sheets", "documents", "standalone"):
         return dict(statuses=results, selections=selections, lazy_loads=loaded, decoy_actions=actions,
                     speech=task in ("sheet-intent", "sheets"), model_calls=calls.call_count, ring_positions=len(layers),
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}

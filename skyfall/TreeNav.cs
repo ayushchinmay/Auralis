@@ -317,10 +317,14 @@ static partial class TreeNav
             return "verified";
         }
         var fields = line.Split(' ');
-        if (fields.Length == 2 && fields[0] == "menu") {
-            Require(!kicad && !audacity && owner == IntPtr.Zero && Regex.IsMatch(fields[1],@"\A[2-8]\z"));
+        if ((fields.Length == 2 || fields.Length == 3) && (fields[0] == "menu" || fields[0] == "locate")) {
+            bool locate = fields[0] == "locate";
+            string preferred = fields.Length == 3 ? fields[2] : null;
+            Require(preferred == null || MenuNames.Parents.Contains(preferred) || preferred == "file");
+            Require(!kicad && !audacity && owner == IntPtr.Zero &&
+                    Regex.IsMatch(fields[1],locate ? @"\A[1-8]\z" : @"\A[2-8]\z"));
             remaining = int.Parse(fields[1]);
-            return OpenPreferences();
+            return OpenPreferences(locate,preferred);
         }
         Require(fields.Length >= 3 && fields.Length <= 7 &&
                 (fields[0] == "tree" || (fields[0] == "discover" && fields.Length <= 6)) &&

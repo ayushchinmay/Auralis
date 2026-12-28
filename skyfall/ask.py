@@ -109,6 +109,7 @@ class Workspace:
         self.app_replay = None
         self.tab_replay = ""
         self.tree_replay = ""
+        self.preference_heading = None
         self.sudoku_target = None
         self.sudoku_receipt = None
         self.chrome_receipt = None
@@ -164,6 +165,7 @@ class Workspace:
 
     def close(self):
         self.app_replay = None
+        self.preference_heading = None
         self.sudoku_target = None
         self.sudoku_receipt = None
         self.chrome_receipt = None

@@ -54,12 +54,69 @@ class MenuController(TestCase):
         self.stop = Event()
         self.guard = MenuGuard((60, 70), self.stop, self.d, 45, 80)
 
-    def exchange(self, lines, *, limit=6, progress=None):
+    def exchange(self, lines, *, limit=6, progress=None, locate=False):
         def verify():
             if self.stop.is_set():
                 raise ProbeError("tabs_cancelled")
         replies = iter(lines)
-        return self.guard.exchange(self.child, lambda **kw: next(replies), limit, verify, progress)
+        return self.guard.exchange(self.child, lambda **kw: next(replies), limit, verify, progress, locate=locate)
+
+    def test_close_empty_heading_before_another_and_keep_budget_for_page(self):
+        commands = ["expand tools", "collapse tools", "expand edit", "invoke preferences", "dispatched"]
+        self.assertEqual(self.exchange(commands, limit=5, locate=True), (None, 1))
+        self.assertEqual(self.child.stdin.getvalue().splitlines(), [b"locate 5", b"go", b"go", b"go", b"go"])
+        self.assertEqual(self.guard.command, "preferences")
+        self.assertEqual(self.guard.heading, "edit")
+
+    def test_verified_heading_is_only_an_order_hint(self):
+        self.guard.preferred = "edit"
+        self.assertEqual(self.exchange(["expand tools", "invoke options", "dispatched"], limit=3), (None, 1))
+        self.assertEqual(self.child.stdin.getvalue().splitlines(), [b"menu 3 edit", b"go", b"go"])
+        self.assertEqual(self.guard.heading, "tools")
+
+    def test_reject_invalid_heading_before_contacting_helper(self):
+        for hint in ("settings\ninvoke options", "send", "View", "", 1):
+            self.guard.preferred = hint
+            with self.assertRaises(ProbeError):
+                self.exchange(["missing"])
+        self.assertEqual(self.child.stdin.getvalue(), b"")
+
+    def test_no_active_fallback_after_a_menu_step(self):
+        self.assertEqual(self.exchange(["missing"], locate=True, limit=1), ("menu_missing", 0))
+        self.assertEqual(self.exchange(["budget"], locate=True, limit=2), ("budget", 0))
+        self.assertEqual(self.exchange(["expand edit", "collapse edit", "budget"], limit=4), ("menu_limit", 0))
+        self.assertEqual(self.exchange(["expand tools", "collapse tools", "exhausted"]), ("menu_exhausted", 0))
+        self.assertIsNone(self.guard.command)
+        self.assertIsNone(self.guard.heading)
+
+    def test_no_overlapping_repeated_unrelated_or_over_budget_dispatch(self):
+        for commands, limit, permitted in (
+            (["expand tools", "expand edit"], 6, 1),
+            (["expand tools", "collapse edit"], 6, 1),
+            (["expand tools", "missing"], 6, 1),
+            (["expand tools", "collapse tools", "expand tools"], 6, 2),
+            (["expand file", "invoke save"], 5, 1),
+            (["expand help"], 5, 0),
+            (["inspect tools", "expand tools"], 6, 1),
+            (["expand settings", "collapse settings", "invoke preferences"], 5, 2),
+            (["expand edit"], 2, 0),
+            (["inspect toolbar"], 2, 0),
+            (["expand edit", "collapse edit", "expand tools"], 4, 2),
+        ):
+            with self.subTest(commands=commands):
+                self.child.stdin = BytesIO()
+                with self.assertRaisesRegex(ProbeError, "tabs_unverified"):
+                    self.exchange(commands, limit=limit, locate=True)
+                self.assertEqual(self.child.stdin.getvalue().splitlines().count(b"go"), permitted)
+
+    def test_stop_during_discovery_does_not_collapse_or_invoke(self):
+        def interrupt(step, total, title):
+            if step == 2:
+                self.stop.set()
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.exchange(["expand edit", "collapse edit", "expand tools"], progress=interrupt)
+        self.assertEqual(self.child.stdin.getvalue().splitlines(), [b"menu 6", b"go"])
+        self.assertIsNone(self.guard.heading)
 
     def test_charge_for_route_and_invocation(self):
         steps = []

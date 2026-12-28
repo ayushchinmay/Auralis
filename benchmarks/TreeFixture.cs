@@ -41,7 +41,7 @@ static class TreeFixture
     static int Main(string[] args)
     {
         bool discover = args.Length == 2 && args[1] == "discover";
-        bool tabs = args.Length == 2 && (args[1] == "sheets" || args[1] == "documents" ||
+        bool tabs = args.Length == 2 && (args[1] == "sheets" || args[1] == "documents" || args[1] == "standalone" ||
             args[1].StartsWith("menu-",StringComparison.Ordinal));
         if ((!discover && !tabs && args.Length != 1) || !Isolated(args[0])) return 2;
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };

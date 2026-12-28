@@ -45,6 +45,13 @@ _SCOPED_TOPIC = re.compile(
 _PURPOSE = re.compile(
     r"(?:where (?:can|do|should) i|how (?:can|do) i|show me where to) "
     r"(?:change|adjust|configure|customize|choose|set|edit) (?:my |the )?(.+)")
+# These names identify settings even without the words "in preferences".
+# A bare "Open ..." still needs explicit scope. Keep app guides separate.
+_PICKED_QUESTION = re.compile(
+    r"where (?:is|are|can i find|do i find) (?:(?:the|my) )?"
+    r"(audio buffer(?: size)?|buffer size|sample rate|audio devices?|midi (?:devices|settings)|"
+    r"keyboard shortcuts|key bindings|hotkeys|grid spacing|measurement units|interface language|"
+    r"font size|snap settings)")
 _RESERVED = re.compile(r"\b(?:windows|hotkeys? list|keyboard shortcuts list)\b")
 
 
@@ -83,7 +90,9 @@ def request(text, image=None):
     if scoped and (match := _EXACT.fullmatch(body)):
         label = match[1]
         return Search((label,)) if _label(label) and not _RESERVED.search(label) else None
-    if match := _PURPOSE.fullmatch(body) or (scoped and _SCOPED_TOPIC.fullmatch(body)):
+    picked = image is not None and image.lower() not in ("pcbnew.exe", "eeschema.exe")
+    if match := (_PURPOSE.fullmatch(body) or (scoped and _SCOPED_TOPIC.fullmatch(body)) or
+                 (picked and _PICKED_QUESTION.fullmatch(body))):
         labels = _TOPICS.get(_ALIASES.get(match[1], match[1]))
         if labels:
             return Search(labels)
@@ -103,7 +112,10 @@ def vocabulary(image) -> dict[str, str]:
                "Where do I switch from inches to millimeters",
                "How do I remap shortcuts for tools", "Where can I change the font size"]
     if image.lower() not in ("pcbnew.exe", "eeschema.exe"):
-        phrases.extend(("Open preferences and find the buffer size", "Open preferences to reduce audio latency",
+        phrases.extend(("Where is the buffer size", "Where is the sample rate", "Where are the audio devices",
+                        "Where are the keyboard shortcuts", "Where are the midi settings",
+                        "Where can I find the grid spacing", "Where can I find the interface language",
+                        "Open preferences and find the buffer size", "Open preferences to reduce audio latency",
                         "Open settings and find keyboard shortcuts", "Open preferences and find audio devices",
                         "Open settings and find the language", "Open preferences and find the sample rate",
                         "Where can I change the audio device", "Where can I adjust the buffer size",

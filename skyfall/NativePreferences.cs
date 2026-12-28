@@ -147,10 +147,11 @@ static partial class TreeNav
         return route;
     }
 
-    static string NativePreferences()
+    static string NativePreferences(bool locate)
     {
         var route = ResolveMenu();
         if (route == null) return "missing";
+        if (locate && remaining < 3) return "budget";
         Require(PointAt(new Target(route.box,null,false,false),route.parent + " → " + route.command));
         foreach (string step in new[] { "inspect " + route.parent, "invoke " + route.command }) {
             PermitMenu(step);

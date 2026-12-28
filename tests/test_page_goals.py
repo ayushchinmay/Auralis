@@ -58,10 +58,21 @@ class PageGoalTests(TestCase):
                      "Show me where to adjust the audio interface", "Go to the audio hardware in settings"):
             self.assertEqual(request(text, image), audio)
         self.assertEqual(request("Find the Audio Device page in settings", image), Search(("audio device",)))
-        for text in ("Open audio devices", "Where is the buffer size?", "Open audio device in Chrome",
+        for text in ("Open audio devices", "Where is the layout?", "Open audio device in Chrome",
                      "Open my accounts in settings", "Open audio devices then apply in settings",
                      "Set the buffer size in preferences", "Where are my MIDI settings in Windows?"):
             self.assertIsNone(request(text, image), text)
+
+    def test_picked_app_is_the_scope_for_concrete_setting_questions(self):
+        for text, topic in (("Where is the buffer size?", "buffer size"), ("Where are my hotkeys?", "hotkeys"),
+                            ("Where can I find the sample rate?", "sample rate"),
+                            ("Where are the MIDI devices?", "midi"), ("Where do I find the font size?", "fonts")):
+            with self.subTest(text=text):
+                self.assertEqual(request(text, "Mixer.exe"), Search(page_goals._TOPICS[topic]))
+                for image in (None, "pcbnew.exe", "chrome.exe", "powershell.exe", "KeePassXC.exe"):
+                    self.assertIsNone(request(text, image))
+                self.assertIsNone(request(text[:-1]+" and save", "Mixer.exe"))
+                self.assertIsNone(request(text[:-1]+" in another app", "Mixer.exe"))
 
     def test_no_interception_of_windows_or_kicad_commands(self):
         for text in ("Open the Colors page under Appearance", "Open the Colors tree item", "Open display options",

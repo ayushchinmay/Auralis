@@ -1493,10 +1493,11 @@ cannot authorize navigation. Browser, shell, credential and security
 application name filters are additional exclusions. A name filter cannot
 prove that an application is safe or that a tree is a settings tree.
 
-An explicit “Open preferences and find …” or “Open settings to …”
-request can start from a picked main window. Ordinary page searches
-keep their original scope. Only settings topics enter optional model
-selection. The model cannot open a menu or specify a native command.
+A known settings topic or an explicit “Open preferences and find …”
+request can start from a picked main window. A literal path or exact
+page name alone stays in the picked window. The preview explains the
+scope. Only settings topics enter optional model selection. The model
+cannot specify a menu heading, control name or native command.
 
 For a standard Windows menu, read the live Edit, Tools and Settings
 headings and their direct commands. Accept one plain enabled Preferences,
@@ -1508,6 +1509,24 @@ after each approval. Send one WM_COMMAND to the picked main window.
 In a window without a native menu, UI Automation can instead invoke one
 direct, visible, non-toggle toolbar button. A similarly named button in
 the document body is ineligible. No keys or coordinates are sent.
+
+For a supported WPF menu, the only exploratory actions are expanding
+Tools, Edit, Settings or File and collapsing a heading the cursor just
+opened. Each action requires fresh approval from the controller. A
+heading is visited at most once. The first branch with an eligible
+command must have exactly one match. Unopened branches can contain
+other commands. Each invocation requires a WPF menu item with the right
+parent, stable runtime identity, label and visible popup geometry on
+the same process and thread. Exclude disabled items, submenus, edits
+and items exposing a toggle pattern. Refuse Windows Forms MenuStrip
+items because an unchecked toggle can present as a plain command.
+
+Only a successful page verification can record a WPF heading hint.
+The hint changes search order for this connection only. It cannot
+skip any checks and never enters the audit log. For topic requests,
+the helper can switch to searching the picked window directly when
+it finds a labeled settings surface or no menu route before any action.
+After expansion or dispatch it cannot fall back to a different surface.
 
 Before any page selection, require a matching caption and an enabled
 modal owned by the disabled main window, on its original thread and in

@@ -1081,16 +1081,19 @@ class Panel(RoutinePanel):
         from .page_goals import Search
         goal = tree_request(self.text.get(), self.target_image)
         if not _tree_window(self) or goal is None:
-            self.message("Pick a settings window", "Pick a trusted app with a visible settings tree or settings tabs.")
+            self.message("Pick a window", "Pick a trusted app or its settings dialog.")
             return
-        if menu_body(self.text.get(), self.target_image):
+        explicit = menu_body(self.text.get(), self.target_image)
+        topic_request = isinstance(goal, PagePurpose) or isinstance(goal, Search) and len(goal.labels) > 1
+        if explicit or (topic_request and self.target_image not in ("pcbnew.exe", "eeschema.exe")):
             self.detail.configure(height=0)
             if isinstance(goal, PagePurpose) and not self.ai.get():
-                self.message("Name the page", "Enable local AI or try “Open preferences and find the buffer size”.")
+                self.message("Name the page", "Enable local AI or try “Where can I adjust the buffer size?”")
                 return
             topic = "a topic chosen by local AI" if isinstance(goal, PagePurpose) else goal.preview
-            self.message("Open app settings", "Open Preferences, Settings or Options from a menu or toolbar. "
-                         f"Find {topic} in the dialog. The app may remember your selection.")
+            where = ("Open settings from the app’s menu or toolbar." if explicit else
+                     "Use the current settings window or open one from the app’s menu or toolbar.")
+            self.message("Open app settings", f"{where} Find {topic}. The app may remember your selection.")
             return
         if isinstance(goal, PagePurpose):
             self.detail.configure(height=0)
@@ -1651,7 +1654,7 @@ class Panel(RoutinePanel):
                 elif self.navigation_action() in TAB_ACTIONS:
                     self.preview_explore()
                 elif _tree_window(self):
-                    self.message("Window connected", "Try “Open the Playback tab” or “Open preferences and find the buffer size”. "
+                    self.message("Window connected", "Try “Open the Playback tab” or “Where can I adjust the buffer size?” "
                                  "Use a trusted app. The selected page may load content.")
                 else:
                     self.message("Window connected", "Try “Open the Playback tab” or “Open the tab with the Monitor button”. "

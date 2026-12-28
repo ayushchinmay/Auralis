@@ -191,6 +191,7 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
         extras.append(str(source.with_name("PreferenceTabs.cs")))
         extras.append(str(source.with_name("PreferenceMenu.cs")))
         extras.append(str(source.with_name("NativePreferences.cs")))
+        extras.append(str(source.with_name("AutomationMenu.cs")))
     if name == "EditorNav":
         references.append("Accessibility.dll")
         extras.append("/define:EDITOR_NAV")

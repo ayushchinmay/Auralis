@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.118.0
+# Install Open Computer Use 0.119.0
 
 ## Find a file in Explorer
 
@@ -158,30 +158,42 @@ changed by the cursor and it never presses OK.
 ### Start from another app’s main window
 
 In **Ask → Pick window**, select the main window of a trusted desktop
-app. Type “Open preferences and find the buffer size”. Check **Preview**,
+app. Type “Where is the buffer size?” Check **Preview**,
 then choose **Open page**. To act on speech or Enter, enable **Open tabs
 or settings pages on Enter or voice** for this connection.
 
 | Try saying | What the cursor looks for |
 | --- | --- |
+| “Where is the buffer size?” | Buffer settings, including a matching slider |
+| “Where are the keyboard shortcuts?” | A page for hotkeys or keyboard bindings |
+| “Where are the MIDI settings?” | MIDI or MIDI Devices |
+| “Where can I find the grid spacing?” | Grid settings |
 | “Open settings and find keyboard shortcuts” | Hotkeys or a keyboard bindings page |
 | “Open preferences and find audio devices” | A page or selector for sound devices |
 | “Open preferences and find the sample rate” | The sample rate page or control |
 | “Open preferences to reduce audio latency” | A topic selected by local AI, such as buffer size |
 
-For exact titles, type “Open preferences and find the Channels page”.
-Only an explicit request to open settings authorizes the menu or toolbar
-step. The app needs a standard Windows **Tools**, **Edit** or **Settings**
-menu with one **Preferences**, **Options** or **Settings** command, or
-an accessible toolbar button with that name in a window without a native
-menu. This is experimental. Custom popup menus, inline settings and
-dialogs in another process are unsupported.
+For a known settings topic, the cursor can use an open settings window
+or open the app’s dialog itself. For an exact page name, “Find the
+Channels page in settings” stays in the picked window. “Open preferences
+and find the Channels page” asks the cursor to open the dialog first.
 
-The cursor waits for a matching English dialog owned by the main
-window. It can reuse that dialog and leaves it open. It reserves two
-steps for finding and opening the dialog and needs at least one more
-for the page. If the settings command is unavailable, open the dialog
-yourself, pick it, and ask “Where is the buffer size in settings?”
+The cursor looks for **Preferences**, **Options** or **Settings** in a
+standard Windows menu, a supported WPF menu bar or an accessible toolbar.
+With WPF it can open Tools, Edit, Settings or File, close a menu with
+no match and try another. Each opened or closed heading costs one step.
+Opening the dialog and selecting a page cost at least three steps in
+total. A deeper route may need the full eight-step budget.
+
+The cursor checks that the original app owns the English dialog and
+leaves it open. After a successful WPF request, the cursor tries the
+same heading first on the next search. It checks the controls again
+and forgets the heading on disconnect.
+
+These paths are experimental. A custom popup, Windows Forms MenuStrip,
+an unrecognized label or a dialog in another process can stop the
+request. If so, pick the settings dialog directly. An interruption can
+leave a menu open. Review the current window before continuing.
 
 ### Search inside the dialog
 
@@ -990,8 +1002,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.118.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.118.0.txt)
+1. Get **Open-Computer-Use-0.119.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.119.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

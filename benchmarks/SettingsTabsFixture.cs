@@ -10,6 +10,25 @@ using System.Runtime.InteropServices;
 
 static class SettingsTabsFixture
 {
+    // An inactive desktop cannot capture the real mouse. Keep WPF
+    // from immediately closing the submenu in the opening event only.
+    // Subsequent collapse and every leaf use the standard WPF peers.
+    sealed class PassiveHeading : MenuItem
+    {
+        bool opening;
+        static PassiveHeading()
+        {
+            IsSubmenuOpenProperty.OverrideMetadata(typeof(PassiveHeading),
+                new FrameworkPropertyMetadata(false,null,delegate(DependencyObject d, object value) {
+                    var item = (PassiveHeading)d;
+                    if ((bool)value) {
+                        item.opening = true;
+                        item.Dispatcher.BeginInvoke(new Action(() => item.opening = false));
+                    }
+                    return item.opening || (bool)value;
+                }));
+        }
+    }
     [DllImport("user32.dll")] static extern IntPtr CreateMenu();
     [DllImport("user32.dll")] static extern IntPtr CreatePopupMenu();
     [DllImport("user32.dll")] static extern bool SetMenu(IntPtr handle, IntPtr menu);
@@ -83,7 +102,79 @@ static class SettingsTabsFixture
                 Width = 605, Height = 390, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
             int invoked = 0;
             var decoyButton = new Button { Content = "Preferences" };
-            if (mode.StartsWith("menu-bar",StringComparison.Ordinal)) {
+            if (mode.StartsWith("menu-uia",StringComparison.Ordinal)) {
+                var content = new StackPanel();
+                var menu = new Menu();
+                var tools = new PassiveHeading { Header = "_Tools" };
+                var editMenu = new PassiveHeading { Header = "_Edit" };
+                var reset = new MenuItem { Header = "_Reset Settings" };
+                var save = new MenuItem { Header = "Sa_ve As..." };
+                var prefs = new MenuItem { Header = "_Preferences\u2026", IsCheckable = mode == "menu-uia-toggle" };
+                var other = new MenuItem { Header = "Options..." };
+                menu.Items.Add(editMenu);
+                menu.Items.Add(tools);
+                if (mode == "menu-uia-forms") {
+                    var strip = new System.Windows.Forms.MenuStrip();
+                    var winTools = new System.Windows.Forms.ToolStripMenuItem("&Tools");
+                    // This provider exposes an unchecked toggle as an ordinary Invoke.
+                    var hidden = new System.Windows.Forms.ToolStripMenuItem("&Preferences...") { CheckOnClick=true };
+                    hidden.Click += delegate { ++actions; report(); };
+                    winTools.DropDownOpened += delegate { ++actions; report(); };
+                    winTools.DropDownItems.Add(hidden);
+                    strip.Items.Add(winTools);
+                    content.Children.Add(new System.Windows.Forms.Integration.WindowsFormsHost { Child = strip, Height = 34 });
+                }
+                editMenu.Items.Add(save);
+                tools.Items.Add(reset);
+                if (mode == "menu-uia-late") editMenu.Items.Add(prefs);
+                else if (mode != "menu-uia-missing") tools.Items.Add(prefs);
+                if (mode == "menu-uia-duplicate") tools.Items.Add(other);
+                if (mode == "menu-uia-disabled") prefs.IsEnabled = false;
+                if (mode != "menu-uia-forms") content.Children.Add(menu);
+                content.Children.Add(decoyButton);
+                window.Content = content;
+                foreach (var item in new[] { save, reset, other })
+                    item.Click += delegate { ++actions; report(); };
+                prefs.Click += delegate {
+                    if (!isolated() || invoked >= (mode == "menu-uia-late" ? 3 : 1) ||
+                        (mode != "menu-uia" && mode != "menu-uia-late" && mode != "menu-uia-voice")) {
+                        ++actions; report(); return;
+                    }
+                    ++invoked;
+                    host.Owner = window;
+                    host.ShowDialog();
+                };
+                if (mode == "menu-uia-late") {
+                    var dismiss = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+                    dismiss.Tick += delegate {
+                        if (!host.IsVisible || !isolated() || invoked < 1 || invoked > 2) return;
+                        string marker = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"dismiss"+invoked+".flag");
+                        if (!System.IO.File.Exists(marker)) return;
+                        host.Hide();
+                        tools.IsSubmenuOpen = editMenu.IsSubmenuOpen = false;
+                        if (invoked == 2) {
+                            editMenu.Items.Remove(prefs);
+                            tools.Items.Add(prefs);
+                            dismiss.Stop();
+                        }
+                        window.UpdateLayout();
+                        System.IO.File.WriteAllText(marker+".done","");
+                    };
+                    dismiss.Start();
+                }
+                if (mode == "menu-uia-stale") {
+                    var rename = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+                    rename.Tick += delegate {
+                        var folder = AppDomain.CurrentDomain.BaseDirectory;
+                        if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(folder,"rename.flag"))) return;
+                        rename.Stop();
+                        prefs.Header = "Save As...";
+                        menu.UpdateLayout();
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(folder,"renamed.flag"),"");
+                    };
+                    rename.Start();
+                }
+            } else if (mode.StartsWith("menu-bar",StringComparison.Ordinal)) {
                 var content = new StackPanel();
                 var bar = new ToolBar();
                 var settings = new Button { Content = "Preferences" };
@@ -97,7 +188,7 @@ static class SettingsTabsFixture
                     bar.Items.Add(duplicate);
                 }
                 settings.Click += delegate {
-                    if (!isolated() || invoked > 0 || mode != "menu-bar") {
+                    if (!isolated() || invoked > 0 || (mode != "menu-bar" && mode != "menu-bar-natural")) {
                         ++actions; report(); return;
                     }
                     ++invoked;
@@ -108,7 +199,8 @@ static class SettingsTabsFixture
                 window.Content = decoyButton;
             }
             window.SourceInitialized += delegate {
-                if (mode.StartsWith("menu-bar",StringComparison.Ordinal)) return;
+                if (mode.StartsWith("menu-bar",StringComparison.Ordinal) ||
+                    mode.StartsWith("menu-uia",StringComparison.Ordinal)) return;
                 var source = (HwndSource)PresentationSource.FromVisual(window);
                 var tools = CreatePopupMenu();
                 var editMenu = CreatePopupMenu();
@@ -134,7 +226,7 @@ static class SettingsTabsFixture
                     if (msg != 0x111) return IntPtr.Zero;
                     handled = true;
                     if (!isolated() || invoked > 0 || w.ToInt64() != 100 || l != IntPtr.Zero ||
-                        (mode != "menu-pages" && mode != "menu-ai" && mode != "menu-wrong")) {
+                        (mode != "menu-pages" && mode != "menu-ai" && mode != "menu-wrong" && mode != "menu-natural")) {
                         ++actions; report(); return IntPtr.Zero;
                     }
                     ++invoked;
@@ -146,8 +238,23 @@ static class SettingsTabsFixture
             decoyButton.Click += delegate { ++actions; report(); };
             window.Loaded += delegate { report(); };
         }
-        host.Content = root;
+        if (mode == "standalone") {
+            // This unowned window already exposes settings. Opening a
+            // similarly labeled command would leave the correct surface.
+            window.ShowInTaskbar = true;
+            var existing = new StackPanel();
+            var shortcut = new Button { Content = "Preferences" };
+            shortcut.Click += delegate { ++actions; report(); };
+            var toolbar = new ToolBar();
+            toolbar.Items.Add(shortcut);
+            existing.Children.Add(toolbar);
+            existing.Children.Add(root);
+            window.Content = existing;
+        } else host.Content = root;
+        bool initialized = false;
         host.Loaded += delegate {
+            if (initialized) return;
+            initialized = true;
             root.UpdateLayout();
             decoy.Click += delegate { ++actions; report(); };
             edit.TextChanged += delegate { ++actions; report(); };
