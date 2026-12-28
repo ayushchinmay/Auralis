@@ -206,13 +206,32 @@ internal sealed class Annotations : ApplicationContext
         return !practice.IsDisposed;
     }
 
+    static bool MemoryText(string data, out string heading, out string detail)
+    {
+        heading = detail = null;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(data,
+            @"\A([1-9][0-9]?|100) [1-9][0-9]{0,11} ([1-9][0-9]?|100) [01]\z")) return false;
+        var fields = data.Split(' ');
+        bool tied = fields[3] == "1";
+        if (tied && fields[2] == "1") return false;
+        double amount = Int64.Parse(fields[1]) / 1024.0;
+        string unit = "MiB";
+        if (amount >= 1024) { amount /= 1024; unit = "GiB"; }
+        if (amount >= 1024) { amount /= 1024; unit = "TiB"; }
+        heading = "Row " + fields[0] + "  \u00b7  " +
+                  amount.ToString("N1", System.Globalization.CultureInfo.InvariantCulture) + " " + unit;
+        detail = fields[2] == "1" ? "Only visible tab" :
+                 (tied ? "Tied for highest" : "Highest") + " of " + fields[2] + " visible tabs";
+        return true;
+    }
+
     static void PaintTask(Graphics g, Rectangle bounds, float scale, int step, int total, string state, string app)
     {
         g.TranslateTransform(bounds.Left, bounds.Top);
         g.ScaleTransform(scale, scale);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        bool running = state == "running", verified = state == "verified";
+        bool running = state == "running", verified = state == "verified" || state == "memory";
         Color accent = verified ? Color.FromArgb(112, 223, 204) :
                        running ? Color.FromArgb(139, 190, 255) : Color.FromArgb(255, 163, 144);
         string heading = running ? app : verified ? "Sequence verified" :
@@ -220,6 +239,7 @@ internal sealed class Annotations : ApplicationContext
         string detail = running ? "Move the mouse to stop" : verified ?
                         (total == 1 ? "1 step verified" : total + " steps verified") :
                         "Step " + step + " of " + total + "  \u00b7  See Ask";
+        if (state == "memory" && !MemoryText(app, out heading, out detail)) return;
         using (var body = VoiceBadge.Round(2, 2, 268, 62, 17))
         using (var bg = new SolidBrush(Color.FromArgb(249, 17, 23, 35)))
         using (var border = new Pen(Color.FromArgb(68, 82, 104)))
@@ -264,7 +284,7 @@ internal sealed class Annotations : ApplicationContext
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var timer = new UITimer { Interval = 32 };
             timer.Tick += delegate {
-                if (!valid() || clock.ElapsedMilliseconds >= (state == "running" ? 10000 : 1750))
+                if (!valid() || clock.ElapsedMilliseconds >= (state == "running" ? 10000 : state == "memory" ? 4500 : 1750))
                     layer.Close();
             };
             layer.Disposed += delegate { timer.Dispose(); };
@@ -279,12 +299,14 @@ internal sealed class Annotations : ApplicationContext
         string[] parts = line.Split(new[] {' '}, 6);
         uint tick;
         int step, total;
+        string heading, detail;
         if (parts.Length != 6 || !UInt32.TryParse(parts[1], out tick) ||
             !Int32.TryParse(parts[2], out step) || !Int32.TryParse(parts[3], out total) ||
             step < 1 || total < step || total > 16 ||
-            !new[] {"running", "verified", "stopped", "check"}.Contains(parts[4]) ||
-            (parts[4] == "verified" && step != total) ||
-            !System.Text.RegularExpressions.Regex.IsMatch(parts[5], @"\A[A-Za-z0-9 ]{2,28}\z")) return false;
+            !new[] {"running", "verified", "stopped", "check", "memory"}.Contains(parts[4]) ||
+            ((parts[4] == "verified" || parts[4] == "memory") && step != total) ||
+            (parts[4] == "memory" ? !MemoryText(parts[5], out heading, out detail) :
+            !System.Text.RegularExpressions.Regex.IsMatch(parts[5], @"\A[A-Za-z0-9 ]{2,28}\z"))) return false;
         HidePractice();
         IntPtr window = GetForegroundWindow();
         Func<bool> valid = delegate {
@@ -486,6 +508,25 @@ internal sealed class Annotations : ApplicationContext
             }
         var bounds = VoiceBadge.Place(area, area.Location, 1, 272, 67);
         if (TaskLayer(bounds, 1, 1, 2, "running", "Chrome", () => false) != null) return false;
+        string heading, detail;
+        if (MemoryText("1 234 1 1", out heading, out detail) ||
+            MemoryText("1 234 2 0 private", out heading, out detail) ||
+            !MemoryText("4 32768 2 0", out heading, out detail) ||
+            heading != "Row 4  \u00b7  32.0 MiB" || detail != "Highest of 2 visible tabs") return false;
+        if (!MemoryText("100 999999999999 100 1", out heading, out detail) ||
+            heading != "Row 100  \u00b7  931.3 TiB") return false;
+        using (var layer = TaskLayer(bounds, 1, 2, 2, "memory", "4 32768 2 0", () => true))
+        using (var preview = new Bitmap(1160, 170))
+        using (var canvas = Graphics.FromImage(preview)) {
+            if (layer == null || GetActiveWindow() == layer.Handle ||
+                SendMessage(layer.Handle, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() != -1) return false;
+            canvas.Clear(Color.FromArgb(32, 42, 60));
+            PaintTask(canvas, new Rectangle(24, 18, 544, 134), 2, 2, 2, "memory", "4 348672 6 0");
+            canvas.ResetTransform();
+            PaintTask(canvas, new Rectangle(592, 18, 544, 134), 2, 2, 2, "memory", "10 1310720 12 1");
+            using (var output = System.IO.File.Open("task-memory.png", System.IO.FileMode.CreateNew))
+                preview.Save(output, ImageFormat.Png);
+        }
         string[] states = { "running", "verified", "check", "stopped" };
         using (var image = new Bitmap(1160, 324))
         using (var g = Graphics.FromImage(image)) {

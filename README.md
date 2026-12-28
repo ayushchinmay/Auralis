@@ -228,6 +228,12 @@ before trying again. Toggle this under **Settings → Cursor & overlays**.
 
 ![Four native cursor messages showing progress, verified completion, an uncertain result and a stopped sequence](docs/task-progress.png)
 
+In the development build, finish with “Which Chrome tab uses the most
+memory?” and the badge shows the row and memory use. Check **Ask** for
+the process ID if the rows move.
+
+![Windows cursor badges for a memory comparison and a tie](docs/task-memory.png)
+
 These examples come from the Windows renderer on a synthetic background.
 
 **Finish in File Explorer.** Try “Open Chrome

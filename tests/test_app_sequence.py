@@ -367,6 +367,27 @@ class AppSequenceTests(TestCase):
         self.assertIn("Measured visible tabs", answer.detail)
         self.read_memory.assert_called_once()
 
+    def test_verified_tab_answer_reaches_cursor_without_pid_or_window_text(self):
+        badge = self.work.session.task_badge = TaskBadge(None)
+        sent = Event()
+        badge.ink = Mock()
+        badge.ink._send.side_effect = lambda command: sent.set() if " memory " in command else None
+        try:
+            reading = app_sequence.navigation.memory_summary(b"1,987,23 4,32768,42")
+            answer = self.send("Which Chrome tab uses the most memory?", workspace=True, reading=reading)
+            self.assertIn("PID 42", answer.detail)
+            self.assertTrue(sent.wait(2))
+            self.assertEqual(badge.ink._send.call_args, call("task 123 1 1 memory 4 32768 2 0"))
+        finally:
+            badge.close()
+
+    def test_badge_refuses_untrusted_or_unverified_readings(self):
+        badge = TaskBadge(None)
+        value = app_sequence.navigation.TabReading
+        badge.post(11, 1, 1, "Chrome", "verified", reading=value(1, "secret", 42, 1, False))
+        badge.post(11, 1, 1, "Chrome", "check", reading=value(1, 256, 42, 1, False))
+        self.assertIsNone(badge.thread)
+
     def test_slow_browser_does_not_request_tab_memory(self):
         self.send("Help me investigate slow browsing in Chrome", workspace=True)
         self.read_memory.assert_not_called()
@@ -378,10 +399,10 @@ class AppSequenceTests(TestCase):
 
     def test_memory_report_never_echoes_untrusted_input(self):
         summary = app_sequence.navigation.memory_summary
-        self.assertEqual(summary(b"1,987,23 4,32768,42"),
+        self.assertEqual(str(summary(b"1,987,23 4,32768,42")),
                          "Highest of 2 visible tabs · row 4 · 32.0 MiB · PID 42")
-        self.assertIn("Tied", summary(b"1,987,23 4,987,42"))
-        self.assertIn("Only visible tab", summary(b"5,300,78"))
+        self.assertIn("Tied", str(summary(b"1,987,23 4,987,42")))
+        self.assertIn("Only visible tab", str(summary(b"5,300,78")))
         for data in (b"", b"1,512,3 1,300,4", b"2,-,3", b"1,512,3 Tab: secret", b"2,200,0"):
             self.assertIsNone(summary(data))
 

@@ -1,6 +1,7 @@
 """Verified navigation for one named or picked window. The native helper receives fixed action IDs."""
 from contextlib import contextmanager
 from pathlib import Path
+from dataclasses import dataclass
 import os
 import re
 import subprocess
@@ -264,6 +265,20 @@ def checked_image(routes, pid, handle):
         yield
 
 
+@dataclass(frozen=True)
+class TabReading:
+    row: int
+    kb: int
+    pid: int
+    count: int
+    tied: bool
+
+    def __str__(self):
+        label = "Tied for highest" if self.tied else "Highest"
+        label = "Only visible tab" if self.count == 1 else f"{label} of {self.count} visible tabs"
+        return f"{label} \u00b7 row {self.row} \u00b7 {self.kb/1024:,.1f} MiB \u00b7 PID {self.pid}"
+
+
 def memory_summary(data):
     if not data or len(data) > 2800:
         return None
@@ -276,12 +291,7 @@ def memory_summary(data):
             return None
         rows.append((row, kb, pid))
     row, kb, pid = max(rows, key=lambda sample: sample[1])
-    label = "Tied for highest" if sum(k == kb for _, k, _ in rows) > 1 else "Highest"
-    if len(rows) == 1:
-        label = "Only visible tab"
-    else:
-        label += f" of {len(rows)} visible tabs"
-    return f"{label} · row {row} · {kb/1024:,.1f} MiB · PID {pid}"
+    return TabReading(row, kb, pid, len(rows), sum(k == kb for _, k, _ in rows) > 1)
 
 
 def tab_memory(run, pid, handle, app, boundary, stop, verify):

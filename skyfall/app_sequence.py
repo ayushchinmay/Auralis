@@ -306,6 +306,7 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, aut
     from .annotations import TaskBadge
     badge = getattr(work.session, "task_badge", None)
     last = None
+    readings = []
 
     def report(done, count, title):
         nonlocal last
@@ -318,7 +319,7 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, aut
     state = "stopped"
     try:
         result = _execute(work, steps, boundary, stop, ai=ai, startup=startup, explicit=explicit,
-                          progress=report, automatic=automatic)
+                          progress=report, automatic=automatic, readings=readings)
         if result.outcome == "opened":
             state = "verified"
         elif result.outcome in ("accepted", "uncertain"):
@@ -326,10 +327,13 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, aut
         return result
     finally:
         if last:
-            badge.post(*last, "stopped" if stop.is_set() else state)
+            if state == "verified" and readings and not stop.is_set():
+                badge.post(*last, state, reading=readings[-1])
+            else:
+                badge.post(*last, "stopped" if stop.is_set() else state)
 
 
-def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, automatic):
+def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, automatic, readings):
     from .ask import Review
 
     limit = work.session.config["safety"]["max_batch"]
@@ -419,7 +423,9 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                 answer = navigation.tab_memory(work.session.run, pid, handle, step.app, current, stop, verify)
                 if not answer:
                     return Review("navigation", title, "Task Manager opened. Could not verify visible tab memory.", "uncertain")
-                title += "\n" + answer
+                title += "\n" + str(answer)
+                if len(complete) + 1 == len(steps) and isinstance(answer, navigation.TabReading):
+                    readings.append(answer)
             complete.append("Returned to " + title if step.returning else title)
             previous, current = window, (boundary[0], handle)
             if stop.is_set() and len(complete) != len(steps):

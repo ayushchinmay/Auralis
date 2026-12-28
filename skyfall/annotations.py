@@ -157,7 +157,7 @@ class TaskBadge:
         self.pending = self.thread = None
         self.closed = False
 
-    def post(self, tick, index, total, app, state):
+    def post(self, tick, index, total, app, state, *, reading=None):
         from .launch import CATALOG
         if (type(tick) is not int or not 0 <= tick < 2**32 or type(index) is not int
                 or type(total) is not int or not 1 <= index <= total <= 16
@@ -165,6 +165,16 @@ class TaskBadge:
                 or (state == "verified" and index != total)
                 or app not in (entry.title for entry in CATALOG.values())):
             return
+        if reading is not None:
+            from .navigation import TabReading
+            if (state != "verified" or type(reading) is not TabReading
+                    or type(reading.tied) is not bool
+                    or any(type(n) is not int or not 1 <= n <= limit for n, limit in
+                           ((reading.row, 100), (reading.kb, 10**12-1), (reading.pid, 2**32-1),
+                            (reading.count, 100))) or (reading.tied and reading.count == 1)):
+                return
+            state = "memory"
+            app = f"{reading.row} {reading.kb} {reading.count} {int(reading.tied)}"
         with self.changed:
             if self.closed:
                 return

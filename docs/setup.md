@@ -917,6 +917,11 @@ the table reorders. Only visible rows labeled as tabs enter the comparison.
 A shared process can account for more than one tab. The reading does
 not establish which page caused a slowdown.
 
+In the development build, a verified comparison at the end of a request
+shows the row and memory beside the cursor for up to 4.5 seconds. A tie
+shows the first matching row. The badge uses **Show multi-app progress
+by the cursor** even for a single browser. The process ID stays in **Ask**.
+
 Keep the Task, Memory (Memory footprint in Chrome) and Process ID
 columns visible. If the readings cannot be verified, Ask leaves the
 window open and reports that the comparison was unavailable. The
