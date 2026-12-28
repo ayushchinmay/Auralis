@@ -2139,6 +2139,11 @@ The existing capability, memory and response checks still apply when preparing A
    context, idle time, double-Escape interval and maximum steps.
    Under **Cursor & overlays**, choose Slow, Standard, Fast or Instant.
    **Preview** draws only inside Settings. Instant skips the motion entirely.
+   On the Windows development branch, a small blue arc rotates in the
+   cursor caption when a single navigation step takes longer than about
+   half a second. It means the command is still running. Wait for the
+   result in Ask to confirm success. Temporary captions between apps
+   still disappear, and Instant keeps the dot stationary.
    Choose **Save settings**, close Open Computer Use and open it again.
 4. Optional local AI needs a trusted Ollama installation. For the
    6 GB configuration, start with a single compact candidate. For

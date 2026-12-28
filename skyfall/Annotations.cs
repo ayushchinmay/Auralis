@@ -852,6 +852,11 @@ internal sealed class Annotations : ApplicationContext
                 Math.Abs(glide.Glow(1)) > .001) return false;
             glide.Bounds = InkLayer.DrawingBounds(last, area, 1);
             if (glide.PulseDuration(0) != 0 || glide.PulseDuration(1) != 160) return false;
+            if (glide.WaitPhase(399, 1) >= 0 || glide.WaitPhase(900, 0) >= 0 ||
+                glide.WaitPhase(900, 1) != .5 || glide.WaitPhase(1150, 1.5) != .5) return false;
+            glide.TemporaryCaption = true;
+            if (glide.WaitPhase(900, 1) >= 0) return false;
+            glide.TemporaryCaption = false;
             // Probe the top of the expanding ring, away from the cursor body.
             using (var probe = new Bitmap(64, 64))
             using (var g = Graphics.FromImage(probe)) {
@@ -886,6 +891,21 @@ internal sealed class Annotations : ApplicationContext
                         if (pixel.A > 200) pixels++;
                     }
                 if (pixels < 100) return false;
+                // A half turn changes only the small status icon, never the text or dart.
+                foreach (var frame in new[] { approach, landed })
+                    using (var g = Graphics.FromImage(frame)) {
+                        g.Clear(Color.Transparent);
+                        g.TranslateTransform(-area.Left, -area.Top);
+                        glide.Draw(g, start, glide.End, 1, busy: frame == approach ? 0 : .5);
+                    }
+                Rectangle diff = Rectangle.Empty;
+                for (int y = 0; y < area.Height; y++)
+                    for (int x = 0; x < area.Width; x++)
+                        if (approach.GetPixel(x,y) != landed.GetPixel(x,y)) {
+                            var pixel = new Rectangle(x,y,1,1);
+                            diff = diff.IsEmpty ? pixel : Rectangle.Union(diff, pixel);
+                        }
+                if (diff.IsEmpty || diff.Width > 18 || diff.Height > 18) return false;
             }
             var redirected = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
             redirected.ContinueFrom(glide, corner, .6);
@@ -920,8 +940,8 @@ internal sealed class Annotations : ApplicationContext
             pointer.Post(right, area, 1);
             if (!drawn.WaitOne(2000) || !valid || arrivals != 2 || (instant ? intermediate != 0 : intermediate < 2))
                 return false;
-            // Landing frames must never announce another arrival.
-            if (drawn.WaitOne(80)) return false;
+            // Landing and wait frames must never announce another arrival.
+            if (drawn.WaitOne(750)) return false;
             stop.Set();
             if (!SpinWait.SpinUntil(() => !pointer.Running, 500) || IsWindowVisible(handle)) return false;
             pointer.Post(right, area, 1);

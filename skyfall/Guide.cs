@@ -149,7 +149,7 @@ internal sealed class Ink
     }
 
     public static void Pill(Graphics g, string text, PointF anchor, Rectangle bounds, Color ink, float scale,
-                            Rectangle target = default(Rectangle), double visibility = 1, double check = -1)
+                            Rectangle target = default(Rectangle), double visibility = 1, double check = -1, double busy = -1)
     {
         if (visibility <= 0 || String.IsNullOrWhiteSpace(text)) return;
         visibility = Math.Min(1, visibility);
@@ -179,7 +179,13 @@ internal sealed class Ink
                 g.FillPath(bg, p);
                 g.DrawPath(edge, p);
             }
-            if (check < 0) {
+            if (check < 0 && busy >= 0) {
+                // Keep the status cue inside the existing icon slot so the text never shifts.
+                using (var arc = new Pen(System.Drawing.Color.FromArgb((int)(ink.A * visibility), ink),
+                                         2.5f * scale) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawArc(arc, x + 11 * scale, y + 12 * scale, scale * 12, scale * 12,
+                              (float)(360 * busy - 90), 235);
+            } else if (check < 0) {
                 using (var dot = new SolidBrush(System.Drawing.Color.FromArgb((int)(ink.A * visibility), ink)))
                     g.FillEllipse(dot, x + 13 * scale, y + 14 * scale, scale * 8, scale * 8);
             } else if (check > 0) {
@@ -251,7 +257,7 @@ internal sealed class Ink
     }
 
     public PointF Paint(Graphics g, Rectangle screen, float scale, double progress, bool pointer = true,
-                        PointF? approach = null)
+                        PointF? approach = null, double busy = -1)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
@@ -326,7 +332,7 @@ internal sealed class Ink
         if (pointer && Verified)
             Pill(g, Caption, last, screen, Color, scale, Target, Ease((progress - .25) / .45),
                  Ease((progress - .48) / .52));
-        else if (pointer && progress > (Follow ? .92 : .67)) Pill(g, Caption, tip, screen, Color, scale, Target);
+        else if (pointer && progress > (Follow ? .92 : .67)) Pill(g, Caption, tip, screen, Color, scale, Target, busy: busy);
         return tip;
     }
 }
@@ -665,8 +671,16 @@ internal sealed class NavigationPointer : IDisposable
             return Bounds.Height > 360 * Scale ? 0 : 160 * speed;
         }
 
+        // Only a sustained wait at a live target merits activity. Relayed captions
+        // expire between applications and must never imply the old app is still busy.
+        internal double WaitPhase(double settledMs, double speed)
+        {
+            if (TemporaryCaption || speed <= 0 || settledMs < 400 || Bounds.Height > 360 * Scale) return -1;
+            return ((settledMs - 400) / (1000 * Math.Max(1, speed))) % 1;
+        }
+
         internal void Draw(Graphics g, PointF start, PointF tip, double fraction, bool caption = true,
-                           double pulse = 1)
+                           double pulse = 1, double busy = -1)
         {
             if (fraction >= 1 && pulse >= 0 && pulse < 1) {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -679,7 +693,7 @@ internal sealed class NavigationPointer : IDisposable
                     g.DrawEllipse(ring, rect);
                 }
             }
-            if (caption && fraction >= 1) { Mark.Paint(g, Bounds, Scale, 1); return; }
+            if (caption && fraction >= 1) { Mark.Paint(g, Bounds, Scale, 1, busy: busy); return; }
             g.SmoothingMode = SmoothingMode.AntiAlias;
             if (caption && Reveal(tip, fraction) > 0) {
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
@@ -801,9 +815,9 @@ internal sealed class NavigationPointer : IDisposable
             PointF previous = PointF.Empty;
             var clock = new Stopwatch();
             bool moving = false, caption = true, firstLabel = false, pulsing = false;
-            double pulseMs = 0;
+            double pulseMs = 0, busy = -1;
             var signals = new Threads.WaitHandle[] { cancel, wake };
-            while (Threads.WaitHandle.WaitAny(signals, moving || firstLabel ? 10 : pulsing ? 16 : 200) != 0) {
+            while (Threads.WaitHandle.WaitAny(signals, moving || firstLabel ? 10 : pulsing ? 16 : busy >= 0 ? 50 : 200) != 0) {
                 Application.DoEvents();
                 bool repaint = pulsing;
                 lock (gate) {
@@ -829,10 +843,14 @@ internal sealed class NavigationPointer : IDisposable
                         caption = true;
                         clock.Restart();
                     } else if (!moving && !firstLabel && !pulsing) {
-                        // Don't leave a previous app's caption on top of the next one during startup.
-                        if (move == null || !move.TemporaryCaption || !caption || clock.ElapsedMilliseconds < 600)
+                        if (move == null || !caption) continue;
+                        if (move.TemporaryCaption) {
+                            if (clock.ElapsedMilliseconds < 600) continue;
+                            caption = false;
+                        } else if (move.WaitPhase(clock.Elapsed.TotalMilliseconds - duration, speed) < 0) {
                             continue;
-                        caption = false;
+                        }
+                        repaint = true;
                     }
                 }
                 double now = first ? 0 : clock.Elapsed.TotalMilliseconds;
@@ -855,7 +873,8 @@ internal sealed class NavigationPointer : IDisposable
                     frame = Rectangle.Union(frame, move.Bounds);
                 double pulse = moving || pulseMs <= 0 ? 1 : (now - duration) / pulseMs;
                 pulsing = !firstLabel && pulse < 1;
-                layer.RenderAt(frame, g => move.Draw(g, start, tip, t, caption && !firstLabel, pulse));
+                busy = moving || firstLabel || !caption ? -1 : move.WaitPhase(now - duration, speed);
+                layer.RenderAt(frame, g => move.Draw(g, start, tip, t, caption && !firstLabel, pulse, busy));
                 if (first) {
                     // Never block a UIA post on a Windows display call.
                     if (closed || cancel.WaitOne(0)) return;
