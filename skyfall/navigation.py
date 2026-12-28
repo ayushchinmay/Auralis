@@ -149,13 +149,25 @@ class ToolContext:
     handle: int
     created: float = field(default_factory=monotonic)
     choices: tuple = ()
+    views: tuple = ()
+
+    def record_views(self, routes):
+        """Keep only two distinct, verified tool IDs. Never capture OS or browser history."""
+        views = self.views
+        for app, key in routes:
+            if app != self.app or key not in LABELS:
+                views = ()
+            elif views[-1:] != (key,):
+                views = (*views[-1:], key)
+        return replace(self, views=views)
 
     def after_success(self, pid, handle, goals, routes):
         """Carry only verified destination IDs forward within one window."""
         from .goal_views import valid_routes
         fresh = ToolContext(self.app, pid, handle)
         if (pid, handle) != (self.pid, self.handle):
-            return fresh
+            return fresh.record_views(routes)
+        fresh = replace(fresh, views=self.views).record_views(routes)
         saved = dict(self.choices)
         if goals and valid_routes(goals, routes):
             for goal, (_, key) in zip(goals, routes, strict=True):
@@ -169,6 +181,9 @@ def _choice_key(goal):
     import json
     # Include the entire candidate list. A different menu requires a new choice.
     return sha256(json.dumps((goal.app, goal.phrase, goal.choices)).encode()).digest()
+
+
+PREVIOUS_VIEW = "Now open the previous view"
 
 
 def continuing(text):
@@ -207,6 +222,14 @@ def next_tool(context, text):
     if (not continuing(text) or not text.isprintable() or len(text) > 240
             or not recent_tool(context)):
         return ()
+    if text.strip().lower() == PREVIOUS_VIEW.lower():
+        if len(context.views) != 2:
+            return ()
+        previous, current = context.views
+        if previous == current or previous not in LABELS:
+            return ()
+        route = fixed_plan("Open " + LABELS[previous], context.app + ".exe")
+        return route if route == ((context.app, previous),) else ()
     command = text.strip()[4:]
     if command.lower().startswith("show me "):
         return plan(command, context.app + ".exe") or fixed_plan("Open " + command[8:], context.app + ".exe")

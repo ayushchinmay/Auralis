@@ -931,6 +931,9 @@ def sequence(panel, task, children, requested, run, desk, wait):
 
 
 def exercise_start(name, home, job, task):
+    previous_view = task == "previous-view"
+    if previous_view:
+        task = "follow-ai"
     check(branch().startswith("lab/") and task in ("chrome","msedge","code","app","stop","ai","follow-ai","pcbnew","eeschema",
                                                 "puzzle-chrome", "puzzle-msedge", "fresh-chrome", "fresh-msedge",
                                                 "image-chrome", "image-msedge", "image-mixed-chrome",
@@ -1034,9 +1037,12 @@ def exercise_start(name, home, job, task):
         if task == "follow-ai":
             follow_drafts = []
             with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
-                for phrase in ("Now show me the files changed with Git",
-                               "Now show me the files changed with Git then open Output",
-                               "Now show me compiler warnings"):
+                phrases = ["Now show me the files changed with Git",
+                           "Now show me the files changed with Git then open Output",
+                           "Now show me compiler warnings"]
+                if previous_view:
+                    phrases.append("Now open the previous view")
+                for phrase in phrases:
                     audio = synthesize(sample, phrase.lower(), "Zira")
                     heard = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
                                        Event(), ask=True, browser="named",
@@ -1378,8 +1384,14 @@ def exercise_start(name, home, job, task):
                 check(not panel.ai.get(), "local AI still enabled")
                 with patch.object(session, "model_call", side_effect=AssertionError("repeat inference")):
                     requested.clear()  # Simulate the user returning focus to Ask.
-                    panel.text.set("Now open Search")
-                    panel.open_button.invoke()
+                    if previous_view:
+                        panel.text.set(follow_drafts[3].text)
+                        panel.preview()
+                        check("Search" in panel.detail.cget("text") and not requested, "previous view preview")
+                        panel.voice_draft(follow_drafts[3])
+                    else:
+                        panel.text.set("Now open Search")
+                        panel.open_button.invoke()
                     wait()
                     check(requested == [original], "wrong search window")
                     check_code(original, pid, "find")
@@ -1396,7 +1408,8 @@ def exercise_start(name, home, job, task):
                     keys.extend(["find", "scm", "output"])
                     check(panel.forget_plan_button.winfo_manager(), "forget unavailable")
                     panel.forget_plan_button.invoke()
-                    check(not panel.navigation_action() and not panel.work.tool_context.choices, "replay retained")
+                    check(not panel.navigation_action() and not panel.work.tool_context.choices
+                          and (not previous_view or not panel.work.tool_context.views), "replay retained")
                     requested.clear()
                     panel.voice_draft(follow_drafts[2])
                     wait()

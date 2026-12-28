@@ -1040,6 +1040,20 @@ or choose a replacement window for a follow-up. If the previous window is
 unavailable, a dialog blocks navigation or the command is unfamiliar, name
 the app again. The **Now open** command uses built-in routes without a model.
 
+### Return to the previous tool (Windows development branch)
+
+With no window picked in Ask, try **Open Search in VS Code**, then
+**Now open Extensions**. Type or say **Now open the previous view**
+to reopen Search. Repeat to switch back to Extensions. Use **Preview**
+to see the destination first. Spoken navigation requires automatic
+navigation to be enabled to run hands-free.
+
+Only the two most recent distinct verified tool IDs in the same window
+are used. The assistant reopens the tool directly without using browser
+history, restoring document contents or asking a model. Manual switches
+are not recorded. Follow up within two minutes. A missing or replaced
+window stops the request.
+
 ### Describe the next view in the same app
 
 In Windows 0.162.0, start in **Ask** with no picked window.

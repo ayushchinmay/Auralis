@@ -10,7 +10,7 @@ from threading import Thread
 import tkinter as tk
 
 from . import theme, workspace_plan
-from .navigation import continuing, next_goals, next_tool
+from .navigation import PREVIOUS_VIEW, continuing, next_goals, next_tool
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
 from .editors import IMAGES as EDITOR_IMAGES, NAMES as EDITOR_NAMES
@@ -1131,7 +1131,7 @@ class Panel(RoutinePanel):
             return
         if continuing(self.text.get()) and self.work.tool_context:
             from dataclasses import replace
-            self.work.tool_context = replace(self.work.tool_context, choices=())
+            self.work.tool_context = replace(self.work.tool_context, choices=(), views=())
             self.work.app_replay = None
             self.reset()
             self.message("Follow-ups cleared", "Forgot the saved views for this window.")
@@ -1785,6 +1785,8 @@ class Panel(RoutinePanel):
             if named in ("code", "chrome", "msedge") and result.outcome in ("opened", "present"):
                 from .launch import CATALOG
                 example = "Settings" if "extensions" in text.lower() else "Extensions"
+                if next_tool(self.work.tool_context, PREVIOUS_VIEW):
+                    example = "the previous view"
                 detail += f'\nFor two minutes, try "Now open {example}" in the same {CATALOG[named].title} window.'
                 self.detail.configure(height=0)
             self.message(result.title, detail)
@@ -2548,6 +2550,8 @@ class Panel(RoutinePanel):
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
         if continuing(text) and not self.named_app():
+            if text.lower() == PREVIOUS_VIEW.lower():
+                return self.message("No previous view", "Open two different tools in the same window. Follow up within two minutes.")
             if not ai and next_goals(self.work.tool_context, text, ai=True):
                 return self.message("Describe a view", "Enable local AI for unfamiliar phrases or use Now open with the tool name.")
             return self.message("Name the app", "Try Open Search in VS Code. Follow-ups last two minutes.")

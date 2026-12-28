@@ -805,6 +805,10 @@ The text appears on the first frame in every mode.
 
 [See the cursor preview in Settings](#settings).
 
+**Windows development branch** - Say **Now open the previous view**
+after opening two tools in the same window. [Try switching between
+Search and Extensions](docs/setup.md#return-to-the-previous-tool-windows-development-branch).
+
 Building from this repository? Run `python tools/build_wheel.py` then
 `python tools/build_setup.py` from a trusted checkout with the offline
 build dependencies described in [the workflow](docs/workflow.md).

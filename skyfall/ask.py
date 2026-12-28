@@ -752,7 +752,7 @@ class Workspace:
                     from .app_sequence import Step, replay_command
                     self.app_replay = replay_command((Step(app, explicit=bool(explicit)),), (prepared,))
                     self.tool_context = (prior.after_success(pid, handle, goals, prepared[0]) if prior
-                                         else ToolContext(app, pid, handle))
+                                         else ToolContext(app, pid, handle).record_views(prepared[0]))
                 return result
             with DispatchGuard(boundary, stop, target_focus=handle) as guard:
                 verify(stop)

@@ -107,6 +107,44 @@ class NamedWindowTests(TestCase):
         self.assertFalse(next_tool(None, command))
         self.assertFalse(next_tool(ToolContext("code", 99, 501, code.created - 121), command))
 
+    def test_previous_view_reopens_a_distinct_verified_tool_only(self):
+        from dataclasses import replace
+        from skyfall.navigation import PREVIOUS_VIEW, ToolContext, next_tool
+        command = vocabulary(False, ask=True, browser="named")[PREVIOUS_VIEW.lower()]
+        context = ToolContext("code", 99, 501)
+        first, second = ("code", "find"), ("code", "problems")
+        for routes in ((), (first,), (first, first)):
+            self.assertFalse(next_tool(context.record_views(routes), command))
+        context = context.record_views((first, second, second))
+        self.assertEqual(next_tool(context, command), (first,))
+        self.assertEqual(next_tool(context.after_success(99, 501, (), (first,)), command), (second,))
+        for invalid in (replace(context, created=context.created - 121),
+                        replace(context, views=("extensions", "find")),
+                        context.after_success(100, 501, (), (first,)),
+                        context.after_success(99, 502, (), (first,))):
+            self.assertFalse(next_tool(invalid, command))
+        for suffix in (" then delete", " in Chrome", "\n"):
+            self.assertFalse(next_tool(context, command + suffix))
+
+    def test_previous_view_rechecks_the_browser_window_before_dispatch(self):
+        from skyfall.navigation import PREVIOUS_VIEW
+        with (self.windows(), patch("skyfall.launch.start") as start,
+              patch("skyfall.navigation.navigate_many", return_value=["opened"]) as native):
+            def request(text):
+                return self.work.navigate_named(text, boundary=(77,900), stop=self.signal, ai=True, allow_start=True)
+            self.browser("settings")
+            request("Now open Extensions")
+            self.assertEqual(request(PREVIOUS_VIEW).outcome, "opened")
+            self.assertEqual(native.call_args.args[3], (("chrome", "settings"),))
+            native.reset_mock()
+            self.desktop.roots.return_value = [(99, 502, 12)]
+            with self.assertRaisesRegex(ProbeError, "named_changed"):
+                request(PREVIOUS_VIEW)
+            native.assert_not_called()
+            start.assert_not_called()
+            self.session.model_call.assert_not_called()
+            self.assertIsNone(self.work.tool_context)
+
     def test_spoken_descriptions_need_a_window_and_fit_both_grammars(self):
         from skyfall.navigation import ToolContext, continuing, next_goals, next_tool
         from skyfall.voice import decode_natural, follow_up_commands
