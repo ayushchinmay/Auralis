@@ -146,6 +146,9 @@ class PurposeTests(TestCase):
                              ("inspect sites with permission to use the mic", "micprefs"),
                              ("check website requests for geolocation", "locationprefs"),
                              ("review website alerts preferences", "notificationprefs"),
+                             ("review website javascript permissions", "jsprefs"),
+                             ("check site permissions for displaying images", "imageprefs"),
+                             ("inspect website pop ups", "popupprefs"),
                              ("see permissions for websites", "siteprefs")):
             text = "Where can I " + goal + " in Chrome?"
             self.assertIsNone(nav.settings_question(text, "chrome.exe"))
@@ -157,7 +160,9 @@ class PurposeTests(TestCase):
         self.assertIsNone(goals.permission_choices("download location for websites"))
         for phrase in ("grant websites camera permission", "disable site notifications",
                        "review microphone camera permissions", "record website microphone access",
-                       "send websites my location", "review site passwords"):
+                       "send websites my location", "review site passwords",
+                       "enable site javascript", "review website popups images",
+                       "disable images on websites", "grant sites popup permission"):
             text = "Where can I " + phrase + " in Chrome?"
             self.assertFalse(goals.groups(text), text)
             self.assertFalse(nav.named_app(text, ai=True), text)

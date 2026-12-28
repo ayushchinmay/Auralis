@@ -1266,6 +1266,21 @@ Four connected-window drafts, five local AI descriptions and one
 inference-free replay reached the expected permission pages. The
 model trials ran sequentially with downloads disabled.
 
+## Chrome content questions in the Windows source build
+
+Run `python -B -m benchmarks.browser_settings_lab --content --ai` on a
+Windows lab branch. In a disposable offline Chrome profile, the English
+Windows recognizer accepted six synthesized questions about JavaScript,
+images and pop-ups. The fixture checks the explicit Chrome and selected
+window grammars. It sends only the three selected-window drafts to the
+browser. Each opened its matching page and a repeated direct command
+verified the existing destination. These steps ran with inference disabled.
+
+Three unfamiliar typed descriptions then reached the same destinations
+using qwen3.5:4b with model downloads disabled. The test checks navigation
+and leaves site lists unread. It uses synthetic audio and simulated input
+timing on a private desktop. It does not measure microphone accuracy.
+
 ## Site permission questions in the Windows source build
 
 On an inactive desktop in an offline Chrome profile, four direct questions

@@ -2017,11 +2017,21 @@ On the Windows development branch, try "Open JavaScript settings in Chrome",
 The assistant can scroll the matching link into view once and verify the
 destination. You decide whether to change any switches on that page.
 
+You can also ask by voice or text with Chrome selected.
+
+- "Which sites can run JavaScript?"
+- "Which sites can show images?"
+- "Which sites can show pop-ups?"
+
+Add "in Chrome" when you have no window selected. These questions open
+the relevant page directly. Chrome shows the exceptions and the agent
+leaves the list unread.
+
 Try “Open site settings in Chrome” or
 “Where can I manage camera permissions in Chrome?” You can substitute
 microphone, location or notification for camera. The app verifies the
 internal Settings address and page heading before following each permission
-link. It stops if the requested link is hidden or ambiguous. Chrome may
+link. It stops if the requested link remains hidden or is ambiguous. Chrome may
 show previously visited sites on these pages. No permission, device
 selection or per-site exception is changed.
 

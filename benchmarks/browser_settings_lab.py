@@ -19,27 +19,28 @@ from skyfall.session import Session
 from skyfall.windows import compiled_helper
 
 
-def permission_speech(run, keys):
+def permission_speech(run, keys, questions):
     """Verify both grammars with synthetic PCM only, then use the recognized drafts."""
     from contextlib import nullcontext
     from threading import Event
     from benchmarks.installed_voice_lab import speech_only
     from benchmarks.voice_lab import chunks, synthesize
     from skyfall.navigation import plan
-    from skyfall.voice import DEFAULTS, SITE_QUESTIONS, transcribe
+    from skyfall.voice import DEFAULTS, transcribe
 
     drafts = []
     with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
         speech_only(engine)
         for mode in ("named", "chrome.exe"):
             names = tuple("a"*31+c for c in "abcdefghijkl") if mode == "named" else ()
-            for text, key in zip(SITE_QUESTIONS, keys, strict=True):
+            for text, key in zip(questions, keys, strict=True):
                 phrase = text.lower() + (" in chrome" if mode == "named" else "")
-                audio = synthesize(sample, phrase, "Zira")
+                audio = synthesize(sample, phrase.replace("javascript", "java script"), "Zira")
                 draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
                                    Event(), ask=True, browser=mode, routine_names=names)
                 check(draft.text and draft.text.lower() == phrase and not draft.review_only and
-                      plan(draft.text, "chrome.exe") == (("chrome", key),), "permission recognition")
+                      plan(draft.text, "chrome.exe") == (("chrome", key),),
+                      f"permission recognition {mode} {key} {draft.outcome}")
                 if mode == "chrome.exe":
                     drafts.append(draft.text)
     return drafts
@@ -77,12 +78,24 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
             send("Open privacy then languages then accessibility", state="abstain")
             check(dict(lab.windows(desk, pid))[hwnd] == initial, "partial dispatch")
             if app == "Chrome" and os.environ.get("OCU_CONTENT_LINKS") == "1":
-                for topic, key in (("JavaScript", "jsprefs"), ("images", "imageprefs"), ("popups", "popupprefs")):
-                    send("Open " + topic + " settings in Chrome", key)
-                    send("Open " + topic + " settings", key, state="present")
+                from skyfall.voice import CONTENT_QUESTIONS
+                keys = ("jsprefs", "imageprefs", "popupprefs")
+                with patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")):
+                    drafts = permission_speech(run, keys, CONTENT_QUESTIONS)
+                    for text, key, topic in zip(drafts, keys, ("JavaScript", "images", "popups"), strict=True):
+                        check(work.preview(text).outcome == "preview", "content preview")
+                        send(text, key)
+                        send("Open " + topic + " settings in Chrome", key, state="present")
                 check(not session.router, "unexpected inference")
+                if os.environ.get("OCU_LAB_SETTINGS_AI") == "1":
+                    from skyfall.navigation import plan
+                    for topic, key in zip(("javascript", "images", "popups"), keys, strict=True):
+                        text = "Show me website permissions for " + topic
+                        check(not plan(text, "chrome.exe"), "expected unfamiliar question")
+                        send(text, key, ai=True)
+                    model = session.router.row["selected_model"]
                 run.finish(False)
-                return dict(app=app, verified=actions)
+                return dict(app=app, verified=actions, speech_checks=2*len(keys), model=model)
             if app == "Chrome" and os.environ.get("OCU_DEVICES") == "1":
                 text = "Check camera and microphone permissions in Chrome"
                 with patch.object(session, "model_call", side_effect=AssertionError("unexpected model")):
@@ -146,9 +159,10 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                 return dict(verified=actions, interrupted=True, model_calls=0, mixed_defaults=True, speech=True)
             if app == "Chrome" and os.environ.get("OCU_PERMISSION_TRIAL") == "1":
                 from skyfall.navigation import plan
+                from skyfall.voice import SITE_QUESTIONS
                 keys = ("cameraprefs", "micprefs", "locationprefs", "notificationprefs")
                 with patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")):
-                    for text, key in zip(permission_speech(run, keys), keys, strict=True):
+                    for text, key in zip(permission_speech(run, keys, SITE_QUESTIONS), keys, strict=True):
                         check(work.preview(text).outcome == "preview", "permission preview")
                         send(text, key)
                 requests = (

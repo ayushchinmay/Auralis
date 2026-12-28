@@ -130,12 +130,15 @@ _PERMISSION_TOPICS = {
     "micprefs": ("which sites can use the microphone or mic", {"microphone", "mic"}),
     "notificationprefs": ("which sites can display notifications or alerts", {"notification", "notifications", "alerts"}),
     "locationprefs": ("which sites can request geographic location", {"location", "geolocation", "whereabouts"}),
+    "jsprefs": ("website JavaScript permissions", {"javascript"}),
+    "imageprefs": ("website permissions for displaying images", {"images"}),
+    "popupprefs": ("website popups and redirects permissions", {"popups", "popup", "redirects"}),
 }
 
 
 def permission_choices(phrase):
     """Return None for ordinary questions and no choices for conflicting goals."""
-    words = set(phrase.split())
+    words = set(re.sub(r"\b(java script|pop ups?)\b", lambda m: m[0].replace(" ", ""), phrase).split())
     if not words.intersection({"site", "sites", "websites", "website", "permission", "permissions"}):
         return None
     if words.intersection({"download", "downloads", "downloaded", "folder", "directory"}):

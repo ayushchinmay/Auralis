@@ -555,6 +555,10 @@ the permission page without a model. The browser displays the details.
 Open Computer Use leaves the site list unread. With local AI enabled,
 you can also ask “Where can I review webcam access for websites in Chrome?”
 
+On the Windows development branch, try **Which sites can run JavaScript
+in Chrome?** You can also ask which sites can show images or pop-ups.
+The cursor opens the matching page and leaves the switches unchanged.
+
 These routes use English controls and work offline without a model.
 For one request, leave the switch off and choose **Open**.
 With **Use local AI for unfamiliar phrases** enabled, type “Where can I

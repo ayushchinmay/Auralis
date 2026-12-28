@@ -15,7 +15,9 @@ _SITE_QUESTION = re.compile(
     r"(?:please )?(?:show me |where (?:can|do) i (?:see|check|review) )?which (?:websites|sites) can "
     r"(?:(?:use|access) (?:my |the )?(?P<device>camera|webcam|microphone|mic)|"
     r"(?:request|access|use|see) (?:my )?(?P<location>location)|"
-    r"(?P<notify>send (?:me )?|display |show )(?:notifications|alerts))"
+    r"(?P<notify>send (?:me )?|display |show )(?:notifications|alerts)|"
+    r"(?P<javascript>run|use) java ?script|(?P<images>show|display|load) images|"
+    r"(?P<popups>show|display|open) pop[ -]?ups(?: and (?:use )?redirects)?)"
 )
 _BROWSER = {
     "tasks": (
@@ -92,7 +94,15 @@ def destination(app, clause):
             return "locationprefs"
         if site["notify"]:
             return "notificationprefs"
-        return "cameraprefs" if site["device"] in ("camera", "webcam") else "micprefs"
+        if site["device"]:
+            return "cameraprefs" if site["device"] in ("camera", "webcam") else "micprefs"
+        if site["javascript"]:
+            return "jsprefs"
+        if site["images"]:
+            return "imageprefs"
+        if site["popups"]:
+            return "popupprefs"
+        return None
     if app in ("chrome", "msedge"):
         clause = re.sub(r"^(?:please )?where do ((?:(?:my|the) )?(?:downloaded files|downloads)) go$",
                         r"show me where \1 go", clause)

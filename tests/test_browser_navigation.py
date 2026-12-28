@@ -254,21 +254,29 @@ class BrowserNavigation(unittest.TestCase):
             self.assertFalse(plan(text, "chrome.exe"))
 
     def test_site_questions_are_exact_and_do_not_authorize_changes(self):
-        from skyfall.voice import SITE_QUESTIONS
+        from skyfall.voice import CONTENT_QUESTIONS, SITE_QUESTIONS
         from skyfall.navigation import named_app
         picked = vocabulary(False, ask=True, browser="chrome.exe")
         named = vocabulary(False, ask=True, browser="named")
-        for text, key in zip(SITE_QUESTIONS, ("cameraprefs", "micprefs", "locationprefs", "notificationprefs"),
-                             strict=True):
-            self.assertEqual(plan(picked[text.lower()], "chrome.exe"), (("chrome", key),))
-            command = named[text.lower()+" in chrome"]
+        keys = ("cameraprefs", "micprefs", "locationprefs", "notificationprefs",
+                "jsprefs", "imageprefs", "popupprefs")
+        for text, key in zip(SITE_QUESTIONS + CONTENT_QUESTIONS, keys, strict=True):
+            spoken = text.lower().replace("javascript", "java script")
+            self.assertEqual(plan(picked[spoken], "chrome.exe"), (("chrome", key),))
+            command = named[spoken+" in chrome"]
             self.assertEqual(named_app(command), "chrome")
             self.assertEqual(plan(command, "chrome.exe"), (("chrome", key),))
             self.assertFalse(plan(text, "msedge.exe"))
             self.assertFalse(plan(text + " then revoke all", "chrome.exe"))
         self.assertEqual(plan("Which websites can access my webcam in Chrome?", "chrome.exe"),
                          (("chrome", "cameraprefs"),))
-        for text in ("Send me notifications", "Which sites can send my location",
+        for request, key in (("display images", "imageprefs"), ("run java script", "jsprefs"),
+                             ("show pop-ups and use redirects", "popupprefs")):
+            text = "Where can I review which websites can " + request + " in Chrome?"
+            self.assertEqual(plan(text, "chrome.exe"), (("chrome", key),))
+        for text in ("Which sites can run JavaScript and disable it", "Which sites can show pop ups on example.com",
+                     "Which sites can display my images", "Which sites can run scripts", "Which sites can redirect me",
+                     "Send me notifications", "Which sites can send my location",
                      "Show me which sites can see my location and block them", "Which sites can record me"):
             self.assertFalse(plan(text, "chrome.exe"))
 

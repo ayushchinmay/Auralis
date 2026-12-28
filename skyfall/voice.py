@@ -144,6 +144,9 @@ SITE_QUESTIONS = (
     "Which sites can use my camera", "Which sites can use my microphone",
     "Which sites can see my location", "Which sites can send me notifications",
 )
+CONTENT_QUESTIONS = (
+    "Which sites can run JavaScript", "Which sites can show images", "Which sites can show popups",
+)
 
 
 def follow_up_commands():
@@ -162,7 +165,7 @@ def follow_up_commands():
         else:
             continue
         command = "Now show me " + topic
-        commands[command.lower()] = command
+        commands[command.lower().replace("javascript", "java script")] = command
     for topic in ("the files changed with Git", "the files changed with Git then open Output",
                   "the keys for commands", "the toolbar themes", "how to reduce battery usage"):
         command = "Now show me " + topic
@@ -177,7 +180,7 @@ def purpose_commands():
         for request in ("Show me where downloads go", "Show me which tabs are using the most memory",
                         "Show me where to change the font size", "Show me how to restore my tabs"):
             phrases.append(request + " in " + name)
-    phrases.extend(question + " in Chrome" for question in SITE_QUESTIONS)
+    phrases.extend(question + " in Chrome" for question in SITE_QUESTIONS + CONTENT_QUESTIONS)
     phrases.extend("Where can I manage " + topic + " permissions in Chrome"
                    for topic in ("site", "camera", "microphone", "location", "notification"))
     phrases.extend(("Show me compiler warnings in VS Code", "Show me local changes in VS Code",
@@ -213,6 +216,7 @@ def purpose_commands():
     words = {}
     for phrase in phrases:
         spoken = phrase.lower().replace("powerpoint", "power point").replace(" in vlc", " in v l c")
+        spoken = spoken.replace("javascript", "java script")
         words[spoken] = phrase
         if spoken.endswith(" in vs code") and len(spoken.replace("vs code", "visual studio code")) <= 80:
             words[spoken.replace("vs code", "visual studio code")] = phrase
@@ -512,7 +516,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 from .navigation import SECTIONS, intent
                 if browser == "chrome.exe":
                     from .chrome_appearance import COMMANDS
-                    phrases.update((question.lower(), question) for question in SITE_QUESTIONS)
+                    phrases.update((question.lower().replace("javascript", "java script"), question)
+                                   for question in SITE_QUESTIONS + CONTENT_QUESTIONS)
                     for phrase in COMMANDS:
                         phrases[phrase] = phrase.capitalize()
                 phrases.update({"solve this sudoku": "Solve this Sudoku", "solve sudoku": "Solve Sudoku",
