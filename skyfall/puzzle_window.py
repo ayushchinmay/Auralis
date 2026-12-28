@@ -33,7 +33,8 @@ class Puzzle:
     def action(self):
         if self.grid:
             return "Open board" if self.task == "open" else "Open and solve"
-        return {"solve": "Solve", "step": "Fill one", "undo": "Undo cells"}[self.task]
+        return {"solve": "Solve", "step": "Fill one", "check": "Check board",
+                "hint": "Show hint", "undo": "Undo cells"}[self.task]
 
 
 NEW = re.compile(r"(open|open and solve|solve) (?:a |the )?(?:practice )?sudoku"
@@ -169,7 +170,7 @@ def run(work, command, boundary, stop, *, preview=False, progress=None):
 
         state, count = sudoku.run_verified(work, command.task, boundary, stop, preview, progress, command.app,
                                            window, expected_grid=command.grid or None, accept=remember)
-        if not preview and observed and (state == "opened" or count):
+        if not preview and observed and (state == "opened" or (isinstance(count, int) and count)):
             work.sudoku_target = observed
         return state, count
 

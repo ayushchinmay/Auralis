@@ -144,7 +144,7 @@ def exercise(desk, name, pid, hwnd, app, compact):
                 panel.voice_draft(picked_voice)
                 check(not panel.busy and not panel.work.title_receipt, "voice permission survived reconnect")
                 from skyfall import tab_titles
-                # The 0.137.0 installer predates ordered matching.
+                # The 0.138.0 installer predates ordered matching.
                 ordered = () if bundled_helpers() and not hasattr(tab_titles, "OrderedTitle") else (
                     ("Switch to the third Project tab", "No matching tab", "OCU test ready"),
                     ("Switch to the second Project tab", "Tab selected", "Project Alpine"),
@@ -201,7 +201,7 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.137.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.138.0") if "--installed" in sys.argv else None
         for app in APPS:
             if "--edge" in sys.argv and app != "Edge":
                 continue

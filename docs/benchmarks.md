@@ -1,5 +1,17 @@
 # Open Computer Use measurements
 
+## Windows Sudoku checks in 0.138.0
+
+The installed preview solved 51 empty cells in a single offline practice
+trial per browser. From dispatch of the recognized command through panel
+completion, Chrome took 2.21 seconds and Edge took 2.24 seconds. These
+figures exclude speech recognition and use a deterministic solver.
+Both browsers preserved the board during a hint and a check, identified
+a deliberately wrong digit without replacing it on solve, restored eight
+entries after a simulated stop and rejected a sheet with a password field.
+The lab used private desktops with simulated foreground input, synthetic
+speech and disposable profiles. It did not test a live site or competitors.
+
 ## Reordering a workspace plan
 
 In a Windows source trial with private Chrome and VS Code profiles,

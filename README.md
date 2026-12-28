@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.137.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.138.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.137.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.138.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -221,7 +221,8 @@ in Chrome” and choose **Open and solve**. The cursor opens an offline
 board, checks every digit and leaves the solution visible. **Review undo**
 lets you restore the starting entries, even after stopping and resuming
 on an unchanged board. Try “Next Sudoku move” for a single explained
-move. The cursor prioritizes cells with only one possible digit, then
+move. “Sudoku hint” explains a move without filling it. “Check my Sudoku”
+points out the first wrong entry without changing it. The cursor prioritizes cells with only one possible digit, then
 digits with only one possible location. For an existing supported board,
 try “Solve this Sudoku in Edge”. See [voice, custom puzzles and
 permissions](docs/setup.md#solve-a-sudoku).

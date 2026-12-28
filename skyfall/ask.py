@@ -526,7 +526,7 @@ class Workspace:
 
     def sudoku(self, text, *, boundary, stop, preview=False, progress=None):
         from . import puzzle_window
-        from .sudoku import request, run_board
+        from .sudoku import Inspection, request, run_board
         self.discard()
         if os.name != "nt":
             raise ProbeError("tabs_window")
@@ -544,6 +544,8 @@ class Workspace:
             if not task:
                 return Review("sudoku", "Unavailable", "Choose a Chrome or Edge puzzle window.", "abstain")
             status, count = run_board(self, task, boundary, stop, preview=preview, progress=progress)
+        if isinstance(count, Inspection):
+            return Review("sudoku", count.title, count.detail, status)
         detail = {
             "practice": ("Offline Sudoku", "Open board starts a new browser window. The puzzle appears in process arguments."),
             "opened": ("Sudoku ready", "Verified the offline board. Ask “Solve Sudoku” or “Next Sudoku move”."),

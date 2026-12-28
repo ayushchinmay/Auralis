@@ -119,6 +119,33 @@ class SudokuTests(TestCase):
         return Mock(stdout=BytesIO(f"ready {KEY} {grid}\n{status}\n".encode()), stdin=BytesIO(),
                     wait=Mock(return_value=0))
 
+    def test_review_uses_only_clues_and_never_edits(self):
+        receipt = object()
+        wrong = PRACTICE[:2]+"1"+PRACTICE[3:]
+        for task in ("step", "solve", "hint", "check"):
+            proc = self.helper("clues "+PRACTICE+"\nverified", wrong)
+            status, report, saved = exchange(proc, task, receipt, False, Mock())
+            self.assertEqual((status, report.index, saved), ("mistake", 2, receipt))
+            self.assertIn("Row 1, column 3", report.detail)
+            self.assertEqual(proc.stdin.getvalue(), b"inspect\nreview 02\n")
+
+    def test_hint_and_preview(self):
+        for task, preview, status, command in (("hint", False, "hint", b"hint 40"),
+                                               ("hint", True, "hint", b"verify"),
+                                               ("check", False, "checked", b"verify")):
+            proc = self.helper("clues "+PRACTICE+"\nverified")
+            result, report, saved = exchange(proc, task, None, preview, Mock())
+            self.assertEqual((result, saved), (status, None))
+            self.assertIn("No changes made", report.detail)
+            self.assertEqual(proc.stdin.getvalue(), b"inspect\n"+command+b"\n")
+
+    def test_unverified_reviews_never_show_a_hint(self):
+        for clues, reply, status in (("0"*81, "verified", "ambiguous"), (PRACTICE, "changed", "stale"),
+                                     ("9"*81, "verified", "stale"), ("broken", "", "stale")):
+            proc = self.helper("clues "+clues+"\n"+reply)
+            self.assertEqual(exchange(proc, "hint", None, False, Mock()), (status, 0, None))
+            self.assertNotIn(b"fill", proc.stdin.getvalue())
+
     def test_preview_abstention_and_cancel_send_no_writes(self):
         for grid, preview, state in [(PRACTICE, True, "unique"), ("0"*81, False, "ambiguous"),
                                      (SOLUTION, False, "complete")]:

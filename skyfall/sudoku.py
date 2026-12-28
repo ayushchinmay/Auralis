@@ -62,6 +62,10 @@ def request(text, image):
         return "solve"
     if words in ("solve one sudoku cell", "fill one sudoku cell", "next sudoku move"):
         return "step"
+    if words in ("check sudoku", "check my sudoku", "check this sudoku", "check sudoku for mistakes"):
+        return "check"
+    if words in ("sudoku hint", "give me a sudoku hint", "show a sudoku hint"):
+        return "hint"
     if words in ("undo sudoku", "undo sudoku moves", "undo the sudoku moves"):
         return "undo"
 
@@ -199,6 +203,55 @@ class Receipt:
     unfinished: bool = False
 
 
+@dataclass(frozen=True, repr=False)
+class Inspection:
+    title: str
+    detail: str
+    index: int | None = None
+
+
+def inspect_board(proc, task, grid, receipt, preview, check):
+    """Trust only the fixed clues when assessing a player's entries."""
+    check()
+    proc.stdin.write(b"inspect\n")
+    proc.stdin.flush()
+    raw = re.fullmatch(rb"clues ([0-9]{81})", proc.stdout.readline(96).strip())
+    clues = raw[1].decode("ascii") if raw else ""
+    if not clues or any(c != "0" and c != d for c, d in zip(clues, grid, strict=True)):
+        proc.stdin.write(b"stop\n")
+        proc.stdin.flush()
+        return "stale", 0, receipt
+    status, answer = solve(clues, check)
+    report = None
+    command = "verify"
+    if answer:
+        mistakes = [i for i, digit in enumerate(grid) if digit not in ("0", answer[i])]
+        if mistakes:
+            i = mistakes[0]
+            status = "mistake"
+            report = Inspection("Check your Sudoku", f"Row {i//9+1}, column {i%9+1} conflicts with the unique "
+                                "solution. No changes made.", i)
+            command = f"review {i:02d}"
+        elif "0" not in grid:
+            status = "complete"
+        elif task == "hint":
+            i, _ = next_move(grid)
+            step = grid[:i] + answer[i] + grid[i+1:]
+            status = "hint"
+            report = Inspection("Sudoku hint", explain_step(Receipt("", grid, step)) + " No changes made.", i)
+            command = f"hint {i:02d}"
+        else:
+            status = "checked"
+            report = Inspection("No mistakes found", f"{grid.count('0')} empty cells remain. No changes made.")
+    check()
+    proc.stdin.write((("verify" if preview else command) + "\n").encode("ascii"))
+    proc.stdin.flush()
+    if proc.stdout.readline(40).strip() != b"verified" or proc.wait(timeout=3) != 0:
+        return "stale", 0, receipt
+    check()
+    return status, report or 0, receipt
+
+
 def proposal(task, identity, grid, receipt, check):
     if task == "undo":
         if not receipt or identity != receipt.identity or grid != receipt.after:
@@ -231,7 +284,11 @@ def exchange(proc, task, receipt, preview, check, progress=None, *, accept=None)
         proc.stdin.write(b"stop\n")
         proc.stdin.flush()
         return "opened", 0, None
+    if task in ("check", "hint"):
+        return inspect_board(proc, task, grid, receipt, preview, check)
     status, answer = proposal(task, identity, grid, receipt, check)
+    if task in ("solve", "step") and status == "invalid":
+        return inspect_board(proc, task, grid, receipt, preview, check)
     if answer is None or preview:
         proc.stdin.write(b"stop\n")
         proc.stdin.flush()
@@ -305,7 +362,7 @@ def run_board(work, task, boundary, stop, *, preview=False, progress=None):
     work._verify(stop)
     image = (work.check.image_name() or "").lower()
     if (image not in ("chrome.exe", "msedge.exe") or not work.writable or not work.handle
-            or boundary is None or task not in ("step", "solve", "undo")):
+            or boundary is None or task not in ("step", "solve", "undo", "check", "hint")):
         raise ProbeError("tabs_window")
     return run_verified(work, task, boundary, stop, preview, progress,
                         image[:-4], (work.pid, work.handle, work._verify, None))
@@ -352,8 +409,9 @@ def run_verified(work, task, boundary, stop, preview, progress, app, window, *, 
                 watcher.join()
                 if proc.poll() is None:
                     proc.kill()
-        work.session.run.emit(dict(event="sudoku", status=state, cells=count, preview=preview))
+        cells = 0 if isinstance(count, Inspection) else count
+        work.session.run.emit(dict(event="sudoku", status=state, cells=cells, preview=preview))
         if stop.is_set() and state not in ("solved", "undone", "filled"):
-            return "interrupted", count
+            return "interrupted", cells
         verify(None)
         return state, count

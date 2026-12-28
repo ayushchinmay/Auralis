@@ -35,7 +35,7 @@ LINE = "#d6dfe6"
 GREEN = "#056451"
 MINT = "#c4f5de"
 FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
-PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Undo cells")
+PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Check board", "Show hint", "Undo cells")
 WEB_ACTIONS = ("Open site", "Search web", "Find topic", "Open both", "Switch or open")
 TAB_ACTIONS = ("Open tab", "Find in tabs")
 EXPLORER_ACTIONS = ("Open folder", "Show file")
@@ -876,7 +876,7 @@ class Panel(RoutinePanel):
                 or (action in ("Open both", "Switch or open") and self.auto_sites.get() is True and self.auto_open.get() is True)
                 or (self.auto_open.get() and self.allow_start.get() and action in ("Open app", "Open apps"))
                 or (self.auto_sudoku.get() and self.allow_start.get() and action in ("Open board", "Open and solve"))
-                or (self.auto_sudoku.get() and action in ("Solve", "Fill one")))
+                or (self.auto_sudoku.get() and action in ("Solve", "Fill one", "Check board", "Show hint")))
 
     def named_app(self):
         if (os.name == "nt" and self.ask_mode.get() and self.work.pid is None and
@@ -989,7 +989,8 @@ class Panel(RoutinePanel):
             if preference(text, self.target_image):
                 return "Change Chrome"
             if task := request(text, self.target_image):
-                return {"step": "Fill one", "solve": "Solve", "undo": "Undo cells"}[task]
+                return {"step": "Fill one", "solve": "Solve", "undo": "Undo cells",
+                        "hint": "Show hint", "check": "Check board"}[task]
             if plan(text, self.target_image):
                 return "Open"
             if self.ai.get():
@@ -1006,6 +1007,8 @@ class Panel(RoutinePanel):
             action = " and fill the empty cells" if task.task == "solve" else ""
             self.message("Offline Sudoku in " + browser, "Open a new private window" + action +
                          ". The starting digits appear in the browser command line. Preview stays local.")
+        elif self.navigation_action() in ("Check board", "Show hint"):
+            self.message("Review Sudoku", "Check your entries against the fixed clues without changing the board.")
         elif self.navigation_action() == "Undo cells":
             self.message("Review Sudoku undo", "Restore only the last verified entries on the same unchanged board.")
         else:

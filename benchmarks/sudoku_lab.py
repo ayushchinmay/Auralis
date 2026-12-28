@@ -213,6 +213,14 @@ def exercise(desk, name, pid, hwnd, app, compact):
                     check(run.events[-1]["status"] == "page" and not panel.work.sudoku_receipt, "unsafe write")
                     return dict(app=app, altered_sheet="rejected")
                 check(run.events[-1]["status"] == "unique", "preview")
+                for command, status in (("Sudoku hint", "hint"), ("Check my Sudoku", "checked")):
+                    panel.text.set(command)
+                    panel.open_button.invoke()
+                    wait()
+                    check(run.events[-1]["status"] == status and observe(hwnd) == PRACTICE, status)
+                    if status == "hint":
+                        check("Row 5, column 5" in panel.detail.cget("text"), "hint location")
+                panel.text.set("Solve this Sudoku")
                 with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
                     speech_only(engine)
                     audio = synthesize(sample, "solve this sudoku", "Zira")
@@ -246,6 +254,23 @@ def exercise(desk, name, pid, hwnd, app, compact):
                 panel.open_button.invoke()
                 wait()
                 check(observe(hwnd) == PRACTICE and panel.work.sudoku_receipt is None, "interrupted undo")
+                # Simulate a mistaken player move in this disposable practice board only.
+                lab.isolated(desk, name)
+                wrong = PRACTICE[:40] + "1" + PRACTICE[41:]
+
+                def seed(task, identity, grid, receipt, guard):
+                    check(task == "step" and grid == PRACTICE and receipt is None, "unexpected fixture")
+                    return "unique", wrong
+
+                with patch("skyfall.sudoku.proposal", seed):
+                    panel.work.sudoku("Next Sudoku move", boundary=boundary, stop=ApprovalStop())
+                check(observe(hwnd) == wrong, "seed fixture")
+                for command in ("Check my Sudoku", "Solve this Sudoku"):
+                    panel.text.set(command)
+                    panel.open_button.invoke()
+                    wait()
+                    check(run.events[-1]["status"] == "mistake" and observe(hwnd) == wrong and
+                          "Row 5, column 5" in panel.detail.cget("text"), "wrong entry changed or missed")
                 check(not session.router and not panel.work.ticket, "unexpected inference")
                 panel.attach(None)
                 wait()
@@ -254,7 +279,8 @@ def exercise(desk, name, pid, hwnd, app, compact):
             panel.close()
     check(PRACTICE not in json.dumps(run.events) and SOLUTION not in json.dumps(run.events), "logged grid")
     run.finish(False)
-    return dict(app=app, cells=51, solve_ms=elapsed, speech=True, undo=True, stopped_at=count, restored=True)
+    return dict(app=app, cells=51, solve_ms=elapsed, speech=True, undo=True, stopped_at=count, restored=True,
+                hint=True, mistake_preserved=True)
 
 
 if __name__ == "__main__":
@@ -262,7 +288,7 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.137.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.138.0") if "--installed" in sys.argv else None
         for app in ("Chrome", "Edge"):
             for tampered in (False, True):
                 print(json.dumps(trial(app, package, tampered, paths=4)), flush=True)

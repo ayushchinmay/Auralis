@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.137.0
+# Install Open Computer Use 0.138.0
 
 ## Find a file in Explorer
 
@@ -847,8 +847,16 @@ Choose **Puzzle** for a draft, or type one of these requests.
 | --- | --- |
 | Open and solve Sudoku in Chrome | Open a new offline board, fill the empty cells and check all 81 digits |
 | Open Sudoku in Edge | Open an offline board and remember its window for your next move |
+| Check my Sudoku | Check entries against the fixed clues and point to the first mistake |
+| Sudoku hint | Explain one move without entering it |
 | Next Sudoku move | Fill one cell and show why that digit fits |
 | Solve this Sudoku in Chrome | Check the visible puzzle in one running Chrome window and solve it |
+
+Checks and hints use the fixed clues alone to establish a unique solution.
+If a player entry rules out that solution, even a solve request stops and
+identifies the first conflict without overwriting anything. Correct that
+cell yourself, then ask again. Preview skips the on-screen marker.
+If multiple solutions fit the clues, a check cannot identify a wrong entry.
 
 **Preview** checks a supplied puzzle without starting a browser.
 **Open and solve** runs the whole task. To try your own public puzzle,
@@ -1221,8 +1229,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.137.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.137.0.txt)
+1. Get **Open-Computer-Use-0.138.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.138.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

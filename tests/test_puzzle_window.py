@@ -51,6 +51,7 @@ class Commands(TestCase):
             for app in ("chrome", "edge"):
                 for phrase, action in (("open and solve sudoku", "Open and solve"), ("open sudoku", "Open board"),
                                        ("solve this sudoku", "Solve"), ("next sudoku move", "Fill one"),
+                                       ("check my sudoku", "Check board"), ("sudoku hint", "Show hint"),
                                        ("undo sudoku", "Undo cells")):
                     self.assertEqual(puzzle.request(words[phrase+" in "+app]).action, action)
 

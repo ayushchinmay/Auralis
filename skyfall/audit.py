@@ -105,7 +105,8 @@ def public_row(row):
     if public.get("event") in ("windows_settings", "explorer_navigation"):
         public["status"] = "verified" if status == "verified" else "incomplete"
     if public.get("event") == "sudoku":
-        public["status"] = ("verified" if status in ("solved", "filled", "undone", "complete")
+        public["status"] = ("verified" if status in ("solved", "filled", "undone", "complete",
+                                                      "checked", "hint", "mistake")
                             else "preview" if status in ("unique", "restore") else "incomplete")
     if public.get("event") == "rule_play":
         public["status"] = "verified" if status in ("handoff", "undone") else "incomplete"

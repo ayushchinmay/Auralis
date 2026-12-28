@@ -109,6 +109,38 @@ static partial class BrowserNav
 
     static string CellText(char c) { return c == '0' ? "" : c.ToString(); }
 
+    // A separate terminal branch. After releasing the clue mask the helper
+    // can only verify the board and optionally point to one editable cell.
+    static int InspectSudoku(AutomationElement doc, string address, Grid grid)
+    {
+        var clues = grid.digits.Select((digit, i) => grid.cells[i].Cached.ClassName == "s0" ? digit : '0');
+        Console.WriteLine("clues " + new string(clues.ToArray()));
+        Console.Out.Flush();
+        string request = Console.ReadLine();
+        if (request == "stop") return 0;
+        bool mark = request != "verify";
+        if (mark) Require(Regex.IsMatch(request, @"\A(?:hint|review) [0-9]{2}\z"));
+        for (int pass = 0; pass < (mark ? 2 : 1); ++pass) {
+            Check();
+            var visible = VisibleDocument();
+            Require(visible != null && Automation.Compare(doc, visible));
+            var fresh = ReadGrid(doc, address);
+            Require(fresh.identity == grid.identity && fresh.digits == grid.digits);
+            if (mark && pass == 0) {
+                int index = Int32.Parse(request.Split(' ')[1]);
+                bool hint = request.StartsWith("hint ", StringComparison.Ordinal);
+                Require(index < 81 && fresh.cells[index].Cached.ClassName == "d0" &&
+                        (fresh.digits[index] == '0') == hint);
+                Check();
+                PointAt(fresh.cells[index], hint ? "Next move" : "Check this cell");
+                Require(!cancel.WaitOne(850));
+            }
+        }
+        Check();
+        Console.WriteLine("verified");
+        return 0;
+    }
+
     static void SetDigit(AutomationElement doc, string address, Grid grid, int index, char digit, string caption, IElements entries)
     {
         Check();
@@ -168,6 +200,7 @@ static partial class BrowserNav
             string command = Console.ReadLine();
             if (command == null || command == "stop") return 0;
             stage = "changed";
+            if (command == "inspect") return InspectSudoku(doc, address, grid);
             Require(Regex.IsMatch(command, @"\A(?:fill [0-9]{81} (?:[0-9]{2}[SRCBU]){1,81}|undo [0-9]{81})\z"));
             bool undo = command.StartsWith("undo ", StringComparison.Ordinal);
             string target = command.Substring(5, 81);
