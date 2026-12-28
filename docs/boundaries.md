@@ -1217,6 +1217,14 @@ stop during an unverified write, may prevent restoration.
   indication, allow cancellation and drop late results. A command becomes
   an editable draft. Existing session permissions can authorize automatic
   actions for known commands. New phrasing always requires review.
+- The optional Windows cursor badge runs inside the existing wake and
+  capture processes. It uses the pointer location only for placement.
+  A background thread draws a passive window with fixed messages. The
+  microphone thread reduces each existing 20 ms input frame to one of
+  five volume levels for the live meter. No audio buffers, wake phrase
+  or draft go to the rendering thread. Instant motion skips metering.
+  Closing the helper removes its badge. The panel remains the primary
+  indicator if rendering fails.
 - The user controls the room, recording consent and the default device.
   Background speech, noise and playback can trigger or confuse recognition.
   Avoid secrets. A constrained grammar can mistake unrelated speech for a

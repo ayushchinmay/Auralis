@@ -26,6 +26,7 @@ static partial class VoiceInput
         public IntPtr next, reserved;
     }
 #if !VOICE_FIXTURE
+    static VoiceBadge badge;
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("winmm.dll")] static extern uint waveInOpen(out IntPtr device, uint input,
@@ -49,7 +50,8 @@ static partial class VoiceInput
     {
         uint pid;
         long window;
-        if (args.Length != 2 || !UInt32.TryParse(args[0], out pid) || pid == 0 ||
+        if ((args.Length != 2 && !(args.Length == 3 && (args[2] == "meter" || args[2] == "still"))) ||
+            !UInt32.TryParse(args[0], out pid) || pid == 0 ||
             !Int64.TryParse(args[1], out window) || window <= 0) return 2;
         var focus = new IntPtr(window);
         // The parent sends a one-use grant only after the recognizer is ready.
@@ -71,11 +73,14 @@ static partial class VoiceInput
             Thread.Sleep(150);
             Environment.Exit(3);
         })) { IsBackground = true }.Start();
-        try { return Capture(allowed); }
+#if !VOICE_FIXTURE
+        if (args.Length == 3) badge = VoiceBadge.Prepare(args[2], focus, false, allowed);
+#endif
+        try { return Capture(allowed, args.Length == 3 && args[2] == "meter"); }
         catch (Exception) { return 4; }
     }
 
-    static int Capture(Func<bool> allowed)
+    static int Capture(Func<bool> allowed, bool meter)
     {
         var format = new Format { type = 1, channels = 1, rate = 16000,
             bytesPerSecond = 32000, alignment = 2, bits = 16 };
@@ -96,6 +101,9 @@ static partial class VoiceInput
                 if (waveInAddBuffer(handle, ring[i], size) != 0) return 4;
             }
             if (!allowed() || waveInStart(handle) != 0) return 4;
+#if !VOICE_FIXTURE
+            if (badge != null) badge.Ready();
+#endif
             var data = new byte[Bytes];
             using (var output = Console.OpenStandardOutput())
             {
@@ -116,6 +124,9 @@ static partial class VoiceInput
                     Marshal.Copy(header.data, data, 0, Bytes);
                     output.Write(data, 0, Bytes);
                     output.Flush();
+#if !VOICE_FIXTURE
+                    if (meter && badge != null) badge.Meter(data);
+#endif
                     if (waveInAddBuffer(handle, ptr, size) != 0) return 4;
                 }
             }

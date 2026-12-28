@@ -486,9 +486,10 @@ def child(program, args, stop, seconds, *, isolated=False):
 
 
 @contextmanager
-def microphone(program, focus, stop, update):
+def microphone(program, focus, stop, update, badge=None):
     """Grant this capture child a single turn, with its own foreground checks."""
-    with child(program, (str(os.getpid()), str(focus)), stop, 8) as proc:
+    options = (badge,) if badge in ("meter", "still") else ()
+    with child(program, (str(os.getpid()), str(focus), *options), stop, 8) as proc:
         check(stop)
         proc.stdin.write(b"once\n")
         proc.stdin.flush()
@@ -608,10 +609,11 @@ def transcribe(program, source, finder, settings, stop, *, ask=False, browser=No
             reader.join(timeout=1)
 
 
-def await_wake(program, phrase, focus, stop, update):
+def await_wake(program, phrase, focus, stop, update, badge=None):
     if not valid_phrase(phrase):
         raise ProbeError("voice_cancelled")
-    with child(program, (str(os.getpid()), str(focus)), stop, 122) as proc:
+    options = ("still",) if badge in ("meter", "still") else ()
+    with child(program, (str(os.getpid()), str(focus), *options), stop, 122) as proc:
         check(stop)
         proc.stdin.write(("arm " + phrase.lower() + "\n").encode("ascii"))
         proc.stdin.flush()
@@ -645,13 +647,16 @@ def listen(run, config, *, approved=False, focus, finder, stop, update, wake=Fal
                 raise ProbeError("voice_pack")
             pack_base = path.parent
         bridge = nullcontext() if natural else compiled_helper(run, "SpeechBridge")
+        badge = None
+        if settings.get("cursor_badge", True) is True:
+            badge = "still" if config.get("overlay", {}).get("motion") == "instant" else "meter"
         with bridge as engine, compiled_helper(run, "VoiceInput") as device:
             if wake:
                 with compiled_helper(run, "WakeBridge") as program:
-                    if not await_wake(program, settings.get("wake_phrase", DEFAULTS["wake_phrase"]), focus, stop, update):
+                    if not await_wake(program, settings.get("wake_phrase", DEFAULTS["wake_phrase"]), focus, stop, update, badge):
                         return Draft(None, "timeout", 0, 0, False)
                 check(stop)
-            result = transcribe(engine, lambda: microphone(device, focus, stop, update), finder, settings, stop,
+            result = transcribe(engine, lambda: microphone(device, focus, stop, update, badge), finder, settings, stop,
                                 ask=ask, browser=browser, routine_names=routine_names, pack_base=pack_base, run=run)
         check(stop)
     except (OSError, subprocess.SubprocessError, ProbeError) as error:

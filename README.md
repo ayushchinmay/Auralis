@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.127.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.128.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.127.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.128.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -879,6 +879,12 @@ you choose **Listen once** or **Arm wake phrase**. With the latter, keep the
 Windows panel focused and say “Hey cursor” within two minutes. Wait for **Listening**, say one short command
 and pause. The microphone closes automatically. Press Esc, choose **Cancel**
 or leave the panel to discard the turn.
+
+On Windows, a dark badge follows your pointer while the mic is active.
+**Mic armed** means the app is waiting for the wake phrase. **Listening**
+means you can speak your command. The bars respond to sound, and clicks
+pass through the badge. Turn it off in **Settings → Voice**. Choose
+**Instant** under **Cursor & overlays** for a static meter.
 
 Change the phrase under **Settings → Voice**, save and restart. Use two to four
 English words of 2–16 letters each, up to 36 characters including spaces.

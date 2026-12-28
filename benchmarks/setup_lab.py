@@ -160,6 +160,12 @@ def drive(root):
                 if widget.winfo_ismapped() and widget.winfo_class() in ('Canvas', 'Toplevel', 'Frame', 'Label'):
                     assert max(widget.winfo_rgb(widget.cget('background'))) < 32768
             assert any(w.winfo_class()=='Label' and w.cget('text')==tab and w.winfo_ismapped() for w in children(root))
+            if tab == 'Voice' and sys.platform == 'win32':
+                badge, = [w for w in children(root) if w.winfo_class() == 'Checkbutton'
+                          and w.cget('text') == 'Show microphone status by the cursor']
+                assert badge.winfo_ismapped() and root.getboolean(root.getvar(badge.cget('variable')))
+                badge.invoke()
+                assert not root.getboolean(root.getvar(badge.cget('variable')))
             if tab == 'Models':
                 import time
                 with patch('skyfall.preferences.installed_tags', return_value=['fixture:2b']):
@@ -233,6 +239,11 @@ def drive(root):
         assert any(w.winfo_class() == 'TEntry' and w.get() == 'http://127.0.0.1:11555' for w in children(root))
         press('Voice')
         saved_pause = json.loads((profile/'data/config.local.yaml').read_bytes()).get('voice', {}).get('silence_ms', 520)
+        if sys.platform == 'win32':
+            badge, = [w for w in children(root) if w.winfo_class() == 'Checkbutton'
+                      and w.cget('text') == 'Show microphone status by the cursor']
+            saved = json.loads((profile/'data/config.local.yaml').read_bytes()).get('voice', {})
+            assert root.getboolean(root.getvar(badge.cget('variable'))) == saved.get('cursor_badge', True)
         assert any(w.winfo_class() == 'TEntry' and w.winfo_ismapped() and w.get() == str(saved_pause)
                    for w in children(root))
         press('Close')
@@ -248,7 +259,7 @@ with patch.object(tk.Tk,'mainloop',drive), patch('tkinter.messagebox.showerror',
 def main():
     if not branch().startswith("lab/"):
         raise SystemExit("Use a lab branch.")
-    setup = Path("artifacts/distributions/Open-Computer-Use-0.127.0-Setup.pyw").resolve(strict=True)
+    setup = Path("artifacts/distributions/Open-Computer-Use-0.128.0-Setup.pyw").resolve(strict=True)
     with (nullcontext() if os.name == "nt" else private_x11()), TemporaryDirectory() as temp:
         home = Path(temp).resolve()
         env = dict(os.environ, LOCALAPPDATA=str(home), HOME=str(home), USERPROFILE=str(home))
@@ -264,7 +275,7 @@ def main():
 
         check(invoke(setup, "status") == "Not installed" and not root.exists(), "profile")
         invoke("-c", DRIVER, setup, "install", root)
-        check(invoke(setup, "status") == "Installed 0.127.0", "version")
+        check(invoke(setup, "status") == "Installed 0.128.0", "version")
         config = root/"data/config.yaml"
         data = json.loads(config.read_bytes())
         data["ollama"]["panel_inventory"] = False
@@ -287,7 +298,7 @@ def main():
         prior["version"] = "0.28.0"
         record.write_text(json.dumps(prior), encoding="utf8")
         invoke("-c", DRIVER, setup, "update", root)
-        check(invoke(setup, "status") == "Installed 0.127.0", "update")
+        check(invoke(setup, "status") == "Installed 0.128.0", "update")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke("-c", DRIVER, setup, "uninstall", root)
         check(invoke(setup, "status") == "Not installed", "uninstall")

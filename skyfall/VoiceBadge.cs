@@ -1,0 +1,132 @@
+// A passive microphone indicator. The rendering thread sees only a coarse
+// input level. It cannot open the device, read a transcript or extend a turn.
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+
+internal sealed class VoiceBadge
+{
+    [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out Point position);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after,
+        int x, int y, int width, int height, uint flags);
+
+    volatile int level;
+    volatile bool ready;
+
+    internal static VoiceBadge Prepare(string mode, IntPtr window, bool wake, Func<bool> allowed)
+    {
+        if (mode != "meter" && mode != "still") return null;
+        try {
+            var badge = new VoiceBadge();
+            var worker = new Thread(new ThreadStart(delegate {
+                try {
+                    SetThreadDpiAwarenessContext(new IntPtr(-4));
+                    float scale = Math.Max(1f, Math.Min(2f, GetDpiForWindow(window) / 96f));
+                    while (!badge.ready && allowed()) Thread.Sleep(12);
+                    if (badge.ready && allowed())
+                        badge.Show(wake, scale, allowed, delegate {
+                            Point position;
+                            if (!GetCursorPos(out position)) return Rectangle.Empty;
+                            return Place(Screen.FromPoint(position).WorkingArea, position, scale);
+                        });
+                } catch (Exception) { /* Optional drawing must not affect capture. */ }
+            })) { IsBackground = true };
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
+            return badge;
+        } catch (Exception) { return null; }
+    }
+
+    internal void Ready() { ready = true; }
+
+    internal void Meter(byte[] frame)
+    {
+        int peak = 0;
+        for (int i = 0; i < frame.Length; i += 2)
+            peak = Math.Max(peak, Math.Abs((int)(short)(frame[i] | frame[i+1] << 8)));
+        level = peak < 160 ? 0 : peak < 512 ? 1 : peak < 1600 ? 2 : peak < 5000 ? 3 : 4;
+    }
+
+    internal static Rectangle Place(Rectangle area, Point cursor, float scale)
+    {
+        int w = (int)(218 * scale), h = (int)(56 * scale), gap = (int)(19 * scale);
+        if (!area.Contains(cursor) || area.Width < w || area.Height < 2*(h + gap)) return Rectangle.Empty;
+        int x = Math.Max(area.Left, Math.Min(area.Right-w, cursor.X+gap));
+        int y = cursor.Y+gap+h <= area.Bottom ? cursor.Y+gap : cursor.Y-gap-h;
+        return new Rectangle(x, y, w, h);
+    }
+
+    static GraphicsPath Round(float x, float y, float w, float h, float radius)
+    {
+        var path = new GraphicsPath();
+        float d = 2 * radius;
+        path.AddArc(x, y, d, d, 180, 90);
+        path.AddArc(x+w-d, y, d, d, 270, 90);
+        path.AddArc(x+w-d, y+h-d, d, d, 0, 90);
+        path.AddArc(x, y+h-d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+
+    internal static void Paint(Graphics g, Rectangle bounds, float scale, bool wake, int strength)
+    {
+        g.TranslateTransform(bounds.Left, bounds.Top);
+        g.ScaleTransform(scale, scale);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        var accent = wake ? Color.FromArgb(112, 223, 204) : Color.FromArgb(255, 157, 138);
+        using (var body = Round(2, 2, 214, 51, 17))
+        using (var key = Round(165, 15, 38, 25, 7))
+        using (var background = new SolidBrush(Color.FromArgb(249, 17, 23, 35)))
+        using (var border = new Pen(Color.FromArgb(68, 82, 104)))
+        using (var muted = new SolidBrush(Color.FromArgb(187, 201, 221)))
+        using (var bars = new Pen(accent, 3) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+        using (var title = new Font("Segoe UI", 15, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var detail = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel)) {
+            g.FillPath(background, body);
+            g.DrawPath(border, body);
+            g.DrawPath(border, key);
+            for (int i = 0; i < 5; i++) {
+                float dy = (3 - Math.Abs(2-i)) * (wake ? 2.3f : 1.2f + .78f * strength);
+                g.DrawLine(bars, 17 + 6*i, 27-dy, 17 + 6*i, 27+dy);
+            }
+            g.DrawString(wake ? "Mic armed" : "Listening", title, Brushes.White, 52, 7);
+            g.DrawString(wake ? "Say wake phrase" : "Pause to finish", detail, muted, 53, 28);
+            g.DrawString("Esc", detail, muted, 173, 19);
+        }
+    }
+
+    internal void Show(bool wake, float scale, Func<bool> allowed, Func<Rectangle> position,
+                       Action<InkLayer, int> inspect = null)
+    {
+        var bounds = position();
+        if (bounds.IsEmpty || !allowed()) return;
+        using (var layer = new InkLayer(bounds)) {
+            int previous = -1;
+            while (allowed()) {
+                var next = position();
+                if (next.IsEmpty) return;
+                if (next != bounds) {
+                    if (!SetWindowPos(layer.Handle, IntPtr.Zero, next.X, next.Y, 0, 0, 0x15)) return;
+                    bounds = next;
+                }
+                int strength = level;
+                if (strength != previous) {
+                    layer.Render(g => Paint(g, bounds, scale, wake, strength));
+                    if (!allowed()) return;
+                    if (previous < 0) layer.ShowPassive();
+                    previous = strength;
+                    if (inspect != null) inspect(layer, strength);
+                }
+                Application.DoEvents();
+                Thread.Sleep(wake ? 65 : 40);
+            }
+        }
+    }
+}

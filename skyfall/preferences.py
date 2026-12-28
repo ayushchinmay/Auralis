@@ -133,7 +133,7 @@ class SettingsDialog:
         logo.create_polygon(11, 21, 31, 4, 15, 17, fill=theme.NAV)
         label(brand, "Open\nComputer Use", 11, theme.TEXT, True).pack(side="left")
         label(sidebar, "SETTINGS", 8, "#9bb3c6", True).pack(anchor="w", padx=12, pady=(0, 10))
-        label(sidebar, "Version 0.127.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
+        label(sidebar, "Version 0.128.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
         label(sidebar, "Desktop agent", 10, theme.TEXT, True).pack(side="bottom", anchor="w", padx=12, pady=4)
         main = tk.Frame(win, bg=theme.BASE)
         main.pack(fill="both", expand=True)
@@ -420,6 +420,9 @@ class SettingsDialog:
     def voice(self, page):
         if os.name == "nt" and sys.maxsize > 2**32:
             self.speech_options(card(page, theme.SURFACE, theme.LINE))
+            self.toggle(card(page, theme.SURFACE, theme.LINE), "cursor_badge", "Show microphone status by the cursor",
+                        "Show Mic armed or Listening while the microphone is on. Instant motion turns off the live meter.",
+                        "voice")
         box = card(page, theme.SURFACE, theme.LINE)
         self.entry(box, "voice", "wake_phrase", "Wake phrase", "2–4 English words")
         label(box, "Use letters and single spaces. For example, Hey cursor or Hello studio.",

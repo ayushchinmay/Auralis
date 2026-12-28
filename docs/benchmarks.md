@@ -1,5 +1,21 @@
 # Open Computer Use measurements
 
+## Windows microphone badge in 0.128.0
+
+Both the source and installed annotation helpers passed the offscreen
+badge check. At 100%, 150% and 200% scale the badge stayed inside the
+test area and clear of the pointer at nine positions. A native layer
+followed three synthetic positions, returned a transparent hit test,
+kept focus off itself and was disposed when the grant ended. Synthetic
+frames exercised the quiet, full-scale and quiet meter sequence.
+
+The installed upgrade test found the renderer in both voice binaries,
+turned off the badge in Voice settings, restarted and verified the
+saved value. A separate device-free voice fixture tested simulated
+focus loss and a streaming draft. The production microphone helpers
+were compiled but never started. Live microphone timing, physical
+multi-monitor movement and hardware-level cancellation remain untested.
+
 ## Windows Sudoku reasoning and resume in 0.127.0
 
 The installed app solved the offline practice sheet in Chrome and Edge

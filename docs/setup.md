@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.127.0
+# Install Open Computer Use 0.128.0
 
 ## Find a file in Explorer
 
@@ -1099,8 +1099,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.127.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.127.0.txt)
+1. Get **Open-Computer-Use-0.128.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.128.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -1236,6 +1236,16 @@ Open Voice → Arm wake phrase and keep the panel focused. Say the phrase
 within two minutes, wait for Listening, then say “circle tab three” in Tabs.
 Review the draft. Esc or switching away cancels listening. Each request
 requires a fresh activation. Linux users can type the same request.
+
+**Show microphone status by the cursor** is on by default on Windows.
+The dark badge follows your pointer without moving it. Mint bars mean
+the microphone is waiting for the wake phrase. Coral bars respond to
+input volume during command capture. They do not measure recognition
+confidence. Choose **Instant** under **Cursor & overlays** to keep the
+bars still. To hide the badge, disable the switch under **Voice**, save
+and restart. The panel still displays listening status. If the pointer
+is outside the usable desktop or the overlay cannot draw, use the panel
+to check the microphone.
 
 To ask about a Windows menu, choose **Ask**, connect the window, and use
 **Voice → Listen once**. Try “Where are the audio settings in the Options

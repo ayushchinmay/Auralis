@@ -30,7 +30,8 @@ static class WakeBridge
 #else
             uint pid;
             long window;
-            if (args.Length != 2 || !UInt32.TryParse(args[0], out pid) || pid == 0 ||
+            if ((args.Length != 2 && !(args.Length == 3 && args[2] == "still")) ||
+                !UInt32.TryParse(args[0], out pid) || pid == 0 ||
                 !Int64.TryParse(args[1], out window) || window <= 0) return 2;
             var handle = new IntPtr(window);
             string grant = Console.ReadLine();
@@ -88,10 +89,14 @@ static class WakeBridge
                     16000, AudioBitsPerSample.Sixteen, AudioChannel.Mono));
 #else
                 if (!allowed()) return 3;
+                var badge = args.Length == 3 ? VoiceBadge.Prepare(args[2], handle, true, allowed) : null;
                 engine.SetInputToDefaultAudioDevice();
 #endif
                 if (!allowed()) return 3;
                 engine.RecognizeAsync(RecognizeMode.Multiple);
+#if !WAKE_SAMPLE
+                if (badge != null) badge.Ready();
+#endif
                 Console.WriteLine("armed");
                 bool ready = done.WaitOne(118000);
                 engine.RecognizeAsyncCancel();

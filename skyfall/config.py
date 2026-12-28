@@ -22,7 +22,7 @@ def local_tag(tag):
 
 
 VOICE_DEFAULTS = {"activation": "once", "device": "cpu", "silence_ms": 520, "min_confidence": 65,
-                  "wake_phrase": "Hey cursor", "vosk": False}
+                  "wake_phrase": "Hey cursor", "vosk": False, "cursor_badge": True}
 
 
 def valid_phrase(value):
@@ -92,8 +92,10 @@ def validate_config(config):
     require(isinstance(voice, dict), "voice")
     voice.setdefault("wake_phrase", VOICE_DEFAULTS["wake_phrase"])
     voice.setdefault("vosk", False)
+    voice.setdefault("cursor_badge", True)
     require(set(voice) == set(VOICE_DEFAULTS), "voice")
     require(type(voice["vosk"]) is bool, "voice.vosk")
+    require(type(voice["cursor_badge"]) is bool, "voice.cursor_badge")
     require(valid_phrase(voice["wake_phrase"]), "voice.wake_phrase")
     require(voice["device"] == "cpu" and voice["activation"] == "once", "voice.policy")
     require(integer(voice, "silence_ms", 320, 1200) % 20 == 0, "voice.silence_ms")

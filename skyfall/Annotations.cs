@@ -348,6 +348,45 @@ internal sealed class Annotations : ApplicationContext
         }
     }
 
+    static bool BadgeTest(Rectangle area)
+    {
+        foreach (float scale in new[] { 1f, 1.5f, 2f })
+            foreach (int x in new[] { area.Left, area.Right-1, area.Left+240 })
+                foreach (int y in new[] { area.Top, area.Bottom-1, area.Top+120 }) {
+                    var cursor = new Point(x, y);
+                    var rect = VoiceBadge.Place(area, cursor, scale);
+                    if (rect.IsEmpty || !area.Contains(rect) || rect.Contains(cursor)) return false;
+                }
+        var badge = new VoiceBadge();
+        int count = 0;
+        bool passive = true;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        InkLayer shown = null;
+        badge.Show(false, 1, () => count < 3 && clock.ElapsedMilliseconds < 2000,
+            () => VoiceBadge.Place(area, new Point(area.Left + count*12, area.Top+10), 1),
+            delegate(InkLayer layer, int strength) {
+                shown = layer;
+                passive &= strength == (count == 1 ? 4 : 0) && layer.Left == area.Left + count*12 + 19 &&
+                    GetActiveWindow() != layer.Handle && GetFocus() != layer.Handle &&
+                    SendMessage(layer.Handle, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() == -1;
+                var frame = new byte[640];
+                if (count == 0) frame[639] = 128;
+                badge.Meter(frame);
+                count++;
+            });
+        if (!passive || count != 3 || !shown.IsDisposed) return false;
+        using (var image = new Bitmap(960, 168))
+        using (var g = Graphics.FromImage(image)) {
+            g.Clear(Color.FromArgb(32, 42, 60));
+            VoiceBadge.Paint(g, new Rectangle(26, 28, 436, 112), 2, true, 0);
+            g.ResetTransform();
+            VoiceBadge.Paint(g, new Rectangle(498, 28, 436, 112), 2, false, 4);
+            using (var output = System.IO.File.Open("voice-badge.png", System.IO.FileMode.CreateNew))
+                image.Save(output, ImageFormat.Png);
+        }
+        return true;
+    }
+
     static void Sample(string path)
     {
         using (var bitmap = new Bitmap(1024, 420))
@@ -420,8 +459,9 @@ internal sealed class Annotations : ApplicationContext
         if (args.Length == 1 && args[0] == "test")
         {
             Sample("guide.png");
-            var area = new Rectangle(SystemInformation.VirtualScreen.Left - 2000, 10, 480, 240);
+            var area = new Rectangle(SystemInformation.VirtualScreen.Left - 2000, 10, 480, 340);
             if (SystemInformation.VirtualScreen.IntersectsWith(area)) return 23;
+            if (!BadgeTest(area)) return 36;
             using (var image = new Bitmap(area.Width, area.Height))
             using (var g = Graphics.FromImage(image))
             {

@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 from benchmarks.endpoint_lab import clean_end, measure, summarize
 from skyfall.audit import Run, packet, public_row, timings
-from skyfall.config import load_config
+from skyfall.config import load_config, validate_config
 from skyfall.endpoint import Endpoint, level
 from skyfall.ollama import ProbeError
 from skyfall.voice import DEFAULTS, Draft, decode, grammar_frame, listen, microphone, transcribe, vocabulary
@@ -308,6 +308,34 @@ class VoiceTests(unittest.TestCase):
             with (patch("skyfall.voice.child", return_value=nullcontext(process)),
                   self.assertRaisesRegex(ProbeError, "voice_cancelled" if cancelled else "voice_engine")):
                 transcribe("engine", source, False, DEFAULTS, stop)
+
+    def test_badge_settings_and_grants(self):
+        config = load_config(CONFIG)
+        self.assertIs(config["voice"].pop("cursor_badge"), True)
+        self.assertIs(validate_config(config)["voice"]["cursor_badge"], True)
+        for invalid in (1, "true", None):
+            config["voice"]["cursor_badge"] = invalid
+            with self.assertRaises(ValueError):
+                validate_config(config)
+        for enabled, motion, mode in ((False, "standard", ()), (True, "standard", ("meter",)),
+                                      (True, "instant", ("still",))):
+            config["voice"]["cursor_badge"] = enabled
+            config["overlay"]["motion"] = motion
+            wake, engine, device = Mock(), Mock(), Mock()
+            wake.stdout = io.BytesIO(b"armed\nawake\n")
+            wake.wait.return_value = 0
+            engine.stdout = io.BytesIO(b"ready\nspeech\nmatch 0 95\n")
+            engine.wait.return_value = 0
+            device.stdout = io.BytesIO(b"\x01" + frame(3000)*10 + frame(0)*26)
+            with (patch("skyfall.voice.compiled_helper", side_effect=lambda _, name: nullcontext(name)),
+                  patch("skyfall.voice.child", side_effect=[nullcontext(p) for p in (wake, engine, device)]) as child):
+                result = listen(Mock(), config, approved=True, finder=False, focus=44,
+                                stop=Event(), update=Mock(), wake=True)
+            self.assertEqual(result.text, "first tab")
+            self.assertEqual(child.call_args_list[0].args[1][2:], ("still",) if enabled else ())
+            self.assertEqual(child.call_args_list[2].args[1][2:], mode)
+            device.stdin.write.assert_called_once_with(b"once\n")
+            wake.stdin.write.assert_called_once_with(b"arm hey cursor\n")
 
     def test_only_fixed_status_logged_for_live_voice(self):
         draft = Draft("secret", "draft", 1234, 90, True)
