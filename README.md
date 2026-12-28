@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.166.0/Open-Computer-Use-0.166.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.167.0/Open-Computer-Use-0.167.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.166.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.167.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,7 +23,19 @@ work without a language model.
 
 ## Features
 
-**New in Windows 0.166.0** · Say “How much video memory is free?” to see
+**New in 0.167.0** · Ask **Which Chrome tabs are hogging RAM?** to
+compare visible tabs in Chrome’s English Task Manager. Edge works too.
+After a multi-app task, **Replay apps** previews the same comparison.
+Choose **Run plan** to collect a fresh reading.
+
+On the offline practice board, **Fix Sudoku mistakes** shows how many
+entries need correcting. Click **Fix mistakes** to keep playing with
+the blanks untouched. **Undo Sudoku** restores your original entries.
+
+The cursor also waits for slow settings pages and looks for dedicated
+playback and recording sections when finding audio controls.
+
+**Windows 0.166.0** · Say “How much video memory is free?” to see
 the answer beside the cursor. Ask can also select your second newest
 screenshot and open ten more Windows Settings pages. Sudoku now checks
 whether the original clues have a unique solution before filling cells.
@@ -135,12 +147,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.166.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.167.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.166.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.167.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then

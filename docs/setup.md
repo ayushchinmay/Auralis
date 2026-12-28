@@ -1,9 +1,9 @@
-# Install Open Computer Use 0.166.0
+# Install Open Computer Use 0.167.0
 
 ## Install the Windows preview
 
-1. Get **Open-Computer-Use-0.166.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.166.0.txt)
+1. Get **Open-Computer-Use-0.167.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.167.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -679,7 +679,7 @@ audio input to check Recording instead. The dropdown stays closed.
 These requests work with local AI off. The app must expose recognizable
 English labels through Windows accessibility.
 
-On the Windows development branch, the cursor tries a dedicated
+In Windows 0.167.0, the cursor tries a dedicated
 **Playback** or **Recording** section first for output or input devices
 when it has no previously verified route. It verifies the requested
 selector before confirming success. If the section lacks that selector,
@@ -692,7 +692,7 @@ move limit it tries to return to the starting view. Interruption or a
 changed layout stops further moves, including any return. **Open page**
 does not grant permission to change a value.
 
-On the Windows development branch, a visible progress bar in the
+In Windows 0.167.0, a visible progress bar in the
 searched settings pane can pause control discovery. The assistant
 rechecks the page without selecting the tab again. A persistent progress
 bar, including a meter exposed as one, can prevent verification. If the
@@ -1105,7 +1105,7 @@ page and download settings use seven actions, leaving one of the eight
 default actions to start Edge if needed. With Edge already running,
 try "Open favorites in Edge then downloads" to visit both pages.
 
-On the Windows development branch, type **Which Chrome tabs are hogging
+In Windows 0.167.0, type **Which Chrome tabs are hogging
 RAM?** for a direct comparison. For a multi-app request, enable local AI
 and type **Help me review Git changes and inspect which tabs are hogging
 CPU in Chrome**. Review the comparison in the preview before clicking
@@ -1616,7 +1616,7 @@ Choose **Puzzle** for a draft, or type one of these requests.
 | Open and solve a hard Sudoku in Edge | Generate a harder puzzle, solve it and verify the result |
 | Open Sudoku in Edge | Open an offline board and remember its window for your next move |
 | Check my Sudoku | Check entries against the fixed clues and point to the first mistake |
-| Fix Sudoku mistakes | Correct wrong entries and leave blanks empty after a click (development branch) |
+| Fix Sudoku mistakes | Correct wrong entries and leave blanks empty after a click (0.167.0) |
 | Fix and solve Sudoku | Replace incorrect entries and finish the board after a click |
 | Sudoku hint | Point to the cell and explain the suggested digit without entering it |
 | Next Sudoku move | Fill one cell and show why that digit fits |
@@ -1695,7 +1695,7 @@ Checks and hints use the fixed clues alone to establish a unique solution.
 If a player entry rules out that solution, “Solve Sudoku” stops and
 identifies the first conflict. Preview skips the on-screen marker.
 
-On the development branch, say or type **Fix Sudoku mistakes** to keep
+In Windows 0.167.0, say or type **Fix Sudoku mistakes** to keep
 playing yourself. **Preview** counts incorrect entries. Click **Fix
 mistakes** to correct just those digits. Existing correct entries and
 empty cells stay as they are. The fixed clues must determine a unique

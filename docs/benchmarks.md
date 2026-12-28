@@ -1,5 +1,31 @@
 # Open Computer Use measurements
 
+## Windows 0.167.0 installer
+
+The [unsigned x64 installer](SHA256SUMS-0.167.0.txt) upgraded 0.166.0
+in a temporary profile. Restart and uninstall preserved preferences,
+a saved routine, a synthetic note and the previous version for recovery.
+A separate upgrade from 0.29.0 checked locked installation refusal,
+the private Python runtime and detection of a modified library.
+The panel appeared in 1,214 and 1,110 ms after that upgrade.
+
+In three simulated accessibility stalls with polling enabled, the
+overlay disappeared in 6.9 to 7.5 ms and cancellation took 9.6 to
+22.2 ms. With polling disabled, cancellation took 865 to 919 ms.
+These measurements exclude physical input latency.
+
+On isolated desktops, the installed app stopped during a stalled
+settings lookup, completed a VS Code and Chrome plan with two memory
+comparisons including replay and no model calls, and cancelled another
+sequence before its second app started. Focus and interruption were
+simulated. The browser used synthetic tabs.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed tree/stalled launch/sequence-review launch/sequence-stop
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.windows_setup_lab 859c41eca757d64e4c93d59c8f01c5755c6b7660f4c46a9002b5fba3a28aa00c
+```
+
 ## Windows development branch - Local AI and tab measurements
 
 Run `python -B -m benchmarks.editor_navigation_lab launch/sequence-tabs-ai`.
