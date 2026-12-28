@@ -2356,6 +2356,8 @@ class Panel(RoutinePanel):
             self.work.guide_meanings.clear()
         self.reset()
         if self.ai.get():
+            if not self.closing and self.session.task_badge:
+                self.session.task_badge.prepare()
             if (self.session.config["ollama"].get("prepare_on_enable", False)
                     and not self.closing and not self.busy and self.release_job is None
                     and self.session.release_at is None and not self.session.models.busy

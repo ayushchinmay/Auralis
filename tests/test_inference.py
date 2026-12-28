@@ -103,6 +103,27 @@ class InferenceTests(unittest.TestCase):
         badge.close()
         badge.ink._send.assert_not_called()
 
+    @patch("skyfall.session.bundled_helpers", return_value=False)
+    @patch("skyfall.interruption.input_boundary", return_value=(45, 789))
+    def test_prepared_source_renderer_overlaps_inference_and_skips_fast_results(self, *_):
+        from skyfall.annotations import TaskBadge
+        badge = self.session.task_badge = TaskBadge(None)
+        started, shown, hidden = Event(), Event(), Event()
+        badge.ink = Mock()
+        badge.ink.open.side_effect = lambda: (started.set(), self.allow.wait(3))
+        badge.ink._send.side_effect = lambda line: (hidden if line == "dismiss" else shown).set()
+        badge.prepare()
+        badge.prepare()
+        self.assertTrue(started.wait(2))
+        badge.ink.open.assert_called_once()
+        self.assertEqual(self.session.model_call(lambda: 123), 123)
+        badge.ink._send.assert_not_called()
+        self.allow.set()
+        self.assertTrue(self.session.model_call(lambda: shown.wait(2)))
+        self.assertTrue(hidden.wait(2))
+        self.assertEqual([c.args[0] for c in badge.ink._send.call_args_list],
+                         ["task 45 1 1 thinking 789", "dismiss"])
+
     def test_late_reply_cannot_replace_a_new_preview_or_overlap_a_model(self):
         client = self.client
         original = client.call

@@ -113,7 +113,9 @@ class InventoryTests(unittest.TestCase):
         panel.session.models.failed.is_set.return_value = False
         panel.ai.get.return_value = True
         Panel.change_ai(panel)
+        panel.session.task_badge.prepare.assert_called_once_with()
         panel.session.prepare_model.assert_not_called()
+        panel.session.task_badge = None
         server = self.config["ollama"]
         self.assertFalse(server.pop("prepare_on_enable", False))
         validate_config(self.config)

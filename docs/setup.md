@@ -803,7 +803,12 @@ Moving the mouse or pressing a key dismisses it on the next input check,
 so the stop message may only be visible in **Ask**. Very short steps can
 finish before the badge appears. The display does not control cancellation.
 In Windows 0.163.0, the same setting also shows **Thinking** during
-local AI requests lasting over 200 ms. The indicator expires after 10 seconds
+local AI requests lasting over 200 ms. On the development branch, enabling
+local AI starts the passive renderer in the background in both source and
+packaged builds. This does not load a model. A request can show the bubble
+after 120 ms if the renderer is ready. Short replies skip it, and starting
+the renderer can take longer on the first request.
+The indicator expires after 10 seconds
 even if the model is still busy. Moving the mouse, typing or switching focus
 hides it. **Instant** keeps the dots, progress ring and listening meter still.
 The microphone indicator has its own switch in Voice.

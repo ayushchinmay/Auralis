@@ -1,5 +1,16 @@
 # Open Computer Use measurements
 
+## Windows lab - Feedback during cold inference
+
+In `tree/sidebar-routing-topic-ai`, enabling AI immediately before a spoken
+request started the source renderer alongside local inference. The app
+sent the Thinking command at 767 ms. The navigation helper launched at
+9,237 ms and the panel completed at 15,927 ms. The simulated input boundary
+on the inactive desktop failed the native foreground check, so the renderer
+skipped display (`thinking_accepted=false`). This measures command dispatch,
+not time to visible feedback. The separate `benchmarks.ink_lab` offscreen
+test exercises the native thinking layer, click-through and dismissal.
+
 ## Windows lab - Spoken audio settings
 
 In a disposable WPF fixture, synthesized speech asking where to reduce

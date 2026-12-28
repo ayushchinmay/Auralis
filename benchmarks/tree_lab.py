@@ -535,7 +535,24 @@ def exercise_tree(name, home, job, task):
             check(not panel.busy and not focus and not calls.called and not panel.automatic_action(), "AI off")
             panel.ai.set(True)
             panel.change_ai()
-            navigate(voice.text, "opened", draft=voice)
+            badge = session.task_badge
+            check(badge and badge.prepared, "no progress renderer")
+            send = badge.ink._send
+
+            def timed_status(command):
+                # The inactive desktop supplies a simulated input boundary. Measure
+                # delivery separately from native acceptance, without saving handles.
+                if " thinking " in command:
+                    stop_metrics["thinking_sent_ms"] = round(1000 * (time.perf_counter() - started))
+                    accepted = send(command)
+                    stop_metrics["thinking_accepted"] = accepted
+                    return accepted
+                return send(command)
+
+            with patch.object(badge.ink, "_send", timed_status):
+                navigate(voice.text, "opened", draft=voice)
+            check("thinking_accepted" in stop_metrics and
+                  stop_metrics["thinking_sent_ms"] < traces[0][0][1], "late or missing AI feedback")
 
         def sheet_intent():
             spoken_latency()

@@ -174,6 +174,25 @@ class TaskBadge:
         self.changed = Condition()
         self.pending = self.thread = self.displaying = None
         self.closed = False
+        self.prepared = False
+
+    def prepare(self):
+        # Start only the passive renderer. Never replace a queued voice prompt
+        # or wait for the native process on the UI thread.
+        with self.changed:
+            if not self.closed and not self.prepared:
+                self.prepared = True
+                self._start()
+
+    def _start(self):
+        # Caller holds self.changed. An existing worker already owns the pipe.
+        if self.thread is None:
+            try:
+                worker = Thread(target=self._render, name="cursor-progress", daemon=True)
+                worker.start()
+                self.thread = worker
+            except RuntimeError:
+                self.closed = True
 
     def post(self, tick, index, total, app, state, *, reading=None):
         from .launch import CATALOG
@@ -217,7 +236,7 @@ class TaskBadge:
         except (OSError, ProbeError):
             yield
             return
-        message = self._queue(f"task {tick} 1 1 thinking {window}", delay=.2)
+        message = self._queue(f"task {tick} 1 1 thinking {window}", delay=.12)
         try:
             yield
         finally:
@@ -233,14 +252,9 @@ class TaskBadge:
         with self.changed:
             if self.closed:
                 return
-            if self.thread is None:
-                try:
-                    worker = Thread(target=self._render, name="cursor-progress", daemon=True)
-                    worker.start()
-                    self.thread = worker
-                except RuntimeError:
-                    self.closed = True
-                    return
+            self._start()
+            if self.closed:
+                return
             self.pending = (monotonic() + delay, command)
             self.changed.notify()
             return self.pending
@@ -268,6 +282,8 @@ class TaskBadge:
 
     def _render(self):
         try:
+            if self.prepared:
+                self.ink.open()
             while True:
                 with self.changed:
                     self.changed.wait_for(lambda: self.closed or self.pending is not None)
