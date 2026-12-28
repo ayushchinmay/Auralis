@@ -25,8 +25,8 @@ from skyfall.session import Session
 from skyfall.voice import Draft
 
 
-# No network, puzzle logic or expected answers. The title contains only
-# event counts and numeric labels. Exclusion cases have no credentials.
+# Independent acceptance predicate for the synthetic editor. A mutation
+# alone is not evidence of progress. Only counts leave the browser.
 HTML = """<!doctype html><meta charset=utf-8>
 <meta http-equiv="Content-Security-Policy"
  content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
@@ -37,8 +37,23 @@ HTML = """<!doctype html><meta charset=utf-8>
 <div id="label" role="status"></div>
 <script>
 const editor = document.getElementById('draft'), label = document.getElementById('label');
-const levels = [0,3,5,7,10], seen = [0];
-let events = 0, mutations = 0, step = 0, last = '';
+const seen = [0];
+let events = 0, mutations = 0, last = '';
+function firstFailure(s) {
+    if (!s) return 0;
+    if (s.length < 5) return 1;
+    const digits = s.match(/[0-9]/g);
+    if (!digits) return 2;
+    if (!/[A-Z]/.test(s)) return 3;
+    if (!/[^a-zA-Z0-9]/.test(s)) return 4;
+    if (digits.reduce((n,d)=>n+Number(d),0) !== 25) return 5;
+    if (!/january|february|march|april|may|june|july|august|september|october|november|december/i.test(s)) return 6;
+    const runs = s.match(/[IVXLCDM]+/g);
+    if (!runs) return 7;
+    if (!/pepsi|shell|starbucks/i.test(s)) return 8;
+    const factors = {I:1, V:5, VII:7, XXXV:35};
+    return runs.reduce((n,r)=>n*(factors[r] || 0),1) === 35 ? 10 : 9;
+}
 function showCounts() {
     document.title = 'OCU draft ' + mutations + ' ' + seen.join('-') + ' ' + events;
 }
@@ -48,8 +63,7 @@ new MutationObserver(() => {
     const value = editor.textContent;
     if (value !== last) {
         last = value;
-        step = value ? step + 1 : 0;
-        const level = levels[step] ?? 99;
+        const level = firstFailure(value);
         label.textContent = level ? 'Rule ' + level : '';
         seen.push(level);
     }
@@ -109,6 +123,8 @@ def browser(desk, name, home, job, app, desktop, address):
                     check(len(titles) == 1, "browser window changed")
                     match = TITLE.match(titles[0])
                     check(match, "unexpected fixture title")
+                    if history is None:
+                        return match.groups()
                     edits = int(match[1])
                     levels = [int(n) for n in match[2].split("-")]
                     observe.input_events = int(match[3])
@@ -164,7 +180,8 @@ def exercise_rules(name, home, job, app):
         def confirm(text, status, *levels):
             focus.clear()
             before = observe(history)
-            action = {PLAY: "Play opening", RESUME: "Continue opening", UNDO: "Undo opening"}[text]
+            action = {PLAY: "Play opening", "Solve the Password Game": "Solve opening",
+                      RESUME: "Continue opening", UNDO: "Undo opening"}[text]
             if text == UNDO:
                 panel.undo.invoke()
             else:
@@ -177,7 +194,8 @@ def exercise_rules(name, home, job, app):
             panel.open_button.invoke()
             wait()
             rows = [e["status"] for e in run.events[start:] if e["event"] == "rule_play"]
-            check(rows == [status] and focus == [hwnd], f"expected {status}, received {rows}, focus {len(focus)}")
+            check(rows == [status] and focus == [hwnd],
+                  f"expected {status}, received {rows}, focus {len(focus)}, form {observe(None)}")
             statuses.append(status)
             history.extend(levels)
             edits = observe(history)
@@ -220,7 +238,9 @@ def exercise_rules(name, home, job, app):
                     return dict(app=app, refused=case, model_calls=0, mutations=0, input_events=0, statuses=statuses)
                 with patch.dict(config["safety"], max_batch=1):
                     confirm(PLAY, "limit", 3)
-                confirm(RESUME, "handoff", 5, 7, 10)
+                confirm(RESUME, "handoff", 4, 5, 6, 7, 8, 9, 10)
+                confirm(UNDO, "undone", 0)
+                confirm("Solve the Password Game", "handoff", 10)
                 confirm(UNDO, "undone", 0)
 
                 focus.clear()
@@ -239,7 +259,7 @@ def exercise_rules(name, home, job, app):
                 panel.text.set(PLAY)
                 confirm(UNDO, "undone", 0)
 
-                confirm(PLAY, "handoff", 3, 5, 7, 10)
+                confirm(PLAY, "handoff", 3, 4, 5, 6, 7, 8, 9, 10)
                 receipt = work.rule_receipt
                 work.rule_receipt = replace(receipt, identity="0" * 64)
                 confirm(UNDO, "stale")

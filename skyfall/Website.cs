@@ -25,12 +25,13 @@ static partial class BrowserNav
         }
     }
 
-    static VisitStrip VisitTabs()
+    static VisitStrip VisitTabs(bool separateGame = false)
     {
         Check();
         Require(Windows(true).Count == 0);
         var title = Title(root);
-        Require(title.Length > 0 && !Regex.IsMatch(title, @"\b(InPrivate|Incognito|Guest)\b", RegexOptions.IgnoreCase));
+        Require(title.Length > 0 && ((separateGame && newGame) ||
+            !Regex.IsMatch(title, @"\b(InPrivate|Incognito|Guest)\b", RegexOptions.IgnoreCase)));
         var strip = Strip();
         var rows = Children(strip);
         Require(rows.Length <= 104 && rows.All(n => n.Cached.ControlType == ControlType.TabItem ||

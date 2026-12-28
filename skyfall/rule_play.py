@@ -1,4 +1,4 @@
-"""Bounded, verified opening moves in a single, explicitly picked game editor."""
+"""Bounded opening moves in a single authorized game editor."""
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -13,19 +13,29 @@ from .windows import compiled_helper, helper_process
 
 COMMANDS = {
     "play the password game": "start",
-    "solve the password game": "start",
+    "solve the password game": "solve",
     "play password game": "start",
-    "solve password game": "start",
+    "solve password game": "solve",
     "continue puzzle opening": "continue",
     "undo puzzle opening": "undo",
 }
-LABELS = {"start": "Play opening", "continue": "Continue opening", "undo": "Undo opening"}
+LABELS = {"start": "Play opening", "solve": "Solve opening", "continue": "Continue opening", "undo": "Undo opening"}
+NEW_GAME = "Open & solve"
 READY = re.compile(r"ready ([0-9a-f]{64}) ([0-9]|10)")
 
 
 def request(text):
     if type(text) is str and len(text) <= 80 and text.isascii() and text.isprintable():
         return COMMANDS.get(" ".join(text.lower().split()).removeprefix("please ").removesuffix("."))
+
+
+def new_game(text):
+    """Only an explicit new window request can visit an external site."""
+    if type(text) is str and len(text) <= 90 and text.isascii() and text.isprintable():
+        match = re.fullmatch(r"(?:please )?open and (?:play|solve) (?:the )?password game in (chrome|edge)[.]?",
+                             " ".join(text.lower().split()))
+        if match:
+            return "chrome" if match[1] == "chrome" else "msedge"
 
 
 @dataclass(frozen=True, repr=False)
@@ -41,7 +51,8 @@ class Receipt:
         return (self.pid == work.pid and self.handle == work.handle and type(self.rule) is int
                 and 0 <= self.rule <= 10 and type(self.identity) is str
                 and re.fullmatch("[0-9a-f]{64}", self.identity) and type(self.answer) is str
-                and any(candidate(i) == self.answer for i in range(min(10, self.rule + 1))))
+                and (self.answer == candidate(9) or
+                     any(candidate(i) == self.answer for i in range(min(10, self.rule + 1)))))
 
 
 def _send(child, line):
@@ -53,13 +64,14 @@ class Refused(Exception):
     pass
 
 
-def exchange(work, child, receive, task, check, stop, progress):
+def exchange(work, child, receive, task, check, stop, progress, *, launched=False):
     """A reply certifies the previous edit and supplies the next visible rule.
     Only fixed, program-generated game pieces can travel toward the browser.
     """
     from .rule_solver import candidate
-    prior = work.rule_receipt if task != "start" else None
-    if task not in LABELS or (task != "start" and (type(prior) is not Receipt or not prior.valid(work))):
+    fresh = task in ("start", "solve")
+    prior = work.rule_receipt if not fresh else None
+    if task not in LABELS or (not fresh and (type(prior) is not Receipt or not prior.valid(work))):
         work.rule_receipt = None
         return "stale"
     identity = prior.identity if prior else None
@@ -67,16 +79,25 @@ def exchange(work, child, receive, task, check, stop, progress):
     answer = prior.answer if prior else ""
     limit = min(8, work.session.config["safety"]["max_batch"])
     count = 0
+    part = 0
     pending = False
     try:
         check()
         _send(child, "start" if not prior else f"resume {identity} {answer}")
         while True:
             line = receive(cancelled=stop)
+            if line.startswith("part "):
+                if (not launched or task != "solve" or not pending or line != f"part {part+1}"
+                        or part+1 >= len(answer)):
+                    raise Refused()
+                part += 1
+                check()
+                _send(child, "next")
+                continue
             if line in ("page", "editor", "stale", "changed"):
                 if pending:
                     return "uncertain"
-                if task != "start" and line == "stale":
+                if not fresh and line == "stale":
                     work.rule_receipt = None
                 return line
             match = READY.fullmatch(line)
@@ -84,7 +105,7 @@ def exchange(work, child, receive, task, check, stop, progress):
                 raise Refused()
             identity, rule = match[1], int(match[2])
             if pending:
-                if rule < last:
+                if rule < last or (part and part != len(answer)-1):
                     raise Refused()
                 work.rule_receipt = Receipt(work.pid, work.handle, identity, answer, rule)
                 pending = False
@@ -108,13 +129,13 @@ def exchange(work, child, receive, task, check, stop, progress):
             if rule == 10:
                 _send(child, "stop")
                 return "handoff"
-            if count and rule == last:
+            if answer == candidate(9) or (count and rule == last):
                 _send(child, "stop")
                 return "paused"
             if count >= limit:
                 _send(child, "stop")
                 return "limit"
-            proposal = candidate(rule)
+            proposal = candidate(9 if task == "solve" else rule)
             if proposal == answer or not re.fullmatch(r"[A-Za-z0-9!]{1,64}", proposal):
                 _send(child, "stop")
                 return "paused"
@@ -139,7 +160,7 @@ def run(work, task, boundary, stop, *, progress=None):
     app = {"chrome.exe": "chrome", "msedge.exe": "msedge"}.get((lease.image_name() or "").lower())
     if not app:
         raise ProbeError("tabs_window")
-    if task != "start" and (type(work.rule_receipt) is not Receipt or not work.rule_receipt.valid(work)):
+    if task not in ("start", "solve") and (type(work.rule_receipt) is not Receipt or not work.rule_receipt.valid(work)):
         work.rule_receipt = None
         return "stale"
     status = None

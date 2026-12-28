@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.110.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.111.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.110.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.111.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -154,10 +154,12 @@ lets you restore the starting entries. For an existing supported board,
 try “Solve this Sudoku in Edge”. See [voice, custom puzzles and
 permissions](docs/setup.md#solve-a-sudoku).
 
-**Try a changing rule set.** The experimental [Password Game opening](docs/setup.md#try-the-password-game-opening)
-follows visible rule numbers in a compatible Chrome or Edge editor. It
-requires a confirmation click and stops at Rule 10 or sooner. Only an
-offline test form has been verified. The live site's editor may be unsupported.
+**Try a changing rule set.** Say “Open and solve the Password Game in
+Chrome” or name Edge. Review the website and choose **Open & solve**.
+The experimental [Password Game opening](docs/setup.md#try-the-password-game-opening)
+starts a separate window and attempts the first nine rules on its own.
+It stops at Rule 10 or sooner. Only an offline form has been verified.
+The live site's editor may be unsupported.
 
 To stay with one window, use **Ask → Pick window** and select Chrome or Edge.
 Turn on **Open browser tools or switch tabs by title on Enter or voice**

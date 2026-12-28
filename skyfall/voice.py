@@ -20,7 +20,7 @@ PREFIXES = ("circle", "point to", "underline", "draw an arrow to")
 # Keep aligned with SpeechBridge. This bounds the ASCII list, excluding
 # the four-byte frame header. Phrase count and length are independent caps.
 MAX_GRAMMAR_BYTES = 72 * 1024
-MAX_PHRASES = 2240
+MAX_PHRASES = 2304
 SPOKEN_ALIASES = {
     "Measure Tool": "ruler", "Route Differential Pair": "differential pair router",
     "Manage Footprint Libraries": "footprint libraries", "Design Rules Checker": "d r c",
@@ -268,6 +268,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 from .explorer_goals import vocabulary as explorer_commands
                 phrases.update(explorer_commands())
                 for name in ("Chrome", "Edge"):
+                    text = "Open and solve the Password Game in " + name
+                    phrases[text.lower()] = text
                     for action in ("Open and solve Sudoku", "Open Sudoku", "Solve Sudoku", "Solve this Sudoku",
                                    "Next Sudoku move", "Undo Sudoku"):
                         text = action + " in " + name

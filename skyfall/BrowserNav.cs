@@ -1,4 +1,4 @@
-// One request, one picked browser window. Never focus a field or inject keys.
+// One request, one bound browser window. No global keystrokes or clipboard.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -271,9 +271,10 @@ static partial class BrowserNav
                     ChangeSetting();
                     return 0;
                 }
-                if (args[3] == "playrules" && args.Length == 5) {
+                if ((args[3] == "playrules" && args.Length == 5) || (args[3] == "newgame" && args.Length == 6)) {
                     timeLimit = 30000;
-                    return RuleEditor();
+                    if (args[3] == "newgame") gameTick = uint.Parse(args[5]);
+                    return RuleEditor(args[3] == "newgame");
                 }
                 if ((args[3] == "sudoku" || args[3] == "sheet") && args.Length == 6) {
                     timeLimit = 55000;

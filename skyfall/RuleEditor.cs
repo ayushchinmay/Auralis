@@ -5,9 +5,15 @@ using System.Diagnostics;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows.Automation;
+using System.Windows.Automation.Text;
 
 static partial class BrowserNav
 {
+    static bool newGame;
+    // Cross-checked against the solver in test_rule_play. No text from
+    // the page or the request can be supplied to the new-window writer.
+    const string OpeningDigest = "35e25f30381168d66254ec6dd154c128db524e6beb75062b625b84493bfa9039";
+
     static bool RuleAddress(string address)
     {
 #if RULE_EDITOR_LAB
@@ -75,11 +81,32 @@ static partial class BrowserNav
         Require(nodes.Count == 1);
         var field = nodes[0];
         var c = field.Current;
-        Require(c.ProcessId == pid && c.ControlType == ControlType.Edit && !c.IsPassword &&
+        Require(c.ProcessId == pid && (c.ControlType == ControlType.Edit || newGame && c.ControlType == ControlType.Group) && !c.IsPassword &&
                 c.IsEnabled && !c.IsOffscreen && c.IsKeyboardFocusable &&
                 (c.ClassName == "ProseMirror" || c.ClassName == "tiptap ProseMirror") && InPage(doc,field));
-        Require(!((ValuePattern)field.GetCurrentPattern(ValuePattern.Pattern)).Current.IsReadOnly);
+        if (c.ControlType == ControlType.Edit)
+            Require(!((ValuePattern)field.GetCurrentPattern(ValuePattern.Pattern)).Current.IsReadOnly);
+        else
+            EditableRange(field);
         return field;
+    }
+
+    // A role-less contenteditable may be a group with TextPattern only.
+    // Require a uniformly editable range and check equality by endpoints.
+    // Never fetch unknown text, touch the clipboard or inject global keys.
+    static TextPatternRange EditableRange(AutomationElement field)
+    {
+        var range = ((TextPattern)field.GetCurrentPattern(TextPattern.Pattern)).DocumentRange;
+        Require(Object.Equals(range.GetAttributeValue(TextPattern.IsReadOnlyAttribute),false));
+        return range;
+    }
+
+    static bool Covers(TextPatternRange range,string text)
+    {
+        var match = range.FindText(text,false,false);
+        return match != null &&
+            range.CompareEndpoints(TextPatternRangeEndpoint.Start,match,TextPatternRangeEndpoint.Start) == 0 &&
+            range.CompareEndpoints(TextPatternRangeEndpoint.End,match,TextPatternRangeEndpoint.End) == 0;
     }
 
     sealed class RuleView
@@ -94,6 +121,12 @@ static partial class BrowserNav
         public bool Matches(string expected)
         {
             Require(!field.Current.IsPassword);
+            if (field.Current.ControlType == ControlType.Group) {
+                var range = EditableRange(field);
+                if (expected.Length != 0) return Covers(range,expected);
+                return range.CompareEndpoints(TextPatternRangeEndpoint.Start,range,TextPatternRangeEndpoint.End) == 0 ||
+                    Covers(range,"\n") || Covers(range,"\r\n");
+            }
             var exact = new PropertyCondition(ValuePattern.ValueProperty,expected);
             if (expected.Length != 0) return field.FindFirst(TreeScope.Element,exact) != null;
             // Browsers may represent an empty paragraph's break as a newline.
@@ -115,7 +148,8 @@ static partial class BrowserNav
         Require(doc != null && doc.Current.IsEnabled && doc.Current.AutomationId == "RootWebArea");
         string address = DocumentAddress(doc);
         Require(RuleAddress(address));
-        var tabs = VisitTabs();
+        var tabs = VisitTabs(newGame);
+        Require(!newGame || tabs.ids.Length == 1);
         Require(before == null || tabs.Same(before.tabs));
         if (before == null) stage = "editor";
         var field = RuleField(doc);
@@ -130,15 +164,104 @@ static partial class BrowserNav
         return new RuleView { field = field, tabs = tabs, identity = identity, number = number };
     }
 
+    static RuleView FirstView()
+    {
+        if (!newGame) return ObserveRules(null);
+        // A fresh browser can show an empty document before the editor is mounted.
+        // Only inspect here. Never retry a write or follow a different page.
+        long until = timer.ElapsedMilliseconds + 6000;
+        while (true) {
+            try {
+                stage = "page";
+                var first = ObserveRules(null);
+                Require(first.Matches("") && first.number <= 3);
+                Require(!cancel.WaitOne(150));
+                var second = ObserveRules(first);
+                Require(second.Matches("") && second.number == first.number);
+                return second;
+            } catch (InvalidOperationException) {
+                Check();
+                if (timer.ElapsedMilliseconds >= until) throw;
+                Require(!cancel.WaitOne(120));
+            }
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll",ExactSpelling=true)]
+    static extern IntPtr SendMessageTimeoutW(IntPtr window,uint msg,IntPtr w,IntPtr l,uint flags,uint timeout,out IntPtr result);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct GameInput { public uint size, tick; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetLastInputInfo(ref GameInput input);
+    static uint gameTick;
+
+    static void GameForeground()
+    {
+#if !RULE_EDITOR_LAB
+        var input = new GameInput { size = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(GameInput)) };
+        Require(GetForegroundWindow() == root && GetLastInputInfo(ref input) && input.tick == gameTick);
+#endif
+        Check();
+    }
+
+    // A role-less editor does not expose ValuePattern. Only the separate
+    // game process can use this path. Never send to the desktop, a picked
+    // window or a supplied field. Only one fixed synthetic entry is allowed.
+    static void WriteGroup(RuleView before,string next)
+    {
+        Require(newGame && before.Matches("") && Digest(next) == OpeningDigest);
+        GameForeground();
+        before.field.SetFocus();
+        long focusUntil = timer.ElapsedMilliseconds + 850;
+        while (!before.field.Current.HasKeyboardFocus) {
+            GameForeground();
+            Require(timer.ElapsedMilliseconds < focusUntil && !cancel.WaitOne(25));
+        }
+        int high = before.number;
+        for (int i=0; i<next.Length; ++i) {
+            var live = ObserveRules(before);
+            Require(live.number >= high && live.number < 10 &&
+                live.field.Current.ControlType == ControlType.Group &&
+                live.Matches(next.Substring(0,i)) && live.field.Current.HasKeyboardFocus &&
+                !live.field.Current.IsPassword);
+            high = live.number;
+            GameForeground();
+            // Synchronous WM_CHAR, one printable character, bounded wait.
+            // Neither a timeout nor a delayed event is ever retried.
+            IntPtr result;
+            Require(SendMessageTimeoutW(root,0x102,new IntPtr((int)next[i]),new IntPtr(1),
+                                        0x23,250,out result) != IntPtr.Zero);
+            long until = timer.ElapsedMilliseconds + 600;
+            while (true) {
+                Require(!cancel.WaitOne(20));
+                GameForeground();
+                if (live.Matches(next.Substring(0,i+1))) break;
+                Require(timer.ElapsedMilliseconds < until && live.Matches(next.Substring(0,i)));
+            }
+            if (i+1 < next.Length) {
+                Console.WriteLine("part " + (i+1));
+                Console.Out.Flush();
+                Require(Console.ReadLine() == "next");
+            }
+        }
+    }
+
     static RuleView WriteRule(RuleView before, string previous, string next)
     {
         Check();
-        var writer = DefaultAction(before.field);
         PointAt(before.field,next == "" ? "Clear puzzle" : "Puzzle");
         var live = ObserveRules(before);
         Require(live.number == before.number && live.Matches(previous));
-        Check();
-        writer.SetValue(next);
+        if (live.field.Current.ControlType == ControlType.Group) {
+            Require(previous == "" && newGame);
+            WriteGroup(live,next);
+        } else {
+            var writer = DefaultAction(live.field);
+            Require(live.Matches(previous) && !live.field.Current.IsPassword);
+            if (newGame) GameForeground();
+            Check();
+            writer.SetValue(next);
+        }
 
         // A single update can reveal several badges in succession. Wait for
         // a stable high point and never retry an uncertain write.
@@ -162,16 +285,18 @@ static partial class BrowserNav
         }
     }
 
-    static int RuleEditor()
+    static int RuleEditor(bool launched)
     {
         try {
+            newGame = launched;
             stage = "page";
             string line = Console.ReadLine();
             if (line == null || line == "stop") return 0;
             bool resume = line != "start";
+            Require(!launched || !resume);
             Require(!resume || Regex.IsMatch(line,@"\Aresume [a-f0-9]{64} [A-Za-z0-9!]{1,64}\z"));
             string expected = resume ? line.Split(' ')[2] : "";
-            var view = ObserveRules(null);
+            var view = FirstView();
             if (resume) {
                 stage = "stale";
                 Require(view.identity == line.Split(' ')[1]);
@@ -185,7 +310,7 @@ static partial class BrowserNav
                 Console.Out.Flush();
                 line = Console.ReadLine();
                 if (line == null || line == "stop") return 0;
-                Require(++writes <= 8);
+                Require(++writes <= (launched ? 1 : 8));
                 if (line == "clear") {
                     Require(resume);
                     WriteRule(view,expected,"");
@@ -195,7 +320,7 @@ static partial class BrowserNav
                 }
                 Require(view.number < 10 && Regex.IsMatch(line,@"\Aset [A-Za-z0-9!]{1,64}\z"));
                 string next = line.Substring(4);
-                Require(next != expected);
+                Require(next != expected && (!launched || Digest(next) == OpeningDigest));
                 view = WriteRule(view,expected,next);
                 expected = next;
             }

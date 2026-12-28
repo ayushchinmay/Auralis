@@ -18,7 +18,7 @@ from .ollama import ModelStop, Ollama, ProbeError
 from .page_intent import Purpose as PagePurpose
 from .probe import inventory
 from .routine_panel import RoutinePanel, routine_request
-from .rule_play import LABELS as RULE_ACTIONS, request as rule_request
+from .rule_play import LABELS as RULE_ACTIONS, NEW_GAME, new_game, request as rule_request
 from .session import Session
 from .settings_pages import request as settings_request
 from .explorer_goals import request as explorer_request
@@ -769,7 +769,7 @@ class Panel(RoutinePanel):
         self.entry.icursor("end")
         if routine_request(draft.text):
             return self.request_routine(automatic=True)
-        if rule_request(draft.text):
+        if rule_request(draft.text) or new_game(draft.text):
             return self.preview_rules()
         if _code_task(self):
             return self.preview_code()
@@ -905,6 +905,8 @@ class Panel(RoutinePanel):
                 return "Run routine" if self.reviewed_routine and self.routine_scope() else None
             if task := rule_request(self.text.get()):
                 return RULE_ACTIONS[task] if _game_browser(self) else None
+            if new_game(self.text.get()):
+                return NEW_GAME if self.work.pid is None and not self.pid_text.get().strip() and not self.target_image else None
             if tree_request(self.text.get(), self.target_image):
                 return "Open page" if _tree_window(self) else None
             if _code_task(self):
@@ -1091,13 +1093,24 @@ class Panel(RoutinePanel):
                      "The app may load content or remember your selection.")
 
     def preview_rules(self):
+        if app := new_game(self.text.get()):
+            if self.navigation_action() != NEW_GAME:
+                self.message("New game window", "Clear the PID and choose Connect to leave this window first.")
+                return
+            browser = "Chrome" if app == "chrome" else "Edge"
+            self.detail.configure(height=0)
+            self.message("New game · " + browser,
+                         "Visits neal.fun in a fresh profile. The site sees the public puzzle text. "
+                         "Stops by Rule 10. This window has no automatic undo. Choose Open & solve.")
+            return
         if not _game_browser(self):
             self.message("Pick the game window", "Use Pick window for the game on neal.fun in Chrome or Edge.")
             return
         task = rule_request(self.text.get())
-        if task == "start":
-            self.message("Experimental opening", "Writes public game text to a blank editor on neal.fun. "
-                         "The site can read it. Stops at Rule 10 or sooner. Choose Play opening to begin.")
+        if task in ("start", "solve"):
+            how = "One edit" if task == "solve" else "Step by step"
+            self.message("Experimental opening", f"{how} in a blank editor on neal.fun. "
+                         f"The site sees the text. Stops by Rule 10. Choose {RULE_ACTIONS[task]}.")
         elif not self.work.rule_receipt:
             self.message("No verified move", "Keep the original game window connected after playing the opening.")
         elif task == "undo":
@@ -1182,9 +1195,11 @@ class Panel(RoutinePanel):
             if preview or automatic:
                 return self.request_routine(automatic=automatic and not preview)
             return self.run_routine(self.reviewed_routine[0], automatic=False)
+        if action == NEW_GAME and (preview or automatic):
+            return self.preview_rules()
         if action in RULE_ACTIONS.values():
             if (preview or automatic or not _game_browser(self)
-                    or (action != "Play opening" and not self.work.rule_receipt)):
+                    or (action in ("Continue opening", "Undo opening") and not self.work.rule_receipt)):
                 return self.preview_rules()
         if action == "Open page" and (preview or not _tree_allowed(self) or (automatic and not self.automatic_action())):
             return self.preview_tree()
@@ -1239,7 +1254,7 @@ class Panel(RoutinePanel):
                 progress=lambda index, total, label: self.app_updates.put((index - 1, total, label))),
                 lambda result: self.message(result.title, result.detail))
             return
-        if action in RULE_ACTIONS.values():
+        if action == NEW_GAME or action in RULE_ACTIONS.values():
             self.message("Checking game…", "Move the mouse or press Esc to stop.")
             self.dispatch(lambda: self.work.play_rules(
                 text, boundary=boundary, stop=self.stop,
@@ -1486,8 +1501,8 @@ class Panel(RoutinePanel):
             self.move_button.configure(state=state)
         if not self.plan:
             self.apply.configure(state="disabled")
-        if action in RULE_ACTIONS.values():
-            if not self.work.rule_receipt:
+        if action == NEW_GAME or action in RULE_ACTIONS.values():
+            if action == NEW_GAME or not self.work.rule_receipt:
                 self.undo.configure(state="disabled")
         elif action in PUZZLE_ACTIONS:
             if not self.work.sudoku_receipt:
@@ -1559,7 +1574,7 @@ class Panel(RoutinePanel):
                        if self.auto_open.get() else "Choose Open to bring one matching window forward. Enter previews.")
                 if routine_request(self.text.get()):
                     self.message("Run a routine", "Use Preview to inspect the steps or Routines to manage saved names.")
-                elif rule_request(self.text.get()):
+                elif rule_request(self.text.get()) or new_game(self.text.get()):
                     self.preview_rules()
                 elif tree_request(self.text.get()):
                     self.preview_tree()
@@ -1592,7 +1607,7 @@ class Panel(RoutinePanel):
                     self.preview_code()
                 else:
                     self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
-            elif rule_request(self.text.get()):
+            elif rule_request(self.text.get()) or new_game(self.text.get()):
                 self.preview_rules()
             elif tree_request(self.text.get(), self.target_image) and not _desktop_tabs(self):
                 self.preview_tree()
@@ -1992,7 +2007,7 @@ class Panel(RoutinePanel):
         text, ai = self.text.get().strip(), self.ai.get()
         if routine_request(text):
             return self.request_routine(automatic=False)
-        if rule_request(text):
+        if rule_request(text) or new_game(text):
             return self.preview_rules()
         if tree_request(text, self.target_image):
             return self.preview_tree()

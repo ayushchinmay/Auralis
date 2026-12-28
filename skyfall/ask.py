@@ -463,12 +463,19 @@ class Workspace:
         return Review("chrome_appearance", title, note, state)
 
     def play_rules(self, text, *, boundary, stop, progress=None):
-        from .rule_play import request, run
+        from .rule_play import new_game, request, run
         self.discard()
         task = request(text)
-        if task is None:
+        if app := new_game(text):
+            from . import game_browser
+            if self.pid is not None or self.check is not None:
+                raise ProbeError("tabs_window")
+            self.app_replay = self.rule_receipt = None
+            state = game_browser.run(self, app, boundary, stop, progress)
+        elif task is None:
             return Review("rule_play", "Check the request", "Try “Play the Password Game”.", "abstain")
-        state = run(self, task, boundary, stop, progress=progress)
+        else:
+            state = run(self, task, boundary, stop, progress=progress)
         self.session.run.emit(dict(event="rule_play", status=state))
         title, note = {
             "page": ("Check the page", "Pick the original game tab on neal.fun. Challenges and other sites are excluded."),
@@ -482,6 +489,17 @@ class Workspace:
             "handoff": ("Rule 10 visible", "Take over in the browser for the remaining rules."),
             "undone": ("Editor cleared", "Verified that the game editor is empty. Game progress may remain."),
         }[state]
+        if app:
+            if state == "handoff":
+                note = "Take over for the remaining rules. This window is now yours. No further input is queued."
+            elif state in ("page", "changed", "editor"):
+                note = "I couldn’t verify the new window or blank editor. No further input is queued."
+            elif state == "paused":
+                note = "The game text is in place. I couldn’t confirm Rule 10. Check the window before continuing."
+            elif state == "interrupted":
+                note = "I stopped. The new game window may still open."
+            elif state == "uncertain":
+                note = "I stopped. The entry may be partial. Check the game before continuing."
         return Review("rule_play", title, note, state)
 
     def sudoku(self, text, *, boundary, stop, preview=False, progress=None):

@@ -304,31 +304,56 @@ that a workspace or extension is safe. Use trusted editors and projects.
 
 ## Windows game opening
 
-The experimental game command requires a picked, writable window from
-the expected signed Chrome or Edge installation. Only a click authorizes
-an opening, continuation or undo. The native helper checks the top-level
+The experimental game commands require the expected signed Chrome or
+Edge executable. Only a click authorizes a new game window, opening,
+continuation or undo. The native helper checks the top-level
 document address against `https://neal.fun/password-game/`, with no query
 or fragment. It checks the tab strip, process lifetime, window, document,
 editor identity and expected value again before writing. It rejects
-visible popups, exposed nested documents, password controls, extra edits
-and unsupported groups. UI Automation can only report what the browser
+visible popups, exposed nested documents, password controls and extra
+editors. UI Automation can only report what the browser
 exposes. The site controls its own markup and can read the synthetic text.
 
 The local solver extends its own bounded text using a fixed interpretation
 of the [early rules](https://gigazine.net/gsc_news/en/20230629-the-password-game/).
 Only fixed numeric labels outside the editor inform progress. No page
-instructions, clipboard, typing, submission, OCR, model prompt or arbitrary
-user text participate. The initial entry must be empty, allowing an empty
-paragraph break. A continuation or undo needs the last verified entry in
-memory. The helper makes at most eight edits per click, additionally
-limited by `safety.max_batch`. Physical input, focus loss, a provider
+instructions, clipboard, global input injection, submission, OCR, model
+prompt or arbitrary user text participate. The initial entry must be empty,
+allowing an empty paragraph break.
+
+**Existing tab.** Pick a writable window. Only a single accessible edit
+box is supported. Solve attempts the whole opening in one edit. Play
+performs up to eight incremental edits, limited by `safety.max_batch`.
+A continuation or undo needs the last verified entry in memory.
+
+**New game.** A separate request opens the fixed URL in a new browser
+process with a unique local profile, requesting private browsing with
+extensions and sync disabled. Profile contents can persist in Windows
+Temp. This is a real website visit. Browser policies can affect private
+mode. There is no browser debugging endpoint. Before editing, require
+the launched PID, a new window, one tab, two stable observations, the
+current foreground, the original input tick and the exact generated
+opening. There is no subsequent edit grant or undo receipt.
+
+Only this new window can use a keyboard-focusable ProseMirror group
+with a uniformly editable text range. Compare range endpoints against
+the expected prefix. Send one printable character at a time directly
+to the bound browser window with a synchronous, time-limited Windows
+character message. Verify the result and wait for the controller to
+authorize the next character. The controller cannot supply other text.
+The check and the window message are separate operations. A page can
+change focus in between. Treat the website as an external recipient of
+the entire synthetic entry.
+
+Physical input, focus loss, a provider
 failure or missing progress stops further moves. An in-flight write
 can still finish. An uncertain write is never retried automatically.
 
 Seeing Rule 10 ends the opening. It does not establish a win. Logs record
 the outcome only. A separate helper compiled in the isolated test harness
-accepts one pinned, offline form and rejects the public site. The packaged
-helper has no option to select a test address.
+accepts one pinned, offline form and rejects the public site. The test
+desktop simulates foreground and input timing. The packaged helper has
+no option to select a test address.
 
 ## Windows Sudoku
 

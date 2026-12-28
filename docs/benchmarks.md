@@ -1,5 +1,45 @@
 # Open Computer Use measurements
 
+## Windows browser puzzle opening in 0.111.0
+
+The earlier test advanced a counter on each edit. The new offline form
+checks the submitted text independently. It tests shape, digit sum,
+month, sponsor and the product of Roman numerals. The observer reads
+only event counts and numeric labels from the window title.
+
+| Installed panel scenario | Observed result |
+| --- | --- |
+| Spoken new game, Chrome | One new browser window, 22 character events, reached label 10 |
+| Spoken new game, Edge | One new browser window, 22 character events, reached label 10 |
+| Password field took focus after the first character, Chrome | One event in the intended editor, zero in the password field, then stopped |
+| Stop during entry, Edge | Three characters, no late event in a further 250 ms |
+| Existing text in a new editor, Chrome | Zero edits |
+| Group in a picked Edge tab | Refused with zero edits |
+| Picked writable Chrome edit box | Both incremental and single-edit approaches reached label 10. Undo, cancellation and stale binding checks passed |
+
+All trials used isolated Windows desktops and temporary profiles, with
+network access blocked for the test browsers. The panel used synthetic
+speech for both spoken requests. The launcher substituted a pinned local
+form for the external URL. The browser helper was compiled from installed
+sources with the test address and simulated foreground and input checks.
+The production helper separately refused the test address on picked tabs.
+The group editor produced input events. The ordinary accessibility value
+setter changed the document without producing those events.
+
+These checks establish neither compatibility with the live site nor a
+game win, real foreground interruption latency or a comparison with
+another product. No language model ran. Upgrade from 0.110.0, restart,
+recovery and uninstall preserved a saved routine, preferences and test
+note in a disposable profile.
+
+To repeat on the Windows lab branch with both installers available, run
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed game/chrome-group game/msedge-group game/chrome-decoy game/msedge-interrupt
+python -B -m benchmarks.editor_navigation_lab --installed rules/chrome rules/msedge-group game/chrome-occupied
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## File Explorer in 0.110.0
 
 The installed panel recognized three synthesized speech requests on an

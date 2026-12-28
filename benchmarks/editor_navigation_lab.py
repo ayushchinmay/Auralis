@@ -82,6 +82,9 @@ def main():
             elif app == "settings":
                 from benchmarks.settings_pages_lab import exercise_settings
                 result = exercise_settings(name, home, job, task)
+            elif app == "game":
+                from benchmarks.game_window_lab import exercise_game
+                result = exercise_game(name, home, job, task)
             elif app == "rules":
                 from benchmarks.rule_editor_lab import exercise_rules
                 result = exercise_rules(name, home, job, task)
@@ -106,7 +109,7 @@ def main():
         return
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.110.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.111.0") if "--installed" in sys.argv else None
         for arg in sys.argv[1:]:
             if arg != "--installed":
                 app, _, task = arg.partition("/")

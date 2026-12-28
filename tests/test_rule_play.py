@@ -1,5 +1,7 @@
 """No desktop, microphone, game or browser involved."""
+from hashlib import sha256
 from io import BytesIO
+from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
 from unittest import TestCase
@@ -21,7 +23,7 @@ class RulePlayTests(TestCase):
         self.work.pid, self.work.handle = 25, 154
         self.stop = Event()
 
-    def interact(self, rows, task="start", progress=None):
+    def interact(self, rows, task="start", progress=None, *, launched=False):
         io = BytesIO()
         replies = iter([f"ready {IDENTITY} {n}" if type(n) is int else n for n in rows])
 
@@ -35,10 +37,58 @@ class RulePlayTests(TestCase):
             if self.stop.is_set():
                 raise ProbeError("tabs_cancelled")
 
-        state = play.exchange(self.work, SimpleNamespace(stdin=io), receive, task, check, self.stop, progress)
+        state = play.exchange(self.work, SimpleNamespace(stdin=io), receive, task, check, self.stop, progress, launched=launched)
         self.commands = io.getvalue().decode("ascii").splitlines()
         self.session.model_call.assert_not_called()
         return state
+
+    def test_solve_submits_one_complete_entry_and_never_rewrites_on_delayed_progress(self):
+        self.assertEqual(play.request("Solve the Password Game"), "solve")
+        for last in (0, 4, 9, 10):
+            with self.subTest(last=last):
+                self.assertEqual(self.interact([0, last], "solve"), "handoff" if last == 10 else "paused")
+                self.assertEqual(self.commands, ["start", "set " + candidate(9), "stop"])
+                self.assertTrue(self.work.rule_receipt.valid(self.work))
+                self.assertEqual(self.interact([10], "continue"), "handoff")
+                self.assertEqual(len(self.commands), 2)
+                self.assertEqual(self.interact([10, "cleared"], "undo"), "undone")
+
+    def test_partial_progress_is_sequential_and_only_for_a_new_game_window(self):
+        native = Path(play.__file__).with_name("RuleEditor.cs").read_text(encoding="utf8")
+        digest = sha256(candidate(9).encode("ascii")).hexdigest()
+        self.assertIn(f'const string OpeningDigest = "{digest}";', native)
+        parts = [f"part {i}" for i in range(1, len(candidate(9)))]
+        self.assertEqual(self.interact([0, *parts, 10], "solve", launched=True), "handoff")
+        self.assertEqual(self.commands, ["start", "set "+candidate(9), *(["next"] * len(parts)), "stop"])
+        for row in (["part 0"], ["part 2"], ["part 1","part 1"], ["part 1",10],
+                    ["part 1","part 3"], [*parts, f"part {len(parts)+1}"]):
+            self.assertEqual(self.interact([0, *row], "solve", launched=True), "uncertain")
+            self.assertIsNone(self.work.rule_receipt)
+        self.assertEqual(self.interact([0, *parts, 10], "solve"), "uncertain")
+        self.assertNotIn("next", self.commands)
+        self.assertEqual(self.interact([0, *parts, 10], "start", launched=True), "uncertain")
+        self.assertNotIn("next", self.commands)
+
+    def test_new_window_requires_explicit_verb_browser_and_no_existing_connection(self):
+        for text in ("Play the Password Game", "Solve password game in Chrome", "Open and solve the Password Game",
+                     "Open and solve the Password Game in Edge and submit", "Open and play password game in Chrome\n",
+                     "Open and solve the Password Game in Chrome with my password", None):
+            self.assertIsNone(play.new_game(text))
+        with patch("skyfall.game_browser.run", return_value="handoff") as run:
+            for title, app in (("Chrome", "chrome"), ("Edge", "msedge")):
+                text = "Open and solve the Password Game in " + title
+                self.assertEqual(play.new_game(text), app)
+                for scope in ("named", "puzzle"):
+                    self.assertEqual(voice.vocabulary(False, ask=True, browser=scope)[text.lower()], text)
+                self.work.pid = 25
+                with self.assertRaises(ProbeError):
+                    self.work.play_rules(text, boundary=(5, 9), stop=self.stop)
+                run.assert_not_called()
+                self.work.pid = None
+                self.assertEqual(self.work.play_rules(text, boundary=(5, 9), stop=self.stop).outcome, "handoff")
+                run.assert_called_once_with(self.work, app, (5, 9), self.stop, None)
+                self.assertIsNone(self.work.rule_receipt)
+                run.reset_mock()
 
     def test_different_progressions_skip_unneeded_moves_and_handoff(self):
         for path in ((0, 3, 4, 5, 6, 7, 8, 9, 10), (1, 4, 7, 10), (0, 5, 8, 10)):

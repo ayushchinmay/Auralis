@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.110.0
+# Install Open Computer Use 0.111.0
 
 ## Find a file in Explorer
 
@@ -465,11 +465,34 @@ This Windows experiment is limited to the opening of
 form. The live site's current editor and rule labels are unverified. Use
 only a fresh game and never enter a real password.
 
+**Open and play in one request**
+
+In **Ask** with the PID empty, type or say “Open and solve the Password
+Game in Chrome” or “Open and solve the Password Game in Edge”. Click
+**Open & solve** once. Voice and Enter only preview this request, even
+if other automatic actions are enabled.
+
+The cursor requests a new private window with a separate browser profile
+and visits neal.fun. This contacts an external website. It can see the
+public puzzle entry. The cursor checks the page and editor before making
+one attempt. If the browser exposes a rich text group, the cursor checks
+the result after every character. Move the mouse or press Esc to stop.
+A character already sent may appear. Check any partial entry yourself.
+
+Take over at Rule 10 for human verification and the remaining rules.
+The assistant releases this window after the turn. Keep it dedicated to
+the game and close it when done. No automatic undo is available for this
+window. The browser can leave profile files in a unique `OCU-Game-…`
+directory under the local Windows Temp folder. The app does not reuse
+or automatically remove them.
+
+**Play in an existing tab**
+
 1. Open the game in a regular Chrome or Edge window. Leave its editor blank
    and visible. In **Ask**, use **Pick window** to connect to that browser.
-2. Type or say “Play the Password Game”. Check the preview and click
-   **Play opening**. Voice, Enter and the Sudoku permission only preview
-   this request.
+2. For one edit, type or say “Solve the Password Game” and click **Solve
+   opening**. For incremental moves, use “Play the Password Game” and
+   click **Play opening**. Voice and Enter only preview the request.
 3. The cursor marks the editor and writes public puzzle text. The website
    can see that text. Each new move requires visible progress. Move the
    mouse or press Esc to stop. An edit already sent may take effect.
@@ -483,8 +506,9 @@ Clearing the editor cannot undo what the site has seen or reset its progress.
 Changing connections or closing the app discards the undo record.
 
 If you see **Editor unavailable**, the browser may expose a group instead
-of a writable text box. Other fields, embedded frames, existing text or a
-different page layout can also prevent a safe edit. Keep playing manually.
+of a writable text box. Only the new-window command can use that layout.
+Other fields, embedded frames, existing text or a different page layout
+can also prevent a safe edit. Keep playing manually.
 
 ## Solve a Sudoku
 
@@ -801,8 +825,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.110.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.110.0.txt)
+1. Get **Open-Computer-Use-0.111.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.111.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
