@@ -133,7 +133,7 @@ class SettingsDialog:
         logo.create_polygon(11, 21, 31, 4, 15, 17, fill=theme.NAV)
         label(brand, "Open\nComputer Use", 11, theme.TEXT, True).pack(side="left")
         label(sidebar, "SETTINGS", 8, "#9bb3c6", True).pack(anchor="w", padx=12, pady=(0, 10))
-        label(sidebar, "Version 0.154.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
+        label(sidebar, "Version 0.155.0", 9, "#a8bdcc").pack(side="bottom", anchor="w", padx=12)
         label(sidebar, "Desktop agent", 10, theme.TEXT, True).pack(side="bottom", anchor="w", padx=12, pady=4)
         main = tk.Frame(win, bg=theme.BASE)
         main.pack(fill="both", expand=True)
@@ -171,7 +171,7 @@ class SettingsDialog:
         for title, subtitle, builder in (
                 ("Connection", "Choose how to connect to Ollama on this computer.", self.connection),
                 ("Models", "Put your preferred local model first in each list.", self.models),
-                ("Cursor & overlays", "Choose how quickly the guide draws a hint.", self.overlays),
+                ("Cursor & overlays", "Choose how fast the pointer glides and draws hints.", self.overlays),
                 ("Voice", "Choose a local recognizer, wake phrase and pause length.", self.voice),
                 ("Limits & safety", "Adjust response time, memory use and interruption controls.", self.limits),
                 ("Installation", "Set up local AI and manage this copy of Open Computer Use.", self.installation)):
@@ -414,7 +414,7 @@ class SettingsDialog:
         tk.Button(box, text="Preview", command=preview, bg=theme.LINE, fg=theme.TEXT, activebackground=theme.HOVER, activeforeground=theme.TEXT,
                   font=(FONT, 10, "bold"),
                   relief="flat", bd=0, padx=14, pady=6, cursor="hand2").pack(anchor="e")
-        label(page, "Instant shows the complete hint without animation. The guide never moves your mouse.",
+        label(page, "Instant skips glides and draws hints immediately. The guide never moves your mouse.",
               9, theme.MUTED, wraplength=int(450*self.scale)).pack(anchor="w")
 
         if os.name == "nt":

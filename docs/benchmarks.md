@@ -1,6 +1,44 @@
 # Open Computer Use measurements
 
-## Windows source build · Menu pointer
+## Windows 0.155.0 · Control selection
+
+The [installer](SHA256SUMS-0.155.0.txt) answered the same
+[72 questions](../benchmarks/grounding_lab.py) used in the earlier
+[Freefall matcher comparison](grounding-evidence.json). The Windows
+lab creates three nine-control WinForms grids on a private desktop.
+Names, roles and row positions repeat across questions. Four buttons
+in each grid have the same name and a checkbox shares that name.
+For each match, the lab checked the center of the visible, click-through
+ring against the fixture’s independently reported screen coordinates.
+It observed 57 correct rings, 15 correct refusals and zero activations.
+
+| Type | Questions | Windows 0.155.0 correct | Archived Freefall matcher correct |
+| --- | ---: | ---: | ---: |
+| Exact name and role | 15 | 15 | 15 |
+| Ordinal | 15 | 15 | 15 |
+| Relative position | 18 | 18 | 5 |
+| Partial label | 9 | 9 | 9 |
+| Refusal | 15 | 15 | 6 |
+| **All** | **72** | **72** | **50** |
+
+[Windows observations](windows-grounding-0.155.0.json) include one
+lookup per question. Median lookup took 124.5 ms and the 95th percentile
+was 215.2 ms. Timing starts before parsing and ends when the control
+lookup returns. It excludes startup, drawing and verification. The
+lab used Instant motion and no model.
+
+The comparator is the previously recorded Freefall matching function
+on equivalent GTK layouts. It used a different accessibility provider.
+This is a development set with known answers. Neither competitor app
+ran in this Windows test. These results support a narrow comparison
+of selection accuracy only.
+
+Rescore the saved data with `python -B -m benchmarks.windows_grounding`.
+To repeat the Windows trial from this release’s lab checkout, place
+the matching installer in `artifacts/distributions` and run
+`python -B -m benchmarks.editor_navigation_lab --installed grid/grounding`.
+
+## Windows 0.155.0 · Menu pointer
 
 The [slowed illustration](menu-motion.gif) draws synthetic menu items
 with the same pointer, curve and captions as the native navigator.
@@ -23,6 +61,22 @@ Chrome's Task Manager menu, with multiple positions in both apps.
 The test verified that the renderer exited without leaving a window.
 A stop after Chrome opened Downloads closed the overlay and prevented
 VS Code from starting. The lab simulated input timestamps and focus changes.
+
+The packaged review run observed one window and 14 distinct vertical
+positions during VS Code navigation and 18 during Chrome navigation.
+The stop test also passed with the packaged build. In a separate browser
+suite Chrome initially failed to verify Extensions. The agent stopped.
+The full fresh-profile rerun passed in Chrome and Edge. The original
+cause is unresolved.
+
+The installer upgraded 0.154.0, kept settings and a saved routine,
+and retained a recovery copy. Uninstall preserved the test note.
+The installed panel became visible in 1.26 and 1.14 seconds after
+upgrade and 1.12 seconds after reinstall. In three simulated UI
+Automation stalls, the interruptible menu lookup stopped in
+7.8–30.1 ms. The same test with interruption polling disabled took
+844–926 ms. This measures a software stop during a stalled lookup.
+Physical stop latency is unmeasured.
 
 ```powershell
 python -B -m benchmarks.ink_lab --motion

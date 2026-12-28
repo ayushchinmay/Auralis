@@ -112,7 +112,10 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, spe
                             panel.text.set("Open extensions in " + app)
                             panel.enter(None)
                             wait()
-                            check("Verified open" in panel.detail.cget("text"), "extensions " + panel.detail.cget("text"))
+                            statuses = [event["status"] for event in run.events[before:]
+                                        if event["event"] == "browser_navigation"]
+                            check("Verified open" in panel.detail.cget("text"),
+                                  "extensions " + str(statuses) + " " + panel.detail.cget("text"))
                         check(not panel.work.pid and not panel.work.writable, "leaked target")
                         panel.attach(pid, hwnd)
                         wait()
@@ -151,6 +154,6 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.154.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.155.0") if "--installed" in sys.argv else None
         for app in ("Chrome", "Edge"):
             print(json.dumps(trial(app, package, paths=2)), flush=True)

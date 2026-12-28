@@ -1,9 +1,9 @@
-# Install Open Computer Use 0.154.0
+# Install Open Computer Use 0.155.0
 
 ## Install the Windows preview
 
-1. Get **Open-Computer-Use-0.154.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.154.0.txt)
+1. Get **Open-Computer-Use-0.155.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.155.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -18,6 +18,13 @@ interrupt it. Choose **Preview in Ask** to review the real command without
 running it. You can skip the tour or reopen it with **Tour**. It stores a
 completion marker in the local profile. No model, microphone or browser is
 needed for the lesson.
+
+**Try the animated pointer in Windows 0.155.0.** With an English Chrome
+window open, type “Where is the Task Manager in Chrome?” in Ask.
+Review the destination and choose **Open**. The on-screen pointer
+follows the menu while your physical mouse stays put. Moving your
+mouse or pressing a key interrupts navigation. To skip animation,
+select **Settings → Cursor & overlays → Instant**, save and restart.
 
 If you already use Open Computer Use, close the panel and choose
 **Update** in the new installer. Setup keeps the previous application
