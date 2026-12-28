@@ -313,9 +313,18 @@ To repeat the Windows trial from this release’s lab checkout, place
 the matching installer in `artifacts/distributions` and run
 `python -B -m benchmarks.editor_navigation_lab --installed grid/grounding`.
 
+## Windows development build - Menu captions
+
+The current [menu preview](menu-motion.gif) and [redirect preview](menu-redirect.gif)
+use synthetic targets. Run `python -B -m benchmarks.ink_lab --motion` on a Windows
+lab branch to reproduce them. The offscreen check compares pixels in the label
+region before and after landing. It also checks that a distant or newly
+redirected pointer starts with no destination label. These checks do not
+measure how long a live menu remains visible or whether a user could read it.
+
 ## Windows 0.155.0 · Menu pointer
 
-The [slowed illustration](menu-motion.gif) draws synthetic menu items
+The original slowed illustration drew synthetic menu items
 with the same pointer, curve and captions as the native navigator.
 It holds each destination for 1.1 seconds. The live navigator
 starts at the first target, caps standard movement at 130 ms per

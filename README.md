@@ -53,9 +53,12 @@ The assistant leaves the physical mouse where you put it.
 
 ![The pointer glides from the menu button to More tools and Task manager](docs/menu-motion.gif)
 
-This synthetic menu uses the Windows pointer renderer. Movement is
-slowed four times and each caption pauses for readability. Live actions
-can finish before a caption appears.
+This synthetic menu uses the Windows development build. As the pointer
+approaches a menu item, its label fades in beside the destination and
+stays in place as the pointer lands. The installer for 0.158.0 shows
+labels on arrival. The preview slows movement four times and pauses
+at each destination. Fast live actions can still finish before a label
+appears.
 
 In Windows 0.158.0, the pointer turns away from the screen
 edge as it glides. A soft mint glow fades as it reaches the target.

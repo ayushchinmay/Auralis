@@ -684,6 +684,32 @@ internal sealed class Annotations : ApplicationContext
             if (glide.Facing(corner, 0) != 180 || glide.Facing(corner, .5) != 90 ||
                 glide.Facing(corner, 1) != 0 || glide.Glow(0) != 0 || glide.Glow(.4) != 1 ||
                 Math.Abs(glide.Glow(1)) > .001) return false;
+            glide.Bounds = InkLayer.DrawingBounds(last, area, 1);
+            var near = new PointF(glide.End.X - 32, glide.End.Y);
+            if (glide.Reveal(corner, .8) != 0 || glide.Reveal(near, .3) != 0 ||
+                glide.Reveal(near, .55) <= 0 || glide.Reveal(near, .55) >= 1 ||
+                glide.Reveal(near, .8) != 1) return false;
+            // Compare the actual label pixels before and after arrival,
+            // excluding the dart and glow around both tips.
+            using (var approach = new Bitmap(area.Width, area.Height))
+            using (var landed = new Bitmap(area.Width, area.Height)) {
+                using (var g = Graphics.FromImage(approach)) {
+                    g.TranslateTransform(-area.Left, -area.Top);
+                    glide.Draw(g, start, near, .8);
+                }
+                using (var g = Graphics.FromImage(landed)) {
+                    g.TranslateTransform(-area.Left, -area.Top);
+                    glide.Draw(g, start, glide.End, 1);
+                }
+                int pixels = 0;
+                for (int y = (int)glide.End.Y + 45 - area.Top; y < area.Height; y += 2)
+                    for (int x = 0; x < area.Width; x += 2) {
+                        var pixel = landed.GetPixel(x, y);
+                        if (pixel != approach.GetPixel(x, y)) return false;
+                        if (pixel.A > 200) pixels++;
+                    }
+                if (pixels < 100) return false;
+            }
             var redirected = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
             redirected.ContinueFrom(glide, corner, .6);
             if (redirected.Facing(start, 0) != glide.Facing(corner, .6) ||

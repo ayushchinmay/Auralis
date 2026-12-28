@@ -165,8 +165,9 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
         args[-1] = "--app=" + args[-1]
     if paths == 2 and app == "Edge" and os.environ.get("OCU_EDGE_DOWNLOADS"):
         args[-2] = "--window-size=1300,940"
-        args.insert(1, "--disable-backgrounding-occluded-windows")
-    if paths == 3 and app == "Chrome":
+    # Native browser menus and the page decoy must both render on the
+    # inactive desktop, even when the window is completely occluded.
+    if paths in (2, 3):
         args.insert(1, "--disable-backgrounding-occluded-windows")
     if paths == 7:
         from benchmarks.tab_title_lab import pages
@@ -226,7 +227,7 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
             toolbar = [row[1:] for row in locations if row[0] == 1]
             navigation = [[row[1:3] for row in locations if row[0] == code] for code in (2, 3, 4)]
             decoys = [row[1:] for row in locations if not row[0] and row[2] > 250]
-            check(len(decoys) == 1, "expected one visible fixture button, saw " + str(locations))
+            check(len(decoys) == 1, "fixture button count " + str(len(decoys)) + ", toolbar count " + str(len(toolbar)))
             decoy, = decoys
             check(len(toolbar) == int(not compact or paths == 3), "unexpected browser toolbar")
             if paths:

@@ -211,7 +211,8 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, spe
                             panel.voice_draft(draft)
                             wait()
                             check(helper is not None, "helper missing")
-                            check(len(positions) >= 3, "pointer positions " + str(len(positions)))
+                            check(len(positions) >= 3, app + " pointer positions " + str(sorted(positions)) +
+                                  " " + panel.detail.cget("text"))
                             check(not lab.layers(desk, helper.pid), "pointer left behind")
                             helper = None
                             check("Verified open" in panel.detail.cget("text"), "named " + panel.detail.cget("text"))

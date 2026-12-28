@@ -147,9 +147,10 @@ internal sealed class Ink
     }
 
     public static void Pill(Graphics g, string text, PointF anchor, Rectangle bounds, Color ink, float scale,
-                            Rectangle target = default(Rectangle))
+                            Rectangle target = default(Rectangle), double visibility = 1)
     {
-        if (String.IsNullOrWhiteSpace(text)) return;
+        if (visibility <= 0 || String.IsNullOrWhiteSpace(text)) return;
+        visibility = Math.Min(1, visibility);
         var lines = text.Split('\n');
         bool detail = lines.Length > 1;
         using (var font = new Font("Segoe UI", 14 * scale, FontStyle.Bold, GraphicsUnit.Pixel))
@@ -167,21 +168,22 @@ internal sealed class Ink
             float radius = (detail ? 14 : 18) * scale;
             for (int n = 5; n >= 1; n--)
                 using (var p = Round(x - n, y + 3 - n, width + n * 2, height + n * 2, radius + n))
-                using (var shadow = new SolidBrush(System.Drawing.Color.FromArgb(12, 10, 15, 30)))
+                using (var shadow = new SolidBrush(System.Drawing.Color.FromArgb((int)(12 * visibility), 10, 15, 30)))
                     g.FillPath(shadow, p);
             using (var p = Round(x, y, width, height, radius))
-            using (var bg = new SolidBrush(System.Drawing.Color.FromArgb(250, 17, 30, 46)))
-            using (var edge = new Pen(System.Drawing.Color.FromArgb(148, 255, 255, 255), 1))
+            using (var bg = new SolidBrush(System.Drawing.Color.FromArgb((int)(250 * visibility), 17, 30, 46)))
+            using (var edge = new Pen(System.Drawing.Color.FromArgb((int)(148 * visibility), 255, 255, 255), 1))
             {
                 g.FillPath(bg, p);
                 g.DrawPath(edge, p);
             }
-            using (var dot = new SolidBrush(ink))
+            using (var dot = new SolidBrush(System.Drawing.Color.FromArgb((int)(ink.A * visibility), ink)))
                 g.FillEllipse(dot, x + 13 * scale, y + 14 * scale, scale * 8, scale * 8);
-            g.DrawString(lines[0], font, Brushes.White,
+            using (var title = new SolidBrush(System.Drawing.Color.FromArgb((int)(255 * visibility), 255, 255, 255)))
+                g.DrawString(lines[0], font, title,
                 new RectangleF(x + 29 * scale, y, width - 40 * scale, 36 * scale), fmt);
             if (detail)
-                using (var hint = new SolidBrush(System.Drawing.Color.FromArgb(142, 239, 212)))
+                using (var hint = new SolidBrush(System.Drawing.Color.FromArgb((int)(255 * visibility), 142, 239, 212)))
                     g.DrawString(lines[1], small, hint,
                         new RectangleF(x + 29 * scale, y + 26 * scale, width - 40 * scale, 26 * scale), fmt);
         }
@@ -624,10 +626,24 @@ internal sealed class NavigationPointer : IDisposable
                               (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*t - dx*bend + tangent.Y*carry)));
         }
 
+        // Anchor the label at the destination during approach. Limit the
+        // extra drawing area even for a glide across an entire monitor.
+        internal double Reveal(PointF tip, double fraction)
+        {
+            if (fraction >= 1) return 1;
+            if (fraction <= .35 || Bounds.Height > 360 * Scale) return 0;
+            double distance = Math.Max(Math.Abs(End.X - tip.X), Math.Abs(End.Y - tip.Y)) / Scale;
+            return Ink.Ease(Math.Min((fraction - .35) / .4, (112 - distance) / 80));
+        }
+
         internal void Draw(Graphics g, PointF start, PointF tip, double fraction, bool caption = true)
         {
             if (caption && fraction >= 1) { Mark.Paint(g, Bounds, Scale, 1); return; }
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (caption && Reveal(tip, fraction) > 0) {
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                Ink.Pill(g, Mark.Caption, End, Bounds, Mark.Color, Scale, Mark.Target, Reveal(tip, fraction));
+            }
             float angle = Facing(start, fraction) + Tilt(fraction);
             int opacity = (int)Math.Round(110 * Glow(fraction));
             if (opacity > 0)
@@ -781,11 +797,13 @@ internal sealed class NavigationPointer : IDisposable
                 previous = tip;
                 moving = t < 1;
                 tip = move.Position(start, t);
-                // Only the pointer needs pixels in flight, even across a 4K display.
+                // Expand the pointer frame only for nearby labels.
                 int r = (int)Math.Ceiling(42 * move.Scale);
                 var frame = moving || !caption ? Rectangle.Intersect(move.Screen,
                     new Rectangle((int)tip.X-r, (int)tip.Y-r, 2*r, 2*r)) : move.Bounds;
                 if (cancel.WaitOne(0)) return;
+                if (moving && caption && move.Reveal(tip, t) > 0)
+                    frame = Rectangle.Union(frame, move.Bounds);
                 layer.RenderAt(frame, g => move.Draw(g, start, tip, t, caption));
                 if (first) {
                     // Never block a UIA post on a Windows display call.
