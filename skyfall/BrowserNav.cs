@@ -34,11 +34,11 @@ static partial class BrowserNav
     static EventWaitHandle cancel;
     static readonly Stopwatch timer = Stopwatch.StartNew();
     static string stage = "window";
-    static InkLayer pointer;
+    static NavigationPointer pointer;
 
     // Draw at the actual UIA target while the browser transitions. Never move
     // the physical pointer or keep a UI action waiting for an animation.
-    static void PointAt(AutomationElement node, string caption, bool refresh = false)
+    static void PointAt(AutomationElement node, string caption)
     {
         var rect = node.Current.BoundingRectangle;
         Require(!rect.IsEmpty && rect.Width > 0 && rect.Height > 0 && rect.Width < 4096 && rect.Height < 1024);
@@ -46,15 +46,7 @@ static partial class BrowserNav
         var screen = System.Windows.Forms.Screen.FromRectangle(box).Bounds;
         var ink = Ink.ForControl("point", box, screen, caption);
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(root) / 96f));
-        var bounds = InkLayer.DrawingBounds(ink, screen, scale);
-        if (refresh && pointer != null && pointer.Bounds == bounds) {
-            pointer.Render(g => ink.Paint(g, bounds, scale, 1));
-            return;
-        }
-        if (pointer != null) pointer.Dispose();
-        pointer = new InkLayer(bounds);
-        pointer.Render(g => ink.Paint(g, bounds, scale, 1));
-        pointer.ShowPassive();
+        pointer.Post(ink, screen, scale);
     }
 
     static void Require(bool ok) { if (!ok) throw new InvalidOperationException(); }
@@ -385,7 +377,8 @@ static partial class BrowserNav
             Require(new[] {Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86,
                            Environment.SpecialFolder.LocalApplicationData}.Any(folder =>
                 String.Equals(image, Path.Combine(Environment.GetFolderPath(folder), relative), StringComparison.OrdinalIgnoreCase)));
-            using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize)) {
+            using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize))
+            using (pointer = new NavigationPointer(cancel)) {
                 if (args[3] == "tabmemory" && args.Length == 6) {
                     Console.WriteLine(TabMemory(new IntPtr(long.Parse(args[5]))));
                     return 0;
@@ -423,6 +416,5 @@ static partial class BrowserNav
             }
             return 0;
         } catch (Exception) { Console.WriteLine(stage); return 1; }
-        finally { if (pointer != null) pointer.Dispose(); }
     }
 }

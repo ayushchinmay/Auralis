@@ -30,7 +30,7 @@ static partial class EditorNav
     static EventWaitHandle cancel;
     static readonly Stopwatch timer = Stopwatch.StartNew();
     static string stage = "window";
-    static InkLayer pointer;
+    static NavigationPointer pointer;
     static readonly Dictionary<string, string> OfficeClasses = new Dictionary<string, string> {
         {"winword", "OpusApp"}, {"excel", "XLMAIN"}, {"powerpnt", "PPTFrameClass"}
     };
@@ -61,11 +61,7 @@ static partial class EditorNav
         Require(screen.Contains(box.Left + box.Width / 2, box.Top + box.Height / 2));
         var ink = Ink.ForControl("point", box, screen, caption);
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(root) / 96f));
-        var bounds = InkLayer.DrawingBounds(ink, screen, scale);
-        if (pointer != null) pointer.Dispose();
-        pointer = new InkLayer(bounds);
-        pointer.Render(g => ink.Paint(g, bounds, scale, 1));
-        pointer.ShowPassive();
+        pointer.Post(ink, screen, scale);
     }
 
     static bool AllowedImage(string path)
@@ -102,7 +98,8 @@ static partial class EditorNav
             int owner;
             thread = GetWindowThreadProcessId(root, out owner);
             Require(thread != 0 && owner == pid && AllowedImage(Process.GetProcessById(pid).MainModule.FileName));
-            using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize)) {
+            using (cancel = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[4], EventWaitHandleRights.Synchronize))
+            using (pointer = new NavigationPointer(cancel)) {
                 Require(!cancel.WaitOne(0));
                 if (app == "code" && args[3] == "codeoption") {
                     Require(args.Length == 5);
@@ -128,6 +125,5 @@ static partial class EditorNav
             }
             return 0;
         } catch (Exception) { Console.WriteLine(stage); return 1; }
-        finally { if (pointer != null) pointer.Dispose(); }
     }
 }

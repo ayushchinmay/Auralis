@@ -285,7 +285,7 @@ static partial class BrowserNav
             if (count % 4 == 0 || count == total) {
                 GameForeground();
                 PointAt(live.field,"Puzzle opening  " + count.ToString("00") + " / " + total +
-                        (count == total ? "\nChecking the rules" : "\nMove mouse to stop"),true);
+                        (count == total ? "\nChecking the rules" : "\nMove mouse to stop"));
             }
             if (i < next.Length) {
                 Console.WriteLine("part " + count);

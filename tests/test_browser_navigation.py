@@ -143,10 +143,11 @@ class BrowserNavigation(unittest.TestCase):
               patch("skyfall.navigation.subprocess") as process):
             process.run.side_effect = [SimpleNamespace(returncode=0, stdout=b"opened\n"),
                                        SimpleNamespace(returncode=1, stdout=b"changed\n")]
-            self.assertEqual(navigate_many(Mock(), 7, 9, route, (1, 2), ApprovalStop(), Mock()),
+            self.assertEqual(navigate_many(Mock(motion="instant"), 7, 9, route, (1, 2), ApprovalStop(), Mock()),
                              ["opened", "changed"])
             self.assertEqual(process.run.call_count, 2)
             self.assertEqual(process.run.call_args.args[0][-1], "settings")
+            self.assertEqual(process.run.call_args.kwargs["env"]["OCU_GUIDE_MOTION"], "instant")
             monitor.assert_called_once()
 
     def test_local_router_can_only_select_settings(self):

@@ -9,6 +9,7 @@ using System.Drawing.Text;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using Threads = System.Threading;
 
 internal sealed class Ink
 {
@@ -113,7 +114,7 @@ internal sealed class Ink
         g.Restore(state);
     }
 
-    static RectangleF CursorBounds(PointF tip, Rectangle screen, float scale)
+    internal static RectangleF CursorBounds(PointF tip, Rectangle screen, float scale)
     {
         float reach = 33 * scale, rim = 6 * scale;
         float x = tip.X + reach > screen.Right ? tip.X - reach : tip.X - rim;
@@ -198,7 +199,7 @@ internal sealed class Ink
         }
     }
 
-    static double Ease(double fraction)
+    internal static double Ease(double fraction)
     {
         double t = Math.Max(0, Math.Min(1, fraction));
         return t * t * (3 - 2 * t);
@@ -400,11 +401,15 @@ internal class InkLayer : Form
     }
     public void Render(Action<Graphics> paint, byte opacity = 255)
     {
-        using (var bitmap = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb))
+        RenderAt(Bounds, paint, opacity);
+    }
+    internal void RenderAt(Rectangle frame, Action<Graphics> paint, byte opacity = 255)
+    {
+        using (var bitmap = new Bitmap(frame.Width, frame.Height, PixelFormat.Format32bppPArgb))
         {
             using (var g = Graphics.FromImage(bitmap))
             {
-                g.TranslateTransform(-Left, -Top);
+                g.TranslateTransform(-frame.Left, -frame.Top);
                 paint(g);
             }
             var pixels = bitmap.GetHbitmap(System.Drawing.Color.FromArgb(0));
@@ -418,8 +423,8 @@ internal class InkLayer : Form
             try
             {
                 var mix = new Blend { opacity = opacity, alpha = 1 };
-                var origin = Location;
-                var size = Size;
+                var origin = frame.Location;
+                var size = frame.Size;
                 var blank = Point.Empty;
                 if (!UpdateLayeredWindow(Handle, IntPtr.Zero, ref origin, ref size, dc, ref blank, 0, ref mix, 2))
                     throw new InvalidOperationException("layer");
@@ -521,5 +526,127 @@ internal class InkLayer : Form
             throw;
         }
         return layer;
+    }
+}
+
+// A navigator owns one click-through surface. UIA posts only geometry and
+// built-in captions. No automation objects cross to the rendering thread.
+internal sealed class NavigationPointer : IDisposable
+{
+    readonly object gate = new object();
+    readonly Threads.WaitHandle cancel;
+    readonly Threads.AutoResetEvent wake = new Threads.AutoResetEvent(false);
+    internal Action<IntPtr, PointF, bool> Painted;
+    internal bool Running { get { return worker != null && worker.IsAlive; } }
+    readonly double speed = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION"));
+    Threads.Thread worker;
+    bool closed;
+    Move pending;
+
+    internal sealed class Move
+    {
+        internal Ink Mark;
+        internal Rectangle Screen, Bounds;
+        internal float Scale;
+        internal PointF End { get { return Mark.Path[0]; } }
+
+        internal double Duration(PointF start, double speed)
+        {
+            double dx = End.X - start.X, dy = End.Y - start.Y;
+            double distance = Math.Sqrt(dx * dx + dy * dy) / Scale;
+            return distance < 4 || !Screen.Contains(Point.Round(start)) ? 0 :
+                speed * Math.Min(130, 60 + .18 * distance);
+        }
+
+        internal PointF Position(PointF start, double fraction)
+        {
+            if (fraction >= 1) return End;
+            double t = Ink.Ease(fraction);
+            double dx = End.X - start.X, dy = End.Y - start.Y;
+            double bend = 4 * t * (1 - t) * Math.Min(.09, 22 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
+            return new PointF((float)Math.Max(Screen.Left, Math.Min(Screen.Right - 1, start.X + dx*t + dy*bend)),
+                              (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*t - dx*bend)));
+        }
+
+        internal void Draw(Graphics g, PointF tip, double fraction)
+        {
+            if (fraction >= 1) { Mark.Paint(g, Bounds, Scale, 1); return; }
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var cursor = Ink.CursorBounds(tip, Screen, Scale);
+            Ink.Pointer(g, tip, Scale, (float)(-9 * Math.Sin(Math.PI * fraction)),
+                        cursor.Left + cursor.Width / 2 < tip.X, cursor.Top + cursor.Height / 2 < tip.Y);
+        }
+    }
+
+    internal NavigationPointer(Threads.WaitHandle signal) { cancel = signal; }
+
+    internal void Post(Ink ink, Rectangle screen, float scale)
+    {
+        var next = new Move { Mark = ink, Screen = screen, Scale = scale,
+                              Bounds = InkLayer.DrawingBounds(ink, screen, scale) };
+        lock (gate) {
+            if (closed || cancel.WaitOne(0)) return;
+            pending = next;
+            if (worker == null) {
+                worker = new Threads.Thread(Run) { IsBackground = true };
+                worker.SetApartmentState(Threads.ApartmentState.STA);
+                worker.Start();
+            }
+            wake.Set();
+        }
+    }
+
+    void Run()
+    {
+        InkLayer layer = null;
+        try {
+            Move move = null;
+            PointF tip = PointF.Empty, start = PointF.Empty;
+            double duration = 0;
+            var clock = new Stopwatch();
+            bool moving = false;
+            var signals = new Threads.WaitHandle[] { cancel, wake };
+            while (Threads.WaitHandle.WaitAny(signals, moving ? 14 : 200) != 0) {
+                Application.DoEvents();
+                lock (gate) {
+                    if (closed || cancel.WaitOne(0)) return;
+                    if (pending != null) {
+                        start = tip;
+                        duration = move == null || move.Screen != pending.Screen ? 0 : pending.Duration(start, speed);
+                        move = pending;
+                        pending = null;
+                        clock.Restart();
+                    } else if (!moving) continue;
+                }
+                double t = duration == 0 ? 1 : Math.Min(1, clock.Elapsed.TotalMilliseconds / duration);
+                moving = t < 1;
+                tip = move.Position(start, t);
+                // Only the pointer needs pixels in flight, even across a 4K display.
+                int r = (int)Math.Ceiling(42 * move.Scale);
+                var frame = moving ? Rectangle.Intersect(move.Screen,
+                    new Rectangle((int)tip.X-r, (int)tip.Y-r, 2*r, 2*r)) : move.Bounds;
+                bool first = layer == null;
+                if (first) layer = new InkLayer(frame);
+                if (cancel.WaitOne(0)) return;
+                layer.RenderAt(frame, g => move.Draw(g, tip, t));
+                if (first) layer.ShowPassive();
+                if (Painted != null) Painted(layer.Handle, tip, !moving);
+            }
+        } catch (Exception) {
+            // A lost display or cancelled request must never retry a UI action.
+        } finally {
+            if (layer != null) layer.Dispose();
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (gate) {
+            if (closed) return;
+            closed = true;
+            pending = null;
+            wake.Set();
+        }
+        if (worker == null || worker.Join(80)) wake.Dispose();
     }
 }

@@ -42,9 +42,68 @@ internal static class InkDemo
         finally { frame.UnlockBits(bits); }
     }
 
+    static void MenuMotion()
+    {
+        var targets = new[] { new Rectangle(848, 70, 46, 32), new Rectangle(584, 244, 300, 42),
+                              new Rectangle(278, 289, 290, 42) };
+        var labels = new[] { "Browser menu", "More tools", "Task manager" };
+        using (var file = File.Open("menu-motion.gif", FileMode.CreateNew))
+        using (var frame = new Bitmap(Bounds.Width, Bounds.Height))
+        using (var title = new Font("Segoe UI", 24, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var body = new Font("Segoe UI", 18, GraphicsUnit.Pixel))
+        using (var card = new SolidBrush(Color.FromArgb(37, 44, 56)))
+        using (var active = new SolidBrush(Color.FromArgb(49, 80, 90)))
+        using (var mint = new SolidBrush(Color.FromArgb(114, 226, 207)))
+        using (var muted = new SolidBrush(Color.FromArgb(177, 192, 211)))
+        {
+            PointF start = PointF.Empty;
+            for (int i = 0; i < targets.Length; ++i)
+            {
+                var ink = Ink.ForControl("point", targets[i], Bounds, labels[i]);
+                var move = new NavigationPointer.Move { Screen = Bounds, Mark = ink, Scale = 1.35f,
+                    Bounds = InkLayer.DrawingBounds(ink, Bounds, 1.35f) };
+                int frames = i == 0 ? 0 : (int)Math.Ceiling(move.Duration(start, 1) / 10);
+                for (int n = 0; n <= frames; ++n)
+                {
+                    double t = frames == 0 ? 1 : (double)n / frames;
+                    using (var g = Graphics.FromImage(frame))
+                    {
+                        g.Clear(Color.FromArgb(16, 21, 29));
+                        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                        g.DrawString("Open Computer Use", title, Brushes.White, 50, 50);
+                        g.DrawString("Menu motion   /   4\u00d7 slower", body, mint, 51, 93);
+                        g.FillRectangle(card, 572, 60, 340, 54);
+                        g.FillRectangle(active, targets[0]);
+                        for (int k = 0; k < 3; k++) g.FillEllipse(Brushes.White, 869, 76 + 8*k, 4, 4);
+                        if (i > 0) {
+                            g.FillRectangle(card, 572, 126, 324, 172);
+                            g.FillRectangle(active, targets[1]);
+                            g.DrawString("Downloads", body, muted, 600, 146);
+                            g.DrawString("Extensions", body, muted, 600, 198);
+                            g.DrawString(labels[1], body, Brushes.White, 600, 252);
+                            g.DrawString("\u2039", body, mint, 852, 252);
+                        }
+                        if (i > 1) {
+                            g.FillRectangle(card, 266, 224, 314, 119);
+                            g.FillRectangle(active, targets[2]);
+                            g.DrawString("Reading mode", body, muted, 294, 244);
+                            g.DrawString(labels[2], body, Brushes.White, 294, 297);
+                        }
+                        move.Draw(g, move.Position(start, t), t);
+                    }
+                    if (n == frames) frame.Save("menu-" + i + ".png", ImageFormat.Png);
+                    AddFrame(file, frame, (ushort)(n == frames ? 110 : 4));
+                }
+                start = move.End;
+            }
+            file.WriteByte(59);
+        }
+    }
+
     [STAThread]
     static void Main()
     {
+        MenuMotion();
         var blue = Color.FromArgb(30, 112, 252);
         var strokes = new[] {
             new Ink("ring", blue, "Step 1 of 3\nOpen the timeline", new Point(206, 100), new Point(332, 161))

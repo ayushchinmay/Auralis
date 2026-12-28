@@ -3,6 +3,7 @@ from contextlib import closing, nullcontext
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -30,13 +31,25 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, spe
         root = tk.Tk()
         panel = Panel(root, session, start_in_ask=True)
 
+        helper = None
+        positions = set()
+
+        class ObservePointer(subprocess.Popen):
+            def __init__(self, args, *extra, **kwargs):
+                nonlocal helper
+                super().__init__(args, *extra, **kwargs)
+                if isinstance(args, list) and args[4:5] == ["tasks"]:
+                    helper = self
+
         def wait():
             deadline = time.monotonic()+15
             while panel.busy:
                 lab.isolated(desk, name)
                 check(time.monotonic() < deadline, "panel timeout")
                 root.update()
-                time.sleep(.015)
+                if helper is not None and helper.poll() is None:
+                    positions.update(lab.layers(desk, helper.pid))
+                time.sleep(.006 if helper is not None else .015)
             root.update()
 
         try:
@@ -79,9 +92,13 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, spe
                     lab.isolated(desk, name)
                     before = len(run.events)
                     if not rows:
-                        with foreground(desk, name, hwnd, root.winfo_id()):
+                        with foreground(desk, name, hwnd, root.winfo_id()), patch.object(subprocess, "Popen", ObservePointer):
                             panel.voice_draft(draft)
                             wait()
+                            check(helper is not None, "helper missing")
+                            check(len(positions) >= 3, "pointer positions " + str(len(positions)))
+                            check(not lab.layers(desk, helper.pid), "pointer left behind")
+                            helper = None
                             check("Verified open" in panel.detail.cget("text"), "named " + panel.detail.cget("text"))
                         check(not panel.work.pid and not panel.work.writable and not panel.target_image, "leaked target")
                     elif len(rows) == 1:

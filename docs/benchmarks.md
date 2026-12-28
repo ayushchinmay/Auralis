@@ -1,5 +1,28 @@
 # Open Computer Use measurements
 
+## Windows source build · Menu pointer
+
+The [slowed illustration](menu-motion.gif) draws synthetic menu items
+with the same pointer, curve and captions as the native navigator.
+It holds each destination for 1.1 seconds. The live navigator
+starts at the first target, caps standard movement at 130 ms per
+transition and drops superseded targets. A new helper or a monitor
+change starts directly at the new position.
+
+On isolated Windows desktops with disposable profiles, the Chrome
+and Edge Task Manager tests observed the native helper's click-through
+layer at three or more vertical positions and verified it closed.
+These observations verify movement and cleanup. They do not measure
+frame rate. Offscreen tests checked hit testing, direction changes
+during motion, Instant mode and cancellation. The VS Code and Chrome
+review sequence also completed with the new renderer.
+
+```powershell
+python -B -m benchmarks.ink_lab --motion
+python -B -m benchmarks.browser_navigation_lab
+python -B -m benchmarks.editor_navigation_lab launch/sequence-review launch/sequence-edge-memory
+```
+
 ## Windows 0.154.0
 
 The [Windows installer](SHA256SUMS-0.154.0.txt) upgraded private

@@ -553,6 +553,43 @@ internal sealed class Annotations : ApplicationContext
         }
     }
 
+    static bool PointerTest(Rectangle area)
+    {
+        using (var stop = new ManualResetEvent(false))
+        using (var drawn = new AutoResetEvent(false))
+        using (var pointer = new NavigationPointer(stop))
+        {
+            var left = Ink.ForControl("point", new Rectangle(area.Left + 20, 75, 70, 24), area, "First");
+            var right = Ink.ForControl("point", new Rectangle(area.Right - 90, 145, 70, 24), area, "Second");
+            var last = Ink.ForControl("point", new Rectangle(area.Left + 180, 95, 70, 24), area, "Last");
+            bool instant = Ink.DurationScale(Environment.GetEnvironmentVariable("OCU_GUIDE_MOTION")) == 0;
+            IntPtr handle = IntPtr.Zero;
+            bool valid = true;
+            int intermediate = 0, arrivals = 0;
+            pointer.Painted = (h, tip, arrived) => {
+                if (handle == IntPtr.Zero) handle = h;
+                valid &= handle == h && IsWindowVisible(h) && GetFocus() != h &&
+                    SendMessage(h, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() == -1 && area.Contains(Point.Round(tip));
+                if (!arrived) {
+                    intermediate++;
+                    if (intermediate == 2) pointer.Post(last, area, 1);
+                    return;
+                }
+                valid &= tip == (PointF)(arrivals++ == 0 ? left : instant ? right : last).Path[0];
+                drawn.Set();
+            };
+            pointer.Post(left, area, 1);
+            if (!drawn.WaitOne(2000)) return false;
+            pointer.Post(right, area, 1);
+            if (!drawn.WaitOne(2000) || !valid || arrivals != 2 || (instant ? intermediate != 0 : intermediate < 2))
+                return false;
+            stop.Set();
+            if (!SpinWait.SpinUntil(() => !pointer.Running, 500) || IsWindowVisible(handle)) return false;
+            pointer.Post(right, area, 1);
+            return !pointer.Running && arrivals == 2;
+        }
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -563,6 +600,7 @@ internal sealed class Annotations : ApplicationContext
         {
             var area = new Rectangle(SystemInformation.VirtualScreen.Left - 2000, 10, 480, 240);
             if (SystemInformation.VirtualScreen.IntersectsWith(area)) return 23;
+            if (!PointerTest(area)) return 37;
             foreach (int x in new[] { area.Left, area.Right - 90, area.Left + 170 })
                 foreach (int y in new[] { area.Top, area.Bottom - 26, area.Top + 90 })
                 {

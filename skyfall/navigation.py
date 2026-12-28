@@ -1,6 +1,7 @@
 """Verified navigation for one named or picked window. The native helper receives fixed action IDs."""
 from contextlib import contextmanager
 from pathlib import Path
+import os
 import re
 import subprocess
 
@@ -375,6 +376,7 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                 guard.opening = True
             try:
                 result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                        env=dict(os.environ, OCU_GUIDE_MOTION=getattr(run, "motion", "standard")),
                                         stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW, timeout=10)
             except subprocess.TimeoutExpired:
                 state = "timeout"

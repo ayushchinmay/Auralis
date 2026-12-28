@@ -42,6 +42,19 @@ such as “Show me my uncommitted changes in Visual Studio Code” or
 
 ## Screenshots
 
+**Windows source build after 0.154.0** · A separate pointer glides
+between menu items during the same navigation request. The animation
+follows the latest target and can change direction before it arrives.
+Choose **Settings → Cursor & overlays → Instant** to skip the glide.
+The assistant leaves the physical mouse where you put it.
+
+![The pointer glides from the menu button to More tools and Task manager](docs/menu-motion.gif)
+
+This synthetic menu uses the Windows pointer renderer. Movement is
+slowed four times and each caption pauses for readability. Live actions
+can finish before a caption appears.
+
+
 These screenshots come from two Windows runs with disposable Chrome profiles.
 Select either image to see the full-size panel.
 
