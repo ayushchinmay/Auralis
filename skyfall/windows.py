@@ -111,7 +111,7 @@ class PreparedHelpers:
 
 
 # Compilation for a source install's Prepare AI stays independent of voice.
-BUNDLE_NAMES = PreparedHelpers.names + VOICE_HELPERS + ("BrowserNav", "EditorNav", "TreeNav", "SettingsPage")
+BUNDLE_NAMES = PreparedHelpers.names + VOICE_HELPERS + ("BrowserNav", "EditorNav", "TreeNav", "SettingsPage", "FolderNav")
 
 
 def parse_step(line, index, number):
@@ -150,7 +150,7 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture", "BrowserNav", "EditorNav", "TreeNav",
                     "ReactionLab", "VisionFixture", "InkDemo", "FilterBridge", "SearchFixture",
                     "SpeechBridge", "SpeechSample", "VoiceInput", "VoiceFixture", "ViewBridge", "ViewFixture",
-                    "ViewVisibility", "WakeBridge", "WakeSample", "TabExploreFixture", "SettingsPage"):
+                    "ViewVisibility", "WakeBridge", "WakeSample", "TabExploreFixture", "SettingsPage", "FolderNav"):
         raise ProbeError("native_blocked")
     lab = ("ControlFixture", "ReactionLab", "VisionFixture", "InkDemo", "SearchFixture",
            "SpeechSample", "VoiceFixture", "ViewFixture", "ViewVisibility", "WakeSample", "TabExploreFixture")
@@ -235,6 +235,14 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
                 pages = program.with_name("settings.txt")
                 pages.write_bytes(catalog_resource())
                 extras.append("/resource:" + str(pages) + ",settings.pages")
+            if name == "FolderNav":
+                from .explorer_goals import EXTENSIONS
+                extensions = program.with_name("extensions.txt")
+                values = sorted({suffix for group in EXTENSIONS.values() for suffix in group})
+                extensions.write_bytes("\n".join(values).encode("ascii"))
+                extras.extend([str(source.with_name("FolderView.cs")),
+                               "/resource:" + str(extensions) + ",explorer.extensions"])
+            if name in ("SettingsPage", "FolderNav"):
                 metadata = Path(os.environ["WINDIR"]) / "System32/WinMetadata"
                 references.extend(str(framework / ref) for ref in
                                   ("System.Runtime.dll", "System.Runtime.WindowsRuntime.dll"))

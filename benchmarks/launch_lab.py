@@ -503,7 +503,7 @@ def exercise_start(name, home, job, task):
             root.update()
             choices = {button.cget("text"): button for button in panel.app_choices.winfo_children()
                        if button.winfo_class() == "Button"}
-            check(len(choices)==15 and all(b.winfo_ismapped() for b in choices.values()), "app choices")
+            check(len(choices) == len(launch.CATALOG) + 6 and all(b.winfo_ismapped() for b in choices.values()), "app choices")
             size = (root.winfo_width(), root.winfo_height())
             choices["Chrome"].invoke()
             root.update()

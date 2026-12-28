@@ -76,6 +76,9 @@ def main():
             elif app == "tree":
                 from benchmarks.tree_lab import exercise_tree
                 result = exercise_tree(name, home, job, task)
+            elif app == "explorer":
+                from benchmarks.explorer_lab import exercise_explorer
+                result = exercise_explorer(name, home, job, task)
             elif app == "settings":
                 from benchmarks.settings_pages_lab import exercise_settings
                 result = exercise_settings(name, home, job, task)
@@ -103,7 +106,7 @@ def main():
         return
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.109.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.110.0") if "--installed" in sys.argv else None
         for arg in sys.argv[1:]:
             if arg != "--installed":
                 app, _, task = arg.partition("/")

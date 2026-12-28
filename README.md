@@ -10,18 +10,24 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.109.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.110.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.109.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.110.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
 use the Open button to start it or switch to its existing window. Try
 “Open Chrome then open Task Manager” or “Start VS Code then open Search
-then Problems”. No file name or custom command line is accepted.
+then Problems”. App launches accept no filename or custom command line.
+
+**Find a file in Explorer.** Try “Select the newest PDF in Downloads”
+or “Select Report.pdf in Documents”. Choose **Show file**. For hands-free
+navigation, enable automatic navigation and **Start apps if needed**.
+The cursor asks Windows to select a single file, leaving it unopened.
+See [Explorer requests and limits](docs/setup.md#find-a-file-in-explorer).
 
 **Jump to Windows Settings.** Ask “Where can I choose my speakers in
 Windows?” or “Open Bluetooth settings in Windows”. Choose **Open Settings**
@@ -81,7 +87,7 @@ value. VS Code can save or sync these settings. See the
 
 With one normal Chrome window running, type
 “Where is the task manager in Chrome?” and choose **Open in Chrome**.
-To act on Enter or speech, enable **Open tools, tabs or Settings on Enter or voice**. Choose **Voice → Arm wake phrase**, say “Hey cursor”, wait for
+To act on Enter or speech, enable **Open tools, tabs, folders or Settings on Enter or voice**. Choose **Voice → Arm wake phrase**, say “Hey cursor”, wait for
 Listening, then ask the question. Try “Open Search then Problems in VS Code”
 by typing, or “Open board statistics in KiCad” by voice.
 

@@ -44,8 +44,9 @@ def _win_open(path, *, directory):
     create = kernel.CreateFileW
     create.argtypes = [c.c_wchar_p, c.c_uint, c.c_uint, c.c_void_p, c.c_uint, c.c_uint, c.c_void_p]
     create.restype = c.c_void_p
-    # Keep ancestors in place. For moves, read and rename the same file handle.
-    access, share, flags = (0x80, 3, 0x02000000) if directory else (0x80010000, 1, 0)
+    # Include FILE_LIST_DIRECTORY. Attribute-only handles do not participate
+    # in Windows share checks and would let an ancestor be renamed.
+    access, share, flags = (0x81, 3, 0x02000000) if directory else (0x80010000, 1, 0)
     handle = create(str(path), access, share, None, 3, flags | 0x00200000, None)
     if handle == c.c_void_p(-1).value:
         raise OSError(c.get_last_error())

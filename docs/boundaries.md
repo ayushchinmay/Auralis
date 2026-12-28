@@ -9,6 +9,35 @@ so old and new installations cannot claim the GPU independently. Do
 not rename personal folders, discard user preferences or publish the
 repository. The private GitHub repository uses Open-Computer-Use.
 
+## Explorer navigation
+
+In Ask without a connected target, only six Windows known folders can
+be requested. No path, URL, recursive search or shell command is accepted.
+After a manual action or a session grant, resolve the known folder
+without creating it. Require a fixed local drive and hold the directory
+chain against renames. Reject redirects through reparse points. Check
+eligibility again after ranking, including identity, size, modification
+time and the best candidate. There is no atomic snapshot of all entries.
+Another application can still add a file after the final scan.
+
+The selected handle allows reads so Windows will enforce sharing
+restrictions against competing writes and renames. The agent issues no
+file data reads. Explorer itself may run installed shell extensions,
+display previews or update folder history. File selection uses
+[SHOpenFolderAndSelectItems](https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shopenfolderandselectitems)
+with a single item and no edit flag. Folder-only requests use
+[LaunchFolderAsync](https://learn.microsoft.com/en-us/uwp/api/windows.system.launcher.launchfolderasync).
+There is no file activation, retry, rename, deletion or automatic undo.
+
+Paths go to the native helper over a private pipe. The helper needs a
+separate approval with matching input time and foreground window.
+Verification checks a unique visible Explorer window and two consistent
+observations of its folder and, when requested, exactly one selected
+path. Ambiguous tabs or input during verification prevent confirmation.
+The audit records the event type and outcome. The public critic packet
+reduces the outcome to verified or incomplete. Requests, names, paths
+and file metadata stay out of both.
+
 ## Windows Settings navigation
 
 Only unconnected **Ask** can request Windows Settings. An explicit

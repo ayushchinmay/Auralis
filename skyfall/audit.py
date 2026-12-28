@@ -91,7 +91,7 @@ def public_row(row):
                           "voice", "voice_lab", "endpoint_lab", "linux_lab", "linux_tabs_lab", "views", "view_lab",
                          "photos", "tour", "document", "inventory", "browser_navigation", "editor_navigation", "application",
                          "chrome_appearance", "code_appearance", "sudoku", "rule_play", "tree_navigation",
-                         "windows_settings"):
+                         "windows_settings", "explorer_navigation"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
@@ -102,7 +102,7 @@ def public_row(row):
         public["status"] = "verified" if status in ("present", "opened") else "incomplete"
     if public.get("event") in ("chrome_appearance", "code_appearance"):
         public["status"] = "verified" if status in ("present", "changed", "undone") else "incomplete"
-    if public.get("event") == "windows_settings":
+    if public.get("event") in ("windows_settings", "explorer_navigation"):
         public["status"] = "verified" if status == "verified" else "incomplete"
     if public.get("event") == "sudoku":
         public["status"] = ("verified" if status in ("solved", "filled", "undone", "complete")

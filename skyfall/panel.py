@@ -21,6 +21,7 @@ from .routine_panel import RoutinePanel, routine_request
 from .rule_play import LABELS as RULE_ACTIONS, request as rule_request
 from .session import Session
 from .settings_pages import request as settings_request
+from .explorer_goals import request as explorer_request
 from .tabs import Strip
 from .tree_goals import eligible as tree_eligible, request as tree_request
 from .voice import listen
@@ -37,6 +38,7 @@ FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
 PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Undo cells")
 WEB_ACTIONS = ("Open site", "Search web", "Find topic", "Open both")
 TAB_ACTIONS = ("Open tab", "Find in tabs")
+EXPLORER_ACTIONS = ("Open folder", "Show file")
 
 
 def _picked_window(panel):
@@ -582,16 +584,18 @@ class Panel(RoutinePanel):
         if os.name == "nt":
             from .launch import CATALOG
             self.app_choices = tk.Frame(outer, bg=theme.SURFACE, padx=6, pady=6)
-            self.label(self.app_choices, "Choose an app or Windows page to preview", 10, theme.ACCENT, True).grid(
+            self.label(self.app_choices, "Preview an app, folder or Windows page", 10, theme.ACCENT, True).grid(
                 row=0, column=0, columnspan=3, sticky="w", padx=5, pady=(0, 4))
             for i, name in enumerate(sorted(item.title for item in CATALOG.values())):
                 self.app_choices.columnconfigure(i % 3, weight=1, uniform="apps")
                 self.button(self.app_choices, name, lambda value=name: self.choose_app(value),
                             theme.BASE, theme.TEXT, x=6, y=4).grid(row=1+i//3, column=i%3, padx=3, pady=2, sticky="ew")
-            for col, name in enumerate(("Windows Settings", "Sound settings", "Display settings")):
+            places = ("Downloads folder", "Documents folder", "Pictures folder",
+                      "Windows Settings", "Sound settings", "Display settings")
+            for i, name in enumerate(places):
                 self.button(self.app_choices, name, lambda value=name: self.choose_app(value),
                             theme.SELECTED, theme.ACCENT, x=6, y=4).grid(
-                                row=1+(len(CATALOG)+2)//3, column=col, padx=3, pady=2, sticky="ew")
+                                row=1+(len(CATALOG)+2)//3+i//3, column=i%3, padx=3, pady=2, sticky="ew")
         self.note = note = tk.Frame(outer, bg=theme.NAV, padx=16, pady=13)
         note.pack(fill="x")
         self.summary = self.label(note, "", 14, theme.ACCENT, True, width=33)
@@ -664,7 +668,7 @@ class Panel(RoutinePanel):
                 self.voice_detail.configure(text='Name the app in your request. A matching window will come forward '
                                                  'and open the tool or matching tab. Stay here while speaking.')
                 if self.allow_start.get():
-                    self.voice_detail.configure(text='Voice can open Windows Settings, apps, tools or tabs. '
+                    self.voice_detail.configure(text='Voice can show local files and open apps, tools, tabs or Settings. '
                                                      'Apps may restore sessions or connect to the network.')
         if self.auto_sudoku.get():
             tools = " Browser tools can also open." if self.auto_open.get() else ""
@@ -774,6 +778,8 @@ class Panel(RoutinePanel):
             return
         if self.navigation_action() == "Open Settings":
             return self.preview_settings()
+        if self.navigation_action() in EXPLORER_ACTIONS:
+            return self.preview_explorer()
         if tree_request(draft.text, self.target_image):
             return self.preview_tree()
         if self.navigation_action() in TAB_ACTIONS:
@@ -848,7 +854,7 @@ class Panel(RoutinePanel):
 
     def automatic_action(self):
         action = self.navigation_action()
-        if action == "Open Settings":
+        if action == "Open Settings" or action in EXPLORER_ACTIONS:
             return self.auto_open.get() is True and self.allow_start.get() is True
         if action == "Open page":
             return _tree_allowed(self) and self.auto_open.get() is True
@@ -907,6 +913,8 @@ class Panel(RoutinePanel):
             picked = self.work.pid and self.pid_text.get().strip() == str(self.work.pid) and self.target_image
             if named and settings_request(self.text.get()):
                 return "Open Settings"
+            if named and (file_goal := explorer_request(self.text.get())):
+                return "Open folder" if file_goal.order == "folder" else "Show file"
             if named and (board := puzzle(self.text.get(), self.work.sudoku_target)):
                 return board.action
             if picked and (goal := _desktop_goal(self)):
@@ -1132,6 +1140,11 @@ class Panel(RoutinePanel):
         self.message(title, f"“{choices[value]}” will change this Chrome profile and may sync. "
                      "Check the picked window before confirming.")
 
+    def preview_explorer(self):
+        from .explorer import preview
+        if goal := explorer_request(self.text.get()):
+            self.message("File Explorer · Preview", preview(goal, self.automatic_action()))
+
     def preview_settings(self):
         if page := settings_request(self.text.get()):
             how = ("Enter or voice can open this page." if self.automatic_action()
@@ -1177,6 +1190,8 @@ class Panel(RoutinePanel):
             return self.preview_tree()
         if action == "Open Settings" and (preview or automatic and not self.automatic_action()):
             return self.preview_settings()
+        if action in EXPLORER_ACTIONS and (preview or automatic and not self.automatic_action()):
+            return self.preview_explorer()
         if action == "Change VS Code":
             task = _code_task(self)
             if (preview or automatic or not task or not _picked_code(self)
@@ -1210,6 +1225,11 @@ class Panel(RoutinePanel):
         self.stop.clear()
         if action == "Open Settings":
             return self.dispatch_settings(text, boundary)
+        if action in EXPLORER_ACTIONS:
+            self.message("Checking File Explorer…", "Move the mouse or press Esc to stop before launch.")
+            self.dispatch(lambda: self.work.show_in_explorer(text, boundary=boundary, stop=self.stop),
+                          lambda result: self.message(result.title, result.detail))
+            return
         if action == "Open page":
             inferred = isinstance(tree_request(text, self.target_image), PagePurpose)
             self.message("Choosing a page with local AI…" if inferred else "Checking settings tree…",
@@ -1530,7 +1550,7 @@ class Panel(RoutinePanel):
             self.detail.configure(height=3)
             if self.work.pid is None and os.name == "nt" and not self.pid_text.get().strip():
                 if not self.auto_toggle.winfo_manager() and self.note.winfo_manager():
-                    self.auto_toggle.configure(text="Open tools, tabs or Settings on Enter or voice")
+                    self.auto_toggle.configure(text="Open tools, tabs, folders or Settings on Enter or voice")
                     self.auto_toggle.pack(anchor="w", before=self.note)
                     self.launch_toggle.pack(anchor="w", before=self.note)
                     self.site_toggle.pack(anchor="w", before=self.note)
@@ -1547,6 +1567,8 @@ class Panel(RoutinePanel):
                     self.preview_code()
                 elif self.navigation_action() == "Open Settings":
                     self.preview_settings()
+                elif self.navigation_action() in EXPLORER_ACTIONS:
+                    self.preview_explorer()
                 elif self.navigation_action() in PUZZLE_ACTIONS:
                     self.describe_puzzle()
                 elif self.navigation_action() in WEB_ACTIONS:
@@ -1978,6 +2000,8 @@ class Panel(RoutinePanel):
             return self.preview_code()
         if self.navigation_action() == "Open Settings":
             return self.preview_settings()
+        if self.navigation_action() in EXPLORER_ACTIONS:
+            return self.preview_explorer()
         if self.navigation_action() in TAB_ACTIONS:
             return self.preview_explore()
         if self.navigation_action() in PUZZLE_ACTIONS:

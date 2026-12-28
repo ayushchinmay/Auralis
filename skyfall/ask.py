@@ -582,6 +582,19 @@ class Workspace:
             return Review("navigation", launch.CATALOG[app].title,
                           "Started and verified." if launched else "Switched to the open window.", state)
 
+    def show_in_explorer(self, text, *, boundary, stop):
+        from . import explorer, explorer_goals
+        if self.pid is not None or self.check is not None:
+            raise ProbeError("tabs_window")
+        goal = explorer_goals.request(text)
+        if goal is None:
+            return Review("navigation", "Check the request", "Name one supported folder or file.", "abstain")
+        self.discard()
+        self.app_replay = None
+        state = explorer.navigate(self.session.run, goal, stop, boundary)
+        self.session.run.emit(dict(event="explorer_navigation", status=state))
+        return Review("navigation", *explorer.outcome(goal, state), state)
+
     def open_windows_settings(self, text, *, boundary, stop):
         from . import settings_navigation, settings_pages
         if self.pid is not None or self.check is not None:

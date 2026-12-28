@@ -1,5 +1,29 @@
 # Open Computer Use measurements
 
+## File Explorer in 0.110.0
+
+The installed panel recognized three synthesized speech requests on an
+inactive desktop. The test covered folder shortcuts, an exact filename,
+the newest PDF by modification time, the largest video by size, separate
+permission checks, cancellation and a tie. A change to a competing file
+stopped the request before dispatch. The panel made zero model calls.
+The disposable files retained their expected identities, sizes and
+timestamps. The audit and critic packet omitted the test paths and names.
+
+The installed native helper prepared a real Windows folder object and
+shell item for synthetic data. Both requests stopped on a closed approval
+pipe. The panel test replaced the known-folder lookup and simulated
+the final Explorer launch and result. A separate process tested sharing
+restrictions on a disposable file and folder. These results establish
+neither foreground selection in a live Explorer session nor launch latency.
+
+The 0.109.0 to 0.110.0 installer test verified upgrade, restart, the
+recovery copy and retention of a synthetic note, preferences and a saved
+routine through uninstall in a disposable profile.
+
+To reproduce the panel test on a Windows lab branch with the installer
+built, run `python -B -m benchmarks.editor_navigation_lab --installed explorer/navigation`.
+
 ## Find a desktop page by purpose in 0.109.0
 
 The installed panel accepted the synthesized question “Where do I switch

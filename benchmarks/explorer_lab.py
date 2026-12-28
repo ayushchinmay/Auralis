@@ -1,0 +1,266 @@
+"""Exercise Explorer requests with disposable files and no Windows shell handoff."""
+
+from contextlib import closing, nullcontext
+import os
+from pathlib import Path
+from threading import Event
+import time
+import tkinter as tk
+from unittest.mock import patch
+
+from benchmarks import chrome_lab as lab
+from benchmarks.installed_voice_lab import speech_only
+from benchmarks.linux_lab import check
+from benchmarks.voice_lab import chunks, synthesize
+from skyfall import explorer, explorer_goals, launch
+from skyfall.audit import Run, branch
+from skyfall.config import load_config
+from skyfall.ollama import ProbeError
+from skyfall.panel import Panel
+from skyfall.session import Session
+from skyfall.voice import DEFAULTS, transcribe
+from skyfall.windows import compiled_helper, helper_process
+
+
+def prepare_only(run, folder, file):
+    # Request a real OS folder object and shell item ID. Close the pipe
+    # without ever supplying a dispatch line, including on failure.
+    with compiled_helper(run, "FolderNav") as program:
+        for path in (None, file, folder/"Invalid.exe", folder/"Missing.pdf"):
+            with helper_process(program, run=run) as (child, receive):
+                child.stdin.write(explorer._prepared(folder, path))
+                child.stdin.close()
+                if path is None or path == file:
+                    check(receive() == "ready" and receive() == "cancelled", "Explorer failed closed-pipe check")
+                else:
+                    check(receive() == "unavailable", "ineligible shell item")
+                receive(eof=True)
+
+
+EXACT = "Select DraftLedger.pdf in Documents"
+LATEST = "Where is my latest PDF in Downloads?"
+MISSING = "Select AbsentLedger.pdf in Documents"
+SPEECH = (
+    ("open my downloads folder", "downloads", "folder", ""),
+    ("select the newest p d f in downloads", "downloads", "newest", "pdf"),
+    ("select the largest video in videos", "videos", "largest", "video"),
+)
+TITLES = {
+    "accepted": "Check File Explorer", "uncertain": "Check File Explorer", "cancelled": "Stopped",
+    "missing": "File unavailable", "ambiguous": "Several matches", "changed": "Folder changed",
+    "failed": "File unavailable",
+}
+
+
+def recognize(run):
+    drafts = []
+    with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
+        speech_only(engine)
+        for words, folder, order, kind in SPEECH:
+            pcm = synthesize(speaker, words, "Zira")
+            draft = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
+                               Event(), ask=True, browser="named")
+            check(draft.text and explorer_goals.request(draft.text) == explorer_goals.Goal(folder, order, kind, ""),
+                  "Explorer speech mismatch "+order)
+            drafts.append(draft)
+    return drafts
+
+
+def exercise_explorer(name, home, job, task):
+    check(os.name == "nt" and branch().startswith("lab/") and job and task == "navigation", "Windows Explorer lab only")
+    desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
+    lab.isolated(desk, name)
+    check(home.name == name and home.resolve() == home and not any(home.iterdir())
+          and home.parent.parent == Path("artifacts/runs").resolve(), "blank lab directory required")
+    folders = {key: home/("lab-"+key) for key in ("downloads", "documents", "videos")}
+    for folder in folders.values():
+        folder.mkdir()
+    fingerprints = {}
+
+    def metadata(path):
+        info = path.lstat()
+        check(path.resolve() == path and info.st_nlink == 1, "invalid synthetic file")
+        return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+    def stamp(path, seconds):
+        check(metadata(path) == fingerprints[path], "fixture changed unexpectedly")
+        os.utime(path, (seconds, seconds))
+        fingerprints[path] = metadata(path)
+
+    def create(key, filename, size, seconds):
+        path = folders[key]/filename
+        with path.open("xb") as out:
+            out.write(b"x" * size)
+        fingerprints[path] = metadata(path)
+        stamp(path, seconds)
+        return path
+
+    # Selection must respect both extension and ordering. The largest video
+    # predates the smaller one, and neither folder's newest file is relevant.
+    base = 1_700_000_000
+    older = create("downloads", "EarlierDraft.pdf", 128, base)
+    newest = create("downloads", "LaterDraft.pdf", 64, base+60)
+    create("downloads", "DraftNotes.txt", 256, base+180)
+    largest = create("videos", "LongDemo.mp4", 512, base)
+    create("videos", "ShortDemo.mp4", 64, base+60)
+    create("videos", "DemoNotes.txt", 1024, base+180)
+    exact = create("documents", "DraftLedger.pdf", 32, base)
+    create("documents", "OtherLedger.pdf", 512, base+60)
+
+    run, config = Run(), load_config(Path("config.yaml"))
+    config["ollama"].update(auto_pull=False, panel_inventory=False)
+    prepare_only(run, folders["downloads"], newest)
+    folder_voice, pdf_voice, video_voice = recognize(run)
+    waiting, stale = Event(), Event()
+    pending = None
+    statuses = []
+
+    def resolve(key):
+        lab.isolated(desk, name)
+        check(pending and pending[0] == key and key in folders, "unapproved folder lookup")
+        return folders[key]
+
+    def intercept(run, folder, selected, stop, boundary, verify):
+        lab.isolated(desk, name)
+        check(pending and run is session.run and boundary == approval and stop is panel.stop
+              and not stop.is_set(), "unapproved Explorer handoff")
+        key, expected, status = pending
+        check(folder == folders[key] and selected == expected, "wrong Explorer selection")
+        verify()
+        if status == "changed":
+            # Alter the competitor, never the selected file held by the agent.
+            check(selected == newest, "unexpected stale-selection setup")
+            stamp(older, base+120)
+            try:
+                verify()
+            except ProbeError:
+                stale.set()
+                raise
+            raise RuntimeError("stale file ranking accepted")
+        if status == "cancelled":
+            waiting.set()
+            check(stop.wait(5), "cancellation was not forwarded")
+        return status
+
+    with (patch.object(explorer, "_folder", side_effect=resolve) as lookup,
+          patch.object(explorer, "_launch", side_effect=intercept) as handoff,
+          patch.object(launch, "_spawn", side_effect=AssertionError("unexpected app launch")) as spawn,
+          closing(Session(config, run)) as session,
+          patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")) as model,
+          closing(Panel(tk.Tk(), session, start_in_ask=True)) as panel):
+        root = panel.root
+        root.update()
+        approval = (70, root.winfo_id())
+
+        def wait(*, cancel=False):
+            deadline = time.monotonic() + 12
+            while panel.busy:
+                lab.isolated(desk, name)
+                check(time.monotonic() < deadline, "Explorer panel timeout")
+                if cancel and waiting.is_set() and not panel.stop.is_set():
+                    panel.cancel()
+                root.update()
+                time.sleep(.01)
+            root.update()
+
+        def enter():
+            with patch.object(root, "focus_get", return_value=panel.entry):
+                panel.enter(None)
+
+        def preview(action):
+            check(not panel.busy and not lookup.called and not handoff.called and panel.navigation_action() == action
+                  and panel.open_button.winfo_manager() and panel.open_button.cget("text") == action
+                  and panel.summary.cget("text") == "File Explorer · Preview", "unsafe preview "+action)
+
+        def submit(key, expected, status, trigger):
+            nonlocal pending
+            check(pending is None, "overlapping cases")
+            before, start = handoff.call_count, len(run.events)
+            pending = key, expected, status
+            trigger()
+            wait(cancel=status == "cancelled")
+            pending = None
+            events = [e["status"] for e in run.events[start:] if e["event"] == "explorer_navigation"]
+            title = ("File selected" if expected else "Folder confirmed") if status == "verified" else TITLES[status]
+            permitted = int(status not in ("missing", "ambiguous"))
+            check(handoff.call_count == before + permitted, "unexpected shell handoff count for "+status)
+            check(events == [status], "unexpected audit status for "+status)
+            check(panel.summary.cget("text") == title, "unexpected panel feedback for "+status)
+            statuses.append(status)
+            check(not panel.work.pid and not panel.work.check and not panel.work.ticket, "retained permission")
+
+        # Preserve the real caller lease on the panel's HWND. Only the input
+        # clock is synthetic because this desktop cannot receive foreground.
+        with patch("skyfall.interruption.input_reader", return_value=lambda: approval):
+            wait()
+            check(not panel.auto_open.get() and not panel.allow_start.get() and not panel.ai.get(), "initial grants")
+            for title in ("Downloads folder", "Documents folder", "Pictures folder"):
+                panel.shortcuts[0].invoke()
+                root.update()
+                button, = (b for b in panel.app_choices.winfo_children()
+                           if b.winfo_class() == "Button" and b.cget("text") == title)
+                check(button.winfo_ismapped(), "missing folder shortcut")
+                button.invoke()
+                root.update()
+                check(panel.text.get() == "Open " + title, "folder shortcut mismatch")
+                preview("Open folder")
+            stopped = Event()
+            stopped.set()
+            refusal = panel.work.show_in_explorer(EXACT, boundary=approval, stop=stopped)
+            check(refusal.outcome == "cancelled" and not lookup.called and not handoff.called,
+                  "pre-cancelled request reached the folder")
+            for text in (r"Select ..\DraftLedger.pdf in Documents", "Select Tool.exe in Downloads",
+                         "Open my Downloads folder then delete everything"):
+                panel.text.set(text)
+                check(panel.navigation_action() not in ("Open folder", "Show file"), "unsafe Explorer command")
+            panel.pid_text.set(str(os.getpid()))
+            panel.text.set(EXACT)
+            check(panel.navigation_action() != "Show file", "PID entry accepted")
+            panel.pid_text.set("")
+            panel.text.set(LATEST)
+            panel.preview()
+            preview("Show file")
+            enter()
+            preview("Show file")
+            panel.voice_draft(folder_voice)
+            preview("Open folder")
+            for toggle in (panel.auto_toggle, panel.launch_toggle):
+                toggle.invoke()
+                panel.voice_draft(pdf_voice)
+                preview("Show file")
+                check(not panel.automatic_action(), "single permission allowed a launch")
+                toggle.invoke()
+            panel.text.set(EXACT)
+            panel.preview()
+            preview("Show file")
+            submit("documents", exact, "verified", panel.open_button.invoke)
+            panel.auto_toggle.invoke()
+            panel.launch_toggle.invoke()
+            submit("downloads", None, "verified", lambda: panel.voice_draft(folder_voice))
+            submit("downloads", newest, "verified", lambda: panel.voice_draft(pdf_voice))
+            submit("videos", largest, "verified", lambda: panel.voice_draft(video_voice))
+
+            panel.text.set(MISSING)
+            submit("documents", None, "missing", enter)
+            panel.text.set(LATEST)
+            submit("downloads", newest, "changed", enter)
+            check(stale.is_set(), "missed ranking change")
+            submit("downloads", older, "verified", enter)
+            stamp(older, base+60)
+            submit("downloads", None, "ambiguous", lambda: panel.voice_draft(pdf_voice))
+            panel.text.set(EXACT)
+            for status in ("accepted", "failed", "uncertain", "cancelled"):
+                submit("documents", exact, status, enter)
+            check(waiting.is_set() and panel.stop.is_set() and not spawn.called and not model.called
+                  and session.router is None, "unapproved fallback or missed stop")
+
+    check({path: metadata(path) for folder in folders.values() for path in folder.iterdir()} == fingerprints,
+          "fixture files changed")
+    run.finish(False)
+    audit = "\n".join((run.directory/file).read_text(encoding="utf-8") for file in ("run.jsonl", "critic_packet.md"))
+    private = [name, str(home), "AbsentLedger.pdf", EXACT, LATEST, *(p.name for p in folders.values()),
+               *(p.name for p in fingerprints)]
+    audit = audit.casefold()
+    check(not any(value.casefold() in audit for value in private), "private data in Explorer audit")
+    return dict(native_prepare=True, native_launch_mocked=True, speech=len(SPEECH), preview=True, model_calls=0, stale_blocked=True,
+                files_unchanged=True, audit_redacted=True, statuses=statuses)

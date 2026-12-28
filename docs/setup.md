@@ -1,4 +1,42 @@
-# Install Open Computer Use 0.109.0
+# Install Open Computer Use 0.110.0
+
+## Find a file in Explorer
+
+In **Ask**, leave the PID empty. Try **Apps ▾ → Downloads folder** or
+type a request. **Preview** does no folder lookup. Choose **Open folder**
+or **Show file** to continue. The latter selects one file in its parent
+folder. Explorer may display thumbnails, previews and other filenames.
+
+| Request | How to use it |
+| --- | --- |
+| Open my Downloads folder | Type or speak |
+| Select the newest PDF in Downloads | Type or speak |
+| Select the largest video in Videos | Type or speak |
+| Select the newest image in Pictures | Type or speak |
+| Select Report.pdf in Documents | Type a single filename |
+| Select the oldest project on my Desktop | Type a category and order |
+
+For automatic execution in this session, enable both **Open tools, tabs,
+folders or Settings on Enter or voice** and **Start apps if needed**.
+These permissions also cover other supported app requests. Choose
+**Voice → Arm wake phrase**, say “Hey cursor”, wait for Listening and
+say a supported phrase. The seven [voice requests](../skyfall/explorer_goals.py)
+have fixed wording. Type exact filenames. No language model is needed.
+
+Choose Downloads, Documents, Desktop, Pictures, Music or Videos. The
+cursor checks up to 4,096 entries directly inside the folder. Newest
+and oldest refer to last modification time. Largest and smallest use
+file size. The [extension list](../skyfall/explorer_goals.py) covers
+PDFs, images, video, audio, spreadsheets, presentations, documents,
+text, ZIP archives, drawings and projects. Only eligible files compete.
+Use simple names of at most 80 ASCII characters with one extension.
+Hidden files, links, shortcuts, cloud placeholders and names that look
+sensitive are excluded. Some synced folders will be unavailable.
+
+If two files tie, specify the filename. Moving the mouse or pressing
+Esc before handoff cancels the request. **Check File Explorer** means
+the cursor could not verify the result. Windows may still open the
+folder. Check the foreground window before trying again.
 
 ## Open a Windows Settings page
 
@@ -16,7 +54,7 @@ You make any preference changes yourself.
 | “Open startup apps” | Apps → Startup |
 | “Where can I change my refresh rate?” | System → Display → Advanced display |
 
-For hands-free navigation, enable **Open tools, tabs or Settings on Enter
+For hands-free navigation, enable **Open tools, tabs, folders or Settings on Enter
 or voice** and **Start apps if needed** together. Both permissions also
 apply to other supported app requests. Choose **Voice → Arm wake phrase**,
 say “Hey cursor”, wait for Listening, then say one of the examples.
@@ -137,7 +175,7 @@ button for an explicit app request allows one startup. A tool question
 like “Where is the task manager in Chrome?” normally requires a running
 app. Enable **Start apps if needed** to allow startup for tool requests.
 
-For hands-free startup, enable both **Open tools, tabs or Settings on Enter or voice** and **Start apps if needed**. Choose **Voice → Arm wake phrase**,
+For hands-free startup, enable both **Open tools, tabs, folders or Settings on Enter or voice** and **Start apps if needed**. Choose **Voice → Arm wake phrase**,
 say “Hey cursor”, wait for Listening and say “Open Chrome”. Try speech
 with the switches off first. Both permissions reset when you pick a
 window, edit the PID, change modes or restart.
@@ -215,7 +253,7 @@ mode, window or PID clears it.
 
 For hands-free use, select the saved routine, review all its steps and
 enable **Allow voice and Enter this session**. Close the dialog and
-enable **Open tools, tabs or Settings on Enter or voice**. If the routine explicitly opens an app or a tool needs to start
+enable **Open tools, tabs, folders or Settings on Enter or voice**. If the routine explicitly opens an app or a tool needs to start
 a closed app, also enable **Start apps if needed**. Use **Voice → Arm
 wake phrase**, say “Hey cursor”, wait for Listening and say “Run routine
 Morning setup”. Typing the same command and pressing Enter works too.
@@ -257,7 +295,7 @@ work with local AI off. You can type or speak common descriptions.
 **Preview** shows the resolved views. Choose the Open button for one
 app or **Run tools** for several. **Start apps
 if needed** lets the cursor launch a missing app. For voice, also enable
-**Open tools, tabs or Settings on Enter or voice**.
+**Open tools, tabs, folders or Settings on Enter or voice**.
 Use **Voice → Arm wake phrase**, say “Hey cursor”, wait for Listening
 and speak the first example or either two-app request. The Windows recognizer accepts
 a limited set of English phrases. Type other descriptions.
@@ -288,7 +326,7 @@ commands open tools inside an app. Startup is optional as described above.
    VS Code”. **Preview** shows the route without looking for any window.
 2. Choose **Open in Edge** or **Open in VS Code** for this request.
    To run matching commands as soon as you press Enter or finish speaking,
-   enable **Open tools, tabs or Settings on Enter or voice**.
+   enable **Open tools, tabs, folders or Settings on Enter or voice**.
    This starts off.
 3. For speech, choose **Voice → Arm wake phrase**, say “Hey cursor”, wait
    for Listening, then say “Where is the task manager in Chrome?” or
@@ -323,7 +361,7 @@ screen, collapsed group or custom ribbon can prevent verification.
 
 In **Ask**, try “Where are the margins in Word?”, “Open conditional
 formatting in Excel” or “Open slide size in PowerPoint”. Choose **Open**
-once or enable **Open tools, tabs or Settings on Enter or voice** for this
+once or enable **Open tools, tabs, folders or Settings on Enter or voice** for this
 session. With **Pick window**, say “Open margins” or “Open Insert tab”.
 Typing “Open Review then Layout then Margins” in a picked Word window
 selects two tabs and leaves the dropdown open.
@@ -763,8 +801,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.109.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.109.0.txt)
+1. Get **Open-Computer-Use-0.110.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.110.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
