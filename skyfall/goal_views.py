@@ -157,8 +157,10 @@ def split_scope(part):
     return (_SCOPES[scope["app"]], scope["body"]) if scope else (None, part)
 
 
-def groups(text):
-    """Only users can name apps and order clauses. No inferred startup or cross-app transfer."""
+def groups(text, *, picked=None):
+    """An existing selection can supply scope. Never infer startup or a different app."""
+    if picked is not None and picked not in _SCOPES.values():
+        return ()
     if type(text) is not str or not text.isascii() or not text.isprintable() or len(text) > 240:
         return ()
     raw = " ".join(text.lower().split())
@@ -166,12 +168,14 @@ def groups(text):
     if not 1 <= len(parts) <= 4:
         return ()
     result = {}
-    current = None
+    current = picked
     inferred = False
     for part in parts:
         part = re.sub(r"[?.!]$", "", part)
         app, part = split_scope(part)
         if app:
+            if picked and app != picked:
+                return ()
             if app != current and app in result:
                 return ()
             current = app
@@ -192,6 +196,10 @@ def groups(text):
         if not match:
             return ()
         goal = match["goal"]
+        # A trailing unrecognized app name must not be silently rebound
+        # to a picked window. Explicitly scoped plans use the usual parser.
+        if picked and not app and re.search(r"\b(?:in|on|using|via) ", goal):
+            return ()
         if SENSITIVE.search(goal) or nav.PRIVATE_OR_COMPOUND.search(goal) or _BLOCK.search(goal):
             return ()
         if current in editors.DESTINATIONS and re.search(r"\b(?:save|build|launch)\b", goal):
@@ -204,10 +212,29 @@ def groups(text):
     return tuple(tuple(group) for group in result.values()) if inferred else ()
 
 
-def single(text, image):
+def single(text, image, *, picked=False):
+    if not isinstance(image, str) or not image.lower().endswith(".exe"):
+        return None
+    app = image.lower()[:-4]
     plans = groups(text)
-    if len(plans) == 1 and isinstance(image, str) and plans[0][0].app+".exe" == image.lower():
+    if not plans and picked:
+        plans = groups(text, picked=app)
+    if len(plans) == 1 and plans[0][0].app == app:
         return plans[0]
+
+
+def valid_routes(group, routes):
+    """A saved or proposed destination must still fit every clause and the full grammar."""
+    if not group or type(routes) is not tuple or len(routes) != len(group):
+        return False
+    app = group[0].app
+    for purpose, route in zip(group, routes, strict=True):
+        if (type(route) is not tuple or len(route) != 2 or route[0] != app or purpose.app != app
+                or type(route[1]) is not str or route[1] not in dict(purpose.choices)
+                or (purpose.exact and purpose.exact != route[1])):
+            return False
+    canonical = " then ".join("Open "+nav.LABELS[key] for _, key in routes)
+    return nav.plan(canonical, app+".exe") == routes
 
 
 def describe(group):
@@ -258,11 +285,9 @@ def resolve(session, plans, boundary, stop, verify=None):
     labels = iter(answers)
     resolved = []
     for group in plans:
-        app = group[0].app
         routes = tuple((p.app, p.exact or next(labels)) for p in group)
         # Reuse the fixed grammar for order, uniqueness, app matching and terminal dialogs.
-        canonical = " then ".join("Open "+nav.LABELS[key] for _, key in routes)
-        if nav.plan(canonical, app+".exe") != routes:
+        if not valid_routes(group, routes):
             return ()
         resolved.append((routes, any(not p.exact for p in group)))
     if sum(nav.cost(routes) for routes, _ in resolved) > limit:

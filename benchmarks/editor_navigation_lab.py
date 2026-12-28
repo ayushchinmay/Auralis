@@ -221,7 +221,7 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
     run = Run()
     config = load_config(Path("config.yaml"))
     config["ollama"]["auto_pull"] = False
-    if task == "named-page-ai":
+    if task in ("named-page-ai", "picked-ai"):
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False)
     boundary = (100, hwnd)
     rows = []
@@ -433,6 +433,25 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                     panel.text.set("Open Extensions then Output")
                     panel.open_button.invoke()
                     result(["addons", "output"])
+                elif task == "picked-ai":
+                    panel.text.set("Show me files with pending edits then show me unresolved compiler warnings")
+                    check(not panel.navigation_action(), "implicit AI")
+                    panel.checkbox.invoke()
+                    wait()
+                    check(panel.navigation_action() == "Open with AI", "picked scope unavailable")
+                    panel.preview()
+                    wait()
+                    check(not session.router and not rows and not panel.auto_open.get() and
+                          panel.summary.cget("text") == "Navigation preview", "preview acted")
+                    panel.open_button.invoke()
+                    result(["scm", "problems"])
+                    model = session.router.row["selected_model"]
+                    with patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")):
+                        panel.open_button.invoke()
+                        result(["scm", "problems"])
+                    check("Reused the verified route" in panel.detail.cget("text"), "missing replay")
+                    panel.checkbox.invoke()
+                    check(not panel.work.view_meanings and not panel.navigation_action(), "stale AI scope")
                 elif task == "ai":
                     panel.checkbox.invoke()
                     wait()
@@ -457,7 +476,7 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                     check(panel.navigation_action() == "Open", "request unavailable")
                     panel.open_button.invoke()
                     result([task])
-            check(task in ("ai", "named-ai") or not session.router, "unexpected inference")
+            check(task in ("ai", "named-ai", "picked-ai") or not session.router, "unexpected inference")
             panel.attach(None)
             wait()
             check(not panel.auto_open.get() and not panel.open_button.winfo_manager(), "stale permission")

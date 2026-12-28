@@ -124,6 +124,7 @@ class Workspace:
         self.menu_hints = None
         self.settings_dialog = None
         self.page_meanings = {}
+        self.view_meanings = {}
         self._button_meanings = {}
         self.guide_meanings = {}
         self.page_categories = {}
@@ -194,6 +195,7 @@ class Workspace:
         self.menu_hints = None
         self.settings_dialog = None
         self.page_meanings.clear()
+        self.view_meanings.clear()
         self.guide_meanings.clear()
         self.page_categories.clear()
         self.sudoku_target = None
@@ -966,12 +968,40 @@ class Workspace:
         self._verify(stop)
         if os.name != "nt" or not self.writable or not self.handle or boundary is None:
             raise ProbeError("tabs_window")
-        prepared = self._plan_navigation(text, self.check.image_name(), boundary, stop, ai, self._verify)
+        from . import goal_views
+        from .navigation import cost, navigation_question
+        lease, pid, handle = self.check, self.pid, self.handle
+        image = lease.image_name()
+        group = goal_views.single(text, image, picked=True) if ai is True else None
+        key = prepared = None
+        if group and not navigation_question(text, image):
+            # Store only a digest and public route IDs. Consume before the first
+            # move, so a partial run or interruption cannot refresh this hint.
+            key = (pid, handle, sha256(text.encode("ascii")).digest())
+            saved = self.view_meanings.pop(key, None)
+            if saved and saved[0] is lease and goal_views.valid_routes(group, saved[1]):
+                prepared = (saved[1], False)
+        reused = prepared is not None
+        if not reused:
+            prepared = self._plan_navigation(text, image, boundary, stop, ai, self._verify)
         if isinstance(prepared, Review):
             return prepared
-        from .navigation import cost
         spare = self.session.config["safety"]["max_batch"] - cost(prepared[0])
-        return self._navigate(prepared, self.pid, self.handle, self._verify, boundary, stop, spare=spare)
+        if spare < 0:
+            return Review("navigation", "Batch limit", "This request needs more steps than allowed.", "abstain")
+        self._verify(stop)
+        if self.check is not lease or (self.pid, self.handle) != (pid, handle) or not self.writable:
+            raise ProbeError("tabs_window")
+        result = self._navigate(prepared, pid, handle, self._verify, boundary, stop, spare=spare)
+        if (key and result.outcome in ("opened", "present") and not stop.is_set() and self.check is lease
+                and self.writable and (self.pid, self.handle) == (pid, handle)
+                and goal_views.valid_routes(group, prepared[0])):
+            self.view_meanings[key] = (lease, prepared[0])
+            if len(self.view_meanings) > 8:
+                self.view_meanings.pop(next(iter(self.view_meanings)))
+            if reused:
+                result = replace(result, detail=result.detail + " Reused the verified route without local AI.")
+        return result
 
     def _plan_navigation(self, text, image, boundary, stop, ai, verify=None):
         from .interruption import DispatchGuard
@@ -980,7 +1010,7 @@ class Workspace:
         question = navigation_question(text, image) if not routes and ai is True else None
         if not routes and not question:
             from . import goal_views
-            if ai is True and (group := goal_views.single(text, image)):
+            if ai is True and (group := goal_views.single(text, image, picked=verify is not None)):
                 options = goal_views.resolve(self.session, (group,), boundary, stop, verify)
                 if options:
                     return options[0]
@@ -1050,7 +1080,7 @@ class Workspace:
         image = getattr(self.check, "image_name", None)
         if callable(image) and os.name == "nt" and ai is True:
             from . import goal_views
-            if group := goal_views.single(text, image()):
+            if group := goal_views.single(text, image(), picked=True):
                 self._verify(stop)
                 return Review("navigation", "Navigation preview", goal_views.describe(group)
                               + ". Choose Open with AI to continue.", "preview")

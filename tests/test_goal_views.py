@@ -36,6 +36,61 @@ class PurposeTests(TestCase):
             self.router.choose.return_value = (answers[0], 7)
         return goals.resolve(self.session, goals.groups(text), (2, 6), self.stop)
 
+    def test_only_a_picked_window_can_supply_an_omitted_app(self):
+        text = SINGLE.removeprefix("In VS Code, ")
+        self.assertFalse(goals.single(text, "code.exe"))
+        self.assertFalse(goals.groups(text))
+        self.assertIsNone(nav.named_app(text, ai=True))
+        self.assertFalse(app_sequence.parse(text, ai=True))
+        picked = goals.single(text, "Code.EXE", picked=True)
+        self.assertEqual(picked, goals.single(SINGLE, "code.exe"))
+        self.assertTrue(goals.valid_routes(picked, (("code", "scm"), ("code", "problems"))))
+        for routes in ((), (("code", "scm"),), (("chrome", "scm"), ("code", "problems")),
+                       (("code", "scm"), ("code", "debug")), (("code", "scm"), None)):
+            self.assertFalse(goals.valid_routes(picked, routes))
+        for bad in ("Show me pending edits in Photoshop", "Show me pending edits in Chrome",
+                    "Show me git passwords", "Show me pending edits then run a command",
+                    "Show me compiler warnings then open File Explorer", "Show me pending edits without git"):
+            self.assertFalse(goals.single(bad, "code.exe", picked=True), bad)
+        for image in ("other.exe", "code", None, "code.exe.exe"):
+            self.assertFalse(goals.single(text, image, picked=True))
+
+    def test_picked_route_rechecks_window_budget_and_failure_without_reinference(self):
+        text = SINGLE.removeprefix("In VS Code, ")
+        work = Workspace(self.session)
+        work.pid, work.handle, work.writable = 44, 71, True
+        work.check = Mock()
+        work.check.image_name.return_value = "code.exe"
+        self.router.choose_views.return_value = ("scm", "problems")
+        def execute(ai=True):
+            return work.navigate(text, ai=ai, stop=self.stop, boundary=(2, 6))
+        with (patch("skyfall.ask.os", SimpleNamespace(name="nt")),
+              patch.object(nav, "navigate_many", return_value=["opened", "opened"]) as move):
+            self.assertEqual(execute(False).outcome, "abstain")
+            self.assertEqual(work.preview(text, ai=True).outcome, "preview")
+            self.session.model_call.assert_not_called()
+            move.assert_not_called()
+            self.assertEqual(execute().outcome, "opened")
+            self.assertNotIn("pending", repr(work.view_meanings))
+            self.assertIn("Reused", execute().detail)
+            self.assertEqual(move.call_count, 2)
+            self.session.model_call.assert_called_once()
+            self.session.config["safety"]["max_batch"] = 1
+            self.assertEqual(execute().outcome, "abstain")
+            self.assertEqual(move.call_count, 2)
+            self.assertFalse(work.view_meanings)
+            self.session.config["safety"]["max_batch"] = 8
+            self.assertEqual(execute().outcome, "opened")
+            work.check = Mock()
+            work.check.image_name.return_value = "code.exe"
+            self.assertEqual(execute().outcome, "opened")
+            self.assertEqual(self.session.model_call.call_count, 3)
+            move.return_value = ["opened", "changed"]
+            self.assertEqual(execute().outcome, "changed")
+            self.assertFalse(work.view_meanings)
+            self.assertEqual(self.session.model_call.call_count, 3)
+            work.close()
+
     def test_ordered_menus_preserve_app_scope_and_exclude_exact_steps(self):
         self.assertFalse(app_sequence.parse(PAIR))
         self.assertIsNone(nav.named_app(PAIR, ai=True))

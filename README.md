@@ -1234,6 +1234,14 @@ the standard per-user Ollama installation on a temporary loopback port with clou
 access disabled. Turning off AI, going idle or exiting releases that session.
 Do not enter secrets. A label is visible to people or applications viewing the display.
 
+**Use the selected window as context (Windows source build).** Pick a VS Code
+window in Ask and enable **Use local AI for unfamiliar phrases**. Try
+“Show me files with pending edits then show me unresolved compiler warnings”.
+Preview checks the request without inference. **Open with AI** can open
+Source Control and Problems in sequence. Repeating the identical request
+on the same connection can reuse the verified destinations without another
+model call. The app checks the window and both destinations again.
+
 ## Run from the repository root
 
 Use Python 3.11+ and Git. Core tests have no third-party Python dependencies.

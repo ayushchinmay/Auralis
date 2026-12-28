@@ -1,5 +1,19 @@
 # Open Computer Use measurements
 
+## Picked-window planning and replay in the Windows source build
+
+On an isolated desktop with a disposable VS Code profile, the panel
+accepted a description of pending edits followed by unresolved compiler
+warnings without an app name. Preview left the model unloaded. With
+qwen3.5:4b the app verified Source Control and Problems in order.
+The same request reached both views a second time with model calls
+configured to fail the test. A separate observer confirmed the final
+Problems view after both runs. Turning off local AI cleared the route.
+Focus and physical input were simulated.
+
+Run this fixture with `python -B -m benchmarks.editor_navigation_lab code/picked-ai`
+on a Windows lab branch with an installed local router model.
+
 ## Chrome permission pages in the Windows source build
 
 In wide and compact disposable Chrome windows, a page imitating the

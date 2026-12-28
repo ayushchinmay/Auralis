@@ -332,6 +332,23 @@ page title alone cannot complete it. The cursor stops at the first view
 with one visible match and leaves the value alone. Other views may have
 the same label. A duplicate in the current view stops the search.
 
+### Describe views in a picked window
+
+In the Windows source build, choose a supported window in Ask and enable
+**Use local AI for unfamiliar phrases**. You can omit the app name when
+describing a view. For example, in a picked VS Code window try “Show me
+files with pending edits then show me unresolved compiler warnings”.
+**Preview** does not call the model. **Open with AI** plans the entire
+request before navigation. The model receives the descriptions and
+matching view choices, without any live file contents or screen captures.
+This opens views only. It does not list the files or fix the warnings.
+
+Up to eight verified view plans stay in memory for that connection.
+Repeat the same wording to reuse one. The app checks the current budget,
+window and each destination. A failed replay drops the plan. Disconnect,
+clear hints or turn off local AI to forget it. Omitting an app name does
+not authorize starting a program or moving to another window.
+
 ### Find two settings together
 
 In a picked settings dialog, try “Find both sample rate and buffer size

@@ -1030,7 +1030,7 @@ class Panel(RoutinePanel):
                 return "Open"
             if self.ai.get():
                 from .goal_views import single
-                if navigation_question(text, self.target_image) or single(text, self.target_image):
+                if navigation_question(text, self.target_image) or single(text, self.target_image, picked=True):
                     return "Open with AI"
 
     def describe_puzzle(self):
@@ -1763,6 +1763,7 @@ class Panel(RoutinePanel):
         self.work.settings_dialog = None
         self.work.clear_tab_hints()
         self.work.page_meanings.clear()
+        self.work.view_meanings.clear()
         self.work.guide_meanings.clear()
         self.work.page_categories.clear()
         self.work.plan_memory.clear()
@@ -2068,6 +2069,7 @@ class Panel(RoutinePanel):
         if not self.ai.get():
             self.work.clear_tab_hints()
             self.work.page_meanings.clear()
+            self.work.view_meanings.clear()
             self.work.guide_meanings.clear()
         self.reset()
         if self.ai.get():
@@ -2229,6 +2231,7 @@ class Panel(RoutinePanel):
     def forget_hints(self):
         self.work.clear_tab_hints()
         self.work.page_meanings.clear()
+        self.work.view_meanings.clear()
         self.work.guide_meanings.clear()
         self.dispatch(self.session.forget_hints,
                       lambda _: self.message("Hints cleared", "All remembered phrases for this connection were removed."))
