@@ -1,5 +1,30 @@
 # Open Computer Use measurements
 
+## Windows 0.168.2 installer
+
+The [checksum-pinned installer](SHA256SUMS-0.168.2.txt) passed fresh
+install, upgrade from 0.167.0 and legacy 0.29.0, recovery, restart,
+tamper refusal, uninstall and reinstall in temporary Windows profiles.
+Saved settings, a routine and a synthetic user note survived the 0.167.0
+upgrade and uninstall. Three panel launches took 1.24–1.35 seconds to
+become visible. The installed accessibility reader stopped in 6.7, 9.0
+and 26.3 ms after a timed cancellation during simulated stalls. These
+measurements exclude physical input detection and other task types.
+
+On private desktops, the installed tour stopped and replayed, and Settings
+showed all four speeds. The conditional routine reached Chrome Downloads,
+VS Code Search and Problems in 3.70 seconds after speech recognition
+with both apps already running. Replay skipped at the synthetic RAM
+threshold. A separate request used one Qwen 3.5 4B call to choose two
+views and reused them offline for a second PDF. The lab intercepted
+the Explorer handoff and simulated focus and input for app navigation.
+
+```powershell
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.windows_setup_lab 2176ecaafd03dd2c14b78ae3652e5ade1b5c72df1fac49307981c28440c40d33
+python -B -m benchmarks.windows_milestone
+```
+
 ## Windows development branch · Cursor practice
 
 The private Windows desktop fixture opens the first-run tour in a

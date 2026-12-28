@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.167.0/Open-Computer-Use-0.167.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.168.2/Open-Computer-Use-0.168.2-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.167.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.168.2) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,8 +23,7 @@ work without a language model.
 
 ## Features
 
-**Windows development preview** · The changes below are in the source
-build. The download button still installs 0.167.0.
+**New in 0.168.2** · Practice stopping the redesigned cursor in the interactive tour.
 
 ![Rounded assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
@@ -78,7 +77,7 @@ views in the same window with AI turned off. [Try a follow-up](docs/setup.md).
 After opening Search in VS Code, say
 **Now open Extensions**. After checking Chrome tab CPU usage, ask
 **What about memory?** The assistant rechecks the same window for up
-to two minutes. A blue pulse marks the target as the cursor lands.
+to two minutes. A mint pulse marks the target as the cursor lands.
 A green check confirms a verified result.
 Choose **Settings > Cursor & overlays > Instant** to skip animation.
 
@@ -166,12 +165,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.167.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.168.2-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.167.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.168.2.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then

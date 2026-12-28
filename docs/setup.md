@@ -1,13 +1,13 @@
-# Install Open Computer Use 0.167.0
+# Install Open Computer Use 0.168.2
 
 ## Install the Windows preview
 
-In the development build the assistant pointer has a soft mint accent.
+The assistant pointer has a soft mint accent.
 It brightens while moving and stays steady in Instant mode. Your Windows
 mouse pointer stays unchanged.
 
-1. Get **Open-Computer-Use-0.167.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.167.0.txt)
+1. Get **Open-Computer-Use-0.168.2-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.168.2.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -18,7 +18,7 @@ mouse pointer stays unchanged.
 
 The first time you launch the app, **Quick tour** walks through a simulated
 Chrome request. Try **Preview example → Start sample**, then press **Esc** to
-interrupt it. In the development build the sample cursor travels from the
+interrupt it. The sample cursor travels from the
 menu to **More tools** inside the tour. Press **Esc** to stop it, or use
 **Back** after stopping to replay it. Instant mode skips the glide. No
 browser opens during practice. Choose **Preview in Ask** to review the real command without

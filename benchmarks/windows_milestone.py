@@ -21,7 +21,10 @@ def main():
         print(json.dumps({"version": version, "sha256": package[1]}), flush=True)
         # Each trial closes its helper processes and session before the next
         # model request. Do not run AI fixtures concurrently on a 6 GB GPU.
-        for app, task in (("tree", "sidebar-routing-control-pair"),
+        for app, task in (("setup", "cursor"),
+                          ("launch", "sequence-routines"),
+                          ("launch", "sequence-file-ai"),
+                          ("tree", "sidebar-routing-control-pair"),
                           ("tree", "menu-uia-sidebar-routing-control-pair"),
                           ("code", "picked-ai")):
             result = editor_navigation_lab.trial(app, task, package)
