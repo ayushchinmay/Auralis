@@ -744,9 +744,10 @@ confirmation and undo. It substitutes a recorder for the manual drawing command.
 The optional `--motion` run also renders a 6.3-second GIF on a synthetic canvas.
 Its transitions and hold times illustrate three separate hints in sequence.
 The ink lab compiles the real renderer, checks offscreen windows, exercises synthetic
-strokes and saves a generated `guide.png` in that run. Only the two reviewed
-illustrations at `docs/guide-preview.png` and `docs/guide-motion.gif` are eligible
-for Git. Test images stay private.
+strokes and saves a generated `guide.png` in that run. The reviewed synthetic illustrations in
+`docs/guide-preview.png`, `docs/guide-motion.gif`, `docs/menu-motion.gif`
+and `docs/menu-redirect.gif` can be refreshed from this renderer.
+Keep browser captures and other test images private.
 The last command requires an idle GPU and a local installed router. It uses the
 panel's optional inference path against five in-memory tabs. It never sends a
 selection or opens a drawing surface. Each command requires a lab branch.

@@ -76,11 +76,10 @@ The assistant leaves the physical mouse where you put it.
 
 ![The pointer glides from the menu button to More tools and Task manager](docs/menu-motion.gif)
 
-This synthetic menu predates the landing pulse. As the pointer
-approaches a menu item, its label fades in beside the destination and
-stays in place as the pointer lands. The preview slows movement four times and pauses
-at each destination. Fast live actions can still finish before a label
-appears.
+This synthetic preview shows the Windows development build at one quarter
+speed with pauses at each destination. Watch how **More tools** appears
+beside the menu while the pointer is still moving. A brief blue ring marks
+where it lands. Live commands can finish before you see every label.
 
 In Windows 0.164.0, the pointer turns away from the screen
 edge as it glides. A soft mint glow fades as it reaches the target.

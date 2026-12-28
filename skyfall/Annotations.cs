@@ -868,16 +868,29 @@ internal sealed class Annotations : ApplicationContext
                 }
             }
             var near = new PointF(glide.End.X - 32, glide.End.Y);
-            if (glide.Reveal(corner, .8) != 0 || glide.Reveal(near, .3) != 0 ||
-                glide.Reveal(near, .55) <= 0 || glide.Reveal(near, .55) >= 1 ||
-                glide.Reveal(near, .8) != 1) return false;
+            if (glide.Reveal(corner, .8) != 0 || glide.Reveal(near, 0) != 0 ||
+                glide.Reveal(near, .15) <= 0 || glide.Reveal(near, .15) >= 1 ||
+                glide.Reveal(near, .35) != 1) return false;
+            // A quick submenu may redirect halfway through a short glide.
+            // Verify its caption is already legible, even at high DPI.
+            foreach (float zoom in new[] { 1f, 1.5f, 2f }) {
+                var desktop = new Rectangle((int)(-1200 * zoom), 0, (int)(1200 * zoom), (int)(800 * zoom));
+                var target = new Rectangle((int)(-800 * zoom), (int)(400 * zoom), (int)(240 * zoom), (int)(32 * zoom));
+                var menu = Ink.ForControl("point", target, desktop, "More tools");
+                var hop = new NavigationPointer.Move { Mark = menu, Screen = desktop, Scale = zoom };
+                hop.Bounds = InkLayer.DrawingBounds(menu, desktop, zoom);
+                var from = new PointF(hop.End.X + 180 * zoom, hop.End.Y);
+                if (hop.Reveal(hop.Position(from, .5), .5) != 1 ||
+                    hop.Reveal(new PointF(hop.End.X + 256 * zoom, hop.End.Y), .7) != 0 ||
+                    hop.Reveal(new PointF(hop.End.X, hop.End.Y + 192 * zoom), .7) != 0) return false;
+            }
             // Compare the actual label pixels before and after arrival,
             // excluding the dart and glow around both tips.
             using (var approach = new Bitmap(area.Width, area.Height))
             using (var landed = new Bitmap(area.Width, area.Height)) {
                 using (var g = Graphics.FromImage(approach)) {
                     g.TranslateTransform(-area.Left, -area.Top);
-                    glide.Draw(g, start, near, .8);
+                    glide.Draw(g, start, near, .35);
                 }
                 using (var g = Graphics.FromImage(landed)) {
                     g.TranslateTransform(-area.Left, -area.Top);

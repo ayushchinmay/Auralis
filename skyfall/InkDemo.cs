@@ -10,15 +10,44 @@ internal static class InkDemo
 {
     static readonly Rectangle Bounds = new Rectangle(0, 0, 1024, 466);
 
-    internal static void AddFrame(Stream file, Bitmap frame, ushort delay)
+    internal static void AddFrame(Stream file, Bitmap frame, ushort delay, int left = 0, int top = 0, bool menu = false)
     {
         var bits = frame.LockBits(new Rectangle(Point.Empty, frame.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         try
         {
             var src = BitmapSource.Create(frame.Width, frame.Height, 96, 96, Media.PixelFormats.Bgra32,
                 null, bits.Scan0, bits.Stride * frame.Height, bits.Stride);
-            var indexed = new FormatConvertedBitmap(src, Media.PixelFormats.Indexed8,
-                new BitmapPalette(src, 256), 0);
+            var palette = new BitmapPalette(src, menu ? 252 : 256);
+            if (menu) {
+                // Give every patch the same exact background colors. Otherwise
+                // local palette dithering leaves rectangles behind the dart.
+                var colors = new System.Collections.Generic.List<Media.Color>(palette.Colors);
+                colors.InsertRange(0, new[] { Media.Color.FromRgb(16, 21, 29), Media.Color.FromRgb(37, 44, 56),
+                                              Media.Color.FromRgb(49, 80, 90), Media.Color.FromRgb(17, 30, 46) });
+                palette = new BitmapPalette(colors);
+            }
+            BitmapSource indexed = new FormatConvertedBitmap(src, Media.PixelFormats.Indexed8, palette, 0);
+            if (menu) {
+                // WPF diffuses quantization error into adjacent flat areas even
+                // when their exact colors are available in the palette.
+                var pixels = new byte[frame.Width * frame.Height];
+                indexed.CopyPixels(pixels, frame.Width, 0);
+                var row = new int[frame.Width];
+                for (int y = 0; y < frame.Height; y++) {
+                    System.Runtime.InteropServices.Marshal.Copy(bits.Scan0 + y * bits.Stride, row, 0, row.Length);
+                    for (int x = 0; x < row.Length; x++) {
+                        int i = y * frame.Width + x;
+                        switch (row[x] & 0xffffff) {
+                            case 0x10151d: pixels[i] = 0; break;
+                            case 0x252c38: pixels[i] = 1; break;
+                            case 0x31505a: pixels[i] = 2; break;
+                            case 0x111e2e: pixels[i] = 3; break;
+                        }
+                    }
+                }
+                indexed = BitmapSource.Create(frame.Width, frame.Height, 96, 96, Media.PixelFormats.Indexed8,
+                                              palette, pixels, frame.Width);
+            }
             var single = new GifBitmapEncoder();
             single.Frames.Add(BitmapFrame.Create(indexed));
             using (var encoded = new MemoryStream())
@@ -35,6 +64,11 @@ internal static class InkDemo
                     file.Write(loop, 0, loop.Length);
                 }
                 var control = new byte[] { 33, 249, 4, 4, (byte)delay, (byte)(delay >> 8), 0, 0 };
+                // Offset the local image descriptor within the first frame's canvas.
+                frameData[14] = (byte)left;
+                frameData[15] = (byte)(left >> 8);
+                frameData[16] = (byte)top;
+                frameData[17] = (byte)(top >> 8);
                 file.Write(control, 0, control.Length);
                 file.Write(frameData, 13, frameData.Length - 14);
             }
@@ -43,8 +77,35 @@ internal static class InkDemo
     }
 
 #if !CHROME_MOTION_LAB
+    // The menu frames are opaque. Store just the changed rectangle, including
+    // the old pointer footprint, so the README need not reload a whole canvas
+    // for every tick of the landing pulse.
+    static void MenuFrame(Stream file, Bitmap frame, ushort delay, int[] previous)
+    {
+        var bits = frame.LockBits(Bounds, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        int left = Bounds.Width, top = Bounds.Height, right = 0, bottom = 0;
+        try {
+            var row = new int[Bounds.Width];
+            for (int y = 0; y < Bounds.Height; y++) {
+                System.Runtime.InteropServices.Marshal.Copy(bits.Scan0 + y * bits.Stride, row, 0, row.Length);
+                for (int x = 0; x < row.Length; x++) {
+                    int index = y * row.Length + x;
+                    if (previous[index] == row[x]) continue;
+                    previous[index] = row[x];
+                    left = Math.Min(left, x); right = Math.Max(right, x + 1);
+                    top = Math.Min(top, y); bottom = y + 1;
+                }
+            }
+        } finally { frame.UnlockBits(bits); }
+        if (file.Position == 0) { AddFrame(file, frame, delay, menu: true); return; }
+        var box = right == 0 ? new Rectangle(0, 0, 1, 1) : Rectangle.FromLTRB(left, top, right, bottom);
+        using (var patch = frame.Clone(box, PixelFormat.Format32bppArgb))
+            AddFrame(file, patch, delay, box.X, box.Y, menu: true);
+    }
+
     static void MenuMotion(bool redirect)
     {
+        var canvas = new int[Bounds.Width * Bounds.Height];
         var targets = new[] { new Rectangle(968, 70, 46, 32), new Rectangle(704, 244, 300, 42),
                               new Rectangle(398, 289, 290, 42) };
         var labels = new[] { "Browser menu", "More tools", "Task manager" };
@@ -108,7 +169,7 @@ internal static class InkDemo
                         move.Draw(g, start, tip, t, true, pulseFrames == 0 ? 1 : (double)(n - frames) / pulseFrames);
                     }
                     if (!redirect && n == end) frame.Save("menu-" + i + ".png", ImageFormat.Png);
-                    AddFrame(file, frame, (ushort)(!turn && n == end ? 110 : 4));
+                    MenuFrame(file, frame, (ushort)(!turn && n == end ? 110 : 4), canvas);
                 }
                 prior = move;
                 priorStart = start;

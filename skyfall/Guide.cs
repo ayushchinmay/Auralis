@@ -678,9 +678,12 @@ internal sealed class NavigationPointer : IDisposable
         internal double Reveal(PointF tip, double fraction)
         {
             if (fraction >= 1) return 1;
-            if (fraction <= .35 || Bounds.Height > 360 * Scale) return 0;
-            double distance = Math.Max(Math.Abs(End.X - tip.X), Math.Abs(End.Y - tip.Y)) / Scale;
-            return Ink.Ease(Math.Min((fraction - .35) / .4, (112 - distance) / 80));
+            if (fraction <= 0 || Bounds.Height > 360 * Scale) return 0;
+            // Start on the first moving tick for nearby menu items. Allow more
+            // horizontal travel because the label frame is already wide.
+            double dx = Math.Abs(End.X - tip.X) / Scale, dy = Math.Abs(End.Y - tip.Y) / Scale;
+            double proximity = Math.Min((256 - dx) / 128, (192 - dy) / 96);
+            return Ink.Ease(Math.Min(fraction / .35, proximity));
         }
 
         // A single focus pulse marks the target, independent of action success.
@@ -835,7 +838,7 @@ internal sealed class NavigationPointer : IDisposable
             bool moving = false, caption = true, firstLabel = false, pulsing = false;
             double pulseMs = 0, busy = -1;
             var signals = new Threads.WaitHandle[] { cancel, wake };
-            while (Threads.WaitHandle.WaitAny(signals, moving || firstLabel ? 10 : pulsing ? 16 : busy >= 0 ? 50 : 200) != 0) {
+            while (Threads.WaitHandle.WaitAny(signals, firstLabel ? 0 : moving ? 10 : pulsing ? 16 : busy >= 0 ? 50 : 200) != 0) {
                 Application.DoEvents();
                 bool repaint = pulsing;
                 lock (gate) {
@@ -882,7 +885,8 @@ internal sealed class NavigationPointer : IDisposable
                 // Expand the pointer frame only for nearby labels.
                 int r = (int)Math.Ceiling(42 * move.Scale);
                 // Paint the cold pointer before loading text rendering. If a new target
-                // arrives on the next tick, skip the obsolete first label entirely.
+                // is pending, skip the obsolete label. Otherwise draw the text
+                // immediately after showing the first frame, without a timer tick.
                 firstLabel = first && !moving && speed > 0;
                 var frame = moving || !caption || firstLabel ? Rectangle.Intersect(move.Screen,
                     new Rectangle((int)tip.X-r, (int)tip.Y-r, 2*r, 2*r)) : move.Bounds;

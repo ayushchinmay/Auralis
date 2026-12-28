@@ -754,10 +754,13 @@ It marks focus, not a successful click. The renderer fades the ring over
 160 ms at standard speed, skips it in Instant mode and for tall redraw
 regions, and accepts a new waypoint during the fade. The offscreen test
 samples the ring at three phases and checks that redraws do not signal
-another arrival. Generate fresh previews with the command below to see it.
+another arrival.
 
-The earlier [menu preview](menu-motion.gif) and [redirect preview](menu-redirect.gif)
-use synthetic targets. Run `python -B -m benchmarks.ink_lab --motion` on a Windows
+The [menu preview](menu-motion.gif) and [redirect preview](menu-redirect.gif)
+use synthetic targets. On the Windows development branch, nearby labels
+begin fading in on the first moving tick. The offscreen test covers a
+180-unit horizontal submenu move at 100%, 150% and 200% scaling. It checks
+that the caption reaches full opacity by halfway through that move. Run `python -B -m benchmarks.ink_lab --motion` on a Windows
 lab branch to render these scenarios. The offscreen check compares pixels in the label
 region before and after landing. It also checks that a distant or newly
 redirected pointer starts with no destination label. These checks do not
