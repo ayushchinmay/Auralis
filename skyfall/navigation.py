@@ -131,7 +131,11 @@ def settings_question(text, image):
     if not match or PRIVATE_OR_COMPOUND.search(match["goal"]):
         return None
     browser = APPLICATIONS[match["app"]]
-    from .goal_views import live_usage
+    from .goal_views import live_usage, permission_choices
+    # Use the same constrained purpose planner for named and picked Chrome
+    # permissions. Do not fall back to general Settings after a refusal.
+    if browser == "chrome" and permission_choices(match["goal"]) is not None:
+        return None
     if image.lower() == browser + ".exe" and not live_usage(match["goal"]):
         return browser, match["goal"]
 

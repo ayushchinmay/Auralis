@@ -1424,6 +1424,19 @@ link. It stops if the requested link is hidden or ambiguous. Chrome may
 show previously visited sites on these pages. No permission, device
 selection or per-site exception is changed.
 
+For a connected Chrome window, ask “Which sites can use my camera?”,
+“Which sites can use my microphone?”, “Which sites can see my location?”
+or “Which sites can send me notifications?”. Without a selected window,
+add “in Chrome”. These voice and text requests open the matching page
+without inference. Review the list in Chrome. The cursor does not read
+out the sites or inspect your devices.
+
+For other typed descriptions, enable **Use local AI for unfamiliar
+phrases**. Try “Show me website requests for geolocation” in a picked
+Chrome window. Only a matching permission page can be proposed. A
+conflicting request such as one asking for both camera and microphone
+in a single description cannot authorize a partial move.
+
 The switch starts off and resets when you reconnect. **Open** runs a single
 matching request. **Preview** gives guidance. For a drawing, try “Underline
 manage extensions.” Unsupported commands stay in the normal preview workflow.

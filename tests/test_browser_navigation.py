@@ -54,6 +54,25 @@ class BrowserNavigation(unittest.TestCase):
         self.assertEqual(cost(plan("Open camera settings then downloads", "chrome.exe")), 8)
         self.assertEqual(cost(plan("Open microphone settings then extensions", "chrome.exe")), 9)
 
+    def test_site_questions_are_exact_and_do_not_authorize_changes(self):
+        from skyfall.voice import SITE_QUESTIONS
+        from skyfall.navigation import named_app
+        picked = vocabulary(False, ask=True, browser="chrome.exe")
+        named = vocabulary(False, ask=True, browser="named")
+        for text, key in zip(SITE_QUESTIONS, ("cameraprefs", "micprefs", "locationprefs", "notificationprefs"),
+                             strict=True):
+            self.assertEqual(plan(picked[text.lower()], "chrome.exe"), (("chrome", key),))
+            command = named[text.lower()+" in chrome"]
+            self.assertEqual(named_app(command), "chrome")
+            self.assertEqual(plan(command, "chrome.exe"), (("chrome", key),))
+            self.assertFalse(plan(text, "msedge.exe"))
+            self.assertFalse(plan(text + " then revoke all", "chrome.exe"))
+        self.assertEqual(plan("Which websites can access my webcam in Chrome?", "chrome.exe"),
+                         (("chrome", "cameraprefs"),))
+        for text in ("Send me notifications", "Which sites can send my location",
+                     "Show me which sites can see my location and block them", "Which sites can record me"):
+            self.assertFalse(plan(text, "chrome.exe"))
+
     def test_only_exact_browser_intents(self):
         for browser, image in (("chrome", "chrome"), ("edge", "msedge")):
             text = guide_vocabulary()["where is the task manager in " + browser]

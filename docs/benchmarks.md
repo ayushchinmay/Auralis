@@ -1,5 +1,20 @@
 # Open Computer Use measurements
 
+## Site permission questions in the Windows source build
+
+On an inactive desktop in an offline Chrome profile, four direct questions
+opened Camera, Microphone, Location and Notifications with inference
+disabled. Five unfamiliar descriptions went through the qwen3.5:4b
+router and reached the four categories and the Site settings overview.
+Repeating the webcam request with model calls forbidden reopened Camera.
+The lab rejected a compound access-grant request. The checks verify page
+identity, not the contents of any site list. Input and focus were simulated.
+
+Run `python -B -m benchmarks.browser_settings_lab --permissions` on a
+Windows lab branch with an installed local model. Separately, eight
+synthetic Zira recordings resolved to the four fixed destinations with
+both the named and connected Chrome speech grammars.
+
 ## Picked-window planning and replay in the Windows source build
 
 On an isolated desktop with a disposable VS Code profile, the panel

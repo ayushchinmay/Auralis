@@ -138,6 +138,12 @@ def named_commands():
     return words
 
 
+SITE_QUESTIONS = (
+    "Which sites can use my camera", "Which sites can use my microphone",
+    "Which sites can see my location", "Which sites can send me notifications",
+)
+
+
 def purpose_commands():
     """Common spoken goals must resolve to complete, verified routes without model access."""
     phrases = []
@@ -145,6 +151,7 @@ def purpose_commands():
         for request in ("Show me where downloads go", "Show me which tabs are using the most memory",
                         "Show me where to change the font size", "Show me how to restore my tabs"):
             phrases.append(request + " in " + name)
+    phrases.extend(question + " in Chrome" for question in SITE_QUESTIONS)
     phrases.extend("Where can I manage " + topic + " permissions in Chrome"
                    for topic in ("site", "camera", "microphone", "location", "notification"))
     phrases.extend(("Show me compiler warnings in VS Code", "Show me local changes in VS Code",
@@ -415,6 +422,7 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 from .navigation import SECTIONS, intent
                 if browser == "chrome.exe":
                     from .chrome_appearance import COMMANDS
+                    phrases.update((question.lower(), question) for question in SITE_QUESTIONS)
                     for phrase in COMMANDS:
                         phrases[phrase] = phrase.capitalize()
                 phrases.update({"solve this sudoku": "Solve this Sudoku", "solve sudoku": "Solve Sudoku",

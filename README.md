@@ -307,6 +307,11 @@ Chrome?” The cursor opens **Privacy and security → Site settings → Camera*
 and verifies the page. You can also ask for microphone, location or
 notification settings. No permission or device selection changes.
 
+Ask “Which sites can use my camera in Chrome?” by voice or text to open
+the permission page without a model. The browser displays the details.
+Open Computer Use leaves the site list unread. With local AI enabled,
+you can also ask “Where can I review webcam access for websites in Chrome?”
+
 These routes use English controls and work offline without a model.
 For one request, leave the switch off and choose **Open**.
 With **Use local AI for unfamiliar phrases** enabled, type “Where can I

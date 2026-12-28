@@ -49,6 +49,32 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
             send("Open settings then delete history", state="abstain")
             send("Open privacy then languages then accessibility", state="abstain")
             check(dict(lab.windows(desk, pid))[hwnd] == initial, "partial dispatch")
+            if app == "Chrome" and os.environ.get("OCU_PERMISSION_TRIAL") == "1":
+                from skyfall.navigation import plan
+                from skyfall.voice import SITE_QUESTIONS
+                keys = ("cameraprefs", "micprefs", "locationprefs", "notificationprefs")
+                with patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")):
+                    for text, key in zip(SITE_QUESTIONS, keys, strict=True):
+                        check(work.preview(text).outcome == "preview", "permission preview")
+                        send(text, key)
+                requests = (
+                    ("Where can I review webcam access for websites in Chrome?", "cameraprefs"),
+                    ("Show me sites with permission to use the mic", "micprefs"),
+                    ("Show me website requests for geolocation", "locationprefs"),
+                    ("Show me website alerts preferences", "notificationprefs"),
+                    ("Show me permissions for websites", "siteprefs"),
+                )
+                for text, key in requests:
+                    check(not plan(text, "chrome.exe"), "expected an unfamiliar question")
+                    send(text, key, ai=True)
+                with patch.object(session, "model_call", side_effect=AssertionError("unexpected model call")):
+                    send(requests[0][0], "cameraprefs", ai=True)
+                    send("Show me which sites can use my microphone then grant access", state="abstain", ai=True)
+                check("webcam" not in json.dumps(run.events), "request in audit")
+                check("://" not in json.dumps(run.events), "address in audit")
+                model = session.router.row["selected_model"]
+                run.finish(False)
+                return dict(app=app, compact=compact, verified=actions, model=model)
             if app == "Chrome":
                 send("Open camera settings in Chrome", "cameraprefs")
                 send("Where can I manage camera permissions in Chrome?", "cameraprefs", state="present")
@@ -109,12 +135,16 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
 
 if __name__ == "__main__":
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
-    check(set(sys.argv[1:]) <= {"--installed", "--ai"}, "unexpected arguments")
+    check(set(sys.argv[1:]) <= {"--installed", "--ai", "--permissions"}, "unexpected arguments")
     os.environ["OCU_LAB_SETTINGS_AI"] = "1" if "--ai" in sys.argv else "0"
+    os.environ["OCU_PERMISSION_TRIAL"] = "1" if "--permissions" in sys.argv else "0"
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
         package = install(Path(tmp)/"private", "0.146.0") if "--installed" in sys.argv else None
+        if "--permissions" in sys.argv:
+            print(json.dumps(trial("Chrome", package, paths=3)), flush=True)
+            raise SystemExit(0)
         for app in ("Chrome", "Edge"):
             for compact in (False, True):
                 print(json.dumps(trial(app, package, compact, paths=3)), flush=True)

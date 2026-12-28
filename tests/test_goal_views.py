@@ -141,6 +141,27 @@ class PurposeTests(TestCase):
                 self.assertTrue(steps and all(step.routes() for step in steps), text)
                 self.assertEqual(steps, app_sequence.parse(text, ai=True))
 
+    def test_only_matching_permission_pages_are_available_to_local_ai(self):
+        for goal, target in (("review webcam access for websites", "cameraprefs"),
+                             ("inspect sites with permission to use the mic", "micprefs"),
+                             ("check website requests for geolocation", "locationprefs"),
+                             ("review website alerts preferences", "notificationprefs"),
+                             ("see permissions for websites", "siteprefs")):
+            text = "Where can I " + goal + " in Chrome?"
+            self.assertIsNone(nav.settings_question(text, "chrome.exe"))
+            self.assertEqual(nav.named_app(text, ai=True), "chrome")
+            self.assertEqual(self.resolve(text, target)[0][0], (("chrome", target),))
+            self.assertEqual(self.router.choose.call_args.args[1], [target, "abstain"])
+            self.assertFalse(self.resolve(text, "privacy"))
+            self.assertFalse(self.resolve(text, "abstain"))
+        self.assertIsNone(goals.permission_choices("download location for websites"))
+        for phrase in ("grant websites camera permission", "disable site notifications",
+                       "review microphone camera permissions", "record website microphone access",
+                       "send websites my location", "review site passwords"):
+            text = "Where can I " + phrase + " in Chrome?"
+            self.assertFalse(goals.groups(text), text)
+            self.assertFalse(nav.named_app(text, ai=True), text)
+
     def test_inspection_and_preferences_use_different_destinations(self):
         for name, app, pref in (("Chrome", "chrome", "performance"), ("Edge", "msedge", "system")):
             inspect = "Show me which tabs are consuming excessive memory in " + name

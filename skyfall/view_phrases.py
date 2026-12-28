@@ -11,6 +11,12 @@ from .advice import SENSITIVE
 _USAGE = r"(?:memory|ram|cpu|processor time|resources)"
 _TABS = r"(?:tabs?|process(?:es)?|pages?)"
 _SETTING = r"(?:(?:where|how) to (?:adjust|customize|change|set|check|manage|find|see) )?(?:(?:my|the) )?"
+_SITE_QUESTION = re.compile(
+    r"(?:please )?(?:show me |where (?:can|do) i (?:see|check|review) )?which (?:websites|sites) can "
+    r"(?:(?:use|access) (?:my |the )?(?P<device>camera|webcam|microphone|mic)|"
+    r"(?:request|access|use|see) (?:my )?(?P<location>location)|"
+    r"(?P<notify>send (?:me )?|display |show )(?:notifications|alerts))"
+)
 _BROWSER = {
     "tasks": (
         rf"(?:which|what) {_TABS} (?:(?:is|are) (?:using|consuming|hogging|taking up)|uses?|consumes?) (?:the )?most {_USAGE}",
@@ -80,6 +86,12 @@ def destination(app, clause):
         from .tree_goals import _MENU
         if request := _MENU.fullmatch(clause):
             clause = "where can i " + request[2] if request[2] else "show me the " + request[1]
+    if app == "chrome" and (site := _SITE_QUESTION.fullmatch(clause)):
+        if site["location"]:
+            return "locationprefs"
+        if site["notify"]:
+            return "notificationprefs"
+        return "cameraprefs" if site["device"] in ("camera", "webcam") else "micprefs"
     if app in ("chrome", "msedge"):
         clause = re.sub(r"^(?:please )?where do ((?:(?:my|the) )?(?:downloaded files|downloads)) go$",
                         r"show me where \1 go", clause)

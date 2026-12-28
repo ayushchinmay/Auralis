@@ -1085,7 +1085,7 @@ class Workspace:
                 return Review("navigation", "Navigation preview", goal_views.describe(group)
                               + ". Choose Open with AI to continue.", "preview")
         if (callable(image) and os.name == "nt" and type(text) is str and
-                text.lower().startswith(("where", "open", "show ", "go to", "take me", "bring up", "navigate",
+                text.lower().startswith(("where", "which ", "open", "show ", "go to", "take me", "bring up", "navigate",
                                          "please", "in ", "help me ", "let me ", "i need ", "i want "))):
             from .navigation import LABELS, SECTIONS, fixed_plan, plan as nav_plan, navigation_question, preview_path
             from .editors import DESTINATIONS, IMAGES, OFFICE

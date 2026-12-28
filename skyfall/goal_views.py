@@ -124,6 +124,32 @@ def live_usage(phrase):
                 and not words & {"saver", "reduce", "reducing", "save", "saving", "savings", "battery", "energy"})
 
 
+_PERMISSION_TOPICS = {
+    "cameraprefs": ("which sites can access the camera or webcam", {"camera", "webcam"}),
+    "micprefs": ("which sites can use the microphone or mic", {"microphone", "mic"}),
+    "notificationprefs": ("which sites can display notifications or alerts", {"notification", "notifications", "alerts"}),
+    "locationprefs": ("which sites can request geographic location", {"location", "geolocation", "whereabouts"}),
+}
+
+
+def permission_choices(phrase):
+    """Return None for ordinary questions and no choices for conflicting goals."""
+    words = set(phrase.split())
+    if not words.intersection({"site", "sites", "websites", "website", "permission", "permissions"}):
+        return None
+    if words.intersection({"download", "downloads", "downloaded", "folder", "directory"}):
+        return None  # A download location is not a geographic permission.
+    topics = tuple((key, detail) for key, (detail, cues) in _PERMISSION_TOPICS.items() if words & cues)
+    if not topics and not words.intersection({"permissions", "permission"}):
+        return None
+    if (len(topics) > 1 or _BLOCK.search(phrase) or SENSITIVE.search(phrase)
+            or nav.PRIVATE_OR_COMPOUND.search(phrase)
+            or words.intersection({"record", "capture", "stream", "revoke", "change", "modify", "stop",
+                                   "start", "prevent", "mute", "unmute", "ban", "accessing"})):
+        return ()
+    return topics or (("siteprefs", "overview of site permissions and content settings"),)
+
+
 def _options(app, phrase):
     words = set(phrase.split())
     if app == "audacity" and words.intersection(
@@ -138,6 +164,10 @@ def _options(app, phrase):
         views = dict(_BROWSER)
         if live_usage(phrase):
             return (("tasks", views["tasks"][0]),)
+        if app == "chrome":
+            permissions = permission_choices(phrase)
+            if permissions is not None:
+                return permissions
         del views["tasks"]
         if app == "msedge":
             del views["search"]
