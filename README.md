@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.161.0/Open-Computer-Use-0.161.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.162.0/Open-Computer-Use-0.162.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.161.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.162.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -25,7 +25,16 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.161.0** - Start in **Ask** without a picked window. Say
+**New in 0.162.0** - In **Ask**, leave the window unselected and say
+**Open Search in VS Code**, then **Now show me compiler warnings**.
+Enable automatic navigation to open Problems hands-free.
+
+For a description like **Now show me the files changed with Git**,
+review the choices and choose **Open with AI**. Once the assistant
+verifies the view, **Reuse views** can open it again in that window
+with AI turned off. [Follow the Windows guide](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.162.0/docs/setup.md#describe-the-next-view-in-the-same-app).
+
+**More offline commands** - Start in **Ask** without a picked window. Say
 **Open Search in VS Code**, then **Now open Extensions**. Or ask
 **Which Chrome tab uses the most CPU?** and follow up with **What about
 memory?** Keep the browser Task Manager open. Follow-ups recheck the
@@ -34,6 +43,10 @@ same window and expire after two minutes. No language model is needed.
 The cursor gives a short blue pulse when it reaches a target. A green
 check confirms a verified result. VS Code Settings and Keyboard Shortcuts
 now work in a single visible editor tab strip as well as the default dialog.
+
+**Cursor feedback** - Thinking dots, progress and the verification
+checkmark follow your animation speed. Voice prompts tell you when to
+review a request in Ask without displaying the transcript by the cursor.
 
 **Cursor activity** · Follow voice input, local AI activity and app
 navigation beside your cursor. The listening meter pulses with the mic
