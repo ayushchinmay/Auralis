@@ -270,6 +270,34 @@ class WebHandoff(TestCase):
         self.assertEqual(self.act(text, approved_links=True), "guide_unverified")
         self.submit.assert_called_once()
 
+    def test_required_sections_are_verified_before_discovery(self):
+        text = "On docs.example.org/manual/, follow Hardware then follow Routing then find Calibration in Chrome"
+        with self.assertRaisesRegex(ProbeError, "tabs_window"):
+            self.act(text)
+        self.helper.assert_not_called()
+        for reply in ("present", "branch hardware/", "candidate private/", "ambiguous"):
+            self.receive.side_effect = ["ready", "stable", reply]
+            expected = "guide_ambiguous" if reply == "ambiguous" else "guide_missing"
+            self.assertEqual(self.act(text, approved_links=True), expected)
+        self.submit.assert_not_called()
+        first = ["ready", "stable", "candidate hardware/", "stable", "page"]
+        self.receive.side_effect = first + ["candidate routing/", "stable", "unverified"]
+        self.assertEqual(self.act(text, approved_links=True), "guide_unverified")
+        self.assertEqual(self.submit.call_count, 2)
+        self.submit.reset_mock()
+        both = first + ["candidate routing/", "stable", "page"]
+        for reply, expected in ((["present"], "topic_reached"), (["branch more/"], "guide_missing"),
+                                (["candidate hardware/"], "guide_missing")):
+            self.receive.side_effect = both + reply
+            self.assertEqual(self.act(text, approved_links=True), expected)
+            self.assertEqual(self.submit.call_count, 2)
+            self.submit.reset_mock()
+        self.receive.side_effect = both + ["candidate final/", "stable", "found"]
+        self.assertEqual(self.act(text, approved_links=True), "topic_reached")
+        self.assertEqual([call.args[1].tail for call in self.submit.call_args_list],
+                         ["hardware/", "routing/", "final/"])
+        self.work.session.model_call.assert_not_called()
+
     def test_no_extra_discovery_when_budget_is_exhausted(self):
         text = "In the Python docs, find Keyboard shortcuts in Chrome"
         self.work.session.config["safety"]["max_batch"] = 2

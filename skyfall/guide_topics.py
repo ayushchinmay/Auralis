@@ -54,6 +54,7 @@ class Discovery:
     current: bool
     phrase: str
     choices: tuple
+    via: tuple = ()
     query = ""
     discover = True
 
@@ -62,16 +63,18 @@ class Discovery:
         return 3 if self.current else 4
 
     def key(self):
-        return sha256("\0".join((self.app, self.site, self.phrase)).encode("ascii")).digest()
+        return sha256("\0".join((self.app, self.site, *self.via, self.phrase)).encode("ascii")).digest()
 
     def guide(self, choice):
         if type(choice) is not str or choice not in self.choices:
             raise ValueError("Unrelated heading")
         title = "keyboard shortcuts" if choice == "hotkeys" else choice
-        return web_guides.Guide(self.app, self.site, (title,), self.current, discover=True)
+        return web_guides.Guide(self.app, self.site, (title,), self.current, discover=True, via=self.via)
 
 
-def discovery(app, site, current, route):
+def discovery(app, site, current, route, *, via=()):
+    if not web_guides.valid_sections(via):
+        return None
     from . import meaning, page_intent
     match = re.fullmatch(r"(?:find how to|how (?:do|can) i|where (?:can|do) i) ([a-z]+(?: [a-z]+){1,15})",
                          route.lower())
@@ -89,13 +92,13 @@ def discovery(app, site, current, route):
         return None
     if coding and (page_intent._BLOCK.search(phrase) or web_guides._EXCLUDE.search(phrase)):
         return None
-    return Discovery(app, site, current, phrase, tuple(_CODE_HEADINGS) if coding else settings.choices)
+    return Discovery(app, site, current, phrase, tuple(_CODE_HEADINGS) if coding else settings.choices, via)
 
 
 def resolve_discovery(task, work, boundary, stop):
     from .page_intent import _DESCRIPTIONS
     if (type(task) is not Discovery or
-            discovery(task.app, task.site, task.current, "how do i " + task.phrase) != task):
+            discovery(task.app, task.site, task.current, "how do i " + task.phrase, via=task.via) != task):
         raise ProbeError("tabs_window")
     options = {name.replace(" ", "_"): name for name in task.choices}
     descriptions = {**_DESCRIPTIONS, **_CODE_HEADINGS}

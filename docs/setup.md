@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.143.0
+# Install Open Computer Use 0.144.0
 
 ## Find a file in Explorer
 
@@ -1176,7 +1176,18 @@ requests and press Enter to review it. Click **Find page** once.
 | In the Python docs, find Control flow in Chrome | Use the current tab in the Python documentation |
 | On docs.example.org/manual/, find Keyboard shortcuts in Edge | Use a documentation section already open in Edge. Replace the example host and path. |
 
-The cursor checks the page title first. It prefers a matching link label,
+You can name one or two sections before the search. Try “Open Python
+docs then follow Tutorial then find Control flow in Chrome”. On a
+supported documentation site you already have open, try “On
+docs.example.org/manual/, follow Hardware then find Calibration in Edge”.
+Replace the site and labels with ones visible in your guide. The cursor
+requires the exact link text for each named section and checks its title
+after opening it. A mismatch stops the request. Each named section
+uses one of the three links. The search stays within the original guide
+address prefix and may follow links outside a section’s subdirectory.
+
+After any named sections, the cursor checks the page title first.
+It prefers a matching link label,
 then a label containing the topic. If neither is visible it can try a
 short section name from the request or a related category. For example,
 it can look under Customization for Keyboard shortcuts. It verifies the
@@ -1187,6 +1198,7 @@ words together. A title match alone cannot establish content quality.
 **Ask by purpose.** Enable **Use local AI for unfamiliar phrases** to
 describe the page you need. You can type or say these requests.
 
+- “Open Python docs then follow Tutorial then find how to use loops in Chrome”
 - “Open Python docs and find how to repeat a block of code in Chrome”
 - “In the VS Code docs, how do I remap keys in Edge?”
 - “In the FL Studio manual, how do I reduce audio latency in Chrome?”
@@ -1404,8 +1416,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.143.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.143.0.txt)
+1. Get **Open-Computer-Use-0.144.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.144.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

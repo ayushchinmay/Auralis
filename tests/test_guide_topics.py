@@ -172,6 +172,16 @@ class TopicInference(TestCase):
         with self.assertRaisesRegex(ProbeError, "tabs_stale"):
             topics.resolve_discovery(task, self.work, (1, 2), self.stop)
 
+    def test_model_cannot_replace_or_learn_the_requested_section(self):
+        task = websites.request("On docs.example.org/manual/, follow Workspace then find how to remap keys in Edge")
+        plain = websites.request("On docs.example.org/manual/, find how to remap keys in Edge")
+        self.assertNotEqual(task.key(), plain.key())
+        self.router.choose.return_value = ("hotkeys", 0.0)
+        guide = task.guide(topics.resolve_discovery(task, self.work, (1, 2), self.stop))
+        self.assertEqual(guide.via, ("Workspace",))
+        self.assertEqual(guide.steps, ("keyboard shortcuts",))
+        self.assertNotIn("workspace", self.router.choose.call_args.args[0].lower())
+
     def test_pair_model_never_names_a_tool_or_controls_replay(self):
         self.task = websites.request("How do I use breakpoints for Python in VS Code with docs in Chrome?")
         self.assertEqual(self.task.choices, ("debug", "pydebug"))

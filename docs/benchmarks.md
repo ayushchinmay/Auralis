@@ -1,5 +1,28 @@
 # Open Computer Use measurements
 
+## Windows 0.144.0
+
+The installed preview followed a named Tutorial link in Chrome, then
+found Control flow from a synthetic voice request about using loops.
+Two requests used two local model calls in total with qwen3.5:4b,
+a 2,048-token context and no reported VRAM spill. Repeating the second
+request used the verified topic without another inference. In Edge,
+the installed app followed Customization, chose Keyboard and verified
+Keyboard shortcuts. A misleading section link stopped navigation after
+the wrong page opened. Both browsers passed that mismatch check from source.
+
+The installed panel opened a native preferences dialog in 593 ms and
+rechecked it in 367 ms. Navigating a nested menu and selecting the requested
+buffer settings took 5.94 seconds. These are individual offline fixture
+runs with simulated foreground input on private Windows desktops.
+They do not establish latency on a live desktop.
+
+Run on a Windows lab branch with the local model available.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed tree/menu-nested tree/menu-dialog web/sections-msedge web/sections-discover-ai-chrome
+```
+
 ## Windows native submenus from source
 
 On a private desktop with simulated foreground input, the panel found

@@ -186,6 +186,8 @@ def documentation_commands(browser):
 
 def guide_questions(browser):
     forms = (
+        ("open python docs then follow tutorial then find how to use loops",
+         "Open Python docs then follow Tutorial then find how to use loops"),
         ("open python docs and find how to repeat a block of code",
          "Open Python docs and find how to repeat a block of code"),
         ("in the vs code docs how do i remap keys", "In the VS Code docs, how do I remap keys"),

@@ -74,6 +74,19 @@ class DocumentationRequests(TestCase):
         with self.assertRaises(ValueError):
             Guide("chrome", "Python", ("First", "Second"), discover=True)
 
+    def test_named_sections_share_the_three_link_limit(self):
+        task = request("Open Python docs then follow Tutorial then find Control flow in Chrome")
+        self.assertEqual(task.via, ("Tutorial",))
+        self.assertEqual(task.steps, ("Control flow",))
+        self.assertEqual(task.count, 4)
+        self.assertTrue(task.instruction().endswith(" 3 1"))
+        for steps in ("follow User then follow User", "follow Login", "follow Password",
+                      "follow One then follow Two then follow Three", "follow Document or Hardware",
+                      "follow https://example.com", "follow Keyboard then delete file"):
+            self.assertIsNone(request("On docs.example.org/, " + steps + " then find Calibration in Chrome"), steps)
+        with self.assertRaises(ValueError):
+            Guide("chrome", "Python", ("Reference",), via=("Tutorial",))
+
     def test_named_links_stay_local(self):
         task = request("Open Python docs and then follow the link to Tutorial, then open Control Flow Tools in Edge")
         self.assertEqual(task, Guide("msedge", "Python", ("Tutorial", "Control Flow Tools")))

@@ -127,8 +127,14 @@ static partial class BrowserNav
     {
         timeLimit = 52000;
         var args = line.Split(' ');
-        Require(args.Length == 5);
+        Require(args.Length == 5 || args.Length == 6);
         bool discover = args[1] == "seek" || args[1] == "start";
+        // Explicit section links consume the same three-link budget as discovery.
+        int via = 0;
+        if (args.Length == 6) {
+            Require(discover && args[4] == "3" && (args[5] == "1" || args[5] == "2"));
+            via = int.Parse(args[5]);
+        }
         bool scoped = args[1] == "scoped";
         bool current = scoped || args[1] == "current" || args[1] == "seek";
         Require(discover || current || args[1] == "open");
@@ -177,10 +183,11 @@ static partial class BrowserNav
             }
             string find = Console.ReadLine();
             if (find == null || !Regex.IsMatch(find, @"\Afind [A-Za-z0-9+/=]{4,88}\z")) return "stopped";
-            var selection = new ResultSelector(discover ? "seek" : scoped ? "scoped" : "guide",
+            bool waypoint = index < via;
+            var selection = new ResultSelector(waypoint ? "scoped" : discover ? "seek" : scoped ? "scoped" : "guide",
                                                "~" + find.Substring(5), prefix);
-            if (discover) {
-                if (index == 0) {
+            if (discover && !waypoint) {
+                if (index == via) {
                     original = find;
                     var key = ArticleIdentity(doc, expected, selection.words);
                     if (key != null) {
@@ -197,8 +204,10 @@ static partial class BrowserNav
             Uri target;
             string status = ConfirmLink(tabs, doc, expected, selection, visited, out target);
             if (status != "stable") return status;
-            if (!ObserveVisit(tabs, target, out tabs, out doc, true, selection.heading)) return "unverified";
-            if (discover && selection.heading == selection.words) return "found";
+            // A section must match both the exact link and the new document title.
+            string title = waypoint ? selection.words : selection.heading;
+            if (!ObserveVisit(tabs, target, out tabs, out doc, true, title)) return "unverified";
+            if (discover && !waypoint && selection.heading == selection.words) return "found";
             expected = target;
             visited.Add(target.OriginalString);
         }

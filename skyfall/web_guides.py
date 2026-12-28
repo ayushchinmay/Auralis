@@ -66,6 +66,12 @@ def _valid(label):
             and re.fullmatch("[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+){0,8}", label) and not _EXCLUDE.search(label))
 
 
+def valid_sections(via):
+    return (type(via) is tuple and len(via) <= 2
+            and all(_valid(s) and not re.search(r"\b(?:find|and|or)\b", s, re.I) for s in via)
+            and len(set(s.lower() for s in via)) == len(via))
+
+
 @dataclass(frozen=True, repr=False)
 class Guide:
     app: str
@@ -73,12 +79,14 @@ class Guide:
     steps: tuple = ()
     current: bool = False
     discover: bool = False
+    via: tuple = ()
     query = ""
 
     def __post_init__(self):
         if (self.app not in BROWSERS.values() or type(self.site) is not str
                 or (self.scoped and (not self.current or not _scope(self.site))) or type(self.steps) is not tuple
                 or type(self.discover) is not bool or (self.discover and len(self.steps) != 1)
+                or not valid_sections(self.via) or (self.via and not self.discover)
                 or type(self.current) is not bool or (self.current and not self.steps)
                 or len(self.steps) > 3 or not all(map(_valid, self.steps))):
             raise ValueError("Invalid guide")
@@ -106,7 +114,8 @@ class Guide:
         mode = "scoped" if self.scoped else "current" if self.current else "open"
         if self.discover:
             mode = "seek" if self.current else "start"
-        return f"guide {mode} {self.prefix} {self.url} {self.count - int(not self.current)}"
+        via = f" {len(self.via)}" if self.via else ""
+        return f"guide {mode} {self.prefix} {self.url} {self.count - int(not self.current)}{via}"
 
 
 @dataclass(frozen=True, repr=False)
@@ -144,17 +153,28 @@ def request(command, app):
         if not first:
             return None
         route = tail[first.end():]
+        via = ()
+        parts = re.split(r",? (?:and )?then ", route, flags=re.I)
+        if len(parts) > 1 and parts[-1].lower().startswith(("find ", "how ", "where ")):
+            for part in parts[:-1]:
+                step = _STEP.fullmatch(part)
+                if not step:
+                    return None
+                via += (step[1],)
+            if not valid_sections(via):
+                return None
+            route = parts[-1]
         if route.lower().startswith(("find how to ", "how ", "where ")):
             from .guide_topics import discovery
-            return discovery(app, site, current, route)
+            return discovery(app, site, current, route, via=via)
         if topic := re.fullmatch(r"find (.+)", route, re.I):
             if not _valid(topic[1]) or re.search(r"\b(?:find|and|or)\b", topic[1], re.I):
                 return None
             try:
-                return Guide(app, site, (topic[1],), current, discover=True)
+                return Guide(app, site, (topic[1],), current, discover=True, via=via)
             except ValueError:
                 return None
-        for part in re.split(r",? (?:and )?then ", route, flags=re.I):
+        for part in parts:
             step = _STEP.fullmatch(part)
             if not step:
                 return None
@@ -193,19 +213,21 @@ def observe(guide, send, receive, activate, check, submit, progress):
                 return failure
             seen.add(guide.url)
         # Each hop pursues the original request. A page cannot supply a new goal.
-        labels = guide.steps * 3 if guide.discover else guide.steps
+        labels = guide.via + guide.steps * (3 - len(guide.via)) if guide.discover else guide.steps
+        first_search = int(not guide.current) + len(guide.via)
         for index, label in enumerate(labels, start=int(not guide.current)):
             failure = "guide_missing"
+            searching = guide.discover and index >= first_search
             if progress:
-                progress((index, guide.count, "Finding topic" if guide.discover else "Checking guide link"))
+                progress((index, guide.count, "Finding topic" if searching else "Checking guide link"))
             reply = exchange("find " + b64encode(label.encode("ascii")).decode("ascii"))
             if reply == "ambiguous":
                 return "guide_ambiguous"
-            if guide.discover and reply == "present" and index == int(not guide.current):
+            if guide.discover and reply == "present" and index == first_search:
                 return "topic_reached"
             kind, _, tail = reply.partition(" ")
             branch = kind == "branch"
-            if kind != "candidate" and not (branch and guide.discover and index + 1 < guide.count):
+            if kind != "candidate" and not (branch and searching and index + 1 < guide.count):
                 return failure
             dest = Page(guide, tail)
             if dest.url in seen or exchange("check " + dest.url) != "stable":
@@ -214,7 +236,7 @@ def observe(guide, send, receive, activate, check, submit, progress):
             submit(dest)
             failure = "guide_unverified"
             result = exchange("observe")
-            if guide.discover and not branch:
+            if searching and not branch:
                 return "topic_reached" if result == "found" else failure
             if result != "page":
                 return failure

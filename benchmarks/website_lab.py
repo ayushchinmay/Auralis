@@ -257,7 +257,9 @@ def topic_trial(topic, panel, run, wait, active, children, requested, submitted,
 def exercise_sites(name, home, job, app):
     topic = app if app in TOPICS else None
     guides = app.startswith("guide-")
-    discover = app.startswith("discover-")
+    sections = app.startswith("sections-")
+    app = app.removeprefix("sections-")
+    discover = sections or app.startswith("discover-")
     inferred = app.startswith("discover-ai-")
     app = app.removeprefix("discover-ai-" if inferred else "discover-")
     reuse = app.startswith("reuse-")
@@ -525,13 +527,16 @@ def exercise_sites(name, home, job, app):
                         check(not any(term in prompt.lower() for term in
                               (authority, "docs.python.org", "://", "reference examples", "functions.html")),
                               "browser information in prompt")
+                        if sections:
+                            check("tutorial" not in prompt.lower(), "section leaked to model")
                         calls.append(tuple(menu))
                         return choose(router, prompt, menu)
 
                     panel.checkbox.invoke()
                     wait()
                     keys = "On docs.python.org/3/tutorial/, how do I remap keys for commands"
-                    command = "Open Python docs and find how to repeat a block of code"
+                    command = ("Open Python docs then follow Tutorial then find how to use loops" if sections else
+                               "Open Python docs and find how to repeat a block of code")
                     with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
                         audio = synthesize(sample, command.lower() + " in " + browser.lower(), "Zira")
                         draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
@@ -558,6 +563,22 @@ def exercise_sites(name, home, job, app):
                           ("keyboard shortcuts", "remap keys", "repeat a", authority, "docs.python.org")), "log")
                     return dict(browser=browser, voice=True, model=row["selected_model"], calls=len(calls),
                                 num_ctx=row["num_ctx"], vram_spill=row["vram_spill"], replay=True)
+
+                if sections:
+                    find("Open Python docs then follow Tutorial then find Control flow", "Topic found", 4)
+                    active("Control flow")
+                    check(seen == submitted == ["Python guide", "Python tutorial", "Control flow"], "section entry")
+                    find("On docs.python.org/3/tutorial/, follow Customization then find Keyboard shortcuts",
+                         "Topic found", 3)
+                    active("Keyboard shortcuts")
+                    check(seen == submitted and seen[3:] == ["Customization", "Keyboard", "Keyboard shortcuts"],
+                          "missed intermediate section")
+                    find("In the Python docs, follow Mouse shortcuts then find Reference", "Check the guide", 3)
+                    active("Functions")
+                    check(len(seen) == 7 and seen == submitted and seen[-1] == "Functions", "wrong section accepted")
+                    check(not session.router and not any(word in str(run.events).lower() for word in
+                          ("keyboard", "customization", "control flow", authority, "docs.python.org")), "section log")
+                    return dict(browser=browser, verified_sections=True, wrong_section_stopped=True, model_calls=0)
 
                 find("Open Python docs and find Control flow", "Topic found", 4)
                 active("Control flow")

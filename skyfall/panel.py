@@ -1070,6 +1070,7 @@ class Panel(RoutinePanel):
             from .web_guides import GUIDES
             scope = task.site if task.site in GUIDES else "https://" + task.site
             start = "Current tab" if task.current else "May start the browser"
+            scope = " → ".join((scope, *task.via))
             known = self.work.guide_meanings.get(task.key())
             heading = (f"Recheck {task.guide(known).steps[0]}" if known in task.choices else
                        "Local AI will choose a topic from your question")
@@ -1104,6 +1105,7 @@ class Panel(RoutinePanel):
             tabs = "1 new tab" if task.count == 1 else f"{task.count} new tabs"
             if task.discover:
                 start = "Current tab" if task.current else "Open guide"
+                start = " → ".join((start, *task.via))
                 self.message(f"Find “{task.steps[0]}” in {browser}",
                              f"{start} · {task.prefix}\nFollow visible documentation links in up to {task.count} "
                              "new tabs. The site can see visits and redirect your browser.")
