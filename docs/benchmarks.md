@@ -1,5 +1,22 @@
 # Open Computer Use measurements
 
+## Windows category trees in the source preview
+
+A disposable WPF window on a private desktop exposed an expanded
+Multimedia branch, an Audio row and a delayed Playback tab. The exact
+Playback offset request took 7.20 s and the audio output question took
+6.92 s. Each selected Audio and Playback once. Repeating the request
+verified the visible control in 1.84 s and 1.94 s respectively with no
+additional selections. Neither path called a model or changed a value.
+
+The fixture recorded zero selections for a device list presented as a
+tree, a checkbox header and a mismatched pane. Duplicate controls caused
+a return to the starting page. A simulated stop after Audio prevented
+the second selection. List navigation and explicit menu paths also
+passed. These are single panel timings with simulated foreground and
+input checks. They exclude speech and give no competitor or real-app
+latency comparison.
+
 ## Voice replay of a workspace plan in 0.141.0
 
 The installed Windows panel used one local qwen3.5:4b call to resolve

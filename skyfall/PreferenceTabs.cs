@@ -35,7 +35,7 @@ static partial class TreeNav
     {
         public string path, contentKey;
         public AutomationElement content;
-        public bool sidebar;
+        public bool sidebar, tree;
         public int active;
         public readonly List<AutomationElement> pages = new List<AutomationElement>();
         public readonly List<string> keys = new List<string>();
@@ -44,7 +44,7 @@ static partial class TreeNav
 
         public bool Same(Sheet other, bool selection = true)
         {
-            return other != null && path == other.path && sidebar == other.sidebar &&
+            return other != null && path == other.path && sidebar == other.sidebar && tree == other.tree &&
                    (!selection || (active == other.active && contentKey == other.contentKey)) &&
                    keys.SequenceEqual(other.keys) && labels.SequenceEqual(other.labels);
         }
@@ -52,7 +52,7 @@ static partial class TreeNav
 
     sealed class LoadingPage : Exception {}
 
-    // The active list row and its sibling content pane must independently
+    // The active category row and its sibling content pane must independently
     // name the same page. Never treat a list selection alone as success.
     static void BindSidebar(Sheet sheet, AutomationElement host, AutomationElement nested)
     {
@@ -95,6 +95,59 @@ static partial class TreeNav
                     part.FindFirst(TreeScope.Children,Automation.ControlViewCondition) == null);
     }
 
+    // Walk visible category rows only. Never expand a branch or select a row
+    // based on an arbitrary control name. Include ancestry in layout comparisons.
+    static void TreeRows(Sheet sheet, AutomationElement tree, AutomationElement parent,
+                         AutomationElement selectedPage, string prefix, int depth)
+    {
+        Require(depth <= 5);
+        var rows = parent.FindAll(TreeScope.Children,Filters.Items);
+        Require(rows.Count > 0 && rows.Count + sheet.pages.Count <= 24);
+        foreach (AutomationElement page in rows) {
+            Check();
+            Require(sheet.pages.Count < 24 && Safe(page) && DirectChild(parent,page));
+            object pattern;
+            Require(!page.TryGetCurrentPattern(TogglePattern.Pattern,out pattern) &&
+                    !page.TryGetCurrentPattern(InvokePattern.Pattern,out pattern) &&
+                    !page.TryGetCurrentPattern(ValuePattern.Pattern,out pattern));
+            var expand = (ExpandCollapsePattern)page.GetCurrentPattern(ExpandCollapsePattern.Pattern);
+            var state = expand.Current.ExpandCollapseState;
+            Require(state != ExpandCollapseState.PartiallyExpanded);
+            var parts = page.FindAll(TreeScope.Children,Automation.ControlViewCondition);
+            Require(parts.Count <= 28);
+            foreach (AutomationElement part in parts) {
+                var type = part.Current.ControlType;
+                if (type == ControlType.TreeItem) continue;
+                // Ignore the stock WPF disclosure arrow. Never invoke it.
+                bool arrow = type == ControlType.Button && part.Current.FrameworkId == "WPF" &&
+                             part.Current.AutomationId == "Expander" && !part.Current.IsKeyboardFocusable;
+                Require((type == ControlType.Text || type == ControlType.Image || arrow) &&
+                        part.Current.ProcessId == app.Id && !part.Current.IsPassword &&
+                        part.FindFirst(TreeScope.Children,Automation.ControlViewCondition) == null);
+            }
+            string name = page.Current.Name;
+            Require(!String.IsNullOrEmpty(name) && name.Length <= 80);
+            name = name.ToLowerInvariant();
+            var selector = (SelectionItemPattern)page.GetCurrentPattern(SelectionItemPattern.Pattern);
+            var container = selector.Current.SelectionContainer;
+            Require(container == null || Automation.Compare(container,tree));
+            bool current = selector.Current.IsSelected;
+            if (selectedPage != null) Require(current == Automation.Compare(selectedPage,page));
+            if (current) {
+                Require(sheet.active == -1 && !SensitiveBranch.IsMatch(name));
+                sheet.active = sheet.pages.Count;
+            }
+            string key = prefix + "/" + Id(page) + ":" + (int)state;
+            Require(!sheet.keys.Contains(key));
+            sheet.keys.Add(key);
+            sheet.labels.Add(name);
+            sheet.pages.Add(page);
+            sheet.selectors.Add(selector);
+            if (state == ExpandCollapseState.Expanded && !SensitiveBranch.IsMatch(name))
+                TreeRows(sheet,tree,page,selectedPage,key,depth+1);
+        }
+    }
+
     // Never descend into the controls of an unselected page, an edit,
     // a document, an embedded window or a second navigation system.
     static Sheet FindSheet(AutomationElement parent, bool outer)
@@ -111,8 +164,11 @@ static partial class TreeNav
             Require(capacity >= 0);
             foreach (AutomationElement item in children) {
                 var role = item.Current.ControlType;
-                Require(role != ControlType.Tree,"changed");
-                if (role == ControlType.List && item.FindFirst(TreeScope.Element,Sheets.Sidebar) != null) {
+                if (role == ControlType.Tree || (role == ControlType.List &&
+                        item.FindFirst(TreeScope.Element,Sheets.Sidebar) != null)) {
+                    if (role == ControlType.Tree)
+                        Require(item.FindFirst(TreeScope.Element,Sheets.Sidebar) != null ||
+                                (controlOnly && item.FindFirst(TreeScope.Element,Sheets.Settings) != null),"changed");
                     Require(outer && sidebar == null,"ambiguous");
                     Require(Safe(item) && DirectChild(container,item));
                     sidebar = item;
@@ -140,9 +196,24 @@ static partial class TreeNav
         if (outer && sidebar == null) Require(tabs.FindFirst(TreeScope.Element,Sheets.Settings) != null ||
                            parent.FindFirst(TreeScope.Element,Sheets.Settings) != null);
         var sheet = new Sheet { path = String.Join("|",chain), active = -1, sidebar = sidebar != null };
-        var selection = ((SelectionPattern)tabs.GetCurrentPattern(SelectionPattern.Pattern)).Current;
-        var selectedPages = selection.GetSelection();
-        Require(!selection.CanSelectMultiple && selectedPages.Length == 1);
+        sheet.tree = tabs.Current.ControlType == ControlType.Tree;
+        // Some WPF trees expose SelectionItem only. Require exactly one
+        // selected row plus its matching sibling pane in either case.
+        AutomationElement selectedPage = null;
+        object selectionPattern;
+        if (tabs.TryGetCurrentPattern(SelectionPattern.Pattern,out selectionPattern)) {
+            var selection = ((SelectionPattern)selectionPattern).Current;
+            var selectedPages = selection.GetSelection();
+            Require(!selection.CanSelectMultiple && selectedPages.Length <= 1);
+            if (selectedPages.Length == 1) selectedPage = selectedPages[0];
+            else Require(sheet.tree && tabs.Current.FrameworkId == "WPF");
+        } else Require(sheet.tree && tabs.Current.FrameworkId == "WPF");
+        if (sheet.tree) {
+            TreeRows(sheet,tabs,tabs,selectedPage,"",1);
+            Require(sheet.active >= 0);
+            BindSidebar(sheet,host,nested);
+            return sheet;
+        }
         var headers = tabs.FindAll(TreeScope.Children,Automation.ControlViewCondition);
         Require(headers.Count > 0 && headers.Count <= 24);
         foreach (AutomationElement page in headers) {
@@ -154,7 +225,7 @@ static partial class TreeNav
             var container = selector.Current.SelectionContainer;
             Require(container != null && Automation.Compare(container,tabs));
             bool current = selector.Current.IsSelected;
-            Require(current == Automation.Compare(selectedPages[0],page));
+            Require(current == Automation.Compare(selectedPage,page));
             if (current) {
                 Require(sheet.active == -1);
                 sheet.active = sheet.pages.Count;

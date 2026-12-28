@@ -299,10 +299,16 @@ next time it needs to search Audio. It still checks the current view
 before moving. If the setting moved, it can keep searching within your
 move limit. Disconnect to clear these preferences.
 
-This requires accessible settings tabs or a labeled settings sidebar.
-It does not cover tree-only dialogs or the dedicated KiCad and Audacity
-adapters. Open the dialog explicitly when starting from an app’s main
-window. A failed search may leave that dialog open.
+This search works with accessible tabs and labeled settings sidebars.
+The Windows source preview also supports category trees labeled, for
+example, **Settings categories**. Expand the relevant branches first.
+The selected category must match the title of a separate visible pane.
+For “Find the playback offset setting in preferences,” the cursor can
+select Audio and open Playback. It leaves the setting unchanged.
+
+KiCad and Audacity use separate adapters. Open the dialog explicitly
+when starting from an app’s main window. A failed search may leave
+that dialog open.
 
 The cursor looks at accessible pages and can expand a few relevant
 categories. A question about a topic can match equivalent names such

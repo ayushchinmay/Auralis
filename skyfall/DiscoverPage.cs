@@ -139,11 +139,11 @@ static partial class TreeNav
         if (controlOnly) {
             Require(wanted.Length == 1 && !SensitiveBranch.IsMatch(wanted[0]));
             // A matching page name is not evidence of a matching control.
-            // FindSheet refuses trees and mixed navigators.
             return DiscoverTabs();
         }
         var tree = Tree(true);
-        if (tree == null) return DiscoverTabs();
+        if (tree == null || (!kicad && wanted.Length > 1 &&
+            tree.FindFirst(TreeScope.Element,Sheets.Sidebar) != null)) return DiscoverTabs();
         if (kicad) {
             labels = FindClassicPath(tree,wanted);
             Require(labels != null,"missing");

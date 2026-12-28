@@ -97,6 +97,9 @@ def exercise_tree(name, home, job, task):
                    "sidebar-stale", "sidebar-stop", "menu-uia-sidebar-routing", "sidebar-routing-missing",
                    "sidebar-routing-duplicate", "sidebar-routing-budget", "sidebar-routing-stop", "sidebar-routing-stale",
                    "sidebar-routing-replay", "sidebar-routing-control-replay", "sidebar-routing-control", "sidebar-routing-control-duplicate",
+                   "sidebar-routing-control-tree", "sidebar-routing-control-tree-duplicate",
+                   "sidebar-routing-control-tree-values", "sidebar-routing-control-tree-toggle",
+                   "sidebar-routing-control-tree-wrong", "sidebar-routing-tree", "sidebar-routing-tree-stop",
                    "menu-uia-sidebar-routing-control", "sidebar-routing-control-missing", "handoff"),
           "Windows tree lab only")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
@@ -180,6 +183,17 @@ def exercise_tree(name, home, job, task):
 
         def audio_routing():
             text = "Where do I choose the audio output"
+            if task.endswith(("-tree-toggle", "-tree-wrong", "-tree-values")):
+                navigate("Find the playback offset setting in preferences",
+                         "changed" if task.endswith("-values") else "unavailable")
+                check(state() == (1,0,0,0,0,0,0) and not panel.work.tree_replay, "unsafe tree selection")
+                return
+            if task == "sidebar-routing-tree":
+                navigate(text, "opened")
+                check(state() == (34,2,1,1,0,1,0), "wrong tree topic")
+                navigate(panel.work.tree_replay, "present")
+                check(state() == (34,2,1,1,0,1,0), "topic replay changed tree")
+                return
             if "routing-control" in task and not task.endswith("-replay"):
                 text = "Find the playback offset setting in preferences"
                 if task.endswith(("-duplicate", "-missing")):

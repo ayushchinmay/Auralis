@@ -49,7 +49,8 @@ static partial class TreeNav
                     continue;
                 }
                 if (type == ControlType.Tab || type == ControlType.Tree) {
-                    if (bar.FindFirst(TreeScope.Element,Sheets.Settings) != null) sheet = true;
+                    if (bar.FindFirst(TreeScope.Element,Sheets.Settings) != null ||
+                        (type == ControlType.Tree && bar.FindFirst(TreeScope.Element,Sheets.Sidebar) != null)) sheet = true;
                     continue;
                 }
                 if (type == ControlType.Menu && bar.Current.FrameworkId == "WPF" && bar.Current.ClassName == "Menu") {

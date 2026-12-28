@@ -353,7 +353,7 @@ static class SettingsTabsFixture
                 player.Children.Add(protectedEdit);
                 if (mode != "sidebar-routing-missing" && !mode.EndsWith("-replay"))
                     player.Children.Add(output);
-                if (mode == "sidebar-routing-duplicate" || mode == "sidebar-routing-control-duplicate") {
+                if (mode == "sidebar-routing-duplicate" || mode == "sidebar-routing-control-duplicate" || mode == "sidebar-routing-control-tree-duplicate") {
                     var other = new Slider { Height = 28, Width = 110 };
                     AutomationProperties.SetName(other,exact ? "Playback offset" : "Playback device");
                     player.Children.Add(other);
@@ -422,7 +422,31 @@ static class SettingsTabsFixture
                 frame.Children.Add(bar);
             }
         }
-        frame.Children.Add(list);
+        if (mode.Contains("-tree")) {
+            // Feed the same independent page observer from a real WPF tree.
+            var categories = new TreeView { Width = 155, FontSize = 14 };
+            VirtualizingPanel.SetIsVirtualizing(categories,false);
+            AutomationProperties.SetName(categories,mode.EndsWith("-values") ? "Output devices" : "Settings categories");
+            var sound = new TreeViewItem { Header = "Multimedia", IsExpanded = true };
+            for (int i = 0; i < titles.Length; ++i) {
+                var row = new TreeViewItem { Header = titles[i], Tag = i };
+                if (i == 2) {
+                    if (mode.EndsWith("-toggle")) row.Header = new CheckBox { Content = titles[i] };
+                    sound.Items.Add(row);
+                    categories.Items.Add(sound);
+                } else categories.Items.Add(row);
+            }
+            host.Loaded += delegate {
+                ((TreeViewItem)categories.Items[0]).IsSelected = true;
+                categories.UpdateLayout();
+                categories.SelectedItemChanged += delegate {
+                    var row = categories.SelectedItem as TreeViewItem;
+                    if (row == null || !(row.Tag is int)) { ++changes; return; }
+                    list.SelectedIndex = (int)row.Tag;
+                };
+            };
+            frame.Children.Add(categories);
+        } else frame.Children.Add(list);
         frame.Children.Add(pane);
         host.Content = frame;
         Action report = delegate {
@@ -433,7 +457,7 @@ static class SettingsTabsFixture
         };
         Action show = delegate {
             int n = list.SelectedIndex;
-            pane.Header = mode == "sidebar-wrong" ? "Unrelated" : titles[n];
+            pane.Header = mode.EndsWith("-wrong") ? "Unrelated" : titles[n];
             AutomationProperties.SetName(pane,(string)pane.Header);
             pane.Content = new object[] { start, display, audio, null, Group(Page("MIDI")), slider }[n];
             report();
