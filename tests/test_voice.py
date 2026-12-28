@@ -131,8 +131,13 @@ class VoiceTests(unittest.TestCase):
         # Large catalogs use SpeechBridge's bounded prefix encoding.
         # Each position must still identify the same draft after expansion.
         encoded = header[4:].decode("ascii").split("|")
-        prefixes = {"~": "where is the ", "^": "where are the ", "?": "where is ", "!": "open "}
+        prefixes = {"~": "where is the ", "^": "where are the ", "?": "where is ", "!": "open ",
+                    "@": "where are ", "+": "switch to "}
         self.assertEqual([prefixes.get(word[0], word[0]) + word[1:] for word in encoded], list(ask))
+        names = tuple("a"*31 + c for c in "abcdefghijkl")
+        named = vocabulary(False, ask=True, browser="named", routine_names=names)
+        frame = grammar_frame(named)[4:].decode("ascii").split("|")
+        self.assertEqual([prefixes.get(word[0], word[0]) + word[1:] for word in frame], list(named))
         self.assertEqual(decode(f"match {len(ask)-1} 90".encode(), ask, 65), list(ask.values())[-1])
         self.assertTrue(set(guide).isdisjoint(vocabulary(True, ask=True)))
         self.assertTrue(set(guide).isdisjoint(vocabulary(False)))

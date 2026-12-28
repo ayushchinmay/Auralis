@@ -82,6 +82,10 @@ static class SpeechBridge
                         words[i] = "where is " + words[i].Substring(1);
                     else if (words[i].StartsWith("!", StringComparison.Ordinal))
                         words[i] = "open " + words[i].Substring(1);
+                    else if (words[i].StartsWith("@", StringComparison.Ordinal))
+                        words[i] = "where are " + words[i].Substring(1);
+                    else if (words[i].StartsWith("+", StringComparison.Ordinal))
+                        words[i] = "switch to " + words[i].Substring(1);
                 if (words.Any(s => String.IsNullOrWhiteSpace(s) || !Regex.IsMatch(s, @"\A[a-z ]{2,80}\z")) ||
                     words.Distinct().Count() != words.Length) return 2;
                 return Recognize(words, pipe);
