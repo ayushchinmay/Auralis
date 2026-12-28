@@ -616,6 +616,11 @@ then **App guide → Tools**. Search for `Chrome task manager` or `VS Code git`.
 Windows Settings pages. Other apps must be running unless you enable app startup
 in Ask.
 
+On the Windows development branch, ask **How much RAM do I have?** or
+**How much free disk space do I have?** with no window selected. Ask shows
+a fresh reading without opening Settings or running a model. Disk space
+covers only the Windows drive.
+
 The Windows development branch adds ten Settings pages for a total of
 205 destinations. Try **Open installed apps** or **Where are my network
 adapters?** In **App guide** search for **PC specs** or **refresh rate**.

@@ -219,6 +219,19 @@ class TaskBadge:
                 return
         self._queue(f"task {tick} {index} {total} {state} {app}")
 
+    def capacity(self, origin, sample):
+        """Send only a local measurement, rounded to tenths of a GiB."""
+        from .system_status import Capacity
+        if (type(sample) is not Capacity or type(origin) is not tuple or len(origin) != 2 or
+                type(origin[0]) is not int or not 0 <= origin[0] < 2**32 or
+                type(origin[1]) is not int or not 0 < origin[1] < 2**63):
+            return
+        free, total, installed = (round(n * 10 / (1 << 30)) for n in
+                                  (sample.available, sample.total, sample.installed))
+        if not total or max(total, installed) > 9999999:
+            return
+        self._queue(f"task {origin[0]} 1 1 capacity {origin[1]} {sample.kind} {free} {total} {installed}")
+
     def voice_prompt(self, origin, state):
         """Only fixed prompts may leave Ask. Never forward recognition text."""
         if (type(origin) is not tuple or len(origin) != 2 or

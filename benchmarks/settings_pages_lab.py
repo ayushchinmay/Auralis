@@ -62,7 +62,9 @@ TITLES = {
 
 def recognize(run):
     """Exercise the packaged offline speech stream without an audio device."""
+    from skyfall.system_status import SPOKEN as questions
     drafts = {}
+    status = []
     with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
         speech_only(engine)
         for key, words in SPOKEN.items():
@@ -73,7 +75,13 @@ def recognize(run):
                   and settings_pages.request(draft.text) == settings_pages.PAGES[key],
                   "speech mismatch "+key)
             drafts[key] = draft
-    return drafts
+        for words in questions:
+            audio = synthesize(sample, words, "Zira")
+            draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                               Event(), ask=True, browser="named")
+            check(draft.text == words and not draft.review_only, "status speech mismatch "+words)
+            status.append(draft)
+    return drafts, status
 
 
 def headings(run, desk, name, home):
@@ -185,7 +193,7 @@ def exercise_settings(name, home, job, task):
     config["ollama"].update(auto_pull=False, panel_inventory=False)
     if task == "intent":
         return intent(run, config, desk, name)
-    drafts = recognize(run)
+    drafts, readings = recognize(run)
     entered = Event()
     calls = []
     pending = None
@@ -251,6 +259,27 @@ def exercise_settings(name, home, job, task):
             wait()
             check(not panel.auto_open.get() and not panel.allow_start.get() and not panel.ai.get(),
                   "unexpected startup permission")
+            from skyfall import system_status
+            with patch.object(session.task_badge, "capacity") as badge:
+                for index, draft in enumerate(readings, 1):
+                    panel.voice_draft(draft, origin=approval)
+                    wait()
+                    kind = system_status.request(draft.text)
+                    check(badge.call_count == index and badge.call_args.args[0] == approval, "missing status badge")
+                    sample = badge.call_args.args[1]
+                    check(sample.kind == kind and sample.describe() ==
+                          (panel.summary.cget("text"), panel.detail.cget("text")), "wrong reading")
+                    check(not handoff.called and not model.called and not spawn.called, "unexpected launch")
+                panel.preview()
+                wait()
+                check(badge.call_count == len(readings) and panel.summary.cget("text") == "Windows drive",
+                      "status preview")
+                panel.text.set("How much RAM do I have?")
+                enter()
+                wait()
+                check(panel.summary.cget("text") == "System RAM" and badge.call_count == len(readings)+1,
+                      "typed status")
+                check("GiB" not in str(run.events), "capacity logged")
             for label, key in (("Windows Settings", "home"), ("Sound settings", "sound"),
                                ("Display settings", "display")):
                 panel.shortcuts[0].invoke()
@@ -370,5 +399,5 @@ def exercise_settings(name, home, job, task):
             check(not any(word in str(run.events).lower() for word in (
                 "ms-settings:", TYPED.lower(), *SPOKEN.values())), "request text or URI in audit")
     run.finish(False)
-    return dict(native_launch_mocked=True, speech=len(drafts), preview=True, permissions=True, model_calls=0,
+    return dict(native_launch_mocked=True, status_readings=len(readings), speech=len(drafts), preview=True, permissions=True, model_calls=0,
                 results=calls, cancelled=True, decoy_rejected=True, interrupted_voice_reviewed=True)

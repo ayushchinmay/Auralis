@@ -22,6 +22,7 @@ from .probe import inventory
 from .routine_panel import RoutinePanel, routine_request
 from .rule_play import LABELS as RULE_ACTIONS, NEW_GAME, new_game, request as rule_request
 from .session import Session
+from . import system_status
 from .settings_pages import PAGES as WINDOWS_PAGES, request as settings_request
 from .settings_intent import question as settings_question
 from .explorer_goals import needs_folder, request as explorer_request, with_folder
@@ -1045,6 +1046,8 @@ class Panel(RoutinePanel):
         action = self.navigation_action()
         if action == "Open with AI" and continuing(self.text.get()):
             return False
+        if action == "Read status":
+            return True
         if action == "Run plan":
             return self.auto_open.get() is True and workspace_plan.hands_free(self.app_steps(), self.allow_start.get())
         if action == "Open Settings" and settings_question(self.text.get()) and not self.ai.get():
@@ -1194,6 +1197,8 @@ class Panel(RoutinePanel):
                 return "Change VS Code" if _picked_code(self) else None
             named = self.work.pid is None and not self.pid_text.get().strip() and not self.target_image
             picked = self.work.pid and self.pid_text.get().strip() == str(self.work.pid) and self.target_image
+            if named and system_status.request(self.text.get()):
+                return "Read status"
             if named and (settings_request(self.text.get()) or settings_question(self.text.get())):
                 return "Open Settings"
             if named and (file_goal := explorer_request(self.text.get())):
@@ -1627,6 +1632,23 @@ class Panel(RoutinePanel):
         dialog.win.bind("<Destroy>", lambda e: self.stop.set() if e.widget is dialog.win and self.busy else None)
         self.dispatch_settings("Open Windows color settings", boundary, dialog)
 
+    def read_status(self, text, boundary=None):
+        kind = system_status.request(text)
+        if not kind:
+            return
+
+        def show(sample):
+            if self.stop.is_set() or self.text.get().strip() != text:
+                return
+            if not sample:
+                return self.message("Reading unavailable", "Windows could not report this value.")
+            self.message(*sample.describe())
+            if boundary and self.session.task_badge:
+                self.session.task_badge.capacity(boundary, sample)
+
+        self.message("Checking Windows", "Reading local capacity. No apps will open.")
+        self.dispatch(lambda: system_status.read(kind), show, cancellable=True)
+
     def dispatch_settings(self, text, boundary, dialog=None):
         def done(result):
             if dialog is not None and dialog.win.winfo_exists():
@@ -1704,6 +1726,8 @@ class Panel(RoutinePanel):
             self.work.tool_context = None
         if not workspace_plan.follow_metric(text):
             self.work.tab_context = None
+        if action == "Read status":
+            return self.read_status(text, None if preview else boundary)
         if action == "Open Settings":
             return self.dispatch_settings(text, boundary)
         if action in EXPLORER_ACTIONS:
@@ -2115,7 +2139,9 @@ class Panel(RoutinePanel):
                     self.preview_tree()
                 elif _code_task(self):
                     self.preview_code()
-                elif (action := self.navigation_action()) == "Open Settings":
+                elif (action := self.navigation_action()) == "Read status":
+                    self.message("Windows status", "Press Enter for a local reading. No apps will open.")
+                elif action == "Open Settings":
                     self.preview_settings()
                 elif action in EXPLORER_ACTIONS:
                     self.preview_explorer()
@@ -2601,7 +2627,9 @@ class Panel(RoutinePanel):
             return self.preview_tree()
         if _code_task(self):
             return self.preview_code()
-        if (action := self.navigation_action()) == "Open Settings":
+        if (action := self.navigation_action()) == "Read status":
+            return self.open_destination(preview=True)
+        if action == "Open Settings":
             return self.preview_settings()
         if action in EXPLORER_ACTIONS:
             return self.preview_explorer()

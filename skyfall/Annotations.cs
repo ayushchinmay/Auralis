@@ -281,6 +281,23 @@ internal sealed class Annotations : ApplicationContext
         return true;
     }
 
+    static bool CapacityText(string data, out string heading, out string detail)
+    {
+        heading = detail = null;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(data,
+            @"\A[1-9][0-9]{0,18} (ram|disk) [0-9]{1,7} [1-9][0-9]{0,6} [0-9]{1,7}\z")) return false;
+        var parts = data.Split(' ');
+        int free = Int32.Parse(parts[2]), total = Int32.Parse(parts[3]), installed = Int32.Parse(parts[4]);
+        bool ram = parts[1] == "ram";
+        if (free > total || (installed != 0 && (!ram || installed < total))) return false;
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        heading = (ram ? "RAM   " : "Windows drive   ") +
+                  ((installed > 0 ? installed : total) / 10.0).ToString("F1", culture) + " GiB";
+        detail = (free / 10.0).ToString("F1", culture) + " GiB available";
+        if (ram && installed == 0) heading = "Usable " + heading;
+        return true;
+    }
+
     static bool VoicePrompt(string state)
     {
         return state == "missed" || state == "review" || state == "choose" || state == "reuse" || state == "scope";
@@ -292,7 +309,7 @@ internal sealed class Annotations : ApplicationContext
         if (speed <= 0) return -1;
         int frame = (int)(ms / (32 * speed));
         if (state == "thinking" || state == "running") return frame % 40;
-        if (state == "verified" || state == "cpu" || state == "memory" || state == "both")
+        if (state == "verified" || state == "cpu" || state == "memory" || state == "both" || state == "capacity")
             return Math.Min(6, frame);
         return -1;
     }
@@ -303,7 +320,7 @@ internal sealed class Annotations : ApplicationContext
         g.ScaleTransform(scale, scale);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        bool running = state == "running", verified = state == "verified" || state == "memory" || state == "cpu" || state == "both";
+        bool running = state == "running", verified = state == "verified" || state == "memory" || state == "cpu" || state == "both" || state == "capacity";
         bool thinking = state == "thinking";
         Color accent = thinking ? Color.FromArgb(185, 165, 255) : verified ? Color.FromArgb(112, 223, 204) :
                        running ? Color.FromArgb(139, 190, 255) : Color.FromArgb(255, 163, 144);
@@ -341,6 +358,7 @@ internal sealed class Annotations : ApplicationContext
             }
         }
         if (state == "memory" && !MemoryText(app, out heading, out detail)) return;
+        if (state == "capacity" && !CapacityText(app, out heading, out detail)) return;
         if (state == "both" && !BothText(app, out heading, out detail)) return;
         if (state == "cpu" && !CpuText(app, out heading, out detail)) return;
         using (var body = VoiceBadge.Round(2, 2, 268, 62, 17))
@@ -350,7 +368,7 @@ internal sealed class Annotations : ApplicationContext
         using (var line = new Pen(accent, 3) { StartCap = LineCap.Round, EndCap = LineCap.Round })
         using (var muted = new SolidBrush(Color.FromArgb(187, 201, 221)))
         using (var color = new SolidBrush(accent))
-        using (var title = new Font("Segoe UI", state == "both" ? (heading.Length > 30 ? 11 : 13) : 15, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var title = new Font("Segoe UI", (state == "both" || state == "capacity") ? (heading.Length > 30 ? 11 : 13) : 15, FontStyle.Bold, GraphicsUnit.Pixel))
         using (var small = new Font("Segoe UI", 12, FontStyle.Regular, GraphicsUnit.Pixel))
         {
             g.FillPath(bg, body);
@@ -416,7 +434,7 @@ internal sealed class Annotations : ApplicationContext
             var timer = new UITimer { Interval = 32 };
             timer.Tick += delegate {
                 long ms = clock.ElapsedMilliseconds;
-                if (!valid() || ms >= (busy ? 10000 : VoicePrompt(state) ? 3500 : (state == "memory" || state == "cpu" || state == "both") ? 4500 : 2200)) {
+                if (!valid() || ms >= (busy ? 10000 : VoicePrompt(state) ? 3500 : (state == "memory" || state == "cpu" || state == "both" || state == "capacity") ? 4500 : 2200)) {
                     layer.Close();
                     return;
                 }
@@ -444,11 +462,14 @@ internal sealed class Annotations : ApplicationContext
         if (parts.Length != 6 || !UInt32.TryParse(parts[1], out tick) ||
             !Int32.TryParse(parts[2], out step) || !Int32.TryParse(parts[3], out total) ||
             step < 1 || total < step || total > 16 ||
-            (!VoicePrompt(parts[4]) && !new[] {"thinking", "running", "verified", "stopped", "check", "memory", "cpu", "both"}.Contains(parts[4])) ||
+            (!VoicePrompt(parts[4]) && !new[] {"thinking", "running", "verified", "stopped", "check", "memory", "cpu", "both", "capacity"}.Contains(parts[4])) ||
             (VoicePrompt(parts[4]) && !Owns(window)) ||
             ((parts[4] == "verified" || parts[4] == "memory" || parts[4] == "cpu" || parts[4] == "both") && step != total) ||
             (parts[4] == "thinking" || VoicePrompt(parts[4]) ? (total != 1 || !Int64.TryParse(parts[5], out expected) ||
                                       expected <= 0 || expected != window.ToInt64()) :
+             parts[4] == "capacity" ? (total != 1 || !Owns(window) ||
+                !CapacityText(parts[5], out heading, out detail) ||
+                !Int64.TryParse(parts[5].Split(' ')[0], out expected) || expected != window.ToInt64()) :
              parts[4] == "both" ? !BothText(parts[5], out heading, out detail) :
              parts[4] == "cpu" ? !CpuText(parts[5], out heading, out detail) :
              parts[4] == "memory" ? !MemoryText(parts[5], out heading, out detail) :
@@ -655,7 +676,7 @@ internal sealed class Annotations : ApplicationContext
         foreach (var mode in new[] { "instant", "fast", "standard", "slow" }) {
             double speed = Ink.DurationScale(mode);
             long end = (long)(192 * speed);
-            foreach (var state in new[] { "verified", "memory", "cpu", "both" }) {
+            foreach (var state in new[] { "verified", "memory", "cpu", "both", "capacity" }) {
                 if (TaskFrame(state, end, speed) != (speed == 0 ? -1 : 6) ||
                     TaskFrame(state, 3000, speed) != TaskFrame(state, end, speed) ||
                     (speed > 0 && TaskFrame(state, end/2, speed) != 3)) return false;
@@ -679,6 +700,13 @@ internal sealed class Annotations : ApplicationContext
             }
         }
         string heading, detail;
+        if (!CapacityText("123 ram 134 317 320", out heading, out detail) ||
+            heading != "RAM   32.0 GiB" || detail != "13.4 GiB available" ||
+            !CapacityText("123 disk 0 5120 0", out heading, out detail) ||
+            heading != "Windows drive   512.0 GiB" ||
+            CapacityText("123 disk 1 10 20", out heading, out detail) ||
+            CapacityText("123 ram 42 20 0", out heading, out detail) ||
+            CapacityText("123 ram 12 20 0 extra", out heading, out detail)) return false;
         if (BothText("4 232 1 0 1 8 32768 3 0", out heading, out detail) ||
             BothText("4 232 1 0 0 8 32768 1 0 private", out heading, out detail) ||
             !BothText("4 232 2 1 1 8 32768 3 0", out heading, out detail) ||
@@ -700,6 +728,13 @@ internal sealed class Annotations : ApplicationContext
         using (var canvas = Graphics.FromImage(preview)) {
             if (layer == null || GetActiveWindow() == layer.Handle ||
                 SendMessage(layer.Handle, 0x84, IntPtr.Zero, IntPtr.Zero).ToInt64() != -1) return false;
+            canvas.Clear(Color.FromArgb(32, 42, 60));
+            PaintTask(canvas, new Rectangle(24, 18, 544, 134), 2, 1, 1, "capacity", "123 ram 145 317 320");
+            canvas.ResetTransform();
+            PaintTask(canvas, new Rectangle(592, 18, 544, 134), 2, 1, 1, "capacity", "123 disk 2105 5120 0");
+            using (var output = System.IO.File.Open("task-capacity.png", System.IO.FileMode.CreateNew))
+                preview.Save(output, ImageFormat.Png);
+            canvas.ResetTransform();
             canvas.Clear(Color.FromArgb(32, 42, 60));
             PaintTask(canvas, new Rectangle(24, 18, 544, 134), 2, 2, 2, "memory", "4 348672 6 0");
             canvas.ResetTransform();

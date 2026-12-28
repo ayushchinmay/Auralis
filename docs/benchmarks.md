@@ -25,6 +25,16 @@ the board without inference. Both used isolated Windows desktops.
 Run `python -B -m benchmarks.browser_settings_lab --installed --content --ai`
 and `python -B -m benchmarks.editor_navigation_lab --installed launch/fresh-chain-chrome`.
 
+## Windows development branch - Local capacity readings
+
+Run `python -B -m benchmarks.editor_navigation_lab settings/navigation`
+and `python -B -m benchmarks.ink_lab`. The first used six synthesized
+English voice questions and typed input in a private Windows panel.
+The fixture read real memory and disk counters, intercepted badge calls
+and verified the panel text against the sample. No app launch or model
+call was needed. A separate offscreen native test rendered both cursor
+badges using fixed sample values and checked malformed inputs.
+
 ## Windows development branch - Settings navigation
 
 Run `python -B -m benchmarks.editor_navigation_lab settings/navigation settings/heading settings/intent`.

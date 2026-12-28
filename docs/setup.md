@@ -155,6 +155,24 @@ Esc before handoff cancels the request. **Check File Explorer** means
 the cursor could not verify the result. Windows may still open the
 folder. Check the foreground window before trying again.
 
+## Check RAM and disk space in Ask
+
+On the Windows development branch, leave the PID empty and press Enter
+or use voice. Try "How much RAM do I have?", "How much RAM is available?"
+or "How much free disk space do I have?" These read-only questions work
+with automatic navigation, app startup and local AI turned off. Preview
+shows a fresh reading in the panel. With cursor progress enabled, Enter
+and voice also show a short result beside the pointer.
+
+The RAM result separates installed capacity from memory usable by Windows.
+If Windows cannot confirm the installed amount, the panel labels it
+unavailable. The drive result covers the fixed Windows volume only and
+reflects space available to your account. It does not scan directories
+or accept paths. Values are snapshots rounded to tenths of a GiB.
+
+To open a settings page instead, ask "Where can I check how much RAM I
+have?" or "Open Windows storage settings".
+
 ## Open a Windows Settings page
 
 In **Ask**, leave the PID empty. Choose **Apps ▾** to preview Windows

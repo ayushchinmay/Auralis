@@ -383,6 +383,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 phrases.update((phrase.lower(), phrase) for phrase in SPOKEN)
                 if not continuing:
                     phrases.update((phrase.lower(), phrase) for phrase in LAUNCH_SPOKEN)
+                from .system_status import SPOKEN as status_commands
+                phrases.update((phrase, phrase) for phrase in status_commands)
                 from .settings_pages import vocabulary as settings_commands
                 phrases.update((phrase, phrase) for phrase in settings_commands())
                 from .explorer_goals import vocabulary as explorer_commands
