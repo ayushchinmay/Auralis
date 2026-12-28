@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.144.0
+# Install Open Computer Use 0.145.0
 
 ## Find a file in Explorer
 
@@ -1459,16 +1459,16 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.144.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.144.0.txt)
+1. Get **Open-Computer-Use-0.145.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.145.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
    under your account without changing any existing Python installation.
 3. Select **Launch**. Keep the file to launch again or uninstall later.
 
-The EXE includes ten Windows helpers for controls, browser and editor navigation, tabs,
-display settings, lists, annotations and voice. Open Computer Use checks their hashes
+The EXE includes 13 Windows helpers for controls, browser and editor navigation,
+tabs, display settings, lists, annotations, voice, Settings and File Explorer. Open Computer Use checks their hashes
 before use. If a helper is missing or changed, the app refuses to use it.
 Keep the installed files together. First use can take longer while
 Windows starts a new executable. Setup does not open the microphone.

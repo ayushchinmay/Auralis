@@ -1,5 +1,38 @@
 # Open Computer Use measurements
 
+## Windows 0.145.0
+
+The [checksum-verified installer](SHA256SUMS-0.145.0.txt) upgraded an
+isolated 0.144.0 profile, preserved a recovery copy and kept the test
+note, settings and saved routine through restart and uninstall. The
+installed panel appeared in 1.26 and 1.07 seconds on two launches
+after a separate upgrade from 0.29.0. A fresh install took 29.2 seconds
+and the next launch showed the panel in 1.15 seconds. The installer
+refused an altered runtime. In a stalled accessibility lookup, the
+packaged reader stopped 6.3 to 21.8 ms after the cancellation signal
+in three trials. Turning off cancellation polling in the lab increased
+this to 907 to 984 ms. This measures the reader after the signal and
+excludes physical input detection.
+
+The installed app passed the Chrome and Edge Task Manager sequence
+below. In the four-tab fixture it reused a local AI label and a verified
+route in one move with no additional inference. It handled a moved
+button, rejected stale routes and stopped on interruption. A separate
+trial opened and solved a fresh Sudoku in Chrome (51 cells) and a hard
+one in Edge (56 cells), then restored both original grids. The private
+desktop tests simulate foreground input and use synthesized voice.
+
+Run these checks on a Windows lab branch with both installer files,
+their checksum lists and the local model available.
+
+```powershell
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.browser_navigation_lab --installed
+python -B -m benchmarks.tab_explore_lab --installed
+python -B -m benchmarks.tab_explore_lab --installed --ai
+python -B -m benchmarks.editor_navigation_lab --installed launch/fresh-chrome launch/fresh-msedge
+```
+
 ## Returning to browser Task Manager from source
 
 In `python -B -m benchmarks.browser_navigation_lab`, Chrome and Edge
