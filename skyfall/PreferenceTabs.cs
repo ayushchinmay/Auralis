@@ -423,8 +423,17 @@ static partial class TreeNav
         var r = strip.pages[index].Current.BoundingRectangle;
         Require(!r.IsEmpty && r.Width >= 2 && r.Height >= 2);
         var box = new Rectangle((int)r.X,(int)r.Y,(int)r.Width,(int)r.Height);
-        PointAt(new Target(box,null,false,true),visiting ? "Check category" :
-                move == "return" || move == "back" ? "Return to start" : "Open page");
+        // Only a fixed navigation word can reach the visible caption.
+        // Literal user requests and arbitrary provider strings stay private.
+        string caption = move == "return" || move == "back" ? "Returning to start" : "Opening page";
+        if (visiting) {
+            var choices = nested ? RelatedTabs() : Categories();
+            var label = choices.FirstOrDefault(name => name == strip.labels[index]);
+            caption = label == null ? "Checking category" :
+                (nested ? "Checking tab" : "Checking category") + "\n" +
+                Char.ToUpperInvariant(label[0]) + label.Substring(1);
+        }
+        PointAt(new Target(box,null,false,true),caption);
         Console.WriteLine(move + " " + (budget - remaining + 1));
         Console.Out.Flush();
         Require(Console.ReadLine() == "go","interrupted");
@@ -432,7 +441,9 @@ static partial class TreeNav
         var fresh = ReadLayout();
         Require(prior.Same(fresh));
         var tab = nested ? fresh.inner : fresh.top;
-        Require(tab.pages[index].Current.BoundingRectangle == r && Safe(tab.pages[index]));
+        Require(tab.pages[index].Current.BoundingRectangle == r && Safe(tab.pages[index]) &&
+                !tab.selectors[index].Current.IsSelected &&
+                tab.pages[index].Current.Name.ToLowerInvariant() == tab.labels[index]);
         Check();
         pending = true;
         tab.selectors[index].Select();

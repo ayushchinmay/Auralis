@@ -1,5 +1,31 @@
 # Open Computer Use measurements
 
+## Windows development build · Settings navigation
+
+A temporary trace inside the WPF menu fixture run timed the Windows UI
+Automation calls in the helper. Expansion took 2.32 seconds, invocation
+2.08 seconds and the two selection calls 2.02 and 2.01 seconds. Two
+fresh layout reads immediately before selection took 71 and 84 ms.
+Disabling automatic focus on a separate client and omitting the intermediate
+pointer in separate trials did not materially reduce those delays.
+
+The source build with the animated settings pointer took 7.65 seconds
+from a sidebar and 12.90 seconds from a menu on the first request.
+These times include helper preparation. The lab observed 10 and 17
+distinct vertical positions of passive layers respectively, including
+the final rings. The menu stall fixture returned 30 ms after simulated
+input. The duplicate-control fixture returned to its starting category.
+These observations use an inactive Windows desktop. They do not measure
+foreground performance or establish a speedup over 0.156.0.
+
+To reproduce, run the following on a Windows lab branch. The helper
+trace reports elapsed milliseconds from the panel command at each
+protocol boundary. It excludes control names and values.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-pair tree/menu-uia-sidebar-routing-control-pair tree/menu-uia-busy tree/sidebar-routing-control-pair-stop tree/sidebar-routing-control-pair-duplicate
+```
+
 ## Windows 0.156.0 · Installer and interruption
 
 The [Windows x64 installer](SHA256SUMS-0.156.0.txt) upgraded a disposable

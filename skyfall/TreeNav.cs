@@ -35,6 +35,7 @@ static partial class TreeNav
     static bool combined;
     static bool pending, kicad, audacity;
     static InkLayer pointer;
+    static NavigationPointer travel;
     static string failure = "unavailable";
 
     static void Require(bool ok, string reason = null)
@@ -257,8 +258,15 @@ static partial class TreeNav
 
     static bool PointAt(Target target, string caption = null, string tool = "point")
     {
-        var layer = DrawTarget(target.box,caption ?? (target.selecting ? "Select" : "Expand"),
-                               tool,true,Rectangle.Empty);
+        caption = caption ?? (target.selecting ? "Selecting page" : "Expanding category");
+        if (tool == "point") {
+            Rectangle screen;
+            if (!VisibleTarget(target.box,out screen)) return false;
+            if (travel == null) travel = new NavigationPointer(stop);
+            travel.Post(Ink.ForControl(tool,target.box,screen,caption),screen,1f);
+            return true;
+        }
+        var layer = DrawTarget(target.box,caption,tool,true,Rectangle.Empty);
         if (layer == null) return false;
         ClearPointer();
         pointer = layer;
@@ -268,16 +276,24 @@ static partial class TreeNav
 
     static void ClearPointer()
     {
+        if (travel != null) { travel.Dispose(); travel = null; }
         if (pointer != null) { pointer.Dispose(); pointer = null; }
+    }
+
+    static bool VisibleTarget(Rectangle box, out Rectangle screen)
+    {
+        screen = Rectangle.Empty;
+        if (box.Width <= 0 || box.Height <= 0 || box.Width > 4000 || box.Height > 300) return false;
+        screen = System.Windows.Forms.Screen.FromRectangle(box).Bounds;
+        int pid;
+        return screen.Contains(box) && GetWindowThreadProcessId(WindowFromPoint(
+            new Point(box.Left + box.Width/2,box.Top + box.Height/2)),out pid) != 0 && pid == app.Id;
     }
 
     static InkLayer DrawTarget(Rectangle box, string caption, string tool, bool cursor, Rectangle avoid)
     {
-        if (box.Width <= 0 || box.Height <= 0 || box.Width > 4000 || box.Height > 300) return null;
-        var screen = System.Windows.Forms.Screen.FromRectangle(box).Bounds;
-        int pid;
-        if (!screen.Contains(box) || GetWindowThreadProcessId(WindowFromPoint(
-            new Point(box.Left + box.Width/2,box.Top + box.Height/2)),out pid) == 0 || pid != app.Id) return null;
+        Rectangle screen;
+        if (!VisibleTarget(box,out screen)) return null;
         var ink = Ink.ForControl(tool,box,screen,caption);
         var bounds = InkLayer.DrawingBounds(ink,screen,1f);
         if (!avoid.IsEmpty && bounds.IntersectsWith(avoid)) ink.Target = Rectangle.Union(box,avoid);
@@ -468,7 +484,8 @@ static partial class TreeNav
             using (stop = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[2],EventWaitHandleRights.Synchronize)) {
                 Require(app.SessionId == Process.GetCurrentProcess().SessionId);
                 started = app.StartTime.Ticks;
-                reply = Navigate();
+                try { reply = Navigate(); }
+                finally { ClearPointer(); }
                 if (audacity && (reply == "opened" || reply == "present")) {
                     Check();
                     var title = new StringBuilder(96);
@@ -477,7 +494,6 @@ static partial class TreeNav
                 }
             }
         } catch (Exception) { reply = pending ? "uncertain" : failure; }
-        finally { if (pointer != null) pointer.Dispose(); }
         Console.WriteLine(reply);
         Console.Out.Flush();
         return 0;

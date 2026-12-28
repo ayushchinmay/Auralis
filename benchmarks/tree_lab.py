@@ -123,9 +123,48 @@ def exercise_tree(name, home, job, task):
     config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     focus, results, layers = [], [], set()
     durations = []
+    traces = []
+    started = 0
+    pointer_positions = set()
+    observer = None
+    from skyfall import tree_navigation
+    original_helper = tree_navigation.helper_process
+
+    @contextmanager
+    def timed_helper(*args, **kwargs):
+        nonlocal observer
+        if not started:
+            with original_helper(*args, **kwargs) as channel:
+                yield channel
+            return
+        trace = traces[-1]
+
+        def stamp(name):
+            trace.append((name, round(1000 * (time.perf_counter() - started))))
+
+        stamp("launch")
+        with original_helper(*args, **kwargs) as (child, receive):
+            stamp("pipe")
+            observer = child
+
+            def timed_receive(**options):
+                stamp("read")
+                reply = receive(**options)
+                kind = reply.partition(" ")[0] if reply else "eof"
+                stamp(kind if kind in {"expand", "invoke", "dispatched", "inspect", "visit",
+                                       "reached", "present", "opened", "eof"} else "reply")
+                return reply
+
+            try:
+                yield child, timed_receive
+            finally:
+                observer = None
+        stamp("closed")
+
     stop_metrics = {}
     desktop = named_window.Desktop()
-    with (fixture(desk, name, home, job, mode=mode) as (pid, hwnd, state),
+    with (patch.object(tree_navigation, "helper_process", timed_helper),
+          fixture(desk, name, home, job, mode=mode) as (pid, hwnd, state),
           closing(Session(config, run)) as session, closing(Panel(tk.Tk(), session, start_in_ask=True)) as panel):
         root = panel.root
         if task in ("ring", "standalone") or menu or task.startswith("sidebar"):
@@ -151,6 +190,9 @@ def exercise_tree(name, home, job, task):
                 lab.isolated(desk, name)
                 check(time.monotonic() < deadline, "panel timeout")
                 root.update()
+                process = observer
+                if process is not None and process.poll() is None and task.endswith("routing-control-pair"):
+                    pointer_positions.update(lab.layers(desk, process.pid))
                 time.sleep(.015)
             root.update()
 
@@ -165,12 +207,14 @@ def exercise_tree(name, home, job, task):
                 panel.enter(None)
 
         def navigate(text, status, *, mode="click", draft=None):
+            nonlocal started
             focus.clear()
             panel.text.set(text)
             check(panel.navigation_action() == "Open page" and panel.open_button.winfo_manager()
                   and panel.open_button.cget("text") == "Open page", "missing tree action")
             start = len(run.events)
-            begin = time.perf_counter()
+            started = time.perf_counter()
+            traces.append([])
             if draft is not None:
                 panel.voice_draft(draft)
             elif mode == "voice":
@@ -180,7 +224,8 @@ def exercise_tree(name, home, job, task):
             else:
                 panel.open_button.invoke()
             wait()
-            durations.append(round((time.perf_counter() - begin) * 1000))
+            durations.append(round((time.perf_counter() - started) * 1000))
+            started = 0
             rows = [e["status"] for e in run.events[start:] if e["event"] == "tree_navigation"]
             check(rows == [status], f"expected {status}, received {rows}, state {state()}, {panel.summary.cget('text')}")
             results.append(status)
@@ -242,6 +287,8 @@ def exercise_tree(name, home, job, task):
                           not panel.work.page_categories, "failed pair left an action or route")
                     return
                 navigate(text, "opened", mode="enter", draft=draft)
+                if task.endswith("routing-control-pair"):
+                    stop_metrics["pointer_positions"] = len(pointer_positions)
                 check(not menu or target_window() != hwnd, "missed preferences")
                 check(panel.summary.cget("text") == "Both settings found" and
                       state() == (34,2,1,1,0,1,0), "partial page accepted")
@@ -478,15 +525,13 @@ def exercise_tree(name, home, job, task):
         def verify_rings(text, count, *, interrupt=False):
             # Start with the destination selected, so navigation pointers
             # cannot be mistaken for a control ring.
-            from skyfall import tree_navigation
-            from skyfall.windows import helper_process
             before = state()
             helper = []
             concurrent = set()
 
             @contextmanager
             def record(*args, **kwargs):
-                with helper_process(*args, **kwargs) as (process, receive):
+                with timed_helper(*args, **kwargs) as (process, receive):
                     helper.append(process.pid)
                     yield process, receive
 
@@ -1006,14 +1051,15 @@ def exercise_tree(name, home, job, task):
     run.finish(False)
     if menu:
         return dict(statuses=results, selections=selections, decoy_actions=actions, model_calls=calls.call_count,
-                    panel_ms=durations, **stop_metrics,
+                    panel_ms=durations, helper_ms=traces, **stop_metrics,
                     speech=ai or task in ("menu-uia-sidebar-routing-control-pair", "menu-pages", "menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
                     relocated=ai, reused="present" in results,
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
     if mode in ("sheets", "documents", "standalone") or mode.startswith("sidebar"):
         return dict(statuses=results, selections=selections, lazy_loads=loaded, decoy_actions=actions, panel_ms=durations,
-                    speech=task in ("sheet-intent", "sheets"), model_calls=calls.call_count, ring_positions=len(layers),
+                    helper_ms=traces, **stop_metrics, speech=task in ("sheet-intent", "sheets"),
+                    model_calls=calls.call_count, ring_positions=len(layers),
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
     return dict(statuses=results, selections=selections, expansions=expansions, lazy_loads=loaded,

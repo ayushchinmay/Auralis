@@ -320,6 +320,13 @@ You can also pick a standalone KiCad 10 editor.
 **Preview** shows what the cursor will look for. Choose **Open page**.
 This action navigates to a page. You make any changes yourself.
 
+In the development build, the pointer moves between settings categories
+and tabs. During a search it can show **Checking category** with **Audio**,
+then **Checking tab** with **Playback**. These captions describe a search
+in progress. Wait for the result in Ask. Move the mouse or press a key
+to interrupt. Choose **Settings → Cursor & overlays → Instant** to skip
+the glide.
+
 | Picked window | Try this request |
 | --- | --- |
 | KiCad PCB Editor or Schematic Editor | “Where can I change keyboard shortcuts?” opens Preferences and selects Hotkeys. |
