@@ -91,6 +91,46 @@ class PurposeTests(TestCase):
             self.assertEqual(self.session.model_call.call_count, 3)
             work.close()
 
+    def test_inconsistent_repeated_choices_cannot_be_dispatched_or_saved(self):
+        text = "In VS Code, show me files with pending edits then show me files with pending edits"
+        self.assertFalse(self.resolve(text, "scm", "find"))
+
+    def test_picked_reuses_only_verified_clauses_and_rechecks_menu(self):
+        work = Workspace(self.session)
+        work.pid, work.handle, work.writable = 44, 71, True
+        work.check = Mock()
+        work.check.image_name.return_value = "code.exe"
+        self.router.choose_views.return_value = ("scm", "problems")
+        self.router.choose.return_value = ("bindings", 7)
+        first = "Show me files with pending edits"
+
+        def execute(text):
+            return work.navigate(text, ai=True, stop=self.stop, boundary=(2, 6))
+
+        with (patch("skyfall.ask.os", SimpleNamespace(name="nt")),
+              patch.object(nav, "navigate_many", return_value=["opened", "opened"]) as move):
+            self.assertEqual(execute(SINGLE).outcome, "opened")
+            self.assertIn("Reused", execute(first + " then open Output").detail)
+            self.assertEqual(move.call_args.args[3], (("code", "scm"), ("code", "output")))
+            self.session.model_call.assert_called_once()
+            reply = execute(first + " then show me the shortcut keys for commands")
+            self.assertIn("only the new steps", reply.detail)
+            self.assertEqual(move.call_args.args[3], (("code", "scm"), ("code", "bindings")))
+            self.router.choose.assert_called_once()
+            prompt = self.router.choose.call_args.args[0]
+            self.assertNotIn("pending edits", prompt)
+            self.assertIn("shortcut keys", prompt)
+            self.assertNotIn("pending edits", repr(work.view_meanings))
+            move.return_value = ["present"]
+            self.assertIn("Reused", execute(first).detail)
+            self.assertEqual(self.session.model_call.call_count, 2)
+            with patch.dict(goals._CODE, scm=("changed menu", "edits")):
+                self.router.choose.return_value = ("abstain", 7)
+                self.assertEqual(execute(first).outcome, "abstain")
+                self.assertEqual(self.session.model_call.call_count, 3)
+            self.assertEqual(move.call_count, 4)
+            work.close()
+
     def test_ordered_menus_preserve_app_scope_and_exclude_exact_steps(self):
         self.assertFalse(app_sequence.parse(PAIR))
         self.assertIsNone(nav.named_app(PAIR, ai=True))

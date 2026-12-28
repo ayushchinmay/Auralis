@@ -1,5 +1,17 @@
 # Open Computer Use measurements
 
+## Reusing individual VS Code views on Windows
+
+Run `python -B -m benchmarks.editor_navigation_lab code/picked-reuse`
+on a Windows lab branch with the default Ollama port free. A disposable
+VS Code profile and a local qwen3.5:4b router verified Source Control
+and Problems. Repeating both views and then replacing Problems with
+Output succeeded while model calls were set to fail the test. Changing
+the second step again to a description of Keyboard Shortcuts sent just
+that one question to the router. An independent UI Automation observer
+checked the final view of all four requests. Input timing was simulated
+on the private desktop. The 2,048-token model probe reported no VRAM spill.
+
 ## Windows 0.170.0 installer
 
 The [Windows x64 installer](SHA256SUMS-0.170.0.txt) passed the temporary

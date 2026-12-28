@@ -634,11 +634,18 @@ request before navigation. The model receives the descriptions and
 matching view choices, without any live file contents or screen captures.
 This opens views only. It does not list the files or fix the warnings.
 
-Up to eight verified view plans stay in memory for that connection.
-Repeat the same wording to reuse one. The app checks the current budget,
-window and each destination. A failed replay drops the plan. Disconnect,
-clear hints or turn off local AI to forget it. Omitting an app name does
-not authorize starting a program or moving to another window.
+On the Windows development branch, try **Show me files with pending edits
+then open Output** after the example above. The app reuses the verified
+Source Control choice and opens Output directly. If you instead ask
+**Show me files with pending edits then show me the shortcut keys for
+commands**, only the new description needs the model.
+
+Up to eight verified choices stay in memory for that connection. Each
+requires the same description and menu. The app rechecks the action budget,
+window and each destination. A failed replay drops the participating
+choices. Disconnect, clear hints or turn off local AI to forget them.
+Omitting an app name does not authorize starting a program or moving to
+another window.
 
 ### Find two settings together
 

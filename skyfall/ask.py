@@ -1102,20 +1102,34 @@ class Workspace:
         if os.name != "nt" or not self.writable or not self.handle or boundary is None:
             raise ProbeError("tabs_window")
         from . import goal_views
-        from .navigation import cost, navigation_question
+        from .navigation import choice_key, cost, navigation_question, plan, reuse_goals
         lease, pid, handle = self.check, self.pid, self.handle
         image = lease.image_name()
-        group = goal_views.single(text, image, picked=True) if ai is True else None
-        key = prepared = None
-        if group and not navigation_question(text, image):
-            # Store only a digest and public route IDs. Consume before the first
-            # move, so a partial run or interruption cannot refresh this hint.
-            key = (pid, handle, sha256(text.encode("ascii")).digest())
-            saved = self.view_meanings.pop(key, None)
-            if saved and saved[0] is lease and goal_views.valid_routes(group, saved[1]):
-                prepared = (saved[1], False)
-        reused = prepared is not None
-        if not reused:
+        group = None
+        if ai is True and not plan(text, image) and not navigation_question(text, image):
+            group = goal_views.single(text, image, picked=True)
+        if group:
+            # Consume every participating choice before planning. A changed
+            # window, partial result or interruption cannot refresh any of them.
+            saved = {}
+            for purpose in group:
+                if purpose.exact:
+                    continue
+                digest = choice_key(purpose)
+                entry = self.view_meanings.pop((pid, handle, digest), None)
+                if entry and entry[0] is lease:
+                    saved[digest] = entry[1]
+            narrowed = reuse_goals(group, saved, ai=True)
+            reused = narrowed != group
+            if all(p.exact for p in narrowed):
+                routes = tuple((p.app, p.exact) for p in narrowed)
+                if not goal_views.valid_routes(group, routes):
+                    return Review("navigation", "No clear plan", "Try naming each view.", "abstain")
+                # Retain inferred-route restrictions even on a zero-token replay.
+                prepared = routes, True
+            else:
+                prepared = self._resolve_views(narrowed, boundary, stop, self._verify)
+        else:
             prepared = self._plan_navigation(text, image, boundary, stop, ai, self._verify)
         if isinstance(prepared, Review):
             return prepared
@@ -1126,15 +1140,26 @@ class Workspace:
         if self.check is not lease or (self.pid, self.handle) != (pid, handle) or not self.writable:
             raise ProbeError("tabs_window")
         result = self._navigate(prepared, pid, handle, self._verify, boundary, stop, spare=spare, request=text)
-        if (key and result.outcome in ("opened", "present") and not stop.is_set() and self.check is lease
+        if (group and result.outcome in ("opened", "present") and not stop.is_set() and self.check is lease
                 and self.writable and (self.pid, self.handle) == (pid, handle)
                 and goal_views.valid_routes(group, prepared[0])):
-            self.view_meanings[key] = (lease, prepared[0])
-            if len(self.view_meanings) > 8:
+            for purpose, (_, key) in zip(group, prepared[0], strict=True):
+                if not purpose.exact:
+                    self.view_meanings[pid, handle, choice_key(purpose)] = (lease, key)
+            while len(self.view_meanings) > 8:
                 self.view_meanings.pop(next(iter(self.view_meanings)))
             if reused:
-                result = replace(result, detail=result.detail + " Reused the verified route without local AI.")
+                note = (" Reused the verified route without local AI." if all(p.exact for p in narrowed)
+                        else " Local AI chose only the new steps.")
+                result = replace(result, detail=result.detail.removeprefix("Local AI chose this destination. ") + note)
         return result
+
+    def _resolve_views(self, group, boundary, stop, verify):
+        from . import goal_views
+        options = goal_views.resolve(self.session, (group,), boundary, stop, verify)
+        if options:
+            return options[0]
+        return Review("navigation", "No clear plan", "Try naming each view. No views were opened.", "abstain")
 
     def _plan_navigation(self, text, image, boundary, stop, ai, verify=None):
         from .interruption import DispatchGuard
@@ -1144,10 +1169,7 @@ class Workspace:
         if not routes and not question:
             from . import goal_views
             if ai is True and (group := goal_views.single(text, image, picked=verify is not None)):
-                options = goal_views.resolve(self.session, (group,), boundary, stop, verify)
-                if options:
-                    return options[0]
-                return Review("navigation", "No clear plan", "Try naming each view. No views were opened.", "abstain")
+                return self._resolve_views(group, boundary, stop, verify)
             return Review("navigation", "Unavailable", "No matching action for this window.", "abstain")
         limit = self.session.config["safety"]["max_batch"]
         if (not question and cost(routes) > limit) or (question and question[0] in ("chrome", "msedge") and limit < 4):

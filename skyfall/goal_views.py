@@ -267,10 +267,14 @@ def valid_routes(group, routes):
     if not group or type(routes) is not tuple or len(routes) != len(group):
         return False
     app = group[0].app
+    decisions = {}
     for purpose, route in zip(group, routes, strict=True):
         if (type(route) is not tuple or len(route) != 2 or route[0] != app or purpose.app != app
                 or type(route[1]) is not str or route[1] not in dict(purpose.choices)
                 or (purpose.exact and purpose.exact != route[1])):
+            return False
+        # One description and menu cannot establish two incompatible hints.
+        if purpose.phrase and decisions.setdefault(purpose.phrase, route[1]) != route[1]:
             return False
     canonical = " then ".join("Open "+nav.LABELS[key] for _, key in routes)
     return nav.plan(canonical, app+".exe") == routes

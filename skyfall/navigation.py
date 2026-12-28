@@ -214,11 +214,11 @@ class ToolContext:
         if goals and valid_routes(goals, routes):
             for goal, (_, key) in zip(goals, routes, strict=True):
                 if not goal.exact:
-                    saved[_choice_key(goal)] = key
+                    saved[choice_key(goal)] = key
         return replace(fresh, choices=tuple(saved.items())[-8:])
 
 
-def _choice_key(goal):
+def choice_key(goal):
     from hashlib import sha256
     import json
     # Include the entire candidate list. A different menu requires a new choice.
@@ -261,11 +261,15 @@ def next_goals(context, text, *, ai):
     plans = groups(text.strip()[4:], picked=context.app) if text.isprintable() and len(text) <= 240 else ()
     if len(plans) != 1:
         return ()
-    saved = dict(context.choices)
+    return reuse_goals(plans[0], dict(context.choices), ai=ai)
+
+
+def reuse_goals(goals, saved, *, ai):
+    """Restrict verified clauses to their prior IDs. Leave new choices for the router."""
     result = []
-    for goal in plans[0]:
+    for goal in goals:
         if not goal.exact:
-            key = saved.get(_choice_key(goal))
+            key = saved.get(choice_key(goal))
             if key in LABELS and key in dict(goal.choices):
                 goal = replace(goal, exact=key, choices=((key, LABELS[key]),))
             elif ai is not True:

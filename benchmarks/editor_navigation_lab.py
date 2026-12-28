@@ -242,7 +242,10 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
     run = Run()
     config = load_config(Path("config.yaml"))
     config["ollama"]["auto_pull"] = False
-    if task in ("named-page-ai", "picked-ai"):
+    if task == "picked-reuse":
+        from skyfall.local import offline
+        check(config["ollama"]["url"] == "http://127.0.0.1:11434" and offline(11434), "private daemon required")
+    if task in ("named-page-ai", "picked-ai", "picked-reuse"):
         config["ollama"].update(panel_inventory=False, prepare_on_enable=False)
     boundary = (100, hwnd)
     rows = []
@@ -465,7 +468,7 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                     panel.text.set("Open Extensions then Output")
                     panel.open_button.invoke()
                     result(["addons", "output"])
-                elif task == "picked-ai":
+                elif task in ("picked-ai", "picked-reuse"):
                     panel.text.set("Show me files with pending edits then show me unresolved compiler warnings")
                     check(not panel.navigation_action(), "implicit AI")
                     panel.checkbox.invoke()
@@ -482,6 +485,19 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                         panel.open_button.invoke()
                         result(["scm", "problems"])
                     check("Reused the verified route" in panel.detail.cget("text"), "missing replay")
+                    if task == "picked-reuse":
+                        from skyfall import goal_views
+                        with patch.object(session, "model_call", side_effect=AssertionError("unexpected inference")):
+                            panel.text.set("Show me files with pending edits then open Output")
+                            panel.open_button.invoke()
+                            result(["scm", "output"])
+                        with patch.object(goal_views, "_choose", wraps=goal_views._choose) as choose:
+                            panel.text.set("Show me files with pending edits then show me the shortcut keys for commands")
+                            panel.open_button.invoke()
+                            result(["scm", "bindings"])
+                            check(choose.call_count == 1 and [p.phrase for p in choose.call_args.args[1]]
+                                  == ["the shortcut keys for commands"], "repeated inference")
+                        options = dict(verified=rows, model=model, reused_with_fixed=True, new_questions=1)
                     panel.checkbox.invoke()
                     check(not panel.work.view_meanings and not panel.navigation_action(), "stale AI scope")
                 elif task == "ai":
@@ -508,7 +524,7 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                     check(panel.navigation_action() == "Open", "request unavailable")
                     panel.open_button.invoke()
                     result([task])
-            check(task in ("ai", "named-ai", "picked-ai") or not session.router, "unexpected inference")
+            check(task in ("ai", "named-ai", "picked-ai", "picked-reuse") or not session.router, "unexpected inference")
             panel.attach(None)
             wait()
             check(not panel.auto_open.get() and not panel.open_button.winfo_manager(), "stale permission")
