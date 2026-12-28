@@ -22,7 +22,7 @@ PREFIXES = ("circle", "point to", "underline", "draw an arrow to")
 # Keep aligned with SpeechBridge. This bounds the ASCII list, excluding
 # the four-byte frame header. Phrase count and length are independent caps.
 MAX_GRAMMAR_BYTES = 72 * 1024
-MAX_PHRASES = 2460
+MAX_PHRASES = 2500
 SPOKEN_ALIASES = {
     "Measure Tool": "ruler", "Route Differential Pair": "differential pair router",
     "Manage Footprint Libraries": "footprint libraries", "Design Rules Checker": "d r c",

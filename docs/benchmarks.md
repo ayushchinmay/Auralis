@@ -6,7 +6,9 @@ In disposable offline profiles, a synthetic voice request generated a
 normal board in Chrome and a hard board in Edge. After approval, the
 cursor filled 51 and 56 cells respectively. A separate UI Automation
 reader checked every row, column, box and original clue. Undo restored
-both starting grids. Neither turn called a model. These were private
+both starting grids. With 12 additional full-length routine names,
+the same commands filled and restored 51 and 54 cells respectively.
+None of these turns called a model. These were private
 desktop trials with simulated foreground input.
 
 Run from a Windows lab branch with

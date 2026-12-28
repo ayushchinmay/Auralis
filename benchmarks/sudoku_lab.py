@@ -80,7 +80,7 @@ def fresh_puzzle(panel, app, children, requested, run, wait, generated):
     with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
         audio = synthesize(sample, command.lower(), "Zira")
         draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
-                           ask=True, browser="named")
+                           ask=True, browser="named", routine_names=tuple("A"*31+c for c in "abcdefghijkl"))
     check(draft.text == command, "wrong generated board command")
     with patch.object(sudoku, "generate", track):
         panel.voice_draft(draft)
