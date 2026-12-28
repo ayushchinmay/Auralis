@@ -1,9 +1,9 @@
-# Install Open Computer Use 0.162.0
+# Install Open Computer Use 0.163.0
 
 ## Install the Windows preview
 
-1. Get **Open-Computer-Use-0.162.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.162.0.txt)
+1. Get **Open-Computer-Use-0.163.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.163.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -19,7 +19,7 @@ running it. You can skip the tour or reopen it with **Tour**. It stores a
 completion marker in the local profile. No model, microphone or browser is
 needed for the lesson.
 
-**Try the animated pointer in Windows 0.162.0.** With an English Chrome
+**Try the animated pointer in Windows 0.163.0.** With an English Chrome
 window open, type “Where is the Task Manager in Chrome?” in Ask.
 Review the destination and choose **Open**. The on-screen pointer
 follows the menu while your physical mouse stays put. Moving your
@@ -320,7 +320,7 @@ You can also pick a standalone KiCad 10 editor.
 **Preview** shows what the cursor will look for. Choose **Open page**.
 This action navigates to a page. You make any changes yourself.
 
-In Windows 0.162.0, the pointer moves between settings categories
+In Windows 0.163.0, the pointer moves between settings categories
 and tabs. During a search it can show **Checking category** with **Audio**,
 then **Checking tab** with **Playback**. These captions describe a search
 in progress. Wait for the result in Ask. Move the mouse or press a key
@@ -535,7 +535,7 @@ values from the window go to an AI model.
 
 ### Read an audio buffer duration
 
-In Windows 0.162.0, pick a trusted app and
+In Windows 0.163.0, pick a trusted app and
 say or type **Open preferences and read sample rate and buffer size**.
 If the dialog is already selected, use **Read sample rate and buffer size
 in preferences**. Preview shows the planned search. Choose **Open page**
@@ -700,7 +700,7 @@ The cursor opens **Edit → Preferences** and selects **Audio Settings**.
 Leave it open for your next request. “Open preferences in Audacity”
 alone keeps the current page selected.
 
-In Windows 0.162.0, ask **What is my buffer length
+In Windows 0.163.0, ask **What is my buffer length
 in Audacity?** or choose **App guide > Tools > Audacity > Audio timing**.
 The assistant reads the buffer length in milliseconds and the project
 and default sample rates. Replay reads the current values again. This is
@@ -784,13 +784,13 @@ The badge accepts no clicks and displays no file names or request text.
 Moving the mouse or pressing a key dismisses it on the next input check,
 so the stop message may only be visible in **Ask**. Very short steps can
 finish before the badge appears. The display does not control cancellation.
-In Windows 0.162.0, the same setting also shows **Thinking** during
+In Windows 0.163.0, the same setting also shows **Thinking** during
 local AI requests lasting over 200 ms. The indicator expires after 10 seconds
 even if the model is still busy. Moving the mouse, typing or switching focus
 hides it. **Instant** keeps the dots, progress ring and listening meter still.
 The microphone indicator has its own switch in Voice.
 
-In Windows 0.162.0, **Show task progress by the cursor**
+In Windows 0.163.0, **Show task progress by the cursor**
 also covers [voice review prompts](voice-review.png). After listening,
 a small bubble can point you back to Ask for review, an unclear command,
 or a missing app. Select **Open with AI** or **Reuse views** in the panel
@@ -807,7 +807,7 @@ then open my Downloads folder”. The first Downloads is Chrome history.
 The second is your Windows folder. To select a file instead, replace the
 last step with “select the newest PDF in Downloads”.
 
-Windows 0.162.0 also accepts a named workflow before
+Windows 0.163.0 also accepts a named workflow before
 Explorer. Try saying "Open Chrome to investigate missing downloads then
 find newest PDF in Downloads". Chrome visits its history and download
 settings. Explorer selects the newest eligible PDF in the Windows
@@ -861,7 +861,7 @@ If the window closed or changed identity, the sequence stops. Replay and
 saved routines remember the return instruction and check the windows
 again on each run.
 
-**Open a tool on return (Windows development branch).** Say "Open
+**Open a tool on return (Windows 0.163.0).** Say "Open
 Chrome and Visual Studio Code then switch back to Chrome and open
 Downloads". Or type "Open Search in VS Code then open Extensions in
 Chrome then switch back to VS Code and open Source Control". Follow
@@ -991,7 +991,7 @@ views in order. Choose **Run plan** to start the named apps if needed.
 These requests open the tools for inspection. They do not analyze the
 contents of a log, run a build, end processes or change settings. Some
 views share a panel, so the last view can replace the previous one.
-In Windows 0.162.0, say "Open favorites in Edge" or
+In Windows 0.163.0, say "Open favorites in Edge" or
 "Open downloads in Edge". The cursor uses the header button in the
 English Edge flyout. It checks the browser-owned flyout and verifies
 the full page at `edge://favorites/` or `edge://downloads/`. The page
@@ -1012,12 +1012,12 @@ the table reorders. Only visible rows labeled as tabs enter the comparison.
 A shared process can account for more than one tab. The reading does
 not establish which page caused a slowdown.
 
-In 0.162.0, a verified comparison at the end of a request
+In 0.163.0, a verified comparison at the end of a request
 shows the row and memory beside the cursor for up to 4.5 seconds. A tie
 shows the first matching row. The badge uses **Show multi-app progress
 by the cursor** even for a single browser. The process ID stays in **Ask**.
 
-In Windows 0.162.0, try "Which Chrome tab uses the most CPU?"
+In Windows 0.163.0, try "Which Chrome tab uses the most CPU?"
 or "Which tab is using the most CPU in Edge?" To start the browser
 with launch permission, say "Open Chrome to check tab CPU usage".
 Keep the Task, CPU and Process ID columns visible in the English
@@ -1029,7 +1029,7 @@ The assistant never ends a process or closes a tab during this check.
 
 ### Continue in the same app
 
-In Windows 0.162.0, start in Ask without a picked window.
+In Windows 0.163.0, start in Ask without a picked window.
 After a verified app request, type or say **Now open** followed by a tool
 name. The previous app determines the destination. For example, try these
 with a single running window of each app.
@@ -1049,7 +1049,7 @@ or choose a replacement window for a follow-up. If the previous window is
 unavailable, a dialog blocks navigation or the command is unfamiliar, name
 the app again. The **Now open** command uses built-in routes without a model.
 
-### Return to the previous tool (Windows development branch)
+### Return to the previous tool (Windows 0.163.0)
 
 With no window picked in Ask, try **Open Search in VS Code**, then
 **Now open Extensions**. Type or say **Now open the previous view**
@@ -1065,7 +1065,7 @@ window stops the request.
 
 ### Describe the next view in the same app
 
-In Windows 0.162.0, start in **Ask** with no picked window.
+In Windows 0.163.0, start in **Ask** with no picked window.
 Try **Open Search in VS Code**, then type or say **Now show me the files changed
 with Git**. With **Use local AI for unfamiliar phrases** enabled, select
 **Preview** to see the possible views before the model runs. Choose
@@ -1102,7 +1102,7 @@ new descriptions, only the new ones need inference.
 
 ### Follow up on browser resource use
 
-In Windows 0.162.0, start with one running
+In Windows 0.163.0, start with one running
 browser and ask **Which Chrome tab uses the most CPU?** or name Edge.
 When Ask offers a follow-up, leave that Task Manager open. For two minutes
 after the last successful reading, type or say **What about memory?**,
@@ -1116,7 +1116,7 @@ They never start a browser. If the window changed, name the browser again.
 question, including the metric. It may use a different window after a new
 review. The follow-up window identifiers stay in memory for this session.
 
-In Windows 0.162.0, try **Which Chrome tabs
+In Windows 0.163.0, try **Which Chrome tabs
 use the most CPU and memory?** or name Edge. Start in Ask without a
 picked window. For hands-free use with a running browser, enable opening
 tools on voice and leave **Start apps if needed** off. Otherwise review
@@ -1129,7 +1129,7 @@ were unavailable. If either column cannot be verified, the assistant
 reports that instead of presenting a partial comparison.
 
 You can leave Task Manager open and ask another direct CPU or memory
-question in Windows 0.162.0. Keep one regular browser window
+question in Windows 0.163.0. Keep one regular browser window
 open alongside its Task Manager. Ask verifies both windows and takes a
 fresh reading. Multiple browser windows or profiles can make the choice
 ambiguous. Moving your mouse or pressing a key during the handoff stops
@@ -1276,7 +1276,7 @@ explicit even with AI enabled. For KiCad tools shared by both editors,
 name the editor, for example “Open preferences in KiCad PCB Editor”.
 
 The Windows installer build can show a brief click-through confirmation
-on the verified foreground window. In Windows 0.162.0, a mint
+on the verified foreground window. In Windows 0.163.0, a mint
 checkmark appears beside the result. The caption stays still as the
 pointer lands. Once fully drawn, it stays readable for 2.2 to 4.6 seconds
 depending on text length. Instant mode skips animation and keeps the same
@@ -1455,7 +1455,7 @@ verified characters. The moon and egg each count as one. The counter
 tracks characters entered. Move the mouse or press Esc to stop.
 A character already sent may appear. Check any partial entry yourself.
 
-On the Windows development branch, the assistant keeps checking for
+In Windows 0.163.0, the assistant keeps checking for
 about two seconds if the completed opening reveals rules in stages.
 It stops earlier when Rule 10 stabilizes. It never resends the entry
 to try to force the game to advance.
@@ -1545,7 +1545,7 @@ a single possible location for a digit is available. This is the app’s
 own difficulty test. If generation reaches its limit, no window opens.
 Undo restores the exact starting puzzle.
 
-In Windows 0.162.0, try **Sudoku hint** when no obvious
+In Windows 0.163.0, try **Sudoku hint** when no obvious
 move remains. A **Naked pair** means two cells in a row, column or box
 reserve two digits. A **Locked digit** means all possible positions for
 one digit in a box lie in a single row or column, or the reverse.
@@ -1712,7 +1712,7 @@ retrying. The assistant never retries a visit on its own.
 
 ### Find a topic and open its tool
 
-In Windows 0.162.0, start in **Ask** with no
+In Windows 0.163.0, start in **Ask** with no
 window selected. Choose **App guide**, then **Tools**. Type `Chrome downloads`
 to filter the offline list. Choose **Preview** to review the request or
 **Open** to go directly to Download history. Search words only filter
@@ -1933,14 +1933,14 @@ Edge. Live provider behavior still needs verification.
    settings”. For speech, use **Voice → Listen once** and say “Open privacy
    settings”. Speech uses a fixed vocabulary and can be misheard.
 
-On the Windows development branch, try "Open history in Edge" with
+In Windows 0.163.0, try "Open history in Edge" with
 English Edge. The cursor selects **History** in the browser menu, uses
 the header button in Edge's own flyout and verifies `edge://history/all`.
 This can expose private browsing activity on screen. The command does
 not search, open or delete history entries. If the flyout layout or
 address differs, navigation stops without confirming success.
 
-In Windows 0.162.0, try "Open history in
+In Windows 0.163.0, try "Open history in
 Chrome" with English Chrome. The cursor follows **History > Open history
 page** and checks `chrome://history/`. History and recently closed tabs
 may become visible on screen. The command does not search, reopen or
@@ -1949,7 +1949,7 @@ Use **Preview** in **App guide > Tools** to review the route first.
 
 ### Check Chrome camera and microphone defaults
 
-In Windows 0.162.0, keep one regular English
+In Windows 0.163.0, keep one regular English
 Chrome window open. In **Ask**, type or say "Check camera and microphone
 permissions in Chrome". Choose **Open** to run the check. Automatic navigation
 uses the same session permission as other browser tools. The check reserves
@@ -2139,7 +2139,7 @@ The existing capability, memory and response checks still apply when preparing A
    context, idle time, double-Escape interval and maximum steps.
    Under **Cursor & overlays**, choose Slow, Standard, Fast or Instant.
    **Preview** draws only inside Settings. Instant skips the motion entirely.
-   On the Windows development branch, a small blue arc rotates in the
+   In Windows 0.163.0, a small blue arc rotates in the
    cursor caption when a single navigation step takes longer than about
    half a second. It means the command is still running. Wait for the
    result in Ask to confirm success. Temporary captions between apps
@@ -2155,7 +2155,7 @@ The existing capability, memory and response checks still apply when preparing A
    `OLLAMA_NO_CLOUD=1`. Choose **Prepare AI** in the panel. The panel
    still requires separate approval for sharing labels or an image
    with the local model. Choose **Release** when finished.
-   On the Windows development branch you can start **Prepare AI** in
+   In Windows 0.163.0 you can start **Prepare AI** in
    the panel or **Write** and submit a request during loading. For a
    preview using AI, enable **Use local AI for unfamiliar phrases**.
    For a draft, select **Draft with local AI**. The request waits for

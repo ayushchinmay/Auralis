@@ -1,5 +1,26 @@
 # Open Computer Use measurements
 
+## Windows 0.163.0 installer
+
+The [checksum-pinned installer](SHA256SUMS-0.163.0.txt) upgraded
+a temporary 0.162.0 profile, retained a saved routine and settings,
+and kept a recovery copy. Restart and uninstall preserved the fixture
+note and updated preferences. The separate 0.29.0 migration fixture
+checked the GUI, locked updates, tamper refusal and a clean reinstall.
+Panel startup took 1326 and 1147 ms after migration and 1278 ms after
+reinstall on this machine.
+
+In three simulated Windows UI Automation stalls with polling enabled,
+the menu lookup stopped in 9.2 to 16.7 ms. With polling disabled for
+comparison it took 848.8 to 914.6 ms. The overlay disappeared in 6.0 to
+7.6 ms across all six trials. These are software cancellation measurements
+and exclude physical input latency.
+
+```powershell
+python -B -m benchmarks.windows_setup_lab undefined
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows development branch - Corner and diagonal control hints
 
 On three isolated WinForms grids, 24 corner requests placed a click-through
