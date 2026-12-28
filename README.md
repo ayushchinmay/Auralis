@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.155.0/Open-Computer-Use-0.155.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.156.0/Open-Computer-Use-0.156.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.155.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.156.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -51,13 +51,21 @@ transitions, choose **Settings → Cursor & overlays → Instant**, save and res
 
 This synthetic menu uses the Windows renderer. Movement is slowed four
 times and captions pause for readability. In the app, a fast action
-can finish before its caption appears.
+can finish before its caption appears. Watch the pointer [turn as a
+submenu opens](docs/menu-redirect.gif).
 
 When the second app covers the panel, the cursor shows the current step.
 Move the mouse or press a key to interrupt. If you see **Check the result**,
 return to **Ask** to see what the assistant could confirm.
 
 ![Windows progress badge showing Chrome, verified completion, an uncertain result and an interrupted sequence](docs/task-progress.png)
+
+Ask “Which Chrome tab uses the most memory?” to see the result beside
+the cursor. The badge shows a row in the browser’s Task Manager. If
+the rows move, check the process ID in **Ask**. These examples use
+synthetic values rendered by the Windows app.
+
+![Cursor showing the highest visible tab memory and a tie](docs/task-memory.png)
 
 To answer a folder question by voice, open **Ask → Voice** and check
 **Listen again once if a file request needs a folder**. Say “Find my latest
