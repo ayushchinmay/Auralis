@@ -67,6 +67,36 @@ def stop_test(panel, hold, entered):
     entered.clear()
 
 
+def waiting_draft(panel, dialog, hold, entered, calls):
+    """Stop a draft inside the manual preparation wait before sending user text."""
+    handle = panel.preparing
+    waiting = Event()
+    original = handle.done.wait
+
+    def track(timeout=None):
+        waiting.set()
+        return original(timeout)
+
+    with patch.object(handle.done, "wait", track):
+        dialog.generate.invoke()
+        wait(panel.root, lambda: waiting.is_set() or not dialog.busy)
+        check(waiting.is_set() and dialog.busy and calls == ["probe"], "draft did not wait")
+        dialog.cancel()
+        wait(panel.root, lambda: not dialog.busy)
+        check(handle.signal.cancelled.is_set() and not handle.done.is_set(), "blocked on load")
+    hold.set()
+    wait(panel.root, lambda: not panel.preparing and not panel.session.models.busy)
+    check(not dialog.text() and calls == ["probe", "release", "empty"], "late draft or missing release")
+    hold.clear()
+    entered.clear()
+    calls.clear()
+    dialog.prepare_button.invoke()
+    wait(panel.root, entered.is_set)
+    check(not panel.ai.get() and dialog.task.get() == TASK, "lost request or changed consent")
+    dialog.generate.invoke()
+    check(dialog.busy and calls == ["probe"], "unexpected work before admission")
+
+
 def exercise(panel, ai, hold, entered, calls):
     root, session = panel.root, panel.session
     if not ai:
@@ -93,13 +123,18 @@ def exercise(panel, ai, hold, entered, calls):
     dialog.task.set(TASK)
     root.update()
     check(dialog.prepare_button["text"].startswith("Loading") and not dialog.busy, "loading state")
-    hold.set()
-    wait(root, lambda: not panel.preparing and not session.models.busy, 60)
-    ready_ms = elapsed(begin)
-    check(session.release_at and dialog.prepare_button["text"].startswith("Release"), "not ready")
-    check(not dialog.text() and dialog.task.get() == TASK and calls == ["probe", "probe"], "unexpected work")
-    start = time.perf_counter_ns()
-    dialog.generate.invoke()
+    if ai:
+        wait(root, lambda: not panel.preparing and not session.models.busy, 60)
+        ready_ms = elapsed(begin)
+        check(session.release_at and dialog.prepare_button["text"].startswith("Release"), "not ready")
+        check(not dialog.text() and dialog.task.get() == TASK and calls == ["probe", "probe"], "unexpected work")
+        start = time.perf_counter_ns()
+        dialog.generate.invoke()
+    else:
+        waiting_draft(panel, dialog, hold, entered, calls)
+        ready_ms = None
+        start = time.perf_counter_ns()
+        hold.set()
     wait(root, lambda: not dialog.busy, 60)
     draft_ms = elapsed(start)
     text = dialog.text().lower()
@@ -123,11 +158,14 @@ def exercise(panel, ai, hold, entered, calls):
                 idle_ms=round(idle_ms, 3), calls=flow, preview_only=True, verified=True)
 
 
-def early_preview(panel, overlap, calls):
+def early_preview(panel, overlap, calls, *, manual=False):
     """Submit during preparation. Only the in-memory practice tabs are connected."""
     session, root = panel.session, panel.root
     check(not panel.ai.get() and not session.pid and not session.router, "unexpected initial target")
     begin = time.perf_counter_ns()
+    if manual:
+        panel.prepare_button.invoke()
+        check(panel.preparing and not panel.ai.get(), "manual preparation enabled AI")
     panel.checkbox.invoke()
     check(panel.ai.get() and bool(panel.preparing) == overlap, "opt-in state")
     start = time.perf_counter_ns()
@@ -140,6 +178,7 @@ def early_preview(panel, overlap, calls):
     panel.text.set("Switch to the tab immediately after this one")
     wait(root, lambda: elapsed(begin) >= 3000)
     check(all(item == "probe" for item in calls), "unexpected work before submission")
+    during_load = session.models.busy
     start = time.perf_counter_ns()
     panel.preview()
     wait(root, lambda: not panel.busy, 60)
@@ -151,7 +190,8 @@ def early_preview(panel, overlap, calls):
     panel.checkbox.invoke()
     wait(root, lambda: not panel.busy and not session.models.busy and not session.router)
     check(calls[-2:] == ["release", "empty"] and not session.models.failed.is_set(), "release failed")
-    return dict(overlap=overlap, direct_ms=direct_ms, preview_ms=preview_ms, total_ms=total_ms,
+    return dict(overlap=overlap, manual=manual, during_load=during_load,
+                direct_ms=direct_ms, preview_ms=preview_ms, total_ms=total_ms,
                 calls=calls, preview_only=True)
 
 
@@ -196,7 +236,7 @@ def main(ai=False, mode=None):
         raise SystemExit("Requires a lab branch. Live local AI here is Windows only.")
     run, config = Run(), load_config(Path("config.yaml"))
     if mode:
-        config["ollama"]["prepare_on_enable"] = mode != "baseline"
+        config["ollama"]["prepare_on_enable"] = mode not in ("baseline", "manual")
         config["ollama"]["prepare_after_idle"] = mode == "idle-overlap"
     config["roles"]["reflex_router"]["keep_alive"] = "5s"
     hold, entered, calls = Event(), Event(), []
@@ -240,7 +280,7 @@ def main(ai=False, mode=None):
                 if mode.startswith("idle-"):
                     result = after_idle(panel, mode == "idle-overlap", calls)
                 else:
-                    result = early_preview(panel, mode == "overlap", calls)
+                    result = early_preview(panel, mode in ("overlap", "manual"), calls, manual=mode == "manual")
             else:
                 result = exercise(panel, ai, hold, entered, calls)
             check(not any(v in str(run.events) for v in ("Alex", "Friday")), "private log")
@@ -259,6 +299,6 @@ def main(ai=False, mode=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ai", action="store_true")
-    parser.add_argument("--typing", choices=("baseline", "overlap", "idle-baseline", "idle-overlap"))
+    parser.add_argument("--typing", choices=("baseline", "manual", "overlap", "idle-baseline", "idle-overlap"))
     args = parser.parse_args()
     main(args.ai, args.typing)

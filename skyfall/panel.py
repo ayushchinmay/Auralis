@@ -360,7 +360,9 @@ class Panel(RoutinePanel):
                 self.release_job = self.executor.submit(self.session.release_model)
             else:
                 try:
-                    self.preparing = self.session.prepare_model(helpers=self.documents is None)
+                    # A guarded request can share this load. The loader only receives
+                    # synthetic probes and never owns the user's pending action.
+                    self.preparing = self.session.prepare_model(helpers=self.documents is None, allow_wait=True)
                 except (ProbeError, RuntimeError) as error:
                     self.preparation_error = ERRORS.get(str(error), ERRORS["unavailable"])
         self.model_controls()

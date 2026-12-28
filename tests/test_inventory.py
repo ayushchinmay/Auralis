@@ -80,6 +80,18 @@ class InventoryTests(unittest.TestCase):
         panel.session.prepare_model.assert_called_once()
         self.assertTrue(panel.preparation_error)
 
+    def test_manual_prepare_allows_guarded_wait_without_enabling_ai(self):
+        for documents in (None, Mock(busy=False)):
+            panel = self.idle_panel()
+            panel.documents = documents
+            panel.cancel_preparation.return_value = False
+            panel.ai.get.return_value = False
+            Panel.toggle_preparation(panel)
+            panel.session.prepare_model.assert_called_once_with(helpers=documents is None, allow_wait=True)
+            panel.ai.set.assert_not_called()
+            self.assertIs(panel.preparing, panel.session.prepare_model.return_value)
+            self.assertFalse(panel.resume_on_insert)
+
     def test_manual_release_never_arms_idle_restart(self):
         panel = self.idle_panel()
         panel.documents = None

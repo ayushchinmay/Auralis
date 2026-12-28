@@ -3642,6 +3642,27 @@ and do not establish a comparison against other products.
 The [ten-task comparison](everyday.md) uses a single 0.68.0 build and
 separates the shared browser fixture from substitute apps and workflows.
 
+## Submitting during manual preparation
+
+On the Windows development branch, one source run with a three-second
+typing interval submitted Preview while manual preparation was still
+running. The local router selected qwen3.5:4b at 2,048 tokens, reported
+no spill, and took 3.346 s to load. Its warm synthetic probe took 135 ms.
+The suggestion appeared 4.381 s after submission and 7.388 s after
+starting preparation. The probe time alone does not measure user wait.
+
+The practice tabs received no selection. The trace showed two synthetic
+probes, one route, one release and an empty model list. A separate
+offscreen Write test held a simulated probe, cancelled the waiting draft
+and checked that the worker released the model without sending the draft.
+A fresh request generated one draft and did not save it. Both tests used
+a five-second model lifetime to exercise cleanup.
+
+```powershell
+python -B -m benchmarks.prepare_lab --ai --typing manual
+python -B -m benchmarks.prepare_lab
+```
+
 ## Preparing again after an idle release
 
 After three seconds of simulated typing, mean wait from Preview to the

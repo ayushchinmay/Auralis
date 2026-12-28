@@ -979,8 +979,11 @@ unfamiliar phrases** off unless you already enabled it. It does not
 submit your request or grant access to the screen or app labels.
 
 - Press **Loading · Stop** or Esc in the idle panel to cancel. Cleanup
-  can take longer than cancellation. If you started loading manually with
-  **Prepare AI**, wait for the **Release** countdown before asking for AI.
+  can take longer than cancellation. In 0.162.0, wait for the **Release**
+  countdown after a manual **Prepare AI**. On the Windows development
+  branch you can submit a preview or draft while loading. It waits for
+  admission and runs once. Stop cancels the wait without submitting the
+  prompt. Direct commands still work during preparation.
 - Click **Release** to free the model or let the timer run out. The
   default router stays ready for about 29 seconds after the last AI
   request. The model and private server take additional time to exit.

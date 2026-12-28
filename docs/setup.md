@@ -2143,6 +2143,13 @@ The existing capability, memory and response checks still apply when preparing A
    `OLLAMA_NO_CLOUD=1`. Choose **Prepare AI** in the panel. The panel
    still requires separate approval for sharing labels or an image
    with the local model. Choose **Release** when finished.
+   On the Windows development branch you can start **Prepare AI** in
+   the panel or **Write** and submit a request during loading. For a
+   preview using AI, enable **Use local AI for unfamiliar phrases**.
+   For a draft, select **Draft with local AI**. The request waits for
+   the synthetic checks. Press Esc or choose Stop while waiting to
+   cancel before the prompt is sent. A draft still requires review
+   before saving.
 5. Connect only to a trusted window. Start with a read-only hint such
    as `circle the Print button`. A Possible match never activates it.
 
