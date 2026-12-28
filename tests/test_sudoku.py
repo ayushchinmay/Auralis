@@ -67,10 +67,10 @@ class SudokuTests(TestCase):
             self.assertTrue(52 <= hard.count("0") <= 58)
             expected, = completions(hard)
             moves = move_plan(hard, expected)
-            self.assertTrue(any(kind in "PLTWU" for _, kind in moves))
+            self.assertTrue(any(kind in "PLTWYU" for _, kind in moves))
             board = list(hard)
             for i, kind in moves:
-                if kind in "PLTWU":
+                if kind in "PLTWYU":
                     break
                 board[i] = expected[i]
             options = {i: set("123456789") - {board[j] for j in peers[i]}
@@ -119,7 +119,7 @@ class SudokuTests(TestCase):
         _, answer = solve(puzzle)
         moves = move_plan(puzzle, answer)
         self.assertEqual(moves[0], (65, "C"))
-        self.assertEqual(set(kind for _, kind in moves), set("SRCBU"))
+        self.assertEqual(set(kind for _, kind in moves), set("SRCBUY"))
         board = list(puzzle)
 
         def houses(i):
@@ -135,6 +135,27 @@ class SudokuTests(TestCase):
             self.assertIn(digit, choices[i])
             if kind == "S":
                 self.assertEqual(choices[i], {digit})
+            elif kind == "Y":
+                from skyfall.sudoku import _deduction
+                chain = _deduction(board)[2].cells
+                self.assertTrue(3 <= len(chain) <= 6)
+                self.assertEqual(len(set(chain)), len(chain))
+                # Enumerate both alternatives at every link independently.
+                from itertools import product
+                self.assertTrue(all(len(choices[k]) == 2 for k in chain))
+                assignments = [digits for digits in product(*(choices[k] for k in chain))
+                               if all(x != y for x, y in zip(digits, digits[1:]))]
+                self.assertTrue(assignments)
+                self.assertTrue(all(any(b in group for group in houses(a))
+                                    for a, b in zip(chain, chain[1:])))
+                ends = set.intersection(*({d[0], d[-1]} for d in assignments))
+                self.assertTrue(ends)
+                reduced = {j: opts.copy() for j, opts in choices.items()}
+                for j in choices.keys() - set(chain):
+                    if all(any(j in group for group in houses(end)) for end in (chain[0], chain[-1])):
+                        reduced[j] -= ends
+                self.assertTrue(reduced[i] == {digit} or any(
+                    [j for j in group if digit in reduced.get(j, ())] == [i] for group in houses(i)))
             elif kind == "U":
                 for j, options in choices.items():
                     self.assertGreater(len(options), 1)
@@ -174,6 +195,30 @@ class SudokuTests(TestCase):
                 self.assertEqual((status, report.index, receipt), ("hint", index, None))
                 self.assertIn(proof, report.detail)
                 self.assertEqual(proc.stdin.getvalue(), f"inspect\nhint {index:02d} {digit}{kind}\n".encode())
+
+    def test_chain_hint_transmits_only_the_verified_path_and_preview_stays_passive(self):
+        for grid, move, path in (
+                ("100857493534129678009643521005300980013080702600004135300000010041030007007000300",
+                 "47 8Y", "192847"),
+                ("162857493534129678009643521005300980013080702608004135306000010041030007007000300",
+                 "76 6Y", "356258493941")):
+            for preview in (True, False):
+                proc = self.helper("clues "+grid+"\nverified", grid)
+                status, report, receipt = exchange(proc, "hint", None, preview, Mock())
+                self.assertEqual((status, report.index, receipt), ("hint", int(move[:2]), None))
+                self.assertIn("Either end rules out", report.detail)
+                message = "verify" if preview else f"hint {move} {path}"
+                self.assertEqual(proc.stdin.getvalue(), f"inspect\n{message}\n".encode())
+
+    def test_chain_requires_linked_pairs_and_a_common_peer(self):
+        from skyfall.sudoku import _chain
+        one, two, three, four = (1 << digit for digit in range(1, 5))
+        options = dict.fromkeys(range(81), 0x3fe)
+        options.update({0: one | two, 4: two | three, 40: three | one, 36: one | four})
+        self.assertEqual(_chain(options)[:2], (36, "Y"))
+        for changed in ({4: two | three | four}, {4: 0x3fe, 25: two | three},
+                        {36: 0x3fe, 63: one | four}):
+            self.assertIsNone(_chain(options | changed))
 
     def test_extra_candidate_breaks_elimination(self):
         from skyfall.sudoku import _patterns

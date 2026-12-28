@@ -65,12 +65,15 @@ $digits
                                    creationflags=subprocess.CREATE_NO_WINDOW).decode("ascii").strip()
 
 
-def fresh_puzzle(panel, app, children, requested, run, wait, generated, *, patterns=False):
+def fresh_puzzle(panel, app, children, requested, run, wait, generated, *, patterns=False, chain=False):
     from skyfall import sudoku
     make = sudoku.generate
 
     def track(check, *, hard):
         from random import Random
+        if chain:
+            generated.append("162857493534129678009643521005300980013080702608004135306000010041030007007000300")
+            return generated[-1]
         # Seed 15 requires a triple and X-Wing in the planned sequence.
         generated.append(make(check, hard=hard, rng=Random(15 if patterns else 0) if hard else None))
         return generated[-1]
@@ -115,6 +118,15 @@ def fresh_puzzle(panel, app, children, requested, run, wait, generated, *, patte
     panel.open_button.invoke()
     wait()
     check(observe(target.handle) == original and not panel.work.sudoku_receipt, "generated board not restored")
+    if chain:
+        requested.clear()  # Simulate returning focus to Ask after undo.
+        panel.text.set("Sudoku hint in " + browser)
+        panel.open_button.invoke()
+        wait()
+        check(panel.summary.cget("text") == "Sudoku hint" and "r4c9=4" in panel.detail.cget("text")
+              and "r5c6=6" in panel.detail.cget("text") and observe(target.handle) == original,
+              "chain walkthrough changed the board or failed: " + panel.summary.cget("text") +
+              " " + panel.detail.cget("text"))
     check(not panel.session.router and all(grid not in str(run.events) for grid in (original, actual)), "grid log")
     return dict(browser=browser, speech=True, hard=hard, filled=original.count("0"), restored=True, model_calls=0)
 

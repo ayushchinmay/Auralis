@@ -121,6 +121,7 @@ static partial class BrowserNav
             case 'L': return "Locked digit";
             case 'T': return "Naked triple";
             case 'W': return "X-Wing";
+            case 'Y': return "XY-chain";
             case 'U': return "Unique solution";
             default: throw new InvalidOperationException();
         }
@@ -133,15 +134,51 @@ static partial class BrowserNav
         Console.Out.Flush();
     }
 
+    static bool SudokuPeers(int a, int b)
+    {
+        return a / 9 == b / 9 || a % 9 == b % 9 ||
+               (a / 27 == b / 27 && a % 9 / 3 == b % 9 / 3);
+    }
+
+    static void TraceChain(AutomationElement doc, string address, Grid grid, string path)
+    {
+        var trail = Enumerable.Range(0, path.Length / 2).Select(n => Int32.Parse(path.Substring(2*n,2))).ToArray();
+        Require(trail.Distinct().Count() == trail.Length);
+        var labels = new string[trail.Length];
+        for (int n = 0; n < trail.Length; ++n) {
+            int i = trail[n];
+            Require(i < 81 && grid.digits[i] == '0' && grid.cells[i].Cached.ClassName == "d0" &&
+                    (n == 0 || SudokuPeers(i, trail[n-1])));
+            var choices = "123456789".Where(d => !Enumerable.Range(0,81).Any(
+                j => SudokuPeers(i,j) && grid.digits[j] == d)).ToArray();
+            Require(choices.Length == 2);
+            labels[n] = "Link " + (n+1) + "/" + trail.Length + "  " + choices[0] + " or " + choices[1];
+        }
+        for (int n = 0; n < trail.Length; ++n) {
+            Check();
+            var visible = VisibleDocument();
+            Require(visible != null && Automation.Compare(doc, visible));
+            var current = ReadGrid(doc, address);
+            Require(current.identity == grid.identity && current.digits == grid.digits);
+            PointAt(current.cells[trail[n]], labels[n]);
+            for (int tick = 0; tick < 14; ++tick) {
+                Require(!cancel.WaitOne(50));
+                Check();
+            }
+        }
+    }
+
     // A separate terminal branch. After releasing the clue mask the helper
-    // can only verify the board and optionally point to one editable cell.
+    // can only verify the board and point to blank cells or one conflict.
     static int InspectSudoku(AutomationElement doc, string address, Grid grid)
     {
         ReportClues(grid);
         string request = Console.ReadLine();
         if (request == "stop") return 0;
         bool mark = request != "verify";
-        if (mark) Require(Regex.IsMatch(request, @"\A(?:hint [0-9]{2} [1-9][SRCBPLTWU]|review [0-9]{2})\z"));
+        if (mark) Require(Regex.IsMatch(request, @"\A(?:hint [0-9]{2} [1-9](?:[SRCBPLTWU]|Y (?:[0-9]{2}){3,6})|review [0-9]{2})\z"));
+        var fields = request.Split(' ');
+        if (fields.Length == 4) TraceChain(doc, address, grid, fields[3]);
         for (int pass = 0; pass < (mark ? 2 : 1); ++pass) {
             Check();
             var visible = VisibleDocument();
@@ -149,14 +186,14 @@ static partial class BrowserNav
             var fresh = ReadGrid(doc, address);
             Require(fresh.identity == grid.identity && fresh.digits == grid.digits);
             if (mark && pass == 0) {
-                int index = Int32.Parse(request.Split(' ')[1]);
+                int index = Int32.Parse(fields[1]);
                 bool hint = request.StartsWith("hint ", StringComparison.Ordinal);
                 Require(index < 81 && fresh.cells[index].Cached.ClassName == "d0" &&
                         (fresh.digits[index] == '0') == hint);
                 Check();
                 string caption = "Check this cell";
                 if (hint) {
-                    string move = request.Split(' ')[2];
+                    string move = fields[2];
                     caption = "Try " + move[0] + " \u00b7 " + Reason(move[1]);
                 }
                 PointAt(fresh.cells[index], caption);
@@ -240,9 +277,9 @@ static partial class BrowserNav
                 ReportClues(grid);
                 command = Console.ReadLine();
                 if (command == null || command == "stop") return 0;
-                Require(Regex.IsMatch(command, @"\Amend [1-9]{81} (?:[0-9]{2}X)*(?:[0-9]{2}[SRCBPLTWU])*\z"));
+                Require(Regex.IsMatch(command, @"\Amend [1-9]{81} (?:[0-9]{2}X)*(?:[0-9]{2}[SRCBPLTWYU])*\z"));
             } else {
-                Require(Regex.IsMatch(command, @"\A(?:fill [0-9]{81} (?:[0-9]{2}[SRCBPLTWU]){1,81}|(?:undo|back) [0-9]{81})\z"));
+                Require(Regex.IsMatch(command, @"\A(?:fill [0-9]{81} (?:[0-9]{2}[SRCBPLTWYU]){1,81}|(?:undo|back) [0-9]{81})\z"));
             }
             bool restore = command.StartsWith("back ", StringComparison.Ordinal);
             Require(restore == (mode == "restoregrid"));

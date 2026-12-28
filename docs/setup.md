@@ -1589,6 +1589,16 @@ go anywhere else in those columns. Ask shows the cells or lines involved
 when the pattern forces a move. The solver still checks that the whole
 board has exactly one solution before filling it.
 
+On the Windows development branch, **Sudoku hint** can show an
+**XY-chain**. The cursor visits three to six linked cells and labels
+each with its two possible digits. Each link shares a row, column or
+box with the next. If the first cell cannot take one of its digits,
+the other choice forces the next cell's choice, and so on. When the
+last cell must then take the excluded digit, a cell that sees both
+ends cannot contain that digit. Ask shows the reasoning and the cursor
+finishes on the forced move. The walkthrough leaves all cells unchanged.
+**Preview** gives the explanation without moving the pointer.
+
 Checks and hints use the fixed clues alone to establish a unique solution.
 If a player entry rules out that solution, “Solve Sudoku” stops and
 identifies the first conflict. Preview skips the on-screen marker.

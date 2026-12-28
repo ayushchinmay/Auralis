@@ -1,5 +1,6 @@
 """Local, script-free Sudoku sheet and verified browser actions."""
 from base64 import b64encode
+from collections import deque
 from dataclasses import dataclass
 from functools import lru_cache
 from itertools import combinations
@@ -189,6 +190,52 @@ def _patterns(options):
     return None
 
 
+@dataclass(frozen=True, repr=False)
+class _Chain:
+    cells: tuple[int, ...]
+    explanation: str
+
+
+def _chain(options):
+    """Follow forced alternatives in cells with two candidates, shortest paths first."""
+    pairs = {i: mask for i, mask in options.items() if mask.bit_count() == 2}
+    peers = {i: set().union(*(HOUSES[u] for u in UNITS[i])) - {i} for i in pairs}
+    links = {i: sorted(peers[i].intersection(pairs)) for i in pairs}
+    queue = deque()
+    seen = set()
+    for start, mask in pairs.items():
+        low = mask & -mask
+        for excluded in (low, mask ^ low):
+            queue.append((excluded, (start,), (mask ^ excluded,)))
+    while queue:
+        excluded, cells, values = queue.popleft()
+        first, last, forced = cells[0], cells[-1], values[-1]
+        state = first, excluded, last, forced
+        if state in seen:
+            continue
+        seen.add(state)
+        # Either the start holds this digit, or the chain forces it at
+        # the other end. Eliminate it only from cells seeing both ends.
+        if len(cells) >= 3 and forced == excluded:
+            common = peers[first] & peers[last]
+            for target in sorted(common.difference(cells)):
+                if not options.get(target, 0) & excluded:
+                    continue
+                result = _forced(options, {target: excluded})
+                if result:
+                    i, why = result
+                    digit = excluded.bit_length() - 1
+                    steps = ", ".join(f"{_cell(j)}={v.bit_length()-1}" for j, v in zip(cells, values))
+                    reason = (f"If {_cell(first)} is not {digit}, then {steps}. "
+                              f"Either end rules out {digit} at {_cell(target)}. " + why)
+                    return i, "Y", _Chain(cells, reason)
+        if len(cells) < 6:
+            for j in links[last]:
+                if j not in cells and pairs[j] & forced:
+                    queue.append((excluded, cells + (j,), values + (pairs[j] ^ forced,)))
+    return None
+
+
 def _deduction(grid):
     """Rank moves on an already verified unique board."""
     used = [0] * 27
@@ -214,7 +261,7 @@ def _deduction(grid):
         single = seen & ~repeated
         if single:
             return next(i for i in cells if options.get(i, 0) & single), "RCB"[unit // 9], None
-    return (_elimination(options) or _patterns(options)
+    return (_elimination(options) or _patterns(options) or _chain(options)
             or (min(options, key=lambda i: options[i].bit_count()), "U", None))
 
 
@@ -236,9 +283,15 @@ def move_plan(grid, answer):
 
 
 def explain_step(receipt):
-    i, kind, proof = _deduction(receipt.before)
+    return _explain(_deduction(receipt.before), receipt.after)
+
+
+def _explain(move, answer):
+    i, kind, proof = move
+    if isinstance(proof, _Chain):
+        proof = proof.explanation
     row, col, box = UNITS[i]
-    digit = receipt.after[i]
+    digit = answer[i]
     reason = proof or {"S": "No other digit fits this cell.", "R": f"Only place for {digit} in row {row+1}.",
               "C": f"Only place for {digit} in column {col-8}.", "B": f"Only place for {digit} in box {box-17}.",
               "U": "Verified by searching for a unique solution."}[kind]
@@ -373,7 +426,7 @@ def generate(check, *, hard=False, rng=None):
         grid, answer = result
         check()
         if hard:
-            if grid.count("0") >= 52 and any(kind in "PLTWU" for _, kind in move_plan(grid, answer)):
+            if grid.count("0") >= 52 and any(kind in "PLTWYU" for _, kind in move_plan(grid, answer)):
                 return grid
         elif grid.count("0") >= 45:
             return grid
@@ -428,11 +481,13 @@ def inspect_board(proc, task, grid, receipt, preview, check):
         elif "0" not in grid:
             status = "complete"
         elif task == "hint":
-            i, kind = next_move(grid)
-            step = grid[:i] + answer[i] + grid[i+1:]
+            move = _deduction(grid)
+            i, kind, proof = move
             status = "hint"
-            report = Inspection("Sudoku hint", explain_step(Receipt("", grid, step)) + " No changes made.", i)
+            report = Inspection("Sudoku hint", _explain(move, answer) + " No changes made.", i)
             command = f"hint {i:02d} {answer[i]}{kind}"
+            if isinstance(proof, _Chain):
+                command += " " + "".join(f"{j:02d}" for j in proof.cells)
         else:
             status = "checked"
             report = Inspection("No mistakes found", f"{grid.count('0')} empty cells remain. No changes made.")

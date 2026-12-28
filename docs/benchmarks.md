@@ -1,5 +1,19 @@
 # Open Computer Use measurements
 
+## Windows development branch - Sudoku chain hints
+
+The Chrome offline fixture supplied a fixed 32-blank puzzle through the
+new-board generator. The panel recognized a synthesized solve request,
+filled the board, and restored the original entries on explicit undo.
+After simulated focus returned to Ask, a read-only hint traced a six-cell
+XY-chain. The test checked both endpoints in the explanation and used an
+independent UI Automation reader to confirm the original 81 digits.
+The Edge trial solved and restored a generated hard board with 56 blanks,
+including a naked triple and an X-Wing. Neither trial needed inference.
+The tests use private desktops and do not measure caption readability.
+
+Run `python -B -m benchmarks.editor_navigation_lab launch/fresh-chain-chrome launch/fresh-patterns-msedge`.
+
 ## Windows 0.164.0 installer
 
 The [Windows x64 installer](SHA256SUMS-0.164.0.txt) upgraded a temporary
