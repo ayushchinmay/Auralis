@@ -10,8 +10,16 @@ calls. A separate UI Automation read matched the reported process ID
 to the busy tab. These trials use simulated foreground and input on
 private desktops. The result is a snapshot of the visible rows.
 
+The original fixture held focus on the browser. Simulating a transfer
+to the actual Task Manager window reproduced a missed CPU reading in
+Chrome. With the fix, both browsers completed the CPU comparison and
+reused the same Task Manager for a memory question. In a separate
+Chrome trial the simulated last-input timestamp changed at the transfer.
+The request stopped before the measurement helper ran. Live foreground
+behavior on an active desktop remains unmeasured.
+
 ```powershell
-python -B -m benchmarks.editor_navigation_lab launch/sequence-cpu launch/sequence-edge-cpu
+python -B -m benchmarks.editor_navigation_lab launch/sequence-cpu launch/sequence-edge-cpu launch/sequence-cpu-stop
 ```
 
 ## Windows development build · Settings navigation

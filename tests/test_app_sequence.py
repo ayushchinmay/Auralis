@@ -362,6 +362,19 @@ class AppSequenceTests(TestCase):
                      "Open Word and Excel then switch back to Word then switch back to Excel"):
             self.assertFalse(app_sequence.parse(text, ai=True), text)
 
+    def test_existing_task_manager_requires_verified_pair_and_signed_path(self):
+        self.errors["chrome"] = "named_ambiguous"
+        with patch.object(named_window, "select_browser_pair", side_effect=ProbeError("named_ambiguous")) as pair:
+            with self.assertRaisesRegex(ProbeError, "named_ambiguous"):
+                self.send("Which Chrome tab uses the most CPU?", workspace=True, startup=True)
+            pair.assert_called_once_with("chrome", self.initial, self.stop, self.work.session.run,
+                                         (("chrome", "tasks"),), expected_path=Path("chrome.exe"))
+            pair.reset_mock()
+            with self.assertRaisesRegex(ProbeError, "named_ambiguous"):
+                self.send("Open Chrome to investigate high memory usage", workspace=True, startup=True)
+            pair.assert_not_called()
+        self.assertFalse(self.focus or self.opened or self.tools)
+
     def test_compare_memory_only_for_specific_requests(self):
         answer = self.send("Which Chrome tab uses the most memory?", workspace=True)
         self.assertIn("Measured visible tabs", answer.detail)

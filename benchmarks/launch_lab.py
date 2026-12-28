@@ -59,6 +59,7 @@ INSPECTIONS = {
     "sequence-review": ("Open VS Code to prepare for code review then open Chrome to check tab RAM usage",
                         ("code", "chrome"), ("scm", "problems", "tasks")),
     "sequence-edge-memory": ("Open Edge to investigate high memory usage", ("msedge",), ("system", "tasks")),
+    "sequence-cpu-stop": ("Open Chrome to check tab CPU usage", ("chrome",), ("tasks",)),
     "sequence-cpu": ("Open Chrome to check tab CPU usage", ("chrome",), ("tasks",)),
     "sequence-edge-cpu": ("Open Edge to check tab CPU usage", ("msedge",), ("tasks",)),
     "sequence-memory": ("Open Chrome to investigate high memory usage", ("chrome",), ("performance", "tasks")),
@@ -500,6 +501,10 @@ def inspection(panel, children, requested, run, desk, wait, task):
         panel.voice_draft(draft)
         wait()
     rows = [e for e in run.events if e["event"] in ("editor_navigation", "browser_navigation")]
+    if task == "sequence-cpu-stop":
+        check(len(children) == 1 and len(requested) == 1 and not panel.work.app_replay
+              and "% CPU" not in panel.detail.cget("text"), "continued after input")
+        return dict(interrupted=True)
     check(tuple(e["action"] for e in rows) == expected and all(e["status"] in ("opened", "present") for e in rows),
           "inspection destinations " + str([(e["action"], e["status"]) for e in rows]) + panel.detail.cget("text"))
     check(len(children) == len(requested) == len(apps), "duplicate launch")
@@ -999,8 +1004,21 @@ def exercise_start(name, home, job, task):
 
         desktop.activate = activate
         stack.enter_context(patch.object(named_window, "Desktop", return_value=desktop))
-        stack.enter_context(patch("skyfall.interruption.input_reader", return_value=lambda:
-                                  (70, requested[-1] if requested else origin)))
+        task_focus = []
+
+        def sample_input():
+            # No physical activation on an inactive desktop. Simulate Windows
+            # moving focus to the real new native Task Manager as soon as it appears.
+            if task in ("sequence-cpu", "sequence-edge-cpu", "sequence-cpu-stop") and requested and children:
+                title = "Browser Task Manager" if apps[-1] == "msedge" else "Task Manager - Google Chrome"
+                for hwnd, caption in lab.windows(desk, children[-1].pid):
+                    if caption == title:
+                        if not task_focus:
+                            task_focus.append(hwnd)
+                        return (71 if task == "sequence-cpu-stop" else 70), hwnd
+            return 70, requested[-1] if requested else origin
+
+        stack.enter_context(patch("skyfall.interruption.input_reader", return_value=sample_input))
         stack.enter_context(patch.object(launch, "subprocess", SimpleNamespace(
             DEVNULL=subprocess.DEVNULL, Popen=private_launch)))
         try:
@@ -1024,7 +1042,26 @@ def exercise_start(name, home, job, task):
             if task == "sequence-routines":
                 return routine_trial(panel, children, requested, run, desk, wait, home/"routine-data")
             if task in SEQUENCES:
+                if task == "sequence-cpu-stop":
+                    with patch("skyfall.navigation.tab_usage", side_effect=AssertionError("read after stop")) as read:
+                        result = sequence(panel, task, children, requested, run, desk, wait)
+                    check(task_focus and not read.called, "input did not interrupt before measurement")
+                    return result
                 result = sequence(panel, task, children, requested, run, desk, wait)
+                if task in ("sequence-cpu", "sequence-edge-cpu"):
+                    check(task_focus and task_focus[0] != requested[-1], "missing Task Manager focus transfer")
+                    result["task_focus"] = True
+                    # Simulate returning to Ask with the browser and its real
+                    # Task Manager still open. A second question must reuse it.
+                    requested.clear()
+                    browser = "Chrome" if apps[0] == "chrome" else "Edge"
+                    panel.text.set(f"Which {browser} tab uses the most memory?")
+                    panel.open_button.invoke()
+                    wait()
+                    check(len(children) == 1 and requested == task_focus and
+                          "MiB" in panel.detail.cget("text") and "PID" in panel.detail.cget("text"),
+                          "repeat lookup failed " + panel.detail.cget("text")[-110:])
+                    result["reuse"] = True
                 if task == "sequence-stop":
                     check(len(renderers) == 1 and senders == ["chrome"] and len(surfaces) == 1,
                           "missing pointer before stop")

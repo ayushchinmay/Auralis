@@ -236,7 +236,7 @@ class Destination:
 
 
 @contextmanager
-def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, article_app=None):
+def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, article_app=None, run=None):
     """Pin every available process and every signed executable before the first effect."""
     with ExitStack() as leases:
         panel = leases.enter_context(target.caller(boundary[1]))
@@ -260,12 +260,18 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
                     options = {"preferences": True} if navigation.preference_page(routes) else {}
                     window = leases.enter_context(named_window.select(app, stop, expected_path=path, **options))
                 except ProbeError as error:
-                    if (str(error) != "named_missing" or
-                            not (startup is True or (explicit is True and step.explicit))):
+                    if (str(error) == "named_ambiguous" and run is not None and app in ("chrome", "msedge")
+                            and step.tab_metric in ("cpu", "memory") and tuple(routes) == ((app, "tasks"),)):
+                        # Reuse only a verified Task Manager for a read. Two browser
+                        # windows or profiles never authorize choosing one by title.
+                        window = leases.enter_context(named_window.select_browser_pair(
+                            app, boundary, stop, run, routes, expected_path=path))
+                    elif str(error) == "named_missing" and (startup is True or (explicit is True and step.explicit)):
+                        if app == "explorer":
+                            launch._shell_pid(desktop, path)
+                        window = None
+                    else:
                         raise
-                    if app == "explorer":
-                        launch._shell_pid(desktop, path)
-                    window = None
                 budget += max(1, navigation.cost(routes) + int(window is None) + int(app == article_app))
                 if budget > limit:
                     raise ProbeError("sequence_limit")
@@ -387,7 +393,8 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
     from .annotations import pointer_batch
     with (ExitStack() as leases,
           destinations(steps[:app_count], prepared[:app_count], boundary, stop, startup=startup,
-                       explicit=explicit, limit=limit - int(file_goal is not None)) as (acquire, spare),
+                       explicit=explicit, limit=limit - int(file_goal is not None),
+                       run=work.session.run) as (acquire, spare),
           pointer_batch(work.session.run, stop, sum(len(option[0]) for option in prepared))):
         if file_goal:
             from . import explorer

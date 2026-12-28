@@ -939,6 +939,13 @@ a momentary reading. A dash counts as unavailable. If no numeric
 reading can be verified, the window stays open for inspection.
 The assistant never ends a process or closes a tab during this check.
 
+You can leave Task Manager open and ask another direct CPU or memory
+question in the development build. Keep one regular browser window
+open alongside its Task Manager. Ask verifies both windows and takes a
+fresh reading. Multiple browser windows or profiles can make the choice
+ambiguous. Moving your mouse or pressing a key during the handoff stops
+the request, even if Task Manager has already opened.
+
 Keep the Task, Memory (Memory footprint in Chrome) and Process ID
 columns visible. If the readings cannot be verified, Ask leaves the
 window open and reports that the comparison was unavailable. The

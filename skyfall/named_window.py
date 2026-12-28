@@ -212,7 +212,7 @@ def select(app, stop, *, expected_path=None, preferences=False):
 
 
 @contextmanager
-def select_browser_pair(app, boundary, stop, run, routes):
+def select_browser_pair(app, boundary, stop, run, routes, *, expected_path=None):
     """An existing native Task Manager can look like a second browser root."""
     import subprocess
     from .interruption import DispatchGuard
@@ -222,6 +222,11 @@ def select_browser_pair(app, boundary, stop, run, routes):
         raise ProbeError("named_ambiguous")
     desktop = Desktop()
     paths = set(_paths(app, desktop.folder))
+    if expected_path is not None:
+        path = ntpath.normcase(expected_path)
+        if path not in paths:
+            raise ProbeError("named_changed")
+        paths = {path}
 
     def snapshot(signal):
         pair = tuple(sorted(_matching(desktop, app, paths, signal)))

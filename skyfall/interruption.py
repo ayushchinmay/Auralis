@@ -28,8 +28,8 @@ def input_boundary():
     return input_reader()()
 
 
-class StopSignal:
-    """The native helper gets SYNCHRONIZE rights only, for the life of one approval."""
+class _SessionEvent:
+    """A fresh, single-use Windows event scoped to one desktop request."""
     def __init__(self):
         api = ctypes.WinDLL("kernel32", use_last_error=True)
         api.CreateEventW.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_wchar_p)
@@ -38,19 +38,37 @@ class StopSignal:
         self.api = api
         self.key = uuid4().hex
         ctypes.set_last_error(0)
-        self.handle = api.CreateEventW(None, True, False, "Local\\SkyFall-" + self.key)
+        self.handle = api.CreateEventW(None, True, False, self.prefix + self.key)
         if not self.handle or ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
             self.close()
-            raise ProbeError("tabs_input_unavailable")
-
-    def set(self):
-        if not self.api.SetEvent(self.handle):
             raise ProbeError("tabs_input_unavailable")
 
     def close(self):
         if self.handle:
             self.api.CloseHandle(self.handle)
             self.handle = None
+
+
+class StopSignal(_SessionEvent):
+    """Native helpers can only wait for the controller's stop event."""
+    prefix = "Local\\SkyFall-"
+
+    def set(self):
+        if not self.api.SetEvent(self.handle):
+            raise ProbeError("tabs_input_unavailable")
+
+
+class DispatchNotice(_SessionEvent):
+    """A separate event the browser helper signals at final dispatch."""
+    prefix = "Local\\OCU-TaskDispatch-"
+
+    def is_set(self):
+        wait = self.api.WaitForSingleObject
+        wait.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
+        result = wait(self.handle, 0)
+        if result not in (0, 258):  # WAIT_OBJECT_0, WAIT_TIMEOUT
+            raise ProbeError("tabs_input_unavailable")
+        return result == 0
 
 
 class ApprovalStop(Event):

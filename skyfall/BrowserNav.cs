@@ -32,6 +32,7 @@ static partial class BrowserNav
     static bool edge;
     static int timeLimit = 8000;
     static EventWaitHandle cancel;
+    static string taskDispatch;
     static readonly Stopwatch timer = Stopwatch.StartNew();
     static string stage = "window";
     static NavigationPointer pointer;
@@ -179,7 +180,18 @@ static partial class BrowserNav
                 new HashSet<IntPtr>(Windows(true)).SetEquals(chain));
         Check();
         if (expand) ((ExpandCollapsePattern)pattern).Expand();
-        else ((InvokePattern)pattern).Invoke();
+        else {
+            // Signal only after the checked final menu item. No further
+            // desktop actions are permitted while identifying the new window.
+            if (taskDispatch != null) {
+                Require(label == (edge ? "Browser task manager" : "Task manager") && chain.Length == 2);
+                using (var sent = EventWaitHandle.OpenExisting(@"Local\OCU-TaskDispatch-" + taskDispatch,
+                                                              EventWaitHandleRights.Modify))
+                    Require(sent.Set());
+                Check();
+            }
+            ((InvokePattern)pattern).Invoke();
+        }
     }
     static string Title(IntPtr h)
     {
@@ -368,17 +380,16 @@ static partial class BrowserNav
                 return "verify";
             return section ? OpenSection(action, "settings") : "opened";
         }
-        // Task Manager opens a separate foreground window. A focus handoff
-        // can signal the guard. Only inspect a new native window, never act.
-        var until = timer.ElapsedMilliseconds + 3000;
-        bool interrupted = false;
-        do {
-            if (!BrowserWindow(root)) break;
-            if (Windows(false).Except(before).Any(TaskWindow)) return "opened";
-            if (interrupted) break;
-            interrupted = cancel.WaitOne(35);
-        } while (timer.ElapsedMilliseconds < until);
-        return "verify";
+        IntPtr destination = IntPtr.Zero;
+        bool confirmed = DestinationWait.Confirm(cancel, 3000, Check, delegate {
+            var fresh = Windows(false).Except(before).Where(TaskWindow).ToArray();
+            if (fresh.Length != 1) return false;
+            destination = fresh[0];
+            return BrowserWindow(destination) && GetWindow(destination, 4) == IntPtr.Zero &&
+                   IsWindowEnabled(destination) && !IsIconic(destination);
+        });
+        if (!confirmed) return "verify";
+        return taskDispatch == null ? "opened" : "opened " + destination.ToInt64();
     }
     static int Main(string[] args)
     {
@@ -430,6 +441,11 @@ static partial class BrowserNav
                      args[3] == "restoregrid") && args.Length == 6) {
                     timeLimit = 55000;
                     return Sudoku(int.Parse(args[5]), args[3]);
+                }
+                if (args[3] == "tasks") {
+                    taskDispatch = Environment.GetEnvironmentVariable("OCU_TASK_DISPATCH");
+                    Require(taskDispatch == null || (taskDispatch != args[4] &&
+                        Regex.IsMatch(taskDispatch, @"\A[a-f0-9]{32}\z")));
                 }
                 Console.WriteLine(Navigate(args[3], args.Length == 6 ? args[5] : null));
             }

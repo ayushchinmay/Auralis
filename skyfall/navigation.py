@@ -1,12 +1,12 @@
 """Verified navigation for one named or picked window. The native helper receives fixed action IDs."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 from dataclasses import dataclass
 import os
 import re
 import subprocess
 
-from .interruption import DispatchGuard
+from .interruption import DispatchGuard, DispatchNotice
 from .windows import compiled_helper
 from . import editors
 
@@ -331,6 +331,46 @@ def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric):
         return usage_summary(result.stdout.rstrip(b"\r\n"), metric) if result.returncode == 0 else None
 
 
+class _TaskGuard(DispatchGuard):
+    """Allow one tentative browser-to-Task-Manager transition after final dispatch."""
+
+    def __init__(self, boundary, stop, handle, pid, dispatched):
+        super().__init__(boundary, stop, target_focus=handle)
+        self.browser, self.pid, self.dispatched = handle, pid, dispatched
+        self.popup = self.confirmed = None
+
+    def _candidate(self, hwnd):
+        from .named_window import Desktop, CHROMIUM
+        desktop = Desktop()
+        # The native helper proves the accessible TaskManagerView. This
+        # preliminary check never authorizes input to the candidate window.
+        roots = [(h, thread) for pid, h, thread in desktop.roots(CHROMIUM) if pid == self.pid]
+        return (len(roots) == 2 and {h for h, _ in roots} == {self.browser, hwnd}
+                and roots[0][1] == roots[1][1] and desktop.ready(hwnd))
+
+    def _allows_focus(self, hwnd):
+        if super()._allows_focus(hwnd):
+            return True
+        if (not hwnd or hwnd == self.boundary[1] or self.boundary[1] != self.browser
+                or self.popup is not None or not self.dispatched.is_set()
+                or (self.confirmed is not None and hwnd != self.confirmed) or not self._candidate(hwnd)):
+            return False
+        self.popup = hwnd
+        return True
+
+    def result(self, reply):
+        self.check()
+        with self.lock:
+            match = re.fullmatch(r"opened ([1-9][0-9]{0,18})", reply)
+            if match and self.dispatched.is_set():
+                self.confirmed = int(match[1])
+                if self.confirmed != self.browser and self.popup in (None, self.confirmed):
+                    return "opened"
+            if self.popup is not None or match or reply == "opened" or self.dispatched.is_set():
+                return "verify"
+            return reply
+
+
 class _VlcVideoGuard(DispatchGuard):
     """Accept one focus handoff to VLC's owned effects tool on the player thread."""
     def __init__(self, boundary, stop, handle, pid):
@@ -371,9 +411,16 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
     results = []
     editor = routes[0][0] in editors.DESTINATIONS
     video = tuple(routes) == (("vlc", "vlcvideo"),)
-    monitor = _VlcVideoGuard(boundary, stop, handle, pid) if video else DispatchGuard(boundary, stop, target_focus=handle)
+    task = routes[-1] in (("chrome", "tasks"), ("msedge", "tasks"))
+    if any(key == "tasks" for _, key in routes[:-1]):
+        from .ollama import ProbeError
+        raise ProbeError("tabs_invalid_request")
     from .annotations import pointer_batch, pointer_stream
-    with (monitor as guard, pointer_batch(run, stop, len(routes)),
+    with (closing(DispatchNotice()) if task else nullcontext() as dispatched,
+          (_TaskGuard(boundary, stop, handle, pid, dispatched) if task else
+           _VlcVideoGuard(boundary, stop, handle, pid) if video else
+           DispatchGuard(boundary, stop, target_focus=handle)) as guard,
+          pointer_batch(run, stop, len(routes)),
           checked_image(routes, pid, handle),
           compiled_helper(run, "EditorNav" if editor else "BrowserNav") as program):
         for index, (app, action) in enumerate(routes):
@@ -404,6 +451,9 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
             stream = pointer_stream(run, stop)
             env = dict(os.environ, OCU_GUIDE_MOTION=getattr(run, "motion", "standard"))
             env.pop("OCU_POINTER_STREAM", None)
+            env.pop("OCU_TASK_DISPATCH", None)
+            if task and index == len(routes) - 1:
+                env["OCU_TASK_DISPATCH"] = dispatched.key
             if stream is not None:
                 env["OCU_POINTER_STREAM"] = guard.signal.key
             try:
@@ -414,6 +464,8 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                 state = "timeout"
             else:
                 state = result.stdout.strip().decode("ascii", "replace")
+                if task and index == len(routes) - 1 and result.returncode == 0:
+                    state = guard.result(state)
                 if overflow and result.returncode == 0 and state == "opened-overflow":
                     spare -= overflow_cost
                     via_menu = "overflow"

@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 from skyfall.ask import Workspace
 from skyfall.audit import public_row
 from skyfall.interruption import ApprovalStop, DispatchGuard
-from skyfall.navigation import cost, intent, navigate, navigate_many, plan, select_section, settings_question
+from skyfall.navigation import _TaskGuard, cost, intent, navigate, navigate_many, plan, select_section, settings_question
 from skyfall.ollama import ProbeError
 from skyfall.preferences import installed_tags, prefer_tag
 from skyfall.voice import grammar_frame, guide_vocabulary, vocabulary
@@ -194,18 +194,67 @@ class BrowserNavigation(unittest.TestCase):
                          dict(event="browser_navigation", status="incomplete"))
 
     def test_no_retry_or_invented_success(self):
-        for code, output, expected in [(0, b"opened\n", "opened"), (0, b"present", "present"),
+        for code, output, expected in [(0, b"opened 10\n", "opened"), (0, b"present", "present"),
+                                       (0, b"opened", "verify"), (0, b"opened 9", "verify"),
                                        (1, b"opened", "unavailable"), (1, b"submenu", "submenu"),
                                        (0, b"verify", "verify"), (0, b"arbitrary text", "unavailable")]:
-            guard = Mock()
-            guard.signal.key = "a"*32
-            with (patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)),
+            notice = Mock(key="b"*32)
+            notice.is_set.return_value = output.startswith(b"opened")
+            with (patch("skyfall.navigation.DispatchNotice", return_value=notice),
+                  patch("skyfall.interruption.input_reader", return_value=lambda: (1, 9)),
+                  patch("skyfall.interruption.StopSignal", return_value=Mock(key="a"*32)),
                   patch("skyfall.navigation.compiled_helper", return_value=nullcontext("helper.exe")),
                   patch("skyfall.navigation.subprocess") as process):
                 process.run.return_value = SimpleNamespace(returncode=code, stdout=output)
                 self.assertEqual(navigate(Mock(), 7, 9, ("chrome", "tasks"), (1, 2), ApprovalStop(), Mock()), expected)
                 process.run.assert_called_once()
+                self.assertEqual(process.run.call_args.kwargs["env"]["OCU_TASK_DISPATCH"], "b"*32)
+                notice.close.assert_called_once()
                 self.assertEqual(process.run.call_args.args[0], ["helper.exe", "7", "9", "chrome", "tasks", "a"*32])
+
+    def test_task_focus_requires_final_dispatch_matching_identity_and_unchanged_input(self):
+        for sent, candidate, sample in ((False, True, (100, 9)), (True, False, (100, 9)),
+                                        (True, True, (101, 9)), (True, True, (101, 5))):
+            marker = Mock()
+            marker.is_set.return_value = sent
+            guard = _TaskGuard((100, 5), ApprovalStop(), 5, 13, marker)
+            guard.signal = Mock()
+            guard.sample = Mock(return_value=sample)
+            guard._candidate = Mock(return_value=candidate)
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                guard.check()
+            self.assertTrue(guard.stop.is_set())
+            guard.signal.set.assert_called_once()
+            if not sent or sample[0] != 100:
+                guard._candidate.assert_not_called()
+
+    def test_task_focus_is_provisional_until_the_native_window_matches(self):
+        for reply, status in (("opened 9", "opened"), ("opened 10", "verify"),
+                              ("opened", "verify"), ("present", "verify")):
+            marker = Mock()
+            marker.is_set.return_value = True
+            guard = _TaskGuard((100, 2), ApprovalStop(), 5, 13, marker)
+            guard.signal = Mock()
+            guard.sample = Mock(side_effect=[(100, 5), (100, 9), (100, 9), (100, 5)])
+            guard._candidate = Mock(return_value=True)
+            guard.check()
+            guard.check()
+            self.assertEqual(guard.result(reply), status)
+            guard._candidate.assert_called_once_with(9)
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                guard.check()
+
+    def test_task_focus_rejects_extra_roots_and_unrelated_threads(self):
+        guard = _TaskGuard((100, 5), ApprovalStop(), 5, 13, Mock())
+        with patch("skyfall.named_window.Desktop") as desktop:
+            desktop.return_value.ready.return_value = True
+            for other in ([(13, 9, 7), (13, 11, 7)], [(13, 9, 8)], [(14, 9, 7)], [(13, 8, 7)]):
+                desktop.return_value.roots.return_value = [(13, 5, 7), *other]
+                self.assertFalse(guard._candidate(9))
+            desktop.return_value.roots.return_value = [(13, 5, 7), (13, 9, 7)]
+            self.assertTrue(guard._candidate(9))
+            desktop.return_value.ready.return_value = False
+            self.assertFalse(guard._candidate(9))
 
     def test_focus_change_only_to_target_and_no_new_input(self):
         for change in [(100, 7), (101, 5), (101, 7)]:
