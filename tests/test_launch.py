@@ -5,13 +5,13 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from skyfall import launch, named_window, win_trust
+from skyfall import launch, named_window, web_guides, websites, win_trust
 from skyfall.ask import Workspace
 from skyfall.audit import public_row
 from skyfall.interruption import ApprovalStop
 from skyfall.navigation import plan
 from skyfall.ollama import ProbeError
-from skyfall.voice import vocabulary, grammar_frame
+from skyfall.voice import documentation_commands, vocabulary, grammar_frame
 
 
 class LaunchTests(unittest.TestCase):
@@ -39,8 +39,13 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(launch.request("Start File Explorer"), ("explorer",""))
         self.assertEqual(launch.request("Open VS Code then open Search then Problems"),
                          ("code", "open search then problems"))
+        docs = documentation_commands("named")
         for phrase, draft in phrases.items():
-            if phrase.startswith("open ") and " then " in phrase:
+            if phrase in docs:
+                # A spoken guide chain must require the separate website grant.
+                self.assertIsInstance(websites.request(draft), web_guides.Guide, phrase)
+                self.assertIsNone(launch.request(draft), phrase)
+            elif phrase.startswith("open ") and " then " in phrase:
                 app, command = launch.request(draft)
                 self.assertTrue(plan(command, app+".exe"))
         self.assertNotIn("open word", vocabulary(False, ask=True, browser="chrome.exe"))
