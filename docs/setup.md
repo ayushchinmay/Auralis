@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.175.0
+# Install Open Computer Use 0.176.0
 
 ## Install the Windows preview
 
@@ -6,8 +6,8 @@ The assistant pointer has a soft mint accent.
 It brightens while moving and stays steady in Instant mode. Your Windows
 mouse pointer stays unchanged.
 
-1. Get **Open-Computer-Use-0.175.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.175.0.txt)
+1. Get **Open-Computer-Use-0.176.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.176.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -370,7 +370,7 @@ app. The cursor opens the named tab and checks only that page. It reads
 the checkbox again on replay and never presses the button. If the page
 has no match or several matches, it returns to the starting tab when safe.
 
-In Windows 0.175.0, pick a desktop window and try **Open the tab
+In Windows 0.176.0, pick a desktop window and try **Open the tab
 where Mute is checked** or **Open the tab where the Landscape radio
 button is selected**. You can say either command with desktop voice
 commands enabled. Type an exact control name for other settings. Use
@@ -547,14 +547,14 @@ If two commands match or the target changes, it stops. Allow at least
 four steps for a submenu, dialog and page, including the first heading.
 A deeper page may need the full eight-step budget.
 
-The Windows development build can follow two distinct WPF submenus.
+Open Computer Use can follow two distinct WPF submenus.
 For example, **Open preferences and find the buffer size** can follow
 **Tools → Options → Settings → Preferences** and select the page.
 Allow at least five steps for that path. Each submenu must have an exact
 Options, Settings or Preferences label. The cursor rechecks the open
 path before each action. If an earlier menu changes, stop and inspect
 the app before retrying. Menus can remain open after interruption.
-The development build uses the verified WPF menu item's accessibility
+Open Computer Use uses the verified WPF menu item's accessibility
 default action to open it. If Windows cannot match the item to the
 same accessible control, the assistant stops without a coordinate click.
 
@@ -608,7 +608,7 @@ prepare one helper during a pause. It receives no target until the next
 request passes validation. It handles one request or exits after 20 seconds
 of inactivity. Immediate requests can still use the normal launch path.
 
-Windows 0.175.0 also prepares a helper after a successful settings
+Windows 0.176.0 also prepares a helper after a successful settings
 search in the main window. The next search checks the window, menu and
 live controls again. The helper cannot reuse a prior selection or click
 before the new request.
@@ -854,7 +854,7 @@ enough to finish navigation. The assistant does not read or change GPU
 settings. With local AI enabled, less familiar graphics questions can
 resolve to one of these four topics.
 
-In Windows 0.175.0, these questions also work with local AI off.
+In Windows 0.176.0, these questions also work with local AI off.
 
 - **Where can I use my graphics processor to speed up rendering?**
 - **How do I cap my frame rate?**
@@ -1693,7 +1693,7 @@ window or a compact menu hides **View**, it first opens **More** or
 follow the nested **File → Preferences** path. You can leave the
 window at its current size.
 
-In the Windows development build, **Open Settings in VS Code** and
+In Windows 0.176.0, **Open Settings in VS Code** and
 **Open Keyboard Shortcuts in VS Code** also work with a single tab or
 hidden tabs when VS Code opens those pages in the editor. Use one editor
 group and the English interface. The assistant checks the built-in page
@@ -2328,7 +2328,7 @@ the default denies access. Individual sites can have exceptions. This
 does not identify active recording or read site names. Use **Open camera
 settings** to navigate without requesting a reading.
 
-In the Windows development build, type **Check microphone permissions in
+In Windows 0.176.0, type **Check microphone permissions in
 Chrome then if blocked open Audio Devices in Audacity** in Ask without
 a window picked. Preview the two steps and choose **Run tools**. Both
 apps must be available before navigation starts. Enable **Start apps if

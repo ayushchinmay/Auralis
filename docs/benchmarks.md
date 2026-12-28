@@ -1,5 +1,29 @@
 # Open Computer Use measurements
 
+## Windows 0.176.0 installer
+
+The packaged agent used one local inference with `qwen3.5:4b` to match
+pending Git edits to VS Code Source Control. With Chrome's microphone
+default set to Block in a disposable profile, it verified both destinations
+and repeated the check and navigation with AI disabled. The VS Code
+single-tab and hidden-tab trials each passed six requests for Settings
+and Keyboard Shortcuts, including repeats.
+
+The nested WPF menu fixture took 5.23 s to reach the buffer size page,
+433 ms to recognize the repeat and 689 ms for the audio devices follow-up.
+The controller stopped 21 ms after simulated input during a stalled
+expansion. It also refused a command that became a toggle. These are
+individual observations on a private desktop during an upgrade test.
+The timings do not establish relative performance in third-party apps.
+
+The separate temporary profile retained settings, a routine, a sample
+note and the recovery copy after upgrading from 0.175.0 and uninstalling.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed tree/menu-uia-deeper tree/menu-uia-deeper-toggle tree/menu-uia-busy code/layout-none code/layout-single launch/sequence-permission-ai
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Local AI and Chrome permission checks
 
 In the isolated Windows source trial, the local router selected

@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.175.0/Open-Computer-Use-0.175.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.176.0/Open-Computer-Use-0.176.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.175.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.176.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -23,8 +23,16 @@ work without a language model.
 
 ## Features
 
-**New in 0.175.0** · The cursor lifts as it moves and settles on the target.
-You can also choose between two saved routines based on free RAM, VRAM
+**New in 0.176.0** · With Chrome and VS Code running, try **Check
+microphone permissions in Chrome then if blocked open Search in VS Code**.
+The assistant reads the browser default and only switches apps if it matches.
+Replay checks Chrome again. No permission is changed.
+
+The cursor can also follow two nested settings submenus in supported
+Windows apps and verify Settings or Keyboard Shortcuts in VS Code with
+single or hidden tabs.
+
+**Saved routines** · Choose between two saved routines based on free RAM, VRAM
 or disk space. Try **If free RAM exceeds 8 GB, run routine Morning setup,
 otherwise run routine Sound setup**. Review both paths before running.
 Replay checks the available capacity again.
@@ -201,12 +209,12 @@ For more detail, see the [first-run guide](docs/setup.md),
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.175.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.176.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.175.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.176.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
