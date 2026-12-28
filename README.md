@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.106.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.107.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.106.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.107.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -29,6 +29,13 @@ Playback tab” or “Open the tab with the Monitor button”. The cursor
 selects the page and leaves the control untouched. You can opt into
 automatic navigation for this connection. See
 [finding a tab by its controls](docs/setup.md#find-a-tab-by-its-controls).
+
+**Open a nested settings page.** Pick the main KiCad PCB or Schematic
+Editor and ask “Where are the color settings?” Choose **Open page**.
+The cursor opens Preferences and selects Colors under the correct editor.
+For other trusted apps with a Windows accessibility tree, try
+“Open the Colors page under Display”. See
+[settings tree navigation](docs/setup.md#open-a-nested-settings-page).
 
 **Run a sequence across apps.** Try “Open Chrome then open Downloads
 then start VS Code then open Search then Problems”. Check the preview
@@ -123,7 +130,7 @@ ribbon fixture. Compatibility with live Office builds is unverified.
 In **Ask → Pick window**, select VS Code or a standalone KiCad editor.
 Try “Open Search then Problems” in VS Code, “Open the 3D viewer” in
 KiCad PCB Editor or “Open the simulator” in KiCad Schematic Editor.
-Choose **Open** once, or enable **Open editor tools on Enter or voice**
+Choose **Open** once, or enable automatic editor navigation
 for this connection. The cursor checks the result and leaves the tool
 open. [See supported views and dialogs](docs/setup.md#open-editor-tools).
 

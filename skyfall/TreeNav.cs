@@ -1,0 +1,360 @@
+// One named path in one picked desktop tree. Only expand a collapsed
+// ancestor or select the final item, each after a fresh parent approval.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Automation;
+
+static partial class TreeNav
+{
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, int which);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+
+    static IntPtr window, owner;
+    static Process app;
+    static uint thread;
+    static long started;
+    static EventWaitHandle stop;
+    static readonly Stopwatch age = Stopwatch.StartNew();
+    static string[] labels, ids;
+    static string anchor, selected;
+    static int remaining;
+    static bool pending, kicad;
+    static InkLayer pointer;
+    static string failure = "unavailable";
+
+    static void Require(bool ok, string reason = null)
+    {
+        if (ok) return;
+        if (reason != null) failure = reason;
+        throw new InvalidOperationException();
+    }
+
+    static void Check()
+    {
+        Require(!stop.WaitOne(0), "interrupted");
+        int pid;
+        Require(age.ElapsedMilliseconds < 25000 && !app.HasExited &&
+                GetWindowThreadProcessId(window,out pid) == thread && pid == app.Id &&
+                GetAncestor(window,2) == window && GetWindow(window,4) == owner &&
+                (owner == IntPtr.Zero || (GetWindowThreadProcessId(owner,out pid) != 0 && pid == app.Id)) &&
+                IsWindowVisible(window) && IsWindowEnabled(window) && !IsIconic(window));
+    }
+
+    static string Label(string token)
+    {
+        Require(Regex.IsMatch(token,@"\A[A-Za-z0-9+/=]{4,64}\z"));
+        byte[] bytes = Convert.FromBase64String(token);
+        string label = Encoding.ASCII.GetString(bytes);
+        Require(Convert.ToBase64String(bytes) == token && label.Length >= 2 && label.Length <= 48 &&
+                Regex.IsMatch(label,@"\A[a-z][a-z0-9]*(?:[ -][a-z0-9]+){0,5}\z"));
+        return label;
+    }
+
+    static string Id(AutomationElement node)
+    {
+        int[] id = node.GetRuntimeId();
+        Require(id != null && id.Length > 0);
+        return String.Join(",",id);
+    }
+
+    static bool Plain(AutomationElement node)
+    {
+        var c = node.Current;
+        if (c.ProcessId != app.Id || c.IsPassword) return false;
+        object pattern;
+        if (node.TryGetCurrentPattern(TextPattern.Pattern,out pattern)) return false;
+        return !node.TryGetCurrentPattern(ValuePattern.Pattern,out pattern) ||
+               ((ValuePattern)pattern).Current.IsReadOnly;
+    }
+
+    static bool Safe(AutomationElement node)
+    {
+        return Plain(node) && node.Current.IsEnabled && !node.Current.IsOffscreen;
+    }
+
+    static bool Container(ControlType type)
+    {
+        return type == ControlType.Pane || type == ControlType.Group || type == ControlType.Custom ||
+               type == ControlType.Tab || type == ControlType.TabItem;
+    }
+
+    static AutomationElement Tree()
+    {
+        Check();
+        app.Refresh();
+        Require(app.StartTime.Ticks == started);
+        var root = AutomationElement.FromHandle(window);
+        Require((root.Current.ControlType == ControlType.Window || Container(root.Current.ControlType)) && Safe(root));
+        // Do not descend into documents, edits, menus, owned windows or the
+        // tree itself. Tree items are examined only at the requested depth.
+        AutomationElement tree = null;
+        var queue = new Queue<AutomationElement>();
+        if (kicad) tree = PreferencesTree(root);
+        else queue.Enqueue(root);
+        int budget = 320;
+        while (queue.Count > 0) {
+            Check();
+            var children = queue.Dequeue().FindAll(TreeScope.Children,Automation.ControlViewCondition);
+            budget -= children.Count;
+            Require(budget >= 0);
+            foreach (AutomationElement child in children) {
+                var type = child.Current.ControlType;
+                if (type == ControlType.Tree) {
+                    Require(tree == null,anchor == null ? "ambiguous" : "changed");
+                    tree = child;
+                } else if (Container(type) && Safe(child)) queue.Enqueue(child);
+            }
+        }
+        Require(tree != null && Safe(tree));
+        // A provider can hide intermediate nodes from the control view.
+        var chain = new List<string> { Id(tree) };
+        var node = tree;
+        while (!Automation.Compare(node,root)) {
+            node = TreeWalker.RawViewWalker.GetParent(node);
+            Require(node != null && chain.Count < 24 && Safe(node) &&
+                    (Automation.Compare(node,root) || Container(node.Current.ControlType)));
+            chain.Add(Id(node));
+        }
+        string key = String.Join("|",chain);
+        if (anchor == null) anchor = key;
+        Require(anchor == key,"changed");
+        return tree;
+    }
+
+    // Initialize UIA only after selecting the process DPI context.
+    static class Filters
+    {
+        public static readonly Condition Items = new AndCondition(Automation.ControlViewCondition,
+            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.TreeItem));
+        public static readonly Condition UnsafeHeader = new OrCondition(
+            new PropertyCondition(AutomationElement.IsPasswordProperty,true),
+            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit),
+            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.ComboBox),
+            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Document),
+            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Window));
+    }
+
+    static bool DirectChild(AutomationElement parent, AutomationElement item)
+    {
+        // Reject a skipped control, input, embedded document or nested
+        // window even if the control-view provider flattened its subtree.
+        var node = item;
+        for (int depth = 0; depth < 12; ++depth) {
+            node = TreeWalker.RawViewWalker.GetParent(node);
+            if (node == null) return false;
+            if (Automation.Compare(node,parent))
+                return Automation.Compare(parent,TreeWalker.ControlViewWalker.GetParent(item));
+            if (node.Current.IsControlElement || !Container(node.Current.ControlType) || !Safe(node)) return false;
+        }
+        return false;
+    }
+
+    static AutomationElement Child(AutomationElement parent, int level)
+    {
+        // Filter within UIA. Only inspect the exact candidate's patterns
+        // and ancestors, even in a tree with hundreds of other labels.
+        var items = parent.FindAll(TreeScope.Children,new AndCondition(Filters.Items,
+            new PropertyCondition(AutomationElement.IsPasswordProperty,false),
+            new PropertyCondition(AutomationElement.NameProperty,labels[level],PropertyConditionFlags.IgnoreCase)));
+        Check();
+        if (items.Count == 0) {
+            Require(ids[level] == null,"changed");
+            return null;
+        }
+        // A disabled or clipped sibling with the same label is ambiguous.
+        Require(items.Count == 1,ids[level] == null ? "ambiguous" : "changed");
+        var hit = items[0];
+        var rect = hit.Current.BoundingRectangle;
+        Require(Safe(hit) && DirectChild(parent,hit) && !rect.IsEmpty && rect.Width > 0 && rect.Height > 0 &&
+                hit.FindFirst(TreeScope.Children,Filters.UnsafeHeader) == null &&
+                String.Equals(hit.Current.Name,labels[level],StringComparison.OrdinalIgnoreCase));
+        string id = Id(hit);
+        if (ids[level] == null) {
+            Require(!ids.Contains(id));
+            ids[level] = id;
+        }
+        Require(ids[level] == id,"changed");
+        return hit;
+    }
+
+    sealed class Target
+    {
+        public Rectangle box;
+        public Action perform;
+        public bool done, selecting;
+
+        public Target(Rectangle box, Action perform, bool done, bool selecting)
+        {
+            this.box = box;
+            this.perform = perform;
+            this.done = done;
+            this.selecting = selecting;
+        }
+    }
+
+    static Target Read(int level)
+    {
+        var tree = Tree();
+        if (kicad && tree.Current.ControlType == ControlType.Pane) return ClassicPage(tree,level);
+        var parent = tree;
+        for (int i = 0; i <= level; ++i) {
+            Check();
+            var item = Child(parent,i);
+            if (item == null) return null;
+            var r = item.Current.BoundingRectangle;
+            var box = new Rectangle((int)r.X,(int)r.Y,(int)r.Width,(int)r.Height);
+            if (i == labels.Length - 1) {
+                var selector = (SelectionItemPattern)item.GetCurrentPattern(SelectionItemPattern.Pattern);
+                var container = selector.Current.SelectionContainer;
+                // Some WPF peers omit the container. Require the complete
+                // raw and control-view hierarchy on every read regardless.
+                Require(container == null || Automation.Compare(container,tree));
+                bool chosen = selector.Current.IsSelected;
+                object pattern;
+                if (tree.TryGetCurrentPattern(SelectionPattern.Pattern,out pattern)) {
+                    var state = ((SelectionPattern)pattern).Current;
+                    Require(!state.CanSelectMultiple);
+                    var entries = state.GetSelection();
+                    Require(entries.Length <= 1);
+                    string active = entries.Length == 0 ? "" : Id(entries[0]);
+                    if (selected == null) selected = active;
+                    Require(active == selected || (pending && active == ids[level]),"changed");
+                    Require(entries.Length == 0 || chosen == (active == ids[level]));
+                }
+                Check();
+                return new Target(box,selector.Select,chosen,true);
+            }
+            var expand = (ExpandCollapsePattern)item.GetCurrentPattern(ExpandCollapsePattern.Pattern);
+            var current = expand.Current.ExpandCollapseState;
+            if (i == level) {
+                Require(current != ExpandCollapseState.LeafNode,"missing");
+                Require(current == ExpandCollapseState.Expanded || current == ExpandCollapseState.Collapsed);
+                Check();
+                return new Target(box,expand.Expand,current == ExpandCollapseState.Expanded,false);
+            }
+            Require(current == ExpandCollapseState.Expanded,"changed");
+            parent = item;
+        }
+        throw new InvalidOperationException();
+    }
+
+    static void PointAt(Target target)
+    {
+        var box = target.box;
+        if (box.Width <= 0 || box.Height <= 0 || box.Width > 4000 || box.Height > 300) return;
+        var screen = System.Windows.Forms.Screen.FromRectangle(box).Bounds;
+        int pid;
+        if (!screen.Contains(box) || GetWindowThreadProcessId(WindowFromPoint(
+            new Point(box.Left + box.Width/2,box.Top + box.Height/2)),out pid) == 0 || pid != app.Id) return;
+        var ink = Ink.ForControl("point",box,screen,target.selecting ? "Select" : "Expand");
+        var bounds = InkLayer.DrawingBounds(ink,screen,1f);
+        if (pointer != null) pointer.Dispose();
+        pointer = new InkLayer(bounds);
+        pointer.Render(g => ink.Paint(g,bounds,1f,1));
+        pointer.ShowPassive();
+    }
+
+    static void Move(Target target, int level)
+    {
+        Require(remaining > 0,"limit");
+        Check();
+        PointAt(target);
+        Console.WriteLine((target.selecting ? "select " : "expand ") + (level+1));
+        Console.Out.Flush();
+        Require(Console.ReadLine() == "go","interrupted");
+        failure = "changed";
+        Check();
+        var fresh = Read(level);
+        Require(fresh != null && !fresh.done && fresh.selecting == target.selecting);
+        Check();
+        pending = true;
+        fresh.perform();
+        --remaining;
+        long deadline = age.ElapsedMilliseconds + 1050;
+        bool seen = false;
+        do {
+            var after = Read(level);
+            Require(after != null);
+            if (seen) {
+                Require(after.done);
+                pending = false;
+                return;
+            }
+            seen = after.done;
+            Require(!stop.WaitOne(seen ? 45 : 25),"interrupted");
+        } while (age.ElapsedMilliseconds < deadline);
+        throw new TimeoutException();
+    }
+
+    static string Navigate()
+    {
+        Check();
+        string line = Console.ReadLine();
+        Require(line != null && line.Length <= 340);
+        var fields = line.Split(' ');
+        Require(fields.Length >= 3 && fields.Length <= 7 && fields[0] == "tree" &&
+                Regex.IsMatch(fields[1],@"\A[1-8]\z"));
+        remaining = int.Parse(fields[1]);
+        labels = fields.Skip(2).Select(Label).ToArray();
+        ids = new string[labels.Length];
+        bool lazy = false;
+        for (int i = 0; i < labels.Length; ++i) {
+            long deadline = age.ElapsedMilliseconds + (lazy ? 1050 : 0);
+            var target = Read(i);
+            while (target == null && age.ElapsedMilliseconds < deadline) {
+                Require(!stop.WaitOne(45),"interrupted");
+                target = Read(i);
+            }
+            Require(target != null,"missing");
+            lazy = !target.done;
+            if (lazy) Move(target,i);
+            if (i == labels.Length - 1) {
+                if (lazy) return "opened";
+                failure = "changed";
+                Require(!stop.WaitOne(45),"interrupted");
+                Require(Read(i).done);
+                return "present";
+            }
+        }
+        throw new InvalidOperationException();
+    }
+
+    static int Main(string[] args)
+    {
+        string reply;
+        try {
+            kicad = args.Length == 4 && args[3] == "preferences";
+            Require((args.Length == 3 || kicad) && Regex.IsMatch(args[2],@"\A[a-f0-9]{32}\z"));
+            Require(SetProcessDpiAwarenessContext(new IntPtr(-4)));
+            window = new IntPtr(long.Parse(args[1]));
+            owner = GetWindow(window,4);
+            int pid;
+            thread = GetWindowThreadProcessId(window,out pid);
+            Require(window != IntPtr.Zero && thread != 0 && pid == int.Parse(args[0]));
+            using (app = Process.GetProcessById(pid))
+            using (stop = EventWaitHandle.OpenExisting(@"Local\SkyFall-" + args[2],EventWaitHandleRights.Synchronize)) {
+                Require(app.SessionId == Process.GetCurrentProcess().SessionId);
+                started = app.StartTime.Ticks;
+                reply = Navigate();
+            }
+        } catch (Exception) { reply = pending ? "uncertain" : failure; }
+        finally { if (pointer != null) pointer.Dispose(); }
+        Console.WriteLine(reply);
+        Console.Out.Flush();
+        return 0;
+    }
+}

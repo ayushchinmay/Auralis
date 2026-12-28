@@ -74,7 +74,7 @@ class ExplorePanelTests(TestCase):
         p.attach(18, 24)
         self.assertEqual(p.target_image, "tabexplorefixture.exe")
         self.assertFalse(p.auto_open.get() or p.allow_start.get())
-        p.auto_toggle.configure.assert_called_with(text="Open or explore tabs on Enter or voice")
+        p.auto_toggle.configure.assert_called_with(text="Open tabs or tree pages on Enter or voice")
         p.auto_toggle.pack.assert_called_once()
         p.work.explore_tabs.assert_not_called()
         p.auto_open.set(True)
@@ -84,6 +84,43 @@ class ExplorePanelTests(TestCase):
         self.assertFalse(p.auto_open.get() or p.work.tab_replay)
         self.assertFalse(panel._desktop_tabs(p))
         p.auto_toggle.pack_forget.assert_called()
+
+    def test_tree_page_routing_needs_window_and_its_own_navigation_grant(self):
+        p = self.p
+        p.text.set("Open the Colors page under Display")
+        for switch in (p.auto_sites, p.auto_sudoku, p.allow_start, p.ai):
+            switch.set(True)
+        p.voice_draft(SimpleNamespace(text=p.text.get()))
+        p.open_destination(automatic=True)
+        p.open_destination(preview=True)
+        self.assertEqual(p.navigation_action(), "Open page")
+        self.assertIn("Display", p.message.call_args.args[1])
+        self.assertFalse(p.automatic_action())
+        self.boundary.assert_not_called()
+        p.work.navigate_tree.assert_not_called()
+        p.auto_open.set(True)
+        self.assertTrue(p.automatic_action())
+        p.voice_draft(SimpleNamespace(text=p.text.get()))
+        args, kwargs = p.work.navigate_tree.call_args
+        self.assertEqual(args, (p.text.get(),))
+        self.assertIs(kwargs["stop"], p.stop)
+        self.assertEqual(kwargs["boundary"], (17, 33))
+        p.work.explore_tabs.assert_not_called()
+        p.work.navigate.assert_not_called()
+        for image in ("msedge.exe", "explorer.exe", "code.exe", "cmd.exe", None):
+            p.target_image = image
+            self.assertIsNone(p.navigation_action())
+            self.assertFalse(p.automatic_action())
+        p.target_image = "pcbnew.exe"
+        p.text.set("Where are the color settings?")
+        self.assertEqual(p.navigation_action(), "Open page")
+        p.preview_request()
+        self.assertIn("Preferences → PCB Editor → Colors", p.message.call_args.args[1])
+        p.pid_text.set("19")
+        p.pid_changed()
+        self.assertFalse(p.auto_open.get())
+        self.assertIsNone(p.navigation_action())
+        p.work.navigate_tree.assert_called_once()
 
     def test_preview_and_auto_permission_are_separate(self):
         p = self.p

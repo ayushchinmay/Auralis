@@ -1,0 +1,141 @@
+"""Test the controller without a desktop, user profile, inference or microphone."""
+from io import BytesIO
+from threading import Event
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+from skyfall import audit, tree_goals, tree_navigation, voice
+from skyfall.ask import Workspace
+from skyfall.interruption import DispatchGuard
+from skyfall.ollama import ProbeError
+from skyfall.preference_window import PreferencesGuard
+
+
+class TreeNavigationTests(TestCase):
+    def setUp(self):
+        self.stop = Event()
+        self.goal = tree_goals.request("Open settings tree Preferences > Display > Units")
+        self.child = SimpleNamespace(stdin=BytesIO())
+
+    def exchange(self, replies, *, goal=None, limit=5, progress=None):
+        def verify():
+            if self.stop.is_set():
+                raise ProbeError("tabs_cancelled")
+
+        lines = iter(replies)
+        return tree_navigation.exchange(self.child, lambda **kw: next(lines), goal or self.goal,
+                                        limit, verify, self.stop, progress)
+
+    def commands(self):
+        return self.child.stdin.getvalue().splitlines()
+
+    def test_fresh_acknowledgment_per_action(self):
+        progress = []
+        state = self.exchange(["expand 2", "select 3", "opened"], progress=lambda *row: progress.append(row))
+        self.assertEqual("opened", state)
+        self.assertEqual(progress, [(2, 3, "Expanding category"), (3, 3, "Selecting page")])
+        self.assertEqual(self.commands(), [b"tree 5 cHJlZmVyZW5jZXM= ZGlzcGxheQ== dW5pdHM=", b"go", b"go"])
+
+    def test_already_selected_and_missing_do_not_dispatch(self):
+        for state in ("present", "missing", "ambiguous", "unavailable", "changed", "uncertain"):
+            self.assertEqual(self.exchange([state]), state)
+        self.assertNotIn(b"go", self.commands())
+
+    def test_no_ack_for_invalid_reordered_or_excess_actions(self):
+        for replies, sent in ((["expand 2", "expand 2"], 1), (["expand 2", "expand 1"], 1),
+                              (["select 3", "select 3"], 1), (["select 3", "present"], 1),
+                              (["select 1"], 0), (["expand 3"], 0), (["select 5"], 0),
+                              (["invoke 3"], 0), (["opened"], 0), (["limit"], 0)):
+            with self.subTest(replies=replies):
+                self.child.stdin = BytesIO()
+                with self.assertRaises(ProbeError):
+                    self.exchange(replies)
+                self.assertEqual(self.commands().count(b"go"), sent)
+        self.child.stdin = BytesIO()
+        with self.assertRaises(ProbeError):
+            self.exchange(["expand 1", "select 3"], limit=1)
+        self.assertEqual(self.commands().count(b"go"), 1)
+
+    def test_interruption_before_action(self):
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.exchange(["select 3"], progress=lambda *args: self.stop.set())
+        self.assertNotIn(b"go", self.commands())
+
+    def test_kicad_only_shortcuts_and_voice_size(self):
+        for image, parent in (("pcbnew.exe","pcb editor"), ("eeschema.exe","schematic editor")):
+            phrases = voice.vocabulary(False, ask=True, browser=image)
+            self.assertTrue(voice.grammar_frame(phrases))
+            for phrase, page in (("where are the color settings","colors"),
+                                 ("open color settings","colors"), ("open display options","display options")):
+                self.assertEqual(tree_goals.request(phrases[phrase], image).labels, (parent, page))
+                self.assertIsNone(tree_goals.request(phrase, "other.exe"))
+        for image in ("desktop-tabs", "chrome.exe", "named", "code.exe"):
+            phrases = voice.vocabulary(False, ask=True, browser=image)
+            self.assertTrue(voice.grammar_frame(phrases))
+            self.assertNotIn("where are the color settings", phrases)
+            self.assertEqual("open the colors page under display" in phrases, image == "desktop-tabs")
+
+    def test_window_grant_and_sensitive_app_filter(self):
+        work = Mock(handle=41, pid=55, writable=True)
+        work.check.image_name.return_value = "explorer.exe"
+        with (patch.object(tree_navigation,"os",SimpleNamespace(name="nt")),
+              patch.object(tree_navigation, "compiled_helper") as helper):
+            for attr, value in (("pid", None), ("handle", 0), ("writable", False), ("pid", 55)):
+                with patch.object(work, attr, value), self.assertRaises(ProbeError):
+                    tree_navigation.navigate(work, self.goal, (7,8), self.stop, None)
+            helper.assert_not_called()
+
+    def test_audit_is_outcome_only(self):
+        session = Mock()
+        work = Workspace(session)
+        work.check = Mock()
+        work.check.image_name.return_value = "app.exe"
+        with patch.object(tree_navigation, "navigate", return_value="opened"):
+            result = work.navigate_tree(self.goal.command(), boundary=(1,2), stop=self.stop)
+        self.assertEqual(result.outcome, "opened")
+        row = dict(event="tree_navigation", status="opened")
+        session.run.emit.assert_called_once_with(row)
+        self.assertEqual(audit.public_row(dict(row, labels=self.goal.labels, pid=44)),
+                         dict(event="tree_navigation", status="verified"))
+        session.model_call.assert_not_called()
+
+    def guard(self, observed, valid=True):
+        desktop = Mock()
+        desktop.owner.return_value = None
+        with patch("skyfall.preference_window._class", return_value="wxWindowNR"):
+            guard = PreferencesGuard((77, 2), self.stop, desktop, 1, 2)
+        guard.signal = Mock()
+        guard.sample = Mock(return_value=observed)
+        guard.valid = Mock(return_value=valid)
+        return guard
+
+    def test_only_one_verified_modal_transfer_after_explicit_menu_request(self):
+        guard = self.guard((77, 3))
+        guard.opening = True
+        guard.check()
+        self.assertFalse(guard.opening)
+        self.assertEqual((guard.destination, guard.boundary), (3, (77, 3)))
+        guard.sample.return_value = (77, 4)
+        with self.assertRaises(ProbeError):
+            guard.check()
+        self.assertTrue(self.stop.is_set())
+        guard.signal.set.assert_called_once()
+
+    def test_unexpected_modal_or_changed_timestamp_cancels(self):
+        for observed, opening, valid in (((77,3), False, True), ((77,3), True, False),
+                                         ((78,3), True, True), ((78,2), True, True)):
+            self.stop.clear()
+            guard = self.guard(observed, valid)
+            guard.opening = opening
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                guard.check()
+            self.assertTrue(self.stop.is_set())
+            self.assertEqual(guard.destination, 2)
+        self.assertFalse(DispatchGuard((77,2), target_focus=2)._allows_focus(3))
+
+    def test_limit_before_menu_launch(self):
+        guard = self.guard((77,2))
+        with patch("skyfall.preference_window.compiled_helper") as helper:
+            self.assertEqual(guard.enter_preferences(Mock(), "pcbnew", 2, Mock()), ("limit", 0))
+            helper.assert_not_called()

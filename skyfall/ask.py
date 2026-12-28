@@ -578,6 +578,18 @@ class Workspace:
             return Review("navigation", launch.CATALOG[app].title,
                           "Started and verified." if launched else "Switched to the open window.", state)
 
+    def navigate_tree(self, text, *, boundary, stop, progress=None):
+        from . import tree_goals, tree_navigation
+        self.discard()
+        goal = tree_goals.request(text, self.check.image_name() if self.check else None)
+        if not goal:
+            return Review("navigation", "Check the path", "Try “Open settings tree Display > Colors”.", "abstain")
+        self._drop_adapter()
+        state = tree_navigation.navigate(self, goal, boundary, stop, progress)
+        self.session.run.emit(dict(event="tree_navigation", status=state))
+        title, detail = tree_navigation.OUTCOMES[state]
+        return Review("navigation", title, detail, state)
+
     def explore_tabs(self, text, *, boundary, stop, ai=False, progress=None):
         """Open a named tab or find a page by one accessible control. Never invoke the control."""
         from . import named_window, tab_explore

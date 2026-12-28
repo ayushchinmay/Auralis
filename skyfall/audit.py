@@ -90,13 +90,13 @@ def public_row(row):
                             "labels", "label_lab", "filter", "filter_lab", "search_lab", "search_variant",
                           "voice", "voice_lab", "endpoint_lab", "linux_lab", "linux_tabs_lab", "views", "view_lab",
                          "photos", "tour", "document", "inventory", "browser_navigation", "editor_navigation", "application",
-                         "chrome_appearance", "code_appearance", "sudoku", "rule_play"):
+                         "chrome_appearance", "code_appearance", "sudoku", "rule_play", "tree_navigation"):
         public["event"] = row["event"]
     if row.get("role") in ROLES:
         public["role"] = row["role"]
     status = row.get("status")
     public["status"] = status if isinstance(status, str) and status in STATUS_CODES else "unknown"
-    if public.get("event") in ("browser_navigation", "editor_navigation", "application"):
+    if public.get("event") in ("browser_navigation", "editor_navigation", "application", "tree_navigation"):
         # Omit which app and which section the user opened from the shared packet.
         public["status"] = "verified" if status in ("present", "opened") else "incomplete"
     if public.get("event") in ("chrome_appearance", "code_appearance"):

@@ -1343,6 +1343,39 @@ on two observations to continue. The browser can still load scripts,
 redirect or initiate a download. Sites control link titles and server
 responses. The app cannot undo network requests.
 
+## Windows settings trees
+
+Use only a trusted settings window. The picked process must belong to
+the same user, remain alive and run without elevation. A PID alone
+cannot authorize navigation. Browser, shell, credential and security
+application name filters are additional exclusions. A name filter cannot
+prove that an application is safe or that a tree is a settings tree.
+
+The helper reads only the levels of the requested path. Each step must
+match a unique label and stable ancestor identities. It refuses
+password, editable and document branches. UI Automation can expand
+ancestors and select the final item. The app can select a category
+during expansion, remember that choice or run its own handlers. A
+selection check proves the tree state only. It cannot prove that every
+control on the destination page finished loading.
+
+KiCad uses a signed, standard installation and the existing fixed
+Preferences menu command. The focus handoff is limited to the English
+Preferences dialog owned by that editor, on its thread and in its
+process. If UI Automation exposes its native tree as a pane, the
+helper checks the SysTreeView32 class and verifies item roles, names,
+accessibility IDs, parent handles and selection using Microsoft Active
+Accessibility and the native tree control. It never invokes a tree
+item's default command or confirms the dialog.
+
+The cap is eight moves or the configured batch limit, whichever is
+lower. Opening Preferences costs two moves. Each expansion and final
+selection requires a fresh acknowledgement. A changed input timestamp,
+unexpected focus, stale path or unverified step stops the sequence.
+Previous expansions can remain visible. There is no automatic rollback
+of tree navigation. Only the outcome goes to the run log. No label,
+control value or screenshot goes to a model or critic packet.
+
 ## Desktop tab discovery
 
 This Windows Ask action requires a writable connection to an explicitly

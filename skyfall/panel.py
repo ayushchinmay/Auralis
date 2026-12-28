@@ -20,6 +20,7 @@ from .routine_panel import RoutinePanel, routine_request
 from .rule_play import LABELS as RULE_ACTIONS, request as rule_request
 from .session import Session
 from .tabs import Strip
+from .tree_goals import eligible as tree_eligible, request as tree_request
 from .voice import listen
 from .views import Settings, label as view_label, meaning
 
@@ -50,6 +51,10 @@ def _picked_code(panel):
 
 def _game_browser(panel):
     return _picked_window(panel) and panel.target_image.lower() in ("chrome.exe", "msedge.exe")
+
+
+def _tree_window(panel):
+    return _picked_window(panel) and tree_eligible(panel.target_image)
 
 
 def _code_task(panel):
@@ -755,6 +760,8 @@ class Panel(RoutinePanel):
         if self.automatic_action() is True:
             self.open_destination(automatic=True)
             return
+        if tree_request(draft.text, self.target_image):
+            return self.preview_tree()
         if self.navigation_action() in TAB_ACTIONS:
             return self.preview_explore()
         if self.navigation_action() in WEB_ACTIONS:
@@ -827,6 +834,8 @@ class Panel(RoutinePanel):
 
     def automatic_action(self):
         action = self.navigation_action()
+        if action == "Open page":
+            return _tree_window(self) and self.auto_open.get() is True
         if action in TAB_ACTIONS:
             goal = _desktop_goal(self)
             return (goal is not None and self.auto_open.get() is True
@@ -874,6 +883,8 @@ class Panel(RoutinePanel):
                 return "Run routine" if self.reviewed_routine and self.routine_scope() else None
             if task := rule_request(self.text.get()):
                 return RULE_ACTIONS[task] if _game_browser(self) else None
+            if tree_request(self.text.get(), self.target_image):
+                return "Open page" if _tree_window(self) else None
             if _code_task(self):
                 return "Change VS Code" if _picked_code(self) else None
             named = self.work.pid is None and not self.pid_text.get().strip() and not self.target_image
@@ -1026,6 +1037,18 @@ class Panel(RoutinePanel):
             self.message("Switch by title", "Match one open tab locally. Titles can be misleading. "
                          "Switching can reveal the page or resume its activity.")
 
+    def preview_tree(self):
+        goal = tree_request(self.text.get(), self.target_image)
+        if not _tree_window(self) or goal is None:
+            self.message("Pick a settings window", "Use Pick window on a trusted desktop app with a visible settings tree.")
+            return
+        path = " → ".join(label.title() for label in goal.labels)
+        if self.target_image in ("pcbnew.exe", "eeschema.exe"):
+            path = "Preferences → " + path.replace("Pcb Editor", "PCB Editor")
+        self.detail.configure(height=0)
+        self.message("Open page", path + "\nOpening a category may also select it. "
+                     "The app may load content or remember your selection.")
+
     def preview_rules(self):
         if not _game_browser(self):
             self.message("Pick the game window", "Use Pick window for the game on neal.fun in Chrome or Edge.")
@@ -1087,6 +1110,8 @@ class Panel(RoutinePanel):
             if (preview or automatic or not _game_browser(self)
                     or (action != "Play opening" and not self.work.rule_receipt)):
                 return self.preview_rules()
+        if action == "Open page" and (preview or not _tree_window(self) or (automatic and not self.automatic_action())):
+            return self.preview_tree()
         if action == "Change VS Code":
             task = _code_task(self)
             if (preview or automatic or not task or not _picked_code(self)
@@ -1118,6 +1143,13 @@ class Panel(RoutinePanel):
             self.message("Stopped", "Could not monitor input. Try picking the window again.")
             return
         self.stop.clear()
+        if action == "Open page":
+            self.message("Checking settings tree…", "Move the mouse or press Esc to stop.")
+            self.dispatch(lambda: self.work.navigate_tree(
+                text, boundary=boundary, stop=self.stop,
+                progress=lambda index, total, label: self.app_updates.put((index - 1, total, label))),
+                lambda result: self.message(result.title, result.detail))
+            return
         if action in RULE_ACTIONS.values():
             self.message("Checking game…", "Move the mouse or press Esc to stop.")
             self.dispatch(lambda: self.work.play_rules(
@@ -1437,6 +1469,8 @@ class Panel(RoutinePanel):
                     self.message("Run a routine", "Use Preview to inspect the steps or Routines to manage saved names.")
                 elif rule_request(self.text.get()):
                     self.preview_rules()
+                elif tree_request(self.text.get()):
+                    self.preview_tree()
                 elif _code_task(self):
                     self.preview_code()
                 elif self.navigation_action() in PUZZLE_ACTIONS:
@@ -1464,14 +1498,22 @@ class Panel(RoutinePanel):
                     self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
             elif rule_request(self.text.get()):
                 self.preview_rules()
+            elif tree_request(self.text.get(), self.target_image) and not _desktop_tabs(self):
+                self.preview_tree()
             elif _code_task(self):
                 self.preview_code()
             elif _desktop_tabs(self):
                 if not self.auto_toggle.winfo_manager() and self.note.winfo_manager():
-                    self.auto_toggle.configure(text="Open or explore tabs on Enter or voice")
+                    self.auto_toggle.configure(text="Open tabs or tree pages on Enter or voice" if _tree_window(self)
+                                               else "Open or explore tabs on Enter or voice")
                     self.auto_toggle.pack(anchor="w", before=self.note)
-                if self.navigation_action() in TAB_ACTIONS:
+                if tree_request(self.text.get()):
+                    self.preview_tree()
+                elif self.navigation_action() in TAB_ACTIONS:
                     self.preview_explore()
+                elif _tree_window(self):
+                    self.message("Window connected", "Try “Open the Playback tab” or “Open the Colors page under Display”. "
+                                 "Use a trusted app. The selected page may load content.")
                 else:
                     self.message("Window connected", "Try “Open the Playback tab” or “Open the tab with the Monitor button”. "
                                  "Use a trusted app with one tab strip.")
@@ -1851,6 +1893,8 @@ class Panel(RoutinePanel):
             return self.request_routine(automatic=False)
         if rule_request(text):
             return self.preview_rules()
+        if tree_request(text, self.target_image):
+            return self.preview_tree()
         if _code_task(self):
             return self.preview_code()
         if self.navigation_action() in TAB_ACTIONS:
@@ -2293,7 +2337,8 @@ class Panel(RoutinePanel):
                     if requested and view == requested + ".exe":
                         self.text.set(draft)
                     category = "editor" if view in EDITOR_IMAGES else "browser"
-                    self.auto_toggle.configure(text="Open editor tools on Enter or voice" if category == "editor"
+                    self.auto_toggle.configure(text="Open editor tools or tree pages on Enter or voice" if _tree_window(self)
+                                               else "Open editor tools on Enter or voice" if category == "editor"
                                                else "Open browser tools or switch tabs by title on Enter or voice")
                     self.auto_toggle.pack(anchor="w", before=self.note)
                     if category == "browser":

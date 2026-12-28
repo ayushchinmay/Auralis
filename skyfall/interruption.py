@@ -131,6 +131,9 @@ class DispatchGuard:
         except ProbeError:
             return
 
+    def _allows_focus(self, hwnd):
+        return bool(self.target_focus and self.target_focus == hwnd)
+
     def check(self):
         with self.lock:
             if self.finished.is_set() or (self.boundary is not None and self.signal is None):
@@ -140,7 +143,7 @@ class DispatchGuard:
                     raise ProbeError("tabs_cancelled")
                 if self.sample is not None:
                     current = self.sample()
-                    if self.target_focus and current == (self.boundary[0], self.target_focus):
+                    if current[0] == self.boundary[0] and self._allows_focus(current[1]):
                         # A native popup may transfer focus from the panel to the
                         # picked browser. Never accept a changed input timestamp.
                         self.boundary, self.target_focus = current, None

@@ -111,7 +111,7 @@ class PreparedHelpers:
 
 
 # Compilation for a source install's Prepare AI stays independent of voice.
-BUNDLE_NAMES = PreparedHelpers.names + VOICE_HELPERS + ("BrowserNav", "EditorNav")
+BUNDLE_NAMES = PreparedHelpers.names + VOICE_HELPERS + ("BrowserNav", "EditorNav", "TreeNav")
 
 
 def parse_step(line, index, number):
@@ -147,7 +147,7 @@ def compiled_viewer(run):
 def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     if offscreen_controls and (name != "ControlBridge" or not branch().startswith("lab/")):
         raise ProbeError("native_blocked")
-    if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture", "BrowserNav", "EditorNav",
+    if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture", "BrowserNav", "EditorNav", "TreeNav",
                     "ReactionLab", "VisionFixture", "InkDemo", "FilterBridge", "SearchFixture",
                     "SpeechBridge", "SpeechSample", "VoiceInput", "VoiceFixture", "ViewBridge", "ViewFixture",
                     "ViewVisibility", "WakeBridge", "WakeSample", "TabExploreFixture"):
@@ -180,10 +180,13 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     if name in ("TabBridge", "TabExploreFixture", "FilterBridge", "SearchFixture", "ViewFixture", "ViewVisibility"):
         references.extend([str(framework / "WPF/PresentationCore.dll"),
                            str(framework / "WPF/PresentationFramework.dll"), "System.Xaml.dll"])
-    ink = ("TabBridge", "Annotations", "ControlBridge", "ViewBridge", "ViewFixture", "ViewVisibility", "BrowserNav", "EditorNav")
+    ink = ("TabBridge", "Annotations", "ControlBridge", "ViewBridge", "ViewFixture", "ViewVisibility", "BrowserNav", "EditorNav", "TreeNav")
     extras = [str(source.with_name("Guide.cs"))] if name in ink else []
     if name == "TabBridge":
         extras.append(str(source.with_name("TabExplore.cs")))
+    if name == "TreeNav":
+        references.append("Accessibility.dll")
+        extras.append(str(source.with_name("PreferencesTree.cs")))
     if name == "EditorNav":
         extras.append("/define:EDITOR_NAV")
         extras.extend(str(source.with_name(n)) for n in (

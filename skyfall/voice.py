@@ -305,6 +305,12 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 phrases.update(topic_commands(browser))
             if browser == "desktop-tabs":
                 phrases.update(desktop_tab_commands())
+            if browser in ("desktop-tabs", "pcbnew.exe", "eeschema.exe"):
+                from .tree_goals import vocabulary as tree_commands
+                phrases.update(tree_commands())
+                if browser != "desktop-tabs":
+                    for phrase in ("open color settings", "where are the color settings", "open display options"):
+                        phrases[phrase] = phrase.capitalize()
             if browser in IMAGES:
                 for item in DESTINATIONS[IMAGES[browser]].values():
                     phrases["open " + item.title.lower().replace("3d", "three d")] = "Open " + item.title

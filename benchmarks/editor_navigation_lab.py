@@ -73,6 +73,9 @@ def main():
             if app == "web":
                 from benchmarks.website_lab import exercise_sites
                 result = exercise_sites(name, home, job, task)
+            elif app == "tree":
+                from benchmarks.tree_lab import exercise_tree
+                result = exercise_tree(name, home, job, task)
             elif app == "rules":
                 from benchmarks.rule_editor_lab import exercise_rules
                 result = exercise_rules(name, home, job, task)
@@ -97,7 +100,7 @@ def main():
         return
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.106.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.107.0") if "--installed" in sys.argv else None
         for arg in sys.argv[1:]:
             if arg != "--installed":
                 app, _, task = arg.partition("/")
@@ -236,6 +239,9 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                 if app == "code" and (task == "options" or task.startswith("options-")):
                     from benchmarks.code_appearance_lab import exercise_options
                     options = exercise_options(task, home, desk, name, panel, wait)
+                elif task == "tree" and app in ("pcb", "schematic"):
+                    from benchmarks.kicad_tree_lab import exercise_preferences
+                    options = exercise_preferences(desk, name, pid, hwnd, panel, wait, app, run)
                 elif named:
                     from skyfall.voice import named_commands
                     panel.text.set("Open settings")

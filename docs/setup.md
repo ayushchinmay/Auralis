@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.106.0
+# Install Open Computer Use 0.107.0
 
 ## Find a tab by its controls
 
@@ -14,8 +14,8 @@ requests with labels from your app.
 | “Open the tab where I can make things bigger” | Looks for the Zoom in button. No model is needed. The zoom level stays unchanged. |
 | “Open the tab where I can undo the last change” | Finds Undo without invoking it. |
 
-Enter previews by default. Choose the action button or enable **Open or
-explore tabs on Enter or voice** for this connection. Speech supports a
+Enter previews by default. Choose the action button or enable automatic
+tab navigation for this connection. Speech supports a
 small fixed vocabulary including these examples. Type other short English
 labels. Picking another window or editing the PID clears automatic permission.
 With **Use local AI for unfamiliar phrases** enabled, descriptions outside
@@ -35,6 +35,42 @@ Choose **Review undo** to check the starting tab before returning to it.
 **Replay** previews a fresh search using the verified label. It works
 without a second model call even if the tabs have been rearranged.
 Browsers and supported editors have separate commands.
+
+## Open a nested settings page
+
+In Windows **Ask**, choose **Pick window**. Select a trusted app with
+one visible settings tree. Use the category and page names shown in
+the app. **Preview** displays the path. Choose **Open page** to run it.
+
+| Picked window | Try this request |
+| --- | --- |
+| KiCad PCB Editor or Schematic Editor | “Where are the color settings?” |
+| KiCad Preferences | “Open display options” or “Open the Colors page under Schematic Editor” |
+| A settings window with an Appearance category | “Open the Fonts page under Appearance” |
+| A tree with three levels | “Open settings tree Preferences > Display > Units” |
+| A top-level item | “Open the Hotkeys tree item” |
+
+With a standalone KiCad 10 editor selected, the cursor can open
+Preferences itself. It uses the editor you picked to disambiguate pages
+that occur in both sections. The dialog stays open. No setting is
+changed by the cursor and it never presses OK.
+
+For other desktop apps, first open the dialog containing the tree.
+Use a path of up to five short English labels starting with the top
+category. A repeated request checks the selection again. If the app
+hides the labels, scroll them into view and try again.
+
+Enter and speech preview by default. To navigate automatically for this
+connection, enable **Open tabs or tree pages on Enter or voice** or
+**Open editor tools or tree pages on Enter or voice** in KiCad. Speech
+supports fixed phrases such as “Open the Colors page under Display”
+and “Where are the color settings” in KiCad. Type other paths.
+
+Opening a category can select it, load content or save a preference
+about which page to show next. The new task clears previous tab replay
+and undo state. Move the mouse or press Esc to stop further steps.
+Check the last page after a stop, a missing label or a duplicate.
+Expanded branches and intermediate selections can remain in place.
 
 ## Open an application
 
@@ -258,8 +294,8 @@ menu in place. Press Escape to dismiss an open dropdown.
 1. In **Ask → Pick window**, select a trusted VS Code or standalone KiCad
    editor window. A typed process ID grants no menu access.
 2. Type a request. **Preview** leaves the editor unchanged. **Open** navigates
-   immediately. For repeated requests enable **Open editor tools on Enter or
-   voice**. This switch starts off and resets when the target changes.
+   immediately. For repeated requests enable automatic editor navigation.
+   This switch starts off and resets when the target changes.
 3. For voice, choose **Voice → Arm wake phrase**. Say “Hey cursor”, wait for
    Listening, then say “Open command palette” in VS Code, “Open board
    statistics” in PCB Editor or “Open electrical rules checker” in Schematic
@@ -677,8 +713,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.106.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.106.0.txt)
+1. Get **Open-Computer-Use-0.107.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.107.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

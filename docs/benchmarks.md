@@ -1,5 +1,43 @@
 # Open Computer Use measurements
 
+## Windows settings trees in 0.107.0
+
+In separate blank KiCad 10 profiles, the installed panel recognized a
+synthesized Zira voice asking “Where are the color settings?” With
+automatic navigation off, the request previewed. With it on, the
+cursor opened Preferences and selected the Colors page belonging to the
+picked editor. An independent reader checked the selection and its
+parent using the native tree control and Microsoft Active Accessibility.
+
+| One installed trial per editor | PCB Editor | Schematic Editor |
+| --- | ---: | ---: |
+| From main editor to its Colors page | 4.697 s | 3.445 s |
+| Same request with Colors already selected | 0.838 s | 0.562 s |
+| Select Display Options in the picked Preferences dialog | 3.151 s | 3.067 s |
+| Expand the other editor's branch and select its Colors page | 5.829 s | 5.156 s |
+
+Each time starts at the recognized draft or the Open page click and ends
+when the panel finishes. It excludes speech recognition, installation and
+independent inspection. These single observations include app loading
+within the dialog and may include competition for resources from the
+upgrade lab. Neither run called a language model. Both used inactive
+desktops and simulated foreground and input-clock observations. No
+competitor, user project or live microphone was involved.
+
+The separate WPF fixture reports expansion and selection events. It also
+checks a delayed child page, duplicate names, a missing item, a one-move
+budget and interruption before the last selection. This fixture selected
+the parent when expanding a category. A stop can therefore leave that
+category selected. The matching button and editable-field decoys had no
+actions. The installer preserved the prior version for recovery and
+retained preferences, a saved routine and a synthetic note through an
+upgrade from 0.106.0, restart and uninstall.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed pcb/tree schematic/tree tree/navigation
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows puzzle editor in 0.106.0
 
 Both installed browsers ran on inactive Windows desktops with temporary
