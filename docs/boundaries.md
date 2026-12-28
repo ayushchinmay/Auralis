@@ -1711,7 +1711,14 @@ caption or model prompt. Use only fixed public categories and tabs for
 exploration. Require an explicit app menu request to open preferences
 for such a search. Skip tree navigation and dedicated editor adapters.
 Compare slider, combo box, checkbox and radio button labels locally.
-Do not inspect values, edits, documents or protected controls. A literal
+Label searches do not inspect values, edits, documents or protected controls.
+Only the explicit paired audio read permits a numeric RangeValue read.
+It requires one verified slider per category on the same page, explicit
+Hz or kHz and sample units, and repeated matching layout and value checks.
+Accept whole rates of 8,000 to 768,000 Hz and 1 to 65,536 whole samples.
+Only the normalized numbers cross the helper boundary. Never use text
+values, set a slider, or send these readings to a model or audit log.
+A literal
 page request cannot resolve to a control. A match proves only the
 exposed UI state. Other tabs may contain similar controls. The agent
 does not search every tab or inspect inactive page contents.

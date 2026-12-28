@@ -533,6 +533,26 @@ example above and three other pairs, “input device and output device”,
 Use a trusted app with accessible settings pages. Neither names nor
 values from the window go to an AI model.
 
+### Read an audio buffer duration
+
+In the Windows development build after 0.159.0, pick a trusted app and
+say or type **Open preferences and read sample rate and buffer size**.
+If the dialog is already selected, use **Read sample rate and buffer size
+in preferences**. Preview shows the planned search. Choose **Open page**
+or enable opening on Enter or voice for this connection.
+
+The cursor searches related categories and tabs, marks both sliders and
+shows the duration of one buffer. Ask keeps the result visible. At
+48,000 Hz, a 256-sample buffer spans 5.33 ms. This calculation does not
+measure total input or output latency. Replay reads both values again.
+
+This requires two accessible numeric sliders on one page with English
+captions and explicit units such as **Sampling frequency (kHz)** and
+**Audio buffer length (samples)**. Lists, text fields, unlabeled units
+and custom drawn controls cannot provide readings. The regular **Find
+both** command still checks labels only. The read command has been tested
+in a Windows fixture, not in a production DAW.
+
 ### Reusing settings routes
 
 While connected, the cursor remembers up to 32 verified category and

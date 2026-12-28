@@ -86,6 +86,9 @@ def menu_body(text, image):
             or not text.isprintable() or len(text) > 180):
         return None
     phrase = re.sub(r"[.?!]$", "", " ".join(text.lower().split()))
+    if phrase in ("open preferences and read sample rate and buffer size",
+                  "open preferences and read buffer size and sample rate"):
+        return "read sample rate and buffer size in preferences"
     if _DIALOG.fullmatch(phrase):
         return "dialog"
     match = _MENU.fullmatch(phrase)
@@ -104,6 +107,8 @@ def menu_command(goal):
     if type(goal) is Goal:
         return ("Open preferences and find the " + goal.labels[-1].title() + " page under " +
                 " under ".join(name.title() for name in reversed(goal.labels[:-1])))
+    if goal.read_audio:
+        return "Open preferences and read sample rate and buffer size"
     if goal.control:
         return "Open preferences and find " + goal.command().removeprefix("Find ").removesuffix(" in preferences")
     title = goal.labels[0].title() + (" page" if len(goal.labels) == 1 else "")

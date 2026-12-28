@@ -30,6 +30,7 @@ OUTCOMES = {
     "menu_missing": ("No settings command", "Open the app’s settings dialog and pick that window to continue."),
     "menu_limit": ("Move limit reached", "No more menu steps are available. Check the current menu before continuing."),
     "menu_exhausted": ("No settings command", "Closed the checked menus. Pick the app’s settings dialog to continue."),
+    "unreadable": ("Audio values unavailable", "Use numeric sliders labeled in Hz or kHz and samples. No values changed."),
     "unavailable": ("Settings unavailable", "Pick a trusted settings window with a tree, labeled tabs or a settings sidebar."),
     "interrupted": ("Stopped", "Check the last category. No more moves will run."),
     "uncertain": ("Check the selection", "A move may have taken effect. Nothing will be retried automatically."),
@@ -45,6 +46,13 @@ def _valid(goal):
     return type(goal) in (tree_goals.Goal, page_goals.Search) and tree_goals.request(goal.command()) == goal
 
 
+@dataclass(frozen=True, repr=False)
+class AudioReading:
+    status: str
+    hz: int
+    samples: int
+
+
 @dataclass
 class CategoryHint:
     preferred: int = 0
@@ -57,7 +65,7 @@ def _hint_key(goal):
     # A collision can only reorder the fixed public categories. No arbitrary
     # setting names or automation IDs are retained in the route hints.
     if goal.pair:
-        return ("pair", hash(goal.labels))
+        return ("audio" if goal.read_audio else "pair", hash(goal.labels))
     return ("control", hash(goal.labels[0])) if goal.control else goal.labels[0]
 
 
@@ -86,7 +94,7 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
     verify()
     mode = "control" if control else "discover" if discovering else "tree"
     if control and goal.pair:
-        mode = "pair"
+        mode = "audio" if goal.read_audio else "pair"
     if category is not None:
         if (not nested_ok or type(category) is not CategoryHint
                 or type(category.preferred) is not int or not 0 <= category.preferred <= (6 if control else 15)
@@ -102,6 +110,15 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
         line = receive(cancelled=stop)
         verify()
         rank = tab = 0
+        reading = None
+        if control and goal.read_audio:
+            if match := re.fullmatch(r"((?:present|reached)(?: [1-6](?: [1-5])?)?) audio ([1-9][0-9]{3,5}) ([1-9][0-9]{0,4})", line):
+                line, hz, samples = match[1], int(match[2]), int(match[3])
+                if not 8000 <= hz <= 768000 or samples > 65536:
+                    raise ProbeError("tabs_unverified")
+                reading = AudioReading("present" if line.startswith("present") else "opened", hz, samples)
+            elif line.startswith(("present", "opened", "reached")):
+                raise ProbeError("tabs_unverified")
         if match := re.fullmatch(r"(opened|reached|present) ([1-9]|1[0-5])(?: ([1-5]))?", line):
             if category is None or (moves and not (visiting or inside or selected)):
                 raise ProbeError("tabs_unverified")
@@ -114,8 +131,10 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
                 raise ProbeError("tabs_unverified")
             if rank:
                 category.verified, category.verified_tab = rank, tab
-            return "opened"
+            return reading or "opened"
         if line in OUTCOMES:
+            if line == "unreadable" and not (control and goal.read_audio):
+                raise ProbeError("tabs_unverified")
             restored = returning or (back and not visiting)
             # There may be one unused move if visiting an inner tab
             # would have required reserving two moves for the return.
@@ -129,7 +148,7 @@ def exchange(child, receive, goal, limit, verify, stop, progress, *, allow_tabs=
                 raise ProbeError("tabs_unverified")
             if rank:
                 category.verified, category.verified_tab = rank, tab
-            return line
+            return reading or line
         match = re.fullmatch(r"(expand|select|visit|return|inspect|back) ([1-8])", line)
         if not match or moves >= limit or selected or returning:
             raise ProbeError("tabs_unverified")
@@ -351,6 +370,9 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
             else:
                 result = exchange(child, receive, goal, limit, verify, stop, progress,
                                   allow_tabs=not (kicad or audacity), category=category)
+            reading = result if isinstance(result, AudioReading) else None
+            if reading:
+                result = reading.status
             receive(cancelled=stop, eof=True)
             helpers.close()  # Require a clean helper exit before caching either hint.
             verify()
@@ -361,6 +383,7 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
             if workspace is not None and opening_settings and result in ("opened", "present"):
                 # A hint only. Re-read every identity and menu item next time.
                 workspace.preference_heading = guard.heading
-            return "opened" if opening_settings and result == "present" else result
+            status = "opened" if opening_settings and result == "present" else result
+            return AudioReading(status, reading.hz, reading.samples) if reading else status
         except (ProbeError, OSError, TimeoutExpired):
             return "interrupted" if stop.is_set() else "uncertain"

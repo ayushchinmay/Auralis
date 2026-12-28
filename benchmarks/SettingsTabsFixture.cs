@@ -157,7 +157,8 @@ static class SettingsTabsFixture
                     if (!isolated() || invoked >= (mode == "menu-uia-late" ? 3 : 1) ||
                         (mode != "menu-uia" && mode != "menu-uia-deep" && mode != "menu-uia-late" && mode != "menu-uia-voice" &&
                          mode != "menu-uia-sidebar" && mode != "menu-uia-sidebar-routing" &&
-                         mode != "menu-uia-sidebar-routing-control" && mode != "menu-uia-sidebar-routing-control-pair")) {
+                         mode != "menu-uia-sidebar-routing-control" && mode != "menu-uia-sidebar-routing-control-pair" &&
+                         mode != "menu-uia-sidebar-routing-control-pair-aliases-read")) {
                         ++actions; report(); return;
                     }
                     ++invoked;
@@ -382,7 +383,12 @@ static class SettingsTabsFixture
                 player.Children.Add(button);
                 AutomationProperties.SetName(protectedEdit,aliases ? "Sample rate" : exact ? "Playback offset" : "Audio output");
                 player.Children.Add(protectedEdit);
-                if (mode.Contains("-caption")) {
+                if (mode.EndsWith("-read")) {
+                    var buffer = new Slider { Height = 24, Width = 180, Maximum = 4096, Value = 256 };
+                    buffer.ValueChanged += delegate { ++changes; window.Title = "changed"; };
+                    AutomationProperties.SetName(buffer,"Audio buffer length (samples)");
+                    player.Children.Add(buffer);
+                } else if (mode.Contains("-caption")) {
                     var level = new Slider { Height = 24, Width = 210, Value = 3 };
                     level.ValueChanged += delegate { ++changes; window.Title = "changed"; };
                     var row = new StackPanel();
@@ -397,7 +403,8 @@ static class SettingsTabsFixture
                 } else if (mode != "sidebar-routing-missing" && !mode.EndsWith("-replay"))
                     player.Children.Add(output);
                 if (mode.Contains("-pair") && !mode.EndsWith("-split") && !mode.EndsWith("-pair-direct")) {
-                    var volume = new Slider { Height = 24, Width = 180, Value = 4 };
+                    var volume = new Slider { Height = 24, Width = 180, Maximum = mode.Contains("-aliases-") ? 192 : 10,
+                                              Value = mode.EndsWith("-read") || mode.EndsWith("-unreadable") ? 48 : 4 };
                     volume.ValueChanged += delegate { ++changes; window.Title = "changed"; };
                     AutomationProperties.SetName(volume,aliases ? "Sampling frequency (kHz):" : "Playback volume (dB)");
                     player.Children.Add(volume);
@@ -422,7 +429,13 @@ static class SettingsTabsFixture
             if (!System.IO.File.Exists(System.IO.Path.Combine(folder,"move.flag"))) return;
             move.Stop();
             if (!isolated()) return;
-            if (mode.EndsWith("-replay") && list.SelectedIndex == 2 && audio.SelectedIndex == 1) {
+            if (mode.EndsWith("-read") && list.SelectedIndex == 2 && audio.SelectedIndex == 3) {
+                var replacement = new Slider { Height = 24, Width = 180, Maximum = 4096, Value = 512 };
+                replacement.ValueChanged += delegate { ++changes; window.Title = "changed"; };
+                AutomationProperties.SetName(replacement,"Audio buffer length (samples)");
+                player.Children.RemoveAt(2);
+                player.Children.Insert(2,replacement);
+            } else if (mode.EndsWith("-replay") && list.SelectedIndex == 2 && audio.SelectedIndex == 1) {
                 devices.Children.Remove(output);
                 player.Children.Add(output);
             } else if (mode == "sidebar-routing-stale" && list.SelectedIndex == 2) {

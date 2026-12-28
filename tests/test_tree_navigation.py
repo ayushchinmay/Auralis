@@ -58,6 +58,26 @@ class TreeNavigationTests(TestCase):
         self.assertEqual(self.exchange(["present"], goal=exact), "present")
         self.assertNotIn(b":", self.commands()[0])
 
+    def test_audio_readings_are_explicit_bounded_and_separate_from_label_search(self):
+        goal = tree_goals.request("Read sample rate and buffer size in preferences")
+        pair = tree_goals.request("Find both sample rate and buffer size settings in preferences")
+        self.assertNotEqual(tree_navigation._hint_key(goal), tree_navigation._hint_key(pair))
+        hint = tree_navigation.CategoryHint()
+        result = self.exchange(["visit 1", "inspect 2", "reached 1 1 audio 44100 128"],
+                               goal=goal, category=hint, limit=4)
+        self.assertEqual(result, tree_navigation.AudioReading("opened", 44100, 128))
+        self.assertNotIn("44100", repr(result))
+        self.assertEqual((hint.verified, hint.verified_tab), (1, 1))
+        self.assertTrue(self.commands()[0].startswith(b"audio-0 4 "))
+        self.assertEqual(self.exchange(["present audio 48000 256"], goal=goal).samples, 256)
+        for reply in ("present", "present audio 7999 128", "present audio 768001 128",
+                      "present audio 48000 0", "present audio 48000 65537", "reached audio 48000 256",
+                      "present audio 48000 256 extra", "present audio 48.0 256", "select 1"):
+            with self.assertRaisesRegex(ProbeError, "tabs_unverified"):
+                self.exchange([reply], goal=goal)
+        with self.assertRaisesRegex(ProbeError, "tabs_unverified"):
+            self.exchange(["present audio 48000 256"], goal=pair)
+
     def test_pair_keeps_one_move_budget_and_independent_hint(self):
         goal = tree_goals.request("Find both playback offset and playback volume settings in preferences")
         single = tree_goals.request("Find the playback offset setting in preferences")

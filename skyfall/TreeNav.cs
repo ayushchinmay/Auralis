@@ -390,7 +390,7 @@ static partial class TreeNav
         if (!kicad && !audacity &&
             ((fields.Length >= 4 && Regex.IsMatch(fields[0],@"\Adiscover-(?:0|(?:[1-9]|1[0-5])(?:-[1-5])?)\z")) ||
              (fields.Length == 3 && Regex.IsMatch(fields[0],@"\Acontrol-(?:0|[1-6](?:-[1-5])?)\z")) ||
-             (fields.Length == 4 && Regex.IsMatch(fields[0],@"\Apair-(?:0|[1-6](?:-[1-5])?)\z")))) {
+             (fields.Length == 4 && Regex.IsMatch(fields[0],@"\A(?:pair|audio)-(?:0|[1-6](?:-[1-5])?)\z")))) {
             var hints = fields[0].Split('-');
             preferredCategory = int.Parse(hints[1]);
             if (hints.Length == 3) preferredTab = int.Parse(hints[2]);
@@ -407,6 +407,10 @@ static partial class TreeNav
             int limit = remaining;
             string status = OpenPreferences(locate,preferred);
             return combined ? Handoff(status,limit,locate) : status;
+        }
+        if (fields[0] == "audio") {
+            readAudio = true;
+            fields[0] = "pair";
         }
         if (fields[0] == "control" || fields[0] == "pair") {
             Require(!kicad && !audacity && fields.Length == (fields[0] == "pair" ? 4 : 3));
@@ -428,6 +432,10 @@ static partial class TreeNav
             var groups = fields.Skip(2).Select(field => field.Split(':')).ToArray();
             Require(groups.All(group => group.Length <= 4));
             controlNames = groups.Select(group => group.Select(Label).ToArray()).ToArray();
+            if (readAudio) {
+                Require(controlNames[0].SequenceEqual(new[]{"sample rate","sampling rate","sampling frequency","audio sample rate"}) &&
+                        controlNames[1].SequenceEqual(new[]{"buffer size","buffer length","audio buffer size","audio buffer length"}));
+            }
             var names = controlNames.SelectMany(group => group).ToArray();
             Require(names.Distinct().Count() == names.Length && !names.Any(s => SensitiveBranch.IsMatch(s)));
             labels = controlNames.Select(group => group[0]).ToArray();

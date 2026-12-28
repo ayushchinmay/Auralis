@@ -252,6 +252,8 @@ static partial class TreeNav
     {
         public Sheet top, inner;
         public string[] evidence;
+        public AutomationElement[] sliders;
+        public string[] units;
         public bool confirmed;
         public Rectangle box, second;
         public bool Complete {
@@ -274,6 +276,7 @@ static partial class TreeNav
         @"\A(?: \((?:ms|s|hz|khz|db|px|pt|mm|cm|dpi|fps|%|samples)\))?:?\z",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    static bool readAudio;
     static string[][] controlNames;
     static bool Pair { get { return controlOnly && wanted.Length == 2; } }
 
@@ -322,7 +325,7 @@ static partial class TreeNav
     // A question by purpose may refer to a setting rather than a page
     // title. Only test labels of passive selectors. Never read a value,
     // inspect an edit or match a button that could perform an action.
-    static string[] Evidence(Sheet strip, out Rectangle box, out Rectangle second)
+    static string[] Evidence(Sheet strip, Layout layout, out Rectangle box, out Rectangle second)
     {
         box = second = Rectangle.Empty;
         if ((!controlOnly && wanted.Length < 2) || SensitiveBranch.IsMatch(strip.labels[strip.active]))
@@ -369,6 +372,10 @@ static partial class TreeNav
                     string identity = Id(child);
                     Require(seen.Add(identity),"changed");
                     result.Add(Id(parent) + "|" + identity + "|" + type.Id + "|" + proof);
+                    if (readAudio && type == ControlType.Slider) {
+                        layout.sliders[index] = child;
+                        layout.units[index] = proof.Substring(proof.LastIndexOf('|') + 1).Trim().TrimEnd(':').ToLowerInvariant();
+                    }
                     if (Pair && index == 1) second = bounds;
                     else box = bounds;
                 }
@@ -403,10 +410,14 @@ static partial class TreeNav
     {
         var top = ReadTop();
         var inner = FindSheet(top.content,false);
-        Rectangle box, second;
-        var evidence = Evidence(inner ?? top,out box,out second);
+        var layout = new Layout { top = top, inner = inner };
+        if (readAudio) {
+            layout.sliders = new AutomationElement[2];
+            layout.units = new string[2];
+        }
+        layout.evidence = Evidence(inner ?? top,layout,out layout.box,out layout.second);
         Check();
-        return new Layout { top = top, inner = inner, evidence = evidence, box = box, second = second };
+        return layout;
     }
 
     static void Pause(int ms)
@@ -506,6 +517,38 @@ static partial class TreeNav
         return outcome + " " + rank + (tab == 0 ? "" : " " + tab);
     }
 
+    // Only a complete, unambiguous pair of unit-labelled sliders may
+    // provide numeric data. Never inspect editable text or selected names.
+    static int AudioNumber(Layout layout, int index)
+    {
+        Check();
+        var slider = layout.sliders[index];
+        string unit = layout.units[index];
+        Require(slider != null && Safe(slider) && slider.Current.ControlType == ControlType.Slider &&
+                (index == 0 ? unit == "(hz)" || unit == "(khz)" : unit == "(samples)"), "unreadable");
+        object pattern;
+        Require(slider.TryGetCurrentPattern(RangeValuePattern.Pattern,out pattern), "unreadable");
+        var range = ((RangeValuePattern)pattern).Current;
+        double value = range.Value;
+        Require(range.Minimum <= value && value <= range.Maximum, "unreadable");
+        if (unit == "(khz)") value *= 1000;
+        Require(value >= (index == 0 ? 8000 : 1) && value <= (index == 0 ? 768000 : 65536) &&
+                Math.Abs(value - Math.Round(value)) < .000001, "unreadable");
+        return (int)Math.Round(value);
+    }
+
+    static string ReadAudio(Layout state, out string caption)
+    {
+        int hz = AudioNumber(state,0), samples = AudioNumber(state,1);
+        Pause(65);
+        var fresh = ReadLayout();
+        Require(state.Same(fresh) && hz == AudioNumber(fresh,0) && samples == AudioNumber(fresh,1),"changed");
+        Check();
+        caption = String.Format(System.Globalization.CultureInfo.InvariantCulture,
+            "{0:F2} ms per buffer\n{1} samples at {2} Hz", 1000.0 * samples / hz, samples, hz);
+        return " audio " + hz + " " + samples;
+    }
+
     static string FoundControl(Layout state)
     {
         // ChangeTab just matched two complete snapshots 65 ms apart.
@@ -515,7 +558,9 @@ static partial class TreeNav
             Require(state.Same(ReadLayout()),"changed");
         }
         Check();
-        // Only draw a reviewed public topic. Leave the value untouched.
+        // Only fixed captions and explicitly requested numeric readings.
+        string pairCaption = "Both settings";
+        string audio = readAudio ? ReadAudio(state,out pairCaption) : "";
         string caption = controlOnly ? "Setting found" : Char.ToUpperInvariant(wanted[0][0]) + wanted[0].Substring(1);
         if (Pair) {
             // Keep both rings visible for the entire dwell. The lower ring
@@ -523,21 +568,25 @@ static partial class TreeNav
             var upper = state.box.Bottom <= state.second.Bottom ? state.box : state.second;
             var lower = upper == state.box ? state.second : state.box;
             using (var first = DrawTarget(upper,"","ring",false,Rectangle.Empty))
-            using (var last = DrawTarget(lower,"Both settings","ring",true,upper)) {
+            using (var last = DrawTarget(lower,pairCaption,"ring",true,upper)) {
                 if (first != null && last != null) {
                     Check();
                     ClearPointer();
                     first.ShowPassive();
                     last.ShowPassive();
                     Pause(420);
-                    Require(state.Same(ReadLayout()),"changed");
+                    var final = ReadLayout();
+                    Require(state.Same(final),"changed");
+                    if (readAudio)
+                        Require(audio == " audio " + AudioNumber(final,0) + " " + AudioNumber(final,1),"changed");
                 }
             }
         } else if (PointAt(new Target(state.box,null,true,true),caption,"ring")) {
             Pause(380);
             Require(state.Same(ReadLayout()),"changed");
         }
-        return FoundPage(state,remaining == budget ? "present" : "reached",true);
+        Check();
+        return FoundPage(state,remaining == budget ? "present" : "reached",true) + audio;
     }
 
     // A free-form label is only used for equality against passive controls.

@@ -803,6 +803,9 @@ class Workspace:
         if continuing:
             options["continuing"] = True
         state = tree_navigation.navigate(self, goal, boundary, stop, progress, **options)
+        reading = state if isinstance(state, tree_navigation.AudioReading) else None
+        if reading:
+            state = "interrupted" if stop.is_set() else reading.status
         self.session.run.emit(dict(event="tree_navigation", status=state))
         title, detail = tree_navigation.OUTCOMES[state]
         if state in ("present", "opened") and not stop.is_set():
@@ -816,6 +819,11 @@ class Workspace:
                 if goal.pair:
                     title = "Both settings found"
                     detail = "Verified both controls on the same page. No values changed."
+                if reading:
+                    title = "Audio buffer duration"
+                    detail = (f"{reading.samples:,} samples at {reading.hz:,} Hz = "
+                              f"{1000 * reading.samples / reading.hz:.2f} ms per buffer. "
+                              "Total audio latency can differ. No settings changed.")
             if (isinstance(goal, page_goals.Search) and not goal.control and len(goal.labels) > 1
                     and goal.labels[0] in ("audio output", "audio input")):
                 title = goal.labels[0].capitalize() + " found"

@@ -9,6 +9,20 @@ from skyfall.page_intent import Purpose
 
 
 class PageGoalTests(TestCase):
+    def test_audio_read_requires_a_scoped_exact_request(self):
+        goal = Search(("sample rate", "buffer size"), control=True, read_audio=True)
+        self.assertEqual(request(goal.command()), goal)
+        self.assertEqual(tree_goals.request(tree_goals.menu_command(goal), "Mixer.exe"), goal)
+        self.assertEqual(request("What are my buffer size and sample rate in settings?", "Mixer.exe"), goal)
+        self.assertFalse(request("Find both sample rate and buffer size settings in preferences").read_audio)
+        for image in ("chrome.exe", "audacity.exe", "pcbnew.exe", "powershell.exe"):
+            self.assertIsNone(tree_goals.request(tree_goals.menu_command(goal), image))
+        for text in ("Read sample rate and buffer size", "Read password and buffer size in preferences",
+                     "Open preferences and read sample rate and buffer size then change it"):
+            self.assertIsNone(tree_goals.request(text, "Mixer.exe"))
+        with self.assertRaises(ValueError):
+            Search(("font size", "line spacing"), control=True, read_audio=True)
+
     def test_exact_control_roundtrip_keeps_scope_and_never_becomes_a_page(self):
         for label in ("playback offset", "scroll speed", "line spacing", "font size", "audio"):
             goal = Search((label,), control=True)

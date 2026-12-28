@@ -87,9 +87,12 @@ _RESERVED = re.compile(r"\b(?:windows|hotkeys? list|keyboard shortcuts list)\b")
 class Search:
     labels: tuple[str, ...]
     control: bool = False
+    read_audio: bool = False
 
     def __post_init__(self):
         if (type(self.labels) is not tuple or not 1 <= len(self.labels) <= 4 or type(self.control) is not bool
+                or type(self.read_audio) is not bool
+                or (self.read_audio and (not self.control or self.labels != ("sample rate", "buffer size")))
                 or (self.control and len(self.labels) > 2)
                 or not all(_label(label) and not _RESERVED.search(label) for label in self.labels)
                 or (self.control and len(self.labels) == 2 and self.labels[1] in control_names(self.labels[0]))
@@ -101,6 +104,8 @@ class Search:
         return self.control and len(self.labels) == 2
 
     def command(self) -> str:
+        if self.read_audio:
+            return "Read sample rate and buffer size in preferences"
         if self.pair:
             return f"Find both {self.labels[0].title()} and {self.labels[1].title()} settings in preferences"
         if self.control:
@@ -134,6 +139,10 @@ def request(text, image=None):
         if image is None:
             return None
         body = phrase
+    if (scoped and (not image or image.lower() not in ("pcbnew.exe", "eeschema.exe", "audacity.exe"))
+            and re.fullmatch(r"(?:read|check|what are) (?:my |the )?(?:audio )?"
+                             r"(?:sample rate and buffer size|buffer size and sample rate)", body)):
+        return Search(("sample rate", "buffer size"), control=True, read_audio=True)
     if match := _PAIR.fullmatch(body) or _CONTROL.fullmatch(body):
         if image and image.lower() in ("pcbnew.exe", "eeschema.exe", "audacity.exe"):
             return None
@@ -171,7 +180,9 @@ def vocabulary(image) -> dict[str, str]:
                          "sample rate and buffer size", "font size and line spacing"):
                 phrases.extend((f"Find both {pair} settings in preferences",
                                 f"Open preferences and find both {pair} settings"))
-            phrases.extend(("Find the playback offset setting in preferences",
+            phrases.extend(("Read sample rate and buffer size in preferences",
+                            "Open preferences and read sample rate and buffer size",
+                            "Find the playback offset setting in preferences",
                             "Open preferences and find the playback offset setting",
                             "Open preferences and find the scroll speed setting",
                             "Find the line spacing setting in preferences"))

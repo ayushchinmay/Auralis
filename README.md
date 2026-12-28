@@ -227,6 +227,11 @@ to the matching control without changing its value or calling a model.
 While connected it tries the last verified category and tab first
 when searching again, even for a label outside its built-in guide.
 
+**Read audio settings.** In the Windows development build, pick a trusted
+app and ask **Open preferences and read sample rate and buffer size**.
+With two accessible, unit-labeled sliders, the cursor reports how long
+one buffer lasts. [Requirements and example](docs/setup.md#read-an-audio-buffer-duration).
+
 **Run a sequence across apps.** Try “Open Chrome then open Downloads
 then start VS Code then open Search then Problems”. Check the preview
 and choose **Open apps**. For existing windows, try “Open Explorer in

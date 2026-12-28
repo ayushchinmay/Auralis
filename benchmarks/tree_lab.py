@@ -106,6 +106,8 @@ def exercise_tree(name, home, job, task):
                    "sidebar-routing-control-caption-unit", "sidebar-routing-control-caption-crowded",
                    "menu-uia-sidebar-routing-control-pair", "sidebar-routing-control-pair-stop",
                    "sidebar-routing-control-pair-aliases", "sidebar-routing-control-pair-aliases-duplicate",
+                   "menu-uia-sidebar-routing-control-pair-aliases-read", "sidebar-routing-control-pair-aliases-read",
+                   "sidebar-routing-control-pair-aliases-unreadable",
                    "sidebar-routing-control-pair", "sidebar-routing-control-pair-direct", "sidebar-routing-control-pair-partial",
                    "sidebar-routing-control-pair-split", "sidebar-routing-control-pair-duplicate",
                    "sidebar-routing-control-caption-duplicate", "sidebar-routing-control-caption-extra",
@@ -259,6 +261,42 @@ def exercise_tree(name, home, job, task):
                 check(state() == (34,2,1,1,0,1,0), "wrong tree topic")
                 navigate(panel.work.tree_replay, "present")
                 check(state() == (34,2,1,1,0,1,0), "topic replay changed tree")
+                return
+            if task.endswith(("-aliases-read", "-aliases-unreadable")):
+                text = ("Open preferences and read sample rate and buffer size" if menu else
+                        "Read sample rate and buffer size in preferences")
+                panel.text.set(text)
+                panel.preview()
+                wait()
+                check(not focus and state() == (1,0,0,0,0,0,0) and
+                      panel.summary.cget("text") == "Read audio settings", "audio preview")
+                panel.auto_toggle.invoke()
+                if task.endswith("-unreadable"):
+                    navigate(text, "unreadable", mode="enter")
+                    check(not panel.work.tree_replay and not panel.work.page_categories, "unverified values cached")
+                    return
+                draft = None
+                if menu:
+                    with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
+                        speech_only(engine)
+                        pcm = synthesize(speaker, text.lower(), "Zira")
+                        draft = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
+                                           Event(), ask=True, browser="desktop-tabs")
+                    check(draft.text == text and not draft.review_only, "read audio speech")
+                navigate(text, "opened", mode="enter", draft=draft)
+                for repeat in (False, True):
+                    if repeat:
+                        navigate(panel.work.tree_replay, "present")
+                    check("256 samples at 48,000 Hz = 5.33 ms" in panel.detail.cget("text")
+                          and state() == (34,2,1,1,0,1,0), "wrong audio reading or changed values")
+                relocate()
+                navigate(panel.work.tree_replay, "present")
+                check("512 samples at 48,000 Hz = 10.67 ms" in panel.detail.cget("text") and
+                      state() == (34,2,1,1,0,1,0), "stale audio values on replay")
+                check("48000" not in str(run.events) and "5.33 ms" not in str(run.events), "logged audio values")
+                if not menu:
+                    verify_rings(panel.work.tree_replay, 2, interrupt=True)
+                    check(not panel.work.tree_replay and "10.67 ms" not in panel.detail.cget("text"), "stale result")
                 return
             if "control-pair" in task:
                 text = ("Find both sample rate and buffer size settings in preferences" if "-aliases" in task
@@ -1071,7 +1109,7 @@ def exercise_tree(name, home, job, task):
     if menu:
         return dict(statuses=results, selections=selections, decoy_actions=actions, model_calls=calls.call_count,
                     panel_ms=durations, helper_ms=traces, selection_ms=transitions, **stop_metrics,
-                    speech=ai or task in ("menu-uia-sidebar-routing-control-pair", "menu-pages", "menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
+                    speech=ai or task in ("menu-uia-sidebar-routing-control-pair-aliases-read", "menu-uia-sidebar-routing-control-pair", "menu-pages", "menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
                     relocated=ai, reused="present" in results,
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])
