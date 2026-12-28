@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.156.0/Open-Computer-Use-0.156.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.157.0/Open-Computer-Use-0.157.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.156.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.157.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -27,6 +27,7 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 | Try this in Ask | What the assistant does |
 | --- | --- |
+| “Which Chrome tab uses the most CPU?” | Compares visible tab readings in Chrome or Edge and shows the result beside the cursor. |
 | “Which Chrome tab uses the most memory?” | Compares visible tabs in Chrome’s English Task Manager and reports the row, memory use and process ID. Edge also works. |
 | “Open VS Code to prepare for code review then open Chrome to check tab RAM usage” | Opens Source Control and Problems, then checks tab memory in Chrome. |
 | “Start VS Code then open Search then Problems” | Opens the editor and visits both views in order. |
@@ -36,6 +37,9 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 | `Find the newest PDF matching "invoice" in Downloads` | Filters by filename and modification time without reading file contents. |
 | “Where can I choose my speakers in Windows?” | Opens Sound settings and leaves the current device unchanged. |
 | “Open and solve Sudoku in Chrome” | Opens the built-in offline puzzle, fills the blanks and checks every digit. |
+
+For a single Sudoku clue, ask for a **Sudoku hint** on the practice board.
+The cursor shows a digit and a reason without filling the cell.
 
 For a visual hint, choose **Find controls** to point out a button. Use
 **Draw on screen** to add arrows, circles or text and **Clear marks** to remove them.
@@ -66,6 +70,12 @@ the rows move, check the process ID in **Ask**. These examples use
 synthetic values rendered by the Windows app.
 
 ![Cursor showing the highest visible tab memory and a tie](docs/task-memory.png)
+
+You can follow up with "Which Chrome tab uses the most CPU?" while the
+same Task Manager is open. The reading is a snapshot. The cursor flags
+missing counters when a comparison is incomplete.
+
+![Windows CPU result and unavailable reading on a synthetic background](docs/task-cpu.png)
 
 To answer a folder question by voice, open **Ask → Voice** and check
 **Listen again once if a file request needs a folder**. Say “Find my latest
