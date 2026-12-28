@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.170.0
+# Install Open Computer Use 0.171.0
 
 ## Install the Windows preview
 
@@ -6,8 +6,8 @@ The assistant pointer has a soft mint accent.
 It brightens while moving and stays steady in Instant mode. Your Windows
 mouse pointer stays unchanged.
 
-1. Get **Open-Computer-Use-0.170.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.170.0.txt)
+1. Get **Open-Computer-Use-0.171.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.171.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -79,7 +79,7 @@ folder. Explorer may display thumbnails, previews and other filenames.
 | Select Report.pdf in Documents | Type a single filename |
 | Select the oldest project on my Desktop | Type a category and order |
 
-**On the Windows development branch**, type or say **Show me my latest
+**In Windows 0.171.0**, type or say **Show me my latest
 screenshot from yesterday** or **Select the newest PDF in Downloads from
 today**. The assistant uses the local calendar date of the last modification,
 including for files downloaded earlier. It checks the date before ranking
@@ -186,7 +186,7 @@ folder. Check the foreground window before trying again.
 
 ## Check a condition before opening a tool
 
-On the Windows development branch, leave the PID empty in Ask. Try
+In Windows 0.171.0, leave the PID empty in Ask. Try
 **If RAM usage is above 80%, check Chrome tab memory usage**. Preview
 shows the rule without reading memory or opening anything. Choose **Run
 check** to sample Windows once. Above the threshold, the assistant uses
@@ -590,7 +590,7 @@ A slider caption can include a colon and a unit such as (ms), (Hz),
 separate caption directly above or to its left when the accessibility
 group contains only that text and slider. It skips crowded groups.
 
-On the Windows development branch, separate captions also work with
+In Windows 0.171.0, separate captions also work with
 unnamed checkboxes, radio buttons and closed, non-editable dropdowns.
 For example, pick a supported settings window and ask **Where is the
 buffer size?** The cursor can find a dropdown below a static **Audio
@@ -634,7 +634,7 @@ request before navigation. The model receives the descriptions and
 matching view choices, without any live file contents or screen captures.
 This opens views only. It does not list the files or fix the warnings.
 
-On the Windows development branch, try **Show me files with pending edits
+In Windows 0.171.0, try **Show me files with pending edits
 then open Output** after the example above. The app reuses the verified
 Source Control choice and opens Output directly. If you instead ask
 **Show me files with pending edits then show me the shortcut keys for
@@ -775,7 +775,7 @@ headphones?” looks for audio output. Neither request edits a value.
 An app may have other sources of latency, so finding the buffer control
 does not establish what caused a delay.
 
-On the Windows development branch, **Where can I reduce latency for
+In Windows 0.171.0, **Where can I reduce latency for
 audio recordings?** and **Where can I reduce playback latency?** also
 work with AI off. Pick a trusted app window, or say **Where can I reduce
 latency for audio recordings in Audacity?** for a running Audacity 3
@@ -1285,7 +1285,7 @@ with Git then open Output**. Preview shows Source Control followed by
 Output. Choose **Reuse views** to open both. Enter and voice alone
 cannot run a remembered description.
 
-On the Windows development branch, the first request can also name the
+In Windows 0.171.0, the first request can also name the
 app directly. With local AI enabled, try **In VS Code, show me files with
 pending edits then show me unresolved compiler warnings**. After both
 views are verified, switch off AI and enter **Now show me files with
@@ -1836,10 +1836,9 @@ After a successful open or move, you can say “Solve Sudoku” without a
 browser name to continue on the same board.
 
 Move the mouse or press Esc to stop. The current digit may finish.
-In development builds, say or type **Resume Sudoku** and click **Resume Sudoku**.
+Say or type **Resume Sudoku** and click **Resume Sudoku**.
 This continues the interrupted task only if the window, board and all 81
 cells still match. A corrections-only task still leaves blanks empty.
-In 0.170.0, repeat the original request after checking the board yourself.
 On the unchanged puzzle, **Review undo** includes earlier batches too. Choose **Undo cells** to restore the starting
 entries. Each “Next Sudoku move” has its own single-move undo.
 You can also type “Undo Sudoku”. Undo always
@@ -2216,7 +2215,7 @@ English Chrome window. Each command reads one browser default. It does
 not request your location or send a notification. The page may display
 site names. **Open location settings in Chrome** just opens the page.
 
-On the Windows development branch, ask **Check location permissions in
+In Windows 0.171.0, ask **Check location permissions in
 Chrome** in Ask with no window picked. Within two minutes, try **What
 about notifications?** You can also ask about **the camera**, **the
 microphone** or **location**. The assistant checks the same Chrome window
@@ -2232,7 +2231,7 @@ on each run. The routine stores the device check and the Search view.
 Each replay reads the current default. Older routines saved as plain
 navigation still only open the page. Save a new check to request a reading.
 
-Development builds can check any two distinct defaults in one request.
+Windows 0.171.0 can check any two distinct defaults in one request.
 Try **Check location and notification permissions in Chrome** or
 **Check camera and location permissions in Chrome**. A saved check reads
 both defaults again each time. Use **Open** instead of **Check** to visit
@@ -2426,7 +2425,7 @@ Models → Find installed models**. Choosing a tag moves it to the front for one
 role and retains your fallbacks. Save and restart. Inventory does not load weights.
 The existing capability, memory and response checks still apply when preparing AI.
 
-On the Windows development branch, if the app starts its own Ollama
+In Windows 0.171.0, if the app starts its own Ollama
 server and recovers from a CPU-only router load, it tries the working
 CUDA runtime first on the next load in that session. It checks driver
 compatibility and available memory again. This preference stays in memory
@@ -2479,7 +2478,7 @@ and leaves existing servers and GPU environment settings alone.
    cancel before the prompt is sent. A draft still requires review
    before saving.
 
-   On the development branch, Stop also interrupts a pending transfer
+   In Windows 0.171.0, Stop also interrupts a pending transfer
    to a resident Ollama model. A partly sent request is discarded locally
    and never retried. Bytes already delivered may still reach the daemon.
    Loading and eviction keep their own cleanup steps. Wait for release

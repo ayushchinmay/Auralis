@@ -1,5 +1,31 @@
 # Open Computer Use measurements
 
+## Windows 0.171.0 installer
+
+The [Windows x64 build](SHA256SUMS-0.171.0.txt) passed fresh installation,
+legacy upgrade, panel startup, tamper refusal and removal in temporary
+profiles. The [upgrade from 0.170.0](../benchmarks/windows_upgrade_lab.py)
+retained preferences, a saved routine, a synthetic note and the previous
+app recovery copy through restart and uninstall.
+
+The [installed stall fixture](../benchmarks/windows_setup_lab.py) used
+three simulated interruptions per mode. Cancellation returned in 6.9 to
+10.7 ms with polling and 873 to 909 ms with polling disabled. This measures
+a stalled accessibility call with synthetic signals. Physical input latency
+and other applications may differ.
+
+On a private Windows desktop, the [Edge puzzle test](../benchmarks/sudoku_lab.py)
+stopped after eight verified entries, resumed the same board and restored
+all 51 entries with one undo. The second board stayed unchanged. The helper
+refused a substitute board and an ambiguous puzzle.
+
+The [installed Chrome test](../benchmarks/browser_settings_lab.py) used
+a disposable English profile and synthetic speech. It verified paired
+defaults for camera and microphone, location and notifications, and
+microphone and location. The notification follow-up worked, simulated
+interruption prevented the next page from opening and the run made
+zero model calls.
+
 ## Windows router startup after CUDA recovery
 
 The [recovery lab](../benchmarks/windows_router_recovery.py) forced a CPU-only
