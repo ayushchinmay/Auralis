@@ -95,6 +95,7 @@ static class ViewFixture
                                 case "mixed":
                                     Console.WriteLine("mixed " + (tabs.SelectedIndex + 1) + " " + selections);
                                     return;
+                                case "rename-tab": ((TabItem)tabs.Items[1]).Header = "West"; break;
                                 case "switch": tabs.SelectedIndex = 2; break;
                                 case "display-names":
                                     boxes[1].Content = "Column headings";

@@ -54,7 +54,9 @@ selects the page and leaves the control untouched. Try “Find out if the
 Mute checkbox is checked” or “Find out whether the Landscape radio
 button is selected”. The cursor reports the state on the first matching
 tab, starting with the current tab. Repeating the question reads the
-state again. To change a display preference on another tab, try
+state again. For an exact page, try “Find out if the Mute checkbox is
+checked on the Playback tab”. The cursor goes straight to Playback and
+ignores matching controls on other tabs. To change a display preference on another tab, try
 “Find and turn on gridlines”. If you don't know its name, describe
 the result with “Find a setting to make long lines fit in the editor”.
 Check the marked control and choose

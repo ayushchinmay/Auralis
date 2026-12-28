@@ -53,7 +53,7 @@ sealed class ViewBridge
 
     sealed class Item
     {
-        public string key;
+        public string key, page;
         public int[] id;
         public Rectangle box;
         public bool on;
@@ -62,7 +62,7 @@ sealed class ViewBridge
 
         public bool Same(Item other)
         {
-            return key == other.key && box == other.box && id.SequenceEqual(other.id);
+            return key == other.key && page == other.page && box == other.box && id.SequenceEqual(other.id);
         }
     }
 
@@ -167,7 +167,32 @@ sealed class ViewBridge
 #endif
     }
 
-    Item Inspect(AutomationElement node)
+    static string Fingerprint(string text)
+    {
+        using (var hash = System.Security.Cryptography.SHA256.Create())
+            return Convert.ToBase64String(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(text)));
+    }
+
+    string SelectedPage(AutomationElement node)
+    {
+        // Match the tab bridge's proof. Recheck it at preview, apply, undo and replay.
+        for (int depth = 0; depth < 32; ++depth)
+        {
+            node = TreeWalker.ControlViewWalker.GetParent(node);
+            Require(node != null && node.Current.ProcessId == app.Id && !node.Current.IsPassword, "stale");
+            if (node.Current.ControlType != ControlType.TabItem) continue;
+            object pattern;
+            Require(node.Current.IsEnabled && !node.Current.IsOffscreen &&
+                    !node.TryGetCurrentPattern(ValuePattern.Pattern, out pattern) &&
+                    !node.TryGetCurrentPattern(TextPattern.Pattern, out pattern) &&
+                    ((SelectionItemPattern)node.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected,
+                    "stale");
+            return String.Join(",", node.GetRuntimeId()) + "|" + Fingerprint(node.Current.Name);
+        }
+        throw new InvalidOperationException("stale");
+    }
+
+    Item Inspect(AutomationElement node, bool nested)
     {
         object raw;
         if (node.Current.ProcessId != app.Id || node.Current.ControlType != ControlType.CheckBox ||
@@ -186,7 +211,7 @@ sealed class ViewBridge
         var id = node.GetRuntimeId();
         Require(!r.IsEmpty && r.Width >= 8 && r.Width <= 1600 && r.Height >= 8 && r.Height <= 260 &&
             Math.Abs(r.X) < 100000 && Math.Abs(r.Y) < 100000 && id != null && id.Length > 0, "control");
-        return new Item { key = name.Replace(' ', '_'), element = node, toggle = toggle, id = id,
+        return new Item { page = nested ? SelectedPage(node) : null, key = name.Replace(' ', '_'), element = node, toggle = toggle, id = id,
             box = new Rectangle((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height), on = state == ToggleState.On };
     }
 
@@ -197,15 +222,16 @@ sealed class ViewBridge
         var root = AutomationElement.FromHandle(window);
         Require(root.Current.ProcessId == app.Id && !root.Current.IsPassword && root.Current.IsEnabled, "window");
         var items = new List<Item>();
-        var pending = new Queue<AutomationElement>();
-        pending.Enqueue(root);
+        var pending = new Queue<Tuple<AutomationElement,bool>>();
+        pending.Enqueue(Tuple.Create(root,false));
         int remaining = 1200;
         using (cache.Activate())
         {
             while (pending.Count > 0)
             {
                 Require(timer.ElapsedMilliseconds < 3200, "budget");
-                var children = pending.Dequeue().FindAll(TreeScope.Children, Automation.ControlViewCondition);
+                var parent = pending.Dequeue();
+                var children = parent.Item1.FindAll(TreeScope.Children, Automation.ControlViewCondition);
                 remaining -= children.Count;
                 Require(remaining >= 0, "budget");
                 foreach (AutomationElement node in children)
@@ -214,9 +240,13 @@ sealed class ViewBridge
                     var meta = node.Cached;
                     if (meta.ProcessId != app.Id || !meta.IsEnabled || meta.IsPassword ||
                         Exclude.Contains(meta.ControlType)) continue;
-                    if (meta.ControlType != ControlType.CheckBox) { pending.Enqueue(node); continue; }
+                    if (meta.ControlType != ControlType.CheckBox)
+                    {
+                        pending.Enqueue(Tuple.Create(node, parent.Item2 || meta.ControlType == ControlType.TabItem));
+                        continue;
+                    }
                     if (meta.IsOffscreen) continue;
-                    var hit = Inspect(node);
+                    var hit = Inspect(node, parent.Item2);
                     if (hit == null) continue;
                     Require(!items.Any(x => x.key == hit.key || x.id.SequenceEqual(hit.id)), "ambiguous");
                     items.Add(hit);
@@ -330,7 +360,7 @@ sealed class ViewBridge
             var items = Validate();
             var selected = items.Single(x => x.key == plan[next]);
             Require(HitTest(selected), "hidden");
-            var fresh = Inspect(selected.element);
+            var fresh = Inspect(selected.element, selected.page != null);
             Require(fresh != null && fresh.Same(selected) && selected.on == fresh.on, "stale");
             Owner();
             Require(Visible(fresh.box), "hidden");
@@ -382,11 +412,7 @@ sealed class ViewBridge
             Require(args.Length == 3 && plan != null && next == 0 && plan.Length == 1 &&
                     plan[0] == args[1] && clock.ElapsedMilliseconds < 30000, "stale");
             var item = Validate().Single(x => x.key == args[1]);
-            using (var hash = System.Security.Cryptography.SHA256.Create())
-            {
-                var bytes = System.Text.Encoding.UTF8.GetBytes(String.Join(",", item.id));
-                Require(Convert.ToBase64String(hash.ComputeHash(bytes)) == args[2], "stale");
-            }
+            Require(item.page != null && Fingerprint(String.Join(",", item.id) + "|" + item.page) == args[2], "stale");
             Console.WriteLine("bound");
         }
         else if (line == "validate" || line == "verified")

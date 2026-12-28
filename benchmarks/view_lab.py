@@ -121,7 +121,7 @@ def nested_ai(exe, config, run):
           patch.object(session, "model_call", wraps=session.model_call) as calls):
         handle = int(send("nested-wrap"))
         work.connect(pid, handle, writable=True)
-        task = "Find a setting to wrap overflowing lines at the edge of the editor"
+        task = "Find a setting to wrap overflowing lines at the edge of the editor on the East tab"
         def search(ai):
             return work.explore_tabs(task, boundary=input_boundary(), stop=ApprovalStop(), ai=ai)
         check(search(False).outcome == "abstain" and send("mixed") == "mixed 1 0", "missing AI consent")
@@ -159,7 +159,7 @@ def nested(exe, config, run):
     from skyfall.ask import Workspace
     from skyfall.interruption import ApprovalStop
 
-    for mutation in ("none", "during", "after"):
+    for mutation in ("none", "scoped", "during", "after", "rename-tab"):
         with (fixture(exe) as (pid, send), closing(Session(config, run)) as session,
               closing(Workspace(session)) as work, patch.object(named_window, "focus_window") as focus,
               patch.object(session, "model_call", side_effect=AssertionError("unexpected inference"))):
@@ -173,7 +173,8 @@ def nested(exe, config, run):
                 original(request, stop)
 
             def search():
-                return work.explore_tabs("Find and turn on gridlines", boundary=input_boundary(), stop=ApprovalStop())
+                scope = "" if mutation == "none" else " on the East tab"
+                return work.explore_tabs("Find and turn on gridlines" + scope, boundary=input_boundary(), stop=ApprovalStop())
 
             with patch.object(work, "_open", adapter):
                 if mutation == "during":
@@ -185,8 +186,8 @@ def nested(exe, config, run):
             check(focus.call_args.args[1] == handle and send("mixed") == "mixed 2 1" and
                   review is work.pending and review.kind == "views", "wrong nested preview")
             verify(send, 0)
-            if mutation == "after":
-                send("substitute")
+            if mutation in ("after", "rename-tab"):
+                send("substitute" if mutation == "after" else "rename-tab")
                 refuse(lambda: work.confirm(review, input_boundary()), "view_stale")
                 verify(send, 0)
                 continue
@@ -194,7 +195,7 @@ def nested(exe, config, run):
             verify(send, 1, "1" + START[1:])
             check(work.confirm(work.preview("undo"), input_boundary()) == 1, "wrong nested undo")
             verify(send, 2)
-    print("Nested display change and undo verified. Two same-label substitutions refused.", flush=True)
+    print("Nested display change and undo verified. Two substitutions and a renamed tab refused.", flush=True)
 
 
 def guards(exe, config, run):

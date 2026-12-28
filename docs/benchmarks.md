@@ -1,5 +1,29 @@
 # Open Computer Use measurements
 
+## Named Windows tabs from source
+
+A four-tab WPF fixture exposed two Mute checkboxes in opposite states.
+The cursor went from General to Recording in one selection and read
+checked, then went straight to Playback and read unchecked. Replaying
+the Recording query while it was active made no selection. A missing
+control or duplicate on Advanced cost two moves including the return.
+Duplicate headers and insufficient return budget caused no move.
+
+A separate offscreen fixture rejected two checkbox substitutions and
+a tab rename. The local qwen3.5:4b trial used a 2,048-token context
+with no reported VRAM spill. It suggested Word wrap for the requested
+tab. After approval and undo, repeating the request prepared a new
+review without a second inference. These tests simulate focus transfer
+and do not establish compatibility with every Windows application.
+
+Run the three checks on a Windows lab branch.
+
+```powershell
+python -B -m benchmarks.tab_explore_lab
+python -B -m benchmarks.view_lab --nested
+python -B -m benchmarks.view_lab --nested --ai
+```
+
 ## Fresh Windows Sudoku boards from source
 
 In disposable offline profiles, a synthetic voice request generated a

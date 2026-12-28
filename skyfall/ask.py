@@ -797,6 +797,8 @@ class Workspace:
         observed, identity = reading
         inferred = phrase is not None
         location = f"Tab {view.active} of {view.count}"
+        if goal.tab:
+            location = f"{goal.tab.title()} · " + location
         if inferred:
             location += " · Local AI suggestion"
         if observed == "mixed":
@@ -901,6 +903,8 @@ class Workspace:
             title = {"missing": "No matching tab", "ambiguous": "Multiple matches", "limit": "Tab limit"}[result]
             detail = ("The search needs more steps than allowed." if result == "limit" else
                       "Returned to the starting tab." if moves else "The starting tab is still open.")
+            if goal.tab and result == "missing":
+                title = "Tab or control not found"
             if query.inferred and goal.role == "checkbox":
                 detail = f"Local AI suggested {goal.label}. " + detail
             return Review("navigation", title, detail, result, query.inferred)
@@ -920,6 +924,8 @@ class Workspace:
             detail = f"“{goal.label}” · {answer(goal.question, observed)}"
         elif goal.role != "tab":
             detail += " Found “" + goal.label + "” without activating it."
+        if goal.tab:
+            detail = f"{goal.tab.title()} · " + detail
         if self.session.can_undo:
             detail += " Review undo to return."
         return Review("navigation", f"Tab {view.active} of {view.count}", detail, state, query.inferred)

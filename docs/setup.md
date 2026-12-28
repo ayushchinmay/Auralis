@@ -82,6 +82,9 @@ requests with labels from your app.
 | Request | What happens |
 | --- | --- |
 | “Open the Playback tab” | **Open tab** selects the matching header directly. |
+| “Find the Monitor button on the Recording tab” | Goes directly to Recording and verifies the button. |
+| “Find out if the Mute checkbox is checked on the Playback tab” | Checks only Playback, even if another tab has a Mute checkbox. |
+| “Find and turn on gridlines on the Display tab” | Checks only Display and prepares a separate review if needed. |
 | “Open the tab with the Monitor button” | **Find in tabs** looks for an enabled button with that name. |
 | “Open the tab with the Mute checkbox” | A button called Mute is skipped. The checkbox stays unchanged. |
 | “Find out if the Mute checkbox is checked” | Opens the first matching tab and reports checked, unchecked or partly checked. |
@@ -118,7 +121,15 @@ With **Use local AI for unfamiliar phrases** enabled, descriptions outside
 the built-in vocabulary can also suggest one button label. Only a matching
 control on the selected page counts.
 
-The cursor checks the current page first, then other tabs in order. It
+When you name a tab, the cursor requires one matching header. It skips
+other pages and reserves a move to return if the control is missing or
+ambiguous. Two allowed moves are enough even on a long tab strip.
+Replay looks up the header again. For a display change, the cursor
+rechecks both the selected tab and the checkbox before applying it.
+You can also type “Find a setting to make long lines fit in the editor
+on the Display tab”. The model cannot choose a different tab.
+
+Without a tab name, the cursor checks the current page first, then other tabs in order. It
 leaves the first page with a single match open. The app must expose controls
 under the selected tab in Windows UI Automation. A miss or duplicate on a
 page returns you to the starting tab if the window is still stable. The

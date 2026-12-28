@@ -208,6 +208,19 @@ sealed partial class TabBridge
         throw new InvalidOperationException("postcondition");
     }
 
+    static string SeekLabel(string token)
+    {
+        Require(Regex.IsMatch(token, @"\A[A-Za-z0-9+/=]{4,64}\z"), "range");
+        var bytes = Convert.FromBase64String(token);
+        string raw = Encoding.ASCII.GetString(bytes);
+        Require(Convert.ToBase64String(bytes) == token && raw.Length >= 2 && raw.Length <= 48 &&
+                Regex.IsMatch(raw, @"\A[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+)*\z"), "range");
+        string label = Normalize(raw);
+        Require(!Regex.IsMatch(label, @"\b(?:PASS(?:WORD|CODE|PHRASE)S?|PIN|2FA|MFA|OTP|CODES?|CREDENTIALS?|" +
+                    @"TOKENS?|SECRETS?|LOGIN|LOG IN|SIGN IN|SECURITY KEY|API KEY|CREDIT CARD|CARD NUMBER)\b"), "protected");
+        return label;
+    }
+
     void Seek(string command)
     {
         var args = command.Split(' ');
@@ -215,7 +228,7 @@ sealed partial class TabBridge
         var prior = pending;
         pending = verified = completedStart = null;
         completedPath = null;
-        Require(args.Length == 7, "range");
+        Require(args.Length == 7 || args.Length == 8, "range");
         ControlType role;
         bool read = false;
         string indicator = "";
@@ -230,14 +243,9 @@ sealed partial class TabBridge
             case "radio": role = ControlType.RadioButton; break;
             default: throw new InvalidOperationException("range");
         }
-        Require(Regex.IsMatch(args[2], @"\A[A-Za-z0-9+/=]{4,64}\z"), "range");
-        var bytes = Convert.FromBase64String(args[2]);
-        string raw = Encoding.ASCII.GetString(bytes);
-        Require(Convert.ToBase64String(bytes) == args[2] && raw.Length >= 2 && raw.Length <= 48 &&
-                Regex.IsMatch(raw, @"\A[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+)*\z"), "range");
-        string label = Normalize(raw);
-        Require(!Regex.IsMatch(label, @"\b(?:PASS(?:WORD|CODE|PHRASE)S?|PIN|2FA|MFA|OTP|CODES?|CREDENTIALS?|" +
-                    @"TOKENS?|SECRETS?|LOGIN|LOG IN|SIGN IN|SECURITY KEY|API KEY|CREDIT CARD|CARD NUMBER)\b"), "protected");
+        string label = SeekLabel(args[2]);
+        string tab = args.Length == 8 ? SeekLabel(args[7]) : null;
+        Require(tab == null || role != ControlType.TabItem, "range");
         if (args[1] == "display") label = "@" + label;
         int max;
         long handle;
@@ -250,7 +258,7 @@ sealed partial class TabBridge
                                                        EventWaitHandleRights.Synchronize))
         {
             int origin = prior.current;
-            var state = Observe(prior, stop, label);
+            var state = Observe(prior, stop, tab ?? label);
             Require(state.current == origin, "stale");
             string result;
             if (role == ControlType.TabItem)
@@ -260,10 +268,19 @@ sealed partial class TabBridge
                 if (target > 0 && target != origin)
                     state = SeekMove(state, target, origin, stop, role, label, null);
             }
+            else if (tab != null && state.namedTab <= 0)
+                result = state.namedTab < 0 ? "ambiguous" : "missing";
+            else if (tab != null && state.namedTab != origin && max < 2)
+                result = "limit";
             else
             {
+                // A named page is a hard boundary. Never inspect an unrelated
+                // tab, even if it contains a control with the same name.
+                int target = state.namedTab;
+                if (tab != null && target != origin)
+                    state = SeekMove(state, target, origin, stop, ControlType.TabItem, tab, null);
                 var matches = InspectPage(state, role, label, stop, read);
-                int count = state.selectors.Length;
+                int count = tab == null ? state.selectors.Length : 0;
                 // Reserve the worst case, including the final trip back.
                 if (matches.Length == 0 && count > max) result = "limit";
                 else
@@ -281,7 +298,13 @@ sealed partial class TabBridge
                     {
                         indicator = " " + matches[0].Split('|').Last();
                         Require(indicator != " unknown", "unverified");
-                        if (args[1] == "display") indicator += " " + Fingerprint(matches[0].Split('|')[0]);
+                        if (args[1] == "display")
+                        {
+                            int index = state.current - 1;
+                            string binding = matches[0].Split('|')[0] + "|" +
+                                String.Join(",", state.ids[index]) + "|" + state.headers[index];
+                            indicator += " " + Fingerprint(binding);
+                        }
                     }
                 }
             }

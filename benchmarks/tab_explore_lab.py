@@ -97,6 +97,28 @@ def replay(work, send, *, repeat_intent=False):
           "changed tabs for an already active target")
 
 
+def scoped_routes(work, send):
+    send("secondmute")
+    inquiry = "Find out if the Mute checkbox is checked on the Recording tab"
+    with patch.dict(work.session.config["safety"], max_batch=1):
+        check(explore(work, inquiry).outcome == "limit" and send("state") == (1, 0), "no return reserved")
+    with patch.dict(work.session.config["safety"], max_batch=2):
+        answer = explore(work, inquiry)
+        check("Yes, it's checked." in answer.detail and send("state") == (3, 1), "wrong Mute")
+        check(explore(work, work.tab_replay).outcome == "present" and send("state") == (3, 1), "replay moved")
+        answer = explore(work, inquiry.replace("Recording", "Playback"))
+        check("No, it's unchecked." in answer.detail and send("state") == (2, 2), "ignored new tab scope")
+        for text, outcome, moves in (("Find the Monitor button on the Advanced tab", "missing", 4),
+                                     ("Find the Channels button on the Advanced tab", "ambiguous", 6),
+                                     ("Find the Monitor button on the Video tab", "missing", 6)):
+            check(explore(work, text).outcome == outcome and send("state") == (2, moves), "wrong rollback")
+        check(explore(work, "Find the Zoom in button on the Advanced tab").outcome == "opened" and
+              send("state") == (4, 7), "indirect selection")
+        send("duplicate")
+        check(explore(work, inquiry.replace("Recording", "Playback")).outcome == "ambiguous" and
+              send("state") == (4, 7), "duplicate heading selected")
+
+
 def routes(work, send):
     # Selection counts come from WPF's SelectionChanged event, never the UIA observer.
     with patch.dict(work.session.config["safety"], max_batch=3):
@@ -203,13 +225,15 @@ def exercise(*, installed=False, ai=False):
                 with fixture(program, config, run) as (work, send):
                     routes(work, send)
                 with fixture(program, config, run) as (work, send):
+                    scoped_routes(work, send)
+                with fixture(program, config, run) as (work, send):
                     interrupted(work, send)
                 for mutation in ("rename", "replace"):
                     with fixture(program, config, run) as (work, send):
                         stale(work, send, mutation)
                 with fixture(program, config, run) as (work, send):
                     stale_undo(work, send)
-                report = dict(opened=12, inquiries=5, undo=8, restored=5, stop=True, stale=2, stale_undo=True, first_ms=first)
+                report = dict(scoped=True, opened=12, inquiries=5, undo=8, restored=5, stop=True, stale=2, stale_undo=True, first_ms=first)
         check(run.events and not any(term in str(run.events).lower() for term in (
             "general", "playback", "recording", "advanced", "monitor", "mute", "channels", "zoom in",
             "private", "balance", "width", "synthetic entry", "dormant", "landscape", "things bigger",

@@ -1179,9 +1179,12 @@ class Panel(RoutinePanel):
             if goal.inferred and goal.role == "checkbox":
                 target = "one display setting suggested by local AI. Apply is separate"
             if goal.question:
-                target += " and read its state on the first matching tab"
+                target += " and read its state" + ("" if goal.tab else " on the first matching tab")
             if goal.desired is not None:
                 target += " and review turning it " + ("on" if goal.desired else "off") + ". Apply is separate"
+            if goal.tab:
+                limit = min(limit, 2)
+                target += f" · Only on the “{goal.tab}” tab"
             plan = (f"Look for {target}. Up to {limit} tab move{'s' if limit != 1 else ''}. "
                     "If no match is found and the window stays stable, return to the starting tab.")
         self.message(title, plan + " No buttons will be pressed.")

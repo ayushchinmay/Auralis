@@ -102,6 +102,13 @@ static class TabExploreFixture
                                 case "state":
                                     Console.WriteLine("state {0} {1} {2}", tabs.SelectedIndex + 1, selections, actions);
                                     return;
+                                case "secondmute":
+                                    var second = new CheckBox { Content = "Mute", Height = 26, IsChecked = true };
+                                    second.Checked += delegate { ++actions; };
+                                    second.Unchecked += delegate { ++actions; };
+                                    ((StackPanel)((TabItem)tabs.Items[2]).Content).Children.Add(second);
+                                    break;
+                                case "duplicate": ((TabItem)tabs.Items[2]).Header = "Playback"; break;
                                 case "rename": ((TabItem)tabs.Items[1]).Header = "Output"; break;
                                 case "replace": tabs.Items[1] = Playback(); break;
                                 case "checked":

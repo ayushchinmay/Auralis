@@ -34,6 +34,23 @@ class TabRequestTests(TestCase):
         self.assertEqual(resolve(session, query, guard), Goal("checkbox", "gridlines", desired=True))
         self.assertEqual(router.choose.call_args.args[1], ["show gridlines", "abstain"])
 
+    def test_local_suggestion_preserves_tab_without_sending_it_to_model(self):
+        session, guard, router = Mock(), Mock(), Mock()
+        session.model_call.side_effect = lambda compute, check: compute()
+        session._infer.side_effect = lambda operation: operation(router)
+        query = request("Find a setting to show the boundaries between spreadsheet cells on the Drawing tab")
+        self.assertEqual(query.tab, "drawing")
+        self.assertEqual(request(query.command()), query)
+        router.choose.return_value = "show gridlines", 0
+        goal = resolve(session, query, guard)
+        self.assertEqual(goal, Goal("checkbox", "gridlines", desired=True, tab="drawing"))
+        scoped_call = router.choose.call_args
+        resolve(session, request("Find a setting to show the boundaries between spreadsheet cells"), guard)
+        self.assertEqual(scoped_call, router.choose.call_args)
+        self.assertEqual(request(goal.command()), goal)
+        router.choose.return_value = "show gridlines on the Other tab", 0
+        self.assertIsNone(resolve(session, query, guard))
+
     def test_one_known_display_setting_only(self):
         for phrase, label, desired in (("turn on gridlines", "gridlines", True),
                                        ("hide the ruler", "ruler", False),
@@ -44,6 +61,24 @@ class TabRequestTests(TestCase):
         for phrase in ("enable sync", "disable security", "turn off mute", "turn on gridlines and ruler",
                        "turn on gridlines then send", "turn on password display", "show a grid"):
             self.assertIsNone(request("Find and " + phrase))
+
+    def test_named_page_limits_control_search_and_replay(self):
+        for phrase, expected in (
+                ("Find out if Mute checkbox is on on the Playback tab",
+                 Goal("checkbox", "mute", question="checked", tab="playback")),
+                ("Find the Monitor button on Recording tab", Goal("button", "monitor", tab="recording")),
+                ("Find the Landscape radio button on the Page layout tab",
+                 Goal("radio", "landscape", tab="page layout")),
+                ("Find and turn on gridlines on the Display tab",
+                 Goal("checkbox", "gridlines", desired=True, tab="display"))):
+            self.assertEqual(request(phrase), expected)
+            self.assertEqual(request(expected.command()), expected)
+        for phrase in ("Find the Monitor button on the next tab", "Find the Monitor button on the Private tab",
+                       "Find the PIN checkbox on the Recording tab", "Find the button to print on the Display tab",
+                       "Find and turn on sync on the General tab", "Find and turn off mute on the Recording tab",
+                       "Find the Monitor button on the Recording tab then click it",
+                       "Find the Monitor button on Playback then save tab"):
+            self.assertIsNone(request(phrase), phrase)
 
     def test_indicator_inquiry_needs_explicit_search_and_safe_role(self):
         for text, expected in (
@@ -197,6 +232,22 @@ class SeekTests(TestCase):
     def run_seek(self, *replies, limit=3, progress=None):
         self.bridge.receive.side_effect = replies
         return seek(self.bridge, self.goal, self.origin, limit, 35, self.guard, self.check, progress)
+
+    def test_named_page_allows_one_detour_with_a_reserved_return(self):
+        self.goal = request("Find the Monitor button on the Recording tab")
+        self.assertEqual(self.run_seek("step 3", "found 3", "window 35", "view 3 3", limit=2),
+                         ("found", Strip(3, 3), 1))
+        self.assertTrue(self.bridge.process.stdin.write.call_args_list[0].args[0].endswith(b" cmVjb3JkaW5n\n"))
+        self.assertEqual(self.run_seek("step 3", "step 2", "missing 2", "window 35", "view 3 2", limit=2),
+                         ("missing", self.origin, 2))
+        self.assertEqual(self.run_seek("limit 2", "window 35", "view 3 2", limit=1),
+                         ("limit", self.origin, 0))
+        self.assertEqual(self.run_seek("missing 2", "window 35", "view 3 2"), ("missing", self.origin, 0))
+        for replies in (("step 3", "step 1"), ("step 3", "missing 3"), ("step 3", "step 2", "found 2")):
+            with self.assertRaises(ProbeError):
+                self.run_seek(*replies)
+        with self.assertRaises(ProbeError):
+            self.run_seek("step 3", limit=1)
 
     def test_approved_moves_and_verified_window(self):
         progress = Mock()

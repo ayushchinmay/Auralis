@@ -1,7 +1,7 @@
 """Select pages in a picked desktop tab strip. Only an exact target label enters the bridge."""
 
 from base64 import b64encode
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 
 from . import editors, meaning
@@ -85,8 +85,15 @@ class Goal:
     inferred: bool = False
     question: str = ""
     desired: bool | None = None
+    tab: str = ""
 
     def command(self):
+        if self.tab:
+            suffix = f" on the {self.tab} tab"
+            if self.question or self.desired is not None or self.inferred:
+                return replace(self, tab="").command() + suffix
+            role = "radio button" if self.role == "radio" else self.role
+            return f"find the {self.label} {role}" + suffix
         if self.inferred and self.role == "checkbox":
             return "find a setting to " + self.label
         if self.desired is not None:
@@ -116,6 +123,26 @@ def request(text):
             or not text.isascii() or not text.isprintable() or SENSITIVE.search(text)):
         return None
     phrase = " ".join(text.lower().split()).rstrip(".!?")
+    scoped = re.fullmatch(r"(?:please )?(find .+) on (?:the )?(.+) tab", phrase)
+    if scoped:
+        action, name = scoped.groups()
+        page = _plain("open the " + name + " tab")
+        if not page or page.role != "tab" or page.label != name:
+            return None
+        if action.startswith(("find out ", "find and ", "find a setting to ", "find the setting to ")):
+            goal = _plain(action)
+        elif action.endswith((" button", " checkbox", " check box")):
+            goal = _plain("open the tab with " + action.removeprefix("find "))
+        else:
+            return None
+        if not goal or (goal.inferred and goal.role != "checkbox") or goal.role == "tab":
+            return None
+        result = replace(goal, tab=name)
+        return result if len(result.command()) <= 140 else None
+    return _plain(phrase)
+
+
+def _plain(phrase):
     purpose = re.fullmatch(r"(?:please )?find (?:a|the) setting to ([a-z' -]{4,120})", phrase)
     if purpose:
         return _display_goal(purpose[1])
@@ -167,6 +194,8 @@ def resolve(session, goal, guard):
             return session.model_call(lambda: session._infer(operation), check=guard.check)
         proposal = _display_goal(goal.label, infer)
         guard.check()
+        if proposal and goal.tab:
+            proposal = replace(proposal, tab=goal.tab)
         return proposal if proposal and request(proposal.command()) == proposal else None
     labels = session.model_call(
         lambda: session._infer(lambda router: meaning.infer(router, (goal.label,))), check=guard.check)
@@ -186,7 +215,10 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
     label = b64encode(goal.label.encode("ascii")).decode("ascii")
     mode = "display" if goal.desired is not None else ("read-" if goal.question else "") + goal.role
     command = f"seek {mode} {label} {limit} {guard.signal.key} {boundary_string(guard.boundary)}"
+    if goal.tab:
+        command += " " + b64encode(goal.tab.encode("ascii")).decode("ascii")
     direct = goal.role == "tab"
+    required = 2 if goal.tab else origin.count
     order = [n for n in range(1, origin.count+1) if n != origin.active]
     current = origin
     moves = 0
@@ -217,19 +249,22 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None):
             break
         if current == destination or moves >= limit or (moves and (current == origin or direct)):
             raise ProbeError("tabs_unverified")
-        if not direct and (origin.count > limit or (destination != origin and
+        if goal.tab:
+            if limit < 2 or (moves and destination != origin):
+                raise ProbeError("tabs_unverified")
+        elif not direct and (origin.count > limit or (destination != origin and
                 (moves >= len(order) or destination.active != order[moves]))):
             raise ProbeError("tabs_unverified")
         moves += 1
         if progress:
             label = "Returning to the starting tab" if destination == origin else f"Checking tab {destination.active}"
-            progress(moves, 1 if direct else origin.count, label)
+            progress(moves, 1 if direct else required, label)
         current = destination
         command = "continue"
     if (current != destination or (state != "found" and current != origin)
             or (state == "found" and moves and current == origin)
-            or (state == "limit" and (direct or moves or origin.count <= limit))
-            or (state == "missing" and not direct and origin.count > 1 and moves != origin.count)):
+            or (state == "limit" and (direct or moves or required <= limit or origin.count == 1))
+            or (state == "missing" and not goal.tab and not direct and origin.count > 1 and moves != origin.count)):
         raise ProbeError("tabs_postcondition")
     verify(guard.stop)
     guard.check()

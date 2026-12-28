@@ -52,6 +52,22 @@ class ExplorePanelTests(TestCase):
         self.assertIn("Apply within", p.message.call_args.args[1])
         p.work.confirm.assert_not_called()
 
+    def test_scoped_preview_preserves_target_and_separate_approval(self):
+        p = self.p
+        for phrase in ("Find and turn on gridlines on the Display tab",
+                       "Find out if the Mute checkbox is checked on the Playback tab"):
+            p.text.set(phrase)
+            self.assertEqual(p.navigation_action(), "Find in tabs")
+            p.open_destination(preview=True)
+            detail = p.message.call_args.args[1].lower()
+            self.assertIn(phrase.split()[-2].lower(), detail)
+            self.assertNotIn("first matching", detail)
+            self.assertIn("up to 2", detail)
+            if "gridlines" in phrase:
+                self.assertIn("apply is separate", detail)
+        p.work.explore_tabs.assert_not_called()
+        p.work.confirm.assert_not_called()
+
     def test_indicator_question_uses_explicit_tab_navigation(self):
         p = self.p
         p.text.set("Find out if the Mute checkbox is checked")
