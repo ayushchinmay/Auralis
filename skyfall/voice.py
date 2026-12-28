@@ -314,7 +314,9 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 for name in ("Chrome", "Edge"):
                     text = "Open and solve the Password Game in " + name
                     phrases[text.lower()] = text
-                    for action in ("Open and solve Sudoku", "Open Sudoku", "Solve Sudoku", "Solve this Sudoku",
+                    for action in ("Open a hard Sudoku", "Open and solve a hard Sudoku",
+                                   "Open a new Sudoku", "Open and solve a new Sudoku",
+                                   "Open and solve Sudoku", "Open Sudoku", "Solve Sudoku", "Solve this Sudoku",
                                    "Check my Sudoku", "Sudoku hint", "Next Sudoku move", "Fix and solve Sudoku", "Undo Sudoku"):
                         text = action + " in " + name
                         phrases[text.lower()] = text

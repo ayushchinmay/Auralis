@@ -1,5 +1,17 @@
 # Open Computer Use measurements
 
+## Fresh Windows Sudoku boards from source
+
+In disposable offline profiles, a synthetic voice request generated a
+normal board in Chrome and a hard board in Edge. After approval, the
+cursor filled 51 and 56 cells respectively. A separate UI Automation
+reader checked every row, column, box and original clue. Undo restored
+both starting grids. Neither turn called a model. These were private
+desktop trials with simulated foreground input.
+
+Run from a Windows lab branch with
+`python -B -m benchmarks.editor_navigation_lab launch/fresh-chrome launch/fresh-msedge`.
+
 ## Windows 0.144.0
 
 The installed preview followed a named Tutorial link in Chrome, then

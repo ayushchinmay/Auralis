@@ -32,6 +32,22 @@ class Commands(TestCase):
         self.assertEqual(puzzle.request("Solve this Sudoku in Edge", board), puzzle.Puzzle("msedge", "solve"))
         self.assertNotIn("a"*64, repr(board))
 
+    def test_fresh_puzzle_is_distinct_from_a_named_or_supplied_board(self):
+        with patch.object(sudoku, "generate") as generate:
+            for app in ("chrome", "edge"):
+                words = voice.vocabulary(False, ask=True, browser="named")
+                for phrase, task in (("open a new sudoku", "open"), ("open and solve a new sudoku", "solve")):
+                    command = puzzle.request(words[phrase + " in " + app])
+                    self.assertTrue(command.fresh and not command.grid and not command.resume)
+                    self.assertEqual(command.task, task)
+                    self.assertEqual(command.fresh, "new")
+                    hard = puzzle.request(words[phrase.replace("new", "hard") + " in " + app])
+                    self.assertEqual((hard.task, hard.fresh), (task, "hard"))
+            for text in ("Open a new Sudoku " + sudoku.PRACTICE, "Open a new Sudoku then submit",
+                         "Open a new Sudoku in Firefox", "Open a new Sudoku in Edge in Chrome"):
+                self.assertIsNone(puzzle.request(text))
+            generate.assert_not_called()
+
     def test_given_rows_and_last_dot(self):
         grid = sudoku.PRACTICE[:-1] + "0"
         for separator in ("", "/", " "):
@@ -97,6 +113,16 @@ class BoardWindow(TestCase):
                                     self.boundary, self.stop)[0], "ambiguous")
         self.launch.assert_not_called()
         self.caller.assert_not_called()
+        self.turn.assert_not_called()
+
+    def test_generated_board_preview_and_generation_failure_never_launch(self):
+        with patch.object(sudoku, "generate", return_value=None) as generate:
+            command = puzzle.request("Open and solve a new Sudoku in Chrome")
+            self.assertEqual(puzzle.run(self.work, command, self.boundary, self.stop, preview=True), ("fresh", 0))
+            generate.assert_not_called()
+            self.assertEqual(puzzle.run(self.work, command, self.boundary, self.stop), ("limit", 0))
+            generate.assert_called_once()
+        self.launch.assert_not_called()
         self.turn.assert_not_called()
 
     def test_only_a_new_stable_window(self):

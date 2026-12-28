@@ -240,7 +240,10 @@ open. [See supported views and dialogs](docs/setup.md#open-editor-tools).
 
 **Solve a puzzle in one request.** In **Ask**, try “Open and solve Sudoku
 in Chrome” and choose **Open and solve**. The cursor opens an offline
-board, checks every digit and leaves the solution visible. **Review undo**
+board, checks every digit and leaves the solution visible. For a different
+puzzle each time, try “Open a new Sudoku in Chrome” or “Open and solve
+a hard Sudoku in Edge”. Each generated puzzle has one verified solution.
+**Review undo**
 lets you restore the starting entries, even after stopping and resuming
 on an unchanged board. Try “Next Sudoku move” for a single explained
 move. “Sudoku hint” explains a move without filling it. “Check my Sudoku”

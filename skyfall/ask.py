@@ -554,7 +554,7 @@ class Workspace:
             if not command:
                 return Review("sudoku", "Unavailable", "Name Chrome or Edge in the puzzle request.", "abstain")
             status, count = puzzle_window.run(self, command, boundary, stop, preview=preview, progress=progress)
-            if command.grid and status in ("page", "grid", "stale"):
+            if (command.grid or command.fresh) and status in ("page", "grid", "stale"):
                 return Review("sudoku", "Board not verified", "The new window did not show the expected playable board. "
                               "Check the puzzle and zoom. No entries made.", status)
         else:
@@ -566,6 +566,10 @@ class Workspace:
         if isinstance(count, Inspection):
             return Review("sudoku", count.title, count.detail, status)
         detail = {
+            "hard": ("Hard Sudoku", "Generate a puzzle with one solution that needs more than simple singles. "
+                     "Its starting digits appear in the browser command line."),
+            "fresh": ("New Sudoku", "A random puzzle with one verified solution will be generated on approval. "
+                      "Its starting digits appear in the browser command line."),
             "practice": ("Offline Sudoku", "Open board starts a new browser window. The puzzle appears in process arguments."),
             "opened": ("Sudoku ready", "Verified the offline board. Ask “Solve Sudoku” or “Next Sudoku move”."),
             "page": ("Unsupported page", "Use Open Sudoku or the direct east.websudoku.com board."),

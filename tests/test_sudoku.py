@@ -2,13 +2,14 @@ from base64 import b64decode
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+from random import Random
 import re
 from unittest import TestCase
 from unittest.mock import Mock
 
 from skyfall.audit import public_row
 from skyfall.ollama import ProbeError
-from skyfall.sudoku import PRACTICE, Receipt, exchange, explain_step, move_plan, practice_request, proposal, request, sheet, solve
+from skyfall.sudoku import PRACTICE, Receipt, exchange, explain_step, generate, move_plan, practice_request, proposal, request, sheet, solve
 from skyfall.voice import grammar_frame, vocabulary
 
 
@@ -25,6 +26,64 @@ class SudokuTests(TestCase):
         self.assertEqual(solve(PRACTICE[:2]+"1"+PRACTICE[3:]), ("invalid", None))
         for invalid in (None, "1"*81, "0"*82, "0"*80+"\n", "0"*80+"２"):
             self.assertEqual(solve(invalid), ("invalid", None))
+
+    def test_missing_digit_position_rejected_before_branching(self):
+        # Every empty cell accepts several digits, but row one has no place for 9.
+        grid = "100000000000900000000000900090000000000090000000000090009000000000009000000000009"
+        self.assertEqual(solve(grid, budget=1), ("invalid", None))
+
+    def test_sparse_board_under_bounded_search(self):
+        puzzle = "000000012000000003002300400001800005060070800000009000008500000900040500470006000"
+        solution = "839465712146782953752391486391824675564173829287659341628537194913248567475916238"
+        self.assertEqual(solve(puzzle, budget=8000), ("unique", solution))
+        self.assertEqual(solve(puzzle, budget=100), ("limit", None))
+        check = Mock(side_effect=[None, ProbeError("tabs_cancelled")])
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            solve(puzzle, check)
+
+    def test_generated_clues_have_one_independently_verified_completion(self):
+        # A separate cell-by-cell search checks the exact-cover implementation.
+        peers = [{j for j in range(81) if i//9 == j//9 or i%9 == j%9 or
+                  (i//27, i%9//3) == (j//27, j%9//3)} for i in range(81)]
+
+        def completions(grid):
+            if "0" not in grid:
+                yield grid
+                return
+            options, i = min(((set("123456789") - {grid[j] for j in peers[i]}, i)
+                              for i, digit in enumerate(grid) if digit == "0"), key=lambda pair: len(pair[0]))
+            for digit in options:
+                yield from completions(grid[:i] + digit + grid[i+1:])
+
+        boards = [generate(lambda: None, rng=Random(seed)) for seed in range(6)]
+        self.assertEqual(len(set(boards)), 6)
+        self.assertNotIn(PRACTICE, boards)
+        for grid in boards:
+            self.assertTrue(45 <= grid.count("0") <= 51)
+            expected, = completions(grid)
+            self.assertEqual(solve(grid), ("unique", expected))
+        for seed in (0, 1, 2):
+            hard = generate(lambda: None, hard=True, rng=Random(seed))
+            self.assertTrue(52 <= hard.count("0") <= 58)
+            expected, = completions(hard)
+            moves = move_plan(hard, expected)
+            self.assertTrue(any(kind == "U" for _, kind in moves))
+            board = list(hard)
+            for i, kind in moves:
+                if kind == "U":
+                    break
+                board[i] = expected[i]
+            options = {i: set("123456789") - {board[j] for j in peers[i]}
+                       for i in range(81) if board[i] == "0"}
+            self.assertTrue(all(len(digits) > 1 for digits in options.values()))
+            for house in range(9):
+                start = 27*(house//3) + 3*(house%3)
+                for cells in (range(9*house, 9*house+9), range(house, 81, 9),
+                              [start + 9*r + c for r in range(3) for c in range(3)]):
+                    for digit in "123456789":
+                        self.assertNotEqual(sum(digit in options.get(i, ()) for i in cells), 1)
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            generate(Mock(side_effect=[None, None, ProbeError("tabs_cancelled")]))
 
     def test_more_than_one_layout(self):
         # A different clue pattern with no relationship to the practice grid.

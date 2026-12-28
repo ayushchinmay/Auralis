@@ -65,6 +65,56 @@ $digits
                                    creationflags=subprocess.CREATE_NO_WINDOW).decode("ascii").strip()
 
 
+def fresh_puzzle(panel, app, children, requested, run, wait, generated):
+    from skyfall import sudoku
+    make = sudoku.generate
+
+    def track(check, *, hard):
+        generated.append(make(check, hard=hard))
+        return generated[-1]
+
+    wait()
+    browser = "Chrome" if app == "chrome" else "Edge"
+    hard = app == "msedge"
+    command = "Open and solve a " + ("hard" if hard else "new") + " Sudoku in " + browser
+    with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+        audio = synthesize(sample, command.lower(), "Zira")
+        draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
+                           ask=True, browser="named")
+    check(draft.text == command, "wrong generated board command")
+    with patch.object(sudoku, "generate", track):
+        panel.voice_draft(draft)
+        check(not panel.busy and panel.navigation_action() == "Open and solve", "automatic launch")
+        panel.preview()
+        wait()
+        check(not children and not generated and panel.summary.cget("text") == ("Hard Sudoku" if hard else "New Sudoku"), "preview acted")
+        panel.open_button.invoke()
+        wait()
+    target = panel.work.sudoku_target
+    check(target and len(children) == len(generated) == 1 and requested == [target.handle] and
+          panel.summary.cget("text") == "Sudoku solved", "new puzzle " + panel.summary.cget("text"))
+    original, = generated
+    actual = observe(target.handle)
+    check(len(actual) == 81 and original != PRACTICE and
+          all(x in ("0", y) for x, y in zip(original, actual, strict=True)), "changed fixed clue")
+    if hard:
+        check(original.count("0") >= 52 and any(k == "U" for _, k in sudoku.move_plan(original, actual)),
+              "hard puzzle reduced to singles")
+    for i in range(9):
+        start = 27*(i//3) + 3*(i%3)
+        box = {actual[start+9*r+c] for r in range(3) for c in range(3)}
+        check(set(actual[i::9]) == set(actual[9*i:9*i+9]) == box == set("123456789"), "invalid solution")
+    requested.clear()
+    panel.undo.invoke()
+    wait()
+    check(not requested and panel.summary.cget("text") == "Undo available", "unapproved undo")
+    panel.open_button.invoke()
+    wait()
+    check(observe(target.handle) == original and not panel.work.sudoku_receipt, "generated board not restored")
+    check(not panel.session.router and all(grid not in str(run.events) for grid in (original, actual)), "grid log")
+    return dict(browser=browser, speech=True, hard=hard, filled=original.count("0"), restored=True, model_calls=0)
+
+
 def named_puzzle(panel, app, children, requested, run, wait, windows):
     browser = "Chrome" if app == "chrome" else "Edge"
     wait()

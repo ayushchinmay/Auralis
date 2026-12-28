@@ -1,6 +1,7 @@
 """Local, script-free Sudoku sheet and verified browser actions."""
 from base64 import b64encode
 from dataclasses import dataclass
+from functools import lru_cache
 from hashlib import sha256
 import re
 import subprocess
@@ -75,7 +76,7 @@ def request(text, image):
 def practice_request(text):
     from .puzzle_window import request as puzzle
     task = puzzle(text)
-    if task and task.task == "open":
+    if task and task.task == "open" and task.grid:
         return task.grid
 
 
@@ -135,66 +136,133 @@ def explain_step(receipt):
     return f"Row {row+1}, column {col-8} → {digit}. {reason}"
 
 
-def solve(grid, check=lambda: None, *, budget=150000):
-    """Find a unique completion, stopping after two solutions or a bounded search."""
-    if type(grid) is not str or not re.fullmatch(r"[0-9]{81}", grid):
-        return "invalid", None
-    board = list(map(int, grid))
-    used = [0] * 27
-    remaining = []
-    for i, digit in enumerate(board):
-        if not digit:
-            remaining.append(i)
+@lru_cache(maxsize=1)
+def _coverage():
+    """Static exact-cover matrix. Never cache a board or any player input."""
+    # One possible placement per row. It satisfies four requirements:
+    # the cell, and that digit in each of its row, column and box.
+    columns = [0] * 324
+    placements = []
+    for cell, houses in enumerate(UNITS):
+        for digit in range(9):
+            covers = (cell, *(81 + 9 * house + digit for house in houses))
+            for column in covers:
+                columns[column] |= 1 << len(placements)
+            placements.append(covers)
+    eliminate = []
+    for covers in placements:
+        conflicts = 0
+        for column in covers:
+            conflicts |= columns[column]
+        eliminate.append((conflicts, sum(1 << column for column in covers)))
+    return tuple(columns), tuple(eliminate)
+
+
+def _search(grid, check, budget, *, randomize=None):
+    columns, eliminate = _coverage()
+    live, needed = (1 << 729) - 1, (1 << 324) - 1
+    board = list(grid)
+    for cell, digit in enumerate(board):
+        if digit == "0":
             continue
-        bit = 1 << digit
-        for unit in UNITS[i]:
-            if used[unit] & bit:
-                return "invalid", None
-            used[unit] |= bit
+        placement = 9 * cell + int(digit) - 1
+        if not live & (1 << placement):
+            return [], False
+        conflicts, covered = eliminate[placement]
+        live &= ~conflicts
+        needed &= ~covered
 
     answers = []
     nodes = 0
+    # Generation can stop at a single completion. Player boards always
+    # need a proof that no second solution exists.
+    goal = 1 if randomize is not None else 2
 
-    def visit(depth):
+    def visit(live, needed):
         nonlocal nodes
         if nodes % 128 == 0:
             check()
         nodes += 1
         if nodes > budget:
             return
-        if depth == len(remaining):
-            answers.append("".join(map(str, board)))
+        if not needed:
+            answers.append("".join(board))
             return
-        minimum = 10
-        for j in range(depth, len(remaining)):
-            r, c, b = UNITS[remaining[j]]
-            options = 0x3fe & ~(used[r] | used[c] | used[b])
-            if not options:
-                return
-            if (count := options.bit_count()) < minimum:
-                best, choices, minimum = j, options, count
-                if count == 1:
+        # Branch on the most constrained requirement, including digits
+        # that have only one possible position in an entire house.
+        remaining, minimum, choices = needed, 10, 0
+        while remaining:
+            bit = remaining & -remaining
+            remaining ^= bit
+            options = columns[bit.bit_length() - 1] & live
+            count = options.bit_count()
+            if count < minimum:
+                choices, minimum = options, count
+                if count <= 1:
                     break
-        remaining[depth], remaining[best] = remaining[best], remaining[depth]
-        index = remaining[depth]
-        while choices and len(answers) < 2 and nodes <= budget:
-            bit = choices & -choices
+        while choices and len(answers) < goal and nodes <= budget:
+            pool = choices
+            if randomize is not None:
+                for _ in range(randomize.randrange(pool.bit_count())):
+                    pool &= pool - 1
+            bit = pool & -pool
             choices ^= bit
-            board[index] = bit.bit_length() - 1
-            for unit in UNITS[index]:
-                used[unit] |= bit
-            visit(depth + 1)
-            for unit in UNITS[index]:
-                used[unit] ^= bit
-        board[index] = 0
-        remaining[depth], remaining[best] = remaining[best], remaining[depth]
+            placement = bit.bit_length() - 1
+            cell, digit = divmod(placement, 9)
+            conflicts, covered = eliminate[placement]
+            board[cell] = str(digit + 1)
+            visit(live & ~conflicts, needed & ~covered)
+            board[cell] = "0"
 
-    visit(0)
-    if nodes > budget:
+    visit(live, needed)
+    return answers, nodes > budget
+
+
+def solve(grid, check=lambda: None, *, budget=150000):
+    """Find a unique completion, stopping after two solutions or a bounded search."""
+    if type(grid) is not str or not re.fullmatch(r"[0-9]{81}", grid):
+        return "invalid", None
+    answers, exhausted = _search(grid, check, budget)
+    if exhausted:
         return "limit", None
     if len(answers) != 1:
         return ("ambiguous" if answers else "invalid"), None
-    return ("unique" if remaining else "complete"), answers[0]
+    return ("unique" if "0" in grid else "complete"), answers[0]
+
+
+def _carve(check, rng, blanks):
+    """Remove clues from a randomized completion only after proving uniqueness."""
+    answers, exhausted = _search("0" * 81, check, 4000, randomize=rng)
+    if exhausted or not answers:
+        return None
+    grid = answers[0]
+    for i in rng.sample(range(81), 81):
+        check()
+        trial = grid[:i] + "0" + grid[i+1:]
+        if solve(trial, check, budget=1500) == ("unique", answers[0]):
+            grid = trial
+            if grid.count("0") == blanks:
+                break
+    return grid, answers[0]
+
+
+def generate(check, *, hard=False, rng=None):
+    """Hard boards must reach a position with neither naked nor hidden singles."""
+    if rng is None:
+        from random import Random
+        rng = Random()
+    for _ in range(10 if hard else 1):
+        result = _carve(check, rng, 58 if hard else 51)
+        if not result:
+            continue
+        grid, answer = result
+        check()
+        if hard:
+            if grid.count("0") >= 52 and any(kind == "U" for _, kind in move_plan(grid, answer)):
+                return grid
+        elif grid.count("0") >= 45:
+            return grid
+    return None
 
 
 @dataclass(frozen=True, repr=False)

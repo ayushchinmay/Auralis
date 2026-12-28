@@ -28,10 +28,11 @@ class Puzzle:
     task: str
     grid: str = ""
     resume: Board | None = None
+    fresh: str = ""
 
     @property
     def action(self):
-        if self.grid:
+        if self.grid or self.fresh:
             return "Open board" if self.task == "open" else "Open and solve"
         return {"solve": "Solve", "step": "Fill one", "check": "Check board",
                 "hint": "Show hint", "undo": "Undo cells", "repair": "Fix and solve"}[self.task]
@@ -53,6 +54,9 @@ def request(text, board=None):
     task = words[:scope.start()] if scope else words
     if SCOPE.search(task):
         return None
+    if fresh := re.fullmatch(r"(open|open and solve|solve) (?:a )?(new|random|fresh|hard) sudoku", task):
+        return Puzzle(app or "msedge", "open" if fresh[1] == "open" else "solve",
+                      fresh="hard" if fresh[2] == "hard" else "new")
     if match := NEW.fullmatch(task):
         verb, digits, tail = match.groups()
         if tail and verb != "open":
@@ -132,6 +136,16 @@ def run(work, command, boundary, stop, *, preview=False, progress=None):
     if command.task == "undo" and (not command.resume or not work.sudoku_receipt or
                                    command.resume.identity != work.sudoku_receipt.identity):
         return "stale", 0
+    if command.fresh:
+        if (command.grid or command.resume is not None or command.task not in ("open", "solve")
+                or command.fresh not in ("new", "hard")):
+            raise ProbeError("tabs_window")
+        if preview:
+            return ("hard" if command.fresh == "hard" else "fresh"), 0
+        grid = sudoku.generate(lambda: _still_running(stop), hard=command.fresh == "hard")
+        if grid is None:
+            return "limit", 0
+        command = Puzzle(command.app, command.task, grid)
     if command.grid:
         if command.task == "solve":
             status, answer = sudoku.solve(command.grid, lambda: _still_running(stop))

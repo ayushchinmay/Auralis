@@ -1034,10 +1034,12 @@ class Panel(RoutinePanel):
         from .launch import CATALOG
         from .puzzle_window import request
         task = request(self.text.get(), self.work.sudoku_target) if self.work.pid is None else None
-        if task and task.grid:
+        if task and (task.grid or task.fresh):
             browser = CATALOG[task.app].title
             action = " and fill the empty cells" if task.task == "solve" else ""
-            self.message("Offline Sudoku in " + browser, "Open a new private window" + action +
+            level = "hard" if task.fresh == "hard" else "random"
+            start = f"Generate a {level} puzzle, open a private window" if task.fresh else "Open a new private window"
+            self.message("Offline Sudoku in " + browser, start + action +
                          ". The starting digits appear in the browser command line. Preview stays local.")
         elif self.navigation_action() == "Fix and solve":
             self.message("Fix and solve Sudoku", "Replace incorrect entries and fill blanks only if the clues "
@@ -2670,7 +2672,7 @@ class Panel(RoutinePanel):
             from .code_appearance import request as code_request
             from .puzzle_window import request as puzzle
             from .tab_titles import request as by_title
-            if (task := puzzle(self.text.get())) and not task.grid and task.task != "undo":
+            if (task := puzzle(self.text.get())) and not (task.grid or task.fresh) and task.task != "undo":
                 requested = task.app
             if (tab := by_title(self.text.get())) and tab[1]:
                 requested = tab[0]

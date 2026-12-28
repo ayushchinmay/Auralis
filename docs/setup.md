@@ -928,13 +928,27 @@ Choose **Puzzle** for a draft, or type one of these requests.
 
 | Request | What happens after approval |
 | --- | --- |
-| Open and solve Sudoku in Chrome | Open a new offline board, fill the empty cells and check all 81 digits |
+| Open and solve Sudoku in Chrome | Fill and verify the standard practice board |
+| Open a new Sudoku in Chrome | Generate a random offline puzzle and leave it for you to play |
+| Open and solve a hard Sudoku in Edge | Generate a harder puzzle, solve it and verify the result |
 | Open Sudoku in Edge | Open an offline board and remember its window for your next move |
 | Check my Sudoku | Check entries against the fixed clues and point to the first mistake |
 | Fix and solve Sudoku | Replace incorrect entries and finish the board after a click |
 | Sudoku hint | Explain one move without entering it |
 | Next Sudoku move | Fill one cell and show why that digit fits |
 | Solve this Sudoku in Chrome | Check the visible puzzle in one running Chrome window and solve it |
+
+For a random board, use “Open a new Sudoku” or “Open a hard Sudoku”.
+Add “and solve” after “Open” to have the cursor finish it too. These
+requests also work by voice with “in Chrome” or “in Edge”. Preview
+describes the request. Generation starts only when you run it.
+
+The generator removes clues only while the board still has exactly
+one solution. A new board has 45–51 empty cells. A hard board has 52–58
+and reaches a point where neither a single possible digit in a cell nor
+a single possible location for a digit is available. This is the app’s
+own difficulty test. If generation reaches its limit, no window opens.
+Undo restores the exact starting puzzle.
 
 Checks and hints use the fixed clues alone to establish a unique solution.
 If a player entry rules out that solution, “Solve Sudoku” stops and

@@ -563,7 +563,7 @@ def sequence(panel, task, children, requested, run, desk, wait):
 
 def exercise_start(name, home, job, task):
     check(branch().startswith("lab/") and task in ("chrome","msedge","code","app","stop","ai","pcbnew","eeschema",
-                                                "puzzle-chrome", "puzzle-msedge", "store-voice", *SEQUENCES), "lab request")
+                                                "puzzle-chrome", "puzzle-msedge", "fresh-chrome", "fresh-msedge", "store-voice", *SEQUENCES), "lab request")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir())
@@ -590,8 +590,10 @@ def exercise_start(name, home, job, task):
                     check([s.app for s in app_sequence.parse(draft.text)] == apps, "wrong sequence")
         run.finish(False)
         return "two registrations and three voice requests verified without activation"
-    puzzle = task.startswith("puzzle-")
-    app = {"app": "chrome", "stop": "chrome", "ai": "code"}.get(task, task.removeprefix("puzzle-"))
+    fresh = task.startswith("fresh-")
+    generated = []
+    puzzle = fresh or task.startswith("puzzle-")
+    app = {"app": "chrome", "stop": "chrome", "ai": "code"}.get(task, task.removeprefix("puzzle-").removeprefix("fresh-"))
     kicad = app in ("pcbnew", "eeschema")
     if kicad:
         from benchmarks.kicad_lab import observe
@@ -637,8 +639,12 @@ def exercise_start(name, home, job, task):
                 from skyfall.sudoku import sheet
                 from benchmarks.sudoku_lab import SECOND
                 private = "--incognito" if app == "chrome" else "--inprivate"
-                check(len(children) < 3 and args[1:] == [private, "--new-window",
-                      sheet(SECOND) if len(children) == 1 else sheet()], "wrong practice arguments")
+                if fresh:
+                    check(not children and len(generated) == 1 and args[1:] ==
+                          [private, "--new-window", sheet(generated[0])], "wrong fresh puzzle arguments")
+                else:
+                    check(len(children) < 3 and args[1:] == [private, "--new-window",
+                          sheet(SECOND) if len(children) == 1 else sheet()], "wrong practice arguments")
                 key = app
                 # On the last launch, substitute a different legitimate offline
                 # board. A matching browser and page template cannot authorize it.
@@ -686,6 +692,9 @@ def exercise_start(name, home, job, task):
                 from benchmarks.sudoku_lab import named_puzzle
                 stack.enter_context(patch.object(puzzle_window, "subprocess", SimpleNamespace(
                     DEVNULL=subprocess.DEVNULL, Popen=private_launch, CREATE_NO_WINDOW=subprocess.CREATE_NO_WINDOW)))
+                if fresh:
+                    from benchmarks.sudoku_lab import fresh_puzzle
+                    return fresh_puzzle(panel, app, children, requested, run, wait, generated)
                 return named_puzzle(panel, app, children, requested, run, wait,
                                     lambda: owned(desk, job, images[0]))
             if task == "sequence-routines":
