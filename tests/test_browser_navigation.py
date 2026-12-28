@@ -26,8 +26,7 @@ class BrowserNavigation(unittest.TestCase):
 
         with (patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)) as monitor,
               patch("skyfall.navigation.compiled_helper", return_value=nullcontext("program")),
-              patch("skyfall.navigation.subprocess.CREATE_NO_WINDOW", 0, create=True),
-              patch("skyfall.navigation.subprocess.run", return_value=SimpleNamespace(
+              patch("skyfall.navigation.nav_process.run", return_value=SimpleNamespace(
                   returncode=0, stdout=b"1,60,8192,42")) as helper):
             self.assertIsNone(read(lambda active: None))
             helper.assert_not_called()
@@ -252,7 +251,7 @@ class BrowserNavigation(unittest.TestCase):
         guard.signal.key = "a"*32
         with (patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)),
               patch("skyfall.navigation.compiled_helper", return_value=nullcontext("helper.exe")),
-              patch("skyfall.navigation.subprocess") as process):
+              patch("skyfall.navigation.nav_process") as process):
             for data in (b"opened", b"opened allow", b"opened ask extra", b"present unknown"):
                 process.run.return_value = SimpleNamespace(returncode=0, stdout=data)
                 values = {}
@@ -404,7 +403,7 @@ class BrowserNavigation(unittest.TestCase):
         route = plan("Open settings then extensions then downloads", "chrome.exe")
         with (patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)) as monitor,
               patch("skyfall.navigation.compiled_helper", return_value=nullcontext("helper.exe")),
-              patch("skyfall.navigation.subprocess") as process):
+              patch("skyfall.navigation.nav_process") as process):
             process.run.side_effect = [SimpleNamespace(returncode=0, stdout=b"opened\n"),
                                        SimpleNamespace(returncode=1, stdout=b"changed\n")]
             self.assertEqual(navigate_many(Mock(motion="instant"), 7, 9, route, (1, 2), ApprovalStop(), Mock()),
@@ -468,7 +467,7 @@ class BrowserNavigation(unittest.TestCase):
                   patch("skyfall.interruption.input_reader", return_value=lambda: (1, 9)),
                   patch("skyfall.interruption.StopSignal", return_value=Mock(key="a"*32)),
                   patch("skyfall.navigation.compiled_helper", return_value=nullcontext("helper.exe")),
-                  patch("skyfall.navigation.subprocess") as process):
+                  patch("skyfall.navigation.nav_process") as process):
                 process.run.return_value = SimpleNamespace(returncode=code, stdout=output)
                 self.assertEqual(navigate(Mock(), 7, 9, ("chrome", "tasks"), (1, 2), ApprovalStop(), Mock()), expected)
                 process.run.assert_called_once()

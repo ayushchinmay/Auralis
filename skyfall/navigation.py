@@ -9,7 +9,7 @@ from time import monotonic
 
 from .interruption import DispatchGuard, DispatchNotice
 from .windows import compiled_helper
-from . import editors
+from . import editors, nav_process
 
 
 APPLICATIONS = {"chrome": "chrome", "google chrome": "chrome", "edge": "msedge", "microsoft edge": "msedge"}
@@ -573,10 +573,9 @@ def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric, focus=No
         guard.check()
         mode = ("existing" if existing else "tab") + metric
         try:
-            result = subprocess.run([program, str(pid), str(handle), app, mode,
-                                     guard.signal.key, str(guard.boundary[1])], stdin=subprocess.DEVNULL,
-                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                    creationflags=subprocess.CREATE_NO_WINDOW, timeout=4 if metric == "memory" else 6)
+            result = nav_process.run([program, str(pid), str(handle), app, mode,
+                                      guard.signal.key, str(guard.boundary[1])],
+                                     stop=stop, timeout=4 if metric == "memory" else 6)
         except subprocess.TimeoutExpired:
             return None
         verify(stop if existing else None)
@@ -795,9 +794,7 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
             if stream is not None:
                 env["OCU_POINTER_STREAM"] = guard.signal.key
             try:
-                result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env=env,
-                                        stderr=stream if stream is not None else subprocess.DEVNULL,
-                                        creationflags=subprocess.CREATE_NO_WINDOW, timeout=10)
+                result = nav_process.run(args, stop=stop, env=env, stream=stream, timeout=10)
             except subprocess.TimeoutExpired:
                 state = "timeout"
             else:

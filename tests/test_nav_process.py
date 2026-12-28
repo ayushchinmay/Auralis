@@ -1,0 +1,78 @@
+"""Only disposable child processes. No desktop actions or accessibility access."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from time import monotonic, sleep
+from unittest import TestCase
+from unittest.mock import patch
+
+from skyfall import nav_process
+from skyfall.interruption import ApprovalStop
+from skyfall.ollama import ProbeError
+
+
+class NavigationProcessTests(TestCase):
+    def setUp(self):
+        self.stop = ApprovalStop()
+        self.start = [sys.executable, "-I", "-S", "-c"]
+        self.enterContext(patch.object(subprocess, "CREATE_NO_WINDOW",
+                                       getattr(subprocess, "CREATE_NO_WINDOW", 0), create=True))
+
+    def test_pre_cancelled_does_not_spawn(self):
+        self.stop.set()
+        with patch.object(subprocess, "Popen") as start, self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            nav_process.run(["unused"], stop=self.stop, timeout=1)
+        start.assert_not_called()
+
+    def test_multiple_waits_keep_one_complete_reply(self):
+        args = self.start + ["import time;print('open', end='', flush=True);time.sleep(.13);print('ed')"]
+        with patch.object(subprocess, "Popen", wraps=subprocess.Popen) as start:
+            result = nav_process.run(args, stop=self.stop, timeout=5)
+        start.assert_called_once()
+        self.assertEqual((result.returncode, result.stdout.strip()), (0, b"opened"))
+
+    def test_timeout_does_not_return_a_partial_reply(self):
+        with self.assertRaises(subprocess.TimeoutExpired) as expired:
+            nav_process.run(self.start + ["import time;print('opened',flush=True);time.sleep(6)"],
+                            stop=self.stop, timeout=.15)
+        self.assertEqual(expired.exception.timeout, .15)
+
+    def test_stalled_helper_stops_without_waiting_for_the_route_deadline(self):
+        with TemporaryDirectory() as directory, ThreadPoolExecutor(1) as worker:
+            ready = Path(directory) / "ready"
+            args = self.start + ["import sys,time;print('opened',flush=True);"
+                                 "open(sys.argv[1],'xb').close();time.sleep(8)", str(ready)]
+            children = []
+
+            class Child(subprocess.Popen):
+                def __init__(self, *args, **kwargs):
+                    super().__init__(*args, **kwargs)
+                    children.append(self)
+
+            with patch.object(subprocess, "Popen", Child):
+                job = worker.submit(nav_process.run, args, stop=self.stop, timeout=6)
+                until = monotonic() + 4
+                while not ready.exists() and not job.done() and monotonic() < until:
+                    sleep(.01)
+                self.stop.set()
+                with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                    job.result(timeout=2)
+                self.assertTrue(ready.exists())
+                self.assertEqual(len(children), 1)
+                self.assertIsNotNone(children[0].poll())
+                self.assertTrue(children[0].stdout.closed)
+
+    def test_stop_wins_over_late_success(self):
+        def late_reply(timeout):
+            self.stop.set()
+            return b"opened", None
+
+        with patch.object(subprocess, "Popen") as start:
+            child = start.return_value.__enter__.return_value
+            child.communicate.side_effect = late_reply
+            child.poll.return_value = 0
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                nav_process.run(["fixture"], stop=self.stop, timeout=1)
+            child.kill.assert_not_called()

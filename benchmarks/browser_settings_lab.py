@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from benchmarks.browser_guide_lab import lab, trial
 from benchmarks.linux_lab import check
+from skyfall import navigation
 from skyfall.ask import Workspace
 from skyfall.audit import Run, branch
 from skyfall.config import load_config
@@ -17,6 +18,9 @@ from skyfall.interruption import ApprovalStop, DispatchGuard
 from skyfall.ollama import ProbeError
 from skyfall.session import Session
 from skyfall.windows import compiled_helper
+
+# Older installed builds use subprocess directly.
+runner = getattr(navigation, "nav_process", subprocess)
 
 
 def permission_speech(run, keys, questions):
@@ -178,7 +182,7 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                     check(report.detail == reverse.detail, "device order changed readings")
                     send("Check camera and microphone permissions then allow both", state="abstain", ai=True)
                     stop = ApprovalStop()
-                    original = subprocess.run
+                    original = runner.run
                     sent = []
 
                     def interrupt(args, **kwargs):
@@ -188,7 +192,7 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                             stop.set()
                         return response
 
-                    with patch("skyfall.navigation.subprocess.run", side_effect=interrupt):
+                    with patch.object(runner, "run", side_effect=interrupt):
                         try:
                             work.navigate(text, boundary=boundary, stop=stop)
                         except ProbeError as exc:
@@ -245,7 +249,7 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                     send("Open memory saver then search engine", "performance", "search")
             check(not session.router, "unexpected inference")
             stop = ApprovalStop()
-            native_run = subprocess.run
+            native_run = runner.run
             sent = []
 
             def interrupt(args, **kwargs):
@@ -255,7 +259,7 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                     stop.set()
                 return response
 
-            with patch("skyfall.navigation.subprocess.run", side_effect=interrupt):
+            with patch.object(runner, "run", side_effect=interrupt):
                 try:
                     work.navigate("Open appearance then extensions", boundary=boundary, stop=stop)
                 except ProbeError as exc:

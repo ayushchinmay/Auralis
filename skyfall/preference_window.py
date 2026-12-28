@@ -4,6 +4,7 @@ from ctypes import wintypes as w
 import subprocess
 import time
 
+from . import nav_process
 from .editors import DESTINATIONS
 from .interruption import DispatchGuard
 from .ollama import ProbeError
@@ -76,9 +77,8 @@ class PreferencesGuard(DispatchGuard):
             verify()
             self.opening = True
             try:
-                result = subprocess.run([helper, str(self.pid), str(self.editor), app, "preferences", self.signal.key],
-                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                        timeout=10, creationflags=subprocess.CREATE_NO_WINDOW)
+                result = nav_process.run([helper, str(self.pid), str(self.editor), app, "preferences", self.signal.key],
+                                         stop=self.stop, timeout=10)
             except subprocess.TimeoutExpired:
                 return "uncertain", 0
             verify()

@@ -1,5 +1,24 @@
 # Open Computer Use measurements
 
+## Windows development build: stopping a stalled navigation helper
+
+Three local Windows trials returned cancellation in 86.5, 68.2 and
+61.0 ms after the controller signaled Stop. A disposable Python child
+printed a success marker and then slept for eight seconds. The normal
+deadline was six seconds. The controller discarded the partial response
+and reaped the child. These observations measure the helper wait only.
+They exclude input detection, app startup and anything already dispatched
+to another process.
+
+The private Chrome and VS Code trials separately checked the handoff
+after Downloads, Task Manager reuse and interruption during a combined
+CPU and memory read. The latter returned no task readings after the stop.
+
+```powershell
+python -m unittest tests.test_nav_process
+python -B -m benchmarks.editor_navigation_lab launch/sequence-remaining launch/sequence-cpu
+```
+
 ## Windows development build: interrupted app navigation
 
 On an inactive Windows desktop with fresh Chrome and VS Code profiles,

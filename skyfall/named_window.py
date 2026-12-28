@@ -224,6 +224,7 @@ class TaskManagerWindow(NamedTuple):
 def select_browser_pair(app, boundary, stop, run, routes, *, expected_path=None):
     """An existing native Task Manager can look like a second browser root."""
     import subprocess
+    from . import nav_process
     from .interruption import DispatchGuard
     from .windows import compiled_helper
     if (app not in ("chrome", "msedge") or boundary is None or not routes
@@ -257,9 +258,8 @@ def select_browser_pair(app, boundary, stop, run, routes, *, expected_path=None)
             verify(stop)
             guard.check()
             try:
-                result = subprocess.run([program, str(pid), str(first), app, "taskpair", guard.signal.key, str(second)],
-                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                        creationflags=subprocess.CREATE_NO_WINDOW, timeout=4)
+                result = nav_process.run([program, str(pid), str(first), app, "taskpair", guard.signal.key, str(second)],
+                                         stop=stop, timeout=4)
             except subprocess.TimeoutExpired:
                 raise ProbeError("named_ambiguous") from None
             guard.check()

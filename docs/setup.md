@@ -968,6 +968,12 @@ If an app redirects to a background process, takes over 15 seconds to
 show its window or receives new input, check the app before retrying.
 Stop cancels the next action and leaves a started program running.
 
+In the Windows development build, Stop also interrupts waits for a browser
+or editor menu, a browser Task Manager reading or the Preferences dialog.
+If a Windows accessibility call stalls, Open Computer Use can end its own
+navigation helper. Check the current window before trying again. The app
+can still finish an action it already received.
+
 ## Open Audacity preferences
 
 In **Ask**, leave the PID blank. With a single English Audacity window

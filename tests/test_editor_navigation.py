@@ -69,7 +69,7 @@ class EditorNavigation(unittest.TestCase):
         guard.signal.key = "c"*32
         with (patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)),
               patch("skyfall.navigation.compiled_helper", return_value=nullcontext("editor.exe")) as compiler,
-              patch("skyfall.navigation.subprocess") as proc):
+              patch("skyfall.navigation.nav_process") as proc):
             proc.run.side_effect = [SimpleNamespace(returncode=0, stdout=b"opened\n"),
                                     SimpleNamespace(returncode=1, stdout=b"changed\n")]
             self.assertEqual(navigate_many(run, 2, 4, routes, (3, 4), ApprovalStop(), Mock()), ["opened", "changed"])
@@ -108,7 +108,7 @@ class EditorNavigation(unittest.TestCase):
             return SimpleNamespace(returncode=0, stdout=status.encode("ascii"))
         with (patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)),
               patch("skyfall.navigation.compiled_helper", return_value=nullcontext("editor.exe")),
-              patch("skyfall.navigation.subprocess") as proc):
+              patch("skyfall.navigation.nav_process") as proc):
             def send(spare):
                 return navigate_many(run, 2, 4, routes, (3, 4), ApprovalStop(), Mock(), spare=spare)
             proc.run.side_effect = list(map(reply, ("opened", "opened-menu", "budget")))
@@ -137,7 +137,7 @@ class EditorNavigation(unittest.TestCase):
             return SimpleNamespace(returncode=code, stdout=state.encode("ascii"))
         with (patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)),
               patch("skyfall.navigation.compiled_helper", return_value=nullcontext("editor.exe")),
-              patch("skyfall.navigation.subprocess") as proc):
+              patch("skyfall.navigation.nav_process") as proc):
             def send(spare):
                 return navigate_many(run, 2, 4, routes, (3, 4), ApprovalStop(), Mock(), spare=spare)
             proc.run.side_effect = [answer("opened-overflow"), answer("opened-overflow"),
@@ -164,7 +164,7 @@ class EditorNavigation(unittest.TestCase):
               patch("skyfall.interruption.input_reader", return_value=lambda: (3, 4)),
               patch("skyfall.interruption.StopSignal", return_value=guard.signal),
               patch("skyfall.navigation.compiled_helper", return_value=nullcontext("test.exe")),
-              patch("skyfall.navigation.subprocess") as proc):
+              patch("skyfall.navigation.nav_process") as proc):
             proc.run.return_value = SimpleNamespace(returncode=0, stdout=b"opened-overflow")
             for route in (("pcbnew","board"),("chrome","tasks")):
                 result = navigate_many(run, 2, 4, (route,), (3,4), ApprovalStop(), Mock(), spare=4)

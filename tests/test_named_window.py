@@ -429,7 +429,7 @@ class NamedWindowTests(TestCase):
         guard = Mock()
         with (self.windows(), patch("skyfall.interruption.DispatchGuard", return_value=nullcontext(guard)),
               patch("skyfall.windows.compiled_helper", return_value=nullcontext("BrowserNav.exe")),
-              patch("subprocess.CREATE_NO_WINDOW", 0, create=True), patch("subprocess.run") as probe,
+              patch("skyfall.nav_process.run") as probe,
               patch("skyfall.navigation.navigate_many", return_value=["present"]) as navigate,
               patch("skyfall.launch.start") as start):
             probe.return_value = SimpleNamespace(stdout=b"second", returncode=0)
@@ -504,7 +504,7 @@ class NamedWindowTests(TestCase):
         self.desktop.activate.side_effect = activate
         with (self.windows(), patch("skyfall.navigation.DispatchGuard", return_value=nullcontext(guard)),
               patch("skyfall.navigation.compiled_helper", return_value=nullcontext("helper.exe")),
-              patch("skyfall.navigation.subprocess") as native):
+              patch("skyfall.navigation.nav_process") as native):
             with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
                 self.work.navigate_named("Open Chrome settings", boundary=(77,900), stop=self.signal)
             native.run.assert_not_called()
