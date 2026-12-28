@@ -1764,6 +1764,13 @@ Edge. Live provider behavior still needs verification.
    settings”. For speech, use **Voice → Listen once** and say “Open privacy
    settings”. Speech uses a fixed vocabulary and can be misheard.
 
+In the Windows development build after 0.158.0, try "Open history in
+Chrome" with English Chrome. The cursor follows **History > Open history
+page** and checks `chrome://history/`. History and recently closed tabs
+may become visible on screen. The command does not search, reopen or
+delete entries. "Open downloads in Chrome" opens download history instead.
+Use **Preview** in **App guide > Tools** to review the route first.
+
 Try “Open site settings in Chrome” or
 “Where can I manage camera permissions in Chrome?” You can substitute
 microphone, location or notification for camera. The app verifies the
@@ -1806,7 +1813,7 @@ also work [by voice](#describe-what-you-need).
 One request may include up to four destinations in the same browser.
 The default eight-action limit allows two Settings sections. The app reserves
 four actions per section to cover collapsed navigation, three for Task Manager,
-Bookmark Manager or Extensions, and two for other pages. Task Manager must come last.
+Bookmark Manager, Browsing history or Extensions, and two for other pages. Task Manager must come last.
 Unknown steps and requests over budget are rejected before the first action.
 
 For an unfamiliar phrase, enable **Use local AI for unfamiliar phrases**.

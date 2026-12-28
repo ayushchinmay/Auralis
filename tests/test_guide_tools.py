@@ -19,7 +19,7 @@ class GuideToolTests(unittest.TestCase):
                         self.assertFalse(launch.request(row.command))
                         self.assertEqual(navigation.named_app(row.command), row.app)
                         self.assertEqual(navigation.plan(row.command, row.app + ".exe"), ((row.app, row.key),))
-        self.assertGreaterEqual(len(seen), 189)
+        self.assertGreaterEqual(len(seen), 190)
 
     @unittest.skipUnless(os.name == "nt", "Windows Ask panel")
     def test_every_button_routes_without_ai(self):
@@ -39,6 +39,7 @@ class GuideToolTests(unittest.TestCase):
 
     def test_queries_only_filter_existing_routes(self):
         for words, key in (("VS Code git", "scm"), ("chrome TASK manager", "tasks"),
+                           ("chrome history", "history"),
                            ("Edge favorites", "favorites")):
             groups = guide_tools.browse(words)
             self.assertEqual(groups[0][1][0].key, key)

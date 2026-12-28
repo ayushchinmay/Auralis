@@ -24,6 +24,46 @@ from skyfall.voice import DEFAULTS, guide_vocabulary, transcribe
 from skyfall.windows import compiled_helper
 
 
+def history_trial(desk, name, pid, hwnd, window):
+    from skyfall import navigation
+    from skyfall.interruption import ApprovalStop
+    run = Run()
+    boundary = (100, hwnd)
+    check(window() == [(hwnd, pid)], "unexpected browser")
+
+    def verify(_):
+        lab.isolated(desk, name)
+        check(hwnd in dict(lab.windows(desk, pid)), "lost browser")
+
+    if os.environ.get("OCU_HISTORY_TRIAL") == "stop":
+        from skyfall.ollama import ProbeError
+        stop = ApprovalStop()
+        popup = Event()
+
+        def sample():
+            if len(lab.windows(desk, pid)) > 1:
+                popup.set()
+                return 101, hwnd
+            return boundary
+
+        with patch("skyfall.interruption.input_reader", return_value=sample):
+            try:
+                navigation.navigate(run, pid, hwnd, ("chrome", "history"), boundary, stop, verify)
+            except ProbeError as error:
+                check(str(error) == "tabs_cancelled" and popup.is_set() and stop.is_set()
+                      and window() == [(hwnd, pid)], "failed history interruption")
+                return dict(interrupted=True, original_page=True)
+            raise RuntimeError("missed history interruption")
+
+    with patch("skyfall.interruption.input_reader", return_value=lambda: boundary):
+        states = []
+        for _ in range(2):
+            states.append(navigation.navigate(run, pid, hwnd, ("chrome", "history"), boundary, ApprovalStop(), verify))
+        check(states == ["opened", "present"], str(states))
+        check(not window() and dict(lab.windows(desk, pid))[hwnd].startswith("History"), "wrong page")
+        return states
+
+
 def edge_hubs(desk, name, pid, hwnd, window, mode):
     from skyfall import navigation
     from skyfall.interruption import ApprovalStop
@@ -95,6 +135,8 @@ def edge_hubs(desk, name, pid, hwnd, window, mode):
 
 
 def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, speech_home=None):
+    if app == "Chrome" and os.environ.get("OCU_HISTORY_TRIAL") in ("open", "stop"):
+        return history_trial(desk, name, pid, hwnd, window)
     if app == "Edge" and (mode := os.environ.get("OCU_EDGE_DOWNLOADS")) in ("open", "stop", "favorites", "favorites-stop"):
         return edge_hubs(desk, name, pid, hwnd, window, mode)
     run = Run()
@@ -158,7 +200,9 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, spe
                 if app == "Chrome":
                     tasks.extend((("Open downloads", "downloads", "Download history"),
                                   ("Where are my bookmarks?", "bookmarks", "Bookmarks"),
-                                  ("Open bookmark manager", "bookmarks", "Bookmarks")))
+                                  ("Open bookmark manager", "bookmarks", "Bookmarks"),
+                                  ("Where is my browsing history in Chrome?", "history", "History"),
+                                  ("Open history", "history", "History")))
                 for task, action, title in tasks:
                     lab.isolated(desk, name)
                     before = len(run.events)
@@ -226,7 +270,11 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
         package = install(Path(tmp)/"private", "0.158.0") if "--installed" in sys.argv else None
-        if "--edge-downloads" in sys.argv or "--edge-favorites" in sys.argv:
+        if "--chrome-history" in sys.argv:
+            for mode in ("open", "stop"):
+                os.environ["OCU_HISTORY_TRIAL"] = mode
+                print(json.dumps(trial("Chrome", package, paths=2)), flush=True)
+        elif "--edge-downloads" in sys.argv or "--edge-favorites" in sys.argv:
             for mode in (("favorites", "favorites-stop") if "--edge-favorites" in sys.argv else ("open", "stop")):
                 os.environ["OCU_EDGE_DOWNLOADS"] = mode
                 print(json.dumps(trial("Edge", package, paths=2)), flush=True)

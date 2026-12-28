@@ -118,10 +118,13 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
             json.dump(dict(version=1, roots=roots), output)
     page = home/"guide.html"
     ready = "Settings - Appearance" if paths in (3, 6) else "OCU test ready"
+    if app == "Chrome" and paths == 2 and os.environ.get("OCU_HISTORY_TRIAL"):
+        ready = "History - OCU test ready"
     with page.open("x", encoding="utf8") as f:
         if paths:
             decoys = "".join(f"<button>{label}</button>" for label in (
                 "Task manager", "Manage extensions", "Settings", "Find on page", "Print page", "Favorites",
+                "Open history page Ctrl+H",
                 "More options", "Open downloads page", "Bookmarks and lists", "Open bookmarks manager Ctrl+Shift+O"))
             if paths == 3:
                 decoys += '<div role="menu"><button role="menuitem">Appearance</button></div>'

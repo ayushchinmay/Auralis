@@ -32,6 +32,29 @@ class BrowserNavigation(unittest.TestCase):
             self.assertFalse(plan(phrase, "chrome.exe"))
         self.assertIsNone(intent("Open bookmarks", "msedge.exe"))
 
+    def test_chrome_history_opens_only_the_native_page(self):
+        from skyfall.navigation import named_app, preview_path
+        from skyfall.voice import named_commands
+        route = (("chrome", "history"),)
+        spoken = vocabulary(False, ask=True, browser="named")["where is my browsing history in chrome"]
+        self.assertEqual(plan(vocabulary(False, ask=True, browser="chrome.exe")["where is my browsing history"],
+                              "chrome.exe"), route)
+        for phrase in (spoken, "Where's my browsing history in Chrome?", "Open Chrome history",
+                       named_commands()["open history in chrome"], named_commands()["open browsing history in chrome"]):
+            self.assertEqual(named_app(phrase), "chrome")
+            self.assertEqual(plan(phrase, "chrome.exe"), route)
+            self.assertFalse(plan(phrase, "msedge.exe"))
+            self.assertIsNone(settings_question(phrase, "chrome.exe"))
+        self.assertEqual(cost(route), 3)
+        self.assertEqual(preview_path(*route[0]), "History \u2192 Open history page")
+        for phrase in ("Open history in Edge", "Open download history in Chrome", "Open recent tabs",
+                       "Open history then clear it", "Clear browsing history", "Delete history in Chrome",
+                       "Open the first history item", "Search Chrome history for a password"):
+            self.assertFalse(plan(phrase, "chrome.exe"))
+            self.assertIsNone(named_app(phrase, ai=True))
+        event = public_row(dict(event="browser_navigation", browser="chrome", action="history", status="opened"))
+        self.assertNotIn("history", str(event))
+
     def test_edge_downloads_only_opens_the_page(self):
         from skyfall.navigation import named_app, preview_path
         from skyfall.voice import named_commands

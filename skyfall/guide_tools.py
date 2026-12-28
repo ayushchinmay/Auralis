@@ -23,8 +23,8 @@ def catalog():
         if destinations:
             keys = destinations.keys()
         elif app in ("chrome", "msedge"):
-            keys = ("tasks", "downloads", "extensions", "settings",
-                    "bookmarks" if app == "chrome" else "favorites", *navigation.SECTIONS)
+            library = ("bookmarks", "history") if app == "chrome" else ("favorites",)
+            keys = ("tasks", "downloads", "extensions", "settings", *library, *navigation.SECTIONS)
         else:
             continue
         tools = []

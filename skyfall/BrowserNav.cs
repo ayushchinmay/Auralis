@@ -85,6 +85,7 @@ static partial class BrowserNav
         } while (timer.ElapsedMilliseconds < until);
         throw new TimeoutException();
     }
+    const string HistoryCommand = "Open history page";
     const string BookmarkManager = "Open bookmarks manager";
 
     // Only inspect the fixed command group. User-created links can have
@@ -120,6 +121,15 @@ static partial class BrowserNav
             Check();
             var parent = queue.Dequeue();
             Require(parent.Current.ProcessId == pid);
+            if (name == HistoryCommand && parent.Current.ClassName == "SubmenuView") {
+                // Only the first native command is eligible. Never enumerate
+                // recently closed tabs, even if a page title imitates Ctrl+H.
+                var first = TreeWalker.ControlViewWalker.GetFirstChild(parent);
+                if (first == null) return null;
+                var info = first.Current;
+                return info.ProcessId == pid && !info.IsPassword && info.IsEnabled && !info.IsOffscreen &&
+                    info.ControlType == ControlType.MenuItem && MatchingItem(first,name) ? first : null;
+            }
             if (name == BookmarkManager && parent.Current.ClassName == "SubmenuView")
                 return BookmarkCommand(parent);
             var children = Children(parent);
@@ -146,8 +156,11 @@ static partial class BrowserNav
     static bool MatchingItem(AutomationElement node, string label)
     {
         if (label == null) return node.Current.ClassName == "BrowserAppMenuButton";
-        // The submenu also contains saved links. Require the complete native
-        // command including its accelerator and reject duplicate matches.
+        // Both submenus contain user-controlled labels. Check the complete
+        // native command including the accelerator within its fixed group.
+        if (label == HistoryCommand)
+            return !edge && node.Current.ClassName == "MenuItemView" &&
+                Regex.IsMatch(node.Current.Name, @"\AOpen history page\s+Ctrl\+H\z");
         if (label == BookmarkManager)
             return !edge && node.Current.ClassName == "MenuItemView" &&
                 Regex.IsMatch(node.Current.Name, @"\AOpen bookmarks manager\s+Ctrl\+Shift\+O\z");
@@ -171,7 +184,7 @@ static partial class BrowserNav
             Require(state == ExpandCollapseState.Collapsed || (edge && state == ExpandCollapseState.LeafNode));
         }
         PointAt(node, label ?? (edge ? "Edge menu" : "Chrome menu"));
-        if (label == BookmarkManager) {
+        if (label == BookmarkManager || label == HistoryCommand) {
             var fresh = Find(h, label);
             Require(fresh != null && Automation.Compare(node, fresh));
         }
@@ -371,9 +384,10 @@ static partial class BrowserNav
     static string Navigate(string action, string expected)
     {
         bool section = Sections().ContainsKey(action);
+        bool history = !edge && action == "history";
         bool bookmarks = !edge && action == "bookmarks";
         Require(section || action == "tasks" || action == "settings" || action == "extensions" ||
-                action == "downloads" || (edge && action == "favorites") || bookmarks);
+                action == "downloads" || (edge && action == "favorites") || bookmarks || history);
         Check();
         if (action == "tasks" && expected == null && TaskWindow(root)) {
             Check();
@@ -396,7 +410,8 @@ static partial class BrowserNav
         if (action != "tasks") {
             Require(previous.Length > 0 &&
                 !Regex.IsMatch(previous, "InPrivate|Incognito|Guest", RegexOptions.IgnoreCase));
-            if (expected != null || previous.StartsWith("Bookmarks", StringComparison.Ordinal) ||
+            if (expected != null || (!edge && previous.StartsWith("History", StringComparison.Ordinal)) ||
+                previous.StartsWith("Bookmarks", StringComparison.Ordinal) ||
                 previous.StartsWith("Settings", StringComparison.Ordinal) ||
                 previous.StartsWith("Extensions", StringComparison.Ordinal) ||
                 (edge && (previous.StartsWith("Downloads", StringComparison.Ordinal) ||
@@ -421,11 +436,11 @@ static partial class BrowserNav
         Act(root, null, true);
         stage = "menu";
         var first = Popup(IntPtr.Zero);
-        if (action == "tasks" || action == "extensions" || bookmarks) {
-            Act(first, bookmarks ? "Bookmarks and lists" : action == "tasks" ? "More tools" : "Extensions", true, first);
+        if (action == "tasks" || action == "extensions" || bookmarks || history) {
+            Act(first, history ? "History" : bookmarks ? "Bookmarks and lists" : action == "tasks" ? "More tools" : "Extensions", true, first);
             stage = "submenu";
             var second = Popup(first);
-            Act(second, bookmarks ? BookmarkManager :
+            Act(second, history ? HistoryCommand : bookmarks ? BookmarkManager :
                 action == "tasks" ? (edge ? "Browser task manager" : "Task manager") :
                 "Manage extensions", false, first, second);
         } else if (edge && (action == "downloads" || action == "favorites")) {

@@ -131,7 +131,7 @@ def named_commands():
             topic = entry.title.lower().replace("3d", "three d")
             words[f"open {topic} in {speech}"] = f"Open {entry.title} in {NAMES[app]}"
     for app, label in (("chrome", "Chrome"), ("msedge", "Edge")):
-        for topic in ("task manager", "settings", "downloads", "extensions", "favorites", "bookmark manager", "bookmarks",
+        for topic in ("task manager", "settings", "downloads", "extensions", "favorites", "bookmark manager", "bookmarks", "history", "browsing history",
                       "privacy settings", "appearance settings", "download settings", "site settings",
                       "camera settings", "microphone settings", "location settings", "notification settings"):
             if intent("Open " + topic, app + ".exe"):
@@ -404,6 +404,9 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
             else:
                 phrases.update(menus)
             if browser in ("named", "chrome.exe", "msedge.exe"):
+                if browser in ("named", "chrome.exe") and not continuing:
+                    question = "Where is my browsing history" + (" in Chrome" if browser == "named" else "")
+                    phrases[question.lower()] = question + "?"
                 phrases.update(title_commands(browser))
                 for suffix in ((" in Chrome", " in Edge") if browser == "named" else ("",)):
                     for position in ("next", "previous", "second"):
@@ -477,7 +480,7 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                         phrases["open " + topic] = "Open " + topic
                         question = f"where are the {topic} in {app}"
                         phrases[question] = question.capitalize() + "?"
-                for topic in ("task manager", "extensions", "browser settings", "downloads", "favorites", "bookmark manager", "bookmarks"):
+                for topic in ("task manager", "extensions", "browser settings", "downloads", "favorites", "bookmark manager", "bookmarks", "history", "browsing history"):
                     if intent("Open " + topic, browser):
                         phrases["open " + topic] = "Open " + topic
     return phrases

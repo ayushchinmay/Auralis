@@ -491,6 +491,11 @@ downloads".
 Ask “Where are my bookmarks in Chrome?” to open Bookmark Manager.
 Saved links stay unopened.
 
+In the Windows development build, ask "Where is my browsing history in
+Chrome?" or choose **App guide > Tools > Chrome > Browsing history**.
+Chrome displays your history, which may be private. The agent checks
+the internal page address and leaves the entries unopened.
+
 Try “Where can I manage camera permissions in
 Chrome?” The cursor opens **Privacy and security → Site settings → Camera**
 and verifies the page. You can also ask for microphone, location or
@@ -549,7 +554,7 @@ including after uninstall.
 
 In Windows 0.158.0, choose **Ask** without a selected window,
 then **App guide → Tools**. Search for `Chrome task manager` or `VS Code git`.
-**Preview** shows the route and **Open** runs it. The 189 destinations include
+**Preview** shows the route and **Open** runs it. The 189 destinations in 0.158.0 include
 Windows Settings pages. Other apps must be running unless you enable app startup
 in Ask.
 

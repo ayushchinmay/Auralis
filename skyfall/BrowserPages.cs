@@ -42,7 +42,7 @@ static partial class BrowserNav
     {
         string scheme = edge ? "edge://" : "chrome://";
         if (edge && page == "favorites") return "edge://favorites/";
-        if (page == "extensions" || page == "downloads" || (!edge && page == "bookmarks")) return scheme + page + "/";
+        if (page == "extensions" || page == "downloads" || (!edge && (page == "bookmarks" || page == "history"))) return scheme + page + "/";
         return scheme + "settings/" + (page == "settings" ? (edge ? "profiles" : "") : Sections()[page].path);
     }
 
@@ -104,6 +104,7 @@ static partial class BrowserNav
         // matching selected tab. Never choose between two mounted documents.
         var address = DocumentAddress(detached);
         if (address != Address("downloads") && address != Address("extensions") && address != Address("bookmarks") &&
+            address != Address("history") &&
             CurrentSettings(detached) == null) return null;
         var mounted = VisibleDocument(BrowserView());
         if (mounted == null || !Automation.Compare(mounted, found) || Automation.Compare(detached, found))

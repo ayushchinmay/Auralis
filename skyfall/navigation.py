@@ -35,7 +35,7 @@ SECTIONS = {
 }
 LABELS = {"tasks": "Browser Task Manager", "extensions": "Extensions", "settings": "Settings", "tabtitle": "Browser tab",
           "apptab": "Application tab", "favorites": "Favorites", "bookmarks": "Bookmark Manager",
-          "downloads": "Downloads", "website": "Website", **{key: value[0] for key, value in SECTIONS.items()},
+          "downloads": "Downloads", "history": "Browsing history", "website": "Website", **{key: value[0] for key, value in SECTIONS.items()},
           "videoresult": "Video page", "questionresult": "Question", "webguide": "Documentation",
           **{key: item.title for group in editors.DESTINATIONS.values() for key, item in group.items()}}
 ALIASES = {alias: key for key, (_, *terms) in SECTIONS.items() if key not in PERMISSIONS for alias in terms}
@@ -70,6 +70,8 @@ def intent(text, image):
     topic = match["topic"]
     if browser == "msedge" and topic in ("favorites", "favourites", "favorites manager"):
         return browser, "favorites"
+    if browser == "chrome" and topic in ("history", "browsing history"):
+        return browser, "history"
     if browser == "chrome" and topic in ("bookmarks", "bookmark manager", "bookmarks manager"):
         return browser, "bookmarks"
     if browser == "chrome":
@@ -187,6 +189,8 @@ def named_app(text, *, ai=False):
 def preview_path(app, key):
     if app == "msedge" and key in ("downloads", "favorites"):
         return f"{LABELS[key]} \u2192 Open {LABELS[key]} page"
+    if app == "chrome" and key == "history":
+        return "History \u2192 Open history page"
     if app == "chrome" and key == "bookmarks":
         return "Bookmarks and lists → Open bookmarks manager"
     if app in editors.DESTINATIONS:
@@ -237,7 +241,7 @@ def cost(routes):
     return sum(editors.DESTINATIONS[app][key].cost if app in editors.DESTINATIONS
                else 3 if app == "msedge" and key in ("downloads", "favorites")
                else 5 if key == "siteprefs" else 6 if key in PERMISSIONS
-               else 4 if key in SECTIONS else 3 if key in ("tasks", "extensions", "bookmarks") else 2
+               else 4 if key in SECTIONS else 3 if key in ("tasks", "extensions", "bookmarks", "history") else 2
                for app, key in routes)
 
 
