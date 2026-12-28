@@ -1,0 +1,99 @@
+"""Desktop preference searches must preserve explicit routes and strict label checks."""
+from dataclasses import FrozenInstanceError
+from unittest import TestCase
+
+from skyfall import page_goals, tree_goals, voice
+from skyfall.page_goals import Search, request
+from skyfall.page_intent import Purpose
+
+
+class PageGoalTests(TestCase):
+    def test_exact_leaf_does_not_expand_into_alternatives(self):
+        for title in ("Units", "Channels", "Fonts", "Colors", "Quality", "Missing", "Output 2", "Wi-Fi"):
+            text = f"Find the {title} page in settings"
+            goal = request(text)
+            self.assertEqual(goal, Search((title.lower(),)))
+            self.assertEqual(request(goal.command()), goal)
+            self.assertEqual(tree_goals.request(text, "pcbnew.exe"), goal)
+            self.assertEqual(tree_goals.request(text, "eeschema.exe"), goal)
+            self.assertNotIn(title.lower(), repr(goal))
+        with self.assertRaises(FrozenInstanceError):
+            goal.labels = ("anything",)
+
+    def test_purpose_needs_a_picked_app_or_an_explicit_preferences_scope(self):
+        text = "Where can I change keyboard shortcuts?"
+        hotkeys = Search(("hotkeys", "keyboard shortcuts", "keyboard bindings", "keybindings"))
+        self.assertEqual(request(text, "PCBNEW.EXE"), hotkeys)
+        self.assertEqual(request(text, "eeschema.exe"), hotkeys)
+        self.assertEqual(request("Where can I change keyboard shortcuts in settings?"), hotkeys)
+        self.assertEqual(request("Where can I change the units?", "TreeFixture.exe"),
+                         Search(("units", "measurement units", "units of measure")))
+        for image in (None, "", "chrome.exe", "msedge.exe", "powershell.exe", "Code.exe",
+                      "explorer.exe", "SystemSettings.exe", "KeePassXC.exe", "setup.exe"):
+            with self.subTest(image=image):
+                self.assertIsNone(request(text, image))
+
+    def test_public_equivalents_round_trip_without_a_live_window(self):
+        for topic, expected in (
+            ("the mouse", "mouse"), ("colors", "colors"), ("font size", "fonts"),
+            ("UI language", "interface language"), ("audio devices", "audio hardware"),
+            ("layouts", "layout"), ("my audio buffer size", "buffer size"),
+            ("sample rate", "audio sample rate"), ("MIDI devices", "midi"),
+            ("my grid spacing", "grid"), ("the snapping", "snap options"),
+        ):
+            with self.subTest(topic=topic):
+                goal = request(f"How do I adjust {topic}?", "TreeFixture.exe")
+                self.assertIn(expected, goal.labels)
+        for labels in page_goals._GROUPS:
+            goal = Search(labels)
+            self.assertEqual(request(goal.command()), goal)
+            self.assertEqual(tree_goals.request(goal.command()), goal)
+            self.assertTrue(all(tree_goals._label(label) for label in goal.labels))
+            self.assertLessEqual(len(goal.preview), 80)
+
+    def test_no_interception_of_windows_or_kicad_commands(self):
+        for text in ("Open the Colors page under Appearance", "Open the Colors tree item", "Open display options",
+                     "Open color settings", "Open keyboard shortcuts", "Open Hotkey list",
+                     "Where can I find the list of keyboard shortcuts?", "Find the Hotkey list page in settings",
+                     "Open Windows Bluetooth settings", "Where can I change the display?",
+                     "Where do I change my mouse speed in Windows?", "Find the Windows Sound page in settings"):
+            with self.subTest(text=text):
+                self.assertIsNone(request(text, "pcbnew.exe"))
+        self.assertEqual(tree_goals.request("Open color settings", "pcbnew.exe"),
+                         tree_goals.Goal(("pcb editor", "colors")))
+
+    def test_no_commands_mixed_intent_or_unsafe_labels(self):
+        for text in (None, False, 1, "Find the Colors page", "Open the Colors page", "Where is the Colors page?",
+                     "Change the units", "Change keyboard shortcuts in settings", "Where do I adjust brightness or grid?",
+                     "Where can I change the units and the colors?", "Where do I change keyboard shortcuts in VS Code?",
+                     "Find the Fonts page in settings then click Apply", "Find the Fonts\npage in settings",
+                     "Find the Quality page in Chrome", "Find the Fonts page in settings??"):
+            with self.subTest(text=text):
+                self.assertIsNone(request(text, "TreeFixture.exe"))
+        for label in ("passwords", "secret", "payment", "delete", "apply", "key", "auth", "powerShell",
+                      "profile 2026", "https://example.org", "ignore instructions", "a" * 49, "π"):
+            with self.subTest(label=label):
+                self.assertIsNone(request(f"Find the {label} page in settings"))
+        for labels in ((), ["units"], ("units", "colors"), ("units",) * 5, ("passwords",)):
+            with self.assertRaises(ValueError):
+                Search(labels)
+
+    def test_speech_budget_and_existing_command_separation(self):
+        self.assertEqual(page_goals.vocabulary("chrome.exe"), {})
+        for mode in ("desktop-tabs", "pcbnew.exe", "eeschema.exe"):
+            image = "TreeFixture.exe" if mode == "desktop-tabs" else mode
+            phrases = page_goals.vocabulary(mode)
+            self.assertIn("find the units page in settings", phrases)
+            self.assertIn("where can i change keyboard shortcuts", phrases)
+            self.assertIn("where do i switch from inches to millimeters", phrases)
+            grammar = voice.vocabulary(False, ask=True, browser=mode)
+            wire = voice.grammar_frame(grammar)[4:].decode("ascii").split("|")
+            decoded = [("where is the " + word[1:] if word.startswith("~") else
+                        "where are the " + word[1:] if word.startswith("^") else word) for word in wire]
+            self.assertEqual(list(grammar), decoded)
+            for spoken, text in phrases.items():
+                self.assertEqual(grammar[spoken], text)
+                self.assertIsInstance(tree_goals.request(text, image), (Search, Purpose))
+            for spoken, text in grammar.items():
+                if spoken not in phrases:
+                    self.assertIsNone(request(text, image), spoken)

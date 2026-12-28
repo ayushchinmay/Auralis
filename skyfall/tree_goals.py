@@ -1,4 +1,4 @@
-"""Explicit desktop settings tree paths. No inferred labels or live window text."""
+"""Exact desktop settings paths and scoped discovery requests."""
 from dataclasses import dataclass
 import re
 
@@ -69,7 +69,12 @@ _PAGES = {"colors": "colors", "color settings": "colors", "color preferences": "
           "colour settings": "colors", "display options": "display options"}
 
 
-def request(text, image=None) -> Goal | None:
+def request(text, image=None):
+    from . import page_goals
+    return _path(text, image) or page_goals.request(text, image)
+
+
+def _path(text, image=None) -> Goal | None:
     if type(text) is not str or not 1 <= len(text) <= 300 or not text.isascii() or not text.isprintable():
         return None
     phrase = " ".join(text.lower().split())

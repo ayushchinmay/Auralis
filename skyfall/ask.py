@@ -108,6 +108,7 @@ class Workspace:
         self.completed = 0
         self.app_replay = None
         self.tab_replay = ""
+        self.tree_replay = ""
         self.sudoku_target = None
         self.sudoku_receipt = None
         self.chrome_receipt = None
@@ -123,6 +124,8 @@ class Workspace:
 
     @property
     def can_replay(self):
+        if self.tree_replay:
+            return True
         if self.flow:
             return self.flow.can_replay
         if self.kind == "tabs" and self.tab_replay:
@@ -149,6 +152,7 @@ class Workspace:
 
     def _drop_adapter(self):
         self.tab_replay = ""
+        self.tree_replay = ""
         self._view_binding = self._pending_phrase = None
         self.kind = self.pending = self.ticket = self.listing = None
         self.flow = None
@@ -591,17 +595,29 @@ class Workspace:
         self.session.run.emit(dict(event="windows_settings", status=state))
         return Review("navigation", *settings_navigation.outcome(page, state), state)
 
-    def navigate_tree(self, text, *, boundary, stop, progress=None):
-        from . import tree_goals, tree_navigation
+    def navigate_tree(self, text, *, boundary, stop, progress=None, ai=False):
+        from . import page_intent, tree_goals, tree_navigation
         self.discard()
+        self.tree_replay = ""
         goal = tree_goals.request(text, self.check.image_name() if self.check else None)
+        inferred = isinstance(goal, page_intent.Purpose)
+        if inferred:
+            if ai is not True:
+                return Review("navigation", "Name the page", "Try “Find the Units page in settings”.", "abstain")
+            goal = page_intent.resolve(self, goal, boundary, stop)
+            if not goal:
+                return Review("navigation", "Unclear page", "Name one page in the settings tree.", "abstain")
         if not goal:
             return Review("navigation", "Check the path", "Try “Open settings tree Display > Colors”.", "abstain")
         self._drop_adapter()
         state = tree_navigation.navigate(self, goal, boundary, stop, progress)
         self.session.run.emit(dict(event="tree_navigation", status=state))
         title, detail = tree_navigation.OUTCOMES[state]
-        return Review("navigation", title, detail, state)
+        if state in ("present", "opened") and not stop.is_set():
+            self.tree_replay = goal.command()
+            if inferred:
+                detail = f"Local AI chose {goal.labels[0].title()}. Replay uses the same topic without AI."
+        return Review("navigation", title, detail, state, inferred)
 
     def explore_tabs(self, text, *, boundary, stop, ai=False, progress=None):
         """Open a named tab or find a page by one accessible control. Never invoke the control."""

@@ -1381,19 +1381,36 @@ cannot authorize navigation. Browser, shell, credential and security
 application name filters are additional exclusions. A name filter cannot
 prove that an application is safe or that a tree is a settings tree.
 
-The helper reads only the levels of the requested path. Each step must
-match a unique label and stable ancestor identities. It refuses
+An exact path checks only the requested levels. Each step must match
+a unique label and stable ancestor identities. The helper refuses
 password, editable and document branches. UI Automation can expand
 ancestors and select the final item. The app can select a category
 during expansion, remember that choice or run its own handlers. A
 selection check proves the tree state only. It cannot prove that every
 control on the destination page finished loading.
 
+A page search instead asks UI Automation for tree items with a matching
+name. It may expand a bounded set of relevant categories. It stops on
+multiple exposed matches and checks the actual ancestor chain before
+selection. A collapsed, virtualized or delayed branch can hide a second
+match. Use an explicit path when the distinction matters. A failed
+search can leave categories expanded and selected.
+
+For unfamiliar questions the optional local model receives the user's
+filtered phrase and fixed topic choices. It can abstain. No live window
+data goes to the model. Its choice may be wrong, even if the page exists.
+The helper gets only validated candidate labels. A successful request
+arms one in-memory replay command for the connection. It stores the
+topic or explicit path and never stores a handle, coordinates or a
+permission to act again.
+
 KiCad uses a signed, standard installation and the existing fixed
 Preferences menu command. The focus handoff is limited to the English
 Preferences dialog owned by that editor, on its thread and in its
-process. If UI Automation exposes its native tree as a pane, the
-helper checks the SysTreeView32 class and verifies item roles, names,
+process. The helper locates one SysTreeView32 under this dialog.
+For discovery it checks up to 256 existing nodes, including materialized
+children of collapsed parents, and refuses editable tree labels.
+It verifies item roles, names,
 accessibility IDs, parent handles and selection using Microsoft Active
 Accessibility and the native tree control. It never invokes a tree
 item's default command or confirms the dialog.
@@ -1403,8 +1420,8 @@ lower. Opening Preferences costs two moves. Each expansion and final
 selection requires a fresh acknowledgement. A changed input timestamp,
 unexpected focus, stale path or unverified step stops the sequence.
 Previous expansions can remain visible. There is no automatic rollback
-of tree navigation. Only the outcome goes to the run log. No label,
-control value or screenshot goes to a model or critic packet.
+of tree navigation. Only the navigation outcome goes to the run log.
+No page label, control value or screenshot goes to a critic packet.
 
 ## Desktop tab discovery
 

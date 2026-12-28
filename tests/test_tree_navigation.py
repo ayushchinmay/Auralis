@@ -62,6 +62,34 @@ class TreeNavigationTests(TestCase):
             self.exchange(["select 3"], progress=lambda *args: self.stop.set())
         self.assertNotIn(b"go", self.commands())
 
+    def test_discovery_requires_consecutive_acknowledgments_and_reserves_selection(self):
+        goal = tree_goals.request("Find the Units page in settings")
+        self.assertEqual(self.exchange(["expand 1", "expand 2", "select 3", "opened"], goal=goal, limit=3),
+                         "opened")
+        self.assertEqual(self.commands(), [b"discover 3 dW5pdHM=", b"go", b"go", b"go"])
+        self.child.stdin = BytesIO()
+        self.assertEqual(self.exchange(["limit"], limit=1, goal=goal), "limit")
+        self.assertNotIn(b"go", self.commands())
+        for replies, sent in ((["expand 2"], 0), (["expand 1", "select 1"], 1),
+                              (["expand 1", "expand 2"], 1), (["select 1", "select 2"], 1),
+                              (["expand 1", "opened"], 1), (["opened"], 0), (["limit"], 0)):
+            with self.subTest(replies=replies):
+                self.child.stdin = BytesIO()
+                with self.assertRaises(ProbeError):
+                    self.exchange(replies, limit=2, goal=goal)
+                self.assertEqual(self.commands().count(b"go"), sent)
+
+    def test_discovery_never_sends_user_question_or_model_output(self):
+        text = "Where do I switch from inches to millimeters?"
+        intent = tree_goals.request(text, "app.exe")
+        self.assertIsNotNone(intent)
+        with self.assertRaisesRegex(ProbeError, "tabs_invalid_request"):
+            self.exchange(["select 1", "opened"], goal=intent)
+        self.assertEqual(self.commands(), [])
+        goal = tree_goals.request("Where can I change keyboard shortcuts?", "app.exe")
+        self.assertEqual(self.exchange(["select 1", "opened"], goal=goal), "opened")
+        self.assertEqual(len(self.commands()[0].split()), 6)
+
     def test_kicad_only_shortcuts_and_voice_size(self):
         for image, parent in (("pcbnew.exe","pcb editor"), ("eeschema.exe","schematic editor")):
             phrases = voice.vocabulary(False, ask=True, browser=image)

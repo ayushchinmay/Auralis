@@ -15,6 +15,7 @@ from .editors import IMAGES as EDITOR_IMAGES, NAMES as EDITOR_NAMES
 from .finder import LabelReview, eligible_label
 from .interruption import ApprovalStop, input_boundary
 from .ollama import ModelStop, Ollama, ProbeError
+from .page_intent import Purpose as PagePurpose
 from .probe import inventory
 from .routine_panel import RoutinePanel, routine_request
 from .rule_play import LABELS as RULE_ACTIONS, request as rule_request
@@ -56,6 +57,12 @@ def _game_browser(panel):
 
 def _tree_window(panel):
     return _picked_window(panel) and tree_eligible(panel.target_image)
+
+
+def _tree_allowed(panel):
+    goal = tree_request(panel.text.get(), panel.target_image)
+    return (_tree_window(panel) and goal is not None and
+            (not isinstance(goal, PagePurpose) or panel.ai.get() is True))
 
 
 def _code_task(panel):
@@ -844,7 +851,7 @@ class Panel(RoutinePanel):
         if action == "Open Settings":
             return self.auto_open.get() is True and self.allow_start.get() is True
         if action == "Open page":
-            return _tree_window(self) and self.auto_open.get() is True
+            return _tree_allowed(self) and self.auto_open.get() is True
         if action in TAB_ACTIONS:
             goal = _desktop_goal(self)
             return (goal is not None and self.auto_open.get() is True
@@ -1049,9 +1056,24 @@ class Panel(RoutinePanel):
                          "Switching can reveal the page or resume its activity.")
 
     def preview_tree(self):
+        from .page_goals import Search
         goal = tree_request(self.text.get(), self.target_image)
         if not _tree_window(self) or goal is None:
             self.message("Pick a settings window", "Use Pick window on a trusted desktop app with a visible settings tree.")
+            return
+        if isinstance(goal, PagePurpose):
+            self.detail.configure(height=0)
+            if self.ai.get() is not True:
+                self.message("Name the page", "Enable local AI for this question or try “Find the Units page in settings”.")
+                return
+            self.message("Find a settings page", "Local AI can choose a topic from your words. "
+                         "The cursor can expand categories and select one matching page.")
+            return
+        if isinstance(goal, Search):
+            self.detail.configure(height=0)
+            where = "KiCad Preferences" if self.target_image in ("pcbnew.exe", "eeschema.exe") else "the settings tree"
+            self.message("Open page", f"Find {goal.preview} in {where}.\n"
+                         "The cursor can expand relevant categories. They may stay open or selected.")
             return
         path = " → ".join(label.title() for label in goal.labels)
         if self.target_image in ("pcbnew.exe", "eeschema.exe"):
@@ -1151,7 +1173,7 @@ class Panel(RoutinePanel):
             if (preview or automatic or not _game_browser(self)
                     or (action != "Play opening" and not self.work.rule_receipt)):
                 return self.preview_rules()
-        if action == "Open page" and (preview or not _tree_window(self) or (automatic and not self.automatic_action())):
+        if action == "Open page" and (preview or not _tree_allowed(self) or (automatic and not self.automatic_action())):
             return self.preview_tree()
         if action == "Open Settings" and (preview or automatic and not self.automatic_action()):
             return self.preview_settings()
@@ -1189,9 +1211,11 @@ class Panel(RoutinePanel):
         if action == "Open Settings":
             return self.dispatch_settings(text, boundary)
         if action == "Open page":
-            self.message("Checking settings tree…", "Move the mouse or press Esc to stop.")
+            inferred = isinstance(tree_request(text, self.target_image), PagePurpose)
+            self.message("Choosing a page with local AI…" if inferred else "Checking settings tree…",
+                         "Move the mouse or press Esc to stop.")
             self.dispatch(lambda: self.work.navigate_tree(
-                text, boundary=boundary, stop=self.stop,
+                text, boundary=boundary, stop=self.stop, ai=ai,
                 progress=lambda index, total, label: self.app_updates.put((index - 1, total, label))),
                 lambda result: self.message(result.title, result.detail))
             return
@@ -1424,6 +1448,8 @@ class Panel(RoutinePanel):
             button.configure(state=state)
         if action in TAB_ACTIONS and (goal := _desktop_goal(self)) and goal.inferred and self.ai.get() is not True:
             self.open_button.configure(state="disabled")
+        if action == "Open page" and not _tree_allowed(self):
+            self.open_button.configure(state="disabled")
         if action == "Change VS Code" and _code_task(self)[0] == "undo" and not self.work.code_receipt:
             self.open_button.configure(state="disabled")
         if action in ("Continue opening", "Undo opening") and not self.work.rule_receipt:
@@ -1474,6 +1500,7 @@ class Panel(RoutinePanel):
         self.work.code_receipt = None
         self.work.rule_receipt = None
         self.work.tab_replay = ""
+        self.work.tree_replay = ""
         self.work.sudoku_receipt = self.work.sudoku_target = None
         self.auto_sites.set(False)
         self.work.app_replay = None
@@ -1554,12 +1581,12 @@ class Panel(RoutinePanel):
                     self.auto_toggle.configure(text="Open tabs or tree pages on Enter or voice" if _tree_window(self)
                                                else "Open or explore tabs on Enter or voice")
                     self.auto_toggle.pack(anchor="w", before=self.note)
-                if tree_request(self.text.get()):
+                if tree_request(self.text.get(), self.target_image):
                     self.preview_tree()
                 elif self.navigation_action() in TAB_ACTIONS:
                     self.preview_explore()
                 elif _tree_window(self):
-                    self.message("Window connected", "Try “Open the Playback tab” or “Open the Colors page under Display”. "
+                    self.message("Window connected", "Try “Open the Playback tab” or “Find the Units page in settings”. "
                                  "Use a trusted app. The selected page may load content.")
                 else:
                     self.message("Window connected", "Try “Open the Playback tab” or “Open the tab with the Monitor button”. "
@@ -1633,7 +1660,8 @@ class Panel(RoutinePanel):
                 except Empty:
                     break
                 index, total, title = app_status
-                self.message(f"{index+1} of {total} · {title}", "Move the mouse or press Esc to stop.")
+                label = f"Move {index+1}" if total is None else f"{index+1} of {total}"
+                self.message(f"{label} · {title}", "Move the mouse or press Esc to stop.")
             while True:
                 try:
                     index, total = self.tour_updates.get_nowait()
@@ -1675,7 +1703,8 @@ class Panel(RoutinePanel):
                     self.position.configure(text="")
                 if app_status:
                     index, total, title = app_status
-                    self.message(f"Stopped at {title}", f"Verified {index} of {total} steps. " +
+                    count = f"Completed {index} moves. " if total is None else f"Verified {index} of {total} steps. "
+                    self.message(f"Stopped at {title}", count +
                                  ERRORS.get(str(error), "Check the last window before retrying."))
                 elif applied and self.ask_mode.get() and self.navigation_action() in PUZZLE_ACTIONS:
                     self.message("Sudoku stopped", ERRORS.get(str(error), "Check the board before retrying."))
@@ -1778,6 +1807,9 @@ class Panel(RoutinePanel):
             self.dispatch(self.session.release_model, lambda _: self.reset())
 
     def quick(self, text):
+        if (text == "replay" and self.ask_mode.get() and _tree_window(self)
+                and isinstance(self.work.tree_replay, str) and self.work.tree_replay):
+            text = self.work.tree_replay
         if text == "undo" and self.navigation_action() in RULE_ACTIONS.values() and self.work.rule_receipt:
             text = "Undo puzzle opening"
         if text == "undo" and self.navigation_action() in PUZZLE_ACTIONS and self.work.sudoku_receipt:

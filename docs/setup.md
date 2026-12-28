@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.108.0
+# Install Open Computer Use 0.109.0
 
 ## Open a Windows Settings page
 
@@ -73,15 +73,19 @@ Browsers and supported editors have separate commands.
 
 ## Open a nested settings page
 
-In Windows **Ask**, choose **Pick window**. Select a trusted app with
-one visible settings tree. Use the category and page names shown in
-the app. **Preview** displays the path. Choose **Open page** to run it.
+In Windows **Ask**, choose **Pick window**. Select a trusted desktop
+app with one visible settings tree or a standalone KiCad 10 editor.
+**Preview** shows what the cursor will look for. Choose **Open page**.
+This action navigates to a page. You make any changes yourself.
 
 | Picked window | Try this request |
 | --- | --- |
+| KiCad PCB Editor or Schematic Editor | “Where can I change keyboard shortcuts?” opens Preferences and selects Hotkeys. |
 | KiCad PCB Editor or Schematic Editor | “Where are the color settings?” |
 | KiCad Preferences | “Open display options” or “Open the Colors page under Schematic Editor” |
 | A settings window with an Appearance category | “Open the Fonts page under Appearance” |
+| A settings tree with an audio section | “Where can I adjust the buffer size?” |
+| A tree with an unknown layout | “Find the Units page in settings” searches for that exact page name. |
 | A tree with three levels | “Open settings tree Preferences > Display > Units” |
 | A top-level item | “Open the Hotkeys tree item” |
 
@@ -91,9 +95,22 @@ that occur in both sections. The dialog stays open. No setting is
 changed by the cursor and it never presses OK.
 
 For other desktop apps, first open the dialog containing the tree.
-Use a path of up to five short English labels starting with the top
-category. A repeated request checks the selection again. If the app
-hides the labels, scroll them into view and try again.
+The cursor looks at accessible pages and can expand a few relevant
+categories. A question about a topic can match equivalent names such
+as Units or Measurement units. Duplicate matches stop the search.
+If a page is hidden, expand its parent or give a path with up to five
+short English labels, starting at the top category.
+
+For less familiar questions, turn on **Use local AI for unfamiliar
+phrases**. Try “Where do I switch from inches to millimeters?” The
+local model picks one topic before the cursor moves. The app checks
+for a matching page and stops if it cannot find one. The first request
+may have to load a model. Basic page requests work with AI off.
+
+After a verified selection, choose **Replay** to preview the same
+search or path. A search checks the live tree again and can follow
+a page that moved or changed to a recognized name. The model can
+stay off. Changing the selected window or PID clears Replay.
 
 Enter and speech preview by default. To navigate automatically for this
 connection, enable **Open tabs or tree pages on Enter or voice** or
@@ -746,8 +763,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.108.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.108.0.txt)
+1. Get **Open-Computer-Use-0.109.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.109.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

@@ -1,25 +1,29 @@
 """Verify desktop settings navigation against independent WPF events on a disposable desktop."""
 
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 import ctypes
 import os
 from pathlib import Path
 import re
 import subprocess
+from threading import Event
 import time
 import tkinter as tk
 from unittest.mock import patch
 
 from benchmarks import chrome_lab as lab
 from benchmarks.edge_page_lab import owned
+from benchmarks.installed_voice_lab import speech_only
 from benchmarks.linux_lab import check
+from benchmarks.voice_lab import chunks, synthesize
 from skyfall import named_window
 from skyfall.audit import Run, branch
 from skyfall.config import load_config
 from skyfall.interruption import ApprovalStop
 from skyfall.panel import Panel
 from skyfall.session import Session
-from skyfall.voice import Draft
+from skyfall.voice import DEFAULTS, Draft, transcribe
+from skyfall.windows import compiled_helper
 
 
 COLORS = "Open the Colors page under Display"
@@ -32,7 +36,7 @@ TITLE = re.compile(r"OCU tree ((?:[0-9]+ ){6}[0-9]+)")
 
 
 @contextmanager
-def fixture(desk, name, home, job):
+def fixture(desk, name, home, job, *, discover=False):
     lab.isolated(desk, name)
     check(home.name == name and home.resolve() == home and not any(home.iterdir())
           and home.parent.parent == Path("artifacts/runs").resolve(), "blank lab folder required")
@@ -45,7 +49,8 @@ def fixture(desk, name, home, job):
     build = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, timeout=25,
                            cwd=home, creationflags=subprocess.CREATE_NO_WINDOW)
     check(not build.returncode, "fixture compiler "+build.stdout.decode("ascii", "replace")[-116:])
-    with lab.launch(desk, name, [program, name], home) as child:
+    args = [program, name, "discover"] if discover else [program, name]
+    with lab.launch(desk, name, args, home) as child:
         def windows():
             lab.isolated(desk, name)
             return [(h, t) for h, p, t in owned(desk, job, program) if p == child.pid]
@@ -79,14 +84,16 @@ def fixture(desk, name, home, job):
 
 
 def exercise_tree(name, home, job, task):
-    check(os.name == "nt" and branch().startswith("lab/") and task == "navigation", "Windows tree lab only")
+    check(os.name == "nt" and branch().startswith("lab/") and task in ("navigation", "discover", "intent"),
+          "Windows tree lab only")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
     run, config = Run(), load_config(Path("config.yaml"))
-    config["ollama"]["auto_pull"] = False
+    ai = task == "intent"
+    config["ollama"].update(auto_pull=False, panel_inventory=False, prepare_on_enable=False, prepare_after_idle=False)
     focus, results = [], []
     desktop = named_window.Desktop()
-    with (fixture(desk, name, home, job) as (pid, hwnd, state),
+    with (fixture(desk, name, home, job, discover=task != "navigation") as (pid, hwnd, state),
           closing(Session(config, run)) as session, closing(Panel(tk.Tk(), session, start_in_ask=True)) as panel):
         root = panel.root
         root.update()
@@ -98,7 +105,7 @@ def exercise_tree(name, home, job, task):
             return True
 
         def wait():
-            deadline = time.monotonic() + 25
+            deadline = time.monotonic() + (95 if ai else 25)
             while panel.busy:
                 lab.isolated(desk, name)
                 check(time.monotonic() < deadline, "panel timeout")
@@ -116,13 +123,15 @@ def exercise_tree(name, home, job, task):
             with patch.object(root, "focus_get", return_value=panel.entry):
                 panel.enter(None)
 
-        def navigate(text, status, *, mode="click"):
+        def navigate(text, status, *, mode="click", draft=None):
             focus.clear()
             panel.text.set(text)
             check(panel.navigation_action() == "Open page" and panel.open_button.winfo_manager()
                   and panel.open_button.cget("text") == "Open page", "missing tree action")
             start = len(run.events)
-            if mode == "voice":
+            if draft is not None:
+                panel.voice_draft(draft)
+            elif mode == "voice":
                 panel.voice_draft(Draft(text, "draft", 800, 20, True))
             elif mode == "enter":
                 enter()
@@ -130,17 +139,10 @@ def exercise_tree(name, home, job, task):
                 panel.open_button.invoke()
             wait()
             rows = [e["status"] for e in run.events[start:] if e["event"] == "tree_navigation"]
-            check(rows == [status], f"expected {status}, received {rows}, state {state()}")
+            check(rows == [status], f"expected {status}, received {rows}, state {state()}, {panel.summary.cget('text')}")
             results.append(status)
 
-        desktop.activate = activate
-        with (patch.object(named_window, "Desktop", return_value=desktop),
-              patch("skyfall.interruption.input_reader", return_value=lambda: (70, focus[-1] if focus else origin)),
-              patch.object(session, "model_call", side_effect=AssertionError("unexpected model")) as calls):
-            verify(1, 0, 0)
-            panel.attach(pid, hwnd)
-            wait()
-            check(panel.target_image == "treefixture.exe" and not panel.auto_open.get(), "unexpected pick")
+        def known_path():
             panel.text.set(COLORS)
             panel.preview()
             enter()
@@ -175,11 +177,133 @@ def exercise_tree(name, home, job, task):
             check(result.outcome == "interrupted" and progress == [(1, 2), (2, 2)], "late cancellation")
             results.append(result.outcome)
             verify(12, 8, 63)
-            check(not calls.called and session.router is None and not panel.work.ticket, "unexpected authority")
+
+        def discovery():
+            # The bit order follows TreeFixture.branches. WPF selects each
+            # newly expanded category before the final page is selected.
+            display, preferences, nested, audio, tools = (1, 2, 4, 8, 32)
+            words = "find the units page in settings"
+            with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
+                speech_only(engine)
+                pcm = synthesize(speaker, words, "Zira")
+                voice = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
+                                   Event(), ask=True, browser="desktop-tabs")
+            check(voice.text and voice.text.lower() == words, "units speech mismatch")
+            panel.voice_draft(voice)
+            check(not panel.busy and not panel.automatic_action() and not focus
+                  and "Units" in panel.detail.cget("text"), "speech skipped review")
+            verify(1, 0, 0)
+            panel.auto_toggle.invoke()
+            check(panel.automatic_action(), "speech permission unavailable")
+            navigate(voice.text, "opened", draft=voice)
+            mask = state()[2]
+            check(mask in (preferences | nested, display | preferences | nested),
+                  "expanded unrelated branch or skipped nested categories")
+            verify(6, mask.bit_count() + 1, mask)
+            previous = state()
+            navigate("Find the Units page in settings", "present", mode="enter")
+            check(state() == previous, "repeat changed tree")
+
+            # Make both Colors leaves visible even if discovery prioritized
+            # Preferences over the root Display branch.
+            if not mask & display:
+                navigate(COLORS, "opened")
+                mask |= display
+                verify(3, previous[1] + 2, mask)
+                navigate(voice.text, "opened")
+                verify(6, previous[1] + 3, mask)
+            previous = state()
+            navigate("Find the Colors page in settings", "ambiguous")
+            check(state() == previous, "duplicate Colors changed the selection")
+            navigate("Find the Channels page in settings", "opened")
+            verify(8, previous[1] + 2, mask | audio)
+            previous = state()
+            navigate("Find the Missing page in settings", "missing")
+            check(state() == previous, "unknown page touched a branch or decoy")
+
+            focus.clear()
+            stop, steps = ApprovalStop(), []
+            fonts = "Find the Fonts page in settings"
+
+            def interrupt(index, total, label):
+                steps.append(label)
+                if label == "Selecting page":
+                    stop.set()
+
+            result = panel.work.navigate_tree(fonts, boundary=(70, origin), stop=stop, progress=interrupt)
+            check(result.outcome == "interrupted" and steps == ["Expanding category", "Selecting page"],
+                  "discovery ignored cancellation")
+            results.append(result.outcome)
+            verify(12, previous[1] + 1, mask | audio | tools)
+            navigate(fonts, "opened")
+            verify(13, previous[1] + 2, mask | audio | tools)
+
+        def inferred_page():
+            words = "where do i switch from inches to millimeters"
+            with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
+                speech_only(engine)
+                pcm = synthesize(speaker, words, "Zira")
+                voice = transcribe(engine, lambda: nullcontext(chunks(pcm, False)), False, DEFAULTS,
+                                   Event(), ask=True, browser="desktop-tabs")
+            check(voice.text and voice.text.lower() == words, "spoken intent mismatch")
+            panel.text.set(voice.text)
+            panel.auto_toggle.invoke()
+            panel.voice_draft(voice)
+            check(not panel.automatic_action() and not calls.called and not panel.busy and not focus
+                  and panel.open_button.cget("state") == "disabled", "unapproved inference")
+            panel.ai.set(True)
+            panel.change_ai()
+            check(panel.automatic_action() and not calls.called, "AI permission")
+            navigate(voice.text, "opened", draft=voice)
+            mask = state()[2]
+            check(mask == 6 and calls.call_count == 1, "unrelated expansion or model retry")
+            verify(6, mask.bit_count() + 1, mask)
+            previous = state()
+            panel.ai.set(False)
+            panel.change_ai()
+            wait()
+            check(session.router is None and not session.models.failed.is_set(), "release failed")
+            panel.replay.invoke()
+            check(panel.work.tree_replay and panel.text.get() == panel.work.tree_replay
+                  and not panel.busy and panel.text.get() != words, "missing deterministic replay")
+            navigate(panel.text.get(), "present")
+            check(state() == previous and calls.call_count == 1, "replay requested inference or repeated a move")
+            lab.isolated(desk, name)
+            with (home/"relocate.flag").open("xb"):
+                pass
+            deadline = time.monotonic() + 4
+            while state()[0] != 1:
+                check(time.monotonic() < deadline, "fixture did not relocate Units")
+                time.sleep(.04)
+            panel.replay.invoke()
+            navigate(panel.text.get(), "opened")
+            verify(16, previous[1] + 3, mask | 1)
+            check(calls.call_count == 1, "layout change reran inference")
+
+        desktop.activate = activate
+        with (patch.object(named_window, "Desktop", return_value=desktop),
+              patch("skyfall.interruption.input_reader", return_value=lambda: (70, focus[-1] if focus else origin)),
+              patch.object(session, "model_call", wraps=session.model_call) as calls):
+            if not ai:
+                calls.side_effect = AssertionError("unexpected model")
+            verify(1, 0, 0)
+            panel.attach(pid, hwnd)
+            wait()
+            check(panel.target_image == "treefixture.exe" and not panel.auto_open.get(), "unexpected pick")
+            if task == "discover":
+                discovery()
+            elif ai:
+                inferred_page()
+            else:
+                known_path()
+            _, selections, _, expansions, _, loaded, actions = state()
+            check(calls.call_count == int(ai) and session.router is None and not panel.work.ticket, "unexpected authority")
             check(not any(s in str(run.events).lower() for s in (
-                "colors", "preferences", "channels", "advanced", "fonts", "fixture text")), "fixture data in audit")
+                "colors", "preferences", "channels", "advanced", "fonts", "units", "fixture text", "millimeters")),
+                  "fixture data in audit")
             panel.attach(None)
             wait()
-            check(not panel.auto_open.get(), "navigation permission survived detach")
+            check(not panel.auto_open.get() and not panel.work.tree_replay, "navigation permission survived detach")
     run.finish(False)
-    return dict(statuses=results, selections=8, expansions=6, lazy_loads=1, decoy_actions=0, model_calls=0)
+    return dict(statuses=results, selections=selections, expansions=expansions, lazy_loads=loaded,
+                decoy_actions=actions, model_calls=calls.call_count, speech=task != "navigation")

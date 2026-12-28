@@ -1,5 +1,5 @@
-// One named path in one picked desktop tree. Only expand a collapsed
-// ancestor or select the final item, each after a fresh parent approval.
+// One picked desktop tree. Only expand a collapsed category or select
+// the final item, each after a fresh parent approval.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -209,7 +209,7 @@ static partial class TreeNav
     static Target Read(int level)
     {
         var tree = Tree();
-        if (kicad && tree.Current.ControlType == ControlType.Pane) return ClassicPage(tree,level);
+        if (kicad && (wanted != null || tree.Current.ControlType == ControlType.Pane)) return ClassicPage(tree,level);
         var parent = tree;
         for (int i = 0; i <= level; ++i) {
             Check();
@@ -270,14 +270,16 @@ static partial class TreeNav
 
     static void Move(Target target, int level)
     {
-        Require(remaining > 0,"limit");
+        Require(remaining > (wanted != null && !target.selecting ? 1 : 0),"limit");
         Check();
         PointAt(target);
-        Console.WriteLine((target.selecting ? "select " : "expand ") + (level+1));
+        int index = wanted == null ? level+1 : budget-remaining+1;
+        Console.WriteLine((target.selecting ? "select " : "expand ") + index);
         Console.Out.Flush();
         Require(Console.ReadLine() == "go","interrupted");
         failure = "changed";
         Check();
+        if (wanted != null) ConfirmSearch(target.selecting);
         var fresh = Read(level);
         Require(fresh != null && !fresh.done && fresh.selecting == target.selecting);
         Check();
@@ -291,6 +293,7 @@ static partial class TreeNav
             Require(after != null);
             if (seen) {
                 Require(after.done);
+                if (wanted != null && target.selecting) ConfirmSearch(true);
                 pending = false;
                 return;
             }
@@ -306,11 +309,18 @@ static partial class TreeNav
         string line = Console.ReadLine();
         Require(line != null && line.Length <= 340);
         var fields = line.Split(' ');
-        Require(fields.Length >= 3 && fields.Length <= 7 && fields[0] == "tree" &&
+        Require(fields.Length >= 3 && fields.Length <= 7 &&
+                (fields[0] == "tree" || (fields[0] == "discover" && fields.Length <= 6)) &&
                 Regex.IsMatch(fields[1],@"\A[1-8]\z"));
         remaining = int.Parse(fields[1]);
         labels = fields.Skip(2).Select(Label).ToArray();
+        if (fields[0] == "discover") return Discover();
         ids = new string[labels.Length];
+        return Follow();
+    }
+
+    static string Follow()
+    {
         bool lazy = false;
         for (int i = 0; i < labels.Length; ++i) {
             long deadline = age.ElapsedMilliseconds + (lazy ? 1050 : 0);
@@ -327,6 +337,7 @@ static partial class TreeNav
                 failure = "changed";
                 Require(!stop.WaitOne(45),"interrupted");
                 Require(Read(i).done);
+                if (wanted != null) ConfirmSearch(true);
                 return "present";
             }
         }

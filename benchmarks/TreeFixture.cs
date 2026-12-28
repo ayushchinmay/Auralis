@@ -40,7 +40,8 @@ static class TreeFixture
     [STAThread]
     static int Main(string[] args)
     {
-        if (args.Length != 1 || !Isolated(args[0])) return 2;
+        bool discover = args.Length == 2 && args[1] == "discover";
+        if ((!discover && args.Length != 1) || !Isolated(args[0])) return 2;
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         var window = new Window {
             Width = 600, Height = 480, Left = 20, Top = 20,
@@ -52,16 +53,37 @@ static class TreeFixture
         VirtualizingPanel.SetIsVirtualizing(tree, false);
         var overview = Page(1, "Overview");
         var nested = Page(5, "Display", Page(0, "Loading"));
+        var audio = Page(7, "Audio", Page(8, "Channels"));
+        if (!discover) audio.Items.Add(Page(9, "Channels"));
         var branches = new[] {
             Page(2, "Display", Page(3, "Colors")),
             Page(4, "Preferences", nested),
             nested,
-            Page(7, "Audio", Page(8, "Channels"), Page(9, "Channels")),
+            audio,
             Page(10, "Advanced", Page(11, "Quality")),
             Page(12, "Tools", Page(13, "Fonts"))
         };
         tree.Items.Add(overview);
         foreach (var item in branches) if (item != nested) tree.Items.Add(item);
+
+        // An app upgrade moves Units to another branch and renames it.
+        // The observer only creates this marker inside the test profile.
+        if (discover) {
+            var change = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(90) };
+            change.Tick += delegate {
+                if (!System.IO.File.Exists(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"relocate.flag")))
+                    return;
+                change.Stop();
+                if (!Isolated(args[0]) || tree.SelectedItem == null ||
+                    (int)((TreeViewItem)tree.SelectedItem).Tag != 6) return;
+                overview.IsSelected = true;
+                nested.Items.RemoveAt(0);
+                nested.Items.Insert(0,Page(15,"Rulers"));
+                branches[0].Items.Add(Page(16,"Measurement units"));
+                tree.UpdateLayout();
+            };
+            change.Start();
+        }
 
         int selections = 0, expansions = 0, collapses = 0, loaded = 0, actions = 0;
         Action report = delegate {
@@ -79,6 +101,7 @@ static class TreeFixture
                 timer.Stop();
                 nested.Items.Clear();
                 nested.Items.Add(Page(6, "Units"));
+                if (discover) nested.Items.Add(Page(14, "Colors"));
                 ++loaded;
                 report();
             };

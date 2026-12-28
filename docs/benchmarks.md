@@ -1,5 +1,53 @@
 # Open Computer Use measurements
 
+## Find a desktop page by purpose in 0.109.0
+
+The installed panel accepted the synthesized question “Where do I switch
+from inches to millimeters?” in a disposable WPF settings window. With
+local AI off, the question previewed without moving. With AI enabled,
+one inference selected the Units topic. The cursor expanded Preferences
+and Display, waited for a delayed child and selected Units.
+
+After AI was disabled and released, the first replay found the original
+selection. The fixture then selected Overview, put Rulers in the old
+location and moved the page to another branch under the new label
+Measurement units. Replay selected the new item. The observer checked
+numeric selection and expansion events independently. All three requests
+together made one model call and activated zero decoy controls.
+
+In this one installed run, the synthetic model probe took 143 ms with
+a 3.94 s cold load and reported no VRAM spill. Those are admission
+measurements. They exclude speech, the user request and navigation.
+The upgrade from 0.108.0, restart, recovery and uninstall checks passed
+in an empty test profile with a synthetic note and saved routine.
+
+In KiCad 10, “Where can I change keyboard shortcuts?” opened Preferences
+and selected Hotkeys. A repeated question verified the existing selection.
+An ambiguous Colors request left Hotkeys selected. A separate observer
+checked the selected item. No model was needed.
+
+| Installed KiCad trial | Open Hotkeys | Repeat | Decline ambiguous Colors |
+| --- | ---: | ---: | ---: |
+| PCB Editor | 1.438 s | 0.401 s | 0.292 s |
+| Schematic Editor | 1.030 s | 0.401 s | 0.291 s |
+
+Each cell is one observation from recognized draft or click to panel
+completion, excluding the independent inspection. A separate WPF test
+also checked a missing page and interruption before final selection.
+
+The labs use inactive Windows desktops, simulated foreground and
+input timestamps, synthesized speech, and blank profiles. They do
+not establish performance against another product.
+
+On a Windows lab branch with the installer built, run these checks
+with an idle GPU and an installed local router for the first command.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed tree/intent
+python -B -m benchmarks.editor_navigation_lab --installed tree/discover pcb/discover schematic/discover
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows Settings in 0.108.0
 
 The installed panel ran on an inactive desktop. Windows speech recognition

@@ -103,7 +103,7 @@ def main():
         return
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.108.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.109.0") if "--installed" in sys.argv else None
         for arg in sys.argv[1:]:
             if arg != "--installed":
                 app, _, task = arg.partition("/")
@@ -242,9 +242,10 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
                 if app == "code" and (task == "options" or task.startswith("options-")):
                     from benchmarks.code_appearance_lab import exercise_options
                     options = exercise_options(task, home, desk, name, panel, wait)
-                elif task == "tree" and app in ("pcb", "schematic"):
+                elif task in ("tree", "discover") and app in ("pcb", "schematic"):
                     from benchmarks.kicad_tree_lab import exercise_preferences
-                    options = exercise_preferences(desk, name, pid, hwnd, panel, wait, app, run)
+                    options = exercise_preferences(desk, name, pid, hwnd, panel, wait, app, run,
+                                                   discover=task == "discover")
                 elif named:
                     from skyfall.voice import named_commands
                     panel.text.set("Open settings")

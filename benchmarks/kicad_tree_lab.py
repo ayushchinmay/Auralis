@@ -49,7 +49,7 @@ public class ReadTree {
    if((int)tree.get_accRole(id)!=36 || ((int)tree.get_accState(id)&0x20018001)!=0) throw new Exception();
    if(depth==0 && ((int)tree.get_accState(id)&2)==0) throw new Exception();
    var label=tree.get_accName(id);
-   if(Array.IndexOf(new[]{"Schematic Editor","PCB Editor","Colors","Display Options"},label)<0) throw new Exception();
+   if(Array.IndexOf(new[]{"Schematic Editor","PCB Editor","Colors","Display Options","Hotkeys"},label)<0) throw new Exception();
    Console.WriteLine(label);
    selected=Read(h,0x110a,(IntPtr)3,selected);
   }
@@ -69,7 +69,7 @@ if ($t.Count -ne 1 -or $t[0].Current.ProcessId -ne PID_VALUE -or $t[0].Current.I
     return response.stdout.decode("ascii").splitlines()
 
 
-def exercise_preferences(desk, name, pid, editor, panel, wait, app, run):
+def exercise_preferences(desk, name, pid, editor, panel, wait, app, run, *, discover=False):
     lab.isolated(desk, name)
     parent = "PCB Editor" if app == "pcb" else "Schematic Editor"
     desktop = named_window.Desktop()
@@ -106,16 +106,31 @@ def exercise_preferences(desk, name, pid, editor, panel, wait, app, run):
     with (patch.object(named_window, "Desktop", return_value=desktop),
           patch("skyfall.interruption.input_reader", return_value=sample)):
         check(panel.work.handle == editor and not modal(), "expected editor")
-        phrase = "where are the color settings"
-        with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+        phrase = "where can i change keyboard shortcuts" if discover else "where are the color settings"
+        with compiled_helper(run, "SpeechSample") as speaker, compiled_helper(run, "SpeechBridge") as engine:
             speech_only(engine)
-            audio = synthesize(sample, phrase, "Zira")
+            audio = synthesize(speaker, phrase, "Zira")
             voice = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
                                Event(), ask=True, browser=panel.target_image)
-        check(voice.text and voice.text.lower() == phrase, "voice did not match the command")
+        check(voice.text and voice.text.lower().rstrip("?") == phrase, "voice did not match the command")
         panel.voice_draft(voice)
         check(not panel.busy and not modal(), "preview acted")
         panel.auto_toggle.invoke()
+        if discover:
+            with patch.object(panel.session, "model_call", side_effect=AssertionError("unexpected inference")) as calls:
+                check(open_page(voice.text, "opened", voice) == ["Hotkeys"], "wrong shortcut page")
+                dialog = modal()
+                check(open_page(voice.text, "present") == ["Hotkeys"] and modal() == dialog,
+                      "repeat changed the selected page or opened another dialog")
+                panel.attach(pid, dialog)
+                wait()
+                check(open_page("Find the Colors page in settings", "ambiguous") == ["Hotkeys"]
+                      and modal() == dialog, "ambiguous search changed the selection")
+                check(not calls.called and not panel.work.ticket and not panel.session.router, "unexpected authority")
+                check(not any(word in str(run.events).lower() for word in (phrase, "hotkeys", "colors")),
+                      "page label in audit")
+            return dict(editor=app, preferences=True, voice=True, ms=timings, model_calls=0,
+                        verified=["hotkeys", "repeat", "ambiguous colors"], selection_preserved=True)
         check(open_page(voice.text, "opened", voice) == ["Colors", parent], "wrong color page")
         check(open_page("Open color settings", "present") == ["Colors", parent], "repeat selection")
         panel.attach(pid, modal())

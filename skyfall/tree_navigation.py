@@ -1,4 +1,4 @@
-"""Navigate an exact tree path in one picked window, one acknowledged move at a time."""
+"""Follow or discover a tree path in one picked window, one acknowledged move at a time."""
 
 from base64 import b64encode
 from contextlib import ExitStack
@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 from subprocess import TimeoutExpired
 
-from . import launch, named_window, tree_goals
+from . import launch, named_window, page_goals, tree_goals
 from .interruption import DispatchGuard
 from .ollama import ProbeError
 from .windows import compiled_helper, helper_process
@@ -17,7 +17,7 @@ OUTCOMES = {
     "opened": ("Page selected", "Verified the selection in the picked window."),
     "present": ("Already selected", "Verified the requested tree item is selected."),
     "missing": ("Page not found", "Check each label and start at the top level. Expanded categories stay open."),
-    "ambiguous": ("Several matches", "Use a window with one tree and one matching label at each level."),
+    "ambiguous": ("Several matches", "Specify the parent, for example “Open the Colors page under Display”."),
     "limit": ("Move limit reached", "Expanded categories stay open. Check the path before continuing."),
     "changed": ("Tree changed", "Check the selected page. No more moves will run."),
     "budget": ("Move limit", "Opening KiCad Preferences and selecting a page requires at least three steps."),
@@ -32,33 +32,42 @@ def _send(child, command):
     child.stdin.flush()
 
 
+def _valid(goal):
+    return type(goal) in (tree_goals.Goal, page_goals.Search) and tree_goals.request(goal.command()) == goal
+
+
 def exchange(child, receive, goal, limit, verify, stop, progress):
-    """Authorize increasing depths only. Never treat an acknowledgment as proof of selection."""
-    if (type(goal) is not tree_goals.Goal or tree_goals.request(goal.command()) != goal
-            or type(limit) is not int or not 1 <= limit <= 8):
+    """Exact routes count path depth. Discovery counts individual approved moves."""
+    discovering = type(goal) is page_goals.Search
+    if not _valid(goal) or type(limit) is not int or not 1 <= limit <= 8:
         raise ProbeError("tabs_invalid_request")
     labels = [b64encode(label.encode("ascii")).decode("ascii") for label in goal.labels]
     last = moves = 0
     selected = False
     verify()
-    _send(child, f"tree {limit} " + " ".join(labels))
+    mode = "discover" if discovering else "tree"
+    _send(child, f"{mode} {limit} " + " ".join(labels))
     while True:
         line = receive(cancelled=stop)
         verify()
         if line in OUTCOMES:
             if (line == "budget" or (line == "opened" and not selected) or (line == "present" and selected)
-                    or (line == "limit" and moves < limit)):
+                    or (line == "limit" and moves < limit - int(discovering))):
                 raise ProbeError("tabs_unverified")
             return line
-        match = re.fullmatch(r"(expand|select) ([1-5])", line)
+        match = re.fullmatch(r"(expand|select) ([1-8])", line)
         if not match or moves >= limit or selected:
             raise ProbeError("tabs_unverified")
         depth = int(match[2])
         selected = match[1] == "select"
-        if not last < depth <= len(labels) or selected != (depth == len(labels)):
+        if discovering:
+            if depth != moves + 1 or (depth == limit and not selected):
+                raise ProbeError("tabs_unverified")
+        elif not last < depth <= len(labels) or selected != (depth == len(labels)):
             raise ProbeError("tabs_unverified")
         if progress:
-            progress(depth, len(labels), "Selecting page" if selected else "Expanding category")
+            progress(depth, None if discovering else len(labels),
+                     "Selecting page" if selected else "Expanding category")
         verify()
         _send(child, "go")
         last = depth
@@ -70,6 +79,8 @@ def navigate(work, goal, boundary, stop, progress):
             or type(work.pid) is not int or work.pid <= 0 or type(work.handle) is not int or work.handle <= 0):
         raise ProbeError("tabs_window")
     work._verify(stop)
+    if not _valid(goal):
+        raise ProbeError("tabs_invalid_request")
     lease, pid, handle = work.check, work.pid, work.handle
     image = lease.image_name()
     if not tree_goals.eligible(image):

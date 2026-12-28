@@ -1,0 +1,102 @@
+"""An optional model can name a topic. The picked app must still prove a match."""
+from contextlib import nullcontext
+from threading import Event
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+from skyfall import page_goals, page_intent, tree_goals, tree_navigation
+from skyfall.ask import Workspace
+from skyfall.ollama import ProbeError
+
+
+class PageIntentTests(TestCase):
+    question = "Where do I switch from inches to millimeters?"
+
+    def setUp(self):
+        self.model, self.guard, self.stop = Mock(), Mock(), Event()
+        self.session = Mock()
+        self.session.model_call.side_effect = lambda run, check: run()
+        self.session._infer.side_effect = lambda run: run(self.model)
+        self.work = Workspace(self.session)
+        self.work.pid, self.work.handle, self.work.writable = 17, 29, True
+        self.work.check = Mock()
+        self.work.check.image_name.return_value = "fixture.exe"
+        self.guard_type = self.enterContext(patch.object(page_intent, "DispatchGuard", return_value=nullcontext(self.guard)))
+        self.navigate = self.enterContext(patch.object(tree_navigation, "navigate", return_value="opened"))
+
+    def ask(self, question=None, ai=True):
+        return self.work.navigate_tree(question or self.question, boundary=(123, 44), stop=self.stop, ai=ai)
+
+    def test_one_constrained_call_before_navigation_and_zero_token_replay(self):
+        self.model.choose.return_value = "units", 70
+        result = self.ask()
+        self.assertTrue(result.inferred)
+        self.assertEqual(result.outcome, "opened")
+        self.session.model_call.assert_called_once()
+        self.guard_type.assert_called_once_with((123, 44), self.stop)
+        prompt, choices = self.model.choose.call_args.args
+        self.assertIn("millimeters", prompt)
+        self.assertNotIn("fixture.exe", prompt)
+        self.assertEqual(choices, ["units", "dimensions", "grid", "snapping", "abstain"])
+        goal = self.navigate.call_args.args[1]
+        self.assertIsInstance(goal, page_goals.Search)
+        self.assertEqual(goal.labels[0], "units")
+        self.assertEqual(self.work.tree_replay, goal.command())
+        self.assertTrue(self.work.can_replay)
+        self.assertFalse(self.ask(self.work.tree_replay, ai=False).inferred)
+        self.assertEqual(self.navigate.call_count, 2)
+        self.session.model_call.assert_called_once()
+        self.work.close()
+        self.assertFalse(self.work.tree_replay or self.work.can_replay)
+
+    def test_no_inference_permission_no_execution(self):
+        for value in (False, 1, None):
+            self.assertEqual(self.ask(ai=value).outcome, "abstain")
+        self.work.writable = False
+        with self.assertRaises(ProbeError):
+            self.ask()
+        self.guard_type.assert_not_called()
+        self.session.model_call.assert_not_called()
+        self.navigate.assert_not_called()
+
+    def test_abstain_and_cross_domain_choice_cannot_navigate(self):
+        for answer in ("abstain", "colors", "select 1", "units then open", None):
+            self.model.choose.return_value = answer, 10
+            self.assertEqual(self.ask().outcome, "abstain")
+            self.assertFalse(self.work.tree_replay)
+        self.navigate.assert_not_called()
+
+    def test_changed_lease_and_input_during_inference_stop_before_navigation(self):
+        def replace_lease(*_):
+            self.work.check = Mock()
+            return "units", 42
+
+        self.model.choose.side_effect = replace_lease
+        with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+            self.ask()
+        self.work.check.image_name.return_value = "fixture.exe"
+        self.guard.check.side_effect = ProbeError("tabs_cancelled")
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.ask()
+        self.navigate.assert_not_called()
+
+    def test_multiple_or_sensitive_topics_never_enter_model(self):
+        for question in ("Where do I change my password with hotkeys?",
+                         "Where can I use shortcut keys then open a terminal?",
+                         "Where can I change colors and fonts?",
+                         "Where can I adjust the audio buffer for drawing grid spacing?",
+                         "How do I switch from inches to millimeters in Windows?",
+                         "Where can I choose a font for my passwords?",
+                         "Where can I switch to my microphone in Zoom?",
+                         "Show me where to enable the MIDI script",
+                         "Where can I use the shortcut keys to delete a file?"):
+            self.assertIsNone(tree_goals.request(question, "fixture.exe"), question)
+        self.session.model_call.assert_not_called()
+
+    def test_failed_grounding_cannot_arm_replay(self):
+        self.model.choose.return_value = "units", 50
+        for status in ("missing", "ambiguous", "changed", "interrupted", "uncertain", "limit"):
+            self.work.tree_replay = "old"
+            self.navigate.return_value = status
+            self.assertEqual(self.ask().outcome, status)
+            self.assertFalse(self.work.tree_replay)

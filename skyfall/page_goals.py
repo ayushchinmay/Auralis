@@ -1,0 +1,107 @@
+"""Look for a preferences page by one exact title or a small set of equivalent titles."""
+from dataclasses import dataclass
+import re
+
+from .settings_pages import request as windows_request
+from .tree_goals import _label, eligible
+
+
+# Alternatives for one leaf, never a route through multiple controls.
+_GROUPS = (
+    ("hotkeys", "keyboard shortcuts", "keyboard bindings", "keybindings"),
+    ("units", "measurement units", "units of measure"),
+    ("mouse", "mouse settings", "mouse controls", "mouse preferences"),
+    ("colors", "colours", "color settings", "colour settings"),
+    ("fonts", "font", "font settings", "typefaces"),
+    ("language", "interface language", "ui language", "languages"),
+    ("audio", "audio settings", "audio preferences"),
+    ("audio devices", "audio device", "audio hardware", "sound devices"),
+    ("layout", "layouts", "window layout", "workspace layout"),
+    ("themes", "theme", "color theme", "colour theme"),
+    ("display options", "display", "display settings"),
+    ("grid", "grids", "grid settings", "grid options"),
+    ("snapping", "snap settings", "snap options"),
+    ("dimensions", "dimension settings", "dimension defaults"),
+    ("routing", "routing settings", "routing options"),
+    ("midi", "midi settings", "midi devices"),
+    ("playback", "audio playback", "playback settings"),
+    ("sample rate", "sample rates", "audio sample rate"),
+    ("buffer size", "audio buffer", "audio buffer size", "buffer settings"),
+)
+_TOPICS = {title: group for group in _GROUPS for title in group}
+_ALIASES = {
+    "keyboard shortcut": "hotkeys", "shortcut bindings": "hotkeys", "key bindings": "hotkeys",
+    "unit of measurement": "units", "units of measurement": "units", "drawing units": "units",
+    "mouse behavior": "mouse", "mouse sensitivity": "mouse", "mouse speed": "mouse",
+    "color scheme": "colors", "colour scheme": "colors", "font size": "fonts",
+    "user interface language": "language", "application language": "language",
+    "sound device": "audio devices", "audio interface": "audio devices",
+    "workspace layouts": "layout", "window layouts": "layout", "grid spacing": "grid",
+    "midi device": "midi", "audio buffers": "buffer size",
+}
+_EXACT = re.compile(r"(?:find|open|show(?: me)?|where is) (?:the )?(.+) page")
+_PURPOSE = re.compile(
+    r"(?:where (?:can|do|should) i|how (?:can|do) i) "
+    r"(?:change|adjust|configure|customize|choose|set|edit) (?:my |the )?(.+)")
+_RESERVED = re.compile(r"\b(?:windows|hotkeys? list|keyboard shortcuts list)\b")
+
+
+@dataclass(frozen=True, repr=False)
+class Search:
+    labels: tuple[str, ...]
+
+    def __post_init__(self):
+        if (type(self.labels) is not tuple or not 1 <= len(self.labels) <= 4
+                or not all(_label(label) and not _RESERVED.search(label) for label in self.labels)
+                or (len(self.labels) > 1 and self.labels not in _GROUPS)):
+            raise ValueError("Invalid settings page search")
+
+    def command(self) -> str:
+        if len(self.labels) == 1:
+            return f"Find the {self.labels[0].title()} page in settings"
+        return f"Where can I change {self.labels[0]} in preferences?"
+
+    @property
+    def preview(self) -> str:
+        names = [label.title().replace("Ui ", "UI ").replace("Midi", "MIDI") for label in self.labels]
+        return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
+
+
+def request(text, image=None):
+    if (type(text) is not str or not 1 <= len(text) <= 140 or not text.isascii() or not text.isprintable()
+            or (image is not None and not eligible(image)) or windows_request(text)):
+        return None
+    phrase = re.sub(r"[.?!]$", "", " ".join(text.lower().split()).removeprefix("please "))
+    body, _, scope = phrase.rpartition(" in ")
+    scoped = scope in ("settings", "preferences")
+    if not scoped:
+        if image is None:
+            return None
+        body = phrase
+    if scoped and (match := _EXACT.fullmatch(body)):
+        label = match[1]
+        return Search((label,)) if _label(label) and not _RESERVED.search(label) else None
+    if match := _PURPOSE.fullmatch(body):
+        labels = _TOPICS.get(_ALIASES.get(match[1], match[1]))
+        if labels:
+            return Search(labels)
+    from .page_intent import question
+    return question(body)
+
+
+def vocabulary(image) -> dict[str, str]:
+    if image != "desktop-tabs" and not eligible(image):
+        return {}
+    phrases = ["Find the Units page in settings", "Find the Colors page in settings",
+               "Find the Fonts page in settings", "Find the Channels page in settings",
+               "Where can I change keyboard shortcuts", "Where can I change the units",
+               "Where can I adjust the mouse", "Where can I change the grid",
+               "Where can I change the fonts", "Where can I change the language",
+               "Where can I change the theme", "Where can I change the layout",
+               "Where do I switch from inches to millimeters",
+               "How do I remap shortcuts for tools", "Where can I change the font size"]
+    if image.lower() not in ("pcbnew.exe", "eeschema.exe"):
+        phrases.extend(("Where can I change the audio device", "Where can I adjust the buffer size",
+                        "Where do I change the sample rate", "Where can I change the midi settings",
+                        "Where can I adjust the playback settings"))
+    return {text.lower(): text for text in phrases}

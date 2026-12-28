@@ -309,7 +309,9 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 phrases.update(desktop_tab_commands())
             if browser in ("desktop-tabs", "pcbnew.exe", "eeschema.exe"):
                 from .tree_goals import vocabulary as tree_commands
+                from .page_goals import vocabulary as discovery_commands
                 phrases.update(tree_commands())
+                phrases.update(discovery_commands(browser))
                 if browser != "desktop-tabs":
                     for phrase in ("open color settings", "where are the color settings", "open display options"):
                         phrases[phrase] = phrase.capitalize()
@@ -360,11 +362,14 @@ def grammar_frame(phrases):
         raise ProbeError("voice_engine")
     payload = "|".join(phrases).encode("ascii")
     if len(payload) > MAX_GRAMMAR_BYTES:
-        # A single fixed prefix code leaves every phrase and reply index intact.
-        # '~' is excluded from input by the alphabet check above.
-        prefix = "where is the "
-        payload = "|".join("~" + word.removeprefix(prefix) if word.startswith(prefix) else word
-                           for word in phrases).encode("ascii")
+        # Encode only a leading prefix. Both markers are outside the input
+        # alphabet. SpeechBridge reconstructs the same phrases in order.
+        def compress(word):
+            for prefix, marker in (("where is the ", "~"), ("where are the ", "^")):
+                if word.startswith(prefix):
+                    return marker + word[len(prefix):]
+            return word
+        payload = "|".join(map(compress, phrases)).encode("ascii")
     if len(payload) > MAX_GRAMMAR_BYTES:
         raise ProbeError("voice_engine")
     return len(payload).to_bytes(4, "little") + payload
