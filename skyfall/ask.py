@@ -117,6 +117,7 @@ class Workspace:
         self.writable = self.restore = False
         self._view_binding = self._pending_phrase = None
         self.completed = 0
+        self.tab_context = None
         self.app_replay = None
         self.tab_replay = ""
         self.tree_replay = ""
@@ -190,6 +191,7 @@ class Workspace:
             self.session.disconnect()
 
     def close(self):
+        self.tab_context = None
         self.app_replay = None
         self.plan_memory.clear()
         self.preference_heading = None
@@ -625,11 +627,17 @@ class Workspace:
         if (os.name != "nt" or self.pid is not None or self.check is not None or
                 not boundary or stop is None):
             raise ProbeError("tabs_window")
-        self.app_replay = None
+        from . import workspace_plan
+        follow = workspace_plan.follow_steps(self, text) if workspace else ()
+        self.tab_context = self.app_replay = None
+        if follow:
+            if explicit is not False:
+                raise ProbeError("named_changed")
+            return execute(self, follow, boundary, stop, ai=False, startup=False, explicit=False,
+                           progress=progress, automatic=automatic)
         verified = ()
         partial = ()
         if workspace:
-            from . import workspace_plan
             if workspace_plan.repeat_request(text):
                 fixed = self.plan_memory.repeat(allow_start)
                 if not fixed or explicit is not False:

@@ -33,6 +33,7 @@ class BrowserNavigation(unittest.TestCase):
             helper.assert_not_called()
             result = read(activate)
             self.assertEqual(result.cpu.value, 60)
+            self.assertEqual(result.manager, 6)
             monitor.assert_called_with((12, 2), stop, target_focus=6)
             self.assertEqual(helper.call_args.args[0], ["program", "42", "6", "chrome", "existingboth", "key", "6"])
             verify.side_effect = [None, None, ProbeError("named_changed")]

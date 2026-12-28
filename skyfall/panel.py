@@ -916,6 +916,8 @@ class Panel(RoutinePanel):
         if getattr(draft, "review_only", False) is True:
             self.message("Review what I heard", "Check or edit the request before continuing. No action has run.")
             return
+        if workspace_plan.follow_metric(draft.text) and not self.app_steps():
+            return self.message("Name the browser", "Try Which Chrome tab uses the most CPU? Follow-ups last two minutes.")
         if routine_request(draft.text):
             return self.request_routine(automatic=True, origin=origin)
         if rule_request(draft.text) or new_game(draft.text):
@@ -1042,6 +1044,8 @@ class Panel(RoutinePanel):
             text = self.text.get().strip()
             if workspace_plan.repeat_request(text):
                 return self.work.plan_memory.repeat(self.allow_start.get()) if self.auto_open.get() is True else ()
+            if workspace_plan.follow_metric(text):
+                return workspace_plan.follow_steps(self.work, text)
             return parse(text, ai=self.ai.get()) or workspace_plan.parse(self.text.get())
         return ()
 
@@ -1069,7 +1073,9 @@ class Panel(RoutinePanel):
             if plan:
                 detail.append("Local AI only chooses app views. The file request stays out of the prompt.")
             detail.append("Explorer may show previews. No file will be opened or saved for replay.")
-        if startup or any(s.explicit for s in steps):
+        if steps and steps[0].manager:
+            detail.append("Only the previous Task Manager can be used. No apps will start.")
+        elif startup or any(s.explicit for s in steps):
             detail.append("Starting apps can restore work or use the network.")
         self.detail.configure(height=max(3, sum(1 + len(line)//45 for line in detail)))
         title = "Workspace · Preview" if plan else f"{len({s.app for s in steps})} apps · Preview"
@@ -1101,7 +1107,7 @@ class Panel(RoutinePanel):
         if verified or self.work.plan_memory.prefill(steps):
             from .app_sequence import replay_command
             if verified and self.work.app_replay == replay_command(verified, [(s.routes(), False) for s in verified]):
-                self.work.app_replay = None
+                self.work.tab_context = self.work.app_replay = None
             self.work.plan_memory.forget(steps)
             self.reset()
 
@@ -1621,6 +1627,8 @@ class Panel(RoutinePanel):
             return
         if origin is None:
             self.stop.clear()
+        if not workspace_plan.follow_metric(text):
+            self.work.tab_context = None
         if action == "Open Settings":
             return self.dispatch_settings(text, boundary)
         if action in EXPLORER_ACTIONS:
@@ -1681,11 +1689,18 @@ class Panel(RoutinePanel):
             planning = self.needs_plan_model()
             self.message("Planning with local AI…" if planning else "Checking all apps…",
                          "Move the mouse or press Esc to stop.")
+            def show_sequence(result):
+                detail = result.detail
+                if result.outcome == "opened" and workspace_plan.follow_steps(self.work, "Check again"):
+                    self.detail.configure(height=0)
+                    detail += '\nFor two minutes, ask "What about memory?", "What about CPU?" or "Check both again".'
+                self.message(result.title, detail)
+
             self.dispatch(lambda: self.work.navigate_sequence(
                 text, boundary=boundary, stop=self.stop, ai=ai, allow_start=startup, explicit=action == "Open apps",
                 workspace=action == "Run plan", automatic=automatic,
                 progress=lambda done, count, app: self.app_updates.put((done, count, app))),
-                lambda result: self.message(result.title, result.detail), cancellable=True)
+                show_sequence, cancellable=True)
             return
         if action == "Change VS Code":
             self.message("Checking VS Code…", "Move the mouse or press Esc to stop. Check the setting if interrupted.")
@@ -1969,7 +1984,7 @@ class Panel(RoutinePanel):
         self.work.plan_memory.clear()
         self.work.sudoku_receipt = self.work.sudoku_target = None
         self.auto_sites.set(False)
-        self.work.app_replay = None
+        self.work.tab_context = self.work.app_replay = None
         self.auto_open.set(False)
         self.allow_start.set(False)
         self.auto_sudoku.set(False)
@@ -2371,7 +2386,7 @@ class Panel(RoutinePanel):
         self.work.plan_memory.clear()
         self.work.sudoku_receipt = self.work.sudoku_target = None
         self.work.rule_receipt = None
-        self.work.app_replay = None
+        self.work.tab_context = self.work.app_replay = None
         find = self.find_mode.get()
         for button in (self.undo, self.replay, self.apply, self.forget, self.remember, self.crop_button, self.names_button):
             button.pack_forget()
@@ -2471,6 +2486,8 @@ class Panel(RoutinePanel):
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        if workspace_plan.follow_metric(text) and not self.app_steps():
+            return self.message("Name the browser", "Try Which Chrome tab uses the most CPU? Follow-ups last two minutes.")
         if workspace_plan.repeat_request(text) and not self.app_steps():
             return self.message("No enabled plan", "Run a workspace plan, review the result and enable it for this session.")
         if routine_request(text):

@@ -1025,6 +1025,10 @@ def exercise_start(name, home, job, task):
                 audio = synthesize(sample, phrase.lower(), "Zira")
                 combined_draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
                                             Event(), ask=True, browser="named")
+                follow_audio = synthesize(sample, "what about memory", "Zira")
+                follow_draft = transcribe(engine, lambda: nullcontext(chunks(follow_audio, False)), False, DEFAULTS,
+                                         Event(), ask=True, browser="named")
+            check(follow_draft.text == "What about memory" and not follow_draft.review_only, "follow speech")
             check(combined_draft.text == phrase and not combined_draft.review_only, "combined speech")
 
         if task in ("sequence-review", "sequence-stop"):
@@ -1163,15 +1167,18 @@ def exercise_start(name, home, job, task):
                     # Task Manager still open. A second question must reuse it.
                     requested.clear()
                     browser = "Chrome" if apps[0] == "chrome" else "Edge"
-                    panel.text.set(f"Which {browser} tab uses the most memory?")
+                    panel.replay.invoke()
+                    check(panel.text.get() == f"Which {browser} tab uses the most CPU?" and not panel.busy
+                          and not requested, "metric replay")
                     started = time.perf_counter()
-                    panel.open_button.invoke()
+                    panel.voice_draft(follow_draft)
                     wait()
                     result["memory_ms"] = round(1000 * (time.perf_counter() - started))
                     check(len(children) == 1 and requested == task_focus and
                           "MiB" in panel.detail.cget("text") and "PID" in panel.detail.cget("text"),
                           "repeat lookup failed " + panel.detail.cget("text")[-110:])
-                    result["reuse"] = True
+                    check("Check both again" in panel.detail.cget("text"), "follow-up hint")
+                    result["reuse"] = result["spoken_follow_up"] = True
                     requested.clear()
                     # The earlier launch grant is for explicit startup commands.
                     # Exercise the hands-free running-window path with it off.
@@ -1201,7 +1208,7 @@ def exercise_start(name, home, job, task):
                                 if args[4] == "existingboth":
                                     interrupted_read.set()
 
-                    panel.text.set(combined_draft.text)
+                    panel.text.set("Check again")
                     with patch.object(subprocess, "Popen", InterruptRead):
                         panel.open_button.invoke()
                         wait()

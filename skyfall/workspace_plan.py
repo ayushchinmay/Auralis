@@ -1,5 +1,6 @@
 """Compose navigation plans. Only an explicit launch clause can name an app to start."""
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
+from time import monotonic
 from hashlib import sha256
 import json
 import re
@@ -247,8 +248,44 @@ def _tools(text):
 
 def hands_free(steps, startup):
     """Automatic startup requires a named launch for every group and an exact route."""
+    if steps and len(steps) == 1 and steps[0].manager:
+        return (type(startup) is bool and steps[0].workspace and not steps[0].explicit
+                and not steps[0].purposes and steps[0].app in ("chrome", "msedge")
+                and steps[0].routes() == ((steps[0].app, "tasks"),))
     return bool(steps) and type(startup) is bool and all(
         step.workspace and not step.purposes and step.explicit is startup for step in steps)
+
+
+FOLLOW_UPS = {"What about memory": "memory", "What about RAM": "memory",
+              "What about CPU": "cpu", "Check both again": "both", "Check again": "repeat"}
+
+
+@dataclass(frozen=True, repr=False)
+class TabContext:
+    app: str
+    metric: str
+    pid: int
+    handle: int
+    replay: str
+    created: float = field(default_factory=monotonic)
+
+
+def follow_metric(text):
+    if type(text) is str and text.isascii() and text.isprintable():
+        words = re.sub(r"[?.]$", "", text.strip().lower())
+        return next((v for k, v in FOLLOW_UPS.items() if k.lower() == words), None)
+
+
+def follow_steps(work, text):
+    metric = follow_metric(text)
+    context = getattr(work, "tab_context", None)
+    if (not metric or type(context) is not TabContext or context.replay != work.app_replay
+            or not 0 <= monotonic() - context.created < 120):
+        return ()
+    if metric == "repeat":
+        metric = context.metric
+    return (app_sequence.Step(context.app, "Open Browser Task Manager", workspace=True,
+                              tab_metric=metric, manager=(context.pid, context.handle)),)
 
 
 REPEAT = "Run my plan"
@@ -340,7 +377,7 @@ class PlanMemory:
     def remember(self, steps, replay):
         self.disable()
         self.last = ()
-        if not steps or not replay or not all(s.workspace for s in steps):
+        if not steps or not replay or not all(s.workspace and not s.manager for s in steps):
             return
         if not any(s.purposes for s in steps):
             routes = [(s.routes(), False) for s in steps]

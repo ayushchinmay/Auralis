@@ -1010,6 +1010,22 @@ a momentary reading. A dash counts as unavailable. If no numeric
 reading can be verified, the window stays open for inspection.
 The assistant never ends a process or closes a tab during this check.
 
+### Follow up on browser resource use
+
+In the Windows development build after 0.160.0, start with one running
+browser and ask **Which Chrome tab uses the most CPU?** or name Edge.
+When Ask offers a follow-up, leave that Task Manager open. For two minutes
+after the last successful reading, type or say **What about memory?**,
+**What about CPU?**, **Check both again** or **Check again**. The last
+phrase repeats the previous measurement. Each request reads fresh values.
+Use **Run plan**, or enable opening tools on Enter or voice in Ask.
+
+Follow-ups require the previous browser process and Task Manager window.
+They never start a browser. If the window changed, name the browser again.
+**Replay apps** after a single Task Manager measurement previews the full
+question, including the metric. It may use a different window after a new
+review. The follow-up window identifiers stay in memory for this session.
+
 In Windows 0.160.0, try **Which Chrome tabs
 use the most CPU and memory?** or name Edge. Start in Ask without a
 picked window. For hands-free use with a running browser, enable opening

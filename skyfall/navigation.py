@@ -1,7 +1,7 @@
 """Verified navigation for one named or picked window. The native helper receives fixed action IDs."""
 from contextlib import ExitStack, closing, contextmanager, nullcontext
 from pathlib import Path
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 import os
 import re
 import subprocess
@@ -311,6 +311,7 @@ class TabReading:
     tied: bool
     metric: str = "memory"
     missing: int = 0
+    manager: int = field(default=0, repr=False, compare=False)
 
     def __str__(self):
         label = "Tied for highest" if self.tied else "Highest"
@@ -326,6 +327,7 @@ class TabReading:
 class TabComparison:
     cpu: TabReading
     memory: TabReading
+    manager: int = field(default=0, repr=False, compare=False)
 
     def __str__(self):
         return f"{self.cpu}\n{self.memory}"
@@ -400,7 +402,12 @@ def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric, focus=No
             return None
         verify(stop if existing else None)
         guard.check()
-        return usage_summary(result.stdout.rstrip(b"\r\n"), metric) if result.returncode == 0 else None
+        answer = usage_summary(result.stdout.rstrip(b"\r\n"), metric) if result.returncode == 0 else None
+        # The native read proves foreground is either the browser or its
+        # Task Manager. Only retain the latter for a follow-up.
+        if answer and (existing or guard.boundary[1] != handle):
+            return replace(answer, manager=guard.boundary[1])
+        return answer
 
 
 class _HubGuard(DispatchGuard):

@@ -24,6 +24,7 @@ class Step:
     returning: bool = False
     file_goal: explorer_goals.Goal | None = None
     tab_metric: str = ""
+    manager: tuple = ()  # one short-lived follow-up, never a saved route
 
     def routes(self):
         if self.purposes and all(p.exact for p in self.purposes):
@@ -36,6 +37,9 @@ class Step:
             what = ("Open folder" if goal.order == "folder" else "Select named file" if goal.name else
                     f"Select {goal.order} {goal.kind}" + (" by filename" if goal.fragment else ""))
             return f"File Explorer → {goal.folder.title()} → {what}"
+        if self.manager:
+            return ("Recheck " + launch.CATALOG[self.app].title + " in the same Task Manager"
+                    + " - Compare visible tab " + _METRIC_NAMES[self.tab_metric])
         if self.returning:
             return "Switch back to " + launch.CATALOG[self.app].title
         text = ("Open " if startup or self.explicit else "Use running ") + launch.CATALOG[self.app].title
@@ -228,6 +232,14 @@ def fixed_command(steps):
 
 def replay_command(steps, prepared):
     """Reduce verified actions to catalog IDs. Never save partial or cross-app routes."""
+    if len(steps) == len(prepared) == 1 and steps[0].tab_metric:
+        step = steps[0]
+        if (step.app in ("chrome", "msedge") and step.tab_metric in _METRIC_NAMES
+                and tuple(prepared[0][0]) == ((step.app, "tasks"),) and not step.file_goal):
+            # Replay the question with fresh readings and no launch grant.
+            app = launch.CATALOG[step.app].title
+            subject = "tabs use" if step.tab_metric == "both" else "tab uses"
+            return f"Which {app} {subject} the most {_METRIC_NAMES[step.tab_metric]}?"
     entries = []
     for step, (routes, _) in zip(steps, prepared, strict=True):
         if step.file_goal:
@@ -278,12 +290,16 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
                         # windows or profiles never authorize choosing one by title.
                         window = leases.enter_context(named_window.select_browser_pair(
                             app, boundary, stop, run, routes, expected_path=path))
-                    elif str(error) == "named_missing" and (startup is True or (explicit is True and step.explicit)):
+                    elif (str(error) == "named_missing" and not step.manager
+                          and (startup is True or (explicit is True and step.explicit))):
                         if app == "explorer":
                             launch._shell_pid(desktop, path)
                         window = None
                     else:
                         raise
+                if step.manager and (not isinstance(window, named_window.TaskManagerWindow)
+                                     or window[:2] != step.manager):
+                    raise ProbeError("named_changed")
                 budget += max(1, navigation.cost(routes) + int(window is None) + int(app == article_app))
                 if budget > limit:
                     raise ProbeError("sequence_limit")
@@ -492,6 +508,9 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
             complete.append("File Explorer → " + detail)
     if not stop.is_set() and not file_goal:
         work.app_replay = replay_command(steps, prepared)
+        if len(steps) == 1 and readings and readings[-1].manager and work.app_replay:
+            from .workspace_plan import TabContext
+            work.tab_context = TabContext(step.app, step.tab_metric, pid, readings[-1].manager, work.app_replay)
     count = len({step.app for step in steps})
     title = "Verified 1 app" if count == 1 else f"Verified {count} apps"
     return Review("navigation", title, "\n".join(complete), "opened")

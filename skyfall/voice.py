@@ -342,7 +342,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 tools = named_commands()
                 phrases.update(tools)
                 phrases.update(purpose_commands())
-                from .workspace_plan import LAUNCH_SPOKEN, REPEAT, SPOKEN
+                from .workspace_plan import FOLLOW_UPS, LAUNCH_SPOKEN, REPEAT, SPOKEN
+                phrases.update((phrase.lower(), phrase) for phrase in FOLLOW_UPS)
                 phrases[REPEAT.lower()] = REPEAT
                 phrases.update((phrase.lower(), phrase) for phrase in SPOKEN)
                 if not continuing:

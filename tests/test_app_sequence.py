@@ -449,6 +449,45 @@ class AppSequenceTests(TestCase):
             self.assertIs(self.read_memory.call_args.kwargs["focus"].func, window.focus)
             self.assertFalse(self.tools or self.opened)
 
+    def test_metric_followups_pin_manager_without_startup_or_model(self):
+        from skyfall import workspace_plan
+        from dataclasses import replace
+        self.errors["chrome"] = "named_ambiguous"
+        window = named_window.TaskManagerWindow(100, 22, Mock(), Mock())
+        reading = app_sequence.navigation.TabReading(2, 200, 1234, 1, False, "cpu", manager=22)
+        with patch.object(named_window, "select_browser_pair", return_value=nullcontext(window)):
+            for text, metric in (("Which Chrome tab uses the most CPU?", "cpu"),
+                                 ("What about memory?", "memory"), ("Check again", "memory"),
+                                 ("What about CPU?", "cpu")):
+                sample = replace(reading, metric=metric)
+                answer = self.send(text, workspace=True, automatic=True, startup=not text.startswith("Which"),
+                                   reading=sample)
+                self.assertEqual(answer.outcome, "opened")
+                self.assertEqual(self.read_memory.call_args.kwargs["metric"], metric)
+                replay = workspace_plan.parse(self.work.app_replay)
+                self.assertEqual((replay[0].app, replay[0].tab_metric, replay[0].explicit), ("chrome", metric, False))
+                self.assertFalse(self.tools or self.opened)
+            step, = workspace_plan.follow_steps(self.work, "Check both again")
+            self.assertEqual((step.manager, step.tab_metric), ((100, 22), "both"))
+            for invalid in ("check again then open Edge", "What about memory in Edge?", "Check again and close"):
+                self.assertFalse(workspace_plan.follow_steps(self.work, invalid))
+            self.work.tab_context = replace(self.work.tab_context, created=self.work.tab_context.created - 121)
+            self.assertFalse(workspace_plan.follow_steps(self.work, "What about memory?"))
+        self.work.session.model_call.assert_not_called()
+
+    def test_followup_refuses_replaced_window_or_missing_browser_even_with_startup(self):
+        from skyfall.workspace_plan import TabContext
+        for replacement in ((100, 23), (102, 22), None):
+            self.work.app_replay = "Which Chrome tab uses the most CPU?"
+            self.work.tab_context = TabContext("chrome", "cpu", 100, 22, self.work.app_replay)
+            self.errors["chrome"] = "named_ambiguous" if replacement else "named_missing"
+            window = named_window.TaskManagerWindow(*replacement, Mock(), Mock()) if replacement else None
+            with patch.object(named_window, "select_browser_pair", return_value=nullcontext(window)):
+                with self.assertRaisesRegex(ProbeError, "named_changed|named_missing"):
+                    self.send("Check again", workspace=True, automatic=True, startup=True)
+            self.assertFalse(self.focus or self.tools or self.opened or self.work.tab_context)
+            self.read_memory.assert_not_called()
+
     def test_compare_memory_only_for_specific_requests(self):
         answer = self.send("Which Chrome tab uses the most memory?", workspace=True)
         self.assertIn("Measured visible tabs", answer.detail)
