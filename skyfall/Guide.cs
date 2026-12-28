@@ -97,43 +97,53 @@ internal sealed class Ink
         g.ScaleTransform(left ? -1 : 1, up ? -1 : 1);
         g.RotateTransform(rotation);
         g.ScaleTransform(scale, scale);
-        // A low-opacity pool of colour beneath the body. Leave the tip clear.
+        // The translucent petals open in flight. Keep their centre behind the tip.
         float flight = (float)Math.Max(0, Math.Min(1, glow));
+        float radius = 16 + 4 * flight;
         using (var haze = new GraphicsPath())
         {
-            haze.AddEllipse(-12, -12, 43 + flight * 3, 43 + flight * 3);
+            // Six shallow lobes, joined smoothly at the valleys.
+            var points = new PointF[12];
+            for (int i = 0; i < points.Length; i++) {
+                double a = i * Math.PI / 6 + .24 * flight;
+                float r = i % 2 == 0 ? radius : radius * .86f;
+                points[i] = new PointF(9 + r * (float)Math.Cos(a), 10 + r * (float)Math.Sin(a));
+            }
+            haze.AddClosedCurve(points, .76f);
             using (var light = new PathGradientBrush(haze))
             {
-                light.CenterPoint = new PointF(11, 12);
+                light.CenterPoint = new PointF(8, 9);
                 light.InterpolationColors = new ColorBlend {
-                    Positions = new[] { 0f, .32f, .68f, 1f },
+                    Positions = new[] { 0f, .12f, .42f, 1f },
                     Colors = new[] {
-                        System.Drawing.Color.FromArgb(0, 64, 220, 194),
-                        System.Drawing.Color.FromArgb(4 + (int)(6 * flight), 64, 220, 194),
-                        System.Drawing.Color.FromArgb(15 + (int)(21 * flight), 86, 244, 203),
-                        System.Drawing.Color.FromArgb(28 + (int)(26 * flight), 142, 255, 219)
+                        System.Drawing.Color.FromArgb(74, 197, 255, 243),
+                        System.Drawing.Color.FromArgb(96, 120, 255, 221),
+                        System.Drawing.Color.FromArgb(126 + (int)(60 * flight), 27, 240, 188),
+                        System.Drawing.Color.FromArgb(210, 46, 191, 255)
                     }
                 };
                 g.FillPath(light, haze);
             }
+            using (var rim = new Pen(System.Drawing.Color.FromArgb(105, 219, 255, 249), .85f))
+                g.DrawPath(rim, haze);
         }
         using (var p = new GraphicsPath())
         {
-            // Continuous rounded nose and two broad lobes with a shallow saddle.
-            p.AddBezier(.35f, 7.1f, -1.15f, 2.1f, 2.1f, -1.15f, 7.1f, .35f);
-            p.AddLine(7.1f, .35f, 18.6f, 4.45f);
-            p.AddBezier(18.6f, 4.45f, 24.1f, 6.2f, 23.5f, 13.1f, 17.8f, 13.8f);
-            p.AddBezier(17.8f, 13.8f, 15.1f, 14.1f, 14.1f, 15.1f, 13.8f, 17.8f);
-            p.AddBezier(13.8f, 17.8f, 13.1f, 23.5f, 6.2f, 24.1f, 4.45f, 18.6f);
+            p.AddBezier(.1f, 3, -.45f, .5f, .7f, -.5f, 3, .55f);
+            p.AddLine(3, .55f, 17.6f, 8.4f);
+            p.AddBezier(17.6f, 8.4f, 20.2f, 9.8f, 19.7f, 12.6f, 17, 13);
+            p.AddBezier(17, 13, 11, 13.7f, 11.8f, 13.3f, 9, 18.6f);
+            p.AddBezier(9, 18.6f, 7.6f, 21, 5.1f, 20.6f, 4.5f, 18);
             p.CloseFigure();
             g.TranslateTransform(0, 1.4f);
-            for (int i = 6; i >= 2; i -= 2)
+            for (int i = 4; i >= 2; i -= 2)
                 using (var shadow = new Pen(System.Drawing.Color.FromArgb(19, 3, 13, 22), i))
                     g.DrawPath(shadow, p);
             g.TranslateTransform(0, -1.4f);
-            using (var fill = new SolidBrush(System.Drawing.Color.Black))
+            using (var fill = new LinearGradientBrush(new PointF(0, 0), new PointF(5, 21),
+                    System.Drawing.Color.FromArgb(6, 67, 81), System.Drawing.Color.FromArgb(9, 16, 55)))
                 g.FillPath(fill, p);
-            using (var edge = new Pen(System.Drawing.Color.White, 1.65f) { LineJoin = LineJoin.Round })
+            using (var edge = new Pen(System.Drawing.Color.FromArgb(225, 229, 255, 253), 1.1f) { LineJoin = LineJoin.Round })
                 g.DrawPath(edge, p);
         }
         g.Restore(state);
@@ -370,6 +380,7 @@ internal sealed class Ink
             var cursor = CursorBounds(tip, screen, scale);
             Pointer(g, tip, scale * pointerSize, (float)(-5 * t), cursor.Left + cursor.Width / 2 < tip.X,
                     cursor.Top + cursor.Height / 2 < tip.Y,
+                    busy >= 0 ? .24 * (1 - Math.Cos(2 * Math.PI * busy)) :
                     Follow ? Ease(progress / .18) * (1 - Ease((progress - .76) / .16)) : 0);
         }
         if (Tool == "text") tip = new PointF(tip.X - 26 * scale, tip.Y - 29 * scale);
@@ -674,8 +685,8 @@ internal sealed class NavigationPointer : IDisposable
         {
             if (fraction < 1) {
                 // Grow into the glide, including when redirected during a press.
-                float lifted = initialSize + (1.19f - initialSize) * (float)Ink.Ease(fraction / .42);
-                return lifted - .19f * (float)Ink.Ease((fraction - .42) / .58);
+                float lifted = initialSize + (1.05f - initialSize) * (float)Ink.Ease(fraction / .42);
+                return lifted - .05f * (float)Ink.Ease((fraction - .42) / .58);
             }
             if (pulse < 0 || pulse >= 1) return 1;
             return 1 - .15f * (float)(Ink.Ease(pulse / .32) - Ink.Ease((pulse - .32) / .68));
@@ -721,7 +732,7 @@ internal sealed class NavigationPointer : IDisposable
             // Front-load travel and brake gently without overshooting the target.
             double t = Ink.Glide(fraction);
             double dx = End.X - start.X, dy = End.Y - start.Y;
-            double bend = 4 * t * (1 - t) * Math.Min(.065, 22 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
+            double bend = 4 * t * (1 - t) * Math.Min(.035, 14 * Scale / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
             double carry = fraction * (1 - fraction) * (1 - fraction);
             return new PointF((float)Math.Max(Screen.Left, Math.Min(Screen.Right - 1, start.X + dx*t + dy*bend + tangent.X*carry)),
                               (float)Math.Max(Screen.Top, Math.Min(Screen.Bottom - 1, start.Y + dy*t - dx*bend + tangent.Y*carry)));

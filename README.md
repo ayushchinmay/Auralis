@@ -71,8 +71,8 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 
 ![Rounded assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
-The mint accent brightens during movement and fades as the pointer
-settles. Try **Tour → Preview example → Start sample** to practice
+A mint halo opens as the pointer glides, settles on arrival and
+breathes during longer waits. Try **Tour → Preview example → Start sample** to practice
 stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 

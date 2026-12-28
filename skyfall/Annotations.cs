@@ -898,7 +898,7 @@ internal sealed class Annotations : ApplicationContext
             if (glide.PulseDuration(0) != 0 || glide.PulseDuration(1) != 160) return false;
             if (glide.WaitPhase(399, 1) >= 0 || glide.WaitPhase(900, 0) >= 0 ||
                 glide.WaitPhase(900, 1) != .5 || glide.WaitPhase(1150, 1.5) != .5) return false;
-            if (glide.Size(0, 1) != 1 || glide.Size(.42, 1) < 1.15f ||
+            if (glide.Size(0, 1) != 1 || Math.Abs(glide.Size(.42, 1) - 1.05f) > .001 ||
                 glide.Size(.85, 1) >= glide.Size(.42, 1) || glide.Size(1, 1) != 1) return false;
             glide.TemporaryCaption = true;
             if (glide.WaitPhase(900, 1) >= 0) return false;
@@ -910,12 +910,12 @@ internal sealed class Annotations : ApplicationContext
                     foreach (int sign in new[] { -1, 1 }) {
                         g.Clear(Color.Transparent);
                         Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0);
-                        int offset = (int)(20 * sign * zoom);
+                        int offset = (int)(18 * sign * zoom);
                         var mint = sample.GetPixel(96 + offset, 96 + offset);
                         g.Clear(Color.Transparent);
                         Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0, 1);
                         var flying = sample.GetPixel(96 + offset, 96 + offset);
-                        if (mint.A < 4 || mint.A > 90 || flying.A < mint.A + 8 || flying.A > 65 ||
+                        if (mint.A < 4 || mint.A > 155 || flying.A < mint.A + 8 || flying.A > 215 ||
                             flying.G <= flying.B || flying.B <= flying.R ||
                             sample.GetPixel(96 - (int)(26 * sign * zoom), 96).A != 0) return false;
                     }
@@ -926,7 +926,7 @@ internal sealed class Annotations : ApplicationContext
                 foreach (double phase in new[] { 0.0, .5, 1.0 }) {
                     g.Clear(Color.Transparent);
                     glide.Draw(g, start, glide.End, 1, false, phase);
-                    var shoulder = probe.GetPixel(52, 41);
+                    var shoulder = probe.GetPixel(48, 43);
                     if (probe.GetPixel(35, 35).A < 240 || probe.GetPixel(32, 14).A != 0 ||
                         (shoulder.A > 200 && shoulder.R < 64) != (phase != .5)) return false;
                 }
@@ -968,7 +968,7 @@ internal sealed class Annotations : ApplicationContext
                         if (pixel.A > 200) pixels++;
                     }
                 if (pixels < 100) return false;
-                // A half turn changes only the small status icon, never the text or dart.
+                // A half turn animates the halo and status icon, leaving the label still.
                 foreach (var frame in new[] { approach, landed })
                     using (var g = Graphics.FromImage(frame)) {
                         g.Clear(Color.Transparent);
@@ -976,13 +976,16 @@ internal sealed class Annotations : ApplicationContext
                         glide.Draw(g, start, glide.End, 1, busy: frame == approach ? 0 : .5);
                     }
                 Rectangle diff = Rectangle.Empty;
+                var halo = Ink.CursorBounds(glide.End, area, 1);
+                int changed = 0;
                 for (int y = 0; y < area.Height; y++)
                     for (int x = 0; x < area.Width; x++)
                         if (approach.GetPixel(x,y) != landed.GetPixel(x,y)) {
+                            if (halo.Contains(x + area.Left, y + area.Top)) { changed++; continue; }
                             var pixel = new Rectangle(x,y,1,1);
                             diff = diff.IsEmpty ? pixel : Rectangle.Union(diff, pixel);
                         }
-                if (diff.IsEmpty || diff.Width > 18 || diff.Height > 18) return false;
+                if (changed < 40 || diff.IsEmpty || diff.Width > 18 || diff.Height > 18) return false;
             }
             // A fast submenu can open while the first press is still down.
             var follow = new NavigationPointer.Move { Mark = left, Screen = area, Scale = 1 };
