@@ -1,5 +1,21 @@
 # Open Computer Use measurements
 
+## Windows development build · Edge Downloads
+
+An offline Edge trial used a disposable profile on a private desktop.
+The fixture included page buttons named Downloads, More options and
+Open downloads page. The agent opened the native flyout, verified the
+internal Downloads page and continued to download settings without
+a model. A second run changed the simulated input timestamp as focus
+left the browser and the request stopped on the original fixture page.
+
+The observer used the Edge UI thread's active window during the flyout.
+These tests do not exercise physical input on a foreground desktop.
+
+```powershell
+python -B -m benchmarks.browser_navigation_lab --edge-downloads
+```
+
 ## Windows development build · Cursor startup
 
 The offscreen Windows test posts two targets in quick succession.

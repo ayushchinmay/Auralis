@@ -121,7 +121,7 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
         if paths:
             decoys = "".join(f"<button>{label}</button>" for label in (
                 "Task manager", "Manage extensions", "Settings", "Find on page", "Print page", "Favorites",
-                "Bookmarks and lists", "Open bookmarks manager Ctrl+Shift+O"))
+                "More options", "Open downloads page", "Bookmarks and lists", "Open bookmarks manager Ctrl+Shift+O"))
             if paths == 3:
                 decoys += '<div role="menu"><button role="menuitem">Appearance</button></div>'
             if paths == 6:
@@ -154,6 +154,9 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
         args[-2] = "--window-size=1440,900"
     if compact and paths not in (3, 4, 6):
         args[-1] = "--app=" + args[-1]
+    if paths == 2 and app == "Edge" and os.environ.get("OCU_EDGE_DOWNLOADS"):
+        args[-2] = "--window-size=1300,940"
+        args.insert(1, "--disable-backgrounding-occluded-windows")
     if paths == 7:
         from benchmarks.tab_title_lab import pages
         args.extend(pages(home))
@@ -340,6 +343,10 @@ def trial(app, installed=None, compact=False, spoken=False, address_voice=False,
                       "observer timeout")
                 if (home/"error").exists():
                     raise RuntimeError((home/"error").read_text())
+                exit_code = lab.w.DWORD()
+                check(lab.kernel.GetExitCodeProcess(reader.process, c.byref(exit_code)), "observer status")
+                check(exit_code.value == 0 and (home/"results.json").exists(),
+                      f"observer exit {exit_code.value:#x}, fixture created {(home/'guide.html').exists()}")
                 return json.loads((home/"results.json").read_bytes())
     finally:
         lab.user.CloseDesktop(desk)

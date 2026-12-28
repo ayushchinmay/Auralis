@@ -32,7 +32,7 @@ static partial class BrowserNav
     static bool edge;
     static int timeLimit = 8000;
     static EventWaitHandle cancel;
-    static string taskDispatch;
+    static string taskDispatch, downloadDispatch, downloadPair;
     static readonly Stopwatch timer = Stopwatch.StartNew();
     static string stage = "window";
     static NavigationPointer pointer;
@@ -181,11 +181,18 @@ static partial class BrowserNav
         Check();
         if (expand) ((ExpandCollapsePattern)pattern).Expand();
         else {
-            // Signal only after the checked final menu item. No further
-            // desktop actions are permitted while identifying the new window.
+            // Arm focus tracking only at the checked command that opens
+            // the Task Manager window or the Edge Downloads flyout.
             if (taskDispatch != null) {
                 Require(label == (edge ? "Browser task manager" : "Task manager") && chain.Length == 2);
                 using (var sent = EventWaitHandle.OpenExisting(@"Local\OCU-TaskDispatch-" + taskDispatch,
+                                                              EventWaitHandleRights.Modify))
+                    Require(sent.Set());
+                Check();
+            }
+            if (downloadDispatch != null) {
+                Require(edge && label == "Downloads" && chain.Length == 1);
+                using (var sent = EventWaitHandle.OpenExisting(@"Local\OCU-TaskDispatch-" + downloadDispatch,
                                                               EventWaitHandleRights.Modify))
                     Require(sent.Set());
                 Check();
@@ -315,6 +322,67 @@ static partial class BrowserNav
         Require(BrowserWindow(other) && TaskWindow(first ? root : other));
         return first ? "first" : "second";
     }
+    // The Edge hub is a browser-owned popup. Never search the main page
+    // or a download row for a button with the same name.
+    static AutomationElement HubOptions(IntPtr hub)
+    {
+        Check();
+        Require(edge && BrowserWindow(hub) && GetWindow(hub, 4) == root &&
+                Windows(true).SequenceEqual(new[]{hub}));
+        var doc = VisibleDocument(AutomationElement.FromHandle(hub));
+        if (doc == null || DocumentAddress(doc) != "edge://downloads-hub/") return null;
+        var group = Children(doc).SingleOrDefault(n => MenuControl(n, ControlType.Group, "Downloads"));
+        if (group == null) return null;
+        var buttons = Children(group).Where(n => n.Cached.ControlType == ControlType.Button &&
+            n.Cached.ProcessId == pid && !n.Cached.IsPassword && !n.Cached.IsOffscreen && n.Cached.IsEnabled).ToArray();
+        if (!buttons.Any(n => n.Current.Name == "Search downloads")) return null;
+        return buttons.SingleOrDefault(n => n.Current.Name == "More options");
+    }
+
+    static bool OpenEdgeDownloads(List<IntPtr> before)
+    {
+        stage = "submenu";
+        IntPtr hub = IntPtr.Zero;
+        AutomationElement options = null;
+        if (!DestinationWait.Confirm(cancel, 2100, Check, delegate {
+            var owned = Windows(true);
+            if (owned.Count != 1 || before.Contains(owned[0])) return false;
+            hub = owned[0];
+            options = HubOptions(hub);
+            return options != null;
+        })) return false;
+        var expand = (InvokePattern)options.GetCurrentPattern(InvokePattern.Pattern);
+        PointAt(options, "More options");
+        var fresh = HubOptions(hub);
+        Require(fresh != null && Automation.Compare(fresh, options));
+        Check();
+        expand.Invoke();
+
+        const string label = "Open downloads page";
+        IntPtr popup = IntPtr.Zero;
+        AutomationElement item = null;
+        if (!DestinationWait.Confirm(cancel, 1500, Check, delegate {
+            var menus = Windows(false).Where(h => GetWindow(h, 4) == hub).ToArray();
+            if (menus.Length != 1 || before.Contains(menus[0])) return false;
+            popup = menus[0];
+            item = Find(popup, label);
+            return item != null;
+        })) return false;
+        PointAt(item, label);
+        var invoke = (InvokePattern)item.GetCurrentPattern(InvokePattern.Pattern);
+        var current = Find(popup, label);
+        Require(current != null && Automation.Compare(item, current) &&
+                MenuControl(current, ControlType.MenuItem, label) && HubOptions(hub) != null &&
+                BrowserWindow(popup) && GetWindow(popup, 4) == hub &&
+                new HashSet<IntPtr>(Windows(false).Except(before)).SetEquals(new[]{hub, popup}));
+        Check();
+        invoke.Invoke();
+        stage = "verify";
+        downloadPair = hub.ToInt64() + " " + popup.ToInt64();
+        return DestinationWait.Confirm(cancel, 2600, Check, () =>
+            !IsWindowVisible(hub) && !IsWindowVisible(popup) && AtPage("downloads"));
+    }
+
     static string Navigate(string action, string expected)
     {
         bool section = Sections().ContainsKey(action);
@@ -341,11 +409,12 @@ static partial class BrowserNav
         }
         string previous = Title(root);
         if (action != "tasks") {
-            Require(!(edge && action == "downloads") && previous.Length > 0 &&
+            Require(previous.Length > 0 &&
                 !Regex.IsMatch(previous, "InPrivate|Incognito|Guest", RegexOptions.IgnoreCase));
             if (expected != null || previous.StartsWith("Bookmarks", StringComparison.Ordinal) ||
                 previous.StartsWith("Settings", StringComparison.Ordinal) ||
                 previous.StartsWith("Extensions", StringComparison.Ordinal) ||
+                (edge && previous.StartsWith("Downloads", StringComparison.Ordinal)) ||
                 previous.StartsWith("Download history", StringComparison.Ordinal)) {
                 if (AtPage(action)) return "present";
                 if (section) {
@@ -374,6 +443,8 @@ static partial class BrowserNav
                 action == "tasks" ? (edge ? "Browser task manager" : "Task manager") :
                 "Manage extensions", false, first, second);
         } else Act(first, action == "downloads" ? "Downloads" : "Settings", false, first);
+        if (edge && action == "downloads")
+            return OpenEdgeDownloads(before) ? "opened " + downloadPair : stage;
         stage = "verify";
         if (action != "tasks") {
             if (!DestinationWait.Confirm(cancel, 3000, Check, () => AtPage(section ? "settings" : action)))
@@ -446,6 +517,11 @@ static partial class BrowserNav
                     taskDispatch = Environment.GetEnvironmentVariable("OCU_TASK_DISPATCH");
                     Require(taskDispatch == null || (taskDispatch != args[4] &&
                         Regex.IsMatch(taskDispatch, @"\A[a-f0-9]{32}\z")));
+                }
+                if (edge && args[3] == "downloads") {
+                    downloadDispatch = Environment.GetEnvironmentVariable("OCU_DOWNLOAD_DISPATCH");
+                    Require(downloadDispatch != null && downloadDispatch != args[4] &&
+                            Regex.IsMatch(downloadDispatch, @"\A[a-f0-9]{32}\z"));
                 }
                 pointer.Prepare();
                 Console.WriteLine(Navigate(args[3], args.Length == 6 ? args[5] : null));

@@ -87,8 +87,6 @@ def intent(text, image):
             return None
         if browser == "chrome" and topic.startswith(("system and performance", "privacy search", "start home")):
             return None
-    if browser == "msedge" and action == "downloads":
-        return None  # Edge uses a flyout, not a verified page.
     return browser, action
 
 
@@ -185,6 +183,8 @@ def named_app(text, *, ai=False):
 
 
 def preview_path(app, key):
+    if app == "msedge" and key == "downloads":
+        return "Downloads → More options → Open downloads page"
     if app == "chrome" and key == "bookmarks":
         return "Bookmarks and lists → Open bookmarks manager"
     if app in editors.DESTINATIONS:
@@ -233,6 +233,7 @@ def select_section(router, question):
 
 def cost(routes):
     return sum(editors.DESTINATIONS[app][key].cost if app in editors.DESTINATIONS
+               else 4 if app == "msedge" and key == "downloads"
                else 5 if key == "siteprefs" else 6 if key in PERMISSIONS
                else 4 if key in SECTIONS else 3 if key in ("tasks", "extensions", "bookmarks") else 2
                for app, key in routes)
@@ -331,12 +332,82 @@ def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric):
         return usage_summary(result.stdout.rstrip(b"\r\n"), metric) if result.returncode == 0 else None
 
 
-class _TaskGuard(DispatchGuard):
+class _HubGuard(DispatchGuard):
+    """Permit only the selected Edge window's transient Downloads UI on unchanged input."""
+
+    def __init__(self, boundary, stop, handle, pid):
+        super().__init__(boundary, stop, target_focus=handle)
+        self.browser, self.pid = handle, pid
+        self.download_notice = None
+        self.hub = self.menu = None
+
+    def _owner_pair(self, hwnd):
+        import ctypes as c
+        from ctypes import wintypes as w
+        from .named_window import Desktop, CHROMIUM
+        desktop = Desktop()
+        owner = w.DWORD()
+        thread = desktop.identity(self.browser, c.byref(owner))
+        if not thread or owner.value != self.pid:
+            return None
+        name = c.create_unicode_buffer(80)
+        child = None
+        for depth in range(2):
+            if (not hwnd or desktop.identity(hwnd, c.byref(owner)) != thread or owner.value != self.pid
+                    or not desktop.visible(hwnd) or not desktop.window_class(hwnd, name, len(name))):
+                return None
+            if depth == 0 and name.value == "Chrome_RenderWidgetHostHWND":
+                # Edge briefly activates the hub's embedded renderer. Never
+                # accept a child of the regular page or another popup.
+                ancestor = c.WinDLL("user32", winmode=0x800).GetAncestor
+                ancestor.argtypes, ancestor.restype = [w.HWND, c.c_uint], w.HWND
+                hwnd = ancestor(hwnd, 2)  # GA_ROOT
+                if not hwnd or hwnd == self.browser or (self.hub and self.hub != hwnd):
+                    return None
+                continue
+            if name.value != CHROMIUM:
+                return None
+            parent = desktop.owner(hwnd, 4)
+            if parent == self.browser:
+                return hwnd, child
+            child, hwnd = hwnd, parent
+        return None
+
+    def _allows_focus(self, hwnd):
+        if super()._allows_focus(hwnd):
+            return True
+        if not self.download_notice or not hwnd or hwnd == self.boundary[1] or not self.download_notice.is_set():
+            return False
+        if hwnd == self.browser:
+            return self.hub is not None
+        pair = self._owner_pair(hwnd)
+        if not pair or self.hub not in (None, pair[0]) or (pair[1] and self.menu not in (None, pair[1])):
+            return False
+        self.hub = pair[0]
+        self.menu = pair[1] or self.menu
+        return True
+
+    def download_result(self, reply):
+        self.check()
+        with self.lock:
+            notice, self.download_notice = self.download_notice, None
+            if not notice.is_set():
+                return "verify" if reply.startswith("opened") else reply
+            match = re.fullmatch(r"opened ([1-9][0-9]{0,18}) ([1-9][0-9]{0,18})", reply)
+            if match and self.boundary[1] == self.browser:
+                hub, menu = map(int, match.groups())
+                if (len({hub, menu, self.browser}) == 3 and self.hub in (None, hub)
+                        and self.menu in (None, menu)):
+                    return "opened"
+            return "verify"
+
+
+class _TaskGuard(_HubGuard):
     """Allow one tentative browser-to-Task-Manager transition after final dispatch."""
 
     def __init__(self, boundary, stop, handle, pid, dispatched):
-        super().__init__(boundary, stop, target_focus=handle)
-        self.browser, self.pid, self.dispatched = handle, pid, dispatched
+        super().__init__(boundary, stop, handle, pid)
+        self.dispatched = dispatched
         self.popup = self.confirmed = None
 
     def _candidate(self, hwnd):
@@ -412,12 +483,15 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
     editor = routes[0][0] in editors.DESTINATIONS
     video = tuple(routes) == (("vlc", "vlcvideo"),)
     task = routes[-1] in (("chrome", "tasks"), ("msedge", "tasks"))
+    downloads = ("msedge", "downloads") in routes
     if any(key == "tasks" for _, key in routes[:-1]):
         from .ollama import ProbeError
         raise ProbeError("tabs_invalid_request")
     from .annotations import pointer_batch, pointer_stream
     with (closing(DispatchNotice()) if task else nullcontext() as dispatched,
+          closing(DispatchNotice()) if downloads else nullcontext() as hub_notice,
           (_TaskGuard(boundary, stop, handle, pid, dispatched) if task else
+           _HubGuard(boundary, stop, handle, pid) if downloads else
            _VlcVideoGuard(boundary, stop, handle, pid) if video else
            DispatchGuard(boundary, stop, target_focus=handle)) as guard,
           pointer_batch(run, stop, len(routes)),
@@ -452,6 +526,10 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
             env = dict(os.environ, OCU_GUIDE_MOTION=getattr(run, "motion", "standard"))
             env.pop("OCU_POINTER_STREAM", None)
             env.pop("OCU_TASK_DISPATCH", None)
+            env.pop("OCU_DOWNLOAD_DISPATCH", None)
+            if (app, action) == ("msedge", "downloads"):
+                guard.download_notice = hub_notice
+                env["OCU_DOWNLOAD_DISPATCH"] = hub_notice.key
             if task and index == len(routes) - 1:
                 env["OCU_TASK_DISPATCH"] = dispatched.key
             if stream is not None:
@@ -464,6 +542,8 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
                 state = "timeout"
             else:
                 state = result.stdout.strip().decode("ascii", "replace")
+                if (app, action) == ("msedge", "downloads") and result.returncode == 0:
+                    state = guard.download_result(state)
                 if task and index == len(routes) - 1 and result.returncode == 0:
                     state = guard.result(state)
                 if overflow and result.returncode == 0 and state == "opened-overflow":

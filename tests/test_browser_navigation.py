@@ -32,6 +32,46 @@ class BrowserNavigation(unittest.TestCase):
             self.assertFalse(plan(phrase, "chrome.exe"))
         self.assertIsNone(intent("Open bookmarks", "msedge.exe"))
 
+    def test_edge_downloads_only_opens_the_page(self):
+        from skyfall.navigation import named_app, preview_path
+        from skyfall.voice import named_commands
+        route = (("msedge", "downloads"),)
+        for phrase in (named_commands()["open downloads in edge"], "Where are my downloads in Microsoft Edge?"):
+            self.assertEqual(named_app(phrase), "msedge")
+            self.assertEqual(plan(phrase, "msedge.exe"), route)
+        self.assertEqual(cost(route), 4)
+        self.assertEqual(preview_path(*route[0]), "Downloads → More options → Open downloads page")
+        for command in ("Clear all download history", "Open downloads then clear", "Open downloads then run",
+                        "Open downloads then delete the files", "Open downloads and show in toolbar"):
+            self.assertFalse(plan(command, "msedge.exe"))
+
+    def test_edge_hub_focus_requires_unchanged_tick_and_the_exact_native_pair(self):
+        from skyfall.navigation import _HubGuard
+        for sample, sent in (((100, 9), False), ((101, 9), True), ((100, 7), True)):
+            guard = _HubGuard((100, 5), ApprovalStop(), 5, 13)
+            guard.signal = Mock()
+            guard.sample = Mock(return_value=sample)
+            guard.download_notice = Mock()
+            guard.download_notice.is_set.return_value = sent
+            guard._owner_pair = Mock(return_value=None)
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                guard.check()
+            if not sent or sample[0] != 100:
+                guard._owner_pair.assert_not_called()
+            guard.signal.set.assert_called_once()
+        for reply, status in (("opened 9 10", "opened"), ("opened 10 9", "verify"),
+                              ("opened 9 11", "verify"), ("present", "verify")):
+            guard = _HubGuard((100, 5), ApprovalStop(), 5, 13)
+            guard.signal = Mock()
+            guard.download_notice = Mock()
+            guard._owner_pair = Mock(side_effect=[(9, None), (9, 10), (9, None)])
+            guard.sample = Mock(side_effect=[(100, h) for h in (9, 10, 9, 5, 9)])
+            for _ in range(3):
+                guard.check()
+            self.assertEqual(guard.download_result(reply), status)
+            with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+                guard.check()
+
     def test_chrome_permission_pages_are_navigation_only(self):
         from skyfall.navigation import named_app, preview_path
         from skyfall.voice import named_commands
@@ -82,7 +122,7 @@ class BrowserNavigation(unittest.TestCase):
             self.assertEqual(intent("Open browser settings", image + ".exe"), (image, "settings"))
             self.assertEqual(intent("Go to extensions", image + ".exe"), (image, "extensions"))
         self.assertEqual(intent("Where are my downloads?", "chrome.exe"), ("chrome", "downloads"))
-        self.assertIsNone(intent("Open downloads", "msedge.exe"))
+        self.assertEqual(intent("Open downloads", "msedge.exe"), ("msedge", "downloads"))
         for text in ("Show me how to open settings", "Open settings in Edge", "Do not open settings",
                      "Open chrome settings in Edge", "Open browser settings and reset",
                      "Open settings\n", "Where is the task manager in Windows?", "End process",

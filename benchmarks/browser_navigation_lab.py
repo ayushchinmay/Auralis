@@ -24,7 +24,69 @@ from skyfall.voice import DEFAULTS, guide_vocabulary, transcribe
 from skyfall.windows import compiled_helper
 
 
+def edge_downloads(desk, name, pid, hwnd, window, interrupt):
+    from skyfall import navigation
+    from skyfall.interruption import ApprovalStop
+    from skyfall.ollama import ProbeError
+    from skyfall.workspace_plan import parse
+    run = Run()
+    boundary = (100, hwnd)
+    stop = ApprovalStop()
+    step, = parse("Help me investigate download issues in Edge")
+    routes = step.routes()
+    check(routes == (("msedge", "downloads"), ("msedge", "downloadprefs")), "route")
+
+    def verify(_):
+        lab.isolated(desk, name)
+        check(hwnd in dict(lab.windows(desk, pid)), "lost browser")
+
+    # The private desktop cannot be foreground. During the Edge flyout,
+    # use the browser UI thread's real active HWND with a simulated input tick.
+    active_windows = set()
+    transitions = []
+
+    class ObserveHub(navigation._HubGuard):
+        def __enter__(self):
+            import ctypes as c
+            info = (c.c_uint32 * 18)()
+            info[0] = c.sizeof(info)
+            tid = lab.user.GetWindowThreadProcessId(hwnd, None)
+            check(tid and c.sizeof(c.c_void_p) == 8, "browser thread")
+
+            def sample():
+                if self.download_notice and self.download_notice.is_set():
+                    check(lab.user.GetGUIThreadInfo(tid, c.byref(info)), "browser focus")
+                    target = info[2] + (info[3] << 32)
+                    active_windows.add(target)
+                    if not transitions or transitions[-1] != target:
+                        transitions.append(target)
+                    return (101 if interrupt and target != hwnd else 100), target
+                return boundary
+
+            with patch("skyfall.interruption.input_reader", return_value=sample):
+                return super().__enter__()
+
+    with (patch("skyfall.interruption.input_reader", return_value=lambda: boundary),
+          patch.object(navigation, "_HubGuard", ObserveHub)):
+        check(navigation.cost(routes) == 8 and window() == [(hwnd, pid)], "preflight")
+        try:
+            states = navigation.navigate_many(run, pid, hwnd, routes, boundary, stop, verify)
+        except ProbeError as error:
+            if not interrupt:
+                raise RuntimeError(str(error) + " " + str(["root" if h == hwnd else "none" if not h else
+                                                           transitions.index(h) for h in transitions])) from None
+            check(str(error) == "tabs_cancelled" and stop.is_set() and
+                  active_windows - {hwnd} and window() == [(hwnd, pid)], "unexpected stop")
+            return dict(interrupted=True, original_page=True)
+        check(not interrupt and states == ["opened", "opened"] and hwnd in active_windows
+              and len(active_windows) >= 2, "Edge route " + str(states))
+        check(dict(lab.windows(desk, pid))[hwnd].startswith("Settings"), "download settings")
+        return dict(verified=states, focus_windows=len(active_windows), model_calls=0)
+
+
 def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, speech_home=None):
+    if app == "Edge" and os.environ.get("OCU_EDGE_DOWNLOADS") in ("open", "stop"):
+        return edge_downloads(desk, name, pid, hwnd, window, os.environ["OCU_EDGE_DOWNLOADS"] == "stop")
     run = Run()
     rows = []
     with closing(Session(load_config(Path("config.yaml")), run)) as session:
@@ -78,7 +140,6 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window, *, spe
             check(window() == [(hwnd, pid)] and len(lab.windows(desk, pid)) == 1, "unexpected action")
             panel.auto_toggle.invoke()
             boundary = (100, hwnd)
-            # The private desktop cannot be foreground. Simulate only this input clock.
             with patch("skyfall.interruption.input_reader", return_value=lambda: boundary):
                 tasks = [(prompt, "tasks", "Task Manager"), (prompt, "tasks", "Task Manager"),
                          ("Open extensions", "extensions", "Extensions"),
@@ -155,5 +216,10 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
         package = install(Path(tmp)/"private", "0.157.0") if "--installed" in sys.argv else None
-        for app in ("Chrome", "Edge"):
-            print(json.dumps(trial(app, package, paths=2)), flush=True)
+        if "--edge-downloads" in sys.argv:
+            for mode in ("open", "stop"):
+                os.environ["OCU_EDGE_DOWNLOADS"] = mode
+                print(json.dumps(trial("Edge", package, paths=2)), flush=True)
+        else:
+            for app in ("Chrome", "Edge"):
+                print(json.dumps(trial(app, package, paths=2)), flush=True)

@@ -17,6 +17,7 @@ class NamedWindowTests(TestCase):
     def test_scope_and_complete_plan(self):
         for phrase, expected in (
             ("Where is the task manager in Chrome?", "chrome"),
+            ("Open Edge downloads", "msedge"),
             ("Open Edge settings then privacy", "msedge"),
             ("Open Search then Problems in VS Code", "code"),
             ("Open board setup in KiCad", "pcbnew"),
@@ -24,7 +25,7 @@ class NamedWindowTests(TestCase):
         ):
             self.assertEqual(named_app(phrase), expected)
         for phrase in ("Open settings", "Open Sudoku", "Open preferences in KiCad", "Open page settings in KiCad",
-                       "Open Chrome", "Open Edge downloads", "Open the controls",
+                       "Open Chrome", "Open Edge downloads then clear history", "Open the controls",
                        "Open Chrome settings then open extensions in Edge", "Open the task manager in Chrome\n",
                        "Open the task manager in Chrome then end process", "Click print in Chrome",
                        "Open settings in VS Code then run a terminal", "Don't open VS Code settings",

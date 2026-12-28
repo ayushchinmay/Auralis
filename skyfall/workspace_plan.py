@@ -78,7 +78,7 @@ _WORKFLOWS = (
     (r"(?:troubleshoot|investigate) (?:my |the )?(?:extensions|extension errors|extension issues)",
      {"code": ("addons", "output")}),
     (r"(?:troubleshoot|investigate) (?:my |the )?(?:missing downloads|download issues|download problems)",
-     {"chrome": ("downloads", "downloadprefs")}),  # Edge Downloads is an unverified flyout.
+     {"chrome": ("downloads", "downloadprefs"), "msedge": ("downloads", "downloadprefs")}),
     (r"(?:troubleshoot|investigate) (?:high (?:memory|ram) usage|slow browsing)",
      {"chrome": ("performance", "tasks"), "msedge": ("system", "tasks")}),
     (r"(?:find|check for|identify) (?:the )?(?:memory hungry|cpu heavy|resource hungry) tabs",

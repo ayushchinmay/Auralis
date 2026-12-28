@@ -146,6 +146,7 @@ class WorkspacePlanTests(TestCase):
             ("prepare for a code review", "code", ("scm", "problems")),
             ("investigate a failed build in VS Code", "code", ("output", "problems")),
             ("troubleshoot extension errors in VS Code", "code", ("addons", "output")),
+            ("investigate download issues in Edge", "msedge", ("downloads", "downloadprefs")),
             ("troubleshoot missing downloads in Chrome", "chrome", ("downloads", "downloadprefs")),
             ("investigate high RAM usage in Chrome", "chrome", ("performance", "tasks")),
             ("troubleshoot slow browsing in Edge", "msedge", ("system", "tasks")),
@@ -155,7 +156,7 @@ class WorkspacePlanTests(TestCase):
                          (("code", "scm"), ("code", "problems"), ("chrome", "tasks")))
 
     def test_inspection_plans_require_safe_scopes_and_complete_routes(self):
-        for goal in ("investigate download issues in Edge", "investigate high memory usage", "investigate a failed build",
+        for goal in ("investigate download issues in Firefox", "investigate high memory usage", "investigate a failed build",
                      "troubleshoot missing downloads", "troubleshoot extensions in Edge",
                      "prepare for a code review in Excel", "prepare for a code review and commit my changes",
                      "investigate a failed build in VS Code then run the build",

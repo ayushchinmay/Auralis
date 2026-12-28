@@ -939,7 +939,16 @@ views in order. Choose **Run plan** to start the named apps if needed.
 These requests open the tools for inspection. They do not analyze the
 contents of a log, run a build, end processes or change settings. Some
 views share a panel, so the last view can replace the previous one.
-Edge’s download flyout is unsupported.
+In the Windows development build, say "Open downloads in Edge" to
+visit the full Downloads page. The agent follows the English Edge menu
+through **Downloads**, **More options** and **Open downloads page**.
+It checks the browser-owned flyout and the final internal address.
+This can show download history on screen. The command leaves files
+unopened and history intact.
+
+With one Edge window already open, try "Help me investigate download
+issues in Edge". The full page and download settings use all eight
+default actions. Starting Edge as well would exceed this budget.
 
 For a tab memory comparison, ask “Which Chrome tab uses the most
 memory?” or “Which tab is using the most RAM in Edge?” Use **Run plan**
