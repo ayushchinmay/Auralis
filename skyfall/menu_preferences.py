@@ -164,11 +164,13 @@ class MenuGuard(DispatchGuard):
                 raise ProbeError("tabs_unverified")
             if self.audacity and (moves > 1 or line != ("inspect edit", "invoke preferences")[moves]):
                 raise ProbeError("tabs_unverified")
-            if moves == 0 and (step := re.fullmatch(r"inspect (tools|edit|settings|toolbar)", line)):
+            if moves == 0 and (step := re.fullmatch(
+                    r"inspect (tools|edit|settings|toolbar|(?:tools|edit|settings|file) (?:preferences|settings|options))",
+                    line)):
                 if limit < 2+reserve:
                     raise ProbeError("tabs_unverified")
                 checked = True
-                caption = "Checking " + step[1].title()
+                caption = "Checking " + step[1].title().replace(" ", " → ")
             elif not checked and not expanded and (step := re.fullmatch(r"expand (tools|edit|settings|file)", line)):
                 if step[1] in seen or limit-moves < 3:
                     raise ProbeError("tabs_unverified")

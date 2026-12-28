@@ -227,6 +227,10 @@ Replaying a verified path checks the current tree again without local AI.
 
 The cursor looks for **Preferences**, **Options** or **Settings** in a
 standard Windows menu, a supported WPF menu bar or an accessible toolbar.
+For standard Windows menus it can also follow one extra level such as
+**File → Preferences → Settings**. It reads the menu without expanding it,
+checks that the command is unique and enabled, then invokes it directly.
+If the path changes before dispatch, it stops.
 With WPF it can open Tools, Edit, Settings or File, close a menu with
 no match and try another. Each opened or closed heading costs one step.
 Opening the dialog and selecting a page cost at least three steps in

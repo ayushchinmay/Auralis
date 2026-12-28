@@ -88,6 +88,7 @@ def fixture(desk, name, home, job, *, mode):
 def exercise_tree(name, home, job, task):
     check(os.name == "nt" and branch().startswith("lab/") and
           task in ("navigation", "discover", "intent", "sheets", "documents", "sheet-intent", "ring", "standalone",
+                   "menu-nested", "menu-nested-disabled", "menu-nested-duplicate", "menu-nested-stale",
                    "menu-dialog", "menu-uia-dialog", "menu-dialog-wrong",
                    "menu-pages", "menu-path", "menu-ai", "menu-wrong", "menu-stop", "menu-toggle", "menu-duplicate", "menu-collision",
                    "menu-bar", "menu-bar-duplicate", "menu-stale", "menu-uia", "menu-uia-stop",
@@ -596,12 +597,16 @@ def exercise_tree(name, home, job, task):
                 navigate(text, "budget")
                 check((natural or not focus) and target_window() == hwnd and state() == (1,0,0,0,0,0,0),
                       "insufficient budget dispatched an action")
-            if task in ("menu-stop", "menu-stale", "menu-uia-stop", "menu-uia-stale"):
+            if task in ("menu-nested-disabled", "menu-nested-duplicate"):
+                navigate(text, "changed" if task.endswith("disabled") else "ambiguous")
+                check(state() == (1,0,0,0,0,0,0) and not panel.work.tree_replay, "unsafe nested command")
+                return
+            if task in ("menu-stop", "menu-stale", "menu-nested-stale", "menu-uia-stop", "menu-uia-stale"):
                 focus.clear()
                 stop, steps = ApprovalStop(), []
                 def interrupt(index, total, label):
                     steps.append(label)
-                    if label != "Opening Preferences":
+                    if label != ("Opening Settings" if task == "menu-nested-stale" else "Opening Preferences"):
                         return
                     if task.endswith("-stop"):
                         stop.set()

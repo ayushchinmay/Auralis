@@ -50,15 +50,17 @@ static partial class TreeNav
 
     sealed class NativeRoute
     {
-        public IntPtr bar, group;
-        public int heading, index;
-        public string parent, command;
+        public IntPtr bar, group, branch;
+        public int heading, index, middle;
+        public string parent, command, category, title;
+        public string Path { get { return category == null ? parent : parent + " " + category; } }
         public uint id;
         public Rectangle box;
 
         public bool Same(NativeRoute other)
         {
             return bar == other.bar && group == other.group && parent == other.parent &&
+                branch == other.branch && middle == other.middle && category == other.category && title == other.title &&
                 heading == other.heading && index == other.index && command == other.command &&
                 id == other.id && box == other.box;
         }
@@ -100,6 +102,49 @@ static partial class TreeNav
         return matches;
     }
 
+    static ItemInfo PlainMenuItem(IntPtr menu, int position, IntPtr child)
+    {
+        var info = new ItemInfo { size = (uint)Marshal.SizeOf(typeof(ItemInfo)), mask = 0x10f };
+        Require(GetMenuItemInfo(menu,position,true,ref info) && info.type == 0 && info.state == 0 &&
+                info.on == IntPtr.Zero && info.off == IntPtr.Zero && info.sub == child,"changed");
+        return info;
+    }
+
+    static void InspectGroup(IntPtr bar, int heading, string parent, IntPtr group, int middle,
+                             IntPtr branch, string category, ref NativeRoute route, ref int capacity)
+    {
+        Check();
+        int count = CountItems(branch);
+        capacity -= count;
+        Require(capacity >= 0);
+        for (int j = 0; j < count; ++j) {
+            string title = MenuText(branch,j);
+            string key = MenuNames.Commands.FirstOrDefault(x => title == x || title == x+"..." || title == x+"\u2026");
+            if (key == null) continue;
+            IntPtr child = GetSubMenu(branch,j);
+            if (child != IntPtr.Zero) {
+                // One exact settings category only. Never descend into documents or arbitrary folders.
+                Require(category == null && title == key && child != group && child != bar,"changed");
+                PlainMenuItem(branch,j,child);
+                InspectGroup(bar,heading,parent,group,j,child,key,ref route,ref capacity);
+                continue;
+            }
+            if (parent == "file" && category == null) continue;
+            Require(route == null,"ambiguous");
+            PlainMenuItem(bar,heading,group);
+            var leaf = PlainMenuItem(branch,j,IntPtr.Zero);
+            Require((GetMenuState(bar,heading,0x400) & 0xff) == 0x10 && leaf.id > 15 && leaf.id < 0xf000,"changed");
+            MenuRect rect;
+            Require(GetMenuItemRect(window,bar,heading,out rect));
+            var box = Rectangle.FromLTRB(rect.left,rect.top,rect.right,rect.bottom);
+            Require(box.Width > 0 && box.Height > 0 && box.Width < 1024 && box.Height < 200 &&
+                WindowFromPoint(new Point(box.Left+box.Width/2,box.Top+box.Height/2)) == window);
+            route = new NativeRoute { bar = bar, group = group, heading = heading, index = j, parent = parent,
+                middle = middle, branch = branch, category = category, title = title,
+                command = key, id = leaf.id, box = box };
+        }
+    }
+
     static NativeRoute ResolveMenu()
     {
         Check();
@@ -112,33 +157,15 @@ static partial class TreeNav
         int count = CountItems(bar);
         Require(count > 0 && count <= 32);
         NativeRoute route = null;
+        int capacity = 1024;
         var parents = new HashSet<string>();
         for (int i = 0; i < count; ++i) {
             string parent = MenuText(bar,i);
-            if (!MenuNames.Parents.Contains(parent)) continue;
+            if (!MenuNames.Parents.Contains(parent) && parent != "file") continue;
             Require(parents.Add(parent),"ambiguous");
             IntPtr group = GetSubMenu(bar,i);
-            if (group == IntPtr.Zero) continue;
-            int size = CountItems(group);
-            for (int j = 0; j < size; ++j) {
-                string title = MenuText(group,j);
-                string key = MenuNames.Commands.FirstOrDefault(x => title == x || title == x+"..." || title == x+"\u2026");
-                if (key == null) continue;
-                Require(route == null,"ambiguous");
-                // An enabled, plain command. Never a checkmark, owner-drawn,
-                // separator, system command, submenu or disabled item.
-                var leaf = new ItemInfo { size = (uint)Marshal.SizeOf(typeof(ItemInfo)), mask = 0x10f };
-                Require(GetMenuItemInfo(group,j,true,ref leaf) && leaf.type == 0 && leaf.state == 0 &&
-                    leaf.on == IntPtr.Zero && leaf.off == IntPtr.Zero && leaf.sub == IntPtr.Zero &&
-                    (GetMenuState(bar,i,0x400) & 0xff) == 0x10 && leaf.id > 15 && leaf.id < 0xf000,"changed");
-                MenuRect rect;
-                Require(GetMenuItemRect(window,bar,i,out rect));
-                var box = Rectangle.FromLTRB(rect.left,rect.top,rect.right,rect.bottom);
-                Require(box.Width > 0 && box.Height > 0 && box.Width < 1024 && box.Height < 200 &&
-                    WindowFromPoint(new Point(box.Left+box.Width/2,box.Top+box.Height/2)) == window);
-                route = new NativeRoute { bar = bar, group = group, heading = i, index = j, parent = parent,
-                    command = key, id = leaf.id, box = box };
-            }
+            if (group != IntPtr.Zero)
+                InspectGroup(bar,i,parent,group,-1,group,null,ref route,ref capacity);
         }
         if (route == null) return null;
         int budget = 1024;
@@ -152,8 +179,8 @@ static partial class TreeNav
         var route = ResolveMenu();
         if (route == null) return "missing";
         if (locate && remaining < 3) return "budget";
-        Require(PointAt(new Target(route.box,null,false,false),route.parent + " → " + route.command));
-        foreach (string step in new[] { "inspect " + route.parent, "invoke " + route.command }) {
+        Require(PointAt(new Target(route.box,null,false,false),route.Path.Replace(" "," → ") + " → " + route.command));
+        foreach (string step in new[] { "inspect " + route.Path, "invoke " + route.command }) {
             PermitMenu(step);
             var live = ResolveMenu();
             Require(live != null && route.Same(live));

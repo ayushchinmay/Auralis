@@ -1,5 +1,18 @@
 # Open Computer Use measurements
 
+## Windows native submenus from source
+
+On a private desktop with simulated foreground input, the panel found
+the buffer size via File → Preferences → Settings in a disposable app.
+Three trials took 6.70, 6.72 and 6.98 seconds through page verification.
+Rechecking the selected page took 1.03 to 1.06 seconds. The follow-up
+opened Audio Devices in the same dialog. Disabled, duplicate and renamed
+routes stopped without selecting a page. No model calls or decoy actions
+were recorded. These trials do not measure live desktop or competitor performance.
+
+Run on a Windows lab branch with
+`python -B -m benchmarks.editor_navigation_lab tree/menu-nested tree/menu-nested-disabled tree/menu-nested-duplicate tree/menu-nested-stale`.
+
 ## Windows 0.143.0
 
 In a disposable Chrome profile, the installed panel recognized a
