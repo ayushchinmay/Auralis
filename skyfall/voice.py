@@ -423,6 +423,13 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                     phrases[command.lower()] = command
                     if "VS Code" in command:
                         phrases[command.lower().replace("vs code", "visual studio code")] = command
+                    for view in {"Chrome": ("Downloads", "Extensions"), "Edge": ("Extensions",),
+                                 "VS Code": ("Search", "Source Control", "Problems")}.get(first, ()):
+                        visit = command + " and open " + view
+                        phrases[visit.lower()] = visit
+                        spoken = visit.lower().replace("vs code", "visual studio code")
+                        if len(spoken) <= 80:
+                            phrases[spoken] = visit
                 phrases["open downloads in chrome then select the newest p d f in downloads"] = (
                     "Open Downloads in Chrome then select the newest PDF in Downloads")
                 phrases["open chrome to investigate missing downloads then find newest p d f in downloads"] = (

@@ -41,7 +41,8 @@ class Step:
             return ("Recheck " + launch.CATALOG[self.app].title + " in the same Task Manager"
                     + " - Compare visible tab " + _METRIC_NAMES[self.tab_metric])
         if self.returning:
-            return "Switch back to " + launch.CATALOG[self.app].title
+            text = "Switch back to " + launch.CATALOG[self.app].title
+            return text + (" → " + navigation.LABELS[self.routes()[0][1]] if self.command else "")
         text = ("Open " if startup or self.explicit else "Use running ") + launch.CATALOG[self.app].title
         if self.purposes and self.workspace:
             for item in self.purposes:
@@ -70,6 +71,16 @@ def _can_continue(app, routes):
     # Separate windows, modal dialogs and transient pickers end a request.
     return not routes or (app not in editors.DIALOG_APPS and not routes[-1][1].startswith("menu") and
                           routes[-1][1] not in ("tasks", "palette", "quick"))
+
+
+def _return_view(app, key):
+    # Only ordinary pages and panels. Exclude dialogs, popups and Task Manager.
+    if app == "code":
+        return key in editors.SIDEBAR or key in editors.PANELS
+    if app in ("chrome", "msedge"):
+        return (key in ("settings", "extensions") or key in navigation.SECTIONS
+                or (app == "chrome" and key in ("downloads", "bookmarks", "history")))
+    return False
 
 
 def parse(text, *, ai=False):
@@ -104,16 +115,25 @@ def parse(text, *, ai=False):
     if not text.isascii() or launch.request(text) or navigation.named_app(text, ai=ai):
         return ()
     if "switch back" in text:
-        match = re.fullmatch(r"(.+?),? then switch back to ([a-z ]+?)[.!]?", text)
+        match = re.fullmatch(r"(.+?),? then switch back to ([a-z ]+?)(?: and open ([a-z ]+))?[.!]?", text)
         if not match or "switch back" in match[1]:
             return ()
-        # A return grants focus only. Resolve all destinations without inference.
+        # A bare return grants focus only. Never infer a destination.
         steps = parse(match[1], ai=False)
         app = launch.ALIASES.get(match[2])
         if (not steps or app not in {s.app for s in steps[:-1]}
                 or not _can_continue(steps[-1].app, steps[-1].routes())):
             return ()
-        return (*steps, Step(app, returning=True))
+        visit = Step(app, returning=True)
+        if match[3]:
+            keys = [key for key, label in navigation.LABELS.items()
+                    if _return_view(app, key) and label.lower() == match[3]]
+            if len(keys) != 1:
+                return ()
+            visit = Step(app, "Open " + navigation.LABELS[keys[0]], returning=True)
+            if visit.routes() != ((app, keys[0]),):
+                return ()
+        return (*steps, visit)
     if ai is True and len(plans := goal_views.groups(text)) >= 2:
         return tuple(Step(group[0].app, purposes=group) for group in plans)
     steps = _app_list(text) or []
@@ -192,11 +212,16 @@ def fixed_command(steps):
     """Only a lossless round trip can become a replay. In particular, preserve explicit launches."""
     if type(steps) is not tuple or not 1 <= len(steps) <= 5:
         raise ValueError("Invalid routine")
-    # An empty, non-launching final visit can only mean a return to a prior window.
+    # A final visit to a prior window never grants a second launch.
     last = steps[-1]
     if (len(steps) >= 3 and type(last) is tuple and len(last) == 3 and type(last[0]) is str
-            and last[0] in launch.CATALOG and last[1] is False and type(last[2]) is tuple and not last[2]):
+            and last[0] in launch.CATALOG and last[1] is False and type(last[2]) is tuple
+            and any(type(s) is tuple and len(s) == 3 and s[0] == last[0] for s in steps[:-2])):
         command = fixed_command(steps[:-1]) + " then switch back to " + launch.CATALOG[last[0]].title
+        if last[2]:
+            if len(last[2]) != 1 or type(last[2][0]) is not str or not _return_view(last[0], last[2][0]):
+                raise ValueError("Invalid return view")
+            command += " and open " + navigation.LABELS[last[2][0]]
         if fixed_steps(command) != steps:
             raise ValueError("Invalid return destination")
         return command
@@ -272,9 +297,10 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, a
                 guard.check()
                 app = step.app
                 if step.returning:
-                    if app not in targets or routes:
+                    if (app not in targets or step.explicit or step.purposes or routes != step.routes()
+                            or (routes and (len(routes) != 1 or not _return_view(app, routes[0][1])))):
                         raise ProbeError("named_changed")
-                    budget += 1
+                    budget += 1 + navigation.cost(routes)
                     if budget > limit:
                         raise ProbeError("sequence_limit")
                     continue
@@ -419,7 +445,7 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
             raise ProbeError("named_changed")
         if index < len(steps)-1 and not _can_continue(step.app, routes):
             return Review("navigation", "Put the dialog last", "A separate window must end the sequence.", "abstain")
-        budget += max(1, navigation.cost(routes))
+        budget += 1 + navigation.cost(routes) if step.returning else max(1, navigation.cost(routes))
         if budget > limit:
             raise ProbeError("sequence_limit")
         prepared.append(option)
@@ -457,9 +483,11 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
                 # and revalidate inside the read, with no menu action.
                 title += " → " + navigation.LABELS["tasks"]
             elif option[0]:
-                # Each app has at most one navigation group. Only VS Code can use the spare View menu actions.
+                # Spend spare View menu actions at most once, even if VS Code is revisited.
                 reply = work._navigate(option, pid, handle, verify, current, stop, activate,
                                        spare=spare if step.app == "code" else 0, confirm=False)
+                if step.app == "code":
+                    spare = 0
                 if reply.outcome not in ("opened", "present"):
                     return Review("navigation", f"Stopped at {title}", reply.detail, reply.outcome)
                 title += " → " + " → ".join(navigation.LABELS[key] for _, key in option[0])
@@ -509,7 +537,10 @@ def _execute(work, steps, boundary, stop, *, ai, startup, explicit, progress, au
     if not stop.is_set() and not file_goal:
         work.app_replay = replay_command(steps, prepared)
         if not step.tab_metric and step.app in navigation.APP_NAMES:
-            work.tool_context = navigation.ToolContext(step.app, pid, handle).record_views(option[0])
+            # A return uses the same pinned window. Preserve only its verified views.
+            views = tuple(route for visit, (routes, _) in zip(steps, prepared, strict=True)
+                          if visit.app == step.app for route in routes)
+            work.tool_context = navigation.ToolContext(step.app, pid, handle).record_views(views)
         if len(steps) == 1 and readings and readings[-1].manager and work.app_replay:
             from .workspace_plan import TabContext
             work.tab_context = TabContext(step.app, step.tab_metric, pid, readings[-1].manager, work.app_replay)

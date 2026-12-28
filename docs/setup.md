@@ -861,6 +861,15 @@ If the window closed or changed identity, the sequence stops. Replay and
 saved routines remember the return instruction and check the windows
 again on each run.
 
+**Open a tool on return (Windows development branch).** Say "Open
+Chrome and Visual Studio Code then switch back to Chrome and open
+Downloads". Or type "Open Search in VS Code then open Extensions in
+Chrome then switch back to VS Code and open Source Control". Follow
+with "Now open the previous view" to reopen Search. The return costs
+one focus action plus the selected route. Only a single named Chrome
+or Edge page or VS Code sidebar or panel can follow the return. The
+assistant checks the original window again and stops if it changed.
+
 Use two to four distinct programs from the catalog. Keep each app's
 steps together. Put Task Manager, KiCad, Audacity or VLC dialogs, Office dropdowns,
 Quick Open or the command palette last. The default eight-action limit covers the whole

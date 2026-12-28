@@ -394,6 +394,38 @@ class AppSequenceTests(TestCase):
         self.assertEqual(app_sequence.fixed_steps(self.work.app_replay), app_sequence.fixed_steps(text))
         self.work.session.model_call.assert_not_called()
 
+    def test_return_view_reserves_focus_and_navigation_and_replays(self):
+        text = "Open Search in VS Code then open Extensions in Chrome then switch back to VS Code and open Source Control"
+        self.work.session.config["safety"]["max_batch"] = 5
+        with self.assertRaisesRegex(ProbeError, "sequence_limit"):
+            self.send(text)
+        self.assertFalse(self.focus or self.tools)
+        self.work.session.config["safety"]["max_batch"] = 8
+        result = self.send(text)
+        self.assertEqual(result.outcome, "opened")
+        self.assertEqual(self.signed, ["code", "chrome"])
+        self.assertEqual(self.focus, ["code", "chrome", "code"])
+        self.assertEqual(self.tools, [(("code", "find"),), (("chrome", "extensions"),), (("code", "scm"),)])
+        self.assertEqual(self.spare, [2, 0, 0])
+        self.assertEqual(self.work.tool_context.views, ("find", "scm"))
+        self.assertEqual(app_sequence.fixed_steps(self.work.app_replay), app_sequence.fixed_steps(text))
+        self.work.session.model_call.assert_not_called()
+
+    def test_return_view_never_launches_a_replacement(self):
+        def replace(done, total, label):
+            if done == 2:
+                self.windows["chrome"] = (777, 999)
+        text = "Open Chrome and VS Code then switch back to Chrome and open Downloads"
+        with self.assertRaisesRegex(ProbeError, "named_changed"):
+            self.send(text, progress=replace, startup=True)
+        self.assertFalse(self.tools or self.opened or self.work.app_replay)
+
+    def test_return_view_requires_a_single_explicit_nonmodal_destination(self):
+        for view in ("Task Manager", "Settings then open Downloads", "a terminal", "Extensions in Edge",
+                     "History then clear history", "the files changed with Git", "Passwords"):
+            text = "Open Chrome and VS Code then switch back to Chrome and open " + view
+            self.assertFalse(app_sequence.parse(text, ai=True), view)
+
     def test_refuse_replaced_return_window_even_with_start_permission(self):
         def replace(done, total, label):
             if done == 2:

@@ -67,7 +67,7 @@ INSPECTIONS = {
     "sequence-downloads": ("Open Chrome to troubleshoot missing downloads", ("chrome",), ("downloads", "downloadprefs")),
     "sequence-extensions": ("Open VS Code to troubleshoot extensions", ("code",), ("addons", "output")),
 }
-SEQUENCES = (*DESIGN, *INSPECTIONS, "sequence-guide", "sequence-files", "sequence-file-ai", "sequence", "sequence-return", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
+SEQUENCES = (*DESIGN, *INSPECTIONS, "sequence-guide", "sequence-files", "sequence-file-ai", "sequence", "sequence-return", "sequence-return-view", "sequence-stop", "sequence-voice", "sequence-ai", "sequence-goals", "sequence-recover",
              "sequence-routines", "sequence-plan", "sequence-purpose-launch", "sequence-purpose-ai")
 
 
@@ -799,8 +799,10 @@ def sequence(panel, task, children, requested, run, desk, wait):
             wait()
         check(panel.session.router is None, "model not released")
         return dict(model=model, model_calls=calls.call_count, speech=spoken, verified=["scm", "stats"], starts=2)
-    if task == "sequence-return":
+    if task in ("sequence-return", "sequence-return-view"):
         words = "open chrome and vs code then switch back to chrome"
+        if task == "sequence-return-view":
+            words += " and open downloads"
         with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
             audio = synthesize(sample, words.replace("vs code", "visual studio code"), "Zira")
             draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
@@ -820,6 +822,27 @@ def sequence(panel, task, children, requested, run, desk, wait):
         requested.clear()
         panel.replay.invoke()
         check(panel.text.get().lower() == words and not requested, "replay draft")
+        if task == "sequence-return-view":
+            check(dict(lab.windows(desk, children[0].pid))[chrome].startswith("Download history"),
+                  "return did not open Downloads")
+            panel.text.set("Open Search in VS Code then open Extensions in Chrome then switch back to VS Code and open Source Control")
+            panel.preview()
+            check(not requested and "Source Control" in panel.detail.cget("text"), "missing return preview")
+            with patch.object(Session, "model_call", side_effect=RuntimeError("unexpected inference")):
+                panel.open_button.invoke()
+                wait()
+            check(requested == [code, chrome, code] and len(children) == 2,
+                  "wrong return window " + panel.detail.cget("text"))
+            check_code(code, children[1].pid, "scm")
+            check(dict(lab.windows(desk, children[0].pid))[chrome].startswith("Extensions"), "wrong browser view")
+            check("Source Control" in panel.work.app_replay, "return view lost")
+            requested.clear()
+            panel.text.set("Now open the previous view")
+            panel.open_button.invoke()
+            wait()
+            check(requested == [code] and len(children) == 2, "lost earlier VS Code window")
+            check_code(code, children[1].pid, "find")
+            return dict(spoken=True, starts=len(children), returned=["downloads", "scm"], previous="find")
         panel.text.set("Open Downloads in Chrome then open Search in VS Code then switch back to Chrome")
         panel.open_button.invoke()
         wait()
@@ -999,7 +1022,7 @@ def exercise_start(name, home, job, task):
                 b"while(performance.now()-t<12){}setTimeout(pulse,20)}pulse()</script>")
         flags[apps[0]].extend(["--disable-background-timer-throttling", "data:text/html,<title>SampleIdle</title>",
                                "data:text/html;base64," + b64encode(page).decode("ascii")])
-    if task == "sequence-return":
+    if task in ("sequence-return", "sequence-return-view"):
         # Chrome cannot actually become foreground on an inactive desktop.
         flags["chrome"].insert(0, "--disable-backgrounding-occluded-windows")
 
@@ -1080,7 +1103,7 @@ def exercise_start(name, home, job, task):
             lab.isolated(desk, name)
             check(any(h == hwnd and pid == child.pid for child, image in zip(children, images, strict=True)
                       for h,pid,_ in owned(desk, job, image)), "wrong focus request")
-            if task == "sequence-return":
+            if task in ("sequence-return", "sequence-return-view"):
                 # Emulate the foreground z-order change on the private desktop only.
                 lab.user.SetWindowPos.argtypes = [lab.w.HWND, lab.w.HWND, *([lab.c.c_int]*4), lab.w.UINT]
                 check(lab.user.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0013), "private z-order")

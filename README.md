@@ -137,7 +137,8 @@ then Problems”. App launches accept no filename or custom command line.
 **Switch back after opening apps.** In the Windows app, try
 “Open Chrome and Visual Studio Code then switch back to Chrome”.
 The final step returns to the same Chrome window. It never launches
-a replacement if that window closes.
+a replacement if that window closes. On the Windows development branch,
+add **and open Downloads** to finish on Chrome's Downloads page.
 
 **Open an Audacity settings page.** With one English Audacity 3 window
 open, ask “Where can I reduce audio latency in Audacity?” Choose **Open**

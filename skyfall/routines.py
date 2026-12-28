@@ -37,11 +37,10 @@ class Routine:
             raise ValueError("Invalid startup setting")
         self.command()
         lines = []
+        visited = set()
         for app, explicit, keys in self.steps:
-            if not explicit and not keys:
-                lines.append("Switch back to " + launch.CATALOG[app].title)
-                continue
-            verb = "Open " if startup or explicit else "Use running "
+            verb = "Switch back to " if app in visited else "Open " if startup or explicit else "Use running "
+            visited.add(app)
             labels = [launch.CATALOG[app].title] + [navigation.LABELS[key] for key in keys]
             lines.append(verb + " → ".join(labels))
         if startup or any(explicit for _, explicit, _ in self.steps):

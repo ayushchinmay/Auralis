@@ -36,6 +36,15 @@ class RoutineTests(unittest.TestCase):
                 self.assertEqual(from_command(item.name, item.command()), item)
                 self.assertEqual("use the network" in item.describe(), any(s[1] for s in steps))
 
+    def test_return_view_is_preserved_in_the_routine_preview(self):
+        text = "Open Chrome and VS Code then switch back to Chrome and open Downloads"
+        item = from_command("Research", text)
+        self.assertEqual(item.command(), text)
+        for startup in (False, True):
+            self.assertIn("Switch back to Chrome → Downloads", item.describe(startup=startup))
+        with self.assertRaises(ValueError):
+            Routine("Bad", item.steps[:-1] + (("chrome", False, ("tasks",)),)).command()
+
     def test_return_round_trip_retains_focus_only(self):
         text = "Open Chrome and VS Code then switch back to Chrome"
         item = from_command("Research", text)
