@@ -16,12 +16,12 @@ _METRIC_NAMES = {"cpu": "CPU", "memory": "memory", "both": "CPU and memory"}
 
 # Routine-only IDs preserve the read intent without persisting a device
 # state. Native navigation still receives the existing fixed page IDs.
-DEVICE_CHECKS = {"checkcamera": "Camera", "checkmic": "Microphone"}
+DEVICE_CHECKS = {"check" + key.removesuffix("prefs"): name for key, name in navigation.PERMISSION_NAMES.items()}
 
 
 def _stored_keys(command, routes):
     if routes and routes == navigation.single_device(command):
-        return ("checkcamera" if routes[0][1] == "cameraprefs" else "checkmic",)
+        return ("check" + routes[0][1].removesuffix("prefs"),)
     return tuple(key for _, key in routes)
 
 

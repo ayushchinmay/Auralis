@@ -1165,7 +1165,7 @@ class Workspace:
         return routes, bool(question)
 
     def _navigate(self, prepared, pid, handle, verify, boundary, stop, focus=None, *, spare=0, confirm=True, request=None):
-        from .navigation import LABELS, device_report, navigate_many
+        from .navigation import LABELS, PERMISSION_NAMES, device_report, navigate_many
         routes, question = prepared
         defaults = {}
         options = {"defaults": defaults} if not question and device_report(request, routes) else {}
@@ -1198,11 +1198,10 @@ class Workspace:
                 if stop.is_set() or set(defaults) != {key for _, key in routes}:
                     raise ProbeError("named_changed")
                 summary = "  /  ".join(f"{name} {defaults[key].capitalize()}" for key, name in
-                                         (("cameraprefs", "Camera"), ("micprefs", "Microphone")) if key in defaults)
+                                         PERMISSION_NAMES.items() if key in defaults)
                 if confirm and focus is not None and bundled_helpers():
                     try:
-                        self.session.ink.device_defaults(pid, handle, boundary[0],
-                                                         defaults.get("cameraprefs"), defaults.get("micprefs"))
+                        self.session.ink.device_defaults(pid, handle, boundary[0], defaults)
                     except (ProbeError, OSError):
                         pass
                 return Review("navigation", "Chrome permission defaults",

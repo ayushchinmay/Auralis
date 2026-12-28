@@ -180,13 +180,18 @@ internal sealed class Annotations : ApplicationContext
                 "Project {0:N0} Hz   /   Default {1:N0} Hz", Int32.Parse(values[0]), Int32.Parse(values[1]));
         } else if (devices) {
             var states = label.Split(' ');
-            if (states.Length != 2 || states.All(s => s == "skip") ||
-                states.Any(s => s != "ask" && s != "block" && s != "skip"))
-                throw new InvalidOperationException();
+            if (states.Length != 2) throw new InvalidOperationException();
+            if (states[0] == "Location" || states[0] == "Notification") {
+                if (states[1] != "ask" && states[1] != "block") throw new InvalidOperationException();
+                detail = label;
+            } else {
+                if (states.All(s => s == "skip") || states.Any(s => s != "ask" && s != "block" && s != "skip"))
+                    throw new InvalidOperationException();
+                detail = states[0] == "skip" ? "Microphone " + states[1] :
+                         states[1] == "skip" ? "Camera " + states[0] :
+                         "Camera " + states[0] + "   /   Microphone " + states[1];
+            }
             label = "Chrome defaults";
-            detail = states[0] == "skip" ? "Microphone " + states[1] :
-                     states[1] == "skip" ? "Camera " + states[0] :
-                     "Camera " + states[0] + "   /   Microphone " + states[1];
         }
         return new Ink("point", Color.FromArgb(59, 220, 166), label + "\n" + detail, at) { Verified = true };
     }
@@ -1217,7 +1222,9 @@ internal sealed class Annotations : ApplicationContext
             using (var test = new Annotations(0))
             {
                 bool keep = true;
-                if (ResultMark("ask skip", false, area, 1, true).Caption != "Chrome defaults\nCamera ask" ||
+                if (ResultMark("Location ask", false, area, 1, true).Caption != "Chrome defaults\nLocation ask" ||
+                    ResultMark("Notification block", false, area, 1, true).Caption != "Chrome defaults\nNotification block" ||
+                    ResultMark("ask skip", false, area, 1, true).Caption != "Chrome defaults\nCamera ask" ||
                     ResultMark("skip block", false, area, 1, true).Caption != "Chrome defaults\nMicrophone block")
                     return 41;
                 var brief = ResultMark("Task Manager", true, area, 1);

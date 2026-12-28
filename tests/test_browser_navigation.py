@@ -191,7 +191,8 @@ class BrowserNavigation(unittest.TestCase):
 
     def test_only_explicit_single_device_checks_request_a_reading(self):
         from skyfall.navigation import device_report, named_app
-        for name, key in (("camera", "cameraprefs"), ("microphone", "micprefs")):
+        for name, key in (("camera", "cameraprefs"), ("microphone", "micprefs"),
+                          ("location", "locationprefs"), ("notification", "notificationprefs")):
             route = (("chrome", key),)
             for scope, suffix in (("named", " in chrome"), ("chrome.exe", "")):
                 phrase = vocabulary(False, ask=True, browser=scope)["check " + name + " permissions" + suffix]
@@ -210,12 +211,15 @@ class BrowserNavigation(unittest.TestCase):
     def test_single_device_overlay_omits_unrequested_results(self):
         from skyfall.annotations import Annotations
         ink = Mock()
-        Annotations.device_defaults(ink, 2, 3, 4, None, "block")
+        Annotations.device_defaults(ink, 2, 3, 4, {"micprefs": "block"})
         ink._send.assert_called_once_with("confirm 2 3 4 devices skip block")
-        for values in ((None, None), ("allow", None), ("skip", "ask")):
+        Annotations.device_defaults(ink, 2, 3, 4, {"locationprefs": "ask"})
+        ink._send.assert_called_with("confirm 2 3 4 devices Location ask")
+        for values in ({}, {"micprefs": "allow"}, {"siteprefs": "ask"}, {"locationprefs": "skip"},
+                       {"notificationprefs": "ask", "cameraprefs": "block"}):
             with self.assertRaises(ProbeError):
-                Annotations.device_defaults(ink, 2, 3, 4, *values)
-        self.assertEqual(ink._send.call_count, 1)
+                Annotations.device_defaults(ink, 2, 3, 4, values)
+        self.assertEqual(ink._send.call_count, 2)
 
     def test_permission_summary_rejects_missing_or_untrusted_samples(self):
         route = plan("Review camera and microphone permissions", "chrome.exe")

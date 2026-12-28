@@ -211,6 +211,17 @@ class AppSequenceTests(TestCase):
                 self.assertNotIn("Camera", result.detail)
             self.assertEqual(reader.call_count, 2)
 
+    def test_site_permission_checks_replay_with_the_requested_page(self):
+        from skyfall.routines import from_command
+        for name in ("location", "notification"):
+            command = f"Check {name} permissions in Chrome then Open Search in VS Code"
+            routine = from_command("Browser check", command)
+            self.assertEqual(routine.command(), command)
+            self.assertIn(f"Read {name.capitalize()} default", routine.describe())
+            self.assertIn("check" + name, routine.steps[0][2])
+            with self.assertRaises(ValueError):
+                app_sequence.fixed_command((("msedge", False, ("check" + name,)),))
+
     def test_device_routine_ids_have_no_authority_in_other_apps_or_mixed_pages(self):
         for app, keys in (("msedge", ("checkmic",)), ("code", ("checkcamera",)),
                           ("chrome", ("checkcamera", "downloads")), ("chrome", ("checkmic", "checkcamera"))):

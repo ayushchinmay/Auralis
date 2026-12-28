@@ -113,9 +113,11 @@ DEVICE_PREVIEW = ("Check the default Camera and Microphone permissions in a runn
                   "The pages may show site names. No permission changes.")
 
 
+PERMISSION_NAMES = {"cameraprefs": "Camera", "micprefs": "Microphone",
+                    "locationprefs": "Location", "notificationprefs": "Notification"}
 _SINGLE_DEVICE = re.compile(
     r"(?:please )?(?:check|review|read|what (?:is|are)) (?:(?:the|my) )?"
-    r"(?:(?:google )?chrome(?:'s)? )?(?:default )?(camera|webcam|microphone|mic) "
+    r"(?:(?:google )?chrome(?:'s)? )?(?:default )?(camera|webcam|microphone|mic|location|notification) "
     r"(?:permissions?|permission defaults?|access default)(?: (?:in|on) (?:google )?chrome)?[?.!]?"
 )
 
@@ -126,7 +128,8 @@ def single_device(text):
     phrase = " ".join(text.lower().replace("\u2019", "'").split())
     match = _SINGLE_DEVICE.fullmatch(phrase)
     if match and phrase.count("chrome") <= 1:
-        return (("chrome", "micprefs" if match[1].startswith("mic") else "cameraprefs"),)
+        name = {"webcam": "camera", "microphone": "mic"}.get(match[1], match[1])
+        return (("chrome", name + "prefs"),)
     return ()
 
 
@@ -688,7 +691,7 @@ def navigate_many(run, pid, handle, routes, boundary, stop, verify, *, focus=Non
         run.emit(dict(event="editor_navigation", editor=app, action=action, status=state))
         return [state]
     sample_devices = defaults is not None and (
-        device_pair(routes) or tuple(routes) in ((("chrome", "cameraprefs"),), (("chrome", "micprefs"),)))
+        device_pair(routes) or (len(routes) == 1 and routes[0][0] == "chrome" and routes[0][1] in PERMISSION_NAMES))
     results = []
     editor = routes[0][0] in editors.DESTINATIONS
     video = tuple(routes) == (("vlc", "vlcvideo"),)

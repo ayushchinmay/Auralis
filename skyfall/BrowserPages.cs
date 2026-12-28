@@ -229,7 +229,7 @@ static partial class BrowserNav
         return link;
     }
 
-    // Read only the two fixed device defaults. Never invoke a radio button,
+    // Read only the fixed default choices. Never invoke a radio button,
     // query an exception label or return device names or sites to the panel.
     static string DeviceSample(string key, out AutomationElement selected)
     {
@@ -240,7 +240,23 @@ static partial class BrowserNav
         Require(doc != null && DocumentAddress(doc) == Address(key) &&
                 doc.Current.Name == "Settings - " + Sections()[key].name);
         var main = Children(doc).Single(n => UsableGroup(n) && n.Current.AutomationId == "main");
-        var device = key == "micprefs" ? "microphone" : "camera";
+        string ask, block;
+        switch (key) {
+            case "locationprefs":
+                ask = "Sites can ask for your location";
+                block = "Don't allow sites to see your location";
+                break;
+            case "notificationprefs":
+                ask = "Sites can ask to send notifications";
+                block = "Don't allow sites to send notifications";
+                break;
+            case "micprefs": case "cameraprefs":
+                var device = key == "micprefs" ? "microphone" : "camera";
+                ask = "Sites can ask to use your " + device;
+                block = "Don't allow sites to use your " + device;
+                break;
+            default: throw new InvalidOperationException();
+        }
         string answer = null;
         var groups = Children(main).Where(UsableGroup).ToArray();
         Require(groups.Length <= 16);
@@ -251,7 +267,7 @@ static partial class BrowserNav
                 var radio = Children(row).SingleOrDefault(n => n.Cached.ControlType == ControlType.RadioButton);
                 if (radio == null) break;
                 string state = row == rows[0] ? "ask" : "block";
-                string label = (state == "ask" ? "Sites can ask to use your " : "Don't allow sites to use your ") + device;
+                string label = state == "ask" ? ask : block;
                 Require(MenuControl(radio,ControlType.RadioButton,label));
                 var choice = (SelectionItemPattern)radio.GetCurrentPattern(SelectionItemPattern.Pattern);
                 if (choice.Current.IsSelected) {

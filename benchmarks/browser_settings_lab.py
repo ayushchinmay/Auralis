@@ -130,8 +130,13 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                     check(observed == ["cameraprefs", "micprefs"], "named device route")
                     actions.extend(observed)
                     check("Camera Ask" in report.detail and "Microphone Block" in report.detail, "unexpected default")
+                    location_blocked = os.environ.get("OCU_LOCATION_BLOCK") == "1"
+                    location = "Location Block" if location_blocked else "Location Ask"
+                    notification = "Notification Ask" if location_blocked else "Notification Block"
                     for device, key, expected, other in (("camera", "cameraprefs", "Camera Ask", "Microphone"),
-                                                         ("microphone", "micprefs", "Microphone Block", "Camera")):
+                                                         ("microphone", "micprefs", "Microphone Block", "Camera"),
+                                                         ("location", "locationprefs", location, "Camera"),
+                                                         ("notification", "notificationprefs", notification, "Camera")):
                         query = "Check " + device + " permissions in Chrome"
                         check("No permission changes" in work.preview(query).detail, "single device preview")
                         with patch.dict(config["safety"], max_batch=6):
@@ -164,7 +169,8 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
                         else:
                             raise AssertionError("missed stop")
                     check(sent == ["cameraprefs"], "second dispatch after stop")
-                    check("://" not in json.dumps(run.events) and "Microphone Block" not in json.dumps(run.events),
+                    check(all(value not in json.dumps(run.events) for value in
+                              ("://", "Microphone Block", "Camera Ask", location, notification)),
                           "private state in audit")
                 run.finish(False)
                 return dict(verified=actions, interrupted=True, model_calls=0, mixed_defaults=True, speech=True)
@@ -254,7 +260,7 @@ def exercise(desk, name, pid, hwnd, app, compact, toolbar, decoy, window):
 
 if __name__ == "__main__":
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
-    check(set(sys.argv[1:]) <= {"--installed", "--ai", "--permissions", "--devices", "--content"}, "unexpected arguments")
+    check(set(sys.argv[1:]) <= {"--installed", "--ai", "--permissions", "--devices", "--location-block", "--content"}, "unexpected arguments")
     os.environ["OCU_LAB_SETTINGS_AI"] = "1" if "--ai" in sys.argv else "0"
     os.environ["OCU_PERMISSION_TRIAL"] = "1" if "--permissions" in sys.argv else "0"
     lab.api()
@@ -265,7 +271,8 @@ if __name__ == "__main__":
             os.environ["OCU_CONTENT_LINKS"] = "1"
             print(json.dumps(trial("Chrome", package, paths=3)), flush=True)
             raise SystemExit(0)
-        if "--devices" in sys.argv:
+        if "--devices" in sys.argv or "--location-block" in sys.argv:
+            os.environ["OCU_LOCATION_BLOCK"] = "1" if "--location-block" in sys.argv else "0"
             os.environ["OCU_DEVICES"] = "1"
             print(json.dumps(trial("Chrome", package, paths=3)), flush=True)
             raise SystemExit(0)

@@ -593,7 +593,8 @@ static partial class BrowserNav
                 menuTick = InputTick();
                 pointer.Prepare();
                 var result = Navigate(args[3], args.Length == 6 ? args[5] : null);
-                if (!edge && (args[3] == "cameraprefs" || args[3] == "micprefs") &&
+                if (!edge && (args[3] == "cameraprefs" || args[3] == "micprefs" ||
+                              args[3] == "locationprefs" || args[3] == "notificationprefs") &&
                     (result == "opened" || result == "present") &&
                     Environment.GetEnvironmentVariable("OCU_DEVICE_DEFAULT") == "1") {
                     stage = "verify";

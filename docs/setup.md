@@ -2180,7 +2180,13 @@ the default denies access. Individual sites can have exceptions. This
 does not identify active recording or read site names. Use **Open camera
 settings** to navigate without requesting a reading.
 
-On the development branch, you can include a check in a routine.
+On the Windows development branch, try **Check location permissions in
+Chrome** or **Check notification permissions in Chrome** in a regular
+English Chrome window. Each command reads one browser default. It does
+not request your location or send a notification. The page may display
+site names. **Open location settings in Chrome** just opens the page.
+
+You can also include a check in a routine on the development branch.
 With Chrome and VS Code running, type **Check microphone permissions in
 Chrome then open Search in VS Code** in Ask. Review the two steps and
 choose **Run tools**. The panel keeps the reading alongside the verified

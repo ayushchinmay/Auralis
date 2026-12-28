@@ -100,13 +100,21 @@ class Annotations:
         self.open()
         return self._send(f"confirm {pid} {handle} {tick} timing {sample.project} {sample.default} {sample.buffer_ms}")
 
-    def device_defaults(self, pid, handle, tick, camera, mic):
+    def device_defaults(self, pid, handle, tick, defaults):
+        from .navigation import PERMISSION_NAMES
         if (type(pid) is not int or not 0 < pid < 2**31 or type(handle) is not int or not 0 < handle < 2**63
-                or type(tick) is not int or not 0 <= tick < 2**32 or (camera is None and mic is None)
-                or any(v is not None and (type(v) is not str or v not in ("ask", "block")) for v in (camera, mic))):
+                or type(tick) is not int or not 0 <= tick < 2**32 or type(defaults) is not dict
+                or not defaults or not defaults.keys() <= PERMISSION_NAMES.keys()
+                or (len(defaults) > 1 and set(defaults) != {"cameraprefs", "micprefs"})
+                or any(type(v) is not str or v not in ("ask", "block") for v in defaults.values())):
             raise ProbeError("ink_invalid")
+        key = next(iter(defaults))
+        if key in ("locationprefs", "notificationprefs"):
+            payload = f"{PERMISSION_NAMES[key]} {defaults[key]}"
+        else:
+            payload = f"{defaults.get('cameraprefs', 'skip')} {defaults.get('micprefs', 'skip')}"
         self.open()
-        return self._send(f"confirm {pid} {handle} {tick} devices {camera or 'skip'} {mic or 'skip'}")
+        return self._send(f"confirm {pid} {handle} {tick} devices {payload}")
 
     def dismiss(self):
         self._send("dismiss")
