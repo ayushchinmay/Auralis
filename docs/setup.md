@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.100.0
+# Install Open Computer Use 0.101.0
 
 ## Open an application
 
@@ -340,6 +340,49 @@ page contents, successful sign-in or search quality. A redirect or
 profile change may leave the visit unverified. Check the browser before
 retrying. The assistant never retries a visit on its own.
 
+### Find a topic and open its tool
+
+Start in **Ask** with no window picked. Choose **App guide → Docs** to
+search 68 chapters across 11 guides. Filter by app or topic, pick Chrome
+or Edge, then choose **Preview page**. For a paired action, choose a
+button such as **With Run and Debug**. Browsing the list and selecting
+a preview stay local. Check the destination in Ask and choose **Find
+topic** or **Open both** to proceed.
+
+| Example request | Result |
+| --- | --- |
+| Find for loops in the Python docs in Edge | Opens the [control flow chapter](https://docs.python.org/3/tutorial/controlflow.html). |
+| Find window layouts in the PowerToys docs in Chrome | Opens the [FancyZones guide](https://learn.microsoft.com/en-us/windows/powertoys/fancyzones). |
+| Find audio latency in the FL Studio manual in Edge | Opens [Audio Settings](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/envsettings_audio.htm) in the manual. |
+| Show me how to debug Python in VS Code with docs in Chrome | Verifies the [Python debugging guide](https://code.visualstudio.com/docs/python/debugging), then shows Run and Debug. |
+| Open keyboard shortcuts in VS Code with docs in Edge | Verifies the [shortcut guide](https://code.visualstudio.com/docs/configure/keybindings), then opens the keyboard shortcut editor. |
+| Open board statistics in KiCad PCB Editor with docs in Chrome | Verifies the [KiCad 10 PCB Editor manual](https://docs.kicad.org/10.0/en/pcbnew/pcbnew.html), then opens Board Statistics. |
+
+Named chapters and their aliases work without an AI model. Enable **Use
+local AI for unfamiliar phrases** for requests such as “How do I use
+breakpoints for Python in VS Code with docs in Chrome?” The model sees
+your topic and relevant catalog entries. It can pick one chapter or
+decline. It never sees your browser tabs, project or page text. Only the
+named app and the tool associated with the chapter can open. KiCad
+requires an exact dialog name and an explicit PCB or schematic editor.
+Opening a tool leaves the next action to you. No code runs in the
+editor, no design checks start and no settings are changed.
+
+The browser checks both the exact address and words in the document
+title. A matching active page is reused. Otherwise, the app requests
+one new tab. Redirects, regional versions or renamed pages can interrupt
+verification. The editor step requires successful verification of the
+guide. A page title and address cannot confirm the accuracy of the
+material. **Replay apps** previews the verified chapter and tool using
+their fixed names. It checks the apps and page again without calling AI.
+
+With speech armed, wait for Listening after “Hey cursor” and try “Show
+me how to debug Python in VS Code with docs in Chrome”. To act immediately
+on speech or Enter, enable both the website and tool permissions. Enable
+**Start apps if needed** for closed apps. The manual button can start
+the requested apps. The browser can contact a site and save history.
+Interruption stops pending steps and leaves existing windows open.
+
 ### Follow documentation links
 
 In **Ask**, type “Open Python docs then follow Tutorial then follow
@@ -499,8 +542,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.100.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.100.0.txt)
+1. Get **Open-Computer-Use-0.101.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.101.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

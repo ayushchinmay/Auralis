@@ -1200,6 +1200,35 @@ can be misleading or obscured. A matching address does not establish
 content quality, playback or the absence of ads. Stop can prevent the
 next handoff but cannot revoke one already issued.
 
+### Documentation topics and companion tools
+
+The Docs catalog filters locally. Preview uses a built-in chapter name
+and the selected browser. It never forwards the filter to a search
+provider. A named request can authorize a browser and an explicitly
+named editor together. A picked browser cannot authorize another app.
+Automatic paired requests require both website and tool permissions,
+plus startup permission for absent windows. The manual **Open both**
+button grants the displayed pair for this request.
+
+Resolve an exact topic without inference. For unfamiliar phrases, require
+the AI switch and eligible words in that guide. Only the phrase and
+bounded catalog descriptions enter the local model. Select a single
+candidate ID or abstain. The model cannot supply an address, app,
+command, path, or dialog name. A wrong selection is still possible.
+KiCad dialogs require an explicit editor and exact route. Reparse the
+editor route and reserve both startup costs, the browser handoff and
+the tool cost before starting anything. Hold both signed images.
+
+Check the selected tab, document identity, exact address and matching
+title twice. A different title at the target address stops the turn.
+On a different page, allow a single new tab and verify it with the same
+checks. Keep titles and addresses inside the observer. Recheck input,
+foreground ownership and process identities before switching to the
+editor. Stop on a missing or unverified page. A delayed site redirect
+can still change the page after verification. Replay keeps a reconstructed
+catalog request in memory after success. It carries no cached permissions,
+live browser data, model output text, focus handles or original query.
+
 ### Following documentation links
 
 The user names a catalog guide and up to three link titles. Only the

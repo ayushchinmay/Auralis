@@ -129,7 +129,7 @@ class Destination:
 
 
 @contextmanager
-def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit):
+def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit, article_app=None):
     """Pin every available process and every signed executable before the first effect."""
     with ExitStack() as leases:
         panel = leases.enter_context(target.caller(boundary[1]))
@@ -151,7 +151,7 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit):
                     if app == "explorer":
                         launch._shell_pid(desktop, path)
                     window = None
-                budget += max(1, navigation.cost(routes) + int(window is None))
+                budget += max(1, navigation.cost(routes) + int(window is None) + int(app == article_app))
                 if budget > limit:
                     raise ProbeError("sequence_limit")
                 targets[app] = Destination(path, window)
@@ -182,7 +182,7 @@ def destinations(steps, prepared, boundary, stop, *, startup, explicit, limit):
                 entry.window = leases.enter_context(named_window.select(app, stop, expected_path=entry.path))
                 if entry.window[:2] != (pid, handle):
                     raise ProbeError("named_changed")
-            return entry.window, launched
+            return entry.window, launched, entry.path
 
         yield acquire, limit - budget
 
@@ -224,7 +224,7 @@ def execute(work, steps, boundary, stop, *, ai, startup, explicit, progress):
             title = launch.CATALOG[step.app].title
             if progress:
                 progress(len(complete), len(steps), title)
-            window, launched = acquire(step.app, current, previous)
+            window, launched, _ = acquire(step.app, current, previous)
             pid, handle, verify, focus = window
             activate = partial(focus, previous=previous)
             if option[0]:

@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from benchmarks import chrome_lab as lab
 from benchmarks.edge_page_lab import owned
+from benchmarks.editor_navigation_lab import check_code
 from benchmarks.launch_lab import profile_flags
 from benchmarks.linux_lab import check
 from benchmarks.voice_lab import chunks, synthesize
@@ -58,9 +59,185 @@ LINKS = {
 }
 
 
+TOPICS = {
+    "topic-chrome": {"code.visualstudio.com/docs/python/debugging": "Python debugging in VS Code"},
+    "topic-pair-ai-chrome": {"code.visualstudio.com/docs/python/debugging": "Python debugging in VS Code"},
+    "topic-msedge": {
+        "code.visualstudio.com/docs/python/debugging": "Python debugging in VS Code",
+        "code.visualstudio.com/docs/configure/keybindings": "Unrelated chapter",
+        "learn.microsoft.com/en-us/windows/powertoys/fancyzones": "Moved chapter",
+    },
+    "topic-ai-chrome": {"docs.python.org/3/tutorial/errors.html": "8. Errors and Exceptions - Python"},
+}
+
+
+def topic_trial(topic, panel, run, wait, active, children, requested, submitted, seen):
+    """Exercise the real panel, accessibility helpers and local model using public, synthetic requests."""
+    debug = "Python debugging in VS Code"
+    if topic == "topic-pair-ai-chrome":
+        from skyfall.router import ViewerRouter
+        choices = []
+        choose = ViewerRouter.choose
+
+        def observe_choice(router, prompt, menu):
+            choices.append(tuple(menu))
+            return choose(router, prompt, menu)
+
+        panel.checkbox.invoke()
+        wait()
+        panel.text.set("How do I use breakpoints for Python in VS Code with docs in Chrome?")
+        panel.preview()
+        check(panel.open_button.cget("text") == "Open both" and not requested, "AI pair preview")
+        with patch.object(ViewerRouter, "choose", observe_choice):
+            panel.open_button.invoke()
+            wait("Guide and tool opened")
+        check(choices == [("debug", "pydebug", "abstain")] and seen == submitted == [debug] and
+              len(children) == 3 and len(requested) == 2, "AI pair choice or handoff")
+        row = panel.session.router.row
+        check(row["vram_spill"] is False and row["num_ctx"] == 2048, "AI pair residency")
+        browser, code = requested
+        check(active(debug)[0] == browser, "wrong paired browser")
+        check_code(code, children[-1].pid, "debug", hidden=True)
+        requested.clear()
+        panel.replay.invoke()
+        check(panel.text.get() == "Show me Python debugging in VS Code with docs in Chrome" and not requested
+              and not panel.busy, "AI pair replay preview")
+        with patch.object(panel.session, "model_call", side_effect=RuntimeError("unexpected replay inference")):
+            panel.open_button.invoke()
+            wait("Guide and tool opened")
+        check(requested == [browser, code] and seen == submitted == [debug] and len(children) == 3, "pair replay")
+        check_code(code, children[-1].pid, "debug", hidden=True)
+        actions = [(e["status"], e.get("via")) for e in run.events if e["event"] == "editor_navigation"]
+        check(actions == [("opened", "view"), ("present", None)], "unexpected editor selection")
+        return dict(browser="Chrome", model=row["selected_model"], num_ctx=row["num_ctx"],
+                    vram_spill=row["vram_spill"], calls=len(choices), hidden=True, replay=True)
+
+    if topic == "topic-chrome":
+        phrase = "Show me how to debug Python in VS Code with docs in Chrome"
+        with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+            audio = synthesize(sample, phrase.lower(), "Zira")
+            draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                               Event(), ask=True, browser="named")
+        check(draft.text == phrase, "paired speech mismatch")
+        panel.voice_draft(draft)
+        panel.preview()
+        check("Python debugging" in panel.detail.cget("text") and panel.open_button.cget("text") == "Open both"
+              and not panel.busy and not children and not requested, "paired preview")
+        panel.launch_toggle.invoke()
+        for toggle in (panel.auto_toggle, panel.site_toggle):
+            toggle.invoke()
+            panel.voice_draft(draft)
+            check(not panel.automatic_action() and not panel.busy and not children and not requested,
+                  "one permission started a pair")
+            toggle.invoke()
+        panel.auto_toggle.invoke()
+        panel.site_toggle.invoke()
+        # A browser choice in the dark guide must only populate a preview,
+        # even when all three automatic permissions have been enabled.
+        panel.open_guide("VS Code Python debugging")
+        root = panel.root
+        root.update()
+        modal, = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and "App guide" in w.title()]
+
+        def widgets(parent):
+            for child in parent.winfo_children():
+                yield child
+                yield from widgets(child)
+
+        def select(text):
+            button, = [w for w in widgets(modal) if isinstance(w, (tk.Radiobutton, tk.Button))
+                       and w.cget("text") == text and w.winfo_ismapped()]
+            check(button.winfo_width() >= button.winfo_reqwidth(), "clipped " + text)
+            button.invoke()
+            root.update()
+
+        select("Docs")
+        select("Edge")
+        check(all(w.cget("bg") not in ("#ffffff", "#f4f7fa", "white") for w in widgets(modal)
+                  if isinstance(w, (tk.Label, tk.Frame, tk.Entry, tk.Button, tk.Listbox))), "light guide")
+        select("With Run and Debug")
+        check(not panel.busy and not children and not requested and panel.automatic_action() and
+              panel.text.get() == "Show me Python debugging in VS Code with docs in Edge", "docs action without consent")
+        # Two cold starts, one browser handoff and one editor action. Do not
+        # spend even the first action if the final destination cannot fit.
+        with patch.dict(panel.session.config["safety"], max_batch=3):
+            panel.voice_draft(draft)
+            wait("Batch limit")
+            check(not children and not requested and not submitted, "partial start before reserving both apps")
+        panel.voice_draft(draft)
+        wait("Guide and tool opened")
+        browser, _ = active(debug)
+        check(submitted == seen == [debug] and len(children) == 3 and len(requested) == 2
+              and requested[0] == browser and requested[1] != browser, "paired startup order")
+        check_code(requested[1], children[-1].pid, "debug")
+        requested.clear()
+        before = len(run.events)
+        original = run.emit
+
+        def stop_before_editor(row):
+            original(row)
+            if row["event"] == "browser_navigation" and row["status"] in ("opened", "present"):
+                panel.stop.set()
+
+        with patch.object(run, "emit", side_effect=stop_before_editor):
+            panel.voice_draft(draft)
+            wait()
+        active(debug)
+        events = [row for row in run.events[before:] if row["event"] in ("browser_navigation", "editor_navigation")]
+        check(panel.stop.is_set() and requested == [browser] and seen == submitted == [debug] and len(children) == 3
+              and len(events) == 1 and events[0]["event"] == "browser_navigation" and events[0]["status"] == "present",
+              "editor dispatch or duplicate handoff after stop")
+        return dict(browser="Chrome", voice=True, paired=True, tool="debug", stopped_before_editor=True, docs_preview=True)
+
+    def find(text, expected):
+        requested.clear()
+        panel.text.set(text)
+        panel.preview()
+        check(not panel.busy and not requested and panel.open_button.cget("text") == "Find topic", "topic preview")
+        panel.open_button.invoke()
+        wait(expected)
+
+    if topic == "topic-msedge":
+        text = "Find Python debugging in the VS Code docs in Edge"
+        find(text, "Topic opened")
+        active(debug)
+        find(text, "Topic already open")
+        active(debug)
+        check(seen == submitted == [debug], "duplicate topic tab")
+        # Each individual signal must be insufficient. First send the exact address
+        # with a wrong title, then the expected title at a different address.
+        find("Find keyboard shortcuts in the VS Code docs in Edge", "Check the topic")
+        active("Unrelated chapter")
+        find("Find keyboard shortcuts in the VS Code docs in Edge", "Check the topic")
+        check(seen == submitted == [debug, "Unrelated chapter"], "reopened mismatched article")
+        find("Find window layouts in the PowerToys docs in Edge", "Check the topic")
+        active("FancyZones Window Manager for Windows")
+        check(submitted == [debug, "Unrelated chapter", "Moved chapter"] and
+              seen == submitted + ["FancyZones Window Manager for Windows"], "topic redirect or replay")
+        return dict(browser="Edge", reused=True, wrong_title=True, redirect_rejected=True)
+
+    check(topic == "topic-ai-chrome", "unknown topic test")
+    text = "Find how to handle errors in the Python docs in Chrome"
+    session = panel.session
+    with patch.object(session, "model_call", wraps=session.model_call) as calls:
+        find(text, "Local AI is off")
+        check(not session.router and not calls.called and not children and not requested, "AI before opt-in")
+        panel.checkbox.invoke()
+        wait()
+        find(text, "Topic opened")
+        active("8. Errors and Exceptions - Python")
+        check(calls.call_count == 1 and submitted == seen == ["8. Errors and Exceptions - Python"],
+              "extra model call or wrong chapter")
+        row = session.router.row
+        check(row["selected_model"] and row["vram_spill"] is False and row["num_ctx"] == 2048, "topic residency")
+        return dict(browser="Chrome", model=row["selected_model"], calls=calls.call_count,
+                    vram_spill=row["vram_spill"], num_ctx=row["num_ctx"], verified=True)
+
+
 def exercise_sites(name, home, job, app):
+    topic = app if app in TOPICS else None
     guides = app.startswith("guide-")
-    app = app.removeprefix("guide-")
+    app = topic.rsplit("-", 1)[1] if topic else app.removeprefix("guide-")
     check(branch().startswith("lab/") and app in ("chrome", "msedge"), "private browser required")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
@@ -71,6 +248,12 @@ def exercise_sites(name, home, job, app):
           "--proxy-server=127.0.0.1:1" in flags, "offline profile required")
     flags[flags.index("--host-resolver-rules=MAP * ~NOTFOUND")] += ", EXCLUDE 127.0.0.1"
     flags.insert(-1, "--proxy-bypass-list=127.0.0.1")
+    paired = topic in ("topic-chrome", "topic-pair-ai-chrome")
+    if paired:
+        editor_home = home / "editor"
+        editor_flags = profile_flags("code", editor_home, name, hidden_bar=topic == "topic-pair-ai-chrome")
+        check("--disable-extensions" in editor_flags and "--host-resolver-rules=MAP * ~NOTFOUND" in editor_flags
+              and "--proxy-server=127.0.0.1:1" in editor_flags, "offline editor required")
     catalog = {"docs.python.org/3/": "Python guide", "docs.python.org/3/tutorial/": "Python tutorial",
                "docs.python.org/3/tutorial/control.html": "Control flow",
                "docs.python.org/3/tutorial/functions.html": "Functions",
@@ -83,9 +266,15 @@ def exercise_sites(name, home, job, app):
                "stackoverflow.com/search?q=python+lists": "Questions",
                "stackoverflow.com/questions/12345678/": "First question",
                "stackoverflow.com/questions/87654321/": "Question by title"}
+    if topic:
+        catalog = TOPICS[topic]
     prefix = "/" + name + "/"
     pages = {prefix + path: title for path, title in catalog.items()}
-    pages[prefix + "www.bing.com/search?q=puzzle"] = "Other results"
+    moved = "learn.microsoft.com/en-us/windows/powertoys/unexpected"
+    if topic == "topic-msedge":
+        pages[prefix + moved] = "FancyZones Window Manager for Windows"
+    elif not topic:
+        pages[prefix + "www.bing.com/search?q=puzzle"] = "Other results"
     seen = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -98,10 +287,10 @@ def exercise_sites(name, home, job, app):
                 return
             title = pages[self.path]
             seen.append(title)
-            if title in ("Redirect", "Changed query", "Changed chapter"):
+            if title in ("Redirect", "Changed query", "Changed chapter", "Moved chapter"):
                 self.send_response(302)
                 other = {"Redirect": "github.com/", "Changed query": "www.bing.com/search?q=puzzle",
-                         "Changed chapter": "docs.python.org/3/tutorial/functions.html"}
+                         "Changed chapter": "docs.python.org/3/tutorial/functions.html", "Moved chapter": moved}
                 self.send_header("Location", prefix + other[title])
                 self.end_headers()
                 return
@@ -157,9 +346,17 @@ def exercise_sites(name, home, job, app):
         def invoke(args, **options):
             lab.isolated(desk, name)
             exe = Path(options["executable"])
-            check(exe.is_file() and exe.stem.lower() == app and args[0] == str(exe) and not options["shell"],
+            editor = paired and exe.stem.lower() == "code"
+            check(exe.is_file() and (editor or exe.stem.lower() == app) and args[0] == str(exe) and not options["shell"],
                   "wrong executable")
-            if len(args) == 1:
+            if editor:
+                check(len(args) == 1 and len(images) == 1 and not (exe.parent/"data").exists() and
+                      submitted == seen == ["Python debugging in VS Code"] and
+                      any(row["event"] == "browser_navigation" and row["status"] == "opened" for row in run.events),
+                      "unexpected editor launch")
+                images.append(exe)
+                command = [exe, *editor_flags]
+            elif len(args) == 1:
                 check(not images, "repeated startup")
                 images.append(exe)
                 command = [exe, *flags]
@@ -168,26 +365,28 @@ def exercise_sites(name, home, job, app):
                       "nonlocal handoff")
                 submitted.append(catalog[args[1][len(base):]])
                 command = [exe, *(f for f in flags[:-1] if f != "--new-window"), args[1]]
+            profile = editor_home if editor else home
             env = {key: value for key, value in options["env"].items() if key.upper() in
                    ("SYSTEMROOT", "WINDIR", "COMSPEC", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS")}
-            env.update(PATH=str(Path(env["SYSTEMROOT"])/"System32"), TEMP=str(home/"tmp"), TMP=str(home/"tmp"),
-                       HOME=str(home), USERPROFILE=str(home), APPDATA=str(home/"roaming"), LOCALAPPDATA=str(home/"local"),
+            env.update(PATH=str(Path(env["SYSTEMROOT"])/"System32"), TEMP=str(profile/"tmp"), TMP=str(profile/"tmp"),
+                       HOME=str(profile), USERPROFILE=str(profile), APPDATA=str(profile/"roaming"),
+                       LOCALAPPDATA=str(profile/"local"),
                        HTTPS_PROXY="http://127.0.0.1:1", HTTP_PROXY="http://127.0.0.1:1")
             with patch.dict(os.environ, env, clear=True):
-                child = stack.enter_context(lab.launch(desk, name, command, home))
+                child = stack.enter_context(lab.launch(desk, name, command, profile))
                 children.append(child)
                 return child
 
         def activate(handle):
             lab.isolated(desk, name)
-            check(images and any(h == handle for h, _, _ in owned(desk, job, images[0])), "wrong foreground")
+            check(any(h == handle for image in images for h, _, _ in owned(desk, job, image)), "wrong foreground")
             requested.append(handle)
             if preempt:
                 panel.stop.set()
             return True
 
         def wait(expected=None):
-            deadline = time.monotonic()+36
+            deadline = time.monotonic() + (65 if topic else 36)
             while panel.busy:
                 lab.isolated(desk, name)
                 check(time.monotonic() < deadline, "timed out")
@@ -217,6 +416,15 @@ def exercise_sites(name, home, job, app):
         try:
             wait()
             check(panel.site_toggle.winfo_ismapped() and not panel.auto_sites.get(), "website default")
+            if topic:
+                result = topic_trial(topic, panel, run, wait, active, children, requested, submitted, seen)
+                check(topic in ("topic-ai-chrome", "topic-pair-ai-chrome") or not session.router,
+                      "unexpected AI for exact topic")
+                check(not any(term in str(run.events).lower() for term in (
+                    authority, "docs.python.org", "code.visualstudio.com", "learn.microsoft.com",
+                    "python debugging", "debug python", "errors and exceptions", "handle errors", "breakpoints",
+                    "keyboard shortcuts", "unrelated chapter", "window layouts", "fancyzones")), "topic log")
+                return result
             if guides:
                 suffix = " in " + browser
                 with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
@@ -383,8 +591,9 @@ def exercise_sites(name, home, job, app):
             run.finish(False)
             lab.isolated(desk, name)
             if images:
-                for hwnd, _, _ in owned(desk, job, images[0]):
-                    lab.user.PostMessageW(hwnd, 0x10, 0, 0)
+                for image in images:
+                    for hwnd, _, _ in owned(desk, job, image):
+                        lab.user.PostMessageW(hwnd, 0x10, 0, 0)
                 # A closed window can outlive its final profile writes. Wait
                 # on only the process handles created for this private job.
                 deadline = time.monotonic()+15

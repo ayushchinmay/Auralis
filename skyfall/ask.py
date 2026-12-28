@@ -358,11 +358,14 @@ class Workspace:
         return Review("find", "Follow the menu", " → ".join(result["menu_path"]) +
                       "\nOpen the menus yourself. The pointer follows for up to 8 seconds.", "scheduled")
 
-    def visit(self, text, *, boundary, stop, allow_start=False, approved_search=False, progress=None):
+    def visit(self, text, *, boundary, stop, allow_start=False, approved_search=False,
+              ai=False, allow_tools=False, progress=None):
         from .websites import visit_page
         self.discard()
         state = visit_page(self, text, boundary, stop, allow_start=allow_start, approved_search=approved_search,
-                           progress=progress)
+                           ai=ai, allow_tools=allow_tools, progress=progress)
+        if isinstance(state, Review):
+            return state
         title, detail = {
             "opened": ("Website opened", "Verified the new tab and destination address. Check the page before signing in."),
             "multiple": ("Several browser windows", "A website request requires one visible browser window."),

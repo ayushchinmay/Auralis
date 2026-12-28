@@ -1,5 +1,33 @@
 # Open Computer Use measurements
 
+## Opening documentation and an editor together in 0.101.0
+
+The Windows installer ran in a temporary profile. The lab used inactive
+desktops, disposable Chrome, Edge and VS Code profiles, synthetic Windows
+Zira speech and simulated foreground signals. Both browsers used local
+pages. A loopback server recorded requests and a second observer
+checked the editor view.
+
+| Scenario | Observed behavior |
+| --- | --- |
+| Select a page and companion tool in the dark Docs view | The panel previewed the selected browser and tool without starting either app, even with automatic permissions enabled. |
+| Spoken request for Python debugging in VS Code with docs in Chrome | Neither permission alone started the task. A three-action budget prevented both cold starts. With sufficient budget and both grants the agent verified the guide, then opened Run and Debug. |
+| Stop after the verified browser step | The editor received no focus request or action. |
+| Ask how to use breakpoints for Python with the Activity Bar hidden | One local model call chose Python debugging over general debugging. The cursor opened the view through the View menu. Replay required no new tab, startup, menu opening or model call. |
+| Ask about handling Python errors | With AI off there was no model call or browser startup. With AI enabled the agent navigated to the Errors and Exceptions chapter. |
+| Repeat a matching topic in Edge | The selected page was reused. The site received one visit across both requests. |
+| Correct address with unrelated title, or matching title after redirect | Neither satisfied verification. A repeat at the mismatched address made no new request. |
+
+Both AI scenarios used local `qwen3.5:4b`, a 2,048-token context and no
+reported VRAM spill. The explicit voice route needed no model. The
+catalog tests exercise the 68 chapter mappings across 11 guides.
+Browser checks use synthetic pages and cover a sample of those mappings.
+They do not establish current live-site behavior, microphone accuracy,
+performance on arbitrary applications or an advantage over competitors.
+
+The offline upgrade from 0.100.0 retained settings, restarted and left
+a recovery copy. Uninstall preserved the synthetic note and settings.
+
 ## Following documentation links in 0.100.0
 
 The installed Windows build ran in Chrome and Edge on separate inactive

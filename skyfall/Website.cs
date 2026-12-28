@@ -74,6 +74,7 @@ static partial class BrowserNav
         timeLimit = 11000;
         string line = Console.ReadLine();
         Require(line.Length < 1024);
+        if (line.StartsWith("article ", StringComparison.Ordinal)) return WatchArticle(line);
         if (line.StartsWith("guide ", StringComparison.Ordinal)) return WatchGuide(line);
         var follow = Regex.Match(line, @"\A(video|question) ([1-3]|~[A-Za-z0-9+/=]{4,88}) ");
         if (follow.Success) {
@@ -105,8 +106,15 @@ static partial class BrowserNav
         return exact ? address == expected.OriginalString : Destination(expected, address);
     }
 
+    static void PointAtVisit(VisitStrip tabs, string caption)
+    {
+        Check();
+        try { PointAt(tabs.selected, caption); }
+        catch (Exception) { /* An optional drawing cannot change the outcome. */ }
+    }
+
     static bool ObserveVisit(VisitStrip before, Uri expected, out VisitStrip after, out AutomationElement document,
-                             bool exact = false)
+                             bool exact = false, string articleWords = null)
     {
         after = null;
         document = null;
@@ -118,20 +126,23 @@ static partial class BrowserNav
                 var next = VisitTabs();
                 if (next.AddedOne(before)) {
                     var doc = VisibleDocument();
-                    if (doc != null && MatchesPage(expected, doc, exact)) {
-                        string identity = next.active + "|" + RuntimeKey(doc);
+                    string key = articleWords != null ? ArticleIdentity(doc, expected, articleWords) :
+                        doc != null && MatchesPage(expected, doc, exact) ? RuntimeKey(doc) : null;
+                    if (key != null) {
+                        string identity = next.active + "|" + key;
                         if (found == identity) {
-                            Check();
-                            try { PointAt(next.selected, exact ? "Documentation" : "Website"); }
-                            catch (Exception) { /* An optional drawing cannot change the outcome. */ }
+                            if (articleWords != null && !VisitTabs().Same(next)) return false;
+                            PointAtVisit(next, exact ? "Documentation" : "Website");
                             after = next;
                             document = doc;
                             return true;
                         }
                         found = identity;
                     } else found = null;
-                } else if (!next.ids.SequenceEqual(before.ids) || next.active != before.active)
-                    return false;
+                } else {
+                    if (!next.Same(before) || (articleWords != null && found != null)) return false;
+                    found = null;
+                }
             } catch (ElementNotAvailableException) { found = null; }
               catch (InvalidOperationException) { found = null; }
             Require(!cancel.WaitOne(found == null ? 80 : 130));

@@ -20,7 +20,7 @@ PREFIXES = ("circle", "point to", "underline", "draw an arrow to")
 # Keep aligned with SpeechBridge. This bounds the ASCII list, excluding
 # the four-byte frame header. Phrase count and length are independent caps.
 MAX_GRAMMAR_BYTES = 72 * 1024
-MAX_PHRASES = 2176
+MAX_PHRASES = 2240
 SPOKEN_ALIASES = {
     "Measure Tool": "ruler", "Route Differential Pair": "differential pair router",
     "Manage Footprint Libraries": "footprint libraries", "Design Rules Checker": "d r c",
@@ -172,6 +172,26 @@ def documentation_commands(browser):
             for suffix in suffixes for key, title in forms.items()}
 
 
+def topic_commands(browser):
+    forms = {
+        "find for loops in the python docs": "Find for loops in the Python docs",
+        "find how to handle errors in the python docs": "Find how to handle errors in the Python docs",
+        "find window layouts in the power toys docs": "Find window layouts in the PowerToys docs",
+        "find keyboard shortcuts in the vs code docs": "Find keyboard shortcuts in the VS Code docs",
+        "find piano roll in the f l studio manual": "Find piano roll in the FL Studio manual",
+        "find layer masks in the photoshop docs": "Find layer masks in the Photoshop docs",
+    }
+    if browser == "named":
+        forms.update({
+            "show me how to debug python in vs code with docs": "Show me how to debug Python in VS Code with docs",
+            "open keyboard shortcuts in vs code with docs": "Open keyboard shortcuts in VS Code with docs",
+            "open source control in vs code with docs": "Open source control in VS Code with docs",
+            "open board statistics in key cad p c b editor with docs": "Open board statistics in KiCad PCB Editor with docs",
+        })
+    suffixes = (" in Chrome", " in Edge") if browser == "named" else ("",)
+    return {phrase + suffix.lower(): command + suffix for phrase, command in forms.items() for suffix in suffixes}
+
+
 def title_commands(browser):
     """Only public names go into speech recognition. Never feed it a live tab list."""
     sites = ("YouTube", "Gmail", "Google Drive", "Google Docs", "Google Sheets", "Google Slides",
@@ -260,6 +280,7 @@ def vocabulary(finder, *, ask=False, browser=None):
                 phrases.update(title_commands(browser))
                 phrases.update(site_commands(browser))
                 phrases.update(documentation_commands(browser))
+                phrases.update(topic_commands(browser))
             if browser in IMAGES:
                 for item in DESTINATIONS[IMAGES[browser]].values():
                     phrases["open " + item.title.lower().replace("3d", "three d")] = "Open " + item.title

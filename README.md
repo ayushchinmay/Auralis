@@ -10,12 +10,12 @@ See the [menu comparisons and interruption tests](docs/benchmarks.md) and
 
 ## Install, configure and maintain Open Computer Use
 
-**Windows x64** — Double-click `Open-Computer-Use-0.100.0-Windows-x64-Setup.exe`,
+**Windows x64** — Double-click `Open-Computer-Use-0.101.0-Windows-x64-Setup.exe`,
 choose **Install**, then **Launch**. This single file includes Python and Tk.
 No terminal, downloads during installation or administrator rights are needed.
 Use a trusted copy. This preview is unsigned. Keep Windows protections enabled.
 
-See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.100.0.txt).
+See the [first-run guide](docs/setup.md) and [release checksums](docs/SHA256SUMS-0.101.0.txt).
 Practice works offline without a model.
 
 **Windows opens in Ask.** Choose **Apps ▾** to preview a program, then
@@ -78,6 +78,12 @@ Tutorial in Chrome” and choose **Open guide**. To keep going from that
 tab, try “In the Python docs, follow Control Flow Tools in Chrome”.
 The cursor opens each matching link in a new tab and checks the address
 before continuing. See [supported guides and limits](docs/setup.md#follow-documentation-links).
+
+**Open a guide and the tool it explains.** In **Ask**, try “Show me how
+to debug Python in VS Code with docs in Chrome” and choose **Open both**.
+The cursor verifies the Python debugging article, then brings up Run and
+Debug without running a program. To explore the 68 chapters without typing
+a request, choose **App guide → Docs**. See [finding a topic and tool](docs/setup.md#find-a-topic-and-open-its-tool).
 
 **Search and open a result.** Try “Search YouTube for board design and
 open the second video in Chrome” or “Search Stack Overflow for Python

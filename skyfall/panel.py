@@ -29,6 +29,7 @@ GREEN = "#056451"
 MINT = "#c4f5de"
 FONT = "Segoe UI" if os.name == "nt" else "DejaVu Sans"
 PUZZLE_ACTIONS = ("Open board", "Open and solve", "Solve", "Fill one", "Undo cells")
+WEB_ACTIONS = ("Open site", "Search web", "Find topic", "Open both")
 
 ERRORS = {
     "filter_window": "Choose a trusted WPF window with a single local filter and list.",
@@ -309,7 +310,13 @@ class Panel:
             return
         from .app_guide import GuideDialog
         self.reset()
-        GuideDialog(self.root, initial)
+
+        def preview_topic(command):
+            if not self.busy and not self.closing and self.ask_mode.get() and not self.work.pid:
+                self.quick(command)
+
+        named = os.name == "nt" and self.ask_mode.get() and not self.work.pid and not self.pid_text.get().strip()
+        GuideDialog(self.root, initial, preview_topic=preview_topic if named else None)
 
     def init_reminders(self, path):
         if path is None:
@@ -680,7 +687,7 @@ class Panel:
         if self.automatic_action() is True:
             self.open_destination(automatic=True)
             return
-        if self.navigation_action() in ("Open site", "Search web"):
+        if self.navigation_action() in WEB_ACTIONS:
             self.preview_visit()
             return
         if self.navigation_action() in PUZZLE_ACTIONS:
@@ -749,7 +756,8 @@ class Panel:
     def automatic_action(self):
         action = self.navigation_action()
         return ((self.auto_open.get() and action in ("Open", "Open with AI", "Run tools", "Switch tab"))
-                or (action == "Open site" and self.auto_sites.get() is True)
+                or (action in ("Open site", "Find topic") and self.auto_sites.get() is True)
+                or (action == "Open both" and self.auto_sites.get() is True and self.auto_open.get() is True)
                 or (self.auto_open.get() and self.allow_start.get() and action in ("Open app", "Open apps"))
                 or (self.auto_sudoku.get() and self.allow_start.get() and action in ("Open board", "Open and solve"))
                 or (self.auto_sudoku.get() and action in ("Solve", "Fill one")))
@@ -793,6 +801,9 @@ class Panel:
             if (named or picked) and (tab := by_title(self.text.get(), self.target_image)):
                 return "Switch tab" if tab[1] else "Restore tab"
             if (named or picked) and (visit := website(self.text.get(), self.target_image)):
+                from .guide_topics import Topic
+                if isinstance(visit, Topic):
+                    return "Open both" if visit.editor else "Find topic"
                 return "Search web" if visit.query else "Open site"
         if app := self.named_app():
             from .launch import request as start_request
@@ -833,12 +844,32 @@ class Panel:
             self.message("Sudoku", f"Use {target}. Preview checks the clues. A live site can see puzzle edits.")
 
     def preview_visit(self):
+        from .guide_topics import Article, Topic
         from .launch import CATALOG
         from .web_guides import Guide
         from .websites import KINDS, ORDINALS, SITES, request
         task = request(self.text.get(), self.target_image)
         browser = CATALOG[task.app].title
-        if isinstance(task, Guide):
+        if isinstance(task, Topic):
+            from .navigation import LABELS
+            self.detail.configure(height=0)
+            action = ""
+            if task.exact:
+                article = Article(task, task.choices[0])
+                route = article.chapter.title
+                if task.editor:
+                    action = LABELS[task.route(article.key)[0][1]]
+            else:
+                if self.ai.get() is not True:
+                    self.message("Local AI is off", "Use a chapter name or enable local AI for unfamiliar phrases.")
+                    return
+                route = "Local AI picks a chapter for “" + task.phrase + "”"
+                action = "matching view"
+            if task.editor:
+                route += " → " + CATALOG[task.editor].title + " · " + action
+            self.message(f"{task.site} docs in {browser}",
+                         f"{route}\nMay start apps and visit the site using your browser profile.")
+        elif isinstance(task, Guide):
             self.detail.configure(height=0)
             start = f"Current {task.site} page" if task.current else task.url
             route = " → ".join((start, *task.steps))
@@ -909,7 +940,7 @@ class Panel:
             return
         if preview and action == "Change Chrome":
             return self.preview_chrome()
-        if action in ("Open site", "Search web") and (preview or automatic and not self.automatic_action()):
+        if action in WEB_ACTIONS and (preview or automatic and not self.automatic_action()):
             return self.preview_visit()
         if action == "Search web":
             from .websites import request
@@ -928,13 +959,14 @@ class Panel:
             self.message("Stopped", "Could not monitor input. Try picking the window again.")
             return
         self.stop.clear()
-        if action in ("Open site", "Search web"):
+        if action in WEB_ACTIONS:
             allow_start = not automatic or self.allow_start.get()
             def progress(step):
                 self.app_updates.put(step if isinstance(step, tuple) else (1, 2, f"Checking {step} link"))
             self.message("Checking browser…", "Move the mouse or press Esc to stop. A sent address cannot be recalled.")
             self.dispatch(lambda: self.work.visit(text, boundary=boundary, stop=self.stop, allow_start=allow_start,
                                                    approved_search=action == "Search web" and not automatic,
+                                                   ai=ai, allow_tools=action == "Open both",
                                                    progress=progress),
                           lambda result: self.message(result.title, result.detail), cancellable=True)
             return
@@ -1201,7 +1233,7 @@ class Panel:
                        if self.auto_open.get() else "Choose Open to bring one matching window forward. Enter previews.")
                 if self.navigation_action() in PUZZLE_ACTIONS:
                     self.describe_puzzle()
-                elif self.navigation_action() in ("Open site", "Search web"):
+                elif self.navigation_action() in WEB_ACTIONS:
                     self.preview_visit()
                 elif self.navigation_action() in ("Switch tab", "Restore tab"):
                     self.preview_tab_switch()
@@ -1221,7 +1253,7 @@ class Panel:
                 self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
             elif self.navigation_action() in PUZZLE_ACTIONS:
                 self.describe_puzzle()
-            elif self.navigation_action() in ("Open site", "Search web"):
+            elif self.navigation_action() in WEB_ACTIONS:
                 self.preview_visit()
             elif self.navigation_action() in ("Switch tab", "Restore tab"):
                 self.preview_tab_switch()
@@ -1326,7 +1358,7 @@ class Panel:
                     self.position.configure(text="")
                 if app_status:
                     index, total, title = app_status
-                    self.message(f"Stopped at {title}", f"Verified {index} of {total} apps. " +
+                    self.message(f"Stopped at {title}", f"Verified {index} of {total} steps. " +
                                  ERRORS.get(str(error), "Check the last window before retrying."))
                 elif applied and self.ask_mode.get() and self.navigation_action() in PUZZLE_ACTIONS:
                     self.message("Sudoku stopped", ERRORS.get(str(error), "Check the board before retrying."))
@@ -1575,7 +1607,7 @@ class Panel:
         text, ai = self.text.get().strip(), self.ai.get()
         if self.navigation_action() in PUZZLE_ACTIONS:
             return self.open_destination(preview=True)
-        if self.navigation_action() in ("Open site", "Search web"):
+        if self.navigation_action() in WEB_ACTIONS:
             return self.preview_visit()
         if self.navigation_action() in ("Switch tab", "Restore tab"):
             return self.preview_tab_switch()

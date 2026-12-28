@@ -2,6 +2,7 @@
 // Only an eligible relative link path may leave this helper, never page text.
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Automation;
 
@@ -23,6 +24,66 @@ static partial class BrowserNav
         return path.Length <= 320 && GuideSlug.IsMatch(path) && !ReservedPath.IsMatch(path) ? path : null;
     }
 
+    static void RequireGuideRoot(string prefix)
+    {
+        var origin = new Uri(prefix, UriKind.Absolute);
+        // Production roots are HTTPS. Offline lab pages use a literal loopback host.
+        Require((origin.Scheme == "https" || (origin.Scheme == "http" && origin.Host == "127.0.0.1")) &&
+                origin.AbsoluteUri == prefix && prefix.EndsWith("/", StringComparison.Ordinal) &&
+                origin.UserInfo == "" && origin.Fragment == "" && origin.Query == "");
+    }
+
+    // Read a title only after the protected document checks and exact address
+    // match. Neither text nor fingerprint leaves the observer.
+    static string ArticleIdentity(AutomationElement doc, Uri expected, string words)
+    {
+        if (doc == null || !MatchesPage(expected, doc, true)) return null;
+        string title = doc.Current.Name;
+        if (String.IsNullOrEmpty(title) || title.Length > 512 ||
+            Words(title).IndexOf(words, StringComparison.OrdinalIgnoreCase) < 0 ||
+            !MatchesPage(expected, doc, true)) return null;
+        return RuntimeKey(doc) + "|" + Digest(title);
+    }
+
+    static string WatchArticle(string line)
+    {
+        var args = line.Split(' ');
+        Require(args.Length == 4);
+        RequireGuideRoot(args[1]);
+        Require(GuidePath(args[1], args[2]) != null);
+        var expected = new Uri(args[2], UriKind.Absolute);
+        Require(expected.AbsoluteUri == args[2] && expected.Query == "");
+        Require(Regex.IsMatch(args[3], @"\A[A-Za-z0-9+/=]{4,108}\z"));
+        var bytes = Convert.FromBase64String(args[3]);
+        var label = Encoding.ASCII.GetString(bytes);
+        Require(Convert.ToBase64String(bytes) == args[3] &&
+                Regex.IsMatch(label, @"\A[A-Za-z0-9][A-Za-z0-9 ,:-]{1,79}\z"));
+        string words = Words(label);
+        var tabs = VisitTabs();
+        Console.WriteLine("ready");
+        Console.Out.Flush();
+        if (Console.ReadLine() != "check") return "stopped";
+        if (!VisitTabs().Same(tabs)) return "changed";
+        var doc = VisibleDocument();
+        if (doc != null && MatchesPage(expected, doc, true)) {
+            // A wrong title at the exact address is not permission to retry.
+            var identity = ArticleIdentity(doc, expected, words);
+            if (identity == null) return "mismatch";
+            Require(!cancel.WaitOne(130));
+            if (ArticleIdentity(VisibleDocument(), expected, words) != identity ||
+                !VisitTabs().Same(tabs)) return "changed";
+            PointAtVisit(tabs, "Documentation");
+            return "present";
+        }
+        if (tabs.ids.Length == 100 || !VisitTabs().Same(tabs)) return "changed";
+        Console.WriteLine("stable");
+        Console.Out.Flush();
+        stage = "verify";
+        if (Console.ReadLine() != "observe") return "stopped";
+        VisitStrip after;
+        return ObserveVisit(tabs, expected, out after, out doc, true, words) ? "opened" : "unverified";
+    }
+
     static string WatchGuide(string line)
     {
         timeLimit = 52000;
@@ -32,12 +93,8 @@ static partial class BrowserNav
         int count = int.Parse(args[4]);
         Require(count >= (current ? 1 : 0) && count <= 3);
         string prefix = args[2], landing = args[3];
-        var origin = new Uri(prefix, UriKind.Absolute);
-        // Production roots are HTTPS. Offline lab pages use a literal loopback host.
-        Require((origin.Scheme == "https" || (origin.Scheme == "http" && origin.Host == "127.0.0.1")) &&
-                origin.AbsoluteUri == prefix && prefix.EndsWith("/", StringComparison.Ordinal) &&
-                origin.UserInfo == "" && origin.Fragment == "" && origin.Query == "" &&
-                (landing == prefix || landing == prefix.TrimEnd('/') || GuidePath(prefix, landing) != null));
+        RequireGuideRoot(prefix);
+        Require(landing == prefix || landing == prefix.TrimEnd('/') || GuidePath(prefix, landing) != null);
         var tabs = VisitTabs();
         Require(tabs.ids.Length + count + (current ? 0 : 1) <= 100);
         AutomationElement doc = null;

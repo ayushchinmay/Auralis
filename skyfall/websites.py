@@ -2,12 +2,13 @@
 from base64 import b64encode
 from contextlib import ExitStack
 from dataclasses import dataclass
+from functools import partial
 import os
 import re
 import subprocess
 from urllib.parse import urlencode
 
-from . import launch, named_window, target, web_guides
+from . import guide_topics, launch, named_window, target, web_guides
 from .app_guide import public_topic
 from .interruption import DispatchGuard
 from .ollama import ProbeError
@@ -130,6 +131,9 @@ def request(text, image=None):
     text = " ".join(text.split()).removesuffix(".")
     if text.lower().startswith("please "):
         text = text[7:]
+    question = text.endswith("?")
+    if question:
+        text = text[:-1]
     scope = SCOPE.search(text.lower())
     app = BROWSERS[scope[1]] if scope else None
     if image is not None:
@@ -140,6 +144,10 @@ def request(text, image=None):
     if not app:
         return None
     command = text[:scope.start()] if scope else text
+    if task := guide_topics.request(command, app, picked=image is not None):
+        return task
+    if question:
+        return None
     if task := web_guides.request(command, app):
         return task
     if length > 160:
@@ -183,11 +191,14 @@ def _observe(run, window, guard, stop, path, visit, progress):
             proc.stdin.write((line + "\n").encode("ascii"))
             proc.stdin.flush()
 
-        if isinstance(visit, web_guides.Guide):
+        if isinstance(visit, (web_guides.Guide, guide_topics.Article)):
             def check():
                 guard.check()
                 verify(stop)
                 guard.check()
+            if isinstance(visit, guide_topics.Article):
+                return guide_topics.observe(visit, send, lambda: receive(cancelled=stop), lambda: focus(guard),
+                                            check, lambda item: _submit(path, item))
             return web_guides.observe(visit, send, lambda: receive(cancelled=stop), lambda: focus(guard),
                                       check, lambda item: _submit(path, item), progress)
 
@@ -244,7 +255,96 @@ def _observe(run, window, guard, stop, path, visit, progress):
             return failure
 
 
-def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search=False, progress=None):
+def _topic(work, task, boundary, stop, *, ai, allow_start, allow_tools, progress):
+    from . import app_sequence, navigation
+    from .ask import Review
+
+    def reply(title, detail, state="abstain"):
+        return Review("navigation", title, detail, state)
+
+    if task.editor and (allow_tools is not True or work.pid is not None):
+        raise ProbeError("tabs_window")
+    work.app_replay = None
+    if not task.exact and ai is not True:
+        return reply("Local AI is off", "Use a chapter name or enable local AI for unfamiliar phrases.")
+    if not task.exact and progress:
+        progress((0, 2 if task.editor else 1, "Choosing a chapter locally"))
+    article = guide_topics.resolve(task, work, boundary, stop, ai=ai)
+    if not article:
+        return reply("No clear topic", "Try a chapter name. No address was sent.")
+    steps = [app_sequence.Step(task.app)]
+    prepared = [((), False)]
+    routes = task.route(article.key)
+    if routes:
+        label = navigation.LABELS[routes[0][1]]
+        if navigation.plan("Open " + label, task.editor + ".exe") != routes:
+            raise ProbeError("named_changed")
+        steps.append(app_sequence.Step(task.editor))
+        prepared.append((routes, not task.exact))
+    limit = work.session.config["safety"]["max_batch"]
+    run = work.session.run
+    title = article.chapter.title
+    browser_verified = False
+    try:
+        with app_sequence.destinations(
+                steps, prepared, boundary, stop, startup=allow_start is True and work.pid is None,
+                explicit=False, limit=limit, article_app=task.app) as (acquire, spare):
+            if progress:
+                progress((0, len(steps), title))
+            browser, _, path = acquire(task.app, boundary, None)
+            if work.pid is not None:
+                work._verify(stop)
+                if browser[:2] != (work.pid, work.handle):
+                    raise ProbeError("named_changed")
+            with DispatchGuard(boundary, stop, target_focus=browser[1]) as guard:
+                status = _observe(run, browser, guard, stop, path, article, None)
+                if status in ("opened", "present"):
+                    guard.check()
+                    if guard.boundary[1] != browser[1]:
+                        raise ProbeError("named_focus")
+            run.emit(dict(event="browser_navigation", action="website", status=status))
+            if status == "unavailable":
+                return reply("Browser unavailable", "Use one normal window with visible tabs. No address sent.", status)
+            if status not in ("opened", "present"):
+                return reply("Check the topic", "Could not verify the address and title together. Check for redirects. "
+                             "No further steps ran.", "unverified")
+            browser_verified = True
+            if stop.is_set():
+                return reply("Stopped after the guide", title, "interrupted")
+            if not routes:
+                if bundled_helpers():
+                    try:
+                        work.session.ink.confirm(*browser[:2], boundary[0], "webguide", status)
+                    except (OSError, ProbeError):
+                        pass
+                if work.pid is None and not stop.is_set():
+                    work.app_replay = guide_topics.replay(article)
+                return reply("Topic opened" if status == "opened" else "Topic already open",
+                             f"{task.site} · {title}\nVerified the address and title.", status)
+            if progress:
+                progress((1, 2, label))
+            current = (boundary[0], browser[1])
+            window, _, _ = acquire(task.editor, current, browser)
+            pid, handle, verify, focus = window
+            result = work._navigate(prepared[1], pid, handle, verify, current, stop,
+                                    partial(focus, previous=browser), spare=spare if task.editor == "code" else 0)
+            if result.outcome not in ("opened", "present"):
+                return reply("Stopped after the guide", f"{title}\n{result.detail}", result.outcome)
+            if not stop.is_set():
+                work.app_replay = guide_topics.replay(article)
+            return reply("Guide and tool opened", f"{title}\n{launch.CATALOG[task.editor].title} · {label}", "opened")
+    except ProbeError as error:
+        if browser_verified:
+            return reply("Stopped after the guide", f"{title}\nCould not confirm the tool.", "interrupted")
+        if str(error) == "sequence_limit":
+            return reply("Batch limit", "The guide, tools and startup exceed the action limit.", "limit")
+        if str(error) == "named_missing":
+            return reply("App closed", "Open the required apps or enable Start apps if needed.", "closed")
+        raise
+
+
+def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search=False,
+               ai=False, allow_tools=False, progress=None):
     if os.name != "nt" or not boundary or stop is None or stop.is_set():
         raise ProbeError("tabs_cancelled")
     picked = work.pid is not None
@@ -255,6 +355,9 @@ def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search
     visit = request(text, (work.check.image_name() or "") if picked else None)
     if not visit or (visit.query and approved_search is not True):
         raise ProbeError("tabs_window")
+    if isinstance(visit, guide_topics.Topic):
+        return _topic(work, visit, boundary, stop, ai=ai, allow_start=allow_start,
+                      allow_tools=allow_tools, progress=progress)
     app = visit.app
     limit = work.session.config["safety"]["max_batch"]
     guide = isinstance(visit, web_guides.Guide)

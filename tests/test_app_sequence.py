@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from skyfall import app_sequence, launch, named_window
+from skyfall import app_sequence, launch, named_window, websites
 from skyfall.ask import Workspace, Review
 from skyfall.interruption import ApprovalStop
 from skyfall.ollama import ProbeError
@@ -134,7 +134,7 @@ class AppSequenceTests(TestCase):
             self.spare.append(spare)
         return Review("navigation", "ok", "", "opened")
 
-    def send(self, text, *, progress=None, ai=False, explicit=False, startup=False):
+    def send(self, text, *, progress=None, ai=False, explicit=False, startup=False, observe=None):
         with ExitStack() as stack:
             stack.enter_context(patch("skyfall.ask.os", SimpleNamespace(name="nt")))
             stack.enter_context(patch("skyfall.app_sequence.target.caller", return_value=nullcontext(Mock())))
@@ -146,8 +146,49 @@ class AppSequenceTests(TestCase):
             stack.enter_context(patch("skyfall.interruption.DispatchGuard", self.guard))
             stack.enter_context(patch.object(self.work, "_navigate", self.navigate))
             stack.callback(lambda: self.assertFalse(self.leases))
+            if observe is not None:
+                stack.enter_context(patch.object(websites, "os", SimpleNamespace(name="nt")))
+                stack.enter_context(patch.object(websites, "DispatchGuard", self.guard))
+                stack.enter_context(patch.object(websites, "_observe", observe))
+                return self.work.visit(text, boundary=self.initial, stop=self.stop, progress=progress,
+                                       allow_start=startup, allow_tools=True, ai=ai)
             return self.work.navigate_sequence(text, boundary=self.initial, stop=self.stop, progress=progress,
                                                ai=ai, allow_start=startup, explicit=explicit)
+
+    def test_guide_pair_preflights_editor_before_any_browser_effect(self):
+        text = "Show me how to debug Python in VS Code with docs in Chrome"
+        observe = Mock()
+        self.windows.pop("chrome")
+        for error in ("named_ambiguous", "named_hidden", "launch_untrusted"):
+            self.errors["code"] = error
+            with self.assertRaisesRegex(ProbeError, error):
+                self.send(text, observe=observe, startup=True)
+        self.errors.clear()
+        self.assertEqual(self.send(text, observe=observe).outcome, "closed")
+        self.work.session.config["safety"]["max_batch"] = 2
+        self.assertEqual(self.send(text, observe=observe, startup=True).outcome, "limit")
+        observe.assert_not_called()
+        self.assertFalse(self.opened or self.focus or self.tools)
+
+    def test_unverified_guide_cannot_start_editor_or_enable_replay(self):
+        self.windows.pop("code")
+        text = "Open keyboard shortcuts in VS Code with docs in Chrome"
+        for status in ("mismatch", "unverified", "unavailable"):
+            self.work.app_replay = "old request"
+            self.send(text, observe=Mock(return_value=status), startup=True)
+            self.assertIsNone(self.work.app_replay)
+        self.assertFalse(self.opened or self.tools)
+
+    def test_window_loss_between_verified_guide_and_editor_cancels_sequence(self):
+        def observe(run, window, guard, stop, path, article, progress):
+            self.assertEqual(self.leases, {"code", "chrome"})
+            window[3](guard, previous=None)
+            self.windows["code"] = (102, 32)
+            return "opened"
+
+        text = "Open keyboard shortcuts in VS Code with docs in Chrome"
+        self.assertEqual(self.send(text, observe=observe).outcome, "interrupted")
+        self.assertFalse(self.tools or self.opened or self.work.app_replay)
 
     def test_every_destination_is_checked_before_effects(self):
         for error in ("named_missing", "named_ambiguous", "named_hidden", "launch_untrusted"):

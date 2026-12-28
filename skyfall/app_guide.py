@@ -912,37 +912,60 @@ def search_web(text, approve):
 class GuideDialog:
     """Search shipped defaults without enumerating installed or open apps."""
 
-    def __init__(self, parent, initial=""):
+    def __init__(self, parent, initial="", *, preview_topic=None):
         import tkinter as tk
         from tkinter import messagebox, ttk
-        from .preferences import ACCENT, BORDER, FONT, INK, MUTED, NAV, PAPER, WHITE, label
+        from . import theme
+        from .preferences import FONT, label
+        from .theme import ACCENT, BASE, LINE, MUTED, NAV, SURFACE, TEXT
 
-        win = self.win = tk.Toplevel(parent, bg=PAPER)
+        win = self.win = tk.Toplevel(parent, bg=BASE)
         win.withdraw()
         win.transient(parent)
         win.title("Open Computer Use · App guide")
+        theme.settings_controls(win)
         scale = min(1.6, max(1, win.winfo_fpixels("1i") / 96))
         win.geometry(f"{min(int(785*scale), win.winfo_screenwidth()-32)}x"
                      f"{min(int(560*scale), win.winfo_screenheight()-84)}")
         header = tk.Frame(win, bg=NAV, padx=22, pady=16)
         header.pack(fill="x")
-        label(header, "App guide", 17, WHITE, True).pack(side="left")
-        label(header, "APPS & WEBSITES", 9, "#86e5c6", True).pack(side="right")
-        bar = tk.Frame(win, bg=PAPER, padx=20, pady=14)
+        label(header, "App guide", 17, TEXT, True).pack(side="left")
+        mode = tk.StringVar(master=win, value="Shortcuts")
+        browser = tk.StringVar(master=win, value="chrome")
+
+        def segments(parent, variable, choices):
+            group = tk.Frame(parent, bg=BASE)
+            for text, value in choices:
+                tk.Radiobutton(group, text=text, value=value, variable=variable, indicatoron=False,
+                               font=(FONT, 10, "bold"), cursor="hand2", padx=13, pady=6, bd=0,
+                               relief="flat", highlightthickness=0, selectcolor=theme.SELECTED,
+                               bg=SURFACE, fg=ACCENT, activebackground=theme.HOVER,
+                               activeforeground=TEXT).pack(side="left", padx=1)
+            return group
+
+        if preview_topic:
+            segments(header, mode, (("Shortcuts", "Shortcuts"), ("Docs", "Docs"))).pack(side="right")
+        else:
+            label(header, "APPS & WEBSITES", 9, ACCENT, True).pack(side="right")
+        bar = tk.Frame(win, bg=BASE, padx=20, pady=14)
         bar.pack(fill="x")
-        label(bar, "Find an app, site or command", 10, INK, True).pack(side="left", padx=(0, 14))
+        prompt = label(bar, "Find an app, site or command", 10, TEXT, True)
+        prompt.pack(side="left", padx=(0, 14))
         query = self.query = tk.StringVar(master=win, value=initial)
         entry = tk.Entry(bar, textvariable=query, width=15, relief="flat", font=(FONT, 11),
-                         bg=WHITE, fg=INK, highlightthickness=1, highlightbackground=BORDER, highlightcolor=ACCENT)
+                         bg=theme.FIELD, fg=TEXT, insertbackground=TEXT, selectbackground=theme.SELECTED,
+                         selectforeground=ACCENT, highlightthickness=1, highlightbackground=LINE, highlightcolor=ACCENT)
         entry.pack(side="left", fill="x", expand=True, ipady=7)
-        tk.Button(bar, text="Clear", font=(FONT, 10, "bold"), bd=0, bg=PAPER, fg=ACCENT, cursor="hand2",
+        tk.Button(bar, text="Clear", font=(FONT, 10, "bold"), bd=0, bg=BASE, fg=ACCENT, cursor="hand2",
+                  activebackground=theme.HOVER, activeforeground=TEXT,
                   command=lambda: query.set("")).pack(side="right", padx=(10, 0))
-        footer = tk.Frame(win, bg=PAPER, padx=20, pady=13)
+        footer = tk.Frame(win, bg=BASE, padx=20, pady=13)
         footer.pack(side="bottom", fill="x")
-        tk.Button(footer, text="Close", bg=ACCENT, fg=WHITE, bd=0, padx=18, pady=7, cursor="hand2",
+        tk.Button(footer, text="Close", bg=theme.PRIMARY, fg=theme.ON_PRIMARY, bd=0, padx=18, pady=7, cursor="hand2",
+                  activebackground=ACCENT, activeforeground=theme.ON_PRIMARY,
                   command=win.destroy, font=(FONT, 10, "bold")).pack(side="right")
-        note = label(footer, "Default shortcuts. No keys sent. Searches require review.", 9, MUTED,
-                     wraplength=int(375*scale))
+        shortcuts_note = "Default shortcuts. No keys sent. Searches require review."
+        note = label(footer, shortcuts_note, 9, MUTED, wraplength=int(375*scale))
         note.pack(side="left")
 
         def browse():
@@ -955,27 +978,30 @@ class GuideDialog:
                                  "cancelled": "Cancelled. No search was sent.",
                                  "requested": "Search requested in your default browser.",
                                  "failed": "Could not open your browser."}[state])
-        tk.Button(footer, text="Review web search", command=browse, cursor="hand2", bd=0, bg=PAPER,
-                  fg=ACCENT, padx=8, pady=7, font=(FONT, 10, "bold")).pack(side="right", padx=6)
-        body = tk.Frame(win, bg=PAPER)
+        web = tk.Button(footer, text="Review web search", command=browse, cursor="hand2", bd=0, bg=BASE,
+                        activebackground=theme.HOVER, activeforeground=TEXT,
+                        fg=ACCENT, padx=8, pady=7, font=(FONT, 10, "bold"))
+        web.pack(side="right", padx=6)
+        browsers = segments(footer, browser, (("Chrome", "chrome"), ("Edge", "msedge")))
+        body = tk.Frame(win, bg=BASE)
         body.pack(fill="both", expand=True, padx=20)
-        side = tk.Frame(body, bg=WHITE)
+        side = tk.Frame(body, bg=SURFACE)
         side.pack(side="left", fill="y", padx=(0, 12))
         count = label(side, "", 9, MUTED, True)
         count.pack(anchor="w", padx=14, pady=11)
-        apps = self.apps = tk.Listbox(side, bg=WHITE, fg=INK, bd=0, width=25, font=(FONT, 11),
-                                     activestyle="none", exportselection=False, selectbackground="#d7f2e9",
+        apps = self.apps = tk.Listbox(side, bg=SURFACE, fg=TEXT, bd=0, width=25, font=(FONT, 11),
+                                     activestyle="none", exportselection=False, selectbackground=theme.SELECTED,
                                      selectforeground=ACCENT, highlightthickness=0, selectborderwidth=4)
-        scroll = ttk.Scrollbar(side, command=apps.yview)
+        scroll = ttk.Scrollbar(side, command=apps.yview, style="OCU.Vertical.TScrollbar")
         scroll.pack(side="right", fill="y")
         apps.configure(yscrollcommand=scroll.set)
         apps.pack(side="left", fill="both", expand=True)
-        viewport = self.viewport = tk.Canvas(body, bg=WHITE, highlightthickness=0, width=1, height=1)
-        detail_scroll = ttk.Scrollbar(body, command=viewport.yview)
+        viewport = self.viewport = tk.Canvas(body, bg=SURFACE, highlightthickness=0, width=1, height=1)
+        detail_scroll = ttk.Scrollbar(body, command=viewport.yview, style="OCU.Vertical.TScrollbar")
         detail_scroll.pack(side="right", fill="y")
         viewport.configure(yscrollcommand=detail_scroll.set, yscrollincrement=12)
         viewport.pack(fill="both", expand=True)
-        detail = tk.Frame(viewport, bg=WHITE, padx=18, pady=14)
+        detail = tk.Frame(viewport, bg=SURFACE, padx=18, pady=14)
         card = viewport.create_window(0, 0, anchor="nw", window=detail)
         viewport.bind("<Configure>", lambda e: viewport.itemconfigure(card, width=e.width))
         detail.bind("<Configure>", lambda e: viewport.configure(scrollregion=viewport.bbox("all")))
@@ -991,28 +1017,61 @@ class GuideDialog:
             win.bind(sequence, lambda e, d=direction: viewport.yview_scroll(d, "pages"))
         matches = []
 
+        def show_docs(site, keys):
+            from . import guide_topics
+            from .web_guides import GUIDES
+
+            def prepare(key, editor="", dialog=""):
+                command = guide_topics.command_for(site, key, browser.get(), editor, dialog)
+                win.destroy()
+                preview_topic(command)
+
+            def option(row, text, command):
+                tk.Button(row, text=text, command=command, cursor="hand2", bd=0, bg=theme.SELECTED,
+                          fg=ACCENT, activebackground=theme.HOVER, activeforeground=TEXT,
+                          padx=10, pady=6, font=(FONT, 9, "bold")).pack(side="left", padx=(0, 6))
+
+            label(detail, site, 15, TEXT, True).pack(anchor="w")
+            label(detail, GUIDES[site][0].split("/")[0], 9, MUTED).pack(anchor="w", pady=(3, 0))
+            for key in keys:
+                chapter = guide_topics.INDEX[site][key]
+                tk.Frame(detail, bg=LINE, height=1).pack(fill="x", pady=(14, 10))
+                label(detail, chapter.title, 11, TEXT, True, wraplength=int(375*scale)).pack(anchor="w")
+                label(detail, chapter.description, 10, MUTED, wraplength=int(375*scale)).pack(anchor="w", pady=(4, 8))
+                row = tk.Frame(detail, bg=SURFACE)
+                row.pack(anchor="w")
+                option(row, "Preview page", lambda k=key: prepare(k))
+                for i, (editor, dialog, tool) in enumerate(guide_topics.companions(site, key)):
+                    if i:
+                        row = tk.Frame(detail, bg=SURFACE)
+                        row.pack(anchor="w", pady=(4, 0))
+                    option(row, "With " + tool, lambda k=key, e=editor, d=dialog: prepare(k, e, d))
+
         def show(_=None):
             viewport.yview_moveto(0)
             for child in detail.winfo_children():
                 child.destroy()
             if not apps.curselection():
-                label(detail, "No local match", 14, INK, True).pack(anchor="w")
-                label(detail, "Try a shorter name, or use Review web search to look up this topic in a new tab.",
-                      10, MUTED, wraplength=int(350*scale)).pack(anchor="w", pady=8)
+                label(detail, "No local match", 14, TEXT, True).pack(anchor="w")
+                hint = ("Try an app or topic such as Python, keyboard shortcuts or mixing." if mode.get() == "Docs"
+                        else "Try a shorter name, or use Review web search to look up this topic in a new tab.")
+                label(detail, hint, 10, MUTED, wraplength=int(350*scale)).pack(anchor="w", pady=8)
                 return
             profile, commands = matches[apps.curselection()[0]]
-            label(detail, profile.title, 15, INK, True).pack(anchor="w")
+            if mode.get() == "Docs":
+                return show_docs(profile, commands)
+            label(detail, profile.title, 15, TEXT, True).pack(anchor="w")
             subtitle = "  ·  ".join(filter(None, (profile.website, profile.context)))
             if subtitle:
                 label(detail, subtitle, 9, MUTED, wraplength=int(400*scale)).pack(anchor="w", pady=(5, 0))
             for title, binding in commands:
-                tk.Frame(detail, bg=BORDER, height=1).pack(fill="x", pady=(14, 8))
-                row = tk.Frame(detail, bg=WHITE)
+                tk.Frame(detail, bg=LINE, height=1).pack(fill="x", pady=(14, 8))
+                row = tk.Frame(detail, bg=SURFACE)
                 row.pack(fill="x")
-                badge = tk.Frame(row, bg=PAPER, padx=9, pady=5)
+                badge = tk.Frame(row, bg=BASE, padx=9, pady=5)
                 badge.pack(side="right")
                 label(badge, binding, 10, ACCENT, True, wraplength=int(215*scale)).pack()
-                label(row, title, 10, INK, True, wraplength=int(161*scale)).pack(side="left")
+                label(row, title, 10, TEXT, True, wraplength=int(161*scale)).pack(side="left")
                 path = MENU_PATHS.get(profile.title, {}).get(title)
                 if path and binding != path:
                     label(detail, path, 9, MUTED, wraplength=int(360*scale)).pack(anchor="w")
@@ -1027,22 +1086,40 @@ class GuideDialog:
                   9, MUTED, wraplength=int(375*scale)).pack(anchor="w", pady=(20, 0))
 
         def refresh(*_):
-            matches[:] = search(query.get()[:120])
-            count.configure(text=f"{len(matches)} of {len(PROFILES)} guides")
+            docs = mode.get() == "Docs"
+            if docs:
+                from . import guide_topics
+                matches[:] = guide_topics.browse(query.get())
+                count.configure(text=f"{sum(len(rows) for _, rows in matches)} chapters")
+            else:
+                matches[:] = search(query.get()[:120])
+                count.configure(text=f"{len(matches)} of {len(PROFILES)} guides")
             apps.delete(0, "end")
             for profile, _ in matches:
-                apps.insert("end", "  " + profile.title)
+                apps.insert("end", "  " + (profile if docs else profile.title))
             if matches:
                 apps.selection_set(0)
                 apps.see(0)
             show()
 
+        def change_mode(*_):
+            docs = mode.get() == "Docs"
+            prompt.configure(text="Find a guide or topic" if docs else "Find an app, site or command")
+            note.configure(text="Preview in Ask first. Nothing opens until you confirm." if docs else shortcuts_note)
+            (web if docs else browsers).pack_forget()
+            (browsers if docs else web).pack(side="right", padx=6)
+            refresh()
+            entry.focus_set()
+
+        mode.trace_add("write", change_mode)
         query.trace_add("write", refresh)
         apps.bind("<<ListboxSelect>>", show)
         win.bind("<Escape>", lambda _: win.destroy())
         win.bind("<Control-f>", lambda _: entry.focus_set())
         entry.bind("<Down>", lambda _: apps.focus_set())
         refresh()
+        theme.titlebar(win)
         win.deiconify()
+        theme.titlebar(win)
         win.grab_set()
         win.after_idle(entry.focus_set)
