@@ -90,6 +90,7 @@ TITLE = re.compile(r"^OCU draft ([0-9]+) ([0-9-]+) ([0-9]+)(?: |$)")
 CHECKS = re.compile(r" checks ([0-9]{1,2})(?: |$)")
 PLAY = "Play the Password Game"
 RESUME = "Continue puzzle opening"
+FINISH = "Finish puzzle opening"
 UNDO = "Undo puzzle opening"
 
 
@@ -192,7 +193,7 @@ def exercise_rules(name, home, job, app):
             focus.clear()
             before = observe(history)
             action = {PLAY: "Play opening", "Solve the Password Game": "Solve opening",
-                      RESUME: "Continue opening", UNDO: "Undo opening"}[text]
+                      RESUME: "Continue opening", FINISH: "Finish opening", UNDO: "Undo opening"}[text]
             if text == UNDO:
                 panel.undo.invoke()
             else:
@@ -268,8 +269,17 @@ def exercise_rules(name, home, job, app):
                       and work.rule_receipt and work.rule_receipt.rule == 3, "continued after stop")
                 statuses.append(result.outcome)
                 history.append(3)
-                observe(history)
-                panel.text.set(PLAY)
+                # A valid synthetic prefix alone cannot authorize a replacement.
+                saved = work.rule_receipt
+                for mismatch in (replace(saved, rule=4), replace(saved, answer=candidate(3)),
+                                 replace(saved, identity="0" * 64)):
+                    work.rule_receipt = mismatch
+                    confirm(FINISH, "stale")
+                work.rule_receipt = saved
+                before_finish = observe(history)
+                confirm(FINISH, "handoff", 10)
+                check(observe(history) == before_finish + 1 and observe.checks == 31,
+                      "expected one complete replacement after interruption")
                 confirm(UNDO, "undone", 0)
 
                 confirm(PLAY, "handoff", 3, 4, 5, 6, 7, 8, 9, 10)

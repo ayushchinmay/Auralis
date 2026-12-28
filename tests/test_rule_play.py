@@ -146,6 +146,39 @@ class RulePlayTests(TestCase):
         self.assertIsNone(self.work.rule_receipt)
         self.assertNotIn("clear", self.commands)
 
+    def test_finish_after_stop_replaces_only_the_verified_partial_entry_once(self):
+        self.assertEqual(play.request("Finish puzzle opening"), "finish")
+        self.assertEqual(self.interact([0, 3], progress=lambda _: self.stop.set()), "interrupted")
+        self.assertTrue(play.can_finish(self.work))
+        ready = f"ready {IDENTITY} 3 symbols"
+        self.assertEqual(self.interact([ready], "finish"), "interrupted")
+        self.assertFalse(self.commands)
+        self.stop.clear()
+        for final in (3, 7, 10):
+            self.work.rule_receipt = play.Receipt(25, 154, IDENTITY, candidate(0), 3)
+            self.assertEqual(self.interact([ready, final], "finish"), "handoff" if final == 10 else "paused")
+            plan = self.work.rule_receipt.answer
+            self.assertTrue(plan.startswith(compact() + "~"))
+            self.assertEqual(self.commands, [f"finish {IDENTITY} {candidate(0)} 3", "set " + plan, "stop"])
+            self.assertFalse(play.can_finish(self.work))
+            self.assertEqual(self.interact([], "finish"), "stale")
+            self.assertFalse(self.commands)
+            self.assertEqual(self.interact([final, "cleared"], "undo"), "undone")
+
+    def test_finish_requires_same_rule_binding_and_symbol_support(self):
+        prior = play.Receipt(25, 154, IDENTITY, candidate(0), 3)
+        for reply in (3, "stale", "ready " + "b"*64 + " 3 symbols",
+                      f"ready {IDENTITY} 4 symbols", f"ready {IDENTITY} 10 symbols"):
+            self.work.rule_receipt = prior
+            self.assertIn(self.interact([reply], "finish"), ("stale", "changed"))
+            self.assertFalse(any(line.startswith("set ") for line in self.commands))
+        self.work.rule_receipt = prior
+        self.assertEqual(self.interact([], "finish", launched=True), "stale")
+        self.assertFalse(self.commands)
+        self.assertEqual(self.interact([f"ready {IDENTITY} 3 symbols", "changed"], "finish"), "uncertain")
+        self.assertIsNone(self.work.rule_receipt)
+        self.assertEqual(len(self.commands), 2)
+
     def test_cancellation_never_queues_another_move(self):
         self.assertEqual(self.interact([0, 3], progress=lambda _: self.stop.set()), "interrupted")
         self.assertEqual(self.commands, ["start", "set "+candidate(0)])
@@ -172,7 +205,7 @@ class RulePlayTests(TestCase):
             self.assertFalse(play.Receipt(pid,hwnd,IDENTITY,answer,4).valid(self.work))
 
     def test_never_resumes_or_clears_without_a_matching_record(self):
-        for action in ("continue", "undo", "other"):
+        for action in ("continue", "finish", "undo", "other"):
             for prior in (None, play.Receipt(25, 154, IDENTITY, "unknown", 3)):
                 self.work.rule_receipt = prior
                 self.assertEqual(self.interact([3], action), "stale")

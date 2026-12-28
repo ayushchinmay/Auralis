@@ -20,7 +20,7 @@ from .ollama import ModelStop, Ollama, ProbeError
 from .page_intent import Purpose as PagePurpose
 from .probe import inventory
 from .routine_panel import RoutinePanel, routine_request
-from .rule_play import LABELS as RULE_ACTIONS, NEW_GAME, new_game, request as rule_request
+from .rule_play import LABELS as RULE_ACTIONS, NEW_GAME, can_finish, new_game, request as rule_request
 from .session import Session
 from . import system_status
 from .settings_pages import PAGES as WINDOWS_PAGES, request as settings_request
@@ -1531,6 +1531,12 @@ class Panel(RoutinePanel):
                          f"The site sees the text. Stops by Rule 10. Choose {RULE_ACTIONS[task]}.")
         elif not self.work.rule_receipt:
             self.message("No verified move", "Keep the original game window connected after playing the opening.")
+        elif task == "finish":
+            if not can_finish(self.work):
+                self.message("No partial opening", "Only an unfinished step-by-step entry can be replaced.")
+                return
+            self.message("Finish in one edit", "Replace the unchanged partial entry with a moon and egg solution. "
+                         "The site sees the text. Stops by Rule 10. Choose Finish opening to confirm.")
         elif task == "undo":
             self.message("Clear this entry", "Only the unchanged game entry from this session can be cleared. "
                          "The game may keep its progress. Choose Undo opening to confirm.")
@@ -1693,6 +1699,7 @@ class Panel(RoutinePanel):
             return self.preview_rules()
         if action in RULE_ACTIONS.values():
             if (preview or automatic or not _game_browser(self)
+                    or (action == "Finish opening" and not can_finish(self.work))
                     or (action in ("Continue opening", "Undo opening") and not self.work.rule_receipt)):
                 return self.preview_rules()
         if action == "Open page" and (preview or not _tree_allowed(self) or (automatic and not self.automatic_action())):
@@ -2064,6 +2071,8 @@ class Panel(RoutinePanel):
         if action == "Open page" and not _tree_allowed(self):
             self.open_button.configure(state="disabled")
         if action == "Change VS Code" and _code_task(self)[0] == "undo" and not self.work.code_receipt:
+            self.open_button.configure(state="disabled")
+        if action == "Finish opening" and not can_finish(self.work):
             self.open_button.configure(state="disabled")
         if action in ("Continue opening", "Undo opening") and not self.work.rule_receipt:
             self.open_button.configure(state="disabled")

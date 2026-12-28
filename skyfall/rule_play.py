@@ -17,10 +17,12 @@ COMMANDS = {
     "solve the password game": "solve",
     "play password game": "start",
     "solve password game": "solve",
+    "finish puzzle opening": "finish",
     "continue puzzle opening": "continue",
     "undo puzzle opening": "undo",
 }
-LABELS = {"start": "Play opening", "solve": "Solve opening", "continue": "Continue opening", "undo": "Undo opening"}
+LABELS = {"start": "Play opening", "solve": "Solve opening", "continue": "Continue opening",
+          "finish": "Finish opening", "undo": "Undo opening"}
 NEW_GAME = "Open & solve"
 READY = re.compile(r"ready ([0-9a-f]{64}) ([0-9]|10)( symbols)?")
 
@@ -56,6 +58,13 @@ class Receipt:
                      any(candidate(i) == self.answer for i in range(min(10, self.rule + 1)))))
 
 
+def can_finish(work):
+    from .rule_solver import complete
+    prior = work.rule_receipt
+    return (type(prior) is Receipt and prior.valid(work) and prior.rule < 10
+            and not complete(prior.answer))
+
+
 def _send(child, line):
     child.stdin.write((line + "\n").encode("ascii"))
     child.stdin.flush()
@@ -75,6 +84,9 @@ def exchange(work, child, receive, task, check, stop, progress, *, launched=Fals
     if task not in LABELS or (not fresh and (type(prior) is not Receipt or not prior.valid(work))):
         work.rule_receipt = None
         return "stale"
+    finishing = task == "finish"
+    if finishing and (launched or not can_finish(work)):
+        return "stale"
     identity = prior.identity if prior else None
     last = prior.rule if prior else 0
     answer = prior.answer if prior else ""
@@ -84,7 +96,10 @@ def exchange(work, child, receive, task, check, stop, progress, *, launched=Fals
     pending = False
     try:
         check()
-        _send(child, "start" if not prior else f"resume {identity} {answer}")
+        if finishing:
+            _send(child, f"finish {identity} {answer} {last}")
+        else:
+            _send(child, "start" if not prior else f"resume {identity} {answer}")
         while True:
             line = receive(cancelled=stop)
             if line.startswith("part "):
@@ -102,7 +117,9 @@ def exchange(work, child, receive, task, check, stop, progress, *, launched=Fals
                     work.rule_receipt = None
                 return line
             match = READY.fullmatch(line)
-            if not match or (identity and (identity != match[1] or match[3])):
+            if not match or (identity and identity != match[1]):
+                raise Refused()
+            if identity and bool(match[3]) != (finishing and not pending):
                 raise Refused()
             identity, rule = match[1], int(match[2])
             if pending:
@@ -114,7 +131,7 @@ def exchange(work, child, receive, task, check, stop, progress, *, launched=Fals
                 if progress:
                     progress(rule)
             check()
-            if not count and ((not prior and rule > 3) or (prior and rule < last)):
+            if not count and ((not prior and rule > 3) or (prior and rule < last) or (finishing and rule != last)):
                 if prior:
                     work.rule_receipt = None
                 _send(child, "stop")
@@ -136,7 +153,7 @@ def exchange(work, child, receive, task, check, stop, progress, *, launched=Fals
             if count >= limit:
                 _send(child, "stop")
                 return "limit"
-            if task == "solve":
+            if task in ("solve", "finish"):
                 proposal = planned(datetime.now(timezone.utc)) if match[3] else candidate(9)
             else:
                 proposal = candidate(rule)
@@ -167,6 +184,8 @@ def run(work, task, boundary, stop, *, progress=None):
         raise ProbeError("tabs_window")
     if task not in ("start", "solve") and (type(work.rule_receipt) is not Receipt or not work.rule_receipt.valid(work)):
         work.rule_receipt = None
+        return "stale"
+    if task == "finish" and not can_finish(work):
         return "stale"
     status = None
     with DispatchGuard(boundary, stop, target_focus=handle) as guard:

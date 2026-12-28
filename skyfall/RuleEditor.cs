@@ -348,16 +348,22 @@ static partial class BrowserNav
             if (line == null || line == "stop") return 0;
             bool resume = line != "start";
             Require(!launched || !resume);
-            Require(!resume || Regex.IsMatch(line,@"\Aresume [a-f0-9]{64} [A-Za-z0-9!]{1,64}(?:~[0-7])?\z"));
+            // Finish binds the observed rule as well as the exact prefix and editor.
+            bool finishing = line.StartsWith("finish ",StringComparison.Ordinal);
+            if (finishing)
+                Require(Regex.IsMatch(line,@"\Afinish [a-f0-9]{64} [A-Za-z0-9!]{1,64} [0-9]\z"));
+            else Require(!resume || Regex.IsMatch(line,@"\Aresume [a-f0-9]{64} [A-Za-z0-9!]{1,64}(?:~[0-7])?\z"));
             string expected = resume ? GameEntry(line.Split(' ')[2],false,true) : "";
             var view = FirstView();
             if (resume) {
                 stage = "stale";
                 Require(view.identity == line.Split(' ')[1]);
+                if (finishing) Require(expected.Length < Opening.Length && view.number == line.Split(' ')[3][0] - '0'
+                                       && view.field.Current.ControlType == ControlType.Edit);
             }
             Require(view.Matches(expected));
             stage = "changed";
-            bool symbols = !resume && (view.field.Current.ControlType == ControlType.Edit ||
+            bool symbols = (!resume || finishing) && (view.field.Current.ControlType == ControlType.Edit ||
                                        (launched && IsWindowUnicode(root)));
             int writes = 0;
             while (true) {
@@ -366,9 +372,9 @@ static partial class BrowserNav
                 Console.Out.Flush();
                 line = Console.ReadLine();
                 if (line == null || line == "stop") return 0;
-                Require(++writes <= (launched ? 1 : 8));
+                Require(++writes <= (launched || finishing ? 1 : 8));
                 if (line == "clear") {
-                    Require(resume);
+                    Require(resume && !finishing);
                     WriteRule(view,expected,"");
                     Console.WriteLine("cleared");
                     Console.Out.Flush();
@@ -376,7 +382,8 @@ static partial class BrowserNav
                 }
                 Require(view.number < 10 && line.StartsWith("set ",StringComparison.Ordinal));
                 string token = line.Substring(4);
-                string next = GameEntry(token,launched,symbols && writes == 1);
+                Require(!finishing || token.Contains("~"));
+                string next = GameEntry(token,launched || finishing,symbols && writes == 1);
                 Require(next != expected);
                 view = WriteRule(view,expected,next,token == Opening || token.Contains("~"));
                 expected = next;

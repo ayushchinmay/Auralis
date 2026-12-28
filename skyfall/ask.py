@@ -538,7 +538,7 @@ class Workspace:
             "editor": ("Editor unavailable", "Use a blank, visible game editor. This browser layout may be unsupported."),
             "changed": ("Game changed", "Could not verify the game. No further actions will run."),
             "paused": ("No new rule", "Check the game. You can review undo or continue if the next rule appears."),
-            "limit": ("Move limit reached", "Use “Continue puzzle opening” after reviewing the game."),
+            "limit": ("Move limit reached", "Review the game, then use “Finish puzzle opening” for one edit or “Continue puzzle opening” for steps."),
             "stale": ("Game changed", "The page, editor or text no longer matches. No edits were sent."),
             "uncertain": ("Check the game", "An edit may have gone through. No automatic retry."),
             "interrupted": ("Stopped", "No more moves queued. Check the editor before continuing."),

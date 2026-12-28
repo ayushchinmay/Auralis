@@ -1665,6 +1665,11 @@ or automatically remove them.
 4. At Rule 10, take over in the browser. The app leaves human verification
    and all subsequent rules to you. If the move limit was reached earlier,
    try “Continue puzzle opening” and click **Continue opening**.
+   After a stop or move limit, you can also say or type **Finish puzzle opening**
+   and click **Finish opening**. This replaces a verified partial entry in one
+   edit with the planned opening including the moon and egg. The same tab,
+   editor, visible rule and text must still match. An unconfirmed edit cannot
+   be resumed. Undo clears the replacement and leaves the editor empty.
 
 To clear the last verified entry, keep the same connection, type “Undo
 puzzle opening” and click **Undo opening**. The text must still match.
