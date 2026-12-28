@@ -262,6 +262,11 @@ def drive(root):
         reload_ai, = [w for w in idle.master.winfo_children() if w.winfo_class() == 'Checkbutton']
         assert not root.getboolean(root.getvar(reload_ai.cget('variable')))
         reload_ai.invoke()
+        if sys.platform == 'win32':
+            speech, = [w for w in children(root) if w.winfo_class() == 'Checkbutton'
+                       and w.cget('text') == 'Prepare AI while I speak']
+            assert not root.getboolean(root.getvar(speech.cget('variable')))
+            speech.invoke()
         port, = [w for w in entries if w.get() == 'http://127.0.0.1:11434']
         port.delete(0, 'end')
         port.insert(0, 'https://external.invalid')
@@ -284,6 +289,10 @@ def drive(root):
         press('Settings')
         assert any(w.winfo_class() == 'TEntry' and w.get() == 'http://127.0.0.1:11555' for w in children(root))
         if sys.platform == 'win32':
+            speech, = [w for w in children(root) if w.winfo_class() == 'Checkbutton'
+                       and w.cget('text') == 'Prepare AI while I speak']
+            expected = json.loads((profile/'data/config.local.yaml').read_bytes())['ollama'].get('prepare_on_voice', False)
+            assert root.getboolean(root.getvar(speech.cget('variable'))) == expected
             press('Cursor & overlays')
             task, = [w for w in children(root) if w.winfo_class() == 'Checkbutton'
                      and w.cget('text') == 'Show task progress by the cursor']
@@ -311,7 +320,7 @@ with patch.object(tk.Tk,'mainloop',drive), patch('tkinter.messagebox.showerror',
 def main():
     if not branch().startswith("lab/"):
         raise SystemExit("Use a lab branch.")
-    setup = Path("artifacts/distributions/Open-Computer-Use-0.163.0-Setup.pyw").resolve(strict=True)
+    setup = Path("artifacts/distributions/Open-Computer-Use-0.164.0-Setup.pyw").resolve(strict=True)
     with (nullcontext() if os.name == "nt" else private_x11()), TemporaryDirectory() as temp:
         home = Path(temp).resolve()
         env = dict(os.environ, LOCALAPPDATA=str(home), HOME=str(home), USERPROFILE=str(home))
@@ -327,7 +336,7 @@ def main():
 
         check(invoke(setup, "status") == "Not installed" and not root.exists(), "profile")
         invoke("-c", DRIVER, setup, "install", root)
-        check(invoke(setup, "status") == "Installed 0.163.0", "version")
+        check(invoke(setup, "status") == "Installed 0.164.0", "version")
         config = root/"data/config.yaml"
         data = json.loads(config.read_bytes())
         data["ollama"]["panel_inventory"] = False
@@ -350,7 +359,7 @@ def main():
         prior["version"] = "0.28.0"
         record.write_text(json.dumps(prior), encoding="utf8")
         invoke("-c", DRIVER, setup, "update", root)
-        check(invoke(setup, "status") == "Installed 0.163.0", "update")
+        check(invoke(setup, "status") == "Installed 0.164.0", "update")
         invoke("-c", DRIVER, launcher, "restart", root)
         invoke("-c", DRIVER, setup, "uninstall", root)
         check(invoke(setup, "status") == "Not installed", "uninstall")

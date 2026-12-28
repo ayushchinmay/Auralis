@@ -1,5 +1,32 @@
 # Open Computer Use measurements
 
+## Windows 0.164.0 installer
+
+The [Windows x64 installer](SHA256SUMS-0.164.0.txt) upgraded a temporary
+0.163.0 profile without changing its preferences or saved routine. The
+voice preparation switch started off, was enabled in Settings and stayed
+enabled after restart. Uninstall kept the synthetic note, routine,
+settings and previous version for recovery.
+
+A separate migration from 0.29.0 tested an update while locked, startup
+without system Python on PATH, refusal of a modified runtime and clean
+reinstallation. The panel appeared in 1,255 and 1,102 ms after migration
+and 1,197 ms after reinstall. In three simulated UI Automation stalls,
+polling stopped the lookup in 7.2 to 23.8 ms. Across six trials with and
+without polling, the overlay disappeared in 6.0 to 7.4 ms. These times
+exclude physical input latency.
+
+Run `python -B -m benchmarks.windows_setup_lab 72f92ee62cd8dec1bade1907e7ac031fa93b0394c001619687e14a3380fcd83a`
+and `python -B -m benchmarks.windows_upgrade_lab` on the Windows lab branch.
+
+The same EXE passed `python -B -m benchmarks.windows_milestone` on
+private Windows desktops. The direct paired search took 6.96 s, verified
+two rings and stopped on simulated interruption. The spoken menu route
+took 10.63 s. Repeat checks took 1.01 and 1.04 s respectively. Neither
+used a model or triggered decoy controls. Separate qwen3.5:4b trials
+verified four VS Code view requests and ten Chrome permission page
+requests, including eight synthetic speech checks.
+
 ## Windows lab - Prepare AI during speech
 
 Run `python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-topic-voice`.
