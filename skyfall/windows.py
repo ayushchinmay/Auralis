@@ -111,7 +111,7 @@ class PreparedHelpers:
 
 
 # Compilation for a source install's Prepare AI stays independent of voice.
-BUNDLE_NAMES = PreparedHelpers.names + VOICE_HELPERS + ("BrowserNav", "EditorNav", "TreeNav")
+BUNDLE_NAMES = PreparedHelpers.names + VOICE_HELPERS + ("BrowserNav", "EditorNav", "TreeNav", "SettingsPage")
 
 
 def parse_step(line, index, number):
@@ -150,7 +150,7 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     if name not in ("ViewerFixture", "TabBridge", "Annotations", "ControlBridge", "ControlFixture", "BrowserNav", "EditorNav", "TreeNav",
                     "ReactionLab", "VisionFixture", "InkDemo", "FilterBridge", "SearchFixture",
                     "SpeechBridge", "SpeechSample", "VoiceInput", "VoiceFixture", "ViewBridge", "ViewFixture",
-                    "ViewVisibility", "WakeBridge", "WakeSample", "TabExploreFixture"):
+                    "ViewVisibility", "WakeBridge", "WakeSample", "TabExploreFixture", "SettingsPage"):
         raise ProbeError("native_blocked")
     lab = ("ControlFixture", "ReactionLab", "VisionFixture", "InkDemo", "SearchFixture",
            "SpeechSample", "VoiceFixture", "ViewFixture", "ViewVisibility", "WakeSample", "TabExploreFixture")
@@ -229,6 +229,16 @@ def compiled_helper(run, name, *, offscreen_controls=False, fresh=False):
     try:
         with TemporaryDirectory(dir=run.directory) as temp:
             program = Path(temp).resolve() / (name + ".exe")
+            if name == "SettingsPage":
+                from .settings_pages import catalog_resource
+                pages = program.with_name("settings.txt")
+                pages.write_bytes(catalog_resource())
+                extras.append("/resource:" + str(pages) + ",settings.pages")
+                metadata = Path(os.environ["WINDIR"]) / "System32/WinMetadata"
+                references.extend(str(framework / ref) for ref in
+                                  ("System.Runtime.dll", "System.Runtime.WindowsRuntime.dll"))
+                references.extend(str(metadata / f"Windows.{ref}.winmd") for ref in
+                                  ("Foundation", "System", "Storage"))
             if name == "EditorNav":
                 from .editors import office_resource
                 routes = program.with_name("ribbon.txt")

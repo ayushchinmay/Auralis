@@ -263,6 +263,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 tools = named_commands()
                 phrases.update(tools)
                 phrases.update(purpose_commands())
+                from .settings_pages import vocabulary as settings_commands
+                phrases.update((phrase, phrase) for phrase in settings_commands())
                 for name in ("Chrome", "Edge"):
                     for action in ("Open and solve Sudoku", "Open Sudoku", "Solve Sudoku", "Solve this Sudoku",
                                    "Next Sudoku move", "Undo Sudoku"):

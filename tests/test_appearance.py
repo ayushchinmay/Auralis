@@ -1,8 +1,7 @@
-from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from skyfall.appearance import AppearanceDialog, Change, Gnome, KEY, SCHEMA, State, TASK, Unavailable
+from skyfall.appearance import Change, Gnome, KEY, SCHEMA, State, TASK, Unavailable
 
 
 class AppearanceTests(unittest.TestCase):
@@ -111,8 +110,16 @@ class AppearanceTests(unittest.TestCase):
                 self.assertEqual(run.call_args.kwargs["timeout"], 2)
 
     def test_windows_only_opens_fixed_settings_page_when_requested(self):
-        dialog = SimpleNamespace(win=Mock(), note=Mock())
-        with patch("skyfall.appearance.os.startfile", create=True) as launch:
-            AppearanceDialog.open_colors(dialog)
-            launch.assert_called_once_with("ms-settings:colors")
-            dialog.win.destroy.assert_called_once()
+        from skyfall.panel import Panel
+        from skyfall.settings_pages import request, PAGES
+        panel = Mock(busy=False, closing=False, target_image=None)
+        panel.pid_text.get.return_value = ""
+        dialog = Mock()
+        with patch("skyfall.panel.input_boundary", return_value=(2, 5)):
+            panel.work.pid = 42
+            Panel.open_colors(panel, dialog)
+            panel.dispatch_settings.assert_not_called()
+            panel.work.pid = None
+            Panel.open_colors(panel, dialog)
+            panel.dispatch_settings.assert_called_once_with("Open Windows color settings", (2, 5), dialog)
+            self.assertIs(request(panel.dispatch_settings.call_args.args[0]), PAGES["colors"])

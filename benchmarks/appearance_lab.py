@@ -35,16 +35,17 @@ def main():
         root.geometry("+-8000+10")
         root.update()
         try:
-            with patch("skyfall.appearance.os.startfile") as launch:
+            with patch.object(Panel, "open_colors") as launch:
                 for mode in ("light", "dark"):
-                    dialog = AppearanceDialog(root, mode)
+                    dialog = AppearanceDialog(root, mode, on_colors=launch)
                     dialog.win.geometry("+-8000+10")
                     root.update()
                     check(dialog.change is None and dialog.action["text"] == "Open Colors"
                           and mode.title() in dialog.note["text"], "unexpected Windows preview")
                     launch.assert_not_called()
                     dialog.action.invoke()
-                    launch.assert_called_once_with("ms-settings:colors")
+                    launch.assert_called_once_with(dialog)
+                    dialog.win.destroy()
                     launch.reset_mock()
                 print("Verified both guidance dialogs with Windows Settings launch mocked.")
         finally:

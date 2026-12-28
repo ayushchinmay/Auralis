@@ -84,7 +84,7 @@ class Change:
 
 
 class AppearanceDialog:
-    def __init__(self, parent, mode):
+    def __init__(self, parent, mode, *, on_colors=None):
         import tkinter as tk
         from .preferences import ACCENT, FONT, INK, MUTED, PAPER, WHITE, label
 
@@ -108,8 +108,9 @@ class AppearanceDialog:
         if sys.platform == "win32":
             self.note.configure(text=f"In Personalization → Colors, set Choose your mode to {mode.title()}. "
                                      "You make the change in Windows Settings.")
-            self.action.configure(text="Open Colors", command=self.open_colors)
-            self.action.pack(side="right")
+            if on_colors is not None:
+                self.action.configure(text="Open Colors", command=lambda: on_colors(self))
+                self.action.pack(side="right")
         else:
             try:
                 self.change = change = Change(Gnome(), mode)
@@ -127,14 +128,6 @@ class AppearanceDialog:
                     self.action.pack(side="right")
         win.grab_set()
         close.focus_set()
-
-    def open_colors(self):
-        try:
-            os.startfile("ms-settings:colors")
-        except OSError:
-            self.note.configure(text="Open Settings → Personalization → Colors manually.")
-        else:
-            self.win.destroy()
 
     def confirm(self):
         from .linux_input import X11Boundary, X11Guard

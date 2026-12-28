@@ -1,5 +1,34 @@
 # Open Computer Use measurements
 
+## Windows Settings in 0.108.0
+
+The installed panel ran on an inactive desktop. Windows speech recognition
+matched three synthesized Zira requests for Sound, Bluetooth and refresh
+rate. The Apps picker previewed Home, Sound and Display. The launch
+boundary was intercepted for the panel test. That test covered the
+Colors dialog, the two automatic permissions separately and together,
+cancellation, a substituted URI, and accepted, uncertain and rejected
+outcomes. No language model ran.
+
+The installed native helper separately queried the local Settings
+registration, rejected an unlisted destination and a query string,
+and stopped when its approval pipe closed. A disposable WPF fixture
+loaded its UI Automation matcher. The same Sound heading was recognized
+twice. Plain text, a matching button, duplicate headings, a disabled
+heading, a subheading and the wrong process did not establish a match.
+
+These checks did not open the real Settings app, measure its launch
+latency, or establish which pages a particular Windows version exposes.
+There is no competitor measurement in this milestone.
+
+The installer upgraded a disposable profile from 0.107.0. Restart and
+uninstall preserved the recovery copy, preferences, routine and test
+note. The first run stopped at an outdated checkbox label in the test.
+The same installer passed after the test used the current label.
+
+To reproduce on a Windows lab branch with the installer built, run
+`python -B -m benchmarks.editor_navigation_lab --installed settings/heading settings/navigation`.
+
 ## Windows settings trees in 0.107.0
 
 In separate blank KiCad 10 profiles, the installed panel recognized a

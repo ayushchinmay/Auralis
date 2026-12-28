@@ -1,0 +1,292 @@
+// One catalog page through the Windows Settings protocol. No commands,
+// synthetic input or preference modification.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Automation;
+using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
+using Windows.Foundation;
+using Windows.System;
+
+static class SettingsPage
+{
+    const string Family = "windows.immersivecontrolpanel_cw5n1h2txyewy";
+    const string DelegateId = "{4ed3a719-cea8-4bd9-910d-e252f997afc2}";
+    [StructLayout(LayoutKind.Sequential)]
+    struct InputInfo { public uint size, tick; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref InputInfo info);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out int pid);
+    [DllImport("kernel32.dll")] static extern SafeProcessHandle OpenProcess(uint access,bool inherit,int pid);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+    static extern int GetPackageFamilyName(SafeProcessHandle process,ref uint size,StringBuilder family);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]
+    static extern bool QueryFullProcessImageName(SafeProcessHandle process,uint flags,StringBuilder path,ref uint size);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]
+    static extern uint GetSystemWindowsDirectory(StringBuilder directory,uint size);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+    static extern int GetPackagePathByFullName(string name,ref uint size,StringBuilder path);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+    static extern int PackageFamilyNameFromFullName(string name,ref uint size,StringBuilder family);
+
+    static string WindowsFolder()
+    {
+        var path = new StringBuilder(512);
+        uint count = GetSystemWindowsDirectory(path,(uint)path.Capacity);
+        if (count == 0 || count >= path.Capacity) throw new InvalidOperationException();
+        return path.ToString();
+    }
+
+    static bool Installed(string package,string folder)
+    {
+        if (String.IsNullOrEmpty(package) || package.Length > 256) return false;
+        var buffer = new StringBuilder(512);
+        uint size = (uint)buffer.Capacity;
+        if (PackageFamilyNameFromFullName(package,ref size,buffer) != 0 || buffer.ToString() != Family)
+            return false;
+        size = (uint)buffer.Capacity;
+        return GetPackagePathByFullName(package,ref size,buffer) == 0 &&
+               String.Equals(buffer.ToString(),folder,StringComparison.OrdinalIgnoreCase) &&
+               File.Exists(Path.Combine(folder,"SystemSettings.exe"));
+    }
+
+    static bool NoOverrides(RegistryView view)
+    {
+        const string choice = @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\ms-settings\";
+        using (var user = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,view)) {
+            foreach (string key in new[] { @"Software\Classes\ms-settings",
+                @"Software\Classes\CLSID\" + DelegateId,choice + "UserChoice",choice + "UserChoiceLatest" }) {
+                using (var entry = user.OpenSubKey(key,false))
+                    if (entry != null) return false;
+            }
+        }
+        return true;
+    }
+
+    static object Raw(RegistryKey key,string name)
+    {
+        return key.GetValue(name,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
+    }
+
+    // Windows delegates this reserved protocol to a system component. A
+    // package-specific protocol query alone rejects that arrangement. Pin
+    // both the machine registration and its effective read-only view.
+    static bool Registered(RegistryKey classes,string windows)
+    {
+        using (var scheme = classes.OpenSubKey("ms-settings",false))
+        using (var shell = scheme.OpenSubKey("shell",false))
+        using (var open = shell.OpenSubKey("open",false))
+        using (var command = open.OpenSubKey("command",false))
+        using (var server = classes.OpenSubKey(@"CLSID\" + DelegateId + @"\InProcServer32",false)) {
+            string dll = Path.Combine(windows,@"System32\windows.system.launcher.dll");
+            return Raw(scheme,"URL Protocol") != null &&
+                (Raw(shell,"") == null || (string)Raw(shell,"") == "open") &&
+                (string)Raw(open,"ContractId") == "Windows.Protocol" &&
+                (string)Raw(open,"ActivatableClassId") == "microsoft.windows.immersivecontrolpanel" &&
+                Raw(command,"") == null && String.Equals((string)Raw(command,"DelegateExecute"),
+                    DelegateId,StringComparison.OrdinalIgnoreCase) &&
+                String.Equals((string)Raw(server,""),dll,StringComparison.OrdinalIgnoreCase) &&
+                File.Exists(dll) && Installed((string)Raw(open,"PackageId"),Path.Combine(windows,"ImmersiveControlPanel"));
+        }
+    }
+
+    static bool TrustedHandler()
+    {
+        if (!Environment.Is64BitProcess || !NoOverrides(RegistryView.Registry64) ||
+            !NoOverrides(RegistryView.Registry32)) return false;
+        string windows = WindowsFolder();
+        using (var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,RegistryView.Registry64))
+        using (var classes = machine.OpenSubKey(@"Software\Classes",false))
+        using (var effective = RegistryKey.OpenBaseKey(RegistryHive.ClassesRoot,RegistryView.Registry64))
+            return Registered(classes,windows) && Registered(effective,windows);
+    }
+
+    static bool Allowed(string requested)
+    {
+        var pages = new HashSet<string>(StringComparer.Ordinal);
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("settings.pages")) {
+            if (stream == null || stream.Length == 0 || stream.Length > 32768) return false;
+            using (var reader = new StreamReader(stream,Encoding.ASCII,false)) {
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                    if (!Regex.IsMatch(line,@"\Ams-settings:[a-z0-9-]{0,80}\z") || !pages.Add(line))
+                        return false;
+            }
+        }
+        return pages.Contains(requested);
+    }
+
+    static T Result<T>(IAsyncOperation<T> operation, int timeout)
+    {
+        var timer = Stopwatch.StartNew();
+        while (operation.Status == AsyncStatus.Started) {
+            if (timer.ElapsedMilliseconds >= timeout) {
+                operation.Cancel();
+                throw new TimeoutException();
+            }
+            Thread.Sleep(10);
+        }
+        return operation.GetResults();
+    }
+
+    static bool Supported(Uri page)
+    {
+        return TrustedHandler() && Result(Launcher.QueryUriSupportAsync(page,LaunchQuerySupportType.Uri),1800)
+            == LaunchQuerySupportStatus.Available;
+    }
+
+    static bool SameInput(uint tick)
+    {
+        var info = new InputInfo { size = (uint)Marshal.SizeOf(typeof(InputInfo)) };
+        return GetLastInputInfo(ref info) && info.tick == tick;
+    }
+
+    static bool Approved(string line,out uint tick)
+    {
+        tick = 0;
+        if (line == null || !Regex.IsMatch(line,@"\Ago [0-9]{1,10} [1-9][0-9]{0,18}\z")) return false;
+        string[] fields = line.Split(' ');
+        long hwnd;
+        if (!uint.TryParse(fields[1],out tick) || !long.TryParse(fields[2],out hwnd)) return false;
+        var window = new IntPtr(hwnd);
+        return IsWindowVisible(window) && !IsIconic(window) && GetForegroundWindow() == window && SameInput(tick);
+    }
+
+    // The .NET Framework wrapper predates UIA_HeadingLevelPropertyId.
+    // Project just the read-only UIAutomationClient.h calls needed to test
+    // for a unique, visible level-one heading. A matching link, card,
+    // navigation entry or ordinary text block cannot verify a destination.
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee")]
+    interface IAutomation {
+        void _VtblGap1_3();
+        IElement ElementFromHandle(IntPtr window);
+        void _VtblGap2_16();
+        ICondition CreatePropertyCondition(int id,[MarshalAs(UnmanagedType.Struct)] object value);
+        void _VtblGap3_1();
+        ICondition CreateAndCondition(ICondition a,ICondition b);
+    }
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("352ffba8-0973-437c-a61f-f64cafd81df9")]
+    interface ICondition {}
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("d22108aa-8ac5-49a5-837b-37bbb3d7591e")]
+    interface IElement {
+        void _VtblGap1_1();
+        [return: MarshalAs(UnmanagedType.SafeArray,SafeArraySubType=VarEnum.VT_I4)]
+        int[] GetRuntimeId();
+        void _VtblGap2_1();
+        IElements FindAll(int scope,ICondition condition);
+    }
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("14314595-b4bc-4055-95f2-58f2e42c9855")]
+    interface IElements {
+        int Length();
+        IElement GetElement(int index);
+    }
+
+    static int[] MatchHeading(IAutomation api,IntPtr window,int pid,string heading)
+    {
+        const int HeadingLevelProperty = 30173, LevelOne = 80051;
+        var filter = api.CreatePropertyCondition(AutomationElement.ProcessIdProperty.Id,pid);
+        foreach (var condition in new[] {
+            api.CreatePropertyCondition(AutomationElement.IsPasswordProperty.Id,false),
+            api.CreatePropertyCondition(AutomationElement.IsEnabledProperty.Id,true),
+            api.CreatePropertyCondition(AutomationElement.IsOffscreenProperty.Id,false),
+            api.CreatePropertyCondition(AutomationElement.ControlTypeProperty.Id,ControlType.Text.Id),
+            api.CreatePropertyCondition(HeadingLevelProperty,LevelOne),
+            api.CreatePropertyCondition(AutomationElement.NameProperty.Id,heading)
+        }) filter = api.CreateAndCondition(filter,condition);
+        var matches = api.ElementFromHandle(window).FindAll((int)TreeScope.Descendants,filter);
+        return matches.Length() == 1 ? matches.GetElement(0).GetRuntimeId() : null;
+    }
+
+    static string Heading(IAutomation api,string heading)
+    {
+        IntPtr window = GetForegroundWindow();
+        int pid;
+        if (window == IntPtr.Zero || !IsWindowVisible(window) || IsIconic(window) ||
+            GetWindowThreadProcessId(window,out pid) == 0) return null;
+        using (var process = OpenProcess(0x1000,false,pid)) { // PROCESS_QUERY_LIMITED_INFORMATION
+            var buffer = new StringBuilder(512);
+            uint size = (uint)buffer.Capacity;
+            if (process.IsInvalid || GetPackageFamilyName(process,ref size,buffer) != 0 ||
+                buffer.ToString() != Family) return null;
+            size = (uint)buffer.Capacity;
+            if (!QueryFullProcessImageName(process,0,buffer,ref size) || !String.Equals(buffer.ToString(),
+                Path.Combine(WindowsFolder(),@"ImmersiveControlPanel\SystemSettings.exe"),
+                StringComparison.OrdinalIgnoreCase) || GetForegroundWindow() != window) return null;
+            int[] id = MatchHeading(api,window,pid,heading);
+            int owner;
+            if (id == null || id.Length == 0 || GetForegroundWindow() != window ||
+                GetWindowThreadProcessId(window,out owner) == 0 || owner != pid) return null;
+            return pid + "|" + window.ToInt64() + "|" + String.Join(",",id);
+        }
+    }
+
+    static bool Verified(string heading,uint tick)
+    {
+        // Do not let an unresponsive provider delay an accepted handoff.
+        bool verified = false;
+        var observer = new Thread(new ThreadStart(delegate {
+            try {
+                var timer = Stopwatch.StartNew();
+                var cls = Type.GetTypeFromCLSID(new Guid("e22ad333-b25f-460c-83d0-0581107395c9"),true);
+                var api = (IAutomation)Activator.CreateInstance(cls);
+                string prior = null;
+                while (timer.ElapsedMilliseconds < 3000 && SameInput(tick)) {
+                    string current = Heading(api,heading);
+                    if (current != null && current == prior && SameInput(tick)) {
+                        verified = true;
+                        return;
+                    }
+                    prior = current;
+                    Thread.Sleep(140);
+                }
+            } catch (Exception) { /* No verification is safer than a guessed match. */ }
+        })) { IsBackground = true };
+        observer.Start();
+        return observer.Join(3200) && verified;
+    }
+
+    static string Run(string[] args)
+    {
+        bool probe = args.Length == 2 && args[0] == "probe";
+        if (!probe && (args.Length != 3 || args[0] != "open" ||
+            !Regex.IsMatch(args[2],@"\A[A-Za-z0-9][A-Za-z0-9 &'(),.+/-]{0,79}\z"))) return "unavailable";
+        if (!Allowed(args[1])) return "unavailable";
+        var page = new Uri(args[1],UriKind.Absolute);
+        if (page.AbsoluteUri != args[1] || !Supported(page)) return "unavailable";
+        if (probe) return "available";
+        Console.WriteLine("ready");
+        Console.Out.Flush();
+        string approval = Console.ReadLine();
+        uint tick;
+        if (!Approved(approval,out tick)) return "cancelled";
+        try {
+            if (!Supported(page) || !TrustedHandler()) return "failed";
+            if (!Approved(approval,out tick)) return "cancelled";
+        } catch (Exception) { return "failed"; }
+        try {
+            if (!Result(Launcher.LaunchUriAsync(page),3000)) return "failed";
+        } catch (Exception) { return "uncertain"; }
+        try { return Verified(args[2],tick) ? "verified" : "accepted"; }
+        catch (Exception) { return "accepted"; }
+    }
+
+    [MTAThread]
+    static int Main(string[] args)
+    {
+        string reply;
+        try { reply = Run(args); }
+        catch (Exception) { reply = "unavailable"; }
+        Console.WriteLine(reply);
+        Console.Out.Flush();
+        return 0;
+    }
+}

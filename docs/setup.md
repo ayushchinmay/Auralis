@@ -1,4 +1,39 @@
-# Install Open Computer Use 0.107.0
+# Install Open Computer Use 0.108.0
+
+## Open a Windows Settings page
+
+In **Ask**, leave the PID empty. Choose **Apps ▾** to preview Windows
+Settings, Sound or Display, or type a request. Enter and voice preview
+by default. Choose **Open Settings** to send a single request to Windows.
+You make any preference changes yourself.
+
+| Try saying | Requested page |
+| --- | --- |
+| “Where can I choose my speakers in Windows?” | System → Sound |
+| “Open volume mixer” | System → Sound → Volume mixer |
+| “Open Bluetooth settings in Windows” | Bluetooth & devices |
+| “Where can I make text bigger in Windows?” | Accessibility → Text size |
+| “Open startup apps” | Apps → Startup |
+| “Where can I change my refresh rate?” | System → Display → Advanced display |
+
+For hands-free navigation, enable **Open tools, tabs or Settings on Enter
+or voice** and **Start apps if needed** together. Both permissions also
+apply to other supported app requests. Choose **Voice → Arm wake phrase**,
+say “Hey cursor”, wait for Listening, then say one of the examples.
+The [built-in list](../skyfall/settings_pages.py) covers 40 specific
+destinations plus Home. Speech accepts 26 phrases. Type other supported
+questions. These routes need no language model or network connection.
+
+**Page confirmed** means the app saw a matching heading in the foreground
+Settings window. **Check Windows Settings** means the destination remains
+unconfirmed. Windows version, hardware, language or policy can affect
+availability. [Microsoft documents a Windows 11 exception](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings#system)
+for refresh rate. If Windows stops at Display, choose **Advanced display**.
+
+Moving the mouse or pressing Esc before the handoff cancels the request.
+After handoff, Windows may still open the page. The cursor sends no
+follow-up clicks. If Settings was already open, use its Back button to
+return, or close the window yourself.
 
 ## Find a tab by its controls
 
@@ -85,8 +120,7 @@ button for an explicit app request allows one startup. A tool question
 like “Where is the task manager in Chrome?” normally requires a running
 app. Enable **Start apps if needed** to allow startup for tool requests.
 
-For hands-free startup, enable both **Open tools or switch tabs by title
-in named apps on Enter or voice** and **Start apps if needed**. Choose **Voice → Arm wake phrase**,
+For hands-free startup, enable both **Open tools, tabs or Settings on Enter or voice** and **Start apps if needed**. Choose **Voice → Arm wake phrase**,
 say “Hey cursor”, wait for Listening and say “Open Chrome”. Try speech
 with the switches off first. Both permissions reset when you pick a
 window, edit the PID, change modes or restart.
@@ -164,8 +198,7 @@ mode, window or PID clears it.
 
 For hands-free use, select the saved routine, review all its steps and
 enable **Allow voice and Enter this session**. Close the dialog and
-enable **Open tools or switch tabs by title in named apps on Enter or
-voice**. If the routine explicitly opens an app or a tool needs to start
+enable **Open tools, tabs or Settings on Enter or voice**. If the routine explicitly opens an app or a tool needs to start
 a closed app, also enable **Start apps if needed**. Use **Voice → Arm
 wake phrase**, say “Hey cursor”, wait for Listening and say “Run routine
 Morning setup”. Typing the same command and pressing Enter works too.
@@ -207,7 +240,7 @@ work with local AI off. You can type or speak common descriptions.
 **Preview** shows the resolved views. Choose the Open button for one
 app or **Run tools** for several. **Start apps
 if needed** lets the cursor launch a missing app. For voice, also enable
-**Open tools or switch tabs by title in named apps on Enter or voice**.
+**Open tools, tabs or Settings on Enter or voice**.
 Use **Voice → Arm wake phrase**, say “Hey cursor”, wait for Listening
 and speak the first example or either two-app request. The Windows recognizer accepts
 a limited set of English phrases. Type other descriptions.
@@ -238,7 +271,7 @@ commands open tools inside an app. Startup is optional as described above.
    VS Code”. **Preview** shows the route without looking for any window.
 2. Choose **Open in Edge** or **Open in VS Code** for this request.
    To run matching commands as soon as you press Enter or finish speaking,
-   enable **Open tools or switch tabs by title in named apps on Enter or voice**.
+   enable **Open tools, tabs or Settings on Enter or voice**.
    This starts off.
 3. For speech, choose **Voice → Arm wake phrase**, say “Hey cursor”, wait
    for Listening, then say “Where is the task manager in Chrome?” or
@@ -273,7 +306,7 @@ screen, collapsed group or custom ribbon can prevent verification.
 
 In **Ask**, try “Where are the margins in Word?”, “Open conditional
 formatting in Excel” or “Open slide size in PowerPoint”. Choose **Open**
-once or enable **Open tools or switch tabs by title in named apps on Enter or voice** for this
+once or enable **Open tools, tabs or Settings on Enter or voice** for this
 session. With **Pick window**, say “Open margins” or “Open Insert tab”.
 Typing “Open Review then Layout then Margins” in a picked Word window
 selects two tabs and leaves the dropdown open.
@@ -713,8 +746,8 @@ ends a command. Start at 520 ms. Use 620 ms if the app stops while you are
 thinking. Shorter pauses can cut off the last words. Save and restart to
 apply the change. Editing this value leaves the microphone off.
 
-1. Get **Open-Computer-Use-0.107.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.107.0.txt)
+1. Get **Open-Computer-Use-0.108.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.108.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -881,8 +914,8 @@ automatically. Use the panel for the due count. No startup task is added.
 
 ## Desktop appearance
 
-For desktop appearance questions in **Ask**, Windows provides a link
-to its Colors page. The optional Linux **Apply** action requires a local
+For desktop appearance questions in **Ask**, leave the PID empty on
+Windows to enable **Open Colors**. The optional Linux **Apply** action requires a local
 GNOME X11 session, Python Xlib, PyGObject, the GNOME desktop schemas,
 dconf and `/usr/bin/gsettings`. On other desktops use the system settings
 directly. Open Computer Use does not request administrator access for this.

@@ -19,6 +19,7 @@ from .probe import inventory
 from .routine_panel import RoutinePanel, routine_request
 from .rule_play import LABELS as RULE_ACTIONS, request as rule_request
 from .session import Session
+from .settings_pages import request as settings_request
 from .tabs import Strip
 from .tree_goals import eligible as tree_eligible, request as tree_request
 from .voice import listen
@@ -574,12 +575,16 @@ class Panel(RoutinePanel):
         if os.name == "nt":
             from .launch import CATALOG
             self.app_choices = tk.Frame(outer, bg=theme.SURFACE, padx=6, pady=6)
-            self.label(self.app_choices, "Choose an app to preview", 10, theme.ACCENT, True).grid(
+            self.label(self.app_choices, "Choose an app or Windows page to preview", 10, theme.ACCENT, True).grid(
                 row=0, column=0, columnspan=3, sticky="w", padx=5, pady=(0, 4))
             for i, name in enumerate(sorted(item.title for item in CATALOG.values())):
                 self.app_choices.columnconfigure(i % 3, weight=1, uniform="apps")
                 self.button(self.app_choices, name, lambda value=name: self.choose_app(value),
                             theme.BASE, theme.TEXT, x=6, y=4).grid(row=1+i//3, column=i%3, padx=3, pady=2, sticky="ew")
+            for col, name in enumerate(("Windows Settings", "Sound settings", "Display settings")):
+                self.button(self.app_choices, name, lambda value=name: self.choose_app(value),
+                            theme.SELECTED, theme.ACCENT, x=6, y=4).grid(
+                                row=1+(len(CATALOG)+2)//3, column=col, padx=3, pady=2, sticky="ew")
         self.note = note = tk.Frame(outer, bg=theme.NAV, padx=16, pady=13)
         note.pack(fill="x")
         self.summary = self.label(note, "", 14, theme.ACCENT, True, width=33)
@@ -652,7 +657,7 @@ class Panel(RoutinePanel):
                 self.voice_detail.configure(text='Name the app in your request. A matching window will come forward '
                                                  'and open the tool or matching tab. Stay here while speaking.')
                 if self.allow_start.get():
-                    self.voice_detail.configure(text='Named commands can start apps, open tools or switch tabs. '
+                    self.voice_detail.configure(text='Voice can open Windows Settings, apps, tools or tabs. '
                                                      'Apps may restore sessions or connect to the network.')
         if self.auto_sudoku.get():
             tools = " Browser tools can also open." if self.auto_open.get() else ""
@@ -760,6 +765,8 @@ class Panel(RoutinePanel):
         if self.automatic_action() is True:
             self.open_destination(automatic=True)
             return
+        if self.navigation_action() == "Open Settings":
+            return self.preview_settings()
         if tree_request(draft.text, self.target_image):
             return self.preview_tree()
         if self.navigation_action() in TAB_ACTIONS:
@@ -834,6 +841,8 @@ class Panel(RoutinePanel):
 
     def automatic_action(self):
         action = self.navigation_action()
+        if action == "Open Settings":
+            return self.auto_open.get() is True and self.allow_start.get() is True
         if action == "Open page":
             return _tree_window(self) and self.auto_open.get() is True
         if action in TAB_ACTIONS:
@@ -889,6 +898,8 @@ class Panel(RoutinePanel):
                 return "Change VS Code" if _picked_code(self) else None
             named = self.work.pid is None and not self.pid_text.get().strip() and not self.target_image
             picked = self.work.pid and self.pid_text.get().strip() == str(self.work.pid) and self.target_image
+            if named and settings_request(self.text.get()):
+                return "Open Settings"
             if named and (board := puzzle(self.text.get(), self.work.sudoku_target)):
                 return board.action
             if picked and (goal := _desktop_goal(self)):
@@ -1099,6 +1110,36 @@ class Panel(RoutinePanel):
         self.message(title, f"“{choices[value]}” will change this Chrome profile and may sync. "
                      "Check the picked window before confirming.")
 
+    def preview_settings(self):
+        if page := settings_request(self.text.get()):
+            how = ("Enter or voice can open this page." if self.automatic_action()
+                   else "Choose Open Settings to continue.")
+            self.message("Windows Settings · Preview", f"{page.path}\n{how} No values will change.")
+
+    def open_colors(self, dialog):
+        if (self.busy or self.closing or self.work.pid is not None or self.target_image
+                or self.pid_text.get().strip() or not self.ask_mode.get()):
+            return
+        try:
+            boundary = input_boundary()
+        except ProbeError:
+            dialog.note.configure(text="Could not monitor input. Open Personalization → Colors manually.")
+            return
+        self.stop.clear()
+        dialog.action.configure(state="disabled")
+        dialog.note.configure(text="Opening Colors… Close this dialog or move the mouse to stop before launch.")
+        dialog.win.bind("<Destroy>", lambda e: self.stop.set() if e.widget is dialog.win and self.busy else None)
+        self.dispatch_settings("Open Windows color settings", boundary, dialog)
+
+    def dispatch_settings(self, text, boundary, dialog=None):
+        def done(result):
+            if dialog is not None and dialog.win.winfo_exists():
+                dialog.win.destroy()
+            self.message(result.title, result.detail)
+
+        self.message("Opening Windows Settings…", "Move the mouse or press Esc to stop before launch.")
+        self.dispatch(lambda: self.work.open_windows_settings(text, boundary=boundary, stop=self.stop), done)
+
     def open_destination(self, *, preview=False, automatic=False):
         if self.busy or self.closing or not (action := self.navigation_action()):
             return
@@ -1112,6 +1153,8 @@ class Panel(RoutinePanel):
                 return self.preview_rules()
         if action == "Open page" and (preview or not _tree_window(self) or (automatic and not self.automatic_action())):
             return self.preview_tree()
+        if action == "Open Settings" and (preview or automatic and not self.automatic_action()):
+            return self.preview_settings()
         if action == "Change VS Code":
             task = _code_task(self)
             if (preview or automatic or not task or not _picked_code(self)
@@ -1143,6 +1186,8 @@ class Panel(RoutinePanel):
             self.message("Stopped", "Could not monitor input. Try picking the window again.")
             return
         self.stop.clear()
+        if action == "Open Settings":
+            return self.dispatch_settings(text, boundary)
         if action == "Open page":
             self.message("Checking settings tree…", "Move the mouse or press Esc to stop.")
             self.dispatch(lambda: self.work.navigate_tree(
@@ -1458,7 +1503,7 @@ class Panel(RoutinePanel):
             self.detail.configure(height=3)
             if self.work.pid is None and os.name == "nt" and not self.pid_text.get().strip():
                 if not self.auto_toggle.winfo_manager() and self.note.winfo_manager():
-                    self.auto_toggle.configure(text="Open tools or switch tabs by title in named apps on Enter or voice")
+                    self.auto_toggle.configure(text="Open tools, tabs or Settings on Enter or voice")
                     self.auto_toggle.pack(anchor="w", before=self.note)
                     self.launch_toggle.pack(anchor="w", before=self.note)
                     self.site_toggle.pack(anchor="w", before=self.note)
@@ -1473,6 +1518,8 @@ class Panel(RoutinePanel):
                     self.preview_tree()
                 elif _code_task(self):
                     self.preview_code()
+                elif self.navigation_action() == "Open Settings":
+                    self.preview_settings()
                 elif self.navigation_action() in PUZZLE_ACTIONS:
                     self.describe_puzzle()
                 elif self.navigation_action() in WEB_ACTIONS:
@@ -1486,7 +1533,7 @@ class Panel(RoutinePanel):
                            else "Choose Open to start or switch to an app.")
                     self.message("Open an app", how + " Apps may restore previous work or use the network.")
                 else:
-                    self.message("Name an app", "Try “Open Chrome and VS Code” or “Open Excel”. " + how)
+                    self.message("Name an app", "Try “Open Chrome and VS Code” or “Open Windows sound settings”. " + how)
             elif self.work.pid is None:
                 self.auto_toggle.pack_forget()
                 self.launch_toggle.pack_forget()
@@ -1897,6 +1944,8 @@ class Panel(RoutinePanel):
             return self.preview_tree()
         if _code_task(self):
             return self.preview_code()
+        if self.navigation_action() == "Open Settings":
+            return self.preview_settings()
         if self.navigation_action() in TAB_ACTIONS:
             return self.preview_explore()
         if self.navigation_action() in PUZZLE_ACTIONS:
@@ -1947,7 +1996,8 @@ class Panel(RoutinePanel):
         from .appearance import TASK as appearance_task, AppearanceDialog
         if match := appearance_task.fullmatch(text):
             self.reset()
-            return AppearanceDialog(self.root, match[1].lower())
+            callback = self.open_colors if self.work.pid is None and not self.pid_text.get().strip() else None
+            return AppearanceDialog(self.root, match[1].lower(), on_colors=callback)
         from .video import TASK as video_task
         if match := video_task.fullmatch(" ".join(text.split())):
             return self.open_video(match[1].lower())

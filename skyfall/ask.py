@@ -578,6 +578,19 @@ class Workspace:
             return Review("navigation", launch.CATALOG[app].title,
                           "Started and verified." if launched else "Switched to the open window.", state)
 
+    def open_windows_settings(self, text, *, boundary, stop):
+        from . import settings_navigation, settings_pages
+        if self.pid is not None or self.check is not None:
+            raise ProbeError("tabs_window")
+        page = settings_pages.request(text)
+        if page is None:
+            return Review("navigation", "Check the request", "Name one Windows settings page.", "abstain")
+        self.discard()
+        self.app_replay = None
+        state = settings_navigation.navigate(self.session.run, page, stop, boundary)
+        self.session.run.emit(dict(event="windows_settings", status=state))
+        return Review("navigation", *settings_navigation.outcome(page, state), state)
+
     def navigate_tree(self, text, *, boundary, stop, progress=None):
         from . import tree_goals, tree_navigation
         self.discard()

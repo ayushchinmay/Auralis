@@ -9,6 +9,36 @@ so old and new installations cannot claim the GPU independently. Do
 not rename personal folders, discard user preferences or publish the
 repository. The private GitHub repository uses Open-Computer-Use.
 
+## Windows Settings navigation
+
+Only unconnected **Ask** can request Windows Settings. An explicit
+click authorizes one fixed page. Enter and voice also require both
+automatic navigation and permission to start apps. Choosing a page
+from the Apps picker only previews it. The desktop appearance dialog
+uses the same checks when the user explicitly chooses **Open Colors**.
+
+The helper accepts only [documented Settings destinations](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings)
+from an embedded catalog. It refuses parameters, arbitrary commands and
+other schemes. The Python controller checks its own unelevated foreground
+window and watches for input before dispatch. The native helper checks
+that window and input timestamp again. It inspects the registered handler,
+system DLL path and Settings package identity, rejecting per-user scheme,
+class or association overrides. Missing or different registrations may
+disable the feature even on a legitimate installation.
+
+The operating system performs the [URI launch](https://learn.microsoft.com/en-us/uwp/api/windows.system.launcher.launchuriasync).
+Checking registration and launching are separate operations. A compromised
+OS or a concurrent change to the handler is outside this protection.
+The request cannot be withdrawn after dispatch. A page can show account
+or device information or load content. The app issues no preference
+edits, retries or follow-up clicks. It never reads field values here.
+
+Only the pinned foreground Settings process is eligible for a read-only
+heading check. The same visible non-password top-level heading must
+match twice. A missing heading, translated label or redirect can leave a
+successful handoff unconfirmed. The audit records a result code only.
+The shared packet reduces it to verified or incomplete.
+
 ## Windows application startup
 
 An explicit application request with its Open button permits one start
