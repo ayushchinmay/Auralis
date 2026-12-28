@@ -1405,6 +1405,15 @@ Enter and voice opt-in grants one selection. Preview reads no tabs.
 Require a single signed installation, the matching process path and a
 same-user unelevated window. Never start a browser or open a URL.
 
+Only the explicit “across Chrome windows” or “across Edge windows”
+suffix permits a multi-window search. Reject it with a picked target.
+Allow at most four ready windows from the same trusted installation,
+including different profiles. Hold their process leases and recheck the
+window set. Read-only probes return match status without tab text.
+Recheck the other windows before focusing the unique match. Checks
+are sequential, so another window could change after its final check.
+Undo targets the recorded window and validates its strip again.
+
 The native helper receives the phrase over a private pipe, follows the
 known browser frame to one horizontal strip and reads its tab labels.
 Do not traverse documents, address fields or ARIA tabs. Compare whole

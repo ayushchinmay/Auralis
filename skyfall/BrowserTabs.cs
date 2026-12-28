@@ -127,7 +127,7 @@ static partial class BrowserNav
             destination = Int32.Parse(args[1]);
             from = Int32.Parse(args[2]);
         } else {
-            Require(args[0] == "match" && args.Length == 2 && args[1].Length <= 320);
+            Require((args[0] == "match" || args[0] == "probe") && args.Length == 2 && args[1].Length <= 320);
             string query = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(args[1]));
             term = Words(query);
             Require(query.Length <= 80 && term.Length >= 4 && !query.Any(Char.IsControl));
@@ -140,6 +140,7 @@ static partial class BrowserNav
             from = prior.selected;
             destination = MatchTab(prior, term);
             if (destination < 0) return destination == -1 ? "missing" : "ambiguous";
+            if (args[0] == "probe") return "found";
         }
 
         // The parent verifies the request and focus only after a unique match.

@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.124.0
+# Install Open Computer Use 0.125.0
 
 ## Find a file in Explorer
 
@@ -782,6 +782,15 @@ In **Ask**, name a running browser and some words from a title. Try
 Atlas in Edge”. With several windows open, use **Pick window** and
 try “Switch to the Workshop Notes tab”.
 
+To let the app find the window, leave the window picker empty and type
+“Switch to the GitHub tab across Chrome windows”. Edge works too.
+This includes other profiles of that browser. Keep up to four normal
+windows open and unminimized. The app stops if a window cannot be
+checked or more than one tab matches. Undo restores the previous tab
+in the matched window. It does not restore the original foreground window.
+The cross-window voice commands support GitHub and YouTube, for example
+“Switch to GitHub tab across Chrome windows”.
+
 **Preview** explains the action without reading tabs. Choose **Switch
 tab** to run it once. For hands-free use, enable the option to open
 tools or switch tabs on Enter or voice. Say “Hey cursor” when armed,
@@ -1067,8 +1076,8 @@ uninstall keep the files in the app's data folder under `models`.
 
 ### Install the Windows preview
 
-1. Get **Open-Computer-Use-0.124.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.124.0.txt)
+1. Get **Open-Computer-Use-0.125.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.125.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs

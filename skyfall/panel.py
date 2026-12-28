@@ -1076,8 +1076,12 @@ class Panel(RoutinePanel):
         self.message(title, plan + " No buttons will be pressed.")
 
     def preview_tab_switch(self):
+        from .tab_titles import across
         if self.navigation_action() == "Restore tab":
             self.message("Review tab return", "Restore the previous tab only if the window, tabs and selection still match.")
+        elif across(self.text.get()):
+            self.message("Search browser windows", "Match one tab locally across up to four visible browser windows. "
+                         "This can reveal a page in another profile. Titles can be misleading.")
         else:
             self.message("Switch by title", "Match one open tab locally. Titles can be misleading. "
                          "Switching can reveal the page or resume its activity.")

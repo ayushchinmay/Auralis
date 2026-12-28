@@ -22,6 +22,49 @@ def pages(home):
         yield path.as_uri()
 
 
+def across_windows(desk, name, app, first, second):
+    from contextlib import closing
+    from threading import Event
+    import time
+    import tkinter as tk
+    from unittest.mock import patch
+    from benchmarks.named_window_lab import foreground
+    from skyfall.ask import Workspace
+    from skyfall.audit import Run
+    from skyfall.config import load_config
+    from skyfall.session import Session
+
+    time.sleep(.8)
+    run = Run()
+    with closing(Session(load_config(Path("config.yaml")), run)) as session, closing(Workspace(session)) as work:
+        root = tk.Tk()
+        root.update()
+        panel = root.winfo_id()
+        target, pid = second
+        def act(text, expected):
+            lab.isolated(desk, name)
+            result = work.switch_tab(text, boundary=(100, panel), stop=Event())
+            check(result.outcome == expected, "expected "+expected+" got "+result.outcome)
+            check(dict(lab.windows(desk, first[1]))[first[0]].startswith("OCU test ready"), "wrong window")
+        try:
+            with patch("skyfall.interruption.input_reader", return_value=lambda: (100, panel)):
+                for term, state in (("OCU test ready", "ambiguous"), ("Decoy", "missing"), ("Project", "ambiguous")):
+                    act(f"Find the {term} tab across {app} windows", state)
+            with foreground(desk, name, target, panel):
+                act(f"Switch to GitHub tab across {app} windows", "opened")
+            check(dict(lab.windows(desk, pid))[target].startswith("Project Atlas") and work.title_receipt.grouped,
+                  "incorrect multi-window selection")
+            with foreground(desk, name, target, panel):
+                act(f"Undo tab switch in {app}", "undone")
+            check(dict(lab.windows(desk, pid))[target].startswith("OCU test ready"), "undo failed")
+            check(not session.router and not any(t in str(run.events).lower() for t in ("project", "github", "decoy")),
+                  "private data")
+        finally:
+            root.destroy()
+    run.finish(False)
+    return [app, "two profiles", "ambiguous", "missing", "ambiguous", "opened", "undone"]
+
+
 def exercise(desk, name, pid, hwnd, app, compact):
     lab.isolated(desk, name)
     from contextlib import closing, nullcontext
@@ -145,8 +188,8 @@ if __name__ == "__main__":
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install
-        package = install(Path(tmp)/"private", "0.124.0") if "--installed" in sys.argv else None
+        package = install(Path(tmp)/"private", "0.125.0") if "--installed" in sys.argv else None
         for app in APPS:
             if "--edge" in sys.argv and app != "Edge":
                 continue
-            print(json.dumps(trial(app, package, paths=7)), flush=True)
+            print(json.dumps(trial(app, package, paths=9 if "--across" in sys.argv else 7)), flush=True)

@@ -1,7 +1,7 @@
 """A local, one-shot title match in one authorized Chromium tab strip."""
 from base64 import b64encode
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import os
 from pathlib import Path
 import re
@@ -14,6 +14,7 @@ from .windows import bundled_helpers, compiled_helper, helper_process
 
 BROWSERS = {"chrome": "chrome", "google chrome": "chrome", "edge": "msedge", "microsoft edge": "msedge"}
 SCOPE = re.compile(r" in (google chrome|chrome|microsoft edge|edge)$")
+ACROSS = re.compile(r" across (google chrome|chrome|microsoft edge|edge) windows$")
 COMMAND = re.compile(
     r"(?:please )?(?:switch to|go to|find|show|bring up|open) (?:(?:my|the) )?"
     r"(?:tab (?:called|named|titled|containing|with) (.+)|(.+) tab)")
@@ -26,12 +27,19 @@ POSITION = re.compile(r"\b(?:first|last|next|prev|previous|prior|new|active|curr
                       r"[0-9]+(?:st|nd|rd|th))\b")
 
 
+def across(text):
+    return type(text) is str and bool(ACROSS.search(" ".join(text.lower().split()).removesuffix(".")))
+
+
 def request(text, image=None):
     """Without a picked window a browser suffix is mandatory. Never infer one."""
     if type(text) is not str or not text.isprintable() or len(text) > 140:
         return None
     text = " ".join(text.lower().split()).removesuffix(".")
-    scope = SCOPE.search(text)
+    group = ACROSS.search(text)
+    if group and image is not None:
+        return None
+    scope = group or SCOPE.search(text)
     app = BROWSERS[scope[1]] if scope else None
     if image is not None:
         picked = {"chrome.exe": "chrome", "msedge.exe": "msedge"}.get(image.lower()) if isinstance(image, str) else None
@@ -42,7 +50,7 @@ def request(text, image=None):
         return None
     words = text[:scope.start()] if scope else text
     if words == "undo tab switch":
-        return app, None
+        return None if group else (app, None)
     match = COMMAND.fullmatch(words)
     if not match:
         return None
@@ -62,6 +70,34 @@ class Receipt:
     before: int
     after: int
     stamp: str
+    grouped: bool = False
+
+
+def probe(program, window, query, guard, stop, run):
+    """A probe has no selection phase and never returns a title or URL."""
+    app, pid, handle = window
+    guard.check()
+    with helper_process(program, str(pid), str(handle), app, "tabtitle", guard.signal.key, run=run) as (child, receive):
+        child.stdin.write(b"probe " + b64encode(query.encode("utf8")) + b"\n")
+        child.stdin.flush()
+        status = receive(cancelled=stop)
+        receive(cancelled=stop, eof=True)
+    guard.check()
+    return status if status in ("found", "missing", "ambiguous") else "unavailable"
+
+
+def unique_window(group, inspect):
+    match = None
+    for pid, hwnd, _ in group:
+        status = inspect(pid, hwnd)
+        if status == "missing":
+            continue
+        if status == "ambiguous" or (status == "found" and match):
+            return "ambiguous", None
+        if status != "found":
+            return "unavailable", None
+        match = pid, hwnd
+    return ("found", match) if match else ("missing", None)
 
 
 def exchange(channel, command, authorize, stop, window, previous, undo):
@@ -107,10 +143,52 @@ def switch(work, text, boundary, stop):
     undo = query is None
     if undo and (not previous or previous.app != app):
         return "stale"
+    grouped = not picked and (previous.grouped if undo else across(text))
     run = work.session.run
     with ExitStack() as stack:
         path = stack.enter_context(launch.executable(app, named_window.Desktop()))
-        if picked:
+        if grouped:
+            desktop = named_window.Desktop()
+            guard = stack.enter_context(DispatchGuard(boundary, stop))
+            group = named_window.browser_group(desktop, app, path, stop)
+            if not group:
+                return "closed"
+            leases = [stack.enter_context(named_window.bind(p, h)) for p, h, _ in group]
+            program = stack.enter_context(compiled_helper(run, "BrowserNav"))
+
+            def verify(signal):
+                guard.check()
+                for lease in leases:
+                    lease()
+                    if Path(lease.image_path() or "") != path:
+                        raise ProbeError("named_changed")
+                if named_window.browser_group(desktop, app, path, stop) != group:
+                    raise ProbeError("named_changed")
+
+            def inspect(p, h):
+                return probe(program, (app, p, h), query, guard, stop, run)
+
+            verify(stop)
+            if undo:
+                pid, handle = previous.pid, previous.handle
+                if not any((pid, handle) == pair[:2] for pair in group):
+                    return "stale"
+            else:
+                status, target = unique_window(group, inspect)
+                if not target:
+                    return status
+                pid, handle = target
+
+            def focus(current):
+                if not undo:
+                    for p, h, _ in group:
+                        if h != handle and inspect(p, h) != "missing":
+                            raise ProbeError("named_changed")
+                verify(stop)
+                with current.lock:
+                    current.target_focus = handle
+                named_window.focus_window(desktop, handle, stop, current)
+        elif picked:
             if Path(work.check.image_path() or "") != path:
                 raise ProbeError("launch_untrusted")
             pid, handle, verify, focus = work.pid, work.handle, work._verify, None
@@ -127,7 +205,9 @@ def switch(work, text, boundary, stop):
             command = f"undo {previous.before} {previous.after} {previous.stamp}".encode("ascii")
         else:
             command = b"match " + b64encode(query.encode("utf8"))
-        guard = stack.enter_context(DispatchGuard(boundary, stop, target_focus=handle))
+        if not grouped:
+            guard = stack.enter_context(DispatchGuard(boundary, stop, target_focus=handle))
+            program = stack.enter_context(compiled_helper(run, "BrowserNav"))
 
         def authorize():
             verify(stop)
@@ -140,13 +220,12 @@ def switch(work, text, boundary, stop):
             work.title_receipt = None
 
         verify(stop)
-        program = stack.enter_context(compiled_helper(run, "BrowserNav"))
         guard.check()
         with helper_process(program, str(pid), str(handle), app, "tabtitle", guard.signal.key, run=run) as channel:
             state, receipt = exchange(channel, command, authorize, stop, (app, pid, handle), previous, undo)
         verify(None)
         guard.check()
-        work.title_receipt = receipt
+        work.title_receipt = replace(receipt, grouped=True) if grouped and state == "opened" else receipt
         run.emit(dict(event="browser_navigation", action="tabtitle", status="opened" if state == "undone" else state))
         if state in ("opened", "present", "undone") and bundled_helpers() and not stop.is_set():
             try:

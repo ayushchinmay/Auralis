@@ -15,6 +15,34 @@ from skyfall.panel import Panel
 
 
 class TitleRequest(TestCase):
+    def test_explicit_cross_window_scope(self):
+        for name, app in (("Chrome", "chrome"), ("Microsoft Edge", "msedge")):
+            phrase = f"Switch to the GitHub tab across {name} windows."
+            self.assertEqual(tab_titles.request(phrase), (app, "github"))
+            self.assertIsNone(tab_titles.request(phrase, app + ".exe"))
+            self.assertIsNone(tab_titles.request(f"Undo tab switch across {name} windows"))
+        spoken = "switch to git hub tab across chrome windows"
+        self.assertEqual(voice.vocabulary(False, ask=True, browser="named")[spoken],
+                         "Switch to GitHub tab across Chrome windows")
+        self.assertNotIn(spoken, voice.vocabulary(False, ask=True, browser="chrome.exe"))
+
+    def test_all_windows_must_be_readable_and_one_match_unique(self):
+        group = ((11, 90, 111), (22, 91, 222))
+        for replies, status in ((("missing", "found"), "found"), (("found", "found"), "ambiguous"),
+                                (("found", "unavailable"), "unavailable"), (("found", "ambiguous"), "ambiguous"),
+                                (("missing", "missing"), "missing")):
+            self.assertEqual(tab_titles.unique_window(group, Mock(side_effect=replies)),
+                             (status, (22, 91) if status == "found" else None))
+        desktop, stop = Mock(), Mock()
+        stop.is_set.return_value = False
+        with patch("skyfall.named_window._matching", return_value=group * 3):
+            with self.assertRaisesRegex(ProbeError, "named_ambiguous"):
+                tab_titles.named_window.browser_group(desktop, "chrome", "chrome.exe", stop)
+        desktop.ready.return_value = False
+        with patch("skyfall.named_window._matching", return_value=group):
+            with self.assertRaisesRegex(ProbeError, "named_ambiguous"):
+                tab_titles.named_window.browser_group(desktop, "chrome", "chrome.exe", stop)
+
     def test_scope_and_grammar(self):
         for words, image, expected in (
             ("Switch to my GitHub tab in Chrome", None, ("chrome", "github")),
@@ -135,6 +163,28 @@ class NativeExchange(TestCase):
             helper.assert_not_called()
             work.close()
             self.assertIsNone(work.title_receipt)
+
+    def test_late_duplicate_prevents_focus_and_selection(self):
+        work = Workspace(Mock(config={"safety": {"max_batch": 8}}))
+        guard, lease = Mock(), Mock()
+        guard.signal.key = "4"*32
+        lease.image_path.return_value = "Browser/chrome.exe"
+        group = ((11, 90, 111), (22, 91, 222))
+        child = SimpleNamespace(stdin=BytesIO())
+        with (patch("skyfall.tab_titles.os", SimpleNamespace(name="nt")),
+              patch("skyfall.named_window.Desktop"),
+              patch("skyfall.named_window.browser_group", return_value=group),
+              patch("skyfall.named_window.bind", side_effect=lambda *args: nullcontext(lease)),
+              patch("skyfall.named_window.focus_window") as focus,
+              patch("skyfall.launch.executable", return_value=nullcontext(Path(lease.image_path()))),
+              patch("skyfall.tab_titles.DispatchGuard", return_value=nullcontext(guard)),
+              patch("skyfall.tab_titles.compiled_helper", return_value=nullcontext("BrowserNav.exe")),
+              patch("skyfall.tab_titles.probe", side_effect=["missing", "found", "found"]),
+              patch("skyfall.tab_titles.helper_process", return_value=nullcontext((child, Mock(return_value="ready"))))):
+            with self.assertRaisesRegex(ProbeError, "named_changed"):
+                work.switch_tab("Switch to Project Atlas tab across Chrome windows", boundary=(1, 2), stop=self.stop)
+        focus.assert_not_called()
+        self.assertNotIn(b"select", child.stdin.getvalue())
 
     def test_query_never_in_arguments_log_or_model(self):
         run = Mock()

@@ -1,5 +1,18 @@
 # Open Computer Use measurements
 
+## Windows tab switching in 0.125.0
+
+The installed build switched to a unique GitHub fixture tab and restored
+the prior tab in both Chrome and Edge. Each trial used two disposable
+offline profiles on a private Windows desktop. Duplicate titles within
+one window and across windows blocked selection. A fake tab in the
+document yielded no match. The harness simulated foreground and input
+history and exercised native tab selection through UI Automation.
+This check used text commands and did not measure voice recognition.
+
+The isolated upgrade from 0.124.0 passed recovery, restart, preference
+and routine retention, uninstall and user note retention checks.
+
 ## Windows settings handoff in 0.124.0
 
 The [installed test](../benchmarks/tree_lab.py) counted one navigation

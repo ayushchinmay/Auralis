@@ -132,9 +132,9 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
         args.remove("--force-renderer-accessibility")
         ready = "Sudoku | Open Computer Use"
         args[-1] = address(compact)
-    if paths in (5, 6, 7):
+    if paths in (5, 6, 7, 9):
         args.remove("--force-renderer-accessibility")
-    if app == "Edge" and paths not in (2, 3, 5, 7):
+    if app == "Edge" and paths not in (2, 3, 5, 7, 9):
         args[1:1] = ["--inprivate", "--new-window"]
     if paths in (3, 6) and not compact:
         args[-2] = "--window-size=1440,900"
@@ -155,15 +155,22 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
                 time.sleep(.08)
             (hwnd, pid), = window()
             time.sleep(.7)
-            if paths == 5:
+            if paths in (5, 9):
                 from benchmarks.named_window_lab import ambiguous
                 second = [args[0], "--user-data-dir="+str(home/"second"), *args[2:]]
+                if paths == 9:
+                    from benchmarks.tab_title_lab import pages
+                    second.extend(pages(home))
                 with lab.launch(desk, name, second, home):
                     until = time.monotonic()+18
                     while len(window()) != 2:
                         check(time.monotonic() < until, "missing second window")
                         time.sleep(.08)
                     report = ambiguous(desk, name, app, window)
+                    if paths == 9:
+                        from benchmarks.tab_title_lab import across_windows
+                        other, = [pair for pair in window() if pair[0] != hwnd]
+                        report = across_windows(desk, name, app, (hwnd, pid), other)
                     with (home/"results.json").open("x") as out:
                         json.dump(report, out)
                 return
@@ -330,7 +337,7 @@ def main():
     if len(sys.argv) == 5:
         home = Path(sys.argv[2])
         try:
-            check(sys.argv[4] in tuple(map(str, (*range(19), 20, 21, 22, 24))), "unknown lab mode")
+            check(sys.argv[4] in tuple(map(str, (*range(19), 20, 21, 22, 24, 26))), "unknown lab mode")
             mode = int(sys.argv[4])
             observe(sys.argv[1], home, sys.argv[3], bool(mode % 2), 2 <= mode < 6, 4 <= mode < 6,
                     6 <= mode < 8, 8 <= mode < 10, max(0, (mode-8)//2))

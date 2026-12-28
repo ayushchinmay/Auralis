@@ -123,8 +123,7 @@ class Desktop:
         return self.enabled(hwnd) and not self.owner(hwnd, 4) and self.shown(hwnd)
 
 
-def _single(desktop, app, paths, stop, *, preferences=False):
-    found = None
+def _matching(desktop, app, paths, stop):
     for candidate in desktop.roots(WINDOWS_APPS[app][0]):
         if stop.is_set():
             raise ProbeError("tabs_cancelled")
@@ -137,9 +136,15 @@ def _single(desktop, app, paths, stop, *, preferences=False):
                 continue
             if ntpath.normcase(path) not in paths:
                 raise ProbeError("named_unavailable")
-            if found is not None:
-                raise ProbeError("named_ambiguous")
-            found = candidate
+            yield candidate
+
+
+def _single(desktop, app, paths, stop, *, preferences=False):
+    found = None
+    for candidate in _matching(desktop, app, paths, stop):
+        if found is not None:
+            raise ProbeError("named_ambiguous")
+        found = candidate
     if not found:
         raise ProbeError("named_missing")
     if not desktop.ready(found[1]):
@@ -156,6 +161,18 @@ def _single(desktop, app, paths, stop, *, preferences=False):
                 return pid, modal, thread
         raise ProbeError("named_hidden")
     return found
+
+
+def browser_group(desktop, app, path, stop):
+    """Explicit title search only. Keep a stable order even after focus changes."""
+    if app not in ("chrome", "msedge") or stop.is_set():
+        raise ProbeError("tabs_cancelled")
+    group = []
+    for candidate in _matching(desktop, app, {ntpath.normcase(path)}, stop):
+        if len(group) >= 4 or not desktop.ready(candidate[1]):
+            raise ProbeError("named_ambiguous")
+        group.append(candidate)
+    return tuple(sorted(group))
 
 
 @contextmanager
