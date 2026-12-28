@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.176.0/Open-Computer-Use-0.176.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.177.0/Open-Computer-Use-0.177.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.176.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.177.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -26,7 +26,12 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.176.0** · With Chrome and VS Code running, try **Check
+**New in 0.177.0** · The Windows assistant has a mint halo that expands in
+motion and settles over the target. Menu captions point to the active row
+and switch sides near the screen edge. Choose **Instant** in Settings for
+a steady cursor.
+
+**Conditional navigation** · With Chrome and VS Code running, try **Check
 microphone permissions in Chrome then if blocked open Search in VS Code**.
 The assistant reads the browser default and only switches apps if it matches.
 Replay checks Chrome again. No permission is changed.
@@ -74,13 +79,12 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 
 ![Rounded assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
-The mint accent brightens during movement and fades as the pointer
-settles. Try **Tour → Preview example → Start sample** to practice
+The mint halo gently pulses during longer waits. Try **Tour → Preview example → Start sample** to practice
 stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.176.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.177.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
@@ -255,6 +259,13 @@ window is off by default and applies to one request.
 Both previews use the Windows renderer with simulated input.
 
 ## Screenshots
+
+![Chrome with More tools open and the mint pointer beside Task manager](docs/chrome-task-menu.png)
+
+The Windows assistant heard a synthetic voice request, opened **More tools**
+and selected **Task manager**. The test verified that the Task Manager window
+opened. This frame combines the real Chrome menu and assistant overlay from
+a blank test profile. The banner is from the test's network restriction.
 
 These two captures show the **Ask** panel after real Windows runs with
 disposable Chrome profiles. Select either screenshot to enlarge it.
