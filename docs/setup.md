@@ -1791,6 +1791,14 @@ within two minutes, wait for Listening, then say “circle tab three” in Tabs.
 Review the draft. Esc or switching away cancels listening. Each request
 requires a fresh activation. Linux users can type the same request.
 
+In source builds after 0.150.0, pressing Space or Enter on a voice button
+starts listening when you release the key. Keep the mouse still for
+hands-free actions. If Windows reports new input in the panel after you
+activate voice, **Voice action paused** leaves the command in Ask for review.
+This also applies to a routine you previously allowed by name. The next
+voice request starts with a fresh check. No keys or pointer coordinates
+are recorded for this check.
+
 ### Ask for a tool by describing the task
 
 In the Windows preview, leave the window picker empty, open the

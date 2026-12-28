@@ -65,7 +65,7 @@ class RoutinePanel:
         self.reviewed_routine = (item, startup)
         self.controls()
 
-    def request_routine(self, *, automatic):
+    def request_routine(self, *, automatic, origin=None):
         """Resolve only the whole alias. Unapproved speech and Enter always stop at preview."""
         if self.busy or self.closing:
             return
@@ -78,7 +78,7 @@ class RoutinePanel:
             item = self.approved_routines.get(match[1].lower()) if automatic else None
             if (item and self.auto_open.get() is True and
                     (self.allow_start.get() is True or not any(explicit for _, explicit, _ in item.steps))):
-                return self.run_routine(item, automatic=True)
+                return self.run_routine(item, automatic=True, origin=origin)
             item = lookup(self.routine_items(), match[1])
             if item:
                 return self.preview_routine(item)
@@ -86,7 +86,7 @@ class RoutinePanel:
         self.controls()
         self.message("Check the routine", "Choose Routines for saved names and steps. No action ran.")
 
-    def run_routine(self, item, *, automatic):
+    def run_routine(self, item, *, automatic, origin=None):
         """Use a single reviewed route under a fresh foreground and input boundary."""
         if self.busy or self.closing or not self.routine_scope() or self.routine_store is None:
             return
@@ -106,7 +106,11 @@ class RoutinePanel:
         except ProbeError:
             self.controls()
             return self.message("Stopped", "Could not monitor input. Preview the routine again.")
-        self.stop.clear()
+        if origin is not None and (self.stop.is_set() or boundary != origin):
+            self.controls()
+            return self.message("Voice action paused", "Input changed. Preview the routine before running it.")
+        if origin is None:
+            self.stop.clear()
         self.message("Checking routine…", "Move the mouse or press Esc to stop.")
 
         def execute():

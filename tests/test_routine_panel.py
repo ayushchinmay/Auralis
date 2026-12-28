@@ -94,6 +94,19 @@ class RoutinePanelTests(TestCase):
         p.work.navigate.assert_not_called()
         p.work.preview.assert_not_called()
 
+    def test_voice_routine_cannot_refresh_an_interrupted_input_boundary(self):
+        p = self.p
+        p.enable_routine(self.item, True)
+        with patch.object(panel, "input_boundary", return_value=(5, 12)):
+            self.input.return_value = (6, 12)
+            p.voice_draft(SimpleNamespace(text=p.text.get()), origin=(5, 12))
+            p.dispatch.assert_not_called()
+            self.assertEqual(p.message.call_args.args[0], "Voice action paused")
+            self.input.return_value = (5, 12)
+            p.voice_draft(SimpleNamespace(text=p.text.get()), origin=(5, 12))
+            p.work.navigate_sequence.assert_called_once()
+            self.assertEqual(p.work.navigate_sequence.call_args.kwargs["boundary"], (5, 12))
+
     def test_recheck_store_after_approval_before_any_dispatch_to_apps(self):
         p = self.p
         for problem in (ValueError(), OSError(), ProbeError("photo_changed"),

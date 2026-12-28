@@ -1,5 +1,21 @@
 # Open Computer Use measurements
 
+## Windows source build · Voice interruption
+
+On an isolated Windows desktop, Enter armed the wake phrase and Space
+started a single request. The test supplied synthetic speech to the
+Windows recognizer and simulated the wake signal and input timestamps.
+With automatic navigation enabled, a change in input while the panel
+retained focus left the Sound request in Ask. No launch was attempted.
+A fresh request reached the intercepted Sound launch exactly once.
+Separate unit tests changed the input timestamp during routing and saved
+routine lookup. Both stopped before dispatch. No live microphone or
+system Settings window was used.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab settings/navigation
+```
+
 ## Windows 0.150.0
 
 The [Windows installer](SHA256SUMS-0.150.0.txt) upgraded a disposable

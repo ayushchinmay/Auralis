@@ -239,6 +239,34 @@ class ExplorePanelTests(TestCase):
         p.work.navigate_named.assert_not_called()
         p.work.visit.assert_not_called()
 
+    def test_input_during_speech_or_command_resolution_revokes_automation(self):
+        p = self.p
+        p.auto_open.set(True)
+        draft = SimpleNamespace(text=p.text.get())
+        for samples in ([(18, 33)], [(17, 33), (18, 33)], [(17, 33), (17, 34)]):
+            with self.subTest(samples=samples):
+                self.boundary.side_effect = samples
+                p.voice_draft(draft, origin=(17, 33))
+                self.assertEqual(p.message.call_args.args[0], "Voice action paused")
+                p.dispatch.assert_not_called()
+                self.assertEqual(p.text.get(), draft.text)
+        self.boundary.side_effect = None
+        p.voice_draft(draft, origin=(17, 33))
+        p.work.explore_tabs.assert_called_once()
+
+    def test_focus_loss_or_cancel_at_recognizer_handoff_discards_transcript(self):
+        p = self.p
+        p.auto_open.set(True)
+        original = p.text.get()
+        for sample in ((17, 34), panel.ProbeError("tabs_input_unavailable"), (17, 33)):
+            self.boundary.side_effect = [sample]
+            if sample == (17, 33):
+                p.stop.set()
+            p.voice_draft(SimpleNamespace(text="Open the Playback tab"), origin=(17, 33))
+            self.assertEqual(p.message.call_args.args[0], "Voice stopped")
+            self.assertEqual(p.text.get(), original)
+            p.dispatch.assert_not_called()
+
     def test_unavailable_input_guard_prevents_dispatch(self):
         p = self.p
         self.boundary.side_effect = panel.ProbeError("tabs_input_unavailable")

@@ -663,6 +663,29 @@ class Panel(RoutinePanel):
                                         bg=theme.LINE, fg=theme.TEXT, relief="flat", padx=12, pady=8,
                                         font=(FONT, 10, "bold"))
             self.voice_wake.pack(side="right", padx=10)
+            # Begin on release so the activating keystroke cannot invalidate the turn.
+            armed_key = None
+
+            def arm_key(event):
+                nonlocal armed_key
+                if event is None:
+                    armed_key = None
+                    return
+                armed_key = event.widget, event.keysym
+                return "break"
+
+            def release_key(event):
+                match = armed_key == (event.widget, event.keysym)
+                arm_key(None)
+                if match:
+                    event.widget.invoke()
+                return "break"
+
+            for button in (self.voice_start, self.voice_wake):
+                button.bind("<FocusOut>", lambda _: arm_key(None))
+                for key in ("space", "Return"):
+                    button.bind(f"<KeyPress-{key}>", arm_key)
+                    button.bind(f"<KeyRelease-{key}>", release_key)
 
     def offer_voice(self):
         if self.busy or self.drawing or self.closing or self.view_mode.get() or os.name != "nt":
@@ -712,7 +735,8 @@ class Panel(RoutinePanel):
         if not self.voice_open or self.voice_focus is not None or self.closing:
             return
         try:
-            self.voice_focus = focus = input_boundary()[1]
+            origin = input_boundary()
+            self.voice_focus = focus = origin[1]
         except ProbeError:
             self.cancel()
             self.message("Voice unavailable", ERRORS["voice_cancelled"])
@@ -737,7 +761,7 @@ class Panel(RoutinePanel):
         self.dispatch(lambda: listen(self.session.run, self.session.config, approved=True, focus=focus,
                                      finder=find, stop=self.stop, update=self.voice_updates.put, wake=wake, ask=ask,
                                      browser=browser, routine_names=routine_names),
-                      self.voice_draft, cancellable=True)
+                      lambda draft: self.voice_draft(draft, origin=origin), cancellable=True)
 
     def voice_progress(self):
         try:
@@ -768,7 +792,8 @@ class Panel(RoutinePanel):
                            "“circle print” or “point to settings”" if self.find_mode.get() else
                            "“next tab” or “circle tab three”")
                 self.voice_title.configure(text="●  Listening", fg="#ffb5a5")
-                self.voice_detail.configure(text=f"Try {example}. Pause to finish. Esc cancels.")
+                self.voice_detail.configure(text=f"Try {example}. Pause to finish. Esc cancels. "
+                                                 "Moving the mouse pauses automatic actions.")
             else:
                 self.voice_title.configure(text="Checking speech…", fg=theme.ACCENT)
                 self.voice_detail.configure(text="Microphone off. Your request stays on this computer.")
@@ -779,26 +804,41 @@ class Panel(RoutinePanel):
         self.voice_focus = None
         self.voice_open = False
 
-    def voice_draft(self, draft):
+    def voice_draft(self, draft, *, origin=None):
         if draft.text is None:
             title = {"empty": "No speech detected", "timeout": "Time limit reached"}.get(
                 draft.outcome, "No clear command")
             self.message(title, "The request is unchanged. Try one short phrase or type a request.")
             return
+        interrupted = False
+        if origin is not None:
+            try:
+                current = input_boundary()
+            except ProbeError:
+                current = None
+            if self.stop.is_set() or current is None or current[1] != origin[1]:
+                self.message("Voice stopped", ERRORS["voice_cancelled"])
+                return
+            # A pointer move in the same window revokes hands-free execution,
+            # even when it happened before the recognizer finished.
+            interrupted = current != origin
         self.text.set(draft.text)
         self.entry.focus_set()
         self.entry.icursor("end")
+        if interrupted:
+            self.message("Voice action paused", "Input changed. Review the request before running it. No action has run.")
+            return
         if getattr(draft, "review_only", False) is True:
             self.message("Review what I heard", "Check or edit the request before continuing. No action has run.")
             return
         if routine_request(draft.text):
-            return self.request_routine(automatic=True)
+            return self.request_routine(automatic=True, origin=origin)
         if rule_request(draft.text) or new_game(draft.text):
             return self.preview_rules()
         if _code_task(self):
             return self.preview_code()
         if self.automatic_action() is True:
-            self.open_destination(automatic=True)
+            self.open_destination(automatic=True, origin=origin)
             return
         if (action := self.navigation_action()) == "Open Settings":
             return self.preview_settings()
@@ -1388,12 +1428,12 @@ class Panel(RoutinePanel):
         self.message(title, "Move the mouse or press Esc to stop before launch.")
         self.dispatch(lambda: self.work.open_windows_settings(text, boundary=boundary, stop=self.stop, ai=ai), done)
 
-    def open_destination(self, *, preview=False, automatic=False):
+    def open_destination(self, *, preview=False, automatic=False, origin=None):
         if self.busy or self.closing or not (action := self.navigation_action()):
             return
         if action == "Run routine":
             if preview or automatic:
-                return self.request_routine(automatic=automatic and not preview)
+                return self.request_routine(automatic=automatic and not preview, origin=origin)
             return self.run_routine(self.reviewed_routine[0], automatic=False)
         if action == NEW_GAME and (preview or automatic):
             return self.preview_rules()
@@ -1441,7 +1481,11 @@ class Panel(RoutinePanel):
         except ProbeError:
             self.message("Stopped", "Could not monitor input. Try picking the window again.")
             return
-        self.stop.clear()
+        if origin is not None and (self.stop.is_set() or boundary != origin):
+            self.message("Voice action paused", "Input changed. Review the request before running it. No action has run.")
+            return
+        if origin is None:
+            self.stop.clear()
         if action == "Open Settings":
             return self.dispatch_settings(text, boundary)
         if action in EXPLORER_ACTIONS:

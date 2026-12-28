@@ -292,6 +292,39 @@ def exercise_settings(name, home, job, task):
             check(panel.automatic_action(), "missing combined permission")
             panel.preview()
             preview("sound")
+            # Feed synthesized audio through the real listening and dispatch pipeline.
+            # Change only the input timestamp midway, keeping panel focus unchanged.
+            with compiled_helper(run, "SpeechSample") as sample:
+                audio = synthesize(sample, SPOKEN["sound"], "Zira")
+            baseline = handoff.call_count
+            started = Event()
+
+            def microphone(program, hwnd, stop, update, badge):
+                check(hwnd == approval[1] and not stop.is_set(), "voice activation")
+                update("listening")
+                started.set()
+                return nullcontext(chunks(audio, False))
+
+            with (patch("skyfall.voice.microphone", side_effect=microphone) as mic,
+                  patch("skyfall.voice.await_wake", return_value=True) as wake):
+                def activate(button, key):
+                    panel.voice_button.invoke()
+                    button.focus_force()
+                    root.update()
+                    button.event_generate(f"<KeyRelease-{key}>")
+                    button.event_generate(f"<KeyPress-{key}>")
+                    check(panel.voice_focus is None, "started without a complete key stroke")
+                    button.event_generate(f"<KeyRelease-{key}>")
+                    check(panel.voice_focus == approval[1], "voice button did not activate")
+
+                activate(panel.voice_wake, "Return")
+                check(started.wait(8), "no speech input")
+                with patch("skyfall.interruption.input_reader", return_value=lambda: (71, approval[1])):
+                    wait()
+                check(panel.summary.cget("text") == "Voice action paused" and panel.text.get() == drafts["sound"].text
+                      and handoff.call_count == baseline and not panel.voice_open, "stale voice action")
+                submit("sound", "verified", lambda: activate(panel.voice_start, "space"))
+                check(wake.call_count == 1 and mic.call_count == 2, "voice activation count")
             # The label-matched decoy must never promote an accepted result to verified.
             for key in drafts:
                 status = "accepted" if key == "advanceddisplay" else "verified"
@@ -308,4 +341,4 @@ def exercise_settings(name, home, job, task):
                 "ms-settings:", TYPED.lower(), *SPOKEN.values())), "request text or URI in audit")
     run.finish(False)
     return dict(native_launch_mocked=True, speech=len(drafts), preview=True, permissions=True, model_calls=0,
-                results=calls, cancelled=True, decoy_rejected=True)
+                results=calls, cancelled=True, decoy_rejected=True, interrupted_voice_reviewed=True)

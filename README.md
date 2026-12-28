@@ -1068,6 +1068,11 @@ Windows panel focused and say “Hey cursor” within two minutes. Wait for **Li
 and pause. The microphone closes automatically. Press Esc, choose **Cancel**
 or leave the panel to discard the turn.
 
+In the Windows source build, moving the mouse or pressing a key after
+activating voice pauses automatic execution for that request. If you stay
+in the panel, you can review the transcript and run it manually. A new
+voice request uses your existing automation preferences.
+
 On Windows, a dark badge follows your pointer while the mic is active.
 **Mic armed** means the app is waiting for the wake phrase. **Listening**
 means you can speak your command. The bars respond to sound, and clicks
