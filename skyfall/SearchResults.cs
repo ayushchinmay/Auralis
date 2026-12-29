@@ -33,6 +33,8 @@ static partial class BrowserNav
     {
         public string key, order, heading;
         public int score;
+        public bool offscreen;
+        public System.Windows.Rect box;
         public AutomationElement anchor;
     }
 
@@ -42,15 +44,15 @@ static partial class BrowserNav
         @"\Ahttps://stackoverflow\.com/questions/([1-9][0-9]{0,9})(?:/[a-z0-9-]{1,220})?/?\z");
 
     // Do not include frames, nested documents or editable containers in the ranking.
-    static bool UnderDocument(AutomationElement node, AutomationElement doc)
+    static bool UnderDocument(AutomationElement node, AutomationElement doc, bool belowFold = false)
     {
         for (int i = 0; i < 32; ++i) {
             node = TreeWalker.ControlViewWalker.GetParent(node);
             if (node == null) return false;
             var c = node.Current;
-            if (c.ProcessId != pid || c.IsPassword || !c.IsEnabled || c.IsOffscreen ||
+            if (c.ProcessId != pid || c.IsPassword || !c.IsEnabled || (!belowFold && c.IsOffscreen) ||
                 c.ControlType == ControlType.Edit || c.ControlType == ControlType.ComboBox) return false;
-            if (c.ControlType == ControlType.Document) return Automation.Compare(node, doc);
+            if (c.ControlType == ControlType.Document) return !c.IsOffscreen && Automation.Compare(node, doc);
         }
         return false;
     }
@@ -58,37 +60,65 @@ static partial class BrowserNav
     static SearchMatch ResultAt(AutomationElement doc, ResultSelector selection)
     {
         Check();
+        bool guide = selection.prefix != null;
         var bounds = doc.Current.BoundingRectangle;
         Require(!bounds.IsEmpty && bounds.Width > 0 && bounds.Height > 0);
         var conditions = new List<Condition> {
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Hyperlink),
             new PropertyCondition(AutomationElement.ProcessIdProperty, pid),
             new PropertyCondition(AutomationElement.IsPasswordProperty, false),
-            new PropertyCondition(AutomationElement.IsOffscreenProperty, false),
             new PropertyCondition(AutomationElement.IsEnabledProperty, true)
         };
+        // Search results have visible ordinals. Only documentation routes
+        // can consider offscreen links, always by label and allowed path.
+        if (!guide) conditions.Add(new PropertyCondition(AutomationElement.IsOffscreenProperty, false));
         if (selection.kind == "video") {
             conditions.Add(new OrCondition(
                 new PropertyCondition(AutomationElement.AutomationIdProperty, "video-title"),
                 new PropertyCondition(AutomationElement.AutomationIdProperty, "video-title-link")));
         }
-        var links = doc.FindAll(TreeScope.Descendants, new AndCondition(conditions.ToArray()));
-        Require(links.Count <= 160);
+        // A long reference page can have hundreds of links. Read names on
+        // eligible hyperlink nodes in one request. Walk ancestors and read
+        // destination values only for plausible matches, then recheck live.
+        AutomationElementCollection links;
+        var filter = new AndCondition(conditions.ToArray());
+        if (guide) {
+            var cache = new CacheRequest();
+            cache.Add(AutomationElement.NameProperty);
+            using (cache.Activate()) links = doc.FindAll(TreeScope.Descendants, filter);
+        } else links = doc.FindAll(TreeScope.Descendants, filter);
+        Require(links.Count <= (guide ? 512 : 160));
         var ids = new HashSet<string>();
         var order = new List<string>();
         SearchMatch selected = null;
         bool tied = false;
         foreach (AutomationElement link in links) {
             Check();
+            if (guide) {
+                string name = link.Cached.Name;
+                if (String.IsNullOrEmpty(name) || name.Length > 512) continue;
+                string normalized = Words(name), heading;
+                if (selection.kind == "seek" ?
+                    GuideRelevance(selection.words, normalized, selection.lastHop, out heading) == 0 :
+                    normalized.IndexOf(selection.words, StringComparison.OrdinalIgnoreCase) < 0) continue;
+            }
             var c = link.Current;
             var box = c.BoundingRectangle;
             object value;
-            if (c.IsPassword || !c.IsEnabled || c.IsOffscreen || c.ProcessId != pid ||
-                c.ControlType != ControlType.Hyperlink || box.IsEmpty || box.Width < 8 || box.Height < 8 ||
-                !bounds.Contains(box.Left + box.Width/2, box.Top + box.Height/2) ||
+            bool offscreen = c.IsOffscreen;
+            if (c.IsPassword || !c.IsEnabled || c.ProcessId != pid || c.ControlType != ControlType.Hyperlink ||
+                (offscreen ? !guide : box.IsEmpty || box.Width < 8 || box.Height < 8 ||
+                    !bounds.Contains(box.Left + box.Width/2, box.Top + box.Height/2)) ||
                 !link.TryGetCurrentPattern(ValuePattern.Pattern, out value)) continue;
             var pattern = ((ValuePattern)value).Current;
-            if (!pattern.IsReadOnly || !UnderDocument(link, doc) || link.Current.IsPassword) continue;
+            if (!pattern.IsReadOnly || !UnderDocument(link, doc, offscreen) || link.Current.IsPassword) continue;
+            // The URL itself can be read-only inside a rich text editor.
+            // Check the containing text range before considering its link.
+            if (guide) {
+                var range = ((TextPattern)doc.GetCurrentPattern(TextPattern.Pattern)).RangeFromChild(link);
+                if (range == null || !Object.Equals(range.GetAttributeValue(TextPattern.IsReadOnlyAttribute), true))
+                    continue;
+            }
             string href = pattern.Value;
             if (String.IsNullOrEmpty(href) || href.Length > 512) continue;
             string id;
@@ -112,20 +142,21 @@ static partial class BrowserNav
                     if (score == 0 || (selected != null && score < selected.score)) continue;
                     if (selected != null && score == selected.score) {
                         if (selected.key != id) tied = true;
-                        continue;
+                        if (tied || !selected.offscreen || offscreen) continue;
                     }
                     tied = false;
                     selected = new SearchMatch { key = id, order = RuntimeKey(link) + ":" + id + ":" + Digest(title),
-                                                 score = score, heading = heading, anchor = link };
+                                                 score = score, heading = heading, anchor = link,
+                                                 offscreen = offscreen, box = box };
                     continue;
                 }
                 if (selection.kind == "scoped" ?
                     !String.Equals(normalized, selection.words, StringComparison.OrdinalIgnoreCase) :
                     normalized.IndexOf(selection.words, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                if (ids.Add(id)) {
-                    if (selected != null) return new SearchMatch(); // Ambiguous across distinct content IDs.
+                if (selected != null && selected.key != id) return new SearchMatch();
+                if (selected == null || (selected.offscreen && !offscreen)) {
                     selected = new SearchMatch { key = id, order = RuntimeKey(link) + ":" + id + ":" + Digest(title),
-                                                 anchor = link };
+                                                 anchor = link, offscreen = offscreen, box = box };
                 }
                 continue;
             }
@@ -166,13 +197,31 @@ static partial class BrowserNav
     {
         target = null;
         var deadline = timer.ElapsedMilliseconds + 4600;
-        SearchMatch prior = null;
+        SearchMatch prior = null, revealed = null;
+        // Chromium can retain a stale destination in ValuePattern after
+        // script-driven edits. Independently pin the native window title.
+        string pageTitle = selection.prefix == null ? null : Title(root);
         while (timer.ElapsedMilliseconds < deadline) {
             var hit = CheckResult(tabs, doc, expected, selection);
+            if (pageTitle != null && Title(root) != pageTitle) return "changed";
             if (hit != null && hit.key == null) return "ambiguous";
-            if (hit != null && prior != null && hit.order == prior.order) {
+            if (revealed != null && (hit == null || hit.order != revealed.order ||
+                !Automation.Compare(hit.anchor, revealed.anchor))) return "changed";
+            if (hit != null && prior != null && hit.order == prior.order &&
+                hit.offscreen == prior.offscreen && (revealed == null || hit.box == prior.box)) {
                 Check();
                 if (visited != null && visited.Contains(selection.prefix + hit.key)) return "missing";
+                if (hit.offscreen) {
+                    if (revealed == null) {
+                        if (!RevealGuideLink(tabs, doc, expected, selection, hit, pageTitle)) return "changed";
+                        revealed = hit;
+                        prior = null;
+                    }
+                    // Let the page settle. Never scroll twice or accept a
+                    // replacement link even when it points to the same path.
+                    Require(!cancel.WaitOne(65));
+                    continue;
+                }
                 PointAt(hit.anchor, selection.prefix != null ? "Guide link" :
                     selection.kind == "video" ? "Video" : "Question");
                 selection.heading = hit.heading;
@@ -185,7 +234,9 @@ static partial class BrowserNav
                 target = new Uri(command.Substring(6), UriKind.Absolute);
                 if (selection.prefix != null && target.OriginalString != selection.prefix + hit.key) return "changed";
                 var final = CheckResult(tabs, doc, expected, selection);
-                if (final == null || final.order != hit.order) return "changed";
+                if (final == null || final.offscreen || final.order != hit.order ||
+                    (pageTitle != null && Title(root) != pageTitle) ||
+                    (revealed != null && final.box != hit.box)) return "changed";
                 Check();
                 Console.WriteLine("stable");
                 Console.Out.Flush();
@@ -193,7 +244,10 @@ static partial class BrowserNav
                 return "stable";
             }
             prior = hit;
-            Require(!cancel.WaitOne(170));
+            // A matching guide link gets a second live sample and another
+            // check on handoff. Allow extra layout time after a scroll.
+            int delay = pageTitle == null || hit == null ? 170 : revealed == null ? 65 : 110;
+            Require(!cancel.WaitOne(delay));
         }
         return "missing";
     }

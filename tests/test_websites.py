@@ -323,6 +323,54 @@ class WebHandoff(TestCase):
         self.assertNotIn("tutorial", str(self.work.session.run.emit.call_args_list).lower())
         self.work.session.model_call.assert_not_called()
 
+    def test_guide_scroll_confirms_each_path_before_opening(self):
+        self.receive.side_effect = ["ready", "stable", "reveal tutorial/", "candidate tutorial/", "stable", "page",
+                                    "reveal tutorial/tools.html", "candidate tutorial/tools.html", "stable", "page"]
+        updates = []
+        text = "In the Python docs follow Tutorial then follow Tools in Chrome"
+        self.assertEqual(self.act(text, progress=updates.append), "guide_opened")
+        self.assertEqual([s.args[1].tail for s in self.submit.call_args_list], ["tutorial/", "tutorial/tools.html"])
+        self.assertEqual(self.child.stdin.getvalue().splitlines().count(b"scroll"), 2)
+        self.assertEqual([i for i, _, label in updates if label.startswith("Scrolling")], [0, 1])
+        self.assertNotIn("tutorial", str(self.work.session.run.emit.call_args_list).lower())
+
+    def test_guide_reveal_does_not_spend_reserved_steps(self):
+        self.work.session.config["safety"]["max_batch"] = 3
+        self.select.side_effect = [ProbeError("named_missing"), nullcontext(self.window)]
+        self.start.return_value = (*self.window[:2], None)
+        self.receive.side_effect = ["ready", "stable", "page", "reveal tutorial/"]
+        self.assertEqual(self.act("Open Python docs then follow Tutorial in Chrome", allow_start=True), "limit")
+        self.assertEqual(self.submit.call_count, 1)
+        self.assertNotIn(b"scroll", self.child.stdin.getvalue())
+        self.select.side_effect = None
+        self.receive.side_effect = ["ready", "stable", "reveal tutorial/", "candidate tutorial/", "stable", "page",
+                                    "reveal tutorial/tools.html"]
+        self.assertEqual(self.act("In Python docs follow Tutorial then follow Tools in Chrome"), "limit")
+        self.assertEqual(self.child.stdin.getvalue().splitlines().count(b"scroll"), 1)
+        self.assertEqual(self.submit.call_count, 2)
+
+    def test_guide_reveal_is_single_use_and_bound_to_validated_path(self):
+        for replies in (["reveal ../other"], ["reveal private/account"], ["reveal https://elsewhere.invalid"],
+                        ["reveal tools/", "reveal tools/"], ["reveal tools/", "candidate other/"],
+                        ["reveal tools/", "present"], ["reveal tools/", "changed"],
+                        ["reveal tools/", "candidate tools/", "changed"]):
+            with self.subTest(replies=replies):
+                self.child.stdin = BytesIO()
+                self.receive.side_effect = ["ready", "stable", *replies]
+                self.assertEqual(self.act("In the Python docs find Tools in Chrome", approved_links=True),
+                                 "guide_missing")
+                self.assertEqual(self.child.stdin.getvalue().splitlines().count(b"scroll"), int(len(replies) > 1))
+        self.submit.assert_not_called()
+
+    def test_guide_stop_before_reveal_prevents_scroll_and_navigation(self):
+        def interrupt(step):
+            if step[2].startswith("Scrolling"):
+                self.guard.check.side_effect = ProbeError("tabs_cancelled")
+        self.receive.side_effect = ["ready", "stable", "reveal tutorial/"]
+        self.assertEqual(self.act("In the Python docs follow Tutorial in Chrome", progress=interrupt), "guide_missing")
+        self.assertNotIn(b"scroll", self.child.stdin.getvalue())
+        self.submit.assert_not_called()
+
     def test_guide_batch_counts_startup_and_current_never_starts(self):
         text = "Open Python docs then follow Tutorial then follow Tools in Chrome"
         self.work.session.config["safety"]["max_batch"] = 2

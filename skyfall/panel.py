@@ -1441,7 +1441,7 @@ class Panel(RoutinePanel):
                        "Local AI will choose a topic from your question")
             self.detail.configure(height=0)
             self.message(f"Find a page in {browser}", f"{heading} · {scope}\n{start}. Up to {task.count} new tabs. "
-                         "The site can see visits and redirect your browser.")
+                         "May scroll once per page. The site can see visits and redirect your browser.")
             self.reviewed_web_request = task
             return
         if isinstance(task, Topic):
@@ -1472,18 +1472,19 @@ class Panel(RoutinePanel):
                 start = "Current tab" if task.current else "Open guide"
                 start = " → ".join((start, *task.via))
                 self.message(f"Find “{task.steps[0]}” in {browser}",
-                             f"{start} · {task.prefix}\nFollow visible documentation links in up to {task.count} "
-                             "new tabs. The site can see visits and redirect your browser.")
+                             f"{start} · {task.prefix}\nUp to {task.count} new tabs. May scroll once per page. "
+                             "The site can see visits and redirect your browser.")
                 self.reviewed_web_request = task
                 return
             if task.scoped:
                 self.message(f"Follow links in {browser}",
                              f"{task.prefix} → " + " → ".join(task.steps) +
-                             f"\n{tabs}. Check the active site first. It can see visits and redirect your browser.")
+                             f"\n{tabs}. May scroll once per page. Check the site first. It can see visits and redirect your browser.")
                 self.reviewed_web_request = task
                 return
+            scroll = " May scroll once per page." if task.steps else ""
             self.message(f"{task.site} documentation in {browser}",
-                         f"{route}\n{tabs}. Uses your browser profile. The site can see each visit.")
+                         f"{route}\n{tabs}.{scroll} Uses your browser profile. The site can see each visit.")
         elif task.query:
             self.detail.configure(height=0)
             follow = ""

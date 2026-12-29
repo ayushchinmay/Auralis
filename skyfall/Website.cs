@@ -1,4 +1,4 @@
-// A read-only observer for an approved browser handoff. Never type into a
+// Observer for an approved browser handoff. Never type into a
 // browser field, invoke a page control or return a document address to Python.
 using System;
 using System.Linq;

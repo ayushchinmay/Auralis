@@ -1,4 +1,4 @@
-// Read-only documentation traversal. The parent supplies a catalog root or an explicit current scope.
+// Documentation traversal. The parent supplies a catalog root or an explicit current scope.
 // Only an eligible relative link path may leave this helper, never page text.
 using System;
 using System.Collections.Generic;
@@ -92,7 +92,29 @@ static partial class BrowserNav
         return ObserveVisit(tabs, expected, out after, out doc, true, words) ? "opened" : "unverified";
     }
 
-    // Rank only visible, eligible links. The topic stays fixed throughout.
+    // Only reveal the chosen link. Revalidate the document, tab strip and
+    // winning link after the parent checks the path and action budget.
+    static bool RevealGuideLink(VisitStrip tabs, AutomationElement doc, Uri expected,
+                                ResultSelector selection, SearchMatch hit, string pageTitle)
+    {
+        Require(selection.prefix != null && selection.words != null && hit.offscreen);
+        uint input = InputTick();
+        object move;
+        if (!hit.anchor.TryGetCurrentPattern(ScrollItemPattern.Pattern, out move)) return false;
+        Console.WriteLine("reveal " + hit.key);
+        Console.Out.Flush();
+        if (Console.ReadLine() != "scroll") return false;
+        var fresh = CheckResult(tabs, doc, expected, selection);
+        if (fresh == null || fresh.order != hit.order || !fresh.offscreen ||
+            !Automation.Compare(fresh.anchor, hit.anchor) || !hit.anchor.Current.IsOffscreen ||
+            Title(root) != pageTitle) return false;
+        Check();
+        if (InputTick() != input) return false;
+        ((ScrollItemPattern)move).ScrollIntoView();
+        return true;
+    }
+
+    // Rank eligible links. The topic stays fixed throughout.
     // Never send document text, link labels or instructions to a model.
     static int GuideRelevance(string goal, string label, bool last, out string heading)
     {

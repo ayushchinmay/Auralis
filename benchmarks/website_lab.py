@@ -257,9 +257,10 @@ def topic_trial(topic, panel, run, wait, active, children, requested, submitted,
 def exercise_sites(name, home, job, app):
     topic = app if app in TOPICS else None
     guides = app.startswith("guide-")
+    reveal = app.startswith("reveal-")
     sections = app.startswith("sections-")
-    app = app.removeprefix("sections-")
-    discover = sections or app.startswith("discover-")
+    app = app.removeprefix("sections-").removeprefix("reveal-")
+    discover = sections or reveal or app.startswith("discover-")
     inferred = app.startswith("discover-ai-")
     app = app.removeprefix("discover-ai-" if inferred else "discover-")
     reuse = app.startswith("reuse-")
@@ -311,6 +312,19 @@ def exercise_sites(name, home, job, app):
     elif not topic:
         pages[prefix + "www.bing.com/search?q=puzzle"] = "Other results"
     seen = []
+    links = LINKS.copy()
+    if reveal:
+        below = "<br>" * 250
+        index = "".join(f'<a href="ref-{n}.html">Appendix {n}</a> ' for n in range(180))
+        links["Python guide"] = index + below + links["Python guide"]
+        links["Python tutorial"] = ('<div contenteditable="true"><a href="other.html">Control flow</a></div>'
+                                     + below + links["Python tutorial"])
+        links["Keyboard"] = ('<a href="other.html">Keyboard shortcuts overview</a>' + below +
+                             '<a href="keys.html">Keyboard shortcuts</a>')
+        links["Keyboard shortcuts"] = ('<a id="replace" href="functions.html">More functions</a>'
+                                       '<a href="control.html">Audio</a>' + below +
+                                       '<a href="functions.html">Sound</a>' + below +
+                                       '<a id="swap" href="functions.html">Functions</a>')
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -329,10 +343,21 @@ def exercise_sites(name, home, job, app):
                 self.send_header("Location", prefix + other[title])
                 self.end_headers()
                 return
+            html = links.get(title, "")
+            policy = "default-src 'none'"
+            if reveal and title == "Keyboard shortcuts":
+                from hashlib import sha256
+                from base64 import b64encode
+                script = ("addEventListener('scroll',()=>{if(scrollY>3000){let link=document.getElementById('swap');"
+                          "link.href='other.html';document.title='Keyboard shortcuts '+link.getAttribute('href')}"
+                          "else if(scrollY<200){let old=document.getElementById('replace');let next=old.cloneNode(true);"
+                          "next.href='other.html';old.replaceWith(next)}})")
+                html += "<script>" + script + "</script>"
+                policy += "; script-src 'sha256-" + b64encode(sha256(script.encode()).digest()).decode() + "'"
             data = ("<!doctype html><meta charset=utf-8><title>" + title +
-                    "</title><h1>Offline page</h1><input type=password>" + LINKS.get(title, "")).encode("ascii")
+                    "</title><h1>Offline page</h1><input type=password>" + html).encode("ascii")
             self.send_response(200)
-            self.send_header("Content-Security-Policy", "default-src 'none'")
+            self.send_header("Content-Security-Policy", policy)
             self.send_header("X-DNS-Prefetch-Control", "off")
             self.send_header("Content-Type", "text/html")
             self.send_header("Content-Length", str(len(data)))
@@ -519,6 +544,36 @@ def exercise_sites(name, home, job, app):
                     panel.open_button.invoke()
                     wait(expected)
 
+                if reveal:
+                    scrolls = []
+                    original = web_guides.observe
+                    def record(guide, send, *args, **kwargs):
+                        def write(message):
+                            if message == "scroll":
+                                scrolls.append(len(submitted))
+                            send(message)
+                        return original(guide, write, *args, **kwargs)
+                    stack.enter_context(patch.object(web_guides, "observe", record))
+                    find("Open Python docs then follow Tutorial then find Control flow", "Topic found", 4)
+                    active("Control flow")
+                    check(seen == submitted == ["Python guide", "Python tutorial", "Control flow"]
+                          and scrolls == [1, 2], "missing reveal on guide path")
+                    find("On docs.python.org/3/tutorial/, find Keyboard shortcuts", "Topic found", 3)
+                    active("Keyboard shortcuts")
+                    check(seen == submitted and seen[3:] == ["Customization", "Keyboard", "Keyboard shortcuts"]
+                          and scrolls == [1, 2, 5], "visible partial beat exact link")
+                    find("In the Python docs, find Playback latency", "Several links match", 3)
+                    check(scrolls == [1, 2, 5], "scrolled to ambiguous section")
+                    find("In the Python docs, find Functions", "Stopped at the guide", 3)
+                    active("Keyboard shortcuts other.html")
+                    check(len(seen) == len(submitted) == 6 and scrolls == [1, 2, 5, 6], "changed target opened")
+                    find("In the Python docs, find More functions", "Stopped at the guide", 3)
+                    active("Keyboard shortcuts other.html")
+                    check(len(seen) == len(submitted) == 6 and scrolls == [1, 2, 5, 6, 6], "replacement opened")
+                    check(not session.router and not any(word in str(run.events).lower() for word in
+                          ("keyboard", "customization", "control flow", authority, "docs.python.org")), "private topic")
+                    return dict(browser=browser, pages=6, reveals=len(scrolls), exact_preferred=True,
+                                ambiguous_stopped=True, changed_stopped=True, replacement_stopped=True, model_calls=0)
                 if inferred:
                     from skyfall.router import ViewerRouter
                     calls = []

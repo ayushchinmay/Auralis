@@ -192,7 +192,7 @@ def _submit(path, visit):
         raise ProbeError("launch_failed") from None
 
 
-def _observe(run, window, guard, stop, path, visit, progress, *, work=None):
+def _observe(run, window, guard, stop, path, visit, progress, *, work=None, scroll_budget=0):
     pid, handle, verify, focus = window
     verify(stop)
     with compiled_helper(run, "BrowserNav") as program, helper_process(
@@ -210,7 +210,7 @@ def _observe(run, window, guard, stop, path, visit, progress, *, work=None):
                 return guide_topics.observe(visit, send, lambda: receive(cancelled=stop), lambda: focus(guard),
                                             check, lambda item: _submit(path, item))
             return web_guides.observe(visit, send, lambda: receive(cancelled=stop), lambda: focus(guard),
-                                      check, lambda item: _submit(path, item), progress)
+                                      check, lambda item: _submit(path, item), progress, scroll_budget=scroll_budget)
 
         guard.check()
         send(visit.instruction())
@@ -404,6 +404,8 @@ def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search
     steps = visit.count if guide else (2 if visit.follow else 1)
     if limit < steps:
         return "limit"
+    # Reserve every possible destination tab even if discovery ends early.
+    spare = limit - steps
     if discovery:
         from .ask import Review
         if ai is not True:
@@ -432,6 +434,7 @@ def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search
             if limit <= steps:
                 return "limit"
             pid, handle, _ = launch.start(app, boundary, stop)
+            spare -= 1
             window = stack.enter_context(named_window.select(app, stop, expected_path=path))
             if window[:2] != (pid, handle):
                 raise ProbeError("named_changed")
@@ -439,7 +442,7 @@ def visit_page(work, text, boundary, stop, *, allow_start=False, approved_search
             raise ProbeError("named_changed")
         caller()
         guard = stack.enter_context(DispatchGuard(boundary, stop, target_focus=window[1]))
-        result = _observe(run, window, guard, stop, path, visit, progress, work=work)
+        result = _observe(run, window, guard, stop, path, visit, progress, work=work, scroll_budget=spare)
         if discovery and result == "topic_reached" and not stop.is_set():
             guard.check()
             if len(work.guide_meanings) >= 16:

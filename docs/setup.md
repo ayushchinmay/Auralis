@@ -2763,9 +2763,23 @@ You can type requests for Python, Git, GitHub, VS Code, Rust, MDN,
 PowerShell, PowerToys, KiCad, Photoshop and FL Studio. Use “docs”,
 “documentation” or “manual” after the name. Include “in Chrome” or
 “in Edge” unless you picked the browser. Name up to three links in
-order with “then follow”. Each title phrase must appear in a visible
-link and identify one eligible destination. If the cursor stops, scroll
-the link into view or use more words from its title before continuing.
+order with “then follow”. Each title phrase must identify one eligible
+destination by its accessible link label.
+
+**Windows source preview** · The assistant can bring a matching link
+into view, even when it starts below the fold. It stops on guide pages
+with more than 512 eligible hyperlink controls. It can scroll once per page and
+checks the tab, page address, window title, link identity and visible
+position before opening a new tab. The action limit reserves room for
+startup if needed and all requested tabs. Each scroll needs one spare
+step. If the page uses virtual scrolling, the link may be absent from
+Windows accessibility until you scroll to that section yourself.
+
+The site can observe scrolling. Stopping the assistant leaves earlier
+tabs and scroll positions in place. Browser accessibility data can lag
+behind edits to a link. The assistant opens only the original checked
+address in the allowed section. Check the resulting page before relying
+on it. A site can redirect your browser after it receives a visit.
 
 The voice vocabulary includes “Open Python docs then follow Tutorial
 in Chrome” and “Open Python docs”, “Open VS Code docs”, “Open GitHub
@@ -2781,7 +2795,7 @@ visits. Move the mouse or press Esc to stop pending steps.
 ### Find a page without naming the links
 
 On Windows, give the cursor a topic and it can choose
-up to three visible links to reach it. In **Ask**, type one of these
+up to three documentation links to reach it. In **Ask**, type one of these
 requests and press Enter to review it. Click **Find page** once.
 
 | Request | Starting point |
@@ -2802,7 +2816,7 @@ address prefix and may follow links outside a section’s subdirectory.
 
 After any named sections, the cursor checks the page title first.
 It prefers a matching link label,
-then a label containing the topic. If neither is visible it can try a
+then a label containing the topic. If neither matches it can try a
 short section name from the request or a related category. For example,
 it can look under Customization for Keyboard shortcuts. It verifies the
 address and title of each page before continuing. A tie between distinct
@@ -2840,8 +2854,8 @@ These requests require a click even with automatic website visits enabled.
 Opening a guide can start the browser. Each hop opens a new tab and
 leaves earlier tabs available. The site sees visits and can redirect the
 browser. Use a public topic and a site you trust. The matching rules run
-locally without sending page text to a model. If the link is off screen,
-scroll into view and try again from the current tab.
+locally without sending page text to a model. The same
+[scroll limits](#follow-documentation-links) apply to topic searches.
 
 ### Follow links on another documentation site
 
@@ -2861,7 +2875,7 @@ Supported host patterns are `docs.<project>.org`, `.com`, `.net`, `.io`,
 `.dev` and `<project>.readthedocs.io`. Google Docs is excluded. Use a
 short ASCII project name and up to six directory levels. Omit the
 scheme. The starting page and each eligible link must use HTTPS and
-stay inside the specified host and directory. Use the full visible
+stay inside the specified host and directory. Use the full accessible
 link label, including words and numbers, with spaces for punctuation.
 Each of up to three steps must identify a single eligible destination.
 Query strings, many account and download paths, and links that loop

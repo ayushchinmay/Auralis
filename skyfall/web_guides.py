@@ -185,7 +185,7 @@ def request(command, app):
         return None
 
 
-def observe(guide, send, receive, activate, check, submit, progress):
+def observe(guide, send, receive, activate, check, submit, progress, *, scroll_budget=0):
     """The helper retains tab, document and link identity through each handoff."""
     def exchange(command):
         check()
@@ -221,16 +221,30 @@ def observe(guide, send, receive, activate, check, submit, progress):
             if progress:
                 progress((index, guide.count, "Finding topic" if searching else "Checking guide link"))
             reply = exchange("find " + b64encode(label.encode("ascii")).decode("ascii"))
+            # The helper can request one reveal per page. Authorize only a
+            # validated, unvisited path. A scroll never grants a navigation.
+            revealed = None
+            if reply.startswith("reveal "):
+                revealed = Page(guide, reply[7:])
+                if revealed.url in seen:
+                    return failure
+                if scroll_budget <= 0:
+                    return "limit"
+                scroll_budget -= 1
+                if progress:
+                    progress((index, guide.count, "Scrolling to guide link"))
+                reply = exchange("scroll")
             if reply == "ambiguous":
                 return "guide_ambiguous"
-            if guide.discover and reply == "present" and index == first_search:
+            if revealed is None and guide.discover and reply == "present" and index == first_search:
                 return "topic_reached"
             kind, _, tail = reply.partition(" ")
             branch = kind == "branch"
             if kind != "candidate" and not (branch and searching and index + 1 < guide.count):
                 return failure
             dest = Page(guide, tail)
-            if dest.url in seen or exchange("check " + dest.url) != "stable":
+            if ((revealed is not None and dest != revealed) or dest.url in seen or
+                    exchange("check " + dest.url) != "stable"):
                 return failure
             check()
             submit(dest)
