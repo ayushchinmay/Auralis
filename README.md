@@ -23,12 +23,21 @@ work without a language model.
 
 ## Features
 
+**Windows 0.203.0 preview** · The pointer leans into turns and settles
+on the next menu item. Two small mint sparkles distinguish it from your
+mouse. [Watch at normal speed](docs/cursor-live.gif) or
+[see a mid-flight turn in slow motion](docs/menu-redirect.gif).
+
+In **Ask → Pick window**, choose a trusted app with a standard WPF menu
+and ask **Is Word Wrap on?** Open Computer Use searches the menus and
+[reads the live checkmark](docs/setup.md#read-a-menu-checkmark) without
+changing it. The download above points to the public 0.200.0 release.
+
 **Windows 0.202.0 preview** · Pick a trusted WPF app in **Ask** and try
 **Open preferences and find the buffer size**. The assistant can
 [search unfamiliar menus](docs/setup.md#find-preferences-under-unfamiliar-headings),
 back out of a dead end and verify the settings page. It can also reuse
 the open Task Manager in Chrome and Edge for faster tab reports.
-The download above points to the public 0.200.0 release.
 
 **Windows 0.201.0 preview** · The assistant has a rounded dark pointer
 with two mint sparkles and a soft shadow. It glides through menu changes

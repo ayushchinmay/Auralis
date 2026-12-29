@@ -1,5 +1,47 @@
 # Open Computer Use measurements
 
+## Windows 0.203.0 installer
+
+The [unsigned preview](SHA256SUMS-0.203.0.txt) upgraded a temporary
+0.202.0 profile. The recovery copy passed the 0.202.0 version check. After restart and
+uninstall, the saved preferences, routine, synthetic note and recovery
+copy remained available.
+
+The installed builds ran the same offline WPF task on a private inactive
+Windows desktop with simulated foreground changes. The assistant had to
+leave a dead end, find Application Preferences and reach Audio Buffer
+Size. It checked the accessibility action on the matching submenu before
+opening or closing it. The test recorded no decoy actions or model calls.
+
+| Request in Ask | 0.202.0 | 0.203.0 |
+| --- | ---: | ---: |
+| First search through a dead end | 11.60 s | 4.84 s |
+| Verify the open page | 0.47 s | 0.40 s |
+| Reopen using the previous order | 6.60 s | 2.60 s |
+| Find Audio Devices after the command moved | 8.37 s | 2.99 s |
+
+These are individual runs, including helper startup. The previous
+intermittent stop did not recur in this run. Its cause remains unconfirmed.
+The timings do not measure an active desktop or another product.
+
+Typed and synthetic voice questions returned the current Dark Mode
+checkmark. A second request saw an external change. A change during
+verification stopped the read, and replacing a submenu with a command
+stopped the search. No test activated a decoy. In the busy-provider
+test, Ask reported interruption 18 ms after simulated input. This
+measures the controller response. Work already sent to an app can finish.
+
+The offscreen overlay checks exercised Slow, Standard, Fast and Instant.
+The updated [cursor demo](cursor-live.gif) uses the Windows drawing code
+on synthetic menus. It illustrates the motion and does not measure
+display refresh rate.
+
+```powershell
+python -B -m benchmarks.ink_lab --motion
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.editor_navigation_lab --installed tree/menu-uia-scan-back tree/menu-uia-path-option-mark-voice tree/menu-uia-path-option-mark-unknown tree/menu-uia-path-option-mark-drift tree/menu-uia-scan-return-command tree/menu-uia-busy
+```
+
 ## Windows 0.202.0 installer
 
 The temporary-profile test verified the [installer checksum](SHA256SUMS-0.202.0.txt),

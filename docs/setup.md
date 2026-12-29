@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.202.0
+# Install Open Computer Use 0.203.0
 
 ## Install the Windows preview
 
@@ -7,15 +7,16 @@ When recognition takes longer, **Checking speech** indicates that capture
 has ended. With progress enabled, the same pointer shows the current app
 and step count. Move the mouse to interrupt automatic navigation.
 
-Two small mint sparkles identify the assistant pointer. A soft shadow
-follows the outline of the arrow. Your Windows mouse pointer stays unchanged.
+Two small mint sparkles identify the assistant pointer. The arrow leans
+slightly as it moves between menus and settles when it reaches the next
+control. Your Windows mouse pointer stays unchanged.
 In **Settings → Cursor & overlays**, choose **Standard** for everyday
 use, **Fast** for shorter glides or **Slow** to follow each step.
 Choose **Instant** to skip animation. Use **Preview** to try the motion
 without sending input to another app.
 
-1. Get **Open-Computer-Use-0.202.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.202.0.txt)
+1. Get **Open-Computer-Use-0.203.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.203.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -1177,11 +1178,12 @@ then **Open the Color Themes submenu**. If the menus close, say
 window and retraces the last verified path. Type paths outside the voice
 vocabulary. The path can include up to four levels within your action limit.
 
-Windows 0.196.0 can open common headings such as View, Appearance and
-Color Themes without waiting for a focus change at each level. It checks
-the heading again before opening it and verifies the submenu afterward.
-If the heading becomes a command or checkbox, navigation stops. Other
-headings still use the standard Windows accessibility expansion action.
+Windows 0.203.0 can open and close unfamiliar WPF menu headings without
+waiting for a focus change at each level. It checks the control's identity,
+name, role and state, then checks again before using the accessibility
+action **Open** or **Close**. If that action is unavailable, the assistant
+can use Windows' explicit expand or collapse operation. A command or
+checkbox replacing the heading stops navigation.
 
 **Find a menu without knowing the path** in Windows 0.194.0.
 Choose **Open menu** after typing **Where is the Color Themes menu?** or
@@ -1207,10 +1209,25 @@ matching menu and points to the row without selecting it. Ask shows the
 full path. Use the exact English label for other options.
 
 Both phrasings also work by voice for Dark Mode, Light Mode, Grid Lines,
-Full Screen, Word Wrap, Line Numbers, Presentation Mode and High Contrast.
+Snap to Grid, Full Screen, Word Wrap, Line Numbers, Presentation Mode
+and High Contrast.
 A duplicate on the same level, a disabled option or a changed row stops
 verification. **Open that menu again** retraces only the verified menu
 headings. Repeat the original question to check the option again.
+
+#### Read a menu checkmark
+
+In Windows 0.203.0, pick a trusted WPF window in **Ask** and try
+**Is Word Wrap on?** or **Are Line Numbers checked?** Choose **Open menu**
+to search, or enable automatic navigation for that connection. Voice
+supports the options above. For a different label, type a question such
+as **Is the Smart Guides menu option checked?**
+
+The cursor reads the live checkmark without selecting the row. It shows
+**Checked** or **Unchecked** beside the option and in Ask. This describes
+what the menu reports. If the app exposes no clear checkmark, Ask reports
+**Checkmark unavailable**. If the value changes during verification, the
+assistant stops. Asking again always reads a fresh value.
 
 Menu requests stop at commands and checkboxes and never activate them.
 If a parent changes, the search stops. Apps can load content as a menu opens.
