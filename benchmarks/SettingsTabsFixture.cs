@@ -99,7 +99,10 @@ static class SettingsTabsFixture
             // Like a normal unowned main window, on the inactive desktop only.
             window.ShowInTaskbar = true;
             window.ShowActivated = true;
-            host = new Window { Title = mode == "menu-wrong" ? "Document Options" : mode.StartsWith("menu-nested",StringComparison.Ordinal) ? "Settings" : "Preferences",
+            string qualified = mode == "menu-qualified" ? "Program Options" :
+                mode == "menu-uia-qualified" ? "Application Preferences" :
+                mode == "menu-bar-qualified" ? "Application Settings" : null;
+            host = new Window { Title = qualified != null ? qualified : mode == "menu-wrong" ? "Document Options" : mode.StartsWith("menu-nested",StringComparison.Ordinal) ? "Settings" : "Preferences",
                 Width = 605, Height = 390, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
             int invoked = 0;
             var decoyButton = new Button { Content = "Preferences" };
@@ -117,10 +120,12 @@ static class SettingsTabsFixture
                     };
                 }
                 var editMenu = new PassiveHeading { Header = "_Edit" };
-                var reset = new MenuItem { Header = "_Reset Settings" };
+                var reset = new MenuItem { Header = "_Reset Application Settings" };
                 var save = new MenuItem { Header = "Sa_ve As..." };
                 var prefs = new MenuItem { Header = "_Preferences\u2026", IsCheckable = mode == "menu-uia-toggle" };
+                if (qualified != null) prefs.Header = qualified + "...";
                 var other = new MenuItem { Header = "Options..." };
+                if (mode == "menu-uia-qualified-duplicate") other.Header = "Program Preferences";
                 menu.Items.Add(editMenu);
                 menu.Items.Add(tools);
                 if (mode == "menu-uia-forms") {
@@ -153,7 +158,7 @@ static class SettingsTabsFixture
                     if (mode == "menu-uia-deep-duplicate") branch.Items.Add(other);
                 }
                 else if (mode != "menu-uia-missing") tools.Items.Add(prefs);
-                if (mode == "menu-uia-duplicate") tools.Items.Add(other);
+                if (mode == "menu-uia-duplicate" || mode == "menu-uia-qualified-duplicate") tools.Items.Add(other);
                 if (mode == "menu-uia-disabled") prefs.IsEnabled = false;
                 if (mode != "menu-uia-forms") content.Children.Add(menu);
                 content.Children.Add(decoyButton);
@@ -162,7 +167,7 @@ static class SettingsTabsFixture
                     item.Click += delegate { ++actions; report(); };
                 prefs.Click += delegate {
                     if (!isolated() || invoked >= (mode == "menu-uia-late" ? 3 : 1) ||
-                        (mode != "menu-uia" && mode != "menu-uia-deep" && mode != "menu-uia-deeper" && mode != "menu-uia-late" && mode != "menu-uia-voice" &&
+                        (mode != "menu-uia" && mode != "menu-uia-qualified" && mode != "menu-uia-deep" && mode != "menu-uia-deeper" && mode != "menu-uia-late" && mode != "menu-uia-voice" &&
                          mode != "menu-uia-sidebar" && mode != "menu-uia-sidebar-routing" &&
                          mode != "menu-uia-sidebar-routing-control-neutral" && mode != "menu-uia-sidebar-routing-control-neutral-duo" &&
                          mode != "menu-uia-sidebar-routing-control" && mode != "menu-uia-sidebar-routing-control-pair" &&
@@ -209,7 +214,21 @@ static class SettingsTabsFixture
             } else if (mode.StartsWith("menu-bar",StringComparison.Ordinal)) {
                 var content = new StackPanel();
                 var bar = new ToolBar();
-                var settings = new Button { Content = "Preferences" };
+                var settings = new Button { Content = qualified ?? "Preferences" };
+                if (mode == "menu-bar-qualified-stale") {
+                    // Keep runtime identity, geometry and canonical command
+                    // unchanged while switching the full accessible name.
+                    AutomationProperties.SetName(settings, "Program Preferences");
+                    var rename = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+                    rename.Tick += delegate {
+                        var folder = AppDomain.CurrentDomain.BaseDirectory;
+                        if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(folder,"rename.flag"))) return;
+                        rename.Stop();
+                        AutomationProperties.SetName(settings, "Application Preferences");
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(folder,"renamed.flag"),"");
+                    };
+                    rename.Start();
+                }
                 bar.Items.Add(settings);
                 content.Children.Add(bar);
                 content.Children.Add(decoyButton);
@@ -220,7 +239,7 @@ static class SettingsTabsFixture
                     bar.Items.Add(duplicate);
                 }
                 settings.Click += delegate {
-                    if (!isolated() || invoked > 0 || (mode != "menu-bar" && mode != "menu-bar-natural")) {
+                    if (!isolated() || invoked > 0 || (mode != "menu-bar" && mode != "menu-bar-qualified" && mode != "menu-bar-natural")) {
                         ++actions; report(); return;
                     }
                     ++invoked;
@@ -251,7 +270,8 @@ static class SettingsTabsFixture
                           AppendMenu(innerMenu,0,new IntPtr(100),"&Settings...") &&
                           (mode != "menu-nested-deep-duplicate" || AppendMenu(category,0,new IntPtr(104),"Preferences...")) &&
                           (mode != "menu-nested-duplicate" || AppendMenu(tools,0,new IntPtr(103),"Options...")) :
-                          AppendMenu(editMenu,mode == "menu-toggle" ? 8u : 0u,new IntPtr(100),"&Preferences\u2026\tCtrl+,")) &&
+                          AppendMenu(editMenu,mode == "menu-toggle" ? 8u : 0u,new IntPtr(100),
+                              qualified == null ? "&Preferences\u2026\tCtrl+," : "Program &Options\u2026\tCtrl+,")) &&
                       (mode != "menu-duplicate" || AppendMenu(tools,0,new IntPtr(103),"Options...")) &&
                       SetMenu(source.Handle,bar))) throw new InvalidOperationException();
                 if (mode == "menu-stale" || mode == "menu-nested-stale" || mode == "menu-nested-deep-stale") {
@@ -271,7 +291,7 @@ static class SettingsTabsFixture
                     if (msg != 0x111) return IntPtr.Zero;
                     handled = true;
                     if (!isolated() || invoked > 0 || w.ToInt64() != 100 || l != IntPtr.Zero ||
-                        (mode != "menu-nested" && mode != "menu-nested-deep" && mode != "menu-pages" && mode != "menu-path" && mode != "menu-ai" && mode != "menu-wrong" && mode != "menu-natural")) {
+                        (mode != "menu-qualified" && mode != "menu-nested" && mode != "menu-nested-deep" && mode != "menu-pages" && mode != "menu-path" && mode != "menu-ai" && mode != "menu-wrong" && mode != "menu-natural")) {
                         ++actions; report(); return IntPtr.Zero;
                     }
                     ++invoked;

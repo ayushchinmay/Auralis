@@ -94,6 +94,8 @@ def exercise_tree(name, home, job, task):
                    "menu-nested-deep", "menu-nested-deep-disabled", "menu-nested-deep-duplicate",
                    "menu-nested-deep-stale", "menu-nested-deep-stop", "menu-nested-deep-repeat",
                    "menu-nested", "menu-nested-disabled", "menu-nested-duplicate", "menu-nested-stale",
+                   "menu-bar-qualified-stale", "menu-bar-stop",
+                   "menu-qualified", "menu-uia-qualified", "menu-bar-qualified", "menu-uia-qualified-duplicate",
                    "menu-dialog", "menu-dialog-ai", "menu-uia-dialog", "menu-dialog-wrong",
                    "menu-pages", "menu-path", "menu-ai", "menu-wrong", "menu-stop", "menu-toggle", "menu-duplicate", "menu-collision",
                    "menu-bar", "menu-bar-duplicate", "menu-stale", "menu-uia", "menu-uia-stop",
@@ -1042,7 +1044,8 @@ def exercise_tree(name, home, job, task):
                     navigate(text, "menu_limit")
                 check(state() == (1,0,0,0,0,0,0) and not panel.work.tree_replay, "nested menu overspent")
                 return
-            if task in ("menu-uia-deeper-stop", "menu-uia-deeper-stale", "menu-uia-deeper-toggle",
+            if task in ("menu-bar-qualified-stale", "menu-bar-stop",
+                        "menu-uia-deeper-stop", "menu-uia-deeper-stale", "menu-uia-deeper-toggle",
                         "menu-uia-deep-stop", "menu-uia-deep-stale", "menu-stop", "menu-stale",
                         "menu-nested-stale", "menu-nested-deep-stop", "menu-nested-deep-stale", "menu-uia-stop", "menu-uia-stale"):
                 focus.clear()
@@ -1077,9 +1080,9 @@ def exercise_tree(name, home, job, task):
                       f"stop failed {review.outcome} {steps} {state()}")
                 results.append(review.outcome)
                 return
-            if task in ("menu-uia-deep-duplicate", "menu-uia-toggle", "menu-uia-disabled",
+            if task in ("menu-uia-qualified-duplicate", "menu-uia-deep-duplicate", "menu-uia-toggle", "menu-uia-disabled",
                         "menu-uia-duplicate", "menu-uia-missing", "menu-uia-forms"):
-                expected = {"menu-uia-deep-duplicate": "ambiguous", "menu-uia-duplicate": "ambiguous",
+                expected = {"menu-uia-qualified-duplicate": "ambiguous", "menu-uia-deep-duplicate": "ambiguous", "menu-uia-duplicate": "ambiguous",
                             "menu-uia-missing": "menu_exhausted",
                             "menu-uia-forms": "unavailable"}.get(task, "changed")
                 navigate(text, expected)

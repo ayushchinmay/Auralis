@@ -1638,6 +1638,14 @@ In a window without a native menu, UI Automation can instead invoke one
 direct, visible, non-toggle toolbar button. A similarly named button in
 the document body is ineligible. No keys or coordinates are sent.
 
+The three command names may have an exact Application or Program prefix
+and an optional trailing ellipsis. These aliases apply to leaf commands
+only. Submenu names remain unqualified. The full label remains part of
+the identity across approvals. For standard WPF toolbar buttons the
+controller requires the existing Invoke pattern and resolves the same
+peer by runtime ID, verifies its push-button role and rechecks the
+toolbar before issuing one default action. No retry follows a failure.
+
 For a supported WPF menu, the only exploratory actions are expanding
 Tools, Edit, Settings or File and collapsing a heading the cursor just
 opened. Each action requires fresh approval from the controller. A

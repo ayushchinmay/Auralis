@@ -11,15 +11,29 @@ static partial class TreeNav
     static class MenuNames
     {
         public static readonly string[] Parents = { "tools", "edit", "settings" };
-        public static readonly string[] Commands = { "preferences", "options", "settings" };
-        public static readonly Condition Labels = new OrCondition(Commands.SelectMany(
-            name => new[] { name, name+"...", name+"\u2026" }).Select(value => (Condition)new PropertyCondition(
-                AutomationElement.NameProperty,value,PropertyConditionFlags.IgnoreCase)).ToArray());
+        // Match the dialog vocabulary in menu_preferences._CAPTIONS.
+        // Only the fixed verb crosses the pipe. Keep the original full label
+        // in each target's identity so a rename between checks invalidates it.
+        static readonly Dictionary<string,string> Commands =
+            (from name in new[] { "preferences", "options", "settings" }
+             from prefix in new[] { "", "application ", "program " }
+             from suffix in new[] { "", "...", "\u2026" }
+             select new { label = prefix + name + suffix, name }).ToDictionary(
+                 entry => entry.label, entry => entry.name, StringComparer.Ordinal);
+        public static readonly Condition Labels = new OrCondition(Commands.Keys.Select(value => (Condition)new PropertyCondition(
+            AutomationElement.NameProperty,value,PropertyConditionFlags.IgnoreCase)).ToArray());
+
+        public static string Command(string literal)
+        {
+            string command;
+            return Commands.TryGetValue(literal,out command) ? command : null;
+        }
     }
 
     sealed class SettingsButton
     {
         public string command, key;
+        public AutomationElement item;
         public InvokePattern action;
         public Rectangle box;
     }
@@ -76,7 +90,7 @@ static partial class TreeNav
                 Require(result == null && buttons.Count == 1,"ambiguous");
                 var button = buttons[0];
                 var literal = button.Current.Name.ToLowerInvariant();
-                string name = MenuNames.Commands.FirstOrDefault(x => literal == x || literal == x+"..." || literal == x+"\u2026");
+                string name = MenuNames.Command(literal);
                 object pattern;
                 Require(name != null && Safe(button) && DirectChild(bar,button) &&
                     !button.TryGetCurrentPattern(TogglePattern.Pattern,out pattern) &&
@@ -88,7 +102,7 @@ static partial class TreeNav
                 var hit = WindowFromPoint(new Point(box.Left + box.Width/2,box.Top + box.Height/2));
                 int pid;
                 Require(GetWindowThreadProcessId(hit,out pid) == thread && pid == app.Id && GetAncestor(hit,2) == window);
-                result = new SettingsButton { command = name, box = box, key = Id(parent)+"/"+Id(bar)+"/"+Id(button)+"/"+literal,
+                result = new SettingsButton { item = button, command = name, box = box, key = Id(parent)+"/"+Id(bar)+"/"+Id(button)+"/"+literal,
                     action = (InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern) };
             }
         }
@@ -116,8 +130,18 @@ static partial class TreeNav
         if (button == null) return menu == null ? "missing" : OpenMenuBar(menu,preferred);
         if (locate && remaining < 3) return "budget";
         Require(PointAt(new Target(button.box,null,false,false),"Open " + button.command));
+        ILegacyAccessible peer = null;
         foreach (string step in new[] { "inspect toolbar", "invoke " + button.command }) {
             PermitMenu(step);
+            // WPF Invoke can block while a modal dialog stays open.
+            // Bind the button peer by its full runtime path, then validate the
+            // toolbar again. Never try a second action after dispatch.
+            if (step.StartsWith("invoke ",StringComparison.Ordinal) && button.item.Current.FrameworkId == "WPF" &&
+                    button.item.Current.ClassName == "Button") {
+                var node = PassiveNode(button.item,window,app.Id,Check,"changed");
+                peer = (ILegacyAccessible)node.GetCurrentPattern(10018);
+                Require(peer != null && peer.CurrentRole() == 0x2b,"changed"); // ROLE_SYSTEM_PUSHBUTTON
+            }
             var live = EntryPoints(out menu,out sheet);
             Require(GetMenu(window) == IntPtr.Zero && !(locate && sheet) && live != null &&
                     live.key == button.key && live.box == button.box);
@@ -125,7 +149,8 @@ static partial class TreeNav
         }
         Check();
         pending = true;
-        button.action.Invoke();
+        if (peer != null) peer.DoDefaultAction();
+        else button.action.Invoke();
         pending = false;
         return "dispatched";
     }

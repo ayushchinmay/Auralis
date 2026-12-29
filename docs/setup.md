@@ -551,6 +551,13 @@ can prepare one local Windows helper in the background. It receives no
 window, process ID or command during preparation. It expires after 20
 seconds of waiting. You can choose Open immediately. If the helper is
 not ready, navigation starts normally.
+
+The Windows development build also recognizes **Application Preferences**,
+**Program Options** and similar commands on a supported menu or toolbar.
+Pick the app window and try **Open preferences and find the buffer size**.
+The agent checks the dialog owner and selects the matching page without
+editing the value. If the menu label changes while it is checking, it stops.
+
 With WPF it can open Tools, Edit, Settings or File, close a menu with
 no match and try another. Each opened or closed heading costs one step.
 

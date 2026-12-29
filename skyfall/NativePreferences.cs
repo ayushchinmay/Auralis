@@ -122,7 +122,7 @@ static partial class TreeNav
         Require(capacity >= 0);
         for (int j = 0; j < count; ++j) {
             string title = MenuText(branch,j);
-            string key = MenuNames.Commands.FirstOrDefault(x => title == x || title == x+"..." || title == x+"\u2026");
+            string key = MenuNames.Command(title);
             if (key == null) continue;
             IntPtr child = GetSubMenu(branch,j);
             if (child != IntPtr.Zero) {

@@ -67,6 +67,29 @@ python -B -m benchmarks.editor_navigation_lab --installed setup/cursor vlc/equal
 python -B -m benchmarks.editor_navigation_lab --installed launch/sequence-remaining
 ```
 
+## Windows application preferences
+
+On a private Windows desktop, the source build opened the buffer size
+page through a native Program Options command, a WPF Application
+Preferences menu item and an Application Settings toolbar button.
+Replay found the selected page without another selection. Each fixture
+recorded zero model calls and zero decoy actions. The duplicate menu
+entry and duplicate toolbar button were rejected. A toolbar rename from
+Program Preferences to Application Preferences, a stop before dispatch
+and a nested toggle substitution all ended without a selection.
+
+In the Application Settings toolbar fixture the first panel request took
+5,385 ms with UIA Invoke and 3,096 and 3,037 ms with the verified WPF
+button peer. The corresponding invoke-to-dispatch intervals were 2,040,
+122 and 41 ms. These are individual fixture observations, including
+source helper startup in the panel totals. They do not predict timings
+for a packaged application or a particular third-party editor.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab tree/menu-qualified tree/menu-uia-qualified tree/menu-bar-qualified
+python -B -m benchmarks.editor_navigation_lab tree/menu-uia-qualified-duplicate tree/menu-bar-qualified-stale tree/menu-bar-stop
+```
+
 ## Windows handoff interruption
 
 Run `python -B -m benchmarks.handoff_stop_lab` on a Windows lab branch.

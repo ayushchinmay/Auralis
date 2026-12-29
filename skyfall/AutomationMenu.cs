@@ -154,7 +154,7 @@ static partial class TreeNav
         Require(commands.Count == 1,"ambiguous");
         var item = commands[0];
         string literal = item.Current.Name.ToLowerInvariant();
-        string command = MenuNames.Commands.FirstOrDefault(s => literal == s || literal == s+"..." || literal == s+"\u2026");
+        string command = MenuNames.Command(literal);
         object pattern;
         Require(command != null,"changed");
         Require(MenuItemOf(heading.item,item),"changed");
