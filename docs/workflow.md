@@ -28,6 +28,11 @@
    focus and input, synthetic Windows English speech and a local model.
    It expects VS Code, Chrome, Zira and an installed router candidate.
    The two inference trials run sequentially. Model downloads are off.
+   The unfamiliar-menu trials use a synthetic WPF app on an inactive
+   desktop. To run the source checks separately on a Windows lab branch,
+   run `python -B -m benchmarks.editor_navigation_lab tree/menu-uia-path-option-unknown-voice tree/menu-uia-path-option-unknown-back tree/menu-uia-path-option-unknown-renamed tree/menu-uia-path-find-unknown-budget`.
+   The fixture checks its own open menus and counts decoy actions. The
+   speech trial uses synthetic Zira audio. No microphone or model is needed.
 5. Publish the digest through a trusted channel with the exact file
    tested. Compiler timestamps can change the digest of a rebuild.
    Do not replace an existing binary of the same version or assume

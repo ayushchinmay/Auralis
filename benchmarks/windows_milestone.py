@@ -23,6 +23,9 @@ def main():
         # model request. Do not run AI fixtures concurrently on a 6 GB GPU.
         for app, task in (("setup", "cursor"),
                           ("tree", "menu-uia-path-option-spoken"),
+                          ("tree", "menu-uia-path-option-unknown-voice"),
+                          ("tree", "menu-uia-path-option-unknown-renamed"),
+                          ("tree", "menu-uia-path-find-unknown-budget"),
                           ("tree", "menu-uia-path-option-becomes-command"),
                           ("tree", "menu-uia-path-option-becomes-toggle"),
                           ("tree", "sidebar-lettering-spoken"),

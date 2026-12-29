@@ -201,6 +201,22 @@ static class SettingsTabsFixture
                             menu.Items.Add(deadEnd);
                         }
                     }
+                    if (mode.Contains("-unknown")) {
+                        view.Header = "_Studio";
+                        if (mode.EndsWith("-budget")) view.keepOpen = false;
+                        appearance.Header = "Canvas _Styling";
+                        if (option) themes.Header = "Pigment _Library";
+                        // These share the exact same expandable WPF role. Neither
+                        // disabled, checkable nor private branches may be visited.
+                        foreach (string name in new[] { "Recent Projects", "Account", "PasswordManager", "Delete All",
+                                                       "Release 1234", "Grid Options", "Turntable" }) {
+                            var avoid = new PassiveHeading { Header = name, IsEnabled = name != "Turntable",
+                                                             IsCheckable = name == "Grid Options" };
+                            avoid.Items.Add(new MenuItem { Header = option ? "Dark Mode" : "Color Themes" });
+                            avoid.SubmenuOpened += delegate { ++actions; report(); };
+                            menu.Items.Add(avoid);
+                        }
+                    }
                     menu.Items.Add(view);
                     foreach (var item in new[] { view, appearance, themes }) {
                         var target = item;
@@ -217,7 +233,7 @@ static class SettingsTabsFixture
                             report();
                         };
                     }
-                    if (mode.EndsWith("-voice") || mode.EndsWith("-back")) {
+                    if (mode.EndsWith("-voice") || mode.EndsWith("-back") || mode.EndsWith("-renamed")) {
                         var dismissPath = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
                         dismissPath.Tick += delegate {
                             if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(
@@ -226,6 +242,7 @@ static class SettingsTabsFixture
                             themes.DismissForTest();
                             appearance.DismissForTest();
                             view.DismissForTest();
+                            if (mode.EndsWith("-renamed")) view.Header = "_Workshop";
                             window.UpdateLayout();
                         };
                         dismissPath.Start();

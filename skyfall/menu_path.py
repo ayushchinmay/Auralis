@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from time import monotonic
 import os
 import re
+import secrets
 
 from . import named_window, tree_goals, tree_standby
 from .interruption import DispatchGuard
@@ -29,11 +30,12 @@ OUTCOMES = {
 _BLOCK = re.compile(r"\b(?:menu|submenu|containing|and|or|then|instead|not|never|except|delete|erase|send|run|execute|"
                     r"install|download|buy|pay|format disk|recent|passwords?|vaults?|billing|payments?)\b")
 
-# Only these headings can be explored without the user naming them. The
-# provider supplies their actual nesting. No app text enters a planner.
+# Prioritize relevant families, then custom submenus, then unrelated
+# standard groups. The provider supplies the actual nesting.
+_TAG = re.compile(r"~[0-9a-f]{32}")
 _GROUPS = (
     ("view display appearance layout workspace panels window interface toolbars themes style colors fonts zoom",
-     "theme colour colours color font sizes styles panes panel toolbar workspaces contrast grid"),
+     "theme colour colours color font sizes styles panes panel toolbar workspaces contrast grid dark light screen"),
     ("tools options settings preferences editor customize controls advanced utilities extensions plugins",
      "keyboard shortcuts language input"),
     ("audio playback devices sound transport effects mixer", "midi recording output outputs volume speakers"),
@@ -50,15 +52,20 @@ class Discovery:
     target: str
     containing: bool = False
 
-    def choices(self, previous=None):
+    def ranked(self, previous=None):
         words = set(self.target.replace("-", " ").split())
-        groups = sorted(_GROUPS, key=lambda g: not words.intersection((g[0] + " " + g[1]).split()))
-        categories = [word for group, _ in groups for word in group.split()]
+        primary = [group for group, hints in _GROUPS if words.intersection((group + " " + hints).split())]
+        categories = [word for group, _ in _GROUPS for word in group.split()]
         categories.extend(_SUBMENUS)
+        preferred = [self.target]
         if previous and previous[-1] == self.target:
-            # A verified path can reorder the search. It cannot add new headings.
-            categories = [word for word in previous[:-1] if word in categories] + categories
-        return tuple(dict.fromkeys([self.target] + categories))
+            preferred.extend(word for word in previous[:-1] if word in categories or _TAG.fullmatch(word))
+        preferred.extend(word for group in primary or [_GROUPS[0][0]] for word in group.split())
+        preferred.extend(name for name in _SUBMENUS if words.intersection(name.split()))
+        return tuple(dict.fromkeys(preferred + categories)), len(set(preferred))
+
+    def choices(self, previous=None):
+        return self.ranked(previous)[0]
 
 
 @dataclass(frozen=True, repr=False)
@@ -69,6 +76,7 @@ class Trail:
     labels: tuple[str, ...]
     created: float
     item: str | None = None
+    scope: str | None = None
 
     def current(self, work):
         return (work.check is self.lease and work.pid == self.pid and work.handle == self.handle
@@ -80,6 +88,18 @@ def _valid(labels):
             and all(tree_goals._label(label) and not _BLOCK.search(label) for label in labels))
 
 
+def _route(labels):
+    # Only helper replies and verified trails may contain opaque segments.
+    # The request parser always requires literal labels.
+    return (1 <= len(labels) <= 4 and len(set(labels)) == len(labels)
+            and all(_TAG.fullmatch(label) or _valid((label,)) for label in labels))
+
+
+def display_path(labels):
+    return " → ".join(("App menu" if i == 0 else "Submenu") if _TAG.fullmatch(label)
+                      else label.title() for i, label in enumerate(labels))
+
+
 def request(text, image):
     """Return a discovery, an explicit path or a path relative to the last menu."""
     if (not tree_goals.eligible(image) or type(text) is not str or not text.isascii()
@@ -88,8 +108,11 @@ def request(text, image):
     command = " ".join(text.lower().split()).removesuffix(".")
     if command in ("reopen that menu", "open that menu again"):
         return ("",)
-    inside = re.fullmatch(r"(?:please )?(?:(?:where is|find(?: and open)?|open) (?:the )?menu "
-                          r"(?:containing|with)|which menu (?:has|contains)) (?:the )?(.+?)\??", command)
+    inside = (re.fullmatch(r"(?:please )?(?:(?:where is|find(?: and open)?|open) (?:the )?menu "
+                           r"(?:containing|with)|which menu (?:has|contains)) (?:the )?(.+?)\??", command)
+              or re.fullmatch(r"(?:please )?(?:where is|where (?:can|do) i find|find|show me) "
+                              r"(?:the )?(.+?) (?:menu )?option\??", command)
+              or re.fullmatch(r"which menu is (?:the )?(.+?) in\??", command))
     if inside:
         return Discovery(inside[1], containing=True) if _valid((inside[1],)) else None
     follow = re.fullmatch(r"(?:please )?open (?:the )?(.+) submenu\??", command)
@@ -115,7 +138,7 @@ def resolve(work, path):
     if type(prior) is not Trail or not prior.current(work):
         return None
     labels = prior.labels + path[1:]
-    return labels if _valid(labels) else None
+    return labels if _route(labels) else None
 
 
 def _step(reply, count, choices, labels, *, containing=False):
@@ -124,10 +147,13 @@ def _step(reply, count, choices, labels, *, containing=False):
         if reply == f"back {count}" and labels:
             return labels[:-1]
         match = re.fullmatch(rf"seek {count} (0|[1-9][0-9]?)", reply)
-        if match and (index := int(match[1])) < len(choices):
-            path = labels + (choices[index],)
-            permitted = index != 0 if containing else (index == 0 or len(path) < 4)
-            if permitted and _valid(path):
+        unknown = re.fullmatch(rf"explore {count} (~[0-9a-f]{{32}})", reply)
+        if unknown or (match and int(match[1]) < len(choices)):
+            segment = unknown[1] if unknown else choices[int(match[1])]
+            path = labels + (segment,)
+            target = segment == choices[0]
+            permitted = not target if containing else (target or len(path) < 4)
+            if permitted and _route(path):
                 return path
     raise ProbeError("native_incomplete")
 
@@ -151,7 +177,7 @@ def navigate(work, text, boundary, stop, progress=None):
         previous = prior.labels if prior else ()
         if prior and containing:
             previous += (prior.item,)
-        choices = path.choices(previous)
+        choices, preferred = path.ranked(previous)
         labels = ()
     else:
         choices = ()
@@ -197,8 +223,16 @@ def navigate(work, text, boundary, stop, progress=None):
                 channel[0].stdin.write(f"{mode} {pid} {handle} {guard.signal.key}\n".encode("ascii"))
             child, receive = channel
             prefix = f"{mode} {limit} " if choices else "branches "
-            child.stdin.write(prefix.encode() + b" ".join(b64encode(label.encode("ascii"))
-                                                           for label in choices or labels) + b"\n")
+            scope = prior.scope if prior else None
+            if choices and not scope:
+                scope = secrets.token_hex(16)
+            if scope:
+                prefix += f"@{scope} "
+            if choices:
+                prefix += f"{preferred} "
+            child.stdin.write(prefix.encode() + b" ".join(
+                label.encode("ascii") if _TAG.fullmatch(label) else b64encode(label.encode("ascii"))
+                for label in choices or labels) + b"\n")
             child.stdin.flush()
             count = 0
             verifying = False
@@ -217,7 +251,8 @@ def navigate(work, text, boundary, stop, progress=None):
                     helpers.close()
                     verify()
                     if reply in ("opened", "present", "located"):
-                        work.last_menu = Trail(lease, pid, handle, labels, monotonic(), choices[0] if containing else None)
+                        work.last_menu = Trail(lease, pid, handle, labels, monotonic(), choices[0] if containing else None,
+                                               scope if any(_TAG.fullmatch(s) for s in labels) else None)
                     return reply
                 if verifying:
                     raise ProbeError("native_incomplete")

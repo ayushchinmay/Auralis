@@ -1589,9 +1589,9 @@ class Panel(RoutinePanel):
                                     "Open menus in the picked app until this option is visible. "
                                     "The cursor will point to it and leave it unchanged.")
             return self.message("Find " + path.target.title(),
-                                "Search common menu headings in the picked app. The assistant may open and "
+                                "Search accessible submenus in the picked app. The assistant may open and "
                                 "close several menus. No command will be selected.")
-        self.message("Open menu", " > ".join(name.title() for name in labels) +
+        self.message("Open menu", menu_path.display_path(labels) +
                      "\nExpand these menus in the picked app. No command will be selected.")
 
     def preview_tree(self):
@@ -1999,7 +1999,7 @@ class Panel(RoutinePanel):
             def show_menu(result):
                 trail = self.work.last_menu
                 if result.outcome in ("opened", "present", "located") and isinstance(trail, menu_path.Trail) and trail.current(self.work):
-                    path = " → ".join(label.title() for label in trail.labels)
+                    path = menu_path.display_path(trail.labels)
                     if trail.item:
                         return self.message(result.title, path + " → " + trail.item.title() +
                                             "\nNo option selected. Press Esc to close the menu.")

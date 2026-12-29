@@ -4,6 +4,9 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows.Automation;
 
 static partial class TreeNav
@@ -381,9 +384,11 @@ static partial class TreeNav
         return IntPtr.Zero;
     }
 
-    static bool ExpandBranch(string[] path, List<BranchNode> opened, string permit, string caption)
+    static bool ExpandBranch(string[] path, List<BranchNode> opened, string permit, string caption,
+                             string expected = null)
     {
         var node = ReadBranch(path, opened);
+        Require(expected == null || expected == Id(node.item), "changed");
         var state = node.expand.Current.ExpandCollapseState;
         Require(state == ExpandCollapseState.Collapsed || state == ExpandCollapseState.Expanded, "not_branch");
         Require(PointAt(new Target(node.box, null, false, false), caption));
@@ -422,48 +427,121 @@ static partial class TreeNav
         return state == ExpandCollapseState.Collapsed;
     }
 
+    // A fresh scope for each search prevents unrelated trails from sharing
+    // identifiers. Only the foreground helper ever sees an app's custom names.
+    static byte[] menuScope;
+    static int preferredCount;
+    static readonly Regex OpaqueSegment = new Regex(@"\A~[a-f0-9]{32}\z");
+    static readonly Regex ExcludedHeading = new Regex(
+        @"password|passcode|passkey|account|secret|credential|private|recent|history|wallet|billing|token|clipboard|" +
+        @"\b(?:favorites|bookmarks|files|documents|personal|profiles?|users?|contacts?|vaults?|" +
+        @"logins?|sign|keys?|passkeys?|billing|cards?|banks?|mail|emails?|messages?|chats?|addresses|locations?|downloads?|" +
+        @"buy|pay|erase|delete|send|install|uninstall|save|remove|reset|clear|exit|close|quit|open|run|start|edit|" +
+        @"execute|scripts?|commands?|macros?|launch|connect|share|upload|publish|admin|administrator|shell|terminal)\b");
+
+    static string[] MenuLabels(string[] tokens, int at, bool search)
+    {
+        if (tokens[at].StartsWith("@", StringComparison.Ordinal)) {
+            Require(Regex.IsMatch(tokens[at], @"\A@[a-f0-9]{32}\z"));
+            menuScope = Encoding.ASCII.GetBytes(tokens[at++].Substring(1));
+        }
+        if (search) {
+            Require(Regex.IsMatch(tokens[at], @"\A[1-9][0-9]?\z"));
+            preferredCount = int.Parse(tokens[at++]);
+        }
+        var parts = tokens.Skip(at).Select(s => OpaqueSegment.IsMatch(s) ? s : Label(s)).ToArray();
+        Require(parts.Length >= (search ? 2 : 1) && parts.Length <= (search ? 64 : 4) &&
+                parts.Distinct().Count() == parts.Length && !parts.Any(s => SensitiveBranch.IsMatch(s)) &&
+                (!search || (menuScope != null && preferredCount <= parts.Length && !OpaqueSegment.IsMatch(parts[0]))) &&
+                (menuScope != null || !parts.Any(s => OpaqueSegment.IsMatch(s))));
+        return parts;
+    }
+
+    static string HeadingTag(string name)
+    {
+        if (menuScope == null || name.Length < 2 || name.Length > 48 ||
+            !Regex.IsMatch(name, @"\A[a-z]+(?:[ -][a-z]+){0,4}\z") ||
+            SensitiveBranch.IsMatch(name) || ExcludedHeading.IsMatch(name)) return null;
+        using (var mac = new HMACSHA256(menuScope)) {
+            var hash = mac.ComputeHash(Encoding.ASCII.GetBytes(name));
+            return "~" + BitConverter.ToString(hash, 0, 16).Replace("-", "").ToLowerInvariant();
+        }
+    }
+
     static string OpenBranches(string[] path)
     {
         var opened = new List<BranchNode>();
         bool moved = false;
-        for (int i = 1; i <= path.Length; ++i)
-            moved |= ExpandBranch(path, opened, "branch " + i, "Menu " + i + " / " + path.Length);
+        for (int i = 0; i < path.Length; ++i) {
+            string expected = null;
+            if (OpaqueSegment.IsMatch(path[i])) {
+                var parent = BranchParent(path, opened);
+                var matches = BranchChoices(parent, new string[0])
+                    .Where(p => p.tag == path[i]).ToArray();
+                Require(matches.Length == 1, matches.Length == 0 ? "changed" : "ambiguous");
+                path[i] = matches[0].name;
+                expected = matches[0].id;
+            }
+            Require(!path.Take(i).Contains(path[i]), "changed");
+            moved |= ExpandBranch(path, opened, "branch " + (i+1), "Menu " + (i+1) + " / " + path.Length, expected);
+        }
         Check();
         return moved ? "opened" : "present";
     }
 
-    // Inspect direct children only. Report positions in the approved vocabulary,
-    // never strings supplied by an application. Leave pre-existing popups alone.
-    static int[] BranchChoices(AutomationElement parent, string[] choices, out string matchId)
+    sealed class MenuPick
     {
-        matchId = null;
+        public string name, tag, id;
+        public int slot, rank;
+        public string Identity { get { return name + "/" + id; } }
+    }
+
+    // Only direct WPF children, never default actions on unknown headings.
+    // A live popup limits discovery to its branch, even during replay.
+    static MenuPick[] BranchChoices(AutomationElement parent, string[] choices)
+    {
         var rows = parent.FindAll(TreeScope.Children, new AndCondition(Automation.ControlViewCondition,
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem),
             new PropertyCondition(AutomationElement.IsPasswordProperty, false)));
         Require(rows.Count <= 128);
-        var slots = new SortedSet<int>();
-        int active = -1;
+        var picks = new List<MenuPick>();
+        MenuPick active = null;
         foreach (AutomationElement row in rows) {
             Check();
             Require(row.Current.ProcessId == app.Id && row.Current.FrameworkId == "WPF" &&
                     row.Current.ClassName == "MenuItem" && DirectChild(parent, row), "changed");
-            string name = row.Current.Name;
-            int slot = Array.FindIndex(choices, s => String.Equals(s, name, StringComparison.OrdinalIgnoreCase));
+            string name = row.Current.Name.ToLowerInvariant();
+            int slot = name.StartsWith("~", StringComparison.Ordinal) ? -1 : Array.IndexOf(choices, name);
             object pattern;
             var state = row.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern)
                 ? ((ExpandCollapsePattern)pattern).Current.ExpandCollapseState : ExpandCollapseState.LeafNode;
-            if (state == ExpandCollapseState.Expanded) {
-                Require(slot >= 0 && active < 0, "changed");
-                active = slot;
-            } else Require(state == ExpandCollapseState.Collapsed || state == ExpandCollapseState.LeafNode, "changed");
-            if (slot < 0) continue;
-            if (slot == 0) matchId = Id(row);
-            if (slot == 0 || (state == ExpandCollapseState.Collapsed && MenuItemOf(parent, row) &&
-                              !row.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)))
-                slots.Add(slot);
+            bool expanded = state == ExpandCollapseState.Expanded;
+            Require(expanded || state == ExpandCollapseState.Collapsed || state == ExpandCollapseState.LeafNode, "changed");
+            string tag = slot < 0 && state != ExpandCollapseState.LeafNode ? HeadingTag(name) : null;
+            if (slot != 0 && ((slot < 0 && tag == null) || state == ExpandCollapseState.LeafNode ||
+                              !MenuItemOf(parent, row) || row.TryGetCurrentPattern(InvokePattern.Pattern, out pattern))) {
+                Require(!expanded, "changed");
+                continue;
+            }
+            if (tag != null) slot = Array.IndexOf(choices, tag);
+            var pick = new MenuPick { name = name, slot = slot, tag = tag, id = Id(row) };
+            if (slot < 0) {
+                bool related = choices.Length > 0 && name.Split(' ', '-').Intersect(choices[0].Split(' ', '-'))
+                    .Any(word => word.Length >= 4);
+                pick.rank = choices.Length + (related ? 0 : 1);
+            } else {
+                // Verified routes and relevant categories precede new headings.
+                // Leave unrelated built-in categories for the last pass.
+                pick.rank = slot < preferredCount ? slot : choices.Length + 2 + slot;
+            }
+            if (expanded) {
+                Require(active == null, "changed");
+                active = pick;
+            }
+            picks.Add(pick);
         }
         // Never switch away from an existing popup or dismiss it after a miss.
-        return active >= 0 ? new[] { active } : slots.ToArray();
+        return active != null ? new[] { active } : picks.OrderBy(p => p.rank).ToArray();
     }
 
     static void LeaveBranch(string[] path, List<BranchNode> opened)
@@ -523,25 +601,28 @@ static partial class TreeNav
 
     static string SeekMenu(string[] choices, int limit, bool containing)
     {
-        return SeekLevel(choices, limit, new string[4], new List<BranchNode>(), containing);
+        return SeekLevel(choices, limit, new string[4], new List<BranchNode>(), containing, 0);
     }
 
-    static string SeekLevel(string[] choices, int limit, string[] path, List<BranchNode> opened, bool containing)
+    static string SeekLevel(string[] choices, int limit, string[] path, List<BranchNode> opened, bool containing, int reserve)
     {
         int depth = opened.Count;
         var parent = BranchParent(path, opened);
         var key = Id(parent);
-        string matchId;
-        var slots = BranchChoices(parent, choices, out matchId);
-        foreach (int slot in slots) {
-            if (slot == 0 && containing) return LocateOption(path, opened, choices[0], matchId);
-            if (slot != 0 && (depth >= path.Length - (containing ? 0 : 1) || path.Take(depth).Contains(choices[slot]))) continue;
-            if (menuMoves + (slot == 0 ? 1 : 2) > limit) return "budget";
-            path[depth] = choices[slot];
-            bool moved = ExpandBranch(path, opened, "seek " + (menuMoves + 1) + " " + slot,
-                                      slot == 0 ? "Open menu" : "Checking " + choices[slot]);
+        var slots = BranchChoices(parent, choices);
+        foreach (var pick in slots) {
+            int slot = pick.slot;
+            if (slot == 0 && containing) return LocateOption(path, opened, choices[0], pick.id);
+            if (slot != 0 && (depth >= path.Length - (containing ? 0 : 1) || path.Take(depth).Contains(pick.name))) continue;
+            // Leave enough grants to close every branch we opened on a miss.
+            if (menuMoves + (slot == 0 ? 1 : reserve + 2) > limit) return "budget";
+            path[depth] = pick.name;
+            string permit = slot < 0 ? "explore " + (menuMoves + 1) + " " + pick.tag
+                                     : "seek " + (menuMoves + 1) + " " + slot;
+            string caption = pick.tag != null ? "Checking submenu" : slot == 0 ? "Open menu" : "Checking " + pick.name;
+            bool moved = ExpandBranch(path, opened, permit, caption, pick.id);
             if (slot == 0) return moved ? "opened" : "present";
-            var result = SeekLevel(choices, limit, path, opened, containing);
+            var result = SeekLevel(choices, limit, path, opened, containing, reserve + (moved ? 1 : 0));
             if (result == "opened" || result == "present" || result == "located") return result;
             if (!moved) {
                 opened.RemoveAt(depth);
@@ -551,7 +632,8 @@ static partial class TreeNav
             LeaveBranch(path, opened);
             if (result == "budget") return result;
             parent = BranchParent(path, opened);
-            Require(key == Id(parent) && slots.SequenceEqual(BranchChoices(parent, choices, out matchId)), "changed");
+            Require(key == Id(parent) && slots.Select(p => p.Identity).SequenceEqual(
+                    BranchChoices(parent, choices).Select(p => p.Identity)), "changed");
         }
         return "missing";
     }

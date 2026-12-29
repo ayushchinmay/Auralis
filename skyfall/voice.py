@@ -554,7 +554,8 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 phrases["open that menu again"] = "Open that menu again"
                 for option in ("Dark Mode", "Light Mode", "Grid Lines", "Full Screen", "Word Wrap",
                                "Line Numbers", "Presentation Mode", "High Contrast"):
-                    for prompt in (f"Open the menu containing {option}", f"Which menu has {option}"):
+                    for prompt in (f"Open the menu containing {option}", f"Which menu has {option}",
+                                   f"Where is the {option} option"):
                         phrases[prompt.lower()] = prompt
                 for title in ("View", "Tools", "File", "Window", "Help"):
                     prompt = f"Open the {title} menu"

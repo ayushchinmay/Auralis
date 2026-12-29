@@ -401,17 +401,15 @@ static partial class TreeNav
         Require(line != null && line.Length <= (searchMenu ? 1024 : 340));
         if (searchMenu) {
             var tokens = line.Split(' ');
-            Require(owner == IntPtr.Zero && tokens.Length >= 4 && tokens.Length <= 66 && tokens[0] == firstMode &&
+            Require(owner == IntPtr.Zero && tokens.Length >= 6 && tokens.Length <= 68 && tokens[0] == firstMode &&
                     Regex.IsMatch(tokens[1], @"\A(?:[1-9]|1[0-6])\z"));
-            var choices = tokens.Skip(2).Select(Label).ToArray();
-            Require(choices.Distinct().Count() == choices.Length && !choices.Any(s => SensitiveBranch.IsMatch(s)));
+            var choices = MenuLabels(tokens, 2, true);
             return SeekMenu(choices, int.Parse(tokens[1]), firstMode == "containing");
         }
         if (firstMode == "branches") {
             var tokens = line.Split(' ');
-            Require(owner == IntPtr.Zero && tokens.Length >= 2 && tokens.Length <= 5 && tokens[0] == "branches");
-            var path = tokens.Skip(1).Select(Label).ToArray();
-            Require(path.Distinct().Count() == path.Length);
+            Require(owner == IntPtr.Zero && tokens.Length >= 2 && tokens.Length <= 6 && tokens[0] == "branches");
+            var path = MenuLabels(tokens, 1, false);
             return OpenBranches(path);
         }
         // A prepared top-level helper must start in the granted mode.

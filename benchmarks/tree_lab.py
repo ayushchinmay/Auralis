@@ -119,6 +119,11 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-find-voice", "menu-uia-path-find-duplicate", "menu-uia-path-find-stop",
                    "menu-uia-path-find-stale", "menu-uia-path-find-budget", "menu-uia-path-find-leaf",
                    "menu-uia-path-find-custom", "menu-uia-path-find-miss",
+                   "menu-uia-path-find-unknown", "menu-uia-path-find-unknown-stop",
+                   "menu-uia-path-find-unknown-budget", "menu-uia-path-option-unknown-renamed",
+                   "menu-uia-path-option-unknown", "menu-uia-path-option-unknown-voice",
+                   "menu-uia-path-option-unknown-back", "menu-uia-path-option-unknown-stale",
+                   "menu-uia-path-option-unknown-becomes-command", "menu-uia-path-option-unknown-becomes-toggle",
                    "menu-uia-path-option", "menu-uia-path-option-voice", "menu-uia-path-option-duplicate",
                    "menu-uia-path-option-spoken", "sidebar-lettering-spoken",
                    "menu-uia-path-option-cold-spoken", "sidebar-lettering-cold-spoken",
@@ -222,7 +227,7 @@ def exercise_tree(name, home, job, task):
                 stamp("read")
                 reply = receive(**options)
                 kind = reply.partition(" ")[0] if reply else "eof"
-                stamp(kind if kind in {"expand", "invoke", "dispatched", "inspect", "visit", "seek", "row", "located",
+                stamp(kind if kind in {"expand", "invoke", "dispatched", "inspect", "visit", "seek", "explore", "row", "located",
                                        "reached", "present", "opened", "eof"} else "reply")
                 return reply
 
@@ -1080,6 +1085,8 @@ def exercise_tree(name, home, job, task):
             check(calls.call_count == 1, "layout change reran inference")
 
         def menu_path():
+            from skyfall import menu_path as paths
+            unknown = "-unknown" in task
             phrase = "Open menu View > Appearance > Color Themes"
             search = task.startswith("menu-uia-path-find")
             option = task.startswith("menu-uia-path-option")
@@ -1088,7 +1095,7 @@ def exercise_tree(name, home, job, task):
                 if task.endswith("-custom"):
                     phrase = "Open the Wave Palette menu"
                 if task.endswith("-budget"):
-                    panel.work.session.config["safety"]["max_batch"] = 2
+                    panel.work.session.config["safety"]["max_batch"] = 3 if unknown else 2
             role_change = task.endswith(("-becomes-command", "-becomes-toggle"))
             if task.endswith("-toggle") and not role_change:
                 phrase = "Open menu View > Grid Lines"
@@ -1109,7 +1116,7 @@ def exercise_tree(name, home, job, task):
                         return heard
                     draft = hear(phrase)
                     if option:
-                        draft = hear("Which menu has Dark Mode")
+                        draft = hear("Where is the Dark Mode option" if unknown else "Which menu has Dark Mode")
                     if not search and not option:
                         child = hear("Open the Color Themes submenu")
                     reopen = hear("Open that menu again")
@@ -1123,9 +1130,11 @@ def exercise_tree(name, home, job, task):
                 prepared = idle.slot[1][0]
                 check(prepared.poll() is None and not lab.layers(desk, prepared.pid), "preview drew a pointer")
             check(not panel.busy and not focus and state() == (1,0,0,0,0,0,0), "preview opened a menu")
+            transitions = []
             if role_change or task.endswith(("-stop", "-stale", "-replace")):
                 stop = ApprovalStop()
                 def interrupt(index, total, label):
+                    transitions.append((index, state()[2:4]))
                     if task.endswith("-replace"):
                         if label == "Checking option":
                             (home/"swap.flag").touch()
@@ -1151,7 +1160,8 @@ def exercise_tree(name, home, job, task):
                     check(task.endswith("-stop") and str(error) == "tabs_cancelled", str(error))
                     outcome = "cancelled"
                 allowed = ("changed", "not_branch") if role_change else ("cancelled" if task.endswith("-stop") else "changed",)
-                check(outcome in allowed, "stale dispatch " + outcome)
+                check(outcome in allowed and len(transitions) == (4 if task.endswith("-replace") else 3),
+                      f"stale dispatch {outcome} at {transitions}")
                 results.append(outcome)
                 mask = 7 if task.endswith("-replace") else 3
                 if task.endswith("-replace"):
@@ -1178,15 +1188,21 @@ def exercise_tree(name, home, job, task):
                 check(rows == [outcome], f"menu outcome {rows}, {state()}, {panel.summary.cget('text')}")
                 results.extend(rows)
             expansions = mask.bit_count() + int(task.endswith(("-back", "-budget", "-miss")))
-            check(state() == (1,0,mask,expansions,0,0,0), f"unexpected menu events {state()}")
+            observed = state()
+            check(observed == (1,0,mask,expansions,0,0,0),
+                  f"unexpected menu events {observed}, {results}, {transitions}")
             if option:
                 if results[-1] == "located":
                     trail = panel.work.last_menu
                     item = "grid lines" if mask == 1 else "dark mode"
                     labels = ("window", "layout", "color themes") if task.endswith("-back") else (
                         ("view",) if mask == 1 else ("view", "appearance", "color themes"))
+                    if unknown:
+                        check(trail.scope and len(trail.labels) == 3 and all(paths._TAG.fullmatch(s) for s in trail.labels),
+                              "custom path not private")
+                        labels = trail.labels
                     check(trail.labels == labels and trail.item == item, "incorrect option path")
-                    route = " → ".join(part.title() for part in (*labels, item))
+                    route = paths.display_path((*labels, item))
                     check(panel.detail.cget("text").startswith(route), "missing verified option")
                 else:
                     check(panel.work.last_menu is None, "unverified option remembered")
@@ -1194,8 +1210,27 @@ def exercise_tree(name, home, job, task):
             if search and results[-1] == "opened":
                 prefix = ("window", "layout") if task.endswith(("-moved", "-back")) else ("view", "appearance")
                 labels = prefix + ("wave palette" if task.endswith("-custom") else "color themes",)
+                if unknown:
+                    trail = panel.work.last_menu
+                    check(trail.scope and len(trail.labels) == 3 and all(paths._TAG.fullmatch(s) for s in trail.labels[:2]),
+                          "custom path not private")
+                    labels = trail.labels[:2] + labels[2:]
                 check(panel.work.last_menu.labels == labels, "wrong discovered path")
-                check(panel.detail.cget("text").startswith(" → ".join(label.title() for label in labels)), "missing verified path")
+                check(panel.detail.cget("text").startswith(paths.display_path(labels)), "missing verified path")
+            if task.endswith("-renamed"):
+                (home/"dismiss-path.flag").touch()
+                until = time.monotonic() + 3
+                while state()[2] != 0:
+                    check(time.monotonic() < until, "fixture menu did not close")
+                    time.sleep(.025)
+                focus.clear()
+                panel.text.set("Open that menu again")
+                panel.open_button.invoke()
+                wait()
+                rows = [r["status"] for r in run.events if r["event"] == "tree_navigation"]
+                check(rows == results + ["changed"] and panel.work.last_menu is None
+                      and state() == (1,0,0,3,0,0,0), f"changed route replayed {rows} {state()}")
+                results.append("changed")
             if task.endswith("-back"):
                 # Repeating a question on an open path must leave the popups alone.
                 # Once closed, prefer the same path without visiting View again.
@@ -1231,6 +1266,10 @@ def exercise_tree(name, home, job, task):
                           f"menu follow-up failed {rows}, {state()}, {panel.summary.cget('text')}")
                     results.append("opened")
             check("appearance" not in str(run.events).lower(), "menu text in audit")
+            if unknown:
+                exposed = (str(run.events) + panel.detail.cget("text")).lower()
+                check(not any(name in exposed for name in ("studio", "canvas styling", "pigment library", "~")),
+                      "custom menu text or route in panel or audit")
 
         def menu_pages():
             if task in ("menu-dialog", "menu-dialog-ai", "menu-uia-dialog", "menu-dialog-wrong"):
@@ -1849,7 +1888,9 @@ def exercise_tree(name, home, job, task):
     if menu:
         return dict(statuses=results, selections=selections, decoy_actions=actions, model_calls=calls.call_count,
                     panel_ms=durations, helper_ms=traces, selection_ms=transitions, **stop_metrics,
-                    speech=ai or spoken or task in ("menu-uia-path-voice", "menu-uia-path-find-voice", "menu-uia-path-option-voice", "menu-uia-sidebar-routing-control-pair-aliases-read", "menu-uia-sidebar-routing-control-pair", "menu-pages", "menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
+                    speech=ai or spoken or (task.startswith("menu-uia-path") and task.endswith("-voice")) or task in (
+                        "menu-uia-sidebar-routing-control-pair-aliases-read", "menu-uia-sidebar-routing-control-pair",
+                        "menu-pages", "menu-uia-voice", "menu-uia-sidebar-routing", "menu-uia-sidebar-routing-control"),
                     relocated=ai and task != "menu-dialog-ai", reused="present" in results,
                     probes=[{k: row.get(k) for k in ("selected_model", "probe_ms", "load_ms", "vram_spill")}
                             for row in run.events if row.get("selected_model") and "probe_ms" in row])

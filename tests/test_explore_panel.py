@@ -27,7 +27,7 @@ class ExplorePanelTests(TestCase):
         p.text.set("Where is the Color Themes menu?")
         self.assertEqual(p.navigation_action(), "Open menu")
         p.open_destination(automatic=True)
-        self.assertIn("Search common menu headings", p.message.call_args.args[1])
+        self.assertIn("Search accessible submenus", p.message.call_args.args[1])
         p.work.open_menu.assert_not_called()
         p.auto_open.set(True)
         p.open_destination(preview=True)

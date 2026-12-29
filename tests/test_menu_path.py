@@ -178,17 +178,22 @@ class MenuPathTests(TestCase):
         task = menu_path.Discovery("dark mode", containing=True)
         for text in ("Open the menu containing Dark Mode", "Please find the menu with the Dark Mode.",
                      "Where is the menu containing Dark Mode?", "Which menu has Dark Mode?",
-                     "Which menu contains the Dark Mode?"):
+                     "Which menu contains the Dark Mode?", "Where is the Dark Mode option?",
+                     "Show me the Dark Mode menu option", "Which menu is Dark Mode in?",
+                     "Where can I find the Dark Mode option?"):
             self.assertEqual(menu_path.request(text, APP), task)
             self.assertIsNone(menu_path.request(text, "chrome.exe"))
         for text in ("Open the menu containing Dark Mode and apply", "Open the menu with Delete",
                      "Find the menu containing passwords", "Open menu containing", "Open the menu with Recent",
-                     "Open the menu containing Grid Lines then Save", "Open the menu containing View > Folder"):
+                     "Open the menu containing Grid Lines then Save", "Open the menu containing View > Folder",
+                     "Where is the Passwords option?", "Find the Delete Everything menu option",
+                     "Which menu is Sign In in?", "Where is the Dark Mode menu item?"):
             self.assertIsNone(menu_path.request(text, APP), text)
         phrases = voice.vocabulary(False, ask=True, browser="desktop-tabs")
         speech = "open the menu containing dark mode"
         self.assertEqual(menu_path.request(phrases[speech], APP), task)
         self.assertEqual(menu_path.request(phrases["which menu has dark mode"], APP), task)
+        self.assertEqual(menu_path.request(phrases["where is the dark mode option"], APP), task)
         self.assertNotIn(speech, voice.vocabulary(False, ask=True, browser="chrome.exe"))
         self.assertNotIn("dark mode", repr(task))
 
@@ -212,6 +217,78 @@ class MenuPathTests(TestCase):
         self.assertEqual(self.navigate(["branch 1", "branch 2", "branch 3", "branch 4", "opened"],
                                        text="Reopen that menu"), "opened")
         self.assertIsNone(self.work.last_menu.item)
+
+    def test_custom_headings_stay_local_and_only_verified_segments_replay(self):
+        text = "Which menu has Dark Mode?"
+        dead, a, b = ("~" + x * 32 for x in "dab")
+        replies = [f"explore 1 {dead}", "back 2", f"explore 3 {a}", f"explore 4 {b}", "row 2", "located"]
+        self.assertEqual(self.navigate(replies, text=text), "located")
+        trail = self.work.last_menu
+        self.assertEqual(trail.labels, (a, b))
+        self.assertRegex(trail.scope, r"^[0-9a-f]{32}$")
+        self.assertNotIn(trail.scope, repr(trail))
+        self.assertEqual(menu_path.display_path(trail.labels), "App menu → Submenu")
+        self.assertNotIn(a, repr(trail))
+        self.pipe = BytesIO()
+        self.assertEqual(self.navigate(["seek 1 1", "seek 2 2", "row 2", "located"], text=text), "located")
+        frame = self.pipe.getvalue().splitlines()[0].decode()
+        self.assertIn("@" + trail.scope, frame)
+        self.assertIn(a + " " + b, frame)
+        self.assertNotIn(dead, frame)
+        self.pipe = BytesIO()
+        self.assertEqual(self.navigate(["branch 1", "branch 2", "opened"], text="Reopen that menu"), "opened")
+        self.assertEqual(self.pipe.getvalue().splitlines()[0].decode(), f"branches @{trail.scope} {a} {b}")
+        self.assertIsNone(self.work.last_menu.item)
+        self.assertEqual(self.navigate(["changed"], text="Reopen that menu"), "changed")
+        self.assertIsNone(self.work.last_menu)
+
+    def test_ranking_reserves_wire_space_for_four_private_headings(self):
+        names, preferred = menu_path.Discovery("dark mode", True).ranked()
+        self.assertLess(names.index("view"), preferred)
+        self.assertGreaterEqual(names.index("tools"), preferred)
+        names, preferred = menu_path.Discovery("midi output", True).ranked()
+        self.assertLess(names.index("audio"), preferred)
+        self.assertGreaterEqual(names.index("view"), preferred)
+        text = "Which menu has " + "x" * 48 + "?"
+        replies = [f"explore {i} ~{str(i)*32}" for i in range(1, 5)] + ["row 4", "located"]
+        self.assertEqual(self.navigate(replies, text=text), "located")
+        self.pipe = BytesIO()
+        self.assertEqual(self.navigate([f"seek {i} {i}" for i in range(1, 5)] + ["row 4", "located"], text=text),
+                         "located")
+        frame = self.pipe.getvalue().splitlines()[0]
+        self.assertEqual(len(frame.split()), 68)
+        self.assertLessEqual(len(frame), 1024)
+
+    def test_custom_heading_cannot_come_from_a_prompt_or_malformed_helper_reply(self):
+        tag = "~" + "f" * 32
+        for text in (f"Open menu {tag}", f"Open menu View > {tag}", f"Which menu has {tag}?"):
+            self.assertIsNone(menu_path.request(text, APP))
+        for steps in (["explore 1 Studio"], [f"explore 1 {tag}0"], [f"explore 2 {tag}"],
+                      [f"explore 1 {tag}", f"explore 2 {tag}"], [f"explore 1 {tag}", "opened"],
+                      [f"explore 1 {tag}", "seek 2 0", f"explore 3 {tag}"]):
+            self.pipe = BytesIO()
+            with self.assertRaisesRegex(ProbeError, "native_incomplete"):
+                self.navigate(steps, text="Find the Zoom menu")
+            self.assertEqual(self.pipe.getvalue().count(b"go\n"), len(steps) - 1)
+            self.assertIsNone(self.work.last_menu)
+        with self.assertRaisesRegex(ProbeError, "native_incomplete"):
+            self.navigate([f"explore 1 {tag}"])
+
+    def test_anonymous_step_rechecks_lease_and_cannot_carry_to_another_window(self):
+        first = "explore 1 ~" + "3" * 32
+        def revoke(*args):
+            self.work.handle = 90
+        with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+            self.navigate([first], text="Find the Zoom menu", progress=revoke)
+        self.assertNotIn(b"go\n", self.pipe.getvalue())
+        self.assertIsNone(self.work.last_menu)
+        self.work.handle = 20
+        self.assertEqual(self.navigate([first, "seek 2 0", "opened"], text="Find the Zoom menu"), "opened")
+        self.work.check = Mock()
+        self.work.check.image_name.return_value = APP
+        self.pipe = BytesIO()
+        self.assertEqual(self.navigate(text="Reopen that menu"), "expired")
+        self.assertFalse(self.pipe.getvalue())
 
     def test_option_and_menu_protocols_cannot_be_mixed(self):
         text = "Open the menu containing Light Mode"

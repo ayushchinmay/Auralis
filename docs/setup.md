@@ -1129,6 +1129,33 @@ If a parent changes, the search stops. Apps can load content as a menu opens.
 Move the mouse or press Esc to interrupt. Menus may stay open after a stop.
 Custom menus and other UI frameworks need separate support.
 
+**Unfamiliar headings on the Windows development branch**
+
+In **Ask**, pick a trusted app with a standard WPF menu. Say or type
+**Where is the Dark Mode option?** Choose **Open menu** or enable automatic
+navigation for that connection. A search can now follow a layout such as
+**Studio → Canvas Styling → Pigment Library → Dark Mode** even when the
+assistant has no guide for that app. For other labels, type **Which menu
+is Word Wrap in?** and substitute the exact English option name.
+
+The assistant checks for the requested name first. It prioritizes a
+previously verified route and relevant categories, then checks unfamiliar
+headings before unrelated standard categories. It reserves enough moves
+to close the branches it opened on a miss. An interrupted or ambiguous
+search can leave menus open. Press **Esc** to close them.
+
+Only visible, enabled WPF submenus qualify for exploration. The helper
+skips checkboxes, commands and sensitive categories such as recent files
+and passwords. Unfamiliar headings must consist of up to five short words
+using English letters, spaces or hyphens. A custom-drawn menu without
+Windows accessibility support cannot be explored this way.
+
+The local helper keeps unfamiliar heading names out of the panel, model and
+activity log. Ask displays **App menu** or **Submenu** for those steps.
+For two minutes, **Open that menu again** uses temporary identifiers to
+check the route in the same picked window. A renamed heading stops replay.
+Repeat the original question to search the updated layout.
+
 ## Open an application
 
 Start in **Ask** with the PID empty. Choose **Apps ▾** and a program to

@@ -454,6 +454,12 @@ ask **Which menu has Dark Mode?** or **Open the menu containing Grid Lines**.
 The cursor opens the menu and points to the verified option. It leaves the
 setting unchanged. Choose **Open that menu again** to return to the menu.
 
+**Try an unfamiliar menu on the Windows development branch.** Pick a
+trusted WPF app in **Ask** and say or type **Where is the Dark Mode option?**
+The assistant can follow app-specific headings even when none are in its
+guide. It rechecks each submenu before opening it and leaves the theme
+unchanged. [Menu search and privacy](docs/setup.md#open-a-menu-in-a-picked-windows-app).
+
 **Find a setting by describing it.** In Windows 0.196.0,
 pick a supported app and ask “Where can I make the text bigger?” The cursor
 opens Preferences if needed, follows the sidebar and tabs, and checks for a
