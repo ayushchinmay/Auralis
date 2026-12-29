@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.205.0
+# Install Open Computer Use 0.206.0
 
 ## Install the Windows preview
 
@@ -15,8 +15,8 @@ use, **Fast** for shorter glides or **Slow** to follow each step.
 Choose **Instant** to skip animation. Use **Preview** to try the motion
 without sending input to another app.
 
-1. Get **Open-Computer-Use-0.205.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.205.0.txt)
+1. Get **Open-Computer-Use-0.206.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.206.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -3245,6 +3245,16 @@ and leaves existing servers and GPU environment settings alone.
    for up to ten minutes within this session. They cannot authorize a load
    or replace the live residency checks. The first load still relies on file
    size until Ollama reports the actual allocation.
+
+   For a painted control, choose **Review crop** after an accessibility
+   miss. Check the image for private information. **Check label** uses
+   Windows OCR first. To allow a local model to help if OCR misses, select
+   the separate Ollama checkbox for this crop. The app can reuse a model
+   loaded through **Prepare AI** if it is the first installed vision choice
+   with the same context size. Small grids may prefer a different model.
+   A vision request still runs a blank-image check and releases the model
+   before showing a hint. The app never clicks a model-estimated position.
+
    Under **Limits & safety**, set the router
    context, idle time, double-Escape interval and maximum steps.
    Under **Cursor & overlays**, choose Slow, Standard, Fast or Instant.

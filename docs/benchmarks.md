@@ -1,5 +1,42 @@
 # Open Computer Use measurements
 
+## Windows 0.206.0 preview
+
+The [installed Windows preview](SHA256SUMS-0.206.0.txt) found **Quantize**
+and **Mixer** on an eight-button painted toolbar. The test ran on a
+private Windows desktop with a synthetic 480 × 240 window. The mixed
+toolbar included a **+** button. Both accessibility and Windows OCR
+missed the labels. The app rechecked its own prepared Qwen 3.5 4B model
+with a blank image and sent the approved crop once. After eviction,
+the second lookup used a new approved render and the previous grid
+reading. The lab verified both points against the fixture geometry.
+The window was offscreen, so neither hint became visible and no input
+was sent. A separate request for an absent button returned no point.
+
+| Installed trial | Preparation | First check | Second check | Eviction included in first check |
+| --- | ---: | ---: | ---: | ---: |
+| Mixed toolbar, ordinary OCR | 8,597 ms | 1,886 ms | 71 ms | 160 ms |
+| Text toolbar, prepared | 7,113 ms | 1,899 ms | 70 ms | 176 ms |
+| Text toolbar, cold | None | 8,470 ms | 107 ms | 212 ms |
+| Absent button, ordinary OCR | 6,826 ms | 1,870 ms | — | 193 ms |
+
+The two text trials deliberately used an absent OCR query to force
+the same fallback while preserving the actual label for vision. The
+checks include OCR, model admission when needed, and native point
+validation. They exclude the earlier accessibility search, preview,
+and approval. Each row represents one run. Ollama reported no VRAM
+spill. Preparation only reduced the wait when it happened in advance.
+The prepared text trial took 9,012 ms including preparation. This is
+an internal comparison and provides no timing for competing assistants.
+
+The separate upgrade test verified 0.205.0 to 0.206.0, recovery, restart,
+uninstall and preservation of a routine, test note and preferences.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed vision/mixed vision/ready vision/cold vision/missing
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows 0.205.0 preview
 
 The native overlay checks passed at all four speeds. Offscreen renders

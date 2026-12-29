@@ -23,11 +23,16 @@ work without a language model.
 
 ## Features
 
+**Windows 0.206.0 preview** · [Find a painted button](#find-a-painted-label-on-windows)
+without reloading a compatible model. After you approve a crop and Windows
+OCR misses, the app can check the model already prepared for routing,
+read the labels and unload it before pointing out the match.
+The download above points to the public 0.200.0 release.
+
 **Windows 0.205.0 preview** · Two mint sparkles and a [soft glow](docs/mint-halo.png)
 identify the assistant. Watch the cursor [move through a menu](docs/cursor-live.gif)
 or [change direction in slow motion](docs/menu-redirect.gif).
 Try **Settings → Cursor & overlays → Preview** to choose a speed.
-The download above points to the public 0.200.0 release.
 
 With local AI enabled, pick a trusted WPF window in **Ask** and try
 **Which menu keeps long lines inside the editor?** Open Computer Use
@@ -1924,8 +1929,13 @@ Under **Settings → Models**, **Prefer smaller vision models** tries installed
 candidates by file size when the native detector finds two to six buttons
 in a grid. Turn it off to use your exact list order. Existing configurations
 without this option retain list order.
-The vision model can take several seconds to load. A visual match can only
-request a temporary hint. Check its position yourself.
+
+If you use **Prepare AI**, the same model can handle a crop when it is
+the first installed vision choice and both roles use the same context size.
+The app checks vision support with a blank image and verifies the memory
+budget before sharing the approved crop. It unloads the model before
+showing a result. A cold load can take several seconds.
+A visual match can only request a temporary hint. Check its position yourself.
 
 The model can see everything in an approved image. Apps can misreport sensitive
 content. Discard the preview if it includes anything private. Open Computer Use keeps
