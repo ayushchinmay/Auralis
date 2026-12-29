@@ -2039,7 +2039,9 @@ The app displays a grayscale crop and attempts a unique local solution.
 Check it against the image. Use **Edit clues** to correct any misread digit.
 Question marks and inferred digits require review before solving. If the
 clipboard changes or the format is unsupported, copy a fresh snip or use
-the PNG workflow below. Paste accepts uncompressed 24-bit and 32-bit
+the PNG workflow below. The paste helper checks the Windows window station and clipboard
+version before reading a bitmap, then checks the version again before
+copying pixels. Paste accepts uncompressed 24-bit and 32-bit
 Windows bitmaps up to 2560 pixels per side and 3.84 million pixels total.
 The detected board must be 225 to 1800 pixels per side.
 

@@ -76,10 +76,12 @@ class ClueReview(unittest.TestCase):
     def test_invalid_or_cancelled_paste_never_launches_reader(self):
         with patch.object(sudoku_image, "compiled_helper") as helper:
             for version in (None, True, 0, -1, 2**32, "123"):
-                self.assertIsNone(sudoku_image.read_paste(None, version, Event()))
+                self.assertIsNone(sudoku_image.read_paste(None, version, Event(), "WinSta0"))
+            for name in ("", None, 0, "name\n", "a"*128, "a/b", "a b"):
+                self.assertIsNone(sudoku_image.read_paste(None, 123, Event(), name))
             stop = Event()
             stop.set()
-            self.assertIsNone(sudoku_image.read_paste(None, 123, stop))
+            self.assertIsNone(sudoku_image.read_paste(None, 123, stop, "WinSta0"))
             helper.assert_not_called()
 
     def test_cancelled_or_invalid_recognition(self):

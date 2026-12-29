@@ -168,14 +168,30 @@ def pasted_board(reply, stop):
     return resolve(png, clues, stop)
 
 
-def read_paste(run, sequence, stop):
-    if os.name != "nt" or type(sequence) is not int or not 0 < sequence <= 0xffffffff or stop.is_set():
+def station_name(api):
+    api.GetProcessWindowStation.restype = ctypes.c_void_p
+    name = ctypes.create_unicode_buffer(128)
+    needed = ctypes.c_uint()
+    station = ctypes.c_void_p(api.GetProcessWindowStation())
+    if not api.GetUserObjectInformationW(station, 2, name, ctypes.sizeof(name), ctypes.byref(needed)):
+        return ""
+    return name.value
+
+
+def clipboard_identity():
+    api = ctypes.WinDLL("user32", winmode=0x800)
+    return station_name(api), api.GetClipboardSequenceNumber() & 0xffffffff
+
+
+def read_paste(run, sequence, stop, station):
+    if (os.name != "nt" or type(sequence) is not int or not 0 < sequence <= 0xffffffff or stop.is_set()
+            or type(station) is not str or not re.fullmatch(r"[a-zA-Z0-9_.$-]{1,127}", station)):
         return None
     try:
         with compiled_helper(run, "SudokuImage") as exe:
             if stop.is_set():
                 return None
-            result = subprocess.run([exe, "paste", str(sequence)], stdin=subprocess.DEVNULL,
+            result = subprocess.run([exe, "paste", str(sequence), station], stdin=subprocess.DEVNULL,
                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                     timeout=8, creationflags=subprocess.CREATE_NO_WINDOW)
         if result.returncode == 0:
@@ -195,10 +211,10 @@ def paste(panel):
         return panel.message("Start in Ask", "Disconnect the selected window before pasting a Sudoku.")
     # Pin the clipboard version on the UI thread, before queuing any work.
     try:
-        sequence = ctypes.WinDLL("user32", winmode=0x800).GetClipboardSequenceNumber() & 0xffffffff
+        station, sequence = clipboard_identity()
     except OSError:
         sequence = 0
-    if not sequence:
+    if not sequence or not station:
         return panel.message("No image available", "Copy a Sudoku snip and try again.")
     panel.reset()
     panel.stop.clear()
@@ -213,7 +229,7 @@ def paste(panel):
         if not board.inferred and "?" not in board.grid:
             review.solve_here()
 
-    panel.dispatch(lambda: read_paste(panel.session.run, sequence, panel.stop), show, cancellable=True)
+    panel.dispatch(lambda: read_paste(panel.session.run, sequence, panel.stop, station), show, cancellable=True)
 
 
 def choose(panel):

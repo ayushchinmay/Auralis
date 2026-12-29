@@ -209,7 +209,7 @@ if ($env:SCREEN_GRID -eq '1') {
 
     if os.environ.get("OCU_PASTE_GRID_LAB") == "1":
         # Never open or replace the system clipboard, even on a private desktop.
-        from types import SimpleNamespace
+        import ctypes
         dib = (home / "fixture.bmp").read_bytes()[14:]
         if screen and app == "chrome":
             with sudoku_image.compiled_helper(panel.session.run, "SudokuImage") as exe:
@@ -219,23 +219,33 @@ if ($env:SCREEN_GRID -eq '1') {
                                            timeout=5, creationflags=subprocess.CREATE_NO_WINDOW)
                     check(reply.stdout.strip() == b"unreadable", "malformed bitmap accepted")
 
-        def bitmap(args, **options):
-            exe, mode, sequence = args
-            check(mode == "paste" and sequence == "12345", "clipboard version")
-            options.pop("stdin")
-            return subprocess.run([exe, "dib"], input=dib, **options)
+        # Replace only the four clipboard imports. Windows still supplies
+        # the real station identity and movable global memory operations.
+        station = sudoku_image.station_name(ctypes.WinDLL("user32", winmode=0x800))
+        check(station, "station identity unavailable")
+        framework = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319"
+        program = home / "PasteFixture.exe"
+        subprocess.run([framework / "csc.exe", "/nologo", "/target:exe", "/define:PASTE_LAB",
+                        "/r:System.Drawing.dll", "/out:" + str(program),
+                        Path(__file__).resolve().parents[1] / "skyfall" / "SudokuImage.cs",
+                        Path(__file__).with_name("PasteFixture.cs")],
+                       check=True, timeout=20, creationflags=subprocess.CREATE_NO_WINDOW)
+        (home / "sample.dib").write_bytes(dib)
 
         def capture_paste(*args):
             review = original(*args)
             reviews.append(review)
             return review
 
-        api = SimpleNamespace(GetClipboardSequenceNumber=lambda: 12345)
-        with patch.object(sudoku_image, "ctypes", SimpleNamespace(WinDLL=lambda *a, **kw: api)), \
-                patch.object(sudoku_image, "subprocess", SimpleNamespace(
-                    run=bitmap, PIPE=subprocess.PIPE, DEVNULL=subprocess.DEVNULL,
-                    CREATE_NO_WINDOW=subprocess.CREATE_NO_WINDOW, TimeoutExpired=subprocess.TimeoutExpired)), \
+        with patch.object(sudoku_image, "clipboard_identity", return_value=(station, 12345)), \
+                patch.object(sudoku_image, "compiled_helper", side_effect=lambda *_: nullcontext(program)), \
                 patch.object(sudoku_image, "Review", capture_paste):
+            for version, scope in ((12346, station), (12345, "other-station")):
+                check(sudoku_image.read_paste(panel.session.run, version, Event(), scope) is None,
+                      "incorrect clipboard identity accepted")
+            with patch.dict(os.environ, OCU_LAB_BITMAP_CHANGE="1"):
+                check(sudoku_image.read_paste(panel.session.run, 12345, Event(), station) is None,
+                      "changed bitmap accepted")
             sudoku_image.paste(panel)
             wait()
         check(len(reviews) == 1, "paste failed "+panel.summary.cget("text"))

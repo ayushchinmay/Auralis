@@ -7,7 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 
-static class SudokuImage
+static partial class SudokuImage
 {
     const int N = 24;
     static readonly List<Tuple<int,bool[]>> examples = new List<Tuple<int,bool[]>>();
@@ -219,18 +219,29 @@ static class SudokuImage
         return first + ranks[1].ToString();
     }
 
+    [DllImport("user32.dll")] static extern IntPtr GetProcessWindowStation();
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    static extern bool GetUserObjectInformationW(IntPtr handle, int index, System.Text.StringBuilder buffer,
+                                                  int size, out int needed);
+#if !PASTE_LAB
     [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr owner);
     [DllImport("user32.dll")] static extern bool CloseClipboard();
     [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll")] static extern IntPtr GetClipboardData(uint format);
+#endif
     [DllImport("kernel32.dll")] static extern UIntPtr GlobalSize(IntPtr handle);
     [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr handle);
     [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr handle);
 
     // Copy before decoding. Never hold the shared clipboard during analysis.
-    static byte[] Paste(uint sequence)
+    static byte[] Paste(uint sequence, string station)
     {
-        if (sequence == 0 || !OpenClipboard(IntPtr.Zero)) throw new InvalidDataException();
+        // Clipboard sequence numbers are local to a window station.
+        int needed;
+        var name = new System.Text.StringBuilder(128);
+        if (sequence == 0 || station.Length == 0 ||
+            !GetUserObjectInformationW(GetProcessWindowStation(), 2, name, 256, out needed) ||
+            name.ToString() != station || !OpenClipboard(IntPtr.Zero)) throw new InvalidDataException();
         try {
             if (sequence != GetClipboardSequenceNumber()) throw new InvalidDataException();
             IntPtr block = GetClipboardData(8); // CF_DIB only
@@ -277,8 +288,8 @@ static class SudokuImage
         try {
             var input = new BinaryReader(Console.OpenStandardInput());
             uint sequence;
-            if (args.Length == 2 && args[0] == "paste" && uint.TryParse(args[1], out sequence))
-                input = new BinaryReader(new MemoryStream(Paste(sequence)));
+            if (args.Length == 3 && args[0] == "paste" && uint.TryParse(args[1], out sequence))
+                input = new BinaryReader(new MemoryStream(Paste(sequence, args[2])));
             else if (args.Length != 0 && !(args.Length == 1 && args[0] == "dib")) return;
             var data = args.Length == 0 ? Read(input) : BitmapPixels(input);
             int h = data.GetLength(0), w = data.GetLength(1);
