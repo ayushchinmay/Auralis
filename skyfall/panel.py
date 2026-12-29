@@ -221,10 +221,11 @@ class TopicOffer:
 def _follow_tool(panel, text):
     if continuing(text):
         return True
-    if (os.name != "nt" or not panel.ask_mode.get() or panel.work.pid is not None
+    context = getattr(panel.work, "tool_context", None)
+    if (context is None or os.name != "nt" or not panel.ask_mode.get() or panel.work.pid is not None
             or panel.target_image or panel.pid_text.get().strip()):
         return False
-    return bool(repeated_goals(panel.work.tool_context, text, ai=panel.ai.get()))
+    return bool(repeated_goals(context, text, ai=panel.ai.get()))
 
 
 class Panel(RoutinePanel):
@@ -1815,7 +1816,7 @@ class Panel(RoutinePanel):
             return
         # A stale button must never change a same-window repeat into a fresh
         # named request with inference or application startup privileges.
-        expected = getattr(self, "repeat_context", None)
+        expected = getattr(self, "repeat_context", None) if self.work.pid is None else None
         if expected is not None and (expected is not self.work.tool_context or
                                      not _follow_tool(self, self.text.get())):
             self.reset()
