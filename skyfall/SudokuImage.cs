@@ -20,7 +20,7 @@ static class SudokuImage
     static int[,] Read(BinaryReader input)
     {
         int w = input.ReadUInt16(), h = input.ReadUInt16(), channels = input.ReadByte();
-        if (w < 225 || h < 225 || w > 1800 || h > 1800 || channels < 1 || channels > 4)
+        if (w < 225 || h < 225 || w > 2560 || h > 2560 || w*h > 3840000 || channels < 1 || channels > 4)
             throw new InvalidDataException();
         var image = new int[h,w];
         var prev = new byte[w*channels];
@@ -70,6 +70,84 @@ static class SudokuImage
         axis[0] = Math.Max(0,axis[1]-(int)Math.Round(pitch));
         axis[9] = Math.Min(length,axis[8]+(int)Math.Round(pitch));
         return axis;
+    }
+
+    // A screenshot can have a different background outside the puzzle.
+    // Count thin, high-contrast dividers with similar pixels on both sides.
+    static bool Stripe(int[,] data, bool vertical, int j, int k)
+    {
+        int v = vertical ? data[k,j] : data[j,k];
+        int a = vertical ? data[k,j-6] : data[j-6,k];
+        int b = vertical ? data[k,j+6] : data[j+6,k];
+        return (v-Math.Max(a,b) >= 20 || Math.Min(a,b)-v >= 20);
+    }
+
+    static List<int[]> Spans(int[,] data, bool vertical)
+    {
+        int length = data.GetLength(vertical ? 1 : 0), span = data.GetLength(vertical ? 0 : 1);
+        var peaks = new List<int>();
+        int start = -1;
+        for (int j = 6; j < length-6; ++j) {
+            int hits = 0;
+            for (int k = 0; k < span; k++)
+                if (Stripe(data,vertical,j,k)) hits++;
+            if (hits >= 160) {
+                if (start < 0) start = j;
+            } else if (start >= 0) {
+                if (j-start <= 9) peaks.Add((start+j-1)/2);
+                start = -1;
+            }
+        }
+        var result = new List<int[]>();
+        for (int i = 0; i+7 < peaks.Count; i++) {
+            double pitch = (peaks[i+7]-peaks[i])/7.0;
+            if (pitch < 24.8 || pitch > 200 ||
+                Enumerable.Range(1,6).Any(n => Math.Abs(peaks[i+n]-peaks[i]-n*pitch) > pitch*.08)) continue;
+            int lo = (int)Math.Round(peaks[i]-pitch), hi = (int)Math.Round(peaks[i+7]+pitch);
+            if (lo < -2 || hi > length+2) continue;
+            var lines = new List<int> { Math.Max(0,lo) };
+            lines.AddRange(peaks.GetRange(i,8));
+            lines.Add(Math.Min(length,hi));
+            result.Add(lines.ToArray());
+            if (result.Count > 24) throw new InvalidDataException();
+        }
+        return result;
+    }
+
+    static bool Crosses(int[,] data, bool vertical, int[] lines, int[] cross)
+    {
+        int length = data.GetLength(vertical ? 0 : 1);
+        int size = cross[9]-cross[0], margin = size/12;
+        for (int i = 1; i <= 8; i++) {
+            int hits = 0, outside = 0;
+            for (int k = cross[0]; k < cross[9]; k++)
+                if (Stripe(data,vertical,lines[i],k)) hits++;
+            if (hits*10 < size*7) return false;
+            // Reject a shifted eight-line subset of a larger grid.
+            for (int k = 5; k < margin; k++) {
+                if (cross[0]-k >= 0 && Stripe(data,vertical,lines[i],cross[0]-k)) outside++;
+                if (cross[9]+k < length && Stripe(data,vertical,lines[i],cross[9]+k)) outside++;
+            }
+            if (outside > margin/2) return false;
+        }
+        return true;
+    }
+
+    static void Locate(int[,] data, out int[] cols, out int[] rows)
+    {
+        cols = rows = null;
+        var xs = Spans(data,true);
+        if (xs.Count == 0) throw new InvalidDataException();
+        var ys = Spans(data,false);
+        foreach (var x in xs) foreach (var y in ys) {
+            int width = x[9]-x[0], height = y[9]-y[0];
+            if (Math.Min(width,height) < 223 || Math.Abs(width-height) > .05*Math.Max(width,height) ||
+                !Crosses(data,true,x,y) || !Crosses(data,false,y,x)) continue;
+            if (cols != null) throw new InvalidDataException();
+            cols = x;
+            rows = y;
+        }
+        if (cols == null) throw new InvalidDataException();
     }
 
     static bool[] Glyph(int[,] image, Rectangle box, int bg)
@@ -145,12 +223,20 @@ static class SudokuImage
         try {
             var data = Read(new BinaryReader(Console.OpenStandardInput()));
             int h = data.GetLength(0), w = data.GetLength(1);
-            var samples = new List<int>();
-            for (int y = 0; y < h; y += 3)
-                for (int x = 0; x < w; x += 3) samples.Add(data[y,x]);
-            samples.Sort();
-            int bg = samples[samples.Count/2];
-            int[] cols = Lines(data,true,bg), rows = Lines(data,false,bg);
+            int[] cols, rows;
+            try {
+                if (Math.Min(w,h) < .85*Math.Max(w,h) || Math.Max(w,h) > 1800)
+                    throw new InvalidDataException();
+                var samples = new List<int>();
+                for (int y = 0; y < h; y += 3)
+                    for (int x = 0; x < w; x += 3) samples.Add(data[y,x]);
+                samples.Sort();
+                int bg = samples[samples.Count/2];
+                cols = Lines(data,true,bg);
+                rows = Lines(data,false,bg);
+            } catch (InvalidDataException) {
+                Locate(data,out cols,out rows);
+            }
             Templates();
             var reply = new string[81];
             for (int i = 0; i < 81; i++) {
@@ -163,6 +249,7 @@ static class SudokuImage
                 pixels.Sort();
                 reply[i] = Recognize(Glyph(data,cell,pixels[pixels.Count/2]));
             }
+            Console.WriteLine("{0} {1} {2} {3}",cols[0],rows[0],cols[9],rows[9]);
             Console.WriteLine(String.Join(" ",reply));
         } catch (Exception) { Console.WriteLine("unreadable"); }
     }

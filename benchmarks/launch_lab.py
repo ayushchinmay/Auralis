@@ -1261,6 +1261,7 @@ def exercise_start(name, home, job, task):
                                                 "puzzle-chrome", "puzzle-msedge", "fresh-chrome", "fresh-msedge", "fresh-patterns-msedge", "fresh-chain-chrome",
                                                 "fresh-proof-chrome",
                                                 "image-chrome", "image-msedge", "image-mixed-chrome",
+                                                "image-screen-chrome", "image-screen-msedge",
                                                 "store-voice", *SEQUENCES), "lab request")
     desk = lab.user.GetThreadDesktop(lab.kernel.GetCurrentThreadId())
     lab.isolated(desk, name)
@@ -1521,7 +1522,7 @@ def exercise_start(name, home, job, task):
                 if scan:
                     from benchmarks.sudoku_lab import image_puzzle
                     return image_puzzle(panel, app, children, requested, wait, generated, home,
-                                        mixed=task == "image-mixed-chrome")
+                                        mixed=task == "image-mixed-chrome", screen=task.startswith("image-screen-"))
                 if fresh:
                     from benchmarks.sudoku_lab import fresh_puzzle
                     return fresh_puzzle(panel, app, children, requested, run, wait, generated,

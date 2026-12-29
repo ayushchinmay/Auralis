@@ -142,7 +142,7 @@ def fresh_puzzle(panel, app, children, requested, run, wait, generated, *, patte
     return dict(browser=browser, speech=True, hard=hard, filled=original.count("0"), restored=True, model_calls=0)
 
 
-def image_puzzle(panel, app, children, requested, wait, generated, home, *, mixed=False):
+def image_puzzle(panel, app, children, requested, wait, generated, home, *, mixed=False, screen=False):
     from skyfall import sudoku_image
     browser = "Chrome" if app == "chrome" else "Edge"
     path = home/"fixture.png"
@@ -174,13 +174,31 @@ for($i=0; $i -lt 81; $i++) {
         $g.DrawString($d,$font,$brush,[single](27+54*($i%9)),[single](27+54*[Math]::Floor($i/9)),$align)
     }
 }
-$b.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'fixture.png'),[Drawing.Imaging.ImageFormat]::Png)
+if ($env:SCREEN_GRID -eq '1') {
+    $screen = [Drawing.Bitmap]::new(1920,1080)
+    $desktop = [Drawing.Graphics]::FromImage($screen)
+    $desktop.Clear([Drawing.Color]::FromArgb(29,34,45))
+    $desktop.FillRectangle([Drawing.Brushes]::Gray,0,0,1920,72)
+    $desktop.DrawString('Practice board',$f,[Drawing.Brushes]::White,340,120)
+    $desktop.DrawImageUnscaled($b,339,186)
+    $screen.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'fixture.png'),[Drawing.Imaging.ImageFormat]::Png)
+    $desktop.DrawImageUnscaled($b,1050,186)
+    $screen.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'two.png'),[Drawing.Imaging.ImageFormat]::Png)
+    $desktop.FillRectangle([Drawing.Brushes]::Gray,0,300,1920,220)
+    $screen.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'obscured.png'),[Drawing.Imaging.ImageFormat]::Png)
+} else {
+    $b.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'fixture.png'),[Drawing.Imaging.ImageFormat]::Png)
+}
 """
     powershell = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
     subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-Command", script], cwd=home,
-                   env=dict(os.environ, DARK_GRID=str(int(app != "chrome")), MIXED_GRID=str(int(mixed)), TEST_BOARD=SECOND),
+                   env=dict(os.environ, DARK_GRID=str(int(app != "chrome")), MIXED_GRID=str(int(mixed)),
+                            SCREEN_GRID=str(int(screen)), TEST_BOARD=SECOND),
                    check=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
     wait()
+    if screen:
+        for bad in ("two.png", "obscured.png"):
+            check(sudoku_image.read(home/bad, panel.session.run, Event()) is None, "accepted "+bad)
     reviews = []
     original = sudoku_image.Review
 
@@ -194,6 +212,9 @@ $b.Save([IO.Path]::Combine([Environment]::CurrentDirectory,'fixture.png'),[Drawi
             wait()
             check(len(reviews) == attempt+1 and not children, "image review "+panel.summary.cget("text"))
             review = reviews[-1]
+            if screen:
+                check(242 <= review.preview.width() <= 244 and 242 <= review.preview.height() <= 244,
+                      "review should show just the board")
             grid = "".join(cell.get() or "0" for cell in review.cells)
             check(grid == SECOND, "fixture clue mismatch")
             if mixed:

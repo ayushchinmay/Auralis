@@ -1985,10 +1985,14 @@ Choose **Puzzle** for a draft, or type one of these requests.
 ### Read a printed board from a screenshot
 
 1. In Ask, disconnect any selected window. Choose **Convert > Sudoku from PNG**.
-2. Select a local PNG cropped to the grid. Use a straight, nearly square
-   board with nine rows and columns and visible dividers. Use 8-bit grayscale
-   or RGB, optionally with alpha, without interlacing (225 to 1800 pixels
-   per side, up to 8 MiB).
+2. Choose a local PNG with one straight, nearly square board, nine rows
+   and columns, and visible dividers. Use 8-bit grayscale or RGB, optionally
+   with alpha, without interlacing (up to 8 MiB). For Windows 0.182.0,
+   first crop to the grid, 225 to 1800 pixels per side.
+   The Windows development build can also locate a board inside a screenshot
+   up to 2560 pixels per side and 3,840,000 pixels total. The reader runs
+   locally on the CPU. Only the detected region appears in the preview.
+   If the preview shows the wrong grid, cancel and crop the image first.
 3. Compare every clue against the preview. Type digits to correct mistakes,
    use Backspace or 0 for blanks and replace every question mark.
 4. Choose **Solve in Chrome** or **Solve in Edge**. The solver checks for

@@ -5,7 +5,7 @@ from unittest.mock import patch
 import zlib
 
 from skyfall import sudoku
-from skyfall.sudoku_image import PNG, resolve, unpack
+from skyfall.sudoku_image import PNG, located, resolve, unpack
 
 
 def chunk(kind, body=b""):
@@ -42,6 +42,23 @@ class ClueReview(unittest.TestCase):
         with patch("skyfall.sudoku._search", return_value=([self.puzzle], True)):
             self.assertEqual(self.scan({20: "83"}).grid[20], "?")
 
+    def test_screenshot_crop_requires_verified_bounds_and_clues(self):
+        raster = struct.pack("<HHB", 1920, 1080, 4)
+        clues = " ".join(self.puzzle).encode()
+        def read(header, suffix=clues, stop=None):
+            return located(b"png", raster, header + b"\r\n" + suffix, stop or Event())
+        header = b"339 186 825 672"
+        board = read(header)
+        self.assertEqual(board.grid, self.puzzle)
+        self.assertEqual(board.bounds, (339, 186, 825, 672))
+        for bad in (b"0 0 0 0", b"0 0 201 899", b"1440 186 1926 672", b"339 600 825 1086",
+                    b"-1 186 485 672", b"825 186 339 672", b"339 186 825", header+b" 1"):
+            self.assertIsNone(read(bad), bad)
+        self.assertIsNone(read(header, clues+b" 1"))
+        stop = Event()
+        stop.set()
+        self.assertIsNone(read(header, stop=stop))
+
     def test_cancelled_or_invalid_recognition(self):
         for token in ("00", "0?", "10", "22", "234", "x", "", "8 3"):
             self.assertIsNone(self.scan({20: token}))
@@ -59,11 +76,22 @@ class ImageInput(unittest.TestCase):
         self.assertEqual(png, picture(rows))
         self.assertEqual(raster, struct.pack("<HHB", 225, 225, 1)+rows)
 
+    def test_screenshot_budget_before_inflation(self):
+        for w, h in ((1920, 1080), (1440, 2560), (2561, 600), (2400, 1700), (1920, 224)):
+            rows = bytes((w+1)*h)
+            header = struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)
+            png = PNG+chunk(b"IHDR", header)+chunk(b"IDAT", zlib.compress(rows))+chunk(b"IEND")
+            if (w, h) in ((1920, 1080), (1440, 2560)):
+                self.assertEqual(unpack(png)[1], struct.pack("<HHB", w, h, 1)+rows)
+            else:
+                with self.assertRaises(ValueError):
+                    unpack(png)
+
     def test_corrupt_or_unsupported(self):
         rows = bytes(226*225)
         png = picture(rows)
         for invalid in [png[:-1], png+b"tail", png[:-1]+b"x", picture(rows[1:]), picture(rows+b"x"),
-                        picture(rows, side=1801), picture(rows, extra=chunk(b"acTL")),
+                        picture(rows, side=2561), picture(rows, extra=chunk(b"acTL")),
                         picture(rows, tail=zlib.compress(rows)), picture(b"\x05"+rows[1:]),
                         picture(rows, extra=chunk(b"ABCD"))]:
             with self.assertRaises(ValueError):

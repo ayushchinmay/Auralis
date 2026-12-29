@@ -1,5 +1,5 @@
-"""Read a user-selected, tightly cropped printed Sudoku without a model."""
-from dataclasses import dataclass
+"""Read a printed Sudoku in a user-selected PNG without a model."""
+from dataclasses import dataclass, replace
 from pathlib import Path
 import ctypes
 import os
@@ -23,6 +23,7 @@ class Board:
     png: bytes
     grid: str
     inferred: tuple[int, ...] = ()
+    bounds: tuple[int, int, int, int] | None = None
 
 
 def resolve(png, reply, stop):
@@ -82,7 +83,7 @@ def unpack(data):
             w, h, depth, color, method, predictor, interlace = struct.unpack(">IIBBBBB", body)
             channels = {0: 1, 2: 3, 4: 2, 6: 4}.get(color)
             if (not channels or depth != 8 or method or predictor or interlace
-                    or min(w, h) < max(225, .85*max(w, h)) or max(w, h) > 1800):
+                    or min(w, h) < 225 or max(w, h) > 2560 or w*h > 3_840_000):
                 raise ValueError
         elif kind == b"IDAT":
             compressed.extend(body)
@@ -109,6 +110,22 @@ def unpack(data):
     return bytes(clean), struct.pack("<HHB", w, h, channels) + pixels
 
 
+def located(png, raster, reply, stop):
+    if stop.is_set() or len(reply) > 266:
+        return None
+    header, sep, clues = reply.partition(b"\n")
+    if not sep or not re.fullmatch(rb"[0-9]{1,4}(?: [0-9]{1,4}){3}\r?", header):
+        return None
+    width, height = struct.unpack_from("<HH", raster)
+    left, top, right, bottom = map(int, header.split())
+    w, h = right-left, bottom-top
+    if (right > width or bottom > height or min(w, h) < 200 or max(w, h) > 1800
+            or min(w, h) < .75*max(w, h)):
+        return None
+    board = resolve(png, clues, stop)
+    return replace(board, bounds=(left, top, right, bottom)) if board else None
+
+
 def read(path, run, stop):
     try:
         if (os.name != "nt" or stop.is_set() or not path.is_absolute()
@@ -126,7 +143,7 @@ def read(path, run, stop):
             result = subprocess.run([exe], input=raster, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                     timeout=8, creationflags=subprocess.CREATE_NO_WINDOW)
         if result.returncode == 0:
-            return resolve(png, result.stdout, stop)
+            return located(png, raster, result.stdout, stop)
     except (OSError, ValueError, subprocess.TimeoutExpired, ProbeError, zlib.error):
         return None
 
@@ -140,7 +157,7 @@ def ready(panel):
 def choose(panel):
     if not ready(panel):
         return panel.message("Start in Ask", "Disconnect the selected window before importing a puzzle.")
-    path = filedialog.askopenfilename(parent=panel.root, title="Choose a cropped Sudoku board",
+    path = filedialog.askopenfilename(parent=panel.root, title="Choose a Sudoku screenshot",
                                       filetypes=[("PNG image", "*.png")])
     if not path or not ready(panel):
         return
@@ -153,8 +170,8 @@ def choose(panel):
             if board:
                 Review(panel, board)
             else:
-                panel.message("Could not read the grid", "Choose a tightly cropped local PNG of a printed "
-                              "9 × 9 grid, 225–1800 pixels per side, up to 8 MB.")
+                panel.message("Could not read the grid", "Try cropping the PNG to one straight 9 × 9 grid "
+                              "with visible dividers, 225–1800 pixels per side, up to 8 MB.")
 
     panel.dispatch(lambda: read(Path(path), panel.session.run, panel.stop), show, cancellable=True)
 
@@ -173,7 +190,11 @@ class Review:
         tk.Label(window, text="Correct any ? marks. Clear a cell with Backspace or 0.",
                  bg=theme.BASE, fg=theme.MUTED).grid(row=1, columnspan=2, sticky="w", pady=(2, 12))
         photo = tk.PhotoImage(master=window, data=board.png, format="png")
-        self.preview = photo.subsample((max(photo.width(), photo.height())+359)//360)
+        left, top, right, bottom = board.bounds or (0, 0, photo.width(), photo.height())
+        step = (max(right-left, bottom-top)+359)//360
+        self.preview = tk.PhotoImage(master=window)
+        window.tk.call(str(self.preview), "copy", str(photo), "-from", left, top, right, bottom,
+                       "-subsample", step, step)
         tk.Label(window, image=self.preview, bg=theme.BASE).grid(row=2, column=0, padx=(0, 16))
         frame = tk.Frame(window, bg=theme.LINE)
         frame.grid(row=2, column=1)

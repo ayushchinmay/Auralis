@@ -8948,6 +8948,18 @@ LibreOffice Impress and Calc. Put the pinned data in `everyday.json` at
 the lab checkout root, then run `python3 -m benchmarks.chart_lab` on a
 lab branch. The Windows version runs only the generated offscreen test.
 
+## Sudoku screenshot import on Windows
+
+Run `python -B -m benchmarks.editor_navigation_lab launch/image-screen-chrome launch/image-screen-msedge launch/image-mixed-chrome`
+on the Windows lab branch. In the first two cases a synthetic 1920 by
+1080 PNG contains a 486-pixel board at (339, 186), a header and a title.
+Chrome uses a light board and Edge a dark one. Both cases rejected the
+two-board and occluded variants. The preview isolated the board and all
+81 cells matched the fixture. Cancel and invalid clues opened no window.
+After approval the offline board matched the solution, and undo restored
+the clues. The cropped mixed-font case still highlighted four inferred
+digits. These fixtures do not measure accuracy on arbitrary websites.
+
 ## Windows stacked settings rows
 
 Run `python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-pair-rows`

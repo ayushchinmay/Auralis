@@ -589,9 +589,11 @@ open. [See supported views and dialogs](docs/setup.md#open-editor-tools).
 
 **Import a printed Sudoku.** In Ask
 with no window selected, choose **Convert > Sudoku from PNG**. Select a
-tightly cropped, square 9 by 9 board with visible grid lines (local 8-bit
-non-interlaced grayscale or RGB PNG, optional alpha, 225 to 1800 pixels
-per side, up to 8 MiB). The CPU reader can miss or misread clues. Compare
+local PNG of one square 9 by 9 board with visible grid lines. The Windows
+development build can find the grid inside a screenshot. With the
+0.182.0 installer, crop to the board first.
+[Image requirements](docs/setup.md#read-a-printed-board-from-a-screenshot)
+apply. The CPU reader can miss or misread clues. Compare
 all cells with the preview, correct any question marks, then choose **Solve
 in Chrome** or **Solve in Edge**. The app checks for a unique solution
 before opening a separate offline board. The clues appear in the browser
