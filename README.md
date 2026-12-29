@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.184.0/Open-Computer-Use-0.184.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.185.0/Open-Computer-Use-0.185.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.184.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.185.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -26,11 +26,12 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.184.0** · The rounded pointer has a quieter mint glow while moving
-and a fuller bloom while listening. Ask **Are pop-ups blocked in Chrome?**
-or **Is JavaScript enabled in Chrome?** to check the default without
-changing it. Local AI can reconnect after idle time, and step-by-step
-Password Game play handles delayed rules and preserves symbols.
+**New in 0.185.0** · Choose **Remember page order on this PC** after
+finding a supported setting. The assistant can try the same tab first
+after the app restarts and checks the control again before reporting success.
+It also recognizes more application preferences menus. With Chrome and
+VS Code running, try **Check popups in Chrome then if blocked open Search
+in VS Code**. Stop now interrupts more Windows launch checks.
 
 **App inspections** · Try **Open Chrome and show the top three tabs by memory**.
 For a cross-app request, type **Open Chrome and show me where my downloaded
@@ -120,7 +121,7 @@ stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.184.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.185.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
