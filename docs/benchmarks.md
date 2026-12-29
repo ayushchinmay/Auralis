@@ -9319,3 +9319,21 @@ case and 936 ms after 2,080 ms of preparation in the preview case. Preparation
 can overlap reading the preview. Waiting deliberately for preparation took
 longer overall. These numbers include source helper compilation and do not
 measure the installer or a competitor. The stop fixture selected nothing.
+
+## Windows model budget and page search follow-up
+
+The Settings lab used a synthetic local inventory to check disk sizes,
+an over-budget warning and tag selection. It issued one inventory request
+and no generation. Simulated RAM samples exercised refusal before load,
+fallback to the next planner, loss of reserve after load and eviction.
+These checks did not load a multi-GB planner.
+
+During a quiet input interval, `python -B -m benchmarks.browser_navigation_lab --text`
+passed in offline Chrome and Edge with the native input clock unchanged.
+The Python foreground and timestamp pair remained simulated on the isolated
+desktop. The test requested a stop before scrolling, skipped both editable
+decoys, scrolled once to the matching paragraph and recognized the visible
+match on repeat. With `--installed` on 0.187.0, Chrome passed. Edge reported
+a changed target at the scroll step. A fresh isolated Edge run passed.
+The reason for the intermittent result remains unknown. The lab does not
+test physical mouse or keyboard takeover on a live desktop.

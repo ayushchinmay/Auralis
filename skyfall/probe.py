@@ -63,14 +63,36 @@ def budget(hardware, kind):
     return (hardware[f"{kind}_mib"] - hardware[f"{kind}_reserve_mib"]) * MIB
 
 
+def available_budget(hardware, kind, free):
+    ceiling = budget(hardware, kind)
+    if type(free) is int:
+        ceiling = min(ceiling, max(0, free - hardware[f"{kind}_reserve_mib"] * MIB))
+    return ceiling
+
+
 def gpu_budget(client, config, free=None):
-    hardware = config["hardware"]
-    ceiling = budget(hardware, "vram")
     if free is None:
         free = getattr(client, "free_vram", None)
-    if type(free) is int:
-        ceiling = min(ceiling, max(0, free - hardware["vram_reserve_mib"] * MIB))
-    return ceiling
+    return available_budget(config["hardware"], "vram", free)
+
+
+def check_planner_ram(client, config, row, size, *, resident):
+    read = getattr(client, "read_free_ram", None)
+    if read is None:
+        return
+    free = read()
+    if type(free) is not int or not 0 <= free < 2**63:
+        raise ProbeError("ram_unavailable")
+    hardware = config["hardware"]
+    if resident:
+        # The OS has already accounted for the loaded model.
+        row["min_free_ram_resident_bytes"] = min(row.get("min_free_ram_resident_bytes", free), free)
+        if free < hardware["ram_reserve_mib"] * MIB:
+            raise ProbeError("ram_budget")
+    else:
+        row["free_ram_before_bytes"] = free
+        if size > available_budget(hardware, "ram", free):
+            raise ProbeError("ram_budget")
 
 
 def sample_vram(client, row, config, *, resident):
@@ -105,8 +127,9 @@ def check_residency(client, row, config, digest):
     if row["role"] == "planner_critic":
         if gpu != 0:
             return "planner_used_gpu"
-        if size > budget(config["hardware"], "ram"):
+        if size > available_budget(config["hardware"], "ram", row.get("free_ram_before_bytes")):
             return "ram_budget"
+        check_planner_ram(client, config, row, size, resident=True)
     else:
         if gpu < size or gpu > gpu_budget(client, config, row.get("free_before_bytes")):
             return "spill" if gpu < size else "vram_budget"
@@ -174,7 +197,9 @@ def _checked_candidate(client, config, row, manifest):
         # Do this after the last potentially slow inventory call and before taking
         # ownership. A rejected candidate must not cause an unload request.
         check_model_stop()
-        if role != "planner_critic":
+        if role == "planner_critic":
+            check_planner_ram(client, config, row, manifest["size"], resident=False)
+        else:
             sample_vram(client, row, config, resident=False)
             if manifest["size"] > gpu_budget(client, config, row.get("free_before_bytes")):
                 raise ProbeError("vram_budget")

@@ -86,6 +86,26 @@ def exercise(home):
         press(tour, "Skip tour")
         settings = SettingsDialog(root, config, path)
         pump()
+        settings.select("Models")
+        pump()
+        models = settings.pages["Models"]
+        with patch("skyfall.ollama.Ollama") as ctor:
+            service = ctor.return_value
+            service.models.return_value = {"fixture:2b": {"size": 2**31}, "fixture:27b": {"size": 16*2**30}}
+            press(models, "Find installed models")
+            boxes = [w for w in children(models) if w.winfo_class() == "TCombobox"]
+            until = time.monotonic()+4
+            while not boxes[0].cget("values"):
+                check(time.monotonic() < until, "inventory timeout")
+                pump(.02)
+            check("16.00 GiB" in boxes[0].cget("values")[0] and "Over" in boxes[0].cget("values")[0],
+                  "size or memory warning missing")
+            boxes[0].current(1)
+            boxes[0].event_generate("<<ComboboxSelected>>")
+            pump()
+            check(settings.fields["reflex_router", "candidates"].get().startswith("fixture:2b, "), "tag selection")
+            service.models.assert_called_once_with("tags")
+            service.call.assert_not_called()
         settings.select("Limits & safety")
         pump()
         limits = settings.pages["Limits & safety"]
@@ -115,6 +135,6 @@ def exercise(home):
         settings.win.destroy()
         pump(.5)
         check(not path.exists(), "preview wrote preferences")
-        return dict(input_check=result, escape=True, replay=True, modes=4, external_actions=0)
+        return dict(input_check=result, model_sizes=True, escape=True, replay=True, modes=4, external_actions=0)
     finally:
         root.destroy()

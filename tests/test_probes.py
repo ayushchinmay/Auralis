@@ -14,6 +14,7 @@ CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
 
 class FakeOllama(Ollama):
     memory_source = staticmethod(nullcontext)
+    read_free_ram = staticmethod(lambda: 32000 * MIB)
 
     def __init__(self, config):
         super().__init__(config["ollama"])
@@ -84,6 +85,38 @@ class TestProbes(unittest.TestCase):
             self.assertIs(event["evicted"], True)
             self.assertGreaterEqual(event["eviction_ms"], 0)
         self.assertFalse(self.client.running)
+
+    def test_planner_rechecks_live_ram_before_each_load(self):
+        tags = self.config["roles"]["planner_critic"]["candidates"]
+        self.client.tags = set(tags)
+        samples = iter([10000, 12000, 8500, 8300])
+        self.client.read_free_ram = lambda: next(samples) * MIB
+        self.assertEqual(self.sweep()["planner_critic"], tags[1])
+        first, second = self.events[-2:]
+        self.assertEqual(first["status"], "ram_budget")
+        self.assertFalse(any(b["model"] == tags[0] for op, b in self.client.calls if op == "generate"))
+        self.assertEqual(second["min_free_ram_resident_bytes"], 8300 * MIB)
+        self.assertTrue(second["vram_spill"])  # CPU placement is intentional.
+        self.assertEqual(second["vram_bytes"], 0)
+        self.assertTrue(second["evicted"])
+
+    def test_planner_releases_when_ram_reserve_is_lost(self):
+        self.client.tags = {self.config["roles"]["planner_critic"]["candidates"][0]}
+        samples = iter([15000, 8000])
+        self.client.read_free_ram = lambda: next(samples) * MIB
+        self.assertIsNone(self.sweep()["planner_critic"])
+        row = self.events[-2]
+        self.assertEqual(row["status"], "ram_budget")
+        self.assertTrue(row["evicted"])
+        self.assertIsNone(row["probe_ms"])
+        self.assertFalse(self.client.running)
+
+    def test_missing_ram_sample_blocks_cpu_load(self):
+        self.client.tags = set(self.config["roles"]["planner_critic"]["candidates"])
+        self.client.read_free_ram = lambda: None
+        self.assertIsNone(self.sweep()["planner_critic"])
+        self.assertEqual(self.events[-1]["status"], "ram_unavailable")
+        self.assertFalse(any(op == "generate" for op, _ in self.client.calls))
 
     def test_swaps_resample_capacity_without_charging_loaded_bytes_twice(self):
         readings = iter([4000, 750, 700, 3200, 3200, 3200, 3200, 3200, 3200])

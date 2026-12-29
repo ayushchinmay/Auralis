@@ -13,11 +13,42 @@ from .config import MOTION, ROLES, guide_seconds, load_config, local_tag, valida
 from .maintenance import put, safe
 
 
-def installed_tags(settings):
+def installed_tags(settings, *, sizes=None):
     from .ollama import Ollama
     rows = Ollama(dict(settings, timeout_s=2)).models("tags")
-    return sorted(tag for tag, row in rows.items() if local_tag(tag) and
+    tags = sorted(tag for tag, row in rows.items() if local_tag(tag) and
                   not row.get("remote_host") and not row.get("remote_model"))
+    if sizes is not None:
+        for tag in tags:
+            size = rows[tag].get("size")
+            if type(size) is int and 0 < size < 2**63:
+                sizes[tag] = size
+    return tags
+
+
+def model_estimates(settings, hardware):
+    """Use only the local inventory and capacity readings. Never load a model."""
+    from .probe import available_budget
+    from .system_status import read
+    sizes = {}
+    tags = installed_tags(settings, sizes=sizes)
+    options = {}
+    for kind in ("vram", "ram"):
+        memory = read(kind) if tags else None
+        limit = available_budget(hardware, kind, memory.available if memory else None)
+        rows = []
+        for tag in tags:
+            size = sizes.get(tag)
+            if size is None:
+                rows.append(f"{tag}   ·   Size unknown")
+                continue
+            if size > limit:
+                state = f"Over {kind.upper()} budget" if memory else "Over configured limit"
+            else:
+                state = "Needs probe" if memory else "Free memory unknown"
+            rows.append(f"{tag}   ·   {size / 2**30:.2f} GiB   ·   {state}")
+        options[kind] = rows
+    return tags, options
 
 
 def prefer_tag(value, tag):
@@ -363,32 +394,39 @@ class SettingsDialog:
         note = label(row, "Automatic fallback stays on.", 9, theme.MUTED, wraplength=int(270*self.scale))
         note.pack(side="left")
         choices = {}
+        inventory = []
 
         def refresh():
             results = SimpleQueue()
             settings = self.config["ollama"].copy()
+            hardware = self.config["hardware"].copy()
             scan.configure(state="disabled")
-            note.configure(text="Checking local Ollama…")
+            for combo in choices.values():
+                combo.configure(state="disabled")
+            inventory.clear()
+            note.configure(text="Checking local models and memory…")
 
             def fetch():
                 try:
-                    results.put(installed_tags(settings))
+                    results.put(model_estimates(settings, hardware))
                 except (ProbeError, OSError, ValueError):
-                    results.put(None)
+                    results.put((None, {}))
 
             def finish():
                 try:
-                    tags = results.get_nowait()
+                    tags, options = results.get_nowait()
                 except Empty:
                     self.win.after(60, finish)
                     return
                 scan.configure(state="normal")
-                for combo in choices.values():
-                    combo.configure(values=tags or (), state="readonly" if tags else "disabled")
+                inventory.extend(tags or ())
+                for role, combo in choices.items():
+                    kind = "ram" if role == "planner_critic" else "vram"
+                    combo.configure(values=options.get(kind, ()), state="readonly" if tags else "disabled")
                     combo.set("Choose installed model")
                 note.configure(text="Start local Ollama and retry." if tags is None else
                                "No compatible local tags found." if not tags else
-                               "Select a model to try first. Fit and capability checks still apply.")
+                               "Sizes are on disk. Actual memory use and capabilities require a probe.")
                 self.layout()
 
             Thread(target=fetch, daemon=True, name="model-inventory").start()
@@ -402,14 +440,17 @@ class SettingsDialog:
 
         def choose(role):
             combo = choices[role]
+            index = combo.current()
+            if not 0 <= index < len(inventory):
+                return
             field = self.fields[role, "candidates"]
-            field.set(prefer_tag(field.get(), combo.get()))
+            field.set(prefer_tag(field.get(), inventory[index]))
             combo.set("Choose installed model")
             self.entries[role, "candidates"][0].xview_moveto(0)
-            note.configure(text="Priority updated. Save and restart to use it.")
+            note.configure(text="Priority updated. Save and restart to use it. Memory checks still apply.")
 
         for role, title, hint in zip(ROLES, ("Routing", "Cropped vision", "Planning"),
-                                     ("Quick decisions", "Approved images only", "Outside the live loop"), strict=True):
+                                     ("GPU · Quick decisions", "GPU · Approved images only", "CPU · Outside the live loop"), strict=True):
             box = card(page, theme.SURFACE, theme.LINE)
             self.entry(box, role, "candidates", title, hint)
             combo = choices[role] = ttk.Combobox(box, state="disabled", font=(FONT, 10), style="OCU.TCombobox")

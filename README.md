@@ -266,7 +266,7 @@ Open Computer Use to apply your changes.
 | **Cursor & overlays** | Preview the guide at Slow, Standard or Fast speed. Choose Instant to skip animation. |
 | **Voice** | Customize “Hey cursor”, adjust the pause after speech and choose between Windows speech and Vosk. The microphone starts off. Use **Voice → Arm wake phrase** in the main panel to listen. |
 | **Connection** | Configure the local Ollama connection for optional AI features. |
-| **Models** | Put your preferred model first for each role. |
+| **Models** | Put your preferred model first for each role. The Windows development build also shows installed sizes and memory warnings. |
 | **Limits & safety** | Adjust memory limits, response timeouts and interruption controls. |
 | **Installation** | Find local AI setup and options for managing your installation. |
 
@@ -2020,6 +2020,18 @@ Each probe logs `candidate`, `rank`, `selected_model`, `schema_ok`, `num_ctx` an
 to be true for CPU-only planning. A null measurement means unavailable.
 Model size on disk and reported residency can differ substantially. This is a
 screening test, with no percentile or real-action latency claim.
+
+On the Windows development branch, **Settings → Models → Find installed models**
+compares local disk sizes against current memory after reserves. A model
+marked **Needs probe** still has to pass runtime checks. No model loads
+during this scan. Close memory-heavy applications and repeat the scan if
+the budget changes.
+
+The Windows planner probe checks available physical RAM immediately before
+each CPU load and after each smoke sample. With the default policy, a machine
+with 18 GiB available has a 10 GiB planner budget after the 8 GiB reserve.
+A missing reading blocks the load. A drop below the reserve during a probe
+triggers cleanup. Other programs can still consume memory between checks.
 
 On a supported single NVIDIA GPU, the app checks free memory again before
 each load, after each smoke sample and around user inference. Losing a

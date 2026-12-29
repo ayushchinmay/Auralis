@@ -628,6 +628,27 @@ class BrowserNavigation(unittest.TestCase):
 
 
 class ModelChoices(unittest.TestCase):
+    def test_size_hints_follow_role_and_reserve_without_loading(self):
+        from skyfall.preferences import model_estimates
+        from skyfall.system_status import Capacity
+        hardware = dict(vram_mib=6144, vram_reserve_mib=512, ram_mib=32768, ram_reserve_mib=8192)
+        gib = 2**30
+        with patch("skyfall.ollama.Ollama") as ctor, patch("skyfall.system_status.read") as read:
+            client = ctor.return_value
+            client.models.return_value = {"test:7b": {"size": 5*gib}, "test:2b": {"size": True},
+                                          "test:9b": {"remote_model": "remote", "size": 4*gib}}
+            read.side_effect = [Capacity("vram", 6*gib, 5*gib), Capacity("ram", 32*gib, 16*gib)]
+            tags, rows = model_estimates({"url": "http://127.0.0.1:11434"}, hardware)
+            self.assertEqual(tags, ["test:2b", "test:7b"])
+            self.assertIn("Size unknown", rows["ram"][0])
+            self.assertIn("Over VRAM budget", rows["vram"][1])
+            self.assertIn("Needs probe", rows["ram"][1])
+            client.models.assert_called_once_with("tags")
+            client.call.assert_not_called()
+            read.side_effect = [None, None]
+            _, unknown = model_estimates({"url": "http://127.0.0.1:11434"}, hardware)
+            self.assertIn("Free memory unknown", unknown["ram"][1])
+
     def test_inventory_only_local_tags_and_keep_fallbacks(self):
         with patch("skyfall.ollama.Ollama") as ctor:
             client = ctor.return_value

@@ -139,7 +139,14 @@ def generate(client, request, *, max_ms=None):
         del _active.request, _active.max_ms
 
 
+def _free_ram():
+    from .system_status import read
+    memory = read("ram")
+    return memory.available if memory is not None else None
+
+
 class Ollama:
+    read_free_ram = staticmethod(_free_ram) if os.name == "nt" else None
     private_cuda = None
     restart_cuda = None
     memory_source = staticmethod(vram_monitor)
