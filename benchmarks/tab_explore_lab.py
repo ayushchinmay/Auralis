@@ -1,7 +1,7 @@
 """Exercise tab discovery and reviewed undo on disposable WPF and native fixtures."""
 
 import argparse
-from contextlib import closing, contextmanager, ExitStack
+from contextlib import closing, contextmanager, ExitStack, nullcontext
 import json
 import os
 from pathlib import Path
@@ -62,8 +62,6 @@ def fixture(program, config, run, *, ai=False, painted=False):
                 from skyfall.interruption import session_tick_reader
                 tick = session_tick_reader()
                 mocks.enter_context(patch("skyfall.interruption.input_reader", return_value=lambda: (tick(), handle)))
-                mocks.enter_context(patch("skyfall.tabs.compiled_helper",
-                                          side_effect=lambda run, name: compiled_helper(run, name, offscreen_controls=True)))
             if not ai:
                 calls.side_effect = AssertionError("unexpected model inference")
             work.connect(app.pid, handle, writable=True)
@@ -83,12 +81,67 @@ def painted(name):
     config, run = load_config(Path("config.yaml")), Run()
     config["ollama"]["auto_pull"] = False
     command = DIRECT + " using Windows OCR"
+    find = "Find the Monitor button on the Playback tab"
+    question = "Is the Mute checkbox checked on the Playback tab"
+    pair = "Compare the Mute checkbox on the Playback and Recording tabs"
+    suffix = " using Windows OCR"
 
     def approved(work, text=command, *, stop=None, **kwargs):
         return work.explore_tabs(text, boundary=input_boundary(), stop=stop or ApprovalStop(),
                                  ocr_approved=True, **kwargs)
 
-    with compiled_helper(run, "TabExploreFixture") as program:
+    # All cases run on this private desktop. Compile its test-only foreground
+    # adapter once, but give each fixture a new bridge process and session.
+    def offscreen(owner, helper):
+        check(owner is run and helper == "TabBridge", "wrong test helper")
+        return nullcontext(bridge)
+
+    with (compiled_helper(run, "TabExploreFixture") as program,
+          compiled_helper(run, "TabBridge", offscreen_controls=True) as bridge,
+          patch("skyfall.tabs.compiled_helper", side_effect=offscreen)):
+        with fixture(program, config, run, painted=True) as (work, send):
+            before = send("renders")
+            for phrase in (find, question, pair):
+                check(explore(work, phrase).outcome == "offer_ocr", "missing manual OCR offer")
+                refuse(lambda: explore(work, phrase + suffix), "tabs_invalid_request")
+            check(send("state") == (1, 0) and send("renders") == before, "unapproved OCR")
+            result = approved(work, find + suffix)
+            check(result.outcome == "opened" and "monitor" in result.detail and not work.can_replay, "button")
+            restore(work, send, 2, 1)
+            result = approved(work, question + suffix)
+            check(result.outcome == "opened" and "No, it's unchecked" in result.detail, "checkbox")
+            restore(work, send, 2, 3)
+            result = approved(work, pair + suffix)
+            check(result.outcome == "compared" and "Playback: unchecked" in result.detail
+                  and "Recording: checked" in result.detail and send("state") == (1, 7)
+                  and not work.can_undo and not work.can_replay, "comparison")
+            result = approved(work, pair.replace("Mute checkbox", "Stereo radio button") + suffix)
+            check(result.outcome == "compared" and "Playback: selected" in result.detail
+                  and "Recording: not selected" in result.detail and send("state") == (1, 10), "radio")
+            result = approved(work, find.replace("Playback", "Recording") + suffix)
+            check(result.outcome == "missing" and send("state") == (1, 12), "wrong page or failed return")
+            with patch.dict(work.session.config["safety"], max_batch=2):
+                check(approved(work, pair + suffix).outcome == "limit" and send("state") == (1, 12),
+                      "comparison without return budget")
+            send("duplicatecontrol")
+            check(approved(work, find + suffix).outcome == "ambiguous" and send("state") == (1, 14),
+                  "duplicate control or failed return")
+            send("duplicate")
+            duplicate = pair.replace("Playback and Recording", "General and Playback")
+            check(approved(work, duplicate + suffix).outcome == "ambiguous" and send("state") == (1, 14),
+                  "duplicate second header")
+        for mutation, error, expected in (("twopages", "tabs_protected", (1, 0)), ("freeze", "tabs_stale", (2, 1))):
+            with fixture(program, config, run, painted=True) as (work, send):
+                send(mutation)
+                refuse(lambda: approved(work, question + suffix), error)
+                check(send("state") == expected, "unverified native page")
+        with fixture(program, config, run, painted=True) as (work, send):
+            stop = ApprovalStop()
+            def cancel_second(n, *_):
+                if n == 2:
+                    stop.set()
+            refuse(lambda: approved(work, pair + suffix, stop=stop, progress=cancel_second), "tabs_cancelled")
+            check(stop.is_set() and send("state") == (2, 1), "continued comparison after interruption")
         with fixture(program, config, run, painted=True) as (work, send):
             before = send("renders")
             refuse(lambda: explore(work, command), "tabs_invalid_request")
@@ -127,9 +180,12 @@ def painted(name):
             refuse(lambda: approved(work, stop=stop, progress=lambda *_: stop.set()), "tabs_cancelled")
             check(stop.is_set() and send("state") == (1, 0), "selection after stop")
     run.finish(False)
-    check(not re.search("playback|general|recording|advanced", json.dumps(run.events), re.I), "header in log")
-    return dict(selected=2, restored=1, refused=["no approval", "partial", "duplicate", "blank", "protected",
-                                                 "rename", "stale undo", "cancel"],
+    check(not re.search("playback|general|recording|advanced|monitor|mute|stereo", json.dumps(run.events), re.I),
+          "header or control in log")
+    return dict(selected=2, restored=1, checked=["button", "checkbox", "compare checkbox", "compare radio"],
+                refused=["no approval", "partial", "duplicate", "blank", "protected", "rename", "stale undo",
+                         "cancel", "wrong page", "limit", "duplicate control", "two pages", "unchanged page",
+                         "interrupted comparison"],
                 model_calls=0)
 
 

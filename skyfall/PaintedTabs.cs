@@ -1,4 +1,4 @@
-// Only the explicit painted-tab seek and its reviewed undo can enter here.
+// Only explicit header OCR and its reviewed undo can render a tab.
 // No desktop DC, saved images, model input, pointer moves or coordinate clicks.
 using System;
 using System.Diagnostics;
@@ -17,6 +17,77 @@ using Windows.Media.Ocr;
 
 sealed partial class TabBridge
 {
+    static void CheckPaintedLabel(string label)
+    {
+        Require(label.Length >= 3 && label.Length <= 32 &&
+                Regex.IsMatch(label, @"\A[A-Z]+(?: [A-Z]+){0,3}\z") &&
+                !Regex.IsMatch(label, @"\b(?:OCR|ACCOUNTS?|SECURITY|PRIVACY|PAYMENT|SIGN IN|AND|THEN)\b"), "protected");
+    }
+
+    // A native tab item is often a leaf. Only accept one visible page
+    // directly inside the strip, below the headers, with its own HWND.
+    // Never search the surrounding dialog or infer ownership by proximity.
+    void BindPaintedPage(View view, IntPtr[] known)
+    {
+#if LOCAL_OCR
+        Require(view.pixels != null && known.Length == view.items.Length, "stale");
+        var strip = view.stripHandle;
+        var client = TabClient(strip);
+        int count = 0;
+        IntPtr page = IntPtr.Zero;
+        for (var child = GetWindow(strip, 5); child != IntPtr.Zero; child = GetWindow(child, 2)) {
+            Require(++count <= 64, "protected");
+            if (!IsWindowVisible(child)) continue;
+            Require(page == IntPtr.Zero, "protected");
+            page = child;
+        }
+        uint pid;
+        Edges rect;
+        Require(page != IntPtr.Zero && GetAncestor(page, 1) == strip && IsWindowEnabled(page) &&
+                GetWindowThreadProcessId(page, out pid) != 0 && pid == app.Id, "protected");
+        Require(GetWindowRect(page, out rect), "stale");
+        var bounds = Rectangle.FromLTRB(rect.left, rect.top, rect.right, rect.bottom);
+        double headerBottom = view.items.Max(item => item.Cached.BoundingRectangle.Bottom);
+        Require(bounds.Width > 0 && bounds.Height > 0 && client.Contains(bounds) &&
+                rect.top >= headerBottom - 2 && rect.top <= headerBottom + 24 &&
+                rect.left - client.Left <= 24 && client.Right - rect.right <= 24 &&
+                client.Bottom - rect.bottom <= 24, "protected");
+        int index = view.current - 1;
+        Require(known[index] == IntPtr.Zero ? !known.Contains(page) : known[index] == page, "stale");
+        var root = AutomationElement.FromHandle(page);
+        var c = root.Current;
+        object ignored;
+        Require(c.ProcessId == app.Id && new IntPtr(c.NativeWindowHandle) == page && c.IsEnabled &&
+                !c.IsPassword && !c.IsOffscreen &&
+                (c.ControlType == ControlType.Pane || c.ControlType == ControlType.Group ||
+                 c.ControlType == ControlType.Window) &&
+                !root.TryGetCurrentPattern(ValuePattern.Pattern, out ignored) &&
+                !root.TryGetCurrentPattern(TextPattern.Pattern, out ignored), "protected");
+        view.pageHosts = (IntPtr[])known.Clone();
+        view.pageHosts[index] = page;
+        view.page = root;
+#else
+        throw new InvalidOperationException("ocr");
+#endif
+    }
+
+    void CheckPageControl(View view, AutomationElement parent, AutomationElement control)
+    {
+#if LOCAL_OCR
+        // Every edge of the accessible path, including nested non-editable
+        // groups, must be a real parent-child link on the selected page.
+        var host = parent == view.page ? view.pageHosts[view.current - 1] : new IntPtr(parent.Cached.NativeWindowHandle);
+        var handle = new IntPtr(control.Cached.NativeWindowHandle);
+        uint pid;
+        Require(handle != IntPtr.Zero && GetWindowThreadProcessId(handle, out pid) != 0 && pid == app.Id &&
+                IsWindowVisible(handle) && IsWindowEnabled(handle) &&
+                view.page.Current.BoundingRectangle.Contains(control.Cached.BoundingRectangle), "protected");
+        Require(GetAncestor(handle, 1) == host, "owner");
+#else
+        throw new InvalidOperationException("ocr");
+#endif
+    }
+
 #if LOCAL_OCR
     [StructLayout(LayoutKind.Sequential)]
     struct Edges { public int left, top, right, bottom; }
@@ -112,6 +183,8 @@ sealed partial class TabBridge
                 view.ids.Zip(prior.ids, (a,b) => a.SequenceEqual(b)).All(same => same), "stale");
         var h = new IntPtr(strip.Current.NativeWindowHandle);
         var client = TabClient(h);
+        Require(prior.pixels == null || h == prior.stripHandle, "stale");
+        view.stripHandle = h;
         var areas = new Rectangle[count];
         for (int i = 0; i < count; ++i) {
             var box = view.items[i].Cached.BoundingRectangle;
@@ -130,6 +203,7 @@ sealed partial class TabBridge
         // single pixel until a separate, explicit request is received.
         Require(!offerOnly, "unnamed");
         view.pixels = new string[count];
+        string sought = label == null ? null : Fingerprint("painted\0" + label);
         OcrEngine engine = null;
         var timer = Stopwatch.StartNew();
         Action check = delegate {
@@ -145,6 +219,7 @@ sealed partial class TabBridge
                 if (prior.pixels != null) {
                     if (prior.pixels[i] == digest) {
                         view.headers[i] = prior.headers[i];
+                        if (view.headers[i] == sought) view.namedTab = view.namedTab == 0 ? i + 1 : -1;
                         continue;
                     }
                     // Only the old and new active tabs may change their paint

@@ -98,7 +98,7 @@ def _desktop_goal(panel):
     if _desktop_tabs(panel):
         from .tab_explore import request
         goal = request(panel.text.get())
-        if (goal and goal.role == "tab" and not goal.painted and _tree_window(panel)
+        if (goal and not goal.painted and not goal.inferred and _tree_window(panel)
                 and getattr(panel, "ocr_offer", None) == (panel.work.pid, panel.work.handle, panel.text.get())):
             return request(goal.command() + " using windows ocr")
         if not goal or not goal.painted or _tree_window(panel):
@@ -149,7 +149,7 @@ ERRORS = {
     "crop_stale": "The preview expired or the window changed. Look up the label again.",
     "no_vision": "No local vision model passed the checks. Try a different label.",
     "tabs_stale": "The tab layout changed. Reconnect and try again.",
-    "tabs_protected": "This tab strip has a protected or editable item.",
+    "tabs_protected": "The app exposed a protected item or the selected page could not be verified. Check the open tab.",
     "tabs_postcondition": "Selection uncertain. Check the app before retrying.",
     "tabs_stale_after": "The layout changed during selection. Check the app.",
     "no_router": "No suitable local model. Direct commands still work.",
@@ -1529,8 +1529,16 @@ class Panel(RoutinePanel):
             return
         self.detail.configure(height=0)
         if goal.painted:
-            self.message("Open with OCR", f"Select {goal.label.title()} in this app. Windows OCR may read unnamed "
-                         "tab headers locally for this action and its reviewed undo. No images saved. "
+            if goal.second_tab:
+                plan = (f"Compare {goal.label} on {goal.tab.title()} and {goal.second_tab.title()}, "
+                        "then return to the starting tab.")
+            elif goal.tab:
+                action = "read the state of" if goal.question else "find"
+                plan = f"Open {goal.tab.title()} and {action} {goal.label}."
+            else:
+                plan = f"Select {goal.label.title()} in this app."
+            self.message("Open with OCR", plan + " Windows OCR may read unnamed tab headers locally for "
+                         "this request and any reviewed undo. No buttons pressed or images saved. "
                          "Choose Open with OCR to continue.")
             return
         if goal.inferred and self.ai.get() is not True:

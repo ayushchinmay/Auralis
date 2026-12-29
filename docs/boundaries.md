@@ -1162,7 +1162,7 @@ nor static checks establish the absence of vulnerabilities.
 | View settings | The separate Windows mode reads eligible display checkboxes. Each approval permits up to four reviewed `ui_nav` changes in a trusted main window. The CLI defaults to preview and `--apply` requires interactive confirmation. |
 | Label review | **Review labels** brings a filtered set of control names into the panel. The separate approval button sends the displayed list, roles and request to local Ollama. A hint may show the chosen name on screen. |
 | Visual fallback | In the Windows panel, **Review crop** grants an app render. **Check label** grants local OCR and a fresh render for comparison. Only the separate checkbox allows a single image request to the local vision model after an OCR miss. |
-| Unnamed Windows tabs | **Open with OCR** allows the picked app to render unnamed tab headers locally for that selection, verification and reviewed undo. This permission cannot start a model, replay a selection or click coordinates. |
+| Unnamed Windows tabs | **Open with OCR** allows the picked app to render unnamed tab headers locally for a named selection or two-tab comparison, verification and reviewed undo. This permission cannot start a model, replay a selection or click coordinates. |
 | Annotation | The Windows palette starts one local process. Selecting a drawing tool grants it one stroke on the current monitor. The panel can grant its child foreground activation for that stroke. No screen reading, global input capture or permanent cursor change is needed. |
 | Optional panel inference | On Windows a refused connection to the default port allows an on-demand, private Ollama process from the standard per-user installation. Only known installed candidates are eligible. No private service is started on custom ports. |
 | Voice | Each microphone turn needs the user to start it in the focused Windows panel and OS permission for desktop microphone access. Recognition, voice activity detection and endpointing use local CPU and RAM. |
@@ -1901,6 +1901,17 @@ bind the visible labels and rendered pixels to the ordered tab identities.
 Changed pixels invalidate a pending move. After selection, only the old
 and new active headers may repaint differently, and their labels must
 still match. UIA performs the selection. There is no coordinate fallback.
+
+For a named control or comparison, only the tab labels use OCR. The
+helper requires one visible native page directly beneath the strip,
+checks its geometry against the headers and binds the page handle to
+the selected index. Two different tabs cannot share a visible page
+handle. Each traversed UIA group and control must also have the expected
+native parent in the picked process. Only accessible checkboxes and radio
+buttons supply state. The helper checks the evidence again before leaving
+a page. It cannot activate controls, search unnamed pages by purpose or
+change a setting through this route. A stop or identity mismatch cancels
+outstanding selections, including any return to the origin.
 
 An app can misrepresent its drawing, a custom provider may omit tab roles,
 and OCR may consistently misread a name. Use only public labels in trusted

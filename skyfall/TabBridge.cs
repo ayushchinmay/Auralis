@@ -38,6 +38,8 @@ sealed partial class TabBridge
         public SelectionItemPattern[] selectors;
         public string[] headers;
         public string[] pixels;
+        public IntPtr stripHandle;
+        public IntPtr[] pageHosts;
         public AutomationElement page;
         public AutomationElement[] items;
         public int namedTab;
@@ -181,6 +183,8 @@ sealed partial class TabBridge
         Require(view.current != 0, "selection");
         if (painted != null && view.headers.Any(h => h == null))
             ReadPainted(strip, view, painted, label, stop, offerOnly);
+        if (painted != null && painted.pageHosts != null)
+            BindPaintedPage(view, painted.pageHosts);
         return view;
     }
 

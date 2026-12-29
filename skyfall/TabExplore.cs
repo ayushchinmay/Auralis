@@ -89,7 +89,7 @@ sealed partial class TabBridge
     }
 
     // Walk only through allowed, non-editable containers in the selected
-    // TabItem. Never request any name for an edit, document or menu.
+    // TabItem or its verified native page. Never name an edit, document or menu.
     static string ReadIndicator(AutomationElement node, ControlType role)
     {
         if (role == ControlType.RadioButton)
@@ -121,6 +121,7 @@ sealed partial class TabBridge
             AutomationElement.IsPasswordProperty, AutomationElement.BoundingRectangleProperty,
             AutomationElement.IsValuePatternAvailableProperty, AutomationElement.IsTextPatternAvailableProperty })
             cache.Add(prop);
+        if (view.pageHosts != null) cache.Add(AutomationElement.NativeWindowHandleProperty);
         var queue = new Queue<AutomationElement>();
         queue.Enqueue(view.page);
         var matches = new List<string>();
@@ -129,8 +130,9 @@ sealed partial class TabBridge
         {
             CheckInput(stop);
             AutomationElementCollection children;
+            var parent = queue.Dequeue();
             using (cache.Activate())
-                children = queue.Dequeue().FindAll(TreeScope.Children, Condition.TrueCondition);
+                children = parent.FindAll(TreeScope.Children, Condition.TrueCondition);
             budget -= children.Count;
             Require(budget >= 0, "unverified");
             foreach (AutomationElement child in children)
@@ -146,6 +148,7 @@ sealed partial class TabBridge
                     !c.IsEnabled || !Visible(child) || c.IsPassword ||
                     !NoPattern(child, AutomationElement.IsValuePatternAvailableProperty, ValuePattern.Pattern) ||
                     !NoPattern(child, AutomationElement.IsTextPatternAvailableProperty, TextPattern.Pattern)) continue;
+                if (view.pageHosts != null) CheckPageControl(view, parent, child);
                 if (c.ControlType != role) { queue.Enqueue(child); continue; }
                 string name = child.Current.Name;
                 string normalized = Normalize(name);
@@ -312,6 +315,9 @@ sealed partial class TabBridge
         var prior = pending;
         pending = verified = completedStart = null;
         completedPath = null;
+        Require(args.Length >= 7, "range");
+        bool painted = args[1].StartsWith("painted-", StringComparison.Ordinal);
+        if (painted) args[1] = args[1].Substring("painted-".Length);
         bool compare = args[1] == "compare-checkbox" || args[1] == "compare-radio";
         Require(compare ? args.Length == 9 : (args.Length == 7 || args.Length == 8), "range");
         ControlType role;
@@ -334,7 +340,6 @@ sealed partial class TabBridge
             case "display": role = ControlType.CheckBox; read = true; break;
             case "compare-radio":
             case "read-radio": role = ControlType.RadioButton; read = true; break;
-            case "painted-tab":
             case "tab": role = ControlType.TabItem; break;
             case "button": role = ControlType.Button; break;
             case "checkbox": role = ControlType.CheckBox; break;
@@ -357,6 +362,13 @@ sealed partial class TabBridge
             }
             else tab = SeekLabel(args[7]);
         }
+        string second = compare ? SeekLabel(args[8]) : null;
+        bool named = role == ControlType.TabItem || (tab != null && args[1] != "display");
+        if (painted) {
+            Require(named && hint == null && required == null, "range");
+            CheckPaintedLabel(tab ?? label);
+            if (second != null) CheckPaintedLabel(second);
+        }
         if (args[1] == "display") label = "@" + label;
         int max;
         long handle;
@@ -369,11 +381,13 @@ sealed partial class TabBridge
                                                        EventWaitHandleRights.Synchronize))
         {
             int origin = prior.current;
-            var state = Observe(prior, stop, tab ?? label, args[1] == "painted-tab", args[1] == "tab");
+            var state = Observe(prior, stop, tab ?? label, painted, !painted && named);
             Require(state.current == origin, "stale");
+            if (tab != null && state.pixels != null)
+                BindPaintedPage(state, new IntPtr[state.items.Length]);
             if (compare)
             {
-                string answer = ComparePages(ref state, stop, role, label, SeekLabel(args[8]), max);
+                string answer = ComparePages(ref state, stop, role, label, second, max);
                 Require(state.current == origin && Observe(state, stop).current == origin, "stale_after");
                 CheckInput(stop);
                 verified = state;
@@ -422,7 +436,8 @@ sealed partial class TabBridge
                     }
                     if (matches.Length > 1) result = "ambiguous";
                     else if (KeepLooking(matches, required)) result = count > max ? "limit" : "missing";
-                    else if (required != null && matches[0].EndsWith("|unknown",StringComparison.Ordinal))
+                    else if ((required != null || (read && tab != null && args[1] != "display")) &&
+                             matches[0].EndsWith("|unknown", StringComparison.Ordinal))
                         result = "unreadable";
                     else result = "found";
                     if (!read && tab == null && matches.Length == 1)

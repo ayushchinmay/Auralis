@@ -92,6 +92,8 @@ class Goal:
     painted: bool = False
 
     def command(self):
+        if self.painted:
+            return replace(self, painted=False).command() + " using windows ocr"
         if self.match_state:
             role = "radio button" if self.role == "radio" else self.role
             state = "not selected" if self.match_state == "unselected" else self.match_state
@@ -110,7 +112,7 @@ class Goal:
         if self.desired is not None:
             return f"find and turn {'on' if self.desired else 'off'} {self.label}"
         if self.role == "tab":
-            return f"open the {self.label} tab" + (" using windows ocr" if self.painted else "")
+            return f"open the {self.label} tab"
         role = "radio button" if self.role == "radio" else self.role
         if self.question:
             state = "not selected" if self.question == "unselected" else self.question
@@ -134,15 +136,32 @@ def request(text):
             or not text.isascii() or not text.isprintable() or SENSITIVE.search(text)):
         return None
     phrase = " ".join(text.lower().split()).rstrip(".!?")
-    if phrase.endswith(" using windows ocr"):
-        # OCR is only offered for a directly named tab, never AI proposals,
-        # control searches, comparisons or chained instructions.
-        match = re.fullmatch(r"(?:please )?open (?:the )?([a-z]+(?: [a-z]+){0,3}) tab using windows ocr", phrase)
-        if not match or not 3 <= len(match[1]) <= 32 or re.search(
-                r"\b(?:ocr|account|accounts|security|privacy|payment|sign in|and|then)\b", match[1]):
+    suffix = " using windows ocr"
+    if not phrase.endswith(suffix):
+        return _parse(phrase)
+    # Only the literal headings in a read-only request can be matched
+    # against OCR. No cross-tab search, AI substitution or setting change.
+    base = phrase.removesuffix(suffix)
+    goal = _parse(base)
+    if (not goal or goal.inferred or goal.desired is not None or goal.match_state
+            or re.search(r"\b(?:ocr|account|accounts|security|privacy|payment|sign in|then)\b", base)):
+        return None
+    if goal.role == "tab":
+        if not re.fullmatch(r"(?:please )?open (?:the )?" + re.escape(goal.label) + " tab", base):
             return None
-        direct = _plain(f"open the {match[1]} tab")
-        return replace(direct, painted=True) if direct and direct.role == "tab" and direct.label == match[1] else None
+        names = [goal.label]
+    elif goal.tab:
+        names = [goal.tab] + ([goal.second_tab] if goal.second_tab else [])
+    else:
+        return None
+    if any(not 3 <= len(name) <= 32 or not re.fullmatch(r"[a-z]+(?: [a-z]+){0,3}", name)
+           or "and" in name.split() for name in names):
+        return None
+    result = replace(goal, painted=True)
+    return result if len(result.command()) <= 140 else None
+
+
+def _parse(phrase):
     conditional = re.fullmatch(
         r"(?:please )?(?:open|find|show me|switch to|go to) the tab where (?:the )?(.+?) is "
         r"(checked|unchecked|on|off|selected|not selected)", phrase)
@@ -331,14 +350,16 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None, *, o
         raise ProbeError("tabs_input_unavailable")
     label = b64encode(goal.label.encode("ascii")).decode("ascii")
     mode = "display" if goal.desired is not None else ("read-" if goal.question else "") + goal.role
-    if goal.painted:
-        mode = "painted-tab"
     if goal.match_state:
         mode = "match-" + goal.match_state
+    if goal.second_tab:
+        mode = "compare-" + mode
+    if goal.painted:
+        mode = "painted-" + mode
     command = f"seek {mode} {label} {limit} {guard.signal.key} {boundary_string(guard.boundary)}"
     if goal.second_tab:
         names = " ".join(b64encode(name.encode("ascii")).decode("ascii") for name in (goal.tab, goal.second_tab))
-        command = f"seek compare-{mode} {label} {limit} {guard.signal.key} {boundary_string(guard.boundary)} {names}"
+        command += " " + names
         return _compare(bridge, command, goal.role, origin, limit, handle, guard, verify, progress)
     key = None
     preferred = 0
@@ -370,7 +391,7 @@ def seek(bridge, goal, origin, limit, handle, guard, verify, progress=None, *, o
             raise ProbeError("tabs_unverified")
         state, destination = match[1], Strip(origin.count, int(match[2]))
         reading = match[3]
-        if state == "unreadable" and not goal.match_state:
+        if state == "unreadable" and not (goal.match_state or (goal.question and goal.tab)):
             raise ProbeError("tabs_unverified")
         if goal.match_state and state == "found":
             if reading != goal.match_state or match[4]:

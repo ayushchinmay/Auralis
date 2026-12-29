@@ -11,7 +11,7 @@ from skyfall.tabs import Strip, WinTabs
 
 
 class TabRequestTests(TestCase):
-    def test_ocr_is_scoped_to_one_exact_tab(self):
+    def test_direct_ocr_is_scoped_to_one_exact_tab(self):
         goal = request("Open the Sound Output tab using Windows OCR")
         self.assertEqual(goal, Goal("tab", "sound output", painted=True))
         self.assertEqual(request(goal.command()), goal)
@@ -20,6 +20,29 @@ class TabRequestTests(TestCase):
                        "Open the Password tab", "Open the tab with the Monitor button", "Open the A tab",
                        "Find and turn on Gridlines", "Open the OCR tab", "Open the Output tab then the Advanced tab"):
             self.assertIsNone(request(phrase + " using Windows OCR"), phrase)
+
+    def test_ocr_control_queries_round_trip_only_for_explicit_pages(self):
+        suffix = " using Windows OCR"
+        for phrase, expected in (
+                ("Where is the Monitor button on the Playback tab",
+                 Goal("button", "monitor", tab="playback", painted=True)),
+                ("Is the Mute checkbox checked on the Playback tab",
+                 Goal("checkbox", "mute", tab="playback", question="checked", painted=True)),
+                ("Compare the Stereo radio button on the Playback and Recording tabs",
+                 Goal("radio", "stereo", tab="playback", second_tab="recording", painted=True))):
+            self.assertEqual(request(phrase + suffix), expected)
+            self.assertEqual(request(expected.command()), expected)
+        for phrase in ("Open the tab where the Mute checkbox is checked",
+                       "Find out if the Mute checkbox is checked",
+                       "Compare the Mute checkbox on the Playback and Security tabs",
+                       "Compare the Mute checkbox on the Playback and Playback tabs",
+                       "Compare the Mute checkbox on the Playback and Input 2 tabs",
+                       "Find the Monitor button on the Accounting and billing tab",
+                       "Find the Password button on the Output tab",
+                       "Find and turn on gridlines on the Display tab",
+                       "Find a setting to make text larger on the Display tab",
+                       "Find the Monitor button on the Playback tab" + suffix):
+            self.assertIsNone(request(phrase + suffix), phrase)
 
     def test_no_ocr_without_specific_grant_and_trusted_window(self):
         work = ask.Workspace(Mock())
@@ -269,6 +292,21 @@ class SeekTests(TestCase):
         self.assertEqual(result, ("found", Strip(3, 3), 1))
         self.assertTrue(self.bridge.process.stdin.write.call_args_list[0].args[0].startswith(b"seek painted-tab "))
         self.assertFalse(self.bridge.control_routes)
+
+    def test_painted_state_requires_manual_grant_and_return_on_unreadable(self):
+        self.goal = request("Is Mute checked on the Playback tab using Windows OCR")
+        with self.assertRaisesRegex(ProbeError, "tabs_invalid_request"):
+            self.run_seek()
+        self.bridge.process.stdin.write.assert_not_called()
+        self.bridge.receive.side_effect = ["step 3", "step 2", "unreadable 2", "window 35", "view 3 2"]
+        result = seek(self.bridge, self.goal, self.origin, 2, 35, self.guard, self.check, ocr_approved=True)
+        self.assertEqual(result, ("unreadable", self.origin, 2))
+        sent = self.bridge.process.stdin.write.call_args_list[0].args[0]
+        self.assertTrue(sent.startswith(b"seek painted-read-checkbox ") and sent.endswith(b" cGxheWJhY2s=\n"))
+        self.assertFalse(self.bridge.control_routes)
+        self.bridge.receive.side_effect = ["step 3", "unreadable 3"]
+        with self.assertRaisesRegex(ProbeError, "tabs_postcondition"):
+            seek(self.bridge, self.goal, self.origin, 2, 35, self.guard, self.check, ocr_approved=True)
 
     def test_state_search_rejects_unverified_answers_and_jumps(self):
         self.goal = request("Open the tab where Mute is checked")

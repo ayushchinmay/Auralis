@@ -1260,16 +1260,16 @@ class Workspace:
                 self.kind = self.pending = self.ticket = None
                 self.session.disconnect(error)
                 if (isinstance(error, ProbeError) and str(error) == "tabs_unnamed"
-                        and goal.role == "tab" and not goal.painted and not stop.is_set()):
+                        and not query.inferred and not goal.painted and not stop.is_set()):
                     from .tree_goals import eligible
                     if eligible(self.check.image_name()) and tab_explore.request(goal.command() + " using windows ocr"):
                         return Review("navigation", "This app draws its own tab labels",
                                       "No image read. Choose Open with OCR to read unnamed tab headers locally "
-                                      "for this selection and its reviewed undo. No images saved.", "offer_ocr")
+                                      "for this request and any reviewed undo. No images saved.", "offer_ocr")
                 raise
         self.completed = self.session.completed = moves
         self.session.verified_view = view
-        if goal.match_state and result == "unreadable":
+        if (goal.match_state or goal.question) and result == "unreadable":
             return Review("navigation", "Could not read the control state", "The starting tab is open.", result)
         if goal.second_tab and result == "unreadable":
             return Review("navigation", "Could not read both states", "The starting tab is open.", result)

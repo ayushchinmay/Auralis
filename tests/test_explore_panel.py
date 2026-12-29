@@ -67,6 +67,27 @@ class ExplorePanelTests(TestCase):
         p.target_image = "browserhelper.exe"
         self.assertNotEqual(p.navigation_action(), "Open with OCR")
 
+    def test_ocr_offer_preserves_the_control_and_both_tab_names(self):
+        p = self.p
+        phrase = "Compare the Mute checkbox on the Playback and Recording tabs"
+        p.text.set(phrase)
+        p.auto_open.set(True)
+        p.work.explore_tabs.return_value = SimpleNamespace(outcome="offer_ocr", title="OCR", detail="Choose")
+        self.assertEqual(p.navigation_action(), "Find in tabs")
+        p.open_destination(automatic=True)
+        self.assertEqual(p.navigation_action(), "Open with OCR")
+        self.assertFalse(p.automatic_action())
+        p.open_destination(automatic=True)
+        p.work.explore_tabs.assert_called_once()
+        for detail in ("Playback", "Recording", "mute", "starting tab", "unnamed tab headers"):
+            self.assertIn(detail, p.message.call_args.args[1])
+        p.text.set(phrase.replace("Recording", "Advanced"))
+        self.assertEqual(p.navigation_action(), "Find in tabs")
+        p.text.set(phrase)
+        p.open_destination()
+        self.assertIs(p.work.explore_tabs.call_args.kwargs["ocr_approved"], True)
+        self.assertEqual(p.work.explore_tabs.call_args.args, (phrase.lower() + " using windows ocr",))
+
     def test_menu_discovery_requires_picked_app_and_navigation_opt_in(self):
         p = self.p
         p.text.set("Where is the Color Themes menu?")

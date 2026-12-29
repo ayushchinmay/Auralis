@@ -32,6 +32,7 @@ static class TabExploreFixture
         [DllImport("user32.dll")]
         static extern IntPtr SendMessage(IntPtr window, int msg, int index, int value);
         [DllImport("user32.dll")] static extern bool InvalidateRect(IntPtr h, IntPtr area, bool erase);
+        [DllImport("user32.dll")] static extern IntPtr SetParent(IntPtr child, IntPtr parent);
         [DllImport("comctl32.dll")] static extern bool InitCommonControlsEx(ref Init init);
         [StructLayout(LayoutKind.Sequential)] struct Init { public int size, classes; }
         [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
@@ -49,8 +50,49 @@ static class TabExploreFixture
             public IntPtr data;
         }
         readonly string[] names = { "General", "Playback", "Recording", "Advanced" };
+        readonly Forms.Panel[] pages = new Forms.Panel[4];
+        bool freeze;
         IntPtr strip;
         int draws;
+
+        static void AddButton(Forms.Panel page, string label, int y)
+        {
+            var button = new Forms.Button { Text = label, Left = 20, Top = y, Width = 145, Height = 28 };
+            button.Click += delegate { ++actions; };
+            page.Controls.Add(button);
+        }
+
+        void ShowPage()
+        {
+            if (freeze) return;
+            int current = SendMessage(strip, 0x130b, 0, 0).ToInt32();
+            for (int i = 0; i < pages.Length; ++i)
+                if (pages[i] != null) ShowWindow(pages[i].Handle, i == current ? 8 : 0);
+        }
+
+        void AddPages()
+        {
+            for (int i = 0; i < pages.Length; ++i) {
+                var page = pages[i] = new Forms.Panel { Bounds = new Drawing.Rectangle(5, 43, 550, 192) };
+                AddButton(page, i == 1 ? "Monitor" : "Refresh", 14);
+                var mute = new Forms.CheckBox { Text = "Mute", Left = 20, Top = 53, Checked = i == 2 };
+                mute.CheckedChanged += delegate { ++actions; };
+                page.Controls.Add(mute);
+                var modes = new Forms.GroupBox { Text = "Mode", Left = 184, Top = 14, Width = 210, Height = 90 };
+                var radio = new Forms.RadioButton { Text = "Stereo", Left = 20, Top = 25, Checked = i == 1 };
+                radio.CheckedChanged += delegate { ++actions; };
+                modes.Controls.Add(radio);
+                page.Controls.Add(modes);
+                // This input shares a queryable name but must never be read.
+                var entry = new Forms.TextBox { AccessibleName = "Monitor", UseSystemPasswordChar = true,
+                                                Left = 20, Top = 88, Width = 130 };
+                entry.TextChanged += delegate { ++actions; };
+                page.Controls.Add(entry);
+                Controls.Add(page);
+                if (SetParent(page.Handle, strip) == IntPtr.Zero) throw new InvalidOperationException();
+            }
+            ShowPage();
+        }
         protected override void WndProc(ref Forms.Message m)
         {
             if (m.Msg == 0x2b && m.WParam.ToInt32() == 100) {
@@ -68,7 +110,10 @@ static class TabExploreFixture
                 return;
             }
             if (m.Msg == 0x4e && m.WParam.ToInt32() == 100 &&
-                Marshal.ReadInt32(m.LParam, 2 * IntPtr.Size) == -551) ++selections;
+                Marshal.ReadInt32(m.LParam, 2 * IntPtr.Size) == -551) {
+                ++selections;
+                ShowPage();
+            }
             base.WndProc(ref m);
         }
         protected override void OnShown(EventArgs args)
@@ -84,6 +129,7 @@ static class TabExploreFixture
                 var tab = new TabItemData { mask = 1, text = "" };
                 if (SendMessage(strip, 0x133e, i, ref tab).ToInt32() != i) { Close(); return; }
             }
+            AddPages();
             Refresh();
             Console.WriteLine("ready " + Handle.ToInt64());
             new Thread(new ThreadStart(delegate {
@@ -99,6 +145,9 @@ static class TabExploreFixture
                             case "duplicate": names[2] = "Playback"; break;
                             case "rename": names[1] = "Output"; break;
                             case "blank": names[1] = ""; break;
+                            case "duplicatecontrol": AddButton(pages[1], "Monitor", 120); break;
+                            case "twopages": ShowWindow(pages[2].Handle, 8); break;
+                            case "freeze": freeze = true; break;
                             case "protected":
                                 CreateWindowEx(0, "Edit", "", 0x50000020, 140, 4, 68, 20, strip,
                                                new IntPtr(101), IntPtr.Zero, IntPtr.Zero);
