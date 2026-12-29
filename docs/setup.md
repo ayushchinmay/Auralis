@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.210.0
+# Install Open Computer Use 0.211.0
 
 ## Install the Windows preview
 
@@ -18,8 +18,8 @@ and returns to the first. **Preview drawing** circles a sample button.
 Both run inside Settings and send no input to other apps. Changing speed
 replays the current sample. [See a drawing demonstration](guide-travel.gif).
 
-1. Get **Open-Computer-Use-0.210.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.210.0.txt)
+1. Get **Open-Computer-Use-0.211.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.211.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -2520,6 +2520,31 @@ also an experimental adapter for the [direct Web Sudoku board](https://east.webs
 The adapter expects a visible 9×9 grid with ordinary digits. Frames, pencil
 marks and layout changes can prevent recognition. The website can see
 edits on its own page. Live site editing has not been tested.
+
+## Find a section by topic
+
+In **Ask**, turn on **Use local AI for unfamiliar phrases**. With the page
+open in Chrome or Edge, try one of these requests.
+
+- **Find the section about getting my money back on this page in Chrome**
+- **Go to the section about how long delivery takes in the Store Help tab in Edge**
+
+Choose **Locate text** or **Find in tab**. If automatic navigation is on,
+a typed request can run directly. Review free-form speech before running it.
+Moving the mouse or pressing Esc cancels further steps.
+
+The local model receives only your short English topic description. It
+suggests up to four likely headings. The assistant may switch to the
+named open tab, then checks the actual page through Windows accessibility.
+It scrolls at most once and underlines a **Possible match**. A model can
+misinterpret the topic. Check the result before relying on it. If the
+search misses or several headings match, try the exact heading below.
+Undo can restore the tab selection only.
+
+The same request in the same window can reuse the last successful
+suggestions for two minutes. The assistant checks the page again every
+time. This search never clicks a link, types into a form or initiates
+a transaction. Keep personal details out of descriptions.
 
 ## Go to a section in Chrome or Edge
 

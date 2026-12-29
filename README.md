@@ -23,12 +23,22 @@ work without a language model.
 
 ## Features
 
+**Windows 0.211.0 preview** · Enable **Use local AI for unfamiliar phrases**
+and try **Find the section about getting my money back on this page in
+Chrome**. The assistant can scroll to **Refund policy** and underline
+the heading. Only your description goes to the model. If two headings
+match, it stops. [Try a topic in an open tab](docs/setup.md#find-a-section-by-topic).
+
+The mint sparkles stay beside the pointer. When a target changes
+mid-drawing, the cursor now turns from the moving pen tip. Page underlines
+take the time spent checking and drawing the last frame into account.
+The download above points to the public 0.200.0 release.
+
 **Windows 0.210.0 preview** · Say or type **Go to the installation section
 on this page in Chrome**. Open Computer Use checks for an exact heading,
 scrolls to it and verifies that it stayed in view. A link with the same
 text in the table of contents won’t stop the search. You can also
 [choose a section in another open tab](docs/setup.md#go-to-a-section-in-chrome-or-edge).
-The download above points to the public 0.200.0 release.
 
 **Windows 0.209.0 preview** · Two small mint sparkles identify the
 assistant’s pointer. It glides between controls, then draws a circle,

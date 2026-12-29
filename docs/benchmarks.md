@@ -1,5 +1,50 @@
 # Open Computer Use measurements
 
+## Windows 0.211.0 preview
+
+The cursor test interrupted a ring, arrow and underline halfway through
+each stroke at 100%, 125%, 150%, 175% and 200% scaling. With an 8 ms
+gap the tip continued along the previous stroke before turning. With
+an 80 ms gap it resumed at the displayed tip without jumping ahead.
+Both paths reached the next drawing's first pixel. The initial test
+checked the tip 8 ms into the next drawing. The corrected test accounts
+for the elapsed frame when checking arrival. Browser underlines now
+schedule each moving frame against the animation clock and include the
+cost of Windows accessibility checks. Physical display cadence remains
+unmeasured.
+
+The [topic search](setup.md#find-a-section-by-topic) used two English
+descriptions on one offline HTML page in temporary Chrome and Edge
+profiles. The selected local model was `qwen3.5:4b`. The first prompt
+produced paraphrases and the search declined to move. Asking for
+conventional heading names resolved both examples. These are development
+examples and do not establish accuracy on unfamiliar pages.
+
+| Description | Heading verified by Windows | Additional check |
+| --- | --- | --- |
+| getting my money back | Refund policy | A link, paragraph, editable heading and password field were ignored. A second heading appeared only when the target was visible. |
+| how long delivery takes | Delivery times | A separate exact-name request confirmed the heading was in view after scrolling back up. |
+
+The repeat used the last successful suggestions and checked the page
+again with inference disabled by the test. A separate test supplied two
+matching labels and verified refusal. Turning off local AI prevented
+inference. The test used an inactive Windows desktop, Chromium renderer
+accessibility and a simulated input boundary. The page was designed to
+report unintended clicks or typing. No live accounts or microphone were
+involved.
+
+Both browsers passed with the [installed preview](SHA256SUMS-0.211.0.txt).
+The temporary 0.210.0 profile retained its preferences, saved routine
+and note across upgrade, restart and uninstall. The previous version
+remained available for recovery.
+
+```powershell
+python -B -m benchmarks.ink_lab --motion
+python -B -m benchmarks.browser_navigation_lab --sections
+python -B -m benchmarks.browser_navigation_lab --installed --topics
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows 0.210.0 preview
 
 The [section navigation test](setup.md#go-to-a-section-in-chrome-or-edge)
