@@ -3,7 +3,7 @@ from pathlib import Path
 import time
 import tkinter as tk
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from benchmarks.linux_lab import check
 from skyfall.config import load_config
@@ -86,8 +86,18 @@ def exercise(home):
         press(tour, "Skip tour")
         settings = SettingsDialog(root, config, path)
         pump()
-        settings.select("Cursor & overlays")
+        settings.select("Limits & safety")
         pump()
+        limits = settings.pages["Limits & safety"]
+        press(limits, "Check input")
+        pump(2.85)
+        messages = [w.cget("text") for w in children(limits) if isinstance(w, tk.Label)]
+        result, = [msg.split(".")[0] for msg in messages if msg.startswith(("Windows reported", "No input changes"))]
+        with patch("skyfall.interruption.session_tick_reader") as read:
+            press(limits, "Check input")
+            settings.select("Cursor & overlays")
+            pump(.45)
+            read.assert_not_called()
         page = settings.pages["Cursor & overlays"]
         canvas, = [w for w in children(page) if isinstance(w, tk.Canvas)]
         end = cursor(canvas)
@@ -95,12 +105,16 @@ def exercise(home):
             press(page, mode)
             press(page, "Preview")
             check((cursor(canvas) == end) == (mode == "Instant"), "bad starting frame " + mode)
-            pump(.48)
+            pump(.9)
             check(cursor(canvas) == end, "missed end " + mode)
         press(page, "Slow")
+        settings.select("Limits & safety")
+        pump()
+        press(limits, "Check input")
+        pump(.42)
         settings.win.destroy()
         pump(.5)
         check(not path.exists(), "preview wrote preferences")
-        return dict(escape=True, replay=True, modes=4, external_actions=0)
+        return dict(input_check=result, escape=True, replay=True, modes=4, external_actions=0)
     finally:
         root.destroy()

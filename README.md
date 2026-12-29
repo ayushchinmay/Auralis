@@ -263,6 +263,12 @@ Open Computer Use to apply your changes.
 | **Limits & safety** | Adjust memory limits, response timeouts and interruption controls. |
 | **Installation** | Find local AI setup and options for managing your installation. |
 
+If navigation repeatedly stops on Windows, open **Settings → Limits & safety → Check input**
+on the development branch. Leave the mouse and keyboard alone for two seconds.
+The check samples changes to the Windows input timestamp. It cannot identify
+the device or software responsible. It records no keys or pointer positions,
+changes no permissions and never retries a stopped action.
+
 For more detail, see the [first-run guide](docs/setup.md),
 [menu and interruption tests](docs/benchmarks.md) and
 [ten everyday tasks on 0.68.0](docs/everyday.md). Linux development is on hold.

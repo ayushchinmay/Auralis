@@ -20,6 +20,11 @@ def _tick_reader(user):
     return tick
 
 
+def session_tick_reader():
+    """Opt-in Settings check. Observe only the timestamp used by the stop guard."""
+    return _tick_reader(ctypes.WinDLL("user32", use_last_error=True))
+
+
 def input_reader():
     """Sample only the last input timestamp and foreground handle for this session."""
     user = ctypes.WinDLL("user32", use_last_error=True)

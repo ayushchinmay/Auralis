@@ -95,6 +95,69 @@ def switch_image(win, on):
     return image
 
 
+def input_check(box, scale):
+    """Run only while this card is open. Never resume a pending action."""
+    from .ollama import ProbeError
+
+    prompt = "Actions stopping early? Run the check, then leave the mouse and keyboard alone for two seconds."
+    label(box, "Windows input", 10, theme.TEXT, True).pack(anchor="w")
+    status = label(box, prompt, 9, theme.MUTED, wraplength=int(420 * scale))
+    status.pack(anchor="w", pady=(6, 10))
+    timer = None
+
+    def finish(message, color):
+        nonlocal timer
+        if timer is not None:
+            box.after_cancel(timer)
+            timer = None
+        status.configure(text=message, fg=color)
+        button.configure(state="normal")
+
+    def start():
+        nonlocal timer
+        if timer is not None:
+            return
+        button.configure(state="disabled")
+        status.configure(text="Checking for input changes… Keep the mouse and keyboard still.", fg=theme.ACCENT)
+        previous = None
+        changed = samples = 0
+        read = None
+
+        def sample():
+            nonlocal timer, previous, changed, samples, read
+            timer = None
+            try:
+                if read is None:
+                    from .interruption import session_tick_reader
+                    read = session_tick_reader()
+                tick = read()
+            except (OSError, ProbeError):
+                finish("Windows input status is unavailable. Navigation will stop if input cannot be checked.", theme.ERROR)
+                return
+            if previous is not None:
+                samples += 1
+                changed += tick != previous
+            previous = tick
+            if samples < 40:
+                timer = box.after(50, sample)
+            elif changed == 0:
+                finish("No input changes detected. Review the target before trying again.", theme.ACCENT)
+            elif changed >= 32:
+                finish("Windows reported nearly continuous input. Check for mouse drift, a controller or remote "
+                       "control software. Run the check again before retrying.", theme.ERROR)
+            else:
+                finish("Windows reported some input. Even one change can stop navigation. Try the check again.", theme.TEXT)
+
+        # Allow the click or keyboard activation to settle before taking a baseline.
+        timer = box.after(300, sample)
+
+    button = tk.Button(box, text="Check input", command=start, bg=theme.LINE, fg=theme.TEXT,
+                       activebackground=theme.SELECTED, activeforeground=theme.ACCENT, cursor="hand2",
+                       disabledforeground=theme.DIM, font=(FONT, 10, "bold"), relief="flat", bd=0, padx=13, pady=7)
+    button.pack(anchor="w")
+    box.bind("<Unmap>", lambda _: finish(prompt, theme.MUTED), add="+")
+
+
 class SettingsDialog:
     def __init__(self, parent, config, path):
         self.path, self.config = path, config
@@ -561,6 +624,8 @@ class SettingsDialog:
                 col = tk.Frame(box, bg=theme.SURFACE)
                 col.grid(row=0, column=i, sticky="ew", padx=(0, 9) if i == 0 else (9, 0))
                 self.entry(col, *field)
+        if os.name == "nt":
+            input_check(card(page, theme.SURFACE, theme.LINE), self.scale)
         box = card(page, theme.SURFACE, theme.LINE)
         label(box, "Always protected", 10, theme.ACCENT, True).pack(anchor="w")
         label(box, "Dry run by default   ·   Password fields excluded   ·   One model at a time",

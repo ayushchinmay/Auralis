@@ -123,7 +123,7 @@ ERRORS = {
     "launch_handoff": "A different process opened the window. Check the app and pick the window to continue.",
     "launch_timeout": "No ready window appeared in time. The app may still be starting. Check before retrying.",
     "tabs_ambiguous_strip": "Choose a window with exactly one accessible tab strip.",
-    "tabs_cancelled": "Input changed. Review the destination again.",
+    "tabs_cancelled": "Input or focus changed. If this repeats, try Settings → Limits & safety → Check input.",
     "tabs_sequence": "Use distinct destinations, such as “tab 2 then last tab”. Check the tab count and batch limit.",
     "workflow_unchanged": "A requested step is already set. Remove it and preview the remaining steps.",
     "tabs_replay_stale": "No verified sequence starts here. Restore the starting tab or preview a new sequence.",
