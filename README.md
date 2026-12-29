@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.185.0/Open-Computer-Use-0.185.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.186.0/Open-Computer-Use-0.186.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.185.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.186.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -26,7 +26,13 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.185.0** · Choose **Remember page order on this PC** after
+**New in 0.186.0** · The mint cursor glides between verified menu targets.
+A dot leads each caption, then pulses while the assistant waits.
+Try **Where can I manage search engines in Chrome?** or **Where can I
+customize fonts in Chrome?** The assistant opens the page and leaves
+your settings unchanged.
+
+**Settings memory** · Choose **Remember page order on this PC** after
 finding a supported setting. The assistant can try the same tab first
 after the app restarts and checks the control again before reporting success.
 It also recognizes more application preferences menus. With Chrome and
@@ -121,7 +127,7 @@ stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.185.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.186.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
@@ -210,10 +216,10 @@ navigation beside your cursor. The mint surround responds to your voice while
 listening. A progress ring shows which app is active during a sequence. Choose
 **Instant** in **Cursor & overlays** for still indicators.
 
-![Listening, thinking and app progress in the Windows renderer](docs/activity.gif)
+**On-screen drawing** · Watch the pointer circle a tab, draw an arrow
+and underline a date. These sample notes use the Windows renderer.
 
-This preview groups three separate states using simulated input.
-Thinking appears only for local model calls lasting over 200 ms.
+![The assistant marks three items on a sample project page](docs/cursor-captions.gif)
 
 **Check Chrome defaults** · With one English Chrome window open, ask
 **Check camera and microphone permissions in Chrome**. The assistant
@@ -260,7 +266,7 @@ transitions, choose **Settings → Cursor & overlays → Instant**, save and res
 ![The pointer moves from the browser menu to More tools and Task manager](docs/menu-motion.gif)
 
 The pointer turns smoothly near the screen edge and its mint halo softens
-on arrival. Labels fade in beside the destination as the pointer approaches.
+on arrival. A dot reveals each label as the pointer approaches.
 This synthetic menu uses the Windows renderer. Movement is slowed four
 times and captions pause for readability. In the app, a fast action
 can finish before its caption appears. Watch the pointer [turn as a
