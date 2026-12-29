@@ -8761,6 +8761,27 @@ See [observations](reminder-evidence.json) and [test code](../benchmarks/reminde
 To repeat, run `python -m benchmarks.reminder_lab everyday.json output.json`
 on a Windows lab branch with the pinned reference JSON and a fresh output path.
 
+## Wrapped Windows toolbars
+
+Run `python -B -m benchmarks.vision_lab --wrapped` for ten synthetic
+requests on three rows containing three, two and one buttons. The
+offscreen fixture includes a heading, a duplicate, partial labels and
+six exact targets. The test compares the requested mark against an
+independent rectangle and verifies that no action is armed. No click
+or visible overlay is involved.
+
+Windows OCR run `20261229T023828Z-63b6379f` passed all 54 cases in
+`--all`, including the ten wrapped cases. Median time from approved
+analysis through the mark request or refusal was 65.9 ms, p95 116.6 ms.
+These times exclude the initial accessibility lookup and crop review.
+
+Run `20261229T023848Z-8b4cacb0` forced OCR misses on wrapped cases
+4, 7 and 9. Local vision located Mute Track (6.59 s), declined Save
+when only Save As appeared (5.16 s) and declined duplicate Mute labels
+(4.87 s). All three probes selected `qwen3.5:2b` with a 2,048-token
+context, reported no VRAM spill and confirmed eviction. These are
+fixture results. They do not measure performance on a live DAW.
+
 ## Painted buttons with similar names in 0.46.0
 
 On a Windows laptop with a 6 GB RTX 3060, the [mixed lab](../benchmarks/vision_lab.py)

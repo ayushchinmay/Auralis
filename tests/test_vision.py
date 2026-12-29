@@ -207,6 +207,35 @@ class VisionTests(unittest.TestCase):
         with self.assertRaises(ProbeError):
             grid.resolve({"labels": ["Print"]}, "Print")
 
+    def test_wrapped_toolbar_preserves_native_centers_and_bounds(self):
+        fields = "rows 12,15 55,15 99,15 30,40 85,40 58,65"
+        grid = Grid.parse(fields, self.crop)
+        prompt, schema = grid.prompt()
+        self.assertIn("3, 2, 1", prompt)
+        self.assertNotIn("85,40", prompt)
+        self.assertEqual(schema["properties"]["labels"]["minItems"], 6)
+        labels = ["Load", "Save As", "Mute", "Mute Track", "Print", "Print Preview"]
+        self.assertEqual(grid.resolve({"labels": labels}, "Mute Track"), (30, 40))
+        self.assertIsNone(grid.resolve({"labels": labels}, "Preview"))
+        for other in ("Mute", ""):
+            self.assertIsNone(grid.resolve({"labels": labels[:-1]+[other]}, "Mute"))
+        for bad in ("rows 4,10 4,10", "rows 4,10 4,20", "rows 4,20 8,10",
+                    "rows 4,10 3,10 8,20", "rows 4,10 120,20", "rows 4,10 10,80",
+                    "rows " + " ".join(f"{i},{i}" for i in range(17))):
+            with self.assertRaises(ProbeError, msg=bad):
+                Grid.parse(bad, self.crop)
+
+    def test_wrapped_model_selects_only_a_verified_center(self):
+        self.model.response = '{"labels":["Search","Workshop","Back"]}'
+        grid = Grid.parse("rows 20,25 75,25 50,55", self.crop)
+        self.finder.ocr.return_value = "missing", None, grid
+        with patch("skyfall.session.panel_client", return_value=nullcontext(self.model)):
+            result = self.session.analyze_crop(self.review(), approved=True, ai=True)
+        self.assertEqual(result, {"result": "scheduled", "source": "vision"})
+        self.finder.mark.assert_called_once_with("pen", (75, 25))
+        self.assertFalse(self.model.running)
+        self.assertIsNone(self.session.pending)
+
     def test_grid_size_preference_is_scoped_and_optional(self):
         policy = self.config["roles"]["roi_grounder"]
         order = list(enumerate(policy["candidates"], 1))

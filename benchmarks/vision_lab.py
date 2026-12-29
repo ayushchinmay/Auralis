@@ -30,6 +30,9 @@ COMPACT = ((14, "Piano roll", 0), (14, "Channel rack", 1), (14, "Mixer", 2),
            (15, "Piano roll", 3), (15, "Channel rack", 4), (15, "Mixer", 5),
            (14, "Mute group", 5), (15, "Mute", 1), (16, "Mute", None),
            (14, "Channel", None), (15, "Track", None), (14, "Playlist", None))
+WRAPPED = ((18, "Load", 0), (18, "Save As", 1), (18, "Mute", 2), (18, "Mute Track", 3),
+           (18, "Print", 4), (18, "Print Preview", 5), (18, "Save", None), (18, "Preview", None),
+           (19, "Mute", None), (18, "Canvas tools", None))
 LIGHT = ((17, "New layer", 0), (17, "New", 1), (17, "Select all", 2), (17, "Deselect", 3),
          (17, "Crop", 4), (17, "Crop image", 5), (17, "Select", None), (17, "Image", None))
 
@@ -49,6 +52,9 @@ def inside(slot, point, layout):
         left, top, width, height = 31 + slot % 2 * 218, 42 + slot // 2 * 65, 201, 54
     elif layout == 10:
         left, top, width, height = 128, 40 + slot * 33, 224, 28
+    elif layout >= 18:
+        left, top, width, height = ((16,48,98,46), (125,48,180,46), (316,48,148,46),
+                                    (16,106,215,46), (242,106,222,46), (16,170,448,46))[slot]
     elif layout >= 11:
         left, width = ((16, 137), (166, 298))[slot % 2]
         top, height = ((48, 43), (102, 58), (171, 52))[slot // 2]
@@ -101,7 +107,7 @@ def suite(session, fixture, receive, ai, cases):
             response = original(Review(absent, review.crop, review.expires))
             if layout >= 11:
                 grid = response[2]
-                require(grid is not None and grid.columns == 2 and len(grid.centers) == 6 and
+                require(grid is not None and grid.columns == (None if layout >= 18 else 2) and len(grid.centers) == 6 and
                         all(inside(i, point, layout) for i, point in enumerate(grid.centers)), "mixed grid")
             return response
 
@@ -143,6 +149,7 @@ def main():
     layouts.add_argument("--mixed", action="store_true", help="uneven buttons and overlapping labels")
     layouts.add_argument("--compact", action="store_true", help="small light labels on dark mixer controls")
     layouts.add_argument("--light", action="store_true", help="small dark labels on light toolbar controls")
+    layouts.add_argument("--wrapped", action="store_true", help="unequal button counts on each row")
     layouts.add_argument("--all", action="store_true", help="run all layouts in one session")
     args = parser.parse_args()
     if not branch().startswith("lab/"):
@@ -167,8 +174,10 @@ def main():
                     cases = COMPACT
                 if args.light:
                     cases = LIGHT
+                if args.wrapped:
+                    cases = WRAPPED
                 if args.all:
-                    cases = CASES + FRESH + MIXED + COMPACT + LIGHT
+                    cases = CASES + FRESH + MIXED + COMPACT + LIGHT + WRAPPED
                 passed = suite(session, app, ready, args.ai, cases)
             finally:
                 session.close()

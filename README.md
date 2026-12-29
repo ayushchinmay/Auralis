@@ -1659,6 +1659,11 @@ Inspect the picture and label before pressing **Check label**. Esc, **Discard**
 or 30 seconds of inactivity closes the review. Windows OCR runs first. To allow
 one additional lookup if OCR misses or is unavailable, check the separate
 Ollama option **in that preview**. A duplicate OCR result stops the search.
+The Windows development build also recognizes painted toolbars whose rows
+have different numbers of buttons. It matches whole labels, so **Print**
+and **Print Preview** can sit on separate rows. When the detector finds
+these button boundaries, an approved vision model transcribes labels and
+the Windows helper supplies the target position.
 For small lettering in a button grid, Windows OCR reads a doubled copy in
 memory. The preview and the pixels sent to an approved model stay the same.
 Under **Settings → Models**, **Prefer smaller vision models** tries installed

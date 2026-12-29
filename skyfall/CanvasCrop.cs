@@ -182,13 +182,15 @@ sealed partial class ControlBridge
         return result;
     }
 
-    // A complete grid may have different column widths and row heights.
     // Keep coordinates local even when a model is needed to read the labels.
+    // Use the rectangular protocol only when every row has the same centers.
     static string ButtonGrid(Rectangle[] boxes)
     {
         if (boxes == null) return "";
         var centers = boxes.Select(b => (b.Left + b.Width / 2) + "," + (b.Top + b.Height / 2));
-        return " " + boxes.Count(b => b.Top == boxes[0].Top) + " " + String.Join(" ", centers);
+        var rows = boxes.GroupBy(b => b.Top).Select(row => row.Select(b => b.Left + b.Width / 2).ToArray()).ToArray();
+        string shape = rows.All(row => row.SequenceEqual(rows[0])) ? rows[0].Length.ToString() : "rows";
+        return " " + shape + " " + String.Join(" ", centers);
     }
 
     static Rectangle[] ButtonBoxes(byte[] image, out int scale)
@@ -251,13 +253,18 @@ sealed partial class ControlBridge
                 if (last >= first && last - first < 11) compact++;
             }
             if (boxes.Count < 2) return null;
-            var columns = boxes.Select(b => new { b.Left, b.Right }).Distinct().OrderBy(c => c.Left).ToArray();
-            var rows = boxes.Select(b => new { b.Top, b.Bottom }).Distinct().OrderBy(r => r.Top).ToArray();
-            if (columns.Length * rows.Length != boxes.Count || boxes.Distinct().Count() != boxes.Count ||
-                columns.Skip(1).Where((c, i) => c.Left < columns[i].Right).Any() ||
-                rows.Skip(1).Where((r, i) => r.Top < rows[i].Bottom).Any()) return null;
+            // Toolbars can wrap or use different widths on each row. Each row
+            // must still form a single band of non-overlapping controls.
+            var ordered = boxes.OrderBy(b => b.Top).ThenBy(b => b.Left).ToArray();
+            for (int i = 1; i < ordered.Length; i++) {
+                var prev = ordered[i-1];
+                var next = ordered[i];
+                if (next.Top == prev.Top) {
+                    if (next.Bottom != prev.Bottom || next.Left < prev.Right) return null;
+                } else if (next.Top < prev.Bottom) return null;
+            }
             if (compact * 2 >= boxes.Count) scale = 2;
-            return boxes.OrderBy(b => b.Top).ThenBy(b => b.Left).ToArray();
+            return ordered;
         }
     }
 

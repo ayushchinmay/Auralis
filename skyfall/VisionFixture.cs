@@ -44,7 +44,7 @@ sealed class VisionFixture : Form
         if (layout == 8) return;
         using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
         using (var title = new Font("Segoe UI", 17, FontStyle.Bold, GraphicsUnit.Pixel))
-        using (var label = new Font("Segoe UI", layout == 17 ? 11 : layout >= 14 ? 10 : 18, GraphicsUnit.Pixel))
+        using (var label = new Font("Segoe UI", layout >= 18 ? 16 : layout == 17 ? 11 : layout >= 14 ? 10 : 18, GraphicsUnit.Pixel))
         using (var dark = new SolidBrush(Color.FromArgb(28, 43, 70)))
         using (var pen = new Pen(Color.FromArgb(166, 185, 207)))
         {
@@ -63,6 +63,11 @@ sealed class VisionFixture : Form
                 if (layout >= 11)
                     box = new Rectangle(i % 2 == 0 ? 16 : 166, new int[] {48, 102, 171}[i / 2],
                                         i % 2 == 0 ? 137 : 298, new int[] {43, 58, 52}[i / 2]);
+                if (layout >= 18) {
+                    int[] left = {16,125,316,16,242,16};
+                    int[] width = {98,180,148,215,222,448};
+                    box = new Rectangle(left[i],i < 3 ? 48 : i < 5 ? 106 : 170,width[i],46);
+                }
                 g.FillRectangle(inverted ? dark : layout >= 9 ? Brushes.LightCyan : Brushes.White, box);
                 g.DrawRectangle(pen, box);
                 string name = labels[(i + layout) % 6];
@@ -72,6 +77,8 @@ sealed class VisionFixture : Form
                 if (inverted) name = mixer[(i + (layout == 15 ? 3 : 0)) % 6];
                 if (layout == 16 && i == 1) name = "Mute";
                 if (layout == 17) name = toolbar[i];
+                if (layout >= 18) name = longer[i];
+                if (layout == 19 && i == 5) name = "Mute";
                 if (layout == 7 && i < 2) name = "Publish";
                 g.DrawString(name, label, inverted ? Brushes.White : dark, box, fmt);
             }
@@ -85,7 +92,7 @@ sealed class VisionFixture : Form
         if (line == "protect") Controls.Add(entry);
         else if (line == "unprotect") Controls.Remove(entry);
         else if (line == "move") Left -= 10;
-        else if (Int32.TryParse(line, out next) && next >= 0 && next <= 17) layout = next;
+        else if (Int32.TryParse(line, out next) && next >= 0 && next <= 19) layout = next;
         else { Console.WriteLine("invalid"); return; }
         Refresh();
         Console.WriteLine("ok");
