@@ -955,8 +955,8 @@ internal sealed class Annotations : ApplicationContext
                     g.Clear(Color.Transparent);
                     glide.Draw(g, start, glide.End, 1, false, phase);
                     var shoulder = probe.GetPixel(50, 40);
-                    // Contact opens a hole at the hotspot, then restores the arrow.
-                    if (phase == .5 && probe.GetPixel(32, 32).A > 30) return false;
+                    // The arrow stays solid and its tip remains fixed throughout contact.
+                    if (probe.GetPixel(35, 35).R > 55) return false;
                     if (probe.GetPixel(35, 35).A < 240 || probe.GetPixel(32, 14).A != 0 ||
                         (shoulder.A > 200 && shoulder.R < 64) != (phase != .5)) return false;
                 }

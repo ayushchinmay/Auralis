@@ -93,8 +93,6 @@ internal sealed class Ink
         return p;
     }
 
-    // Corresponding cubic segments let the shoulders fold into a round contact
-    // mark at the hotspot without cross-fading two overlapping outlines.
     static readonly PointF[] Arrow = {
         new PointF(.2f, 4), new PointF(-.7f, .8f), new PointF(.8f, -.7f), new PointF(4, .2f),
         new PointF(8, 1.6f), new PointF(13, 3.2f), new PointF(17, 4.6f),
@@ -103,15 +101,6 @@ internal sealed class Ink
         new PointF(10.5f, 20.6f), new PointF(6, 21), new PointF(4.6f, 17),
         new PointF(3.2f, 13), new PointF(1.6f, 8), new PointF(.2f, 4)
     };
-    static readonly PointF[] Dot = {
-        new PointF(-6, 0), new PointF(-6, -3.31f), new PointF(-3.31f, -6), new PointF(0, -6),
-        new PointF(1.59f, -6), new PointF(3.12f, -5.37f), new PointF(4.24f, -4.24f),
-        new PointF(5.37f, -3.12f), new PointF(6, -1.59f), new PointF(6, 0),
-        new PointF(6, 3.31f), new PointF(3.31f, 6), new PointF(0, 6),
-        new PointF(-1.59f, 6), new PointF(-3.12f, 5.37f), new PointF(-4.24f, 4.24f),
-        new PointF(-5.37f, 3.12f), new PointF(-6, 1.59f), new PointF(-6, 0)
-    };
-
     public static void Pointer(Graphics g, PointF tip, float scale, float rotation,
                                bool left = false, bool up = false, double glow = 0,
                                double activity = 0, float press = 0, double phase = 0)
@@ -122,73 +111,40 @@ internal sealed class Ink
         g.RotateTransform(rotation);
         g.ScaleTransform(scale, scale);
         float flight = (float)Math.Max(0, Math.Min(1, glow));
-        // A six-lobed wash rolls behind the stationary tip. Fade it away
-        // during contact so the target stays visible through the small ring.
+        // Keep the tip anchored. Only the diffuse light moves while listening.
         float breath = (float)Math.Max(0, Math.Min(1, activity));
-        float center = 8 * (1 - press);
-        float radius = 15 + 4 * flight + 5 * breath;
-        float energy = Math.Min(1, .09f * flight + breath);
-        int tint = (int)((12 + 124 * energy) * (1 - press));
-        if (tint > 0) {
-            var wash = g.Save();
-            g.TranslateTransform(center, center);
-            using (var petals = new GraphicsPath()) {
-                float neck = radius * (.94f - .12f * energy);
-                float outer = (4 * radius - .866f * neck) / 3;
-                float width = .44f * radius;
-                for (int i = 0; i < 6; ++i) {
-                    double angle = i * Math.PI / 3;
-                    float dx = (float)Math.Cos(angle), dy = (float)Math.Sin(angle);
-                    petals.AddBezier(neck * (.866f * dx + .5f * dy), neck * (.866f * dy - .5f * dx),
-                                     outer * dx + width * dy, outer * dy - width * dx,
-                                     outer * dx - width * dy, outer * dy + width * dx,
-                                     neck * (.866f * dx - .5f * dy), neck * (.866f * dy + .5f * dx));
-                }
-                petals.CloseFigure();
-                using (var orient = new Matrix()) {
-                    orient.Rotate((float)(60 * phase) + 12 * flight);
-                    petals.Transform(orient);
-                }
-                using (var fill = new LinearGradientBrush(new PointF(-5, -radius), new PointF(5, radius),
-                           System.Drawing.Color.FromArgb(tint, 143, 255, 219),
-                           System.Drawing.Color.FromArgb(tint, 12, (int)(205 - 43 * breath), 182)))
-                using (var shrink = new Matrix()) {
-                    shrink.Scale(.92f, .92f);
-                    for (int i = 0; i < 4; ++i) {
-                        g.FillPath(fill, petals);
-                        petals.Transform(shrink);
+        float radius = 18 + 4 * flight + 4 * breath - 2 * press;
+        float drift = 2 * breath * (float)Math.Sin(2 * Math.PI * phase);
+        using (var disk = new GraphicsPath()) {
+            disk.AddEllipse(8 - radius, 8 - radius, 2 * radius, 2 * radius);
+            using (var light = new PathGradientBrush(disk)) {
+                light.CenterPoint = new PointF(8 + drift, 8 - drift);
+                int strength = (int)(84 + 64 * flight + 100 * breath + 35 * press);
+                light.InterpolationColors = new ColorBlend {
+                    Positions = new[] { 0f, .28f, .65f, 1f },
+                    Colors = new[] {
+                        System.Drawing.Color.FromArgb(0, 38, 210, 182),
+                        System.Drawing.Color.FromArgb(strength / 7, 38, 221, 179),
+                        System.Drawing.Color.FromArgb(strength * 3 / 4, 81, 249, 193),
+                        System.Drawing.Color.FromArgb(strength, 168, 255, 223)
                     }
-                }
+                };
+                g.FillPath(light, disk);
             }
-            g.Restore(wash);
         }
-        // Pull the shoulders inward while the voice or wait halo expands.
-        // Scale about the tip so the hot spot never drifts.
-        float bodyScale = 1 - .28f * breath;
+        float bodyScale = 1 - .08f * press;
         g.ScaleTransform(bodyScale, bodyScale);
         using (var p = new GraphicsPath())
         {
-            if (press == 0) p.AddBeziers(Arrow);
-            else {
-                var points = new PointF[Arrow.Length];
-                for (int i = 0; i < points.Length; ++i)
-                    points[i] = new PointF(Arrow[i].X + press * (Dot[i].X - Arrow[i].X),
-                                           Arrow[i].Y + press * (Dot[i].Y - Arrow[i].Y));
-                p.AddBeziers(points);
-            }
+            p.AddBeziers(Arrow);
             p.CloseFigure();
-            float opening = (float)Ease((press - .68) / .32);
-            if (opening > 0) {
-                float hole = 3.2f * opening;
-                p.AddEllipse(-hole, -hole, 2 * hole, 2 * hole);
-            }
             g.TranslateTransform(0, 1);
             using (var shadow = new Pen(System.Drawing.Color.FromArgb(31, 4, 15, 22), 3))
                 g.DrawPath(shadow, p);
             g.TranslateTransform(0, -1);
-            using (var body = new SolidBrush(System.Drawing.Color.FromArgb(255, 10, 23, 40)))
+            using (var body = new SolidBrush(System.Drawing.Color.FromArgb(255, 8, 10, 13)))
                 g.FillPath(body, p);
-            using (var edge = new Pen(System.Drawing.Color.FromArgb((int)(246 * (1 - Ease(breath / .72))), 255, 255, 255), 1.25f) { LineJoin = LineJoin.Round })
+            using (var edge = new Pen(System.Drawing.Color.FromArgb(245, 255, 255, 255), 1.25f) { LineJoin = LineJoin.Round })
                 g.DrawPath(edge, p);
         }
         g.Restore(state);

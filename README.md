@@ -25,11 +25,11 @@ work without a language model.
 
 **New in 0.189.0** · Try **Find "delivery time" after "international shipping" on this page in Chrome** or name Edge. For a Sudoku snip, choose **Convert > Paste and solve Sudoku** in Ask. Related settings searches reuse verified categories, and the app checks recent model memory use before reloading.
 
-**Cursor and models** · The mint halo responds to your voice and the cursor opens into a ring on contact. Try **Find the second occurrence of "shipping details" on this page in Chrome** or name Edge. You can also solve a Sudoku image inside the app with **Solve here** and check model sizes in **Settings**.
+**Cursor and models** · The mint halo responds to your voice and the arrow compresses on contact. Try **Find the second occurrence of "shipping details" on this page in Chrome** or name Edge. You can also solve a Sudoku image inside the app with **Solve here** and check model sizes in **Settings**.
 
 **Browser search** · Type **Find "shipping details" on this page in Chrome**
 or name Edge. The cursor can scroll to the first matching passage and
-underline it. During menu navigation the arrow folds into an open ring as it lands.
+underline it. During menu navigation the arrow stays visible as it lands.
 If navigation keeps stopping, try **Settings → Limits & safety → Check input**.
 
 **Chrome shortcuts** · The mint cursor glides between verified menu targets.
@@ -122,8 +122,7 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 ![Assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
 This preview uses the Windows renderer on a sample menu.
-The pointer glides to the menu row, contracts into a small open ring at the target,
-then unfolds into an arrow. The ring keeps the point of contact visible.
+The pointer glides to the menu row and presses down briefly. Its tip stays fixed as the arrow returns to full size.
 A soft mint halo follows the pointer. The captions float beside the cursor. The whole phrase fades in together, and a mint dot
 pulses during longer waits. Temporary labels fade out after a handoff.
 Try **Tour → Preview example → Start sample** to practice
@@ -132,7 +131,7 @@ same pointer drawing a ring. [Compare the resting and moving pointer on light an
 
 ![Listening, thinking and running in the Windows overlay](docs/cursor-activity.gif)
 
-The six soft lobes of the mint halo turn as you speak. The halo expands
+The mint glow expands
 with your voice and pulses slowly while the agent thinks. The step counter appears during execution. This preview uses simulated
 microphone levels and task states.
 
