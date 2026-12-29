@@ -484,6 +484,8 @@ class TreeNavigationTests(TestCase):
     def test_only_one_verified_modal_transfer_after_explicit_menu_request(self):
         guard = self.guard((77, 3))
         guard.opening = True
+        guard.dispatched = Event()
+        guard.dispatched.set()
         guard.check()
         self.assertFalse(guard.opening)
         self.assertEqual((guard.destination, guard.boundary), (3, (77, 3)))
@@ -504,6 +506,44 @@ class TreeNavigationTests(TestCase):
             self.assertTrue(self.stop.is_set())
             self.assertEqual(guard.destination, 2)
         self.assertFalse(DispatchGuard((77,2), target_focus=2)._allows_focus(3))
+
+    def test_kicad_focus_requires_the_current_helpers_dispatch_event(self):
+        guard = self.guard((77, 3))
+        guard.opening = True
+        guard.dispatched = Event()
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            guard.check()
+        guard.valid.assert_not_called()
+        self.assertEqual(guard.destination, 2)
+
+    def test_kicad_requires_both_a_dispatch_and_the_same_native_dialog_receipt(self):
+        for reply, sent, success in ((b"opened 3\r\n", True, True), (b"opened 3", False, False),
+                                     (b"opened", True, False), (b"opened 4", True, False),
+                                     (b"opened 3\nopened 3", True, False)):
+            with self.subTest(reply=reply, sent=sent):
+                self.stop.clear()
+                guard = self.guard((77, 2))
+                notice = Mock(key="a"*32)
+                notice.is_set.return_value = False
+
+                def dispatch(args, *, env, **kwargs):
+                    self.assertEqual(env["OCU_KICAD_DISPATCH"], notice.key)
+                    self.assertNotIn("OCU_POINTER_STREAM", env)
+                    self.assertEqual(args[3:5], ["pcbnew", "preferences"])
+                    notice.is_set.return_value = sent
+                    if sent:
+                        guard.sample.return_value = (77, 3)
+                    return SimpleNamespace(returncode=0, stdout=reply)
+
+                with (patch("skyfall.preference_window.compiled_helper"),
+                      patch("skyfall.preference_window.DispatchNotice", return_value=notice),
+                      patch("skyfall.preference_window.nav_process.run", side_effect=dispatch) as helper):
+                    outcome = guard.enter_preferences(Mock(), "pcbnew", 4, guard.check)
+                self.assertEqual(outcome, (None, 2) if success else ("uncertain", 0))
+                helper.assert_called_once()
+                notice.close.assert_called_once()
+                self.assertIsNone(guard.dispatched)
+                self.assertFalse(guard.opening)
 
     def test_limit_before_menu_launch(self):
         guard = self.guard((77,2))

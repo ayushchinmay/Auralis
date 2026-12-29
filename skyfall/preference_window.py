@@ -1,12 +1,14 @@
 """Cross the modal boundary only for KiCad's own verified Preferences window."""
+from contextlib import closing
 import ctypes as c
 from ctypes import wintypes as w
+import os
 import subprocess
 import time
 
 from . import nav_process
 from .editors import DESTINATIONS
-from .interruption import DispatchGuard
+from .interruption import DispatchGuard, DispatchNotice
 from .ollama import ProbeError
 from .windows import compiled_helper
 
@@ -38,6 +40,7 @@ class PreferencesGuard(DispatchGuard):
     def __init__(self, boundary, stop, desktop, pid, handle):
         self.desktop, self.pid, self.editor = desktop, pid, handle
         self.opening = False
+        self.dispatched = None
         self.destination = handle
         self.needs_menu = False
         if _class(desktop, handle) == "#32770":
@@ -62,7 +65,7 @@ class PreferencesGuard(DispatchGuard):
 
     def _allows_focus(self, hwnd):
         if self.opening and self.boundary[1] == self.editor and hwnd != self.editor:
-            if self.valid(hwnd):
+            if self.dispatched is not None and self.dispatched.is_set() and self.valid(hwnd):
                 self.destination = hwnd
                 self.opening = False
                 return True
@@ -73,21 +76,33 @@ class PreferencesGuard(DispatchGuard):
         cost = self.menu_cost(app)
         if limit <= cost:
             return "limit", 0
-        with compiled_helper(run, "EditorNav") as helper:
+        with compiled_helper(run, "EditorNav") as helper, closing(DispatchNotice()) as notice:
             verify()
-            self.opening = True
+            env = dict(os.environ, OCU_KICAD_DISPATCH=notice.key)
+            env.pop("OCU_POINTER_STREAM", None)
+            with self.lock:
+                self.dispatched = notice
+                self.opening = True
             try:
                 result = nav_process.run([helper, str(self.pid), str(self.editor), app, "preferences", self.signal.key],
-                                         stop=self.stop, timeout=10)
+                                         stop=self.stop, timeout=10, env=env)
+                verify()
+                if result.returncode or not notice.is_set():
+                    return "uncertain", 0
+                deadline = time.monotonic() + .8
+                while self.opening and time.monotonic() < deadline:
+                    self.stop.wait(.015)
+                    verify()
+                if self.opening or not self.valid(self.destination):
+                    return "unavailable", 0
+                # Never pass a different dialog to the tree walker, even if
+                # its owner, title and process match the observed one.
+                if result.stdout.rstrip(b"\r\n") != f"opened {self.destination}".encode("ascii"):
+                    return "uncertain", 0
+                return None, limit - cost
             except subprocess.TimeoutExpired:
                 return "uncertain", 0
-            verify()
-            if result.returncode or result.stdout.strip() != b"opened":
-                return "uncertain", 0
-        deadline = time.monotonic() + .8
-        while self.opening and time.monotonic() < deadline:
-            self.stop.wait(.015)
-            verify()
-        if self.opening or not self.valid(self.destination):
-            return "unavailable", 0
-        return None, limit - cost
+            finally:
+                with self.lock:
+                    self.opening = False
+                    self.dispatched = None
