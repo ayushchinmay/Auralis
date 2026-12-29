@@ -651,7 +651,20 @@ For a familiar topic, the cursor can also remember which category
 contained the answer. For example, if Buffer Size was under Hardware,
 it tries Hardware before Audio the next time it needs to search. It
 still checks the active page first and looks for the target again.
-This works with AI off. Changing connections clears the search order.
+This works with AI off. Changing connections clears the temporary order.
+
+After finding a supported setting, choose **Remember page order on this PC**
+to try the same category and tab first after reconnecting. For example,
+**Find the buffer size setting in preferences** can reuse the same order
+as **Find the buffer length setting in preferences**. You still pick the
+app and approve navigation normally. The agent checks the current controls
+and can search other tabs if the setting moves.
+
+This optional local record contains a fingerprint of the app path and
+catalog topic plus two numbers for the search order. To retire it, pick
+the same app, enter the same request and choose **Archive saved page order**.
+Older records stay on disk. The current connection can still use its live
+results. Reconnect to clear them.
 
 These paths are experimental. A custom popup, Windows Forms MenuStrip,
 an unrecognized label or a dialog in another process can stop the

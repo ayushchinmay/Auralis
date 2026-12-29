@@ -5,6 +5,7 @@
 **/routines/
 **/menu_hints/
 **/page_hints/
+**/category_hints/
 **/text-shortcuts/
 !/artifacts/critic_packet.md
 **/runs/

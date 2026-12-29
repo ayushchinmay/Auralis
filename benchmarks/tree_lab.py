@@ -1,6 +1,6 @@
 """Verify desktop settings navigation against independent WPF events on a disposable desktop."""
 
-from contextlib import closing, contextmanager, nullcontext
+from contextlib import ExitStack, closing, contextmanager, nullcontext
 import ctypes
 import os
 from pathlib import Path
@@ -52,6 +52,18 @@ def fixture(desk, name, home, job, *, mode):
                            cwd=home, creationflags=subprocess.CREATE_NO_WINDOW)
     check(not build.returncode, "fixture compiler "+build.stdout.decode("ascii", "replace")[-116:])
     args = [program, name] if mode == "navigation" else [program, name, mode]
+    image = program.read_bytes()
+    with ExitStack() as running:
+        def start():
+            running.close()
+            lab.isolated(desk, name)
+            check(program.read_bytes() == image, "changed fixture executable")
+            return running.enter_context(_instance(desk, name, home, job, program, args))
+        yield start(), start
+
+
+@contextmanager
+def _instance(desk, name, home, job, program, args):
     with lab.launch(desk, name, args, home) as child:
         def windows():
             lab.isolated(desk, name)
@@ -207,7 +219,7 @@ def exercise_tree(name, home, job, task):
     stop_metrics = {}
     desktop = named_window.Desktop()
     with (patch.object(tree_navigation, "helper_process", timed_helper),
-          fixture(desk, name, home, job, mode=mode) as (pid, hwnd, state),
+          fixture(desk, name, home, job, mode=mode) as ((pid, hwnd, state), restart_fixture),
           closing(Session(config, run)) as session, closing(Panel(tk.Tk(), session, start_in_ask=True)) as panel):
         root = panel.root
         if task in ("ring", "standalone") or menu or task.startswith("sidebar"):
@@ -291,6 +303,7 @@ def exercise_tree(name, home, job, task):
                 time.sleep(.03)
 
         def audio_routing():
+            nonlocal pid, hwnd, state
             if "-dedicated-" in task:
                 text = ("Find the output device setting in preferences" if "-control-" in task else
                         "Where is the input device?" if task.endswith("-input") else "Where is the output device?")
@@ -561,20 +574,41 @@ def exercise_tree(name, home, job, task):
                 check(state() == (35,3,1,2,0,1,0), "did not find output in Devices")
                 replay = panel.work.tree_replay
                 check(panel.work.page_categories.get(key) == (outer,3), "missing tab priority")
+                if aliases:
+                    check(panel.category_button.winfo_ismapped() and panel.category_review
+                          and not panel.category_review[-1], "no page order offer")
+                    panel.category_button.invoke()
+                    wait()
+                    check(panel.category_review and panel.category_review[-1], "order not saved")
+                    panel.attach(None)
+                    wait()
+                    prior = pid
+                    pid, hwnd, state = restart_fixture()
+                    check(pid != prior and state() == (1,0,0,0,0,0,0), "fixture did not restart")
+                    panel.attach(pid, hwnd)
+                    wait()
+                    check(not panel.work.page_categories and not panel.work.tree_replay
+                          and not panel.auto_open.get(), "restored stale controls or authority")
                 navigate("Where is the input device?", "opened")
-                check(state() == (32,4,1,3,0,1,0), "wrong input destination")
+                before = state()
+                check(before == ((32,2,1,1,0,1,0) if aliases else (32,4,1,3,0,1,0)), "wrong input destination")
                 if aliases:
                     replay = "Find the buffer length setting in preferences"
                 # Playback comes first without a hint. Only enough budget for
                 # one exploratory tab and a return means Devices must win.
                 with patch.dict(config["safety"], max_batch=2):
                     navigate(replay, "opened")
-                check(state() == (35,5,1,4,0,1,0), "tab priority not used")
+                check(state() == (35,before[1]+1,1,before[3]+1,0,1,0), "tab priority not used")
                 navigate("Where is the input device?", "opened")
                 relocate()
                 navigate(replay, "opened")
-                check(state() == (34,8,1,7,0,1,0) and panel.work.page_categories.get(key) == (outer,1),
+                check(state() == (34,before[1]+4,1,before[3]+4,0,1,0) and panel.work.page_categories.get(key) == (outer,1),
                       "stale tab priority trusted")
+                if aliases:
+                    check(panel.category_review and panel.category_review[-1], "saved order changed silently")
+                    panel.category_button.invoke()
+                    wait()
+                    check(panel.category_review and not panel.category_review[-1], "order not archived")
                 return
             if task == "menu-uia-sidebar-routing":
                 from benchmarks.vosk_lab import cached
@@ -1246,7 +1280,7 @@ def exercise_tree(name, home, job, task):
             if not ai:
                 calls.side_effect = AssertionError("unexpected model")
             verify(1, 0, 0)
-            if task in ("menu-uia-late", "sidebar-graphics-ai"):
+            if task in ("menu-uia-late", "sidebar-graphics-ai", "sidebar-routing-control-aliases-replay"):
                 panel.menu_data = home
             panel.attach(pid, hwnd)
             wait()

@@ -447,7 +447,9 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
             if (workspace is not None and not (kicad or audacity) and
                     type(goal) is page_goals.Search and (goal.control or len(goal.labels) > 1)):
                 key = _hint_key(goal)
-                outer, inner = _route_hint(workspace.page_categories, goal, key)
+                saved = workspace.category_hints
+                hint = saved.take(workspace, goal) if saved and key not in workspace.page_categories else None
+                outer, inner = hint or _route_hint(workspace.page_categories, goal, key)
                 category = CategoryHint(preferred=outer, preferred_tab=inner)
             if channel is not None:
                 verify()

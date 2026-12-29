@@ -67,6 +67,18 @@ python -B -m benchmarks.editor_navigation_lab --installed setup/cursor vlc/equal
 python -B -m benchmarks.editor_navigation_lab --installed launch/sequence-remaining
 ```
 
+## Saved settings search order
+
+The Windows source trial found Buffer Size in a disposable WPF settings
+window, saved the order through the panel and restarted the fixture
+with a different process ID. After a fresh connection and navigation
+to the input device, the alias Buffer Length reached Devices with one
+tab selection under a two-move limit. Moving the control to Playback
+forced a fresh search. The panel archived the original record on request.
+Five searches completed with zero decoy actions and zero model calls.
+Run `python -B -m benchmarks.editor_navigation_lab tree/sidebar-routing-control-aliases-replay`
+on a Windows lab branch. The trial uses a temporary profile.
+
 ## Windows application preferences
 
 On a private Windows desktop, the source build opened the buffer size

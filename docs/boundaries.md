@@ -1668,8 +1668,8 @@ A verified tab or sidebar match can similarly prioritize a category
 and a related tab in the public topic vocabulary. Only the vocabulary
 indices cross the helper boundary. The tab priority applies only inside
 the matching category. Neither priority can supply a new label, select an
-arbitrary row or change the move budget. Hints stay in memory for the
-current connection, independent of the optional model. Each attempt
+arbitrary row or change the move budget. By default hints stay in memory
+for the current connection, independent of the optional model. Each attempt
 consumes the previous hint and only verified success can refresh it.
 
 An exact setting request can also reuse a verified category and tab.
@@ -1678,6 +1678,16 @@ hash of the requested label for exact settings, separate from public
 topics. A collision can affect search order only. The live control must
 still match the complete requested label. Replay separately retains the
 last verified command for display. Disconnect clears both.
+
+A separate explicit save can retain the priority for a catalog page,
+known control group or approved pair. Exclude arbitrary labels and
+audio value reads. The append-only category_hints directory stores a
+combined path and topic fingerprint, category and tab ranks, and the
+save or archive operation. Fingerprints can be guessed from known paths
+and topics. Recheck the current executable and record snapshot before
+reuse. Try a stored order at most once per connection. Only subsequent
+live verification can repopulate the session hint. Records grant no
+permission, never supply a control identity and do not select an app.
 
 Before any page selection, require a matching caption and an enabled
 modal owned by the disabled main window, on its original thread and in

@@ -683,6 +683,8 @@ class Panel(RoutinePanel):
         self.topic_save = self.button(self.topic_row, "", self.change_topic, theme.SELECTED, theme.ACCENT, y=5)
         self.topic_save.pack(side="left")
         self.topic_use = self.button(self.topic_row, "Preview shortcut", self.preview_topic, theme.LINE, theme.TEXT, y=5)
+        self.category_review = None
+        self.category_button = self.button(note, "", self.change_category, theme.SELECTED, theme.ACCENT, y=5)
         self.menu_hint_button = self.button(note, "", self.change_menu_hint, theme.SELECTED, theme.ACCENT, y=5)
         self.plan_button = self.button(note, "", self.toggle_plan, theme.SELECTED, theme.ACCENT, y=5)
         self.forget_plan_button = self.button(note, "Forget plan", self.forget_plan, theme.LINE, theme.TEXT, y=5)
@@ -2147,6 +2149,14 @@ class Panel(RoutinePanel):
             self.open_button.configure(state="disabled")
         if hasattr(self, "topic_row"):
             self.topic_controls()
+        if hasattr(self, "category_button"):
+            self.category_review = self.category_offer()
+            if self.category_review:
+                label = "Archive saved page order" if self.category_review[-1] else "Remember page order on this PC"
+                self.category_button.configure(text=label)
+                self.category_button.pack(after=self.detail, anchor="w", pady=(0, 7))
+            else:
+                self.category_button.pack_forget()
         hint = self.work.menu_hints
         if (not self.busy and hint and _tree_window(self) and (hint.saved or self.work.preference_heading)):
             label = (f"Archive {hint.saved.title()} menu hint" if hint.saved else
@@ -2756,6 +2766,29 @@ class Panel(RoutinePanel):
             if offer.saved:
                 return "Shortcut archived", "Earlier local records remain on disk."
             return "Shortcut saved", "Saved a fingerprint and topic on this PC. No permissions saved."
+
+        self.dispatch(change, lambda result: self.message(*result))
+
+    def category_offer(self):
+        if self.busy or self.closing or self.applying or not _tree_window(self) or not self.work.category_hints:
+            return None
+        goal = tree_request(self.text.get(), self.target_image)
+        return self.work.category_hints.offer(self.work, goal)
+
+    def change_category(self):
+        offer = self.category_offer()
+        if not offer or offer != self.category_review or not self.category_button.winfo_ismapped():
+            return
+        store, goal, order, archive = offer
+
+        def change():
+            try:
+                store.change(self.work, goal, order, archive=archive, approved=True)
+            except (OSError, ValueError, ProbeError, RecursionError):
+                return "Check page order", "Reconnect to check the saved order before trying again."
+            if archive:
+                return "Page order archived", "Earlier local records remain on disk."
+            return "Page order saved", "Saved a fingerprint and search order. Every page will be checked again."
 
         self.dispatch(change, lambda result: self.message(*result))
 

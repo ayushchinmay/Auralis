@@ -135,6 +135,8 @@ class Workspace:
         self._button_meanings = {}
         self.guide_meanings = {}
         self.page_categories = {}
+        self.category_hints = None
+        self.tried_categories = set()
         self.sudoku_target = None
         self.sudoku_receipt = None
         self.chrome_receipt = None
@@ -212,6 +214,8 @@ class Workspace:
         self.view_meanings.clear()
         self.guide_meanings.clear()
         self.page_categories.clear()
+        self.category_hints = None
+        self.tried_categories.clear()
         self.sudoku_target = None
         self.sudoku_receipt = None
         self.chrome_receipt = None
@@ -236,6 +240,11 @@ class Workspace:
         except (OSError, ValueError, ProbeError, RecursionError):
             # Optional ordering must never prevent normal window verification.
             self.menu_hints = self.preference_heading = None
+        from .category_hints import CategoryHints
+        try:
+            self.category_hints = CategoryHints.read(data, self.check)
+        except (OSError, ValueError, ProbeError, RecursionError):
+            self.category_hints = None
         from .page_hints import PageHints
         try:
             self.page_hints = PageHints.read(data, self.check)
