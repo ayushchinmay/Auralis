@@ -517,8 +517,9 @@ class SettingsDialog:
                     canvas.create_oval(cx-34*scale, top-3*scale, cx-28*scale, top+3*scale,
                                        fill="#69eeca", outline="", tags="ink")
                     canvas.create_text(cx+6*scale, top, text="Button", font=(FONT, 9), fill=theme.TEXT, tags="ink")
+                glow = ease(t/.18) * (1-ease((t-.76)/.16))
                 pointer.draw(x+travel*min(78*scale, max(0, w-x-31*scale)),
-                             y+scale*(18*travel-9*sin(pi*travel)), t < .9, pulse)
+                             y+scale*(18*travel-9*sin(pi*travel)), glow, pulse)
 
             pointer.play(duration, frame)
 

@@ -22,7 +22,7 @@ def main():
                            creationflags=subprocess.CREATE_NO_WINDOW)
         for dpi in (96, 120, 144, 168, 192):
             lines.append(f"    {dpi}: (")
-            for index in range(10):
+            for index in range(15):
                 image = (root / f"dart-{dpi}-{index}.png").read_bytes()
                 lines.append("        (")
                 lines.extend(f'            "{chunk}"' for chunk in wrap(b64encode(image).decode("ascii"), 100))

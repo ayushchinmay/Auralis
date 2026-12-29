@@ -12,8 +12,8 @@ class CursorPreviewTests(TestCase):
     def test_tip_aligned_frames(self):
         self.assertEqual(set(FRAMES), {96, 120, 144, 168, 192})
         for dpi, frames in FRAMES.items():
-            self.assertEqual(len(frames), 10)
-            self.assertEqual(len(set(frames)), 10)
+            self.assertEqual(len(frames), 15)
+            self.assertEqual(len(set(frames)), 15)
             size = ceil(14*dpi/96) + ceil(40*dpi/96)
             for frame in frames:
                 data = b64decode(frame, validate=True)
@@ -37,10 +37,24 @@ class CursorPreviewTests(TestCase):
     def test_preview_matches_native_press_and_keeps_the_tip_fixed(self):
         preview = object.__new__(Preview)
         preview.canvas = Mock()
-        preview.images = tuple(range(10))
+        preview.images = tuple(range(15))
         preview.inset = 14
         for pulse in (0, .16, .32, .66, 1):
             preview.draw(80, 55, False, pulse)
         calls = preview.canvas.create_image.call_args_list
-        self.assertEqual([call.kwargs["image"] for call in calls], [0, 5, 9, 5, 0])
+        self.assertEqual([call.kwargs["image"] for call in calls], [0, 10, 14, 10, 0])
         self.assertEqual({call.args for call in calls}, {(66, 41)})
+
+    def test_practice_fades_the_backlight_before_contact(self):
+        preview = object.__new__(Preview)
+        preview.canvas = Mock()
+        preview.canvas.winfo_width.return_value = 320
+        preview.canvas.winfo_height.return_value = 120
+        preview.scale, preview.inset = 1, 14
+        preview.images = tuple(range(15))
+        preview.play = lambda _, paint: [paint(i/100) for i in range(75)]
+        preview.practice("standard")
+        levels = [call.kwargs["image"] for call in preview.canvas.create_image.call_args_list]
+        self.assertEqual(set(levels), set(range(7)))
+        self.assertEqual((levels[0], levels[-1]), (0, 0))
+        self.assertTrue(all(abs(a-b) <= 1 for a, b in zip(levels, levels[1:])))

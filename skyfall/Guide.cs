@@ -184,6 +184,29 @@ internal sealed class Ink
         g.Restore(state);
     }
 
+    // A soft pool of light behind the body, confined to the pointer tile.
+    // Interpolate from the transparent perimeter inwards. Keep the radius
+    // fixed so that a change of state never reads as a click ripple.
+    static readonly Blend SoftEdge = new Blend(6) {
+        Positions = new float[] { 0, .15f, .35f, .55f, .80f, 1 },
+        Factors = new float[] { 0, .025f, .18f, .49f, .86f, 1 }
+    };
+
+    static void Backlight(Graphics g, float flight, float activity)
+    {
+        using (var path = new GraphicsPath()) {
+            path.AddEllipse(-10, -10, 36, 36);
+            using (var light = new PathGradientBrush(path)) {
+                // Let only the glints breathe while waiting or listening.
+                int alpha = (int)Math.Round(35 + 26 * Math.Max(0, flight - activity));
+                light.CenterColor = System.Drawing.Color.FromArgb(alpha, 52, 224, 181);
+                light.SurroundColors = new[] { System.Drawing.Color.FromArgb(0, 52, 224, 181) };
+                light.Blend = SoftEdge;
+                g.FillPath(light, path);
+            }
+        }
+    }
+
     public static void Pointer(Graphics g, PointF tip, float scale, float rotation,
                                bool left = false, bool up = false, double glow = 0,
                                double activity = 0, float press = 0, double phase = 0,
@@ -197,6 +220,7 @@ internal sealed class Ink
         float flight = (float)Math.Max(0, Math.Min(1, glow));
         float breath = (float)Math.Max(0, Math.Min(1, activity));
         float twinkle = (float)(.5 - .5 * Math.Cos(phase * 2 * Math.PI));
+        Backlight(g, flight, breath);
         // Fixed centers, no orbit or flashing. During a wait the small star
         // yields a little emphasis to its neighbor. Neither covers the tip.
         Spark(g, 19, -2, 4.05f + .30f * flight + .7f * breath * twinkle + .4f * press);
@@ -687,8 +711,7 @@ internal class InkLayer : Form
         double duration = ink.MotionMs * speed;
         long began = 0;
         PointF? tip = null, approach = null;
-        PointF previous = PointF.Empty;
-        long lastPaint = 0, frameMs = 0;
+        long lastPaint = 0;
         double lastProgress = 1;
         float destinationAngle = ink.StrokeAngle(screen, scale);
         float facing = destinationAngle, startAngle = facing;
@@ -713,6 +736,7 @@ internal class InkLayer : Form
                     // stroke. Start at its displayed tip and drop the old label.
                     var prior = hop;
                     var priorStart = approach;
+                    double priorDuration = duration;
                     began = ms;
                     approach = tip;
                     startAngle = facing;
@@ -728,7 +752,7 @@ internal class InkLayer : Form
                             duration = hop.Duration(approach.Value, speed);
                             if (prior != null && lastProgress < 1 && ms - lastPaint < 50) {
                                 hop.ContinueFrom(prior, priorStart.Value, lastProgress);
-                                hop.Redirect(previous, approach.Value, frameMs, duration);
+                                hop.RedirectFrom(prior, priorStart.Value, lastProgress, priorDuration, duration);
                                 began -= Math.Min(16, ms - lastPaint);
                             }
                         } else if (ink.Follow) {
@@ -746,8 +770,6 @@ internal class InkLayer : Form
             bool fading = speed > 0 && ms > expires - 220;
             if (layer.Finished && !fading) return;
             byte opacity = fading ? (byte)(255 * (expires - ms) / 220) : (byte)255;
-            previous = tip.GetValueOrDefault();
-            frameMs = ms - lastPaint;
             lastPaint = ms;
             lastProgress = progress;
             // UpdateLayeredWindow moves and paints atomically. Never flash the
@@ -966,13 +988,24 @@ internal sealed class NavigationPointer : IDisposable
             initialPhase = busy < 0 ? prior.initialPhase : busy;
         }
 
+        // Sample the old curve at the displayed tip, independent of refresh
+        // rate. A delayed frame during braking must not revive an earlier,
+        // much faster part of the glide. This runs only when changing targets.
+        internal void RedirectFrom(Move prior, PointF origin, double fraction, double priorMs, double duration)
+        {
+            if (priorMs <= 0 || duration <= 0 || fraction <= 0 || fraction >= 1) return;
+            double step = Math.Min(.5 / priorMs, Math.Min(fraction, 1 - fraction));
+            var before = prior.Position(origin, fraction - step);
+            var after = prior.Position(origin, fraction + step);
+            double ratio = duration / (2 * step * priorMs);
+            Redirect(prior.Position(origin, fraction), (after.X - before.X) * ratio,
+                     (after.Y - before.Y) * ratio);
+        }
+
         // Carry forward velocity through a moving target. Bound sideways and
         // reverse momentum separately so a fast turn cannot overshoot a row.
-        internal void Redirect(PointF previous, PointF start, double frameMs, double duration)
+        internal void Redirect(PointF start, double vx, double vy)
         {
-            if (duration <= 0 || frameMs < 1 || frameMs > 50) return;
-            double vx = (start.X - previous.X) * duration / frameMs;
-            double vy = (start.Y - previous.Y) * duration / frameMs;
             double dx = End.X - start.X, dy = End.Y - start.Y;
             double distance2 = dx*dx + dy*dy;
             if (distance2 < 1) return;
@@ -1196,8 +1229,7 @@ internal sealed class NavigationPointer : IDisposable
             bool first = true;
             Move move = null;
             PointF tip = PointF.Empty, start = PointF.Empty;
-            double duration = 0, lastMs = 0, frameMs = 0, fraction = 1, leadMs = 0;
-            PointF previous = PointF.Empty;
+            double duration = 0, lastMs = 0, fraction = 1, leadMs = 0;
             var clock = new Stopwatch();
             bool moving = false, caption = true, firstLabel = false, pulsing = false, cold = false;
             double pulseMs = 0, pulse = 1, busy = -1;
@@ -1234,6 +1266,8 @@ internal sealed class NavigationPointer : IDisposable
                         origin = null;
                         if ((moving || pulsing || busy >= 0) && move.Screen == pending.Screen)
                             pending.ContinueFrom(move, start, fraction, pulse, busy);
+                        var priorStart = start;
+                        double priorDuration = duration;
                         start = tip;
                         double age = clock.Elapsed.TotalMilliseconds;
                         double gap = age - lastMs;
@@ -1247,7 +1281,7 @@ internal sealed class NavigationPointer : IDisposable
                         leadMs = 0;
                         if (moving && duration > 0 && gap < 50) {
                             leadMs = Math.Min(16, gap);
-                            pending.Redirect(previous, start, frameMs, duration);
+                            pending.RedirectFrom(move, priorStart, fraction, priorDuration, duration);
                         }
                         repaint = false;
                         cold = move == null || move.Screen != pending.Screen;
@@ -1274,10 +1308,8 @@ internal sealed class NavigationPointer : IDisposable
                 // On short turns count the previous frame's travel only once.
                 double paintTime = now + (duration <= 32 ? Math.Max(leadMs, 6) : leadMs);
                 double t = paintTime >= duration ? 1 : paintTime / duration;
-                frameMs = now - lastMs;
                 lastMs = now;
                 fraction = t;
-                previous = tip;
                 moving = t < 1;
                 tip = move.Position(start, t);
                 // Paint the cold pointer before loading text rendering. If a new target

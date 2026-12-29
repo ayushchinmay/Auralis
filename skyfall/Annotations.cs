@@ -1103,8 +1103,8 @@ internal sealed class Annotations : ApplicationContext
                 glide.CaptionOpacity(600, 0, false) != 0) return false;
             glide.TemporaryCaption = false;
             if (glide.CaptionOpacity(800, 1, false) != 1 || glide.CaptionDelay(800, 1) != 200) return false;
-            // Keep both glints visible. The surrounding pixels stay completely
-            // transparent at rest and at maximum activity, including at 125%.
+            // Keep both glints visible. The mint behind the body must be
+            // faint, fade outwards and disappear before the tile boundary.
             using (var sample = new Bitmap(192, 192))
             using (var g = Graphics.FromImage(sample))
                 foreach (float zoom in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
@@ -1112,15 +1112,18 @@ internal sealed class Annotations : ApplicationContext
                     foreach (int active in new[] { 0, 1 }) {
                         g.Clear(Color.Transparent);
                         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                        Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0, active, active, phase: .5);
+                        Ink.Pointer(g, new PointF(96, 96), zoom, 0, sign < 0, sign < 0, active);
                         foreach (var center in new[] { new Point(19, -2), new Point(12, -5) }) {
                             var spark = sample.GetPixel(96 + (int)Math.Round(center.X * sign * zoom),
                                                         96 + (int)Math.Round(center.Y * sign * zoom));
                             if (spark.A < 200 || spark.G < 190 || spark.G <= spark.B || spark.B <= spark.R) return false;
                         }
-                        int offset = (int)(17 * sign * zoom);
-                        if (sample.GetPixel(96 + offset, 96 + offset).A != 0 ||
-                            sample.GetPixel(96 - (int)(5 * sign * zoom), 96 + (int)(8 * sign * zoom)).A != 0 ||
+                        int y = 96 + (int)(8 * sign * zoom);
+                        var light = sample.GetPixel(96 - (int)(2 * sign * zoom), y);
+                        int outer = sample.GetPixel(96 - (int)(6 * sign * zoom), y).A;
+                        if (light.A < 5 || light.A > (active == 0 ? 17 : 29) ||
+                            light.G <= light.R || light.B <= light.R ||
+                            outer <= 0 || outer >= light.A || sample.GetPixel(96 - (int)(12 * sign * zoom), y).A != 0 ||
                             sample.GetPixel(96 + (int)(26 * sign * zoom), 96 + (int)(2 * sign * zoom)).A != 0 ||
                             sample.GetPixel(96 - (int)(26 * sign * zoom), 96).A != 0) return false;
                     }
@@ -1243,7 +1246,7 @@ internal sealed class Annotations : ApplicationContext
                 sweep.Tilt(along, 1) != 0 || glide.Tilt(corner, .42) != 0 ||
                 leaf.Tilt(start, .42) != 0) return false;
             turn.ContinueFrom(sweep, along, .42);
-            turn.Redirect(new PointF(start.X - 10, start.Y), start, 10, 100);
+            turn.Redirect(start, 100, 0);
             if (turn.Position(start, 0) != start || turn.Position(start, .01).X <= start.X ||
                 turn.Position(start, 1) != turn.End || turn.Tilt(start, 0) != sweep.Tilt(along, .42) ||
                 turn.Tilt(start, .42) >= 0 || turn.Tilt(start, 1) != 0)
@@ -1264,7 +1267,18 @@ internal sealed class Annotations : ApplicationContext
             }
             // Continue a fast horizontal sweep without slamming on the brakes
             // when a more distant destination arrives during a glide.
-            sweep.Redirect(new PointF(along.X - 32, along.Y), along, 10, 160);
+            // A redirect one millisecond into a new hop keeps the speed
+            // of the prior curve, both at cruise and just before landing.
+            var source = new PointF(glide.End.X - 144, glide.End.Y);
+            foreach (double fraction in new[] { .4, .95 }) {
+                var onward = new NavigationPointer.Move { Mark = right, Screen = area, Scale = 1 };
+                var here = glide.Position(source, fraction);
+                onward.RedirectFrom(glide, source, fraction, 160, 150);
+                float step = onward.Position(here, 1.0 / 150).X - here.X;
+                double expected = 1.5 * (fraction == .4 ? 1 : Ink.Ease(.1));
+                if (Math.Abs(step - expected) > .01 || onward.Position(here, 1) != right.Path[0]) return false;
+            }
+            sweep.Redirect(along, 512, 0);
             if (sweep.Position(along, .01).X < along.X + 4.8) return false;
             // The next 16 ms should preserve the incoming sweep instead of
             // briefly slowing down and accelerating again.

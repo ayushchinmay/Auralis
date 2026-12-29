@@ -118,7 +118,7 @@ internal static class InkDemo
         using (var mint = new SolidBrush(Color.FromArgb(114, 226, 207)))
         using (var muted = new SolidBrush(Color.FromArgb(177, 192, 211)))
         {
-            PointF start = PointF.Empty, previous = PointF.Empty;
+            PointF start = PointF.Empty;
             NavigationPointer.Move prior = null;
             PointF priorStart = start;
             double priorFraction = 0, busy = -1;
@@ -134,7 +134,7 @@ internal static class InkDemo
                 int frames = (int)Math.Ceiling(duration / 10);
                 if (redirect && i == 2) {
                     move.ContinueFrom(prior, priorStart, priorFraction);
-                    move.Redirect(previous, start, 10, duration);
+                    move.RedirectFrom(prior, priorStart, priorFraction, prior.Duration(priorStart, 1), duration);
                 }
                 if (busy >= 0) move.ContinueFrom(prior, priorStart, priorFraction, busy: busy);
                 bool turn = redirect && i == 1;
@@ -148,7 +148,6 @@ internal static class InkDemo
                 for (int n = 0; n <= end; ++n)
                 {
                     double t = frames == 0 ? 1 : Math.Min(1, (double)n / frames);
-                    previous = tip;
                     tip = move.Position(start, t);
                     using (var g = Graphics.FromImage(frame))
                     {
@@ -239,13 +238,13 @@ internal static class InkDemo
                 float scale = dpi / 96f;
                 int inset = (int)Math.Ceiling(14 * scale);
                 int size = inset + (int)Math.Ceiling(40 * scale);
-                for (int index = 0; index <= 9; ++index)
+                for (int index = 0; index <= 14; ++index)
                     using (var frame = new Bitmap(size, size))
                     using (var g = Graphics.FromImage(frame)) {
                         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                        float press = Math.Max(0, index - 1) / 8f;
+                        float press = Math.Max(0, index - 6) / 8f;
                         Ink.Pointer(g, new PointF(inset, inset), scale, 0,
-                                    glow: index == 1 ? 1 : 0, press: press);
+                                    glow: index <= 6 ? index / 6.0 : 0, press: press);
                         frame.Save("dart-" + dpi + "-" + index + ".png", ImageFormat.Png);
                     }
             }
