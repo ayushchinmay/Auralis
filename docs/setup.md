@@ -1,4 +1,4 @@
-# Install Open Computer Use 0.211.0
+# Install Open Computer Use 0.212.0
 
 ## Install the Windows preview
 
@@ -18,8 +18,8 @@ and returns to the first. **Preview drawing** circles a sample button.
 Both run inside Settings and send no input to other apps. Changing speed
 replays the current sample. [See a drawing demonstration](guide-travel.gif).
 
-1. Get **Open-Computer-Use-0.211.0-Windows-x64-Setup.exe** from a trusted source.
-   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.211.0.txt)
+1. Get **Open-Computer-Use-0.212.0-Windows-x64-Setup.exe** from a trusted source.
+   The preview is unsigned. Check the [release checksum](SHA256SUMS-0.212.0.txt)
    and keep Windows protections enabled.
 2. Double-click the file and choose **Install**. Setup includes private Python
    3.14.11, Tk and pypdf 7.4.2. It requires .NET Framework 4.8, works offline and runs
@@ -1262,7 +1262,7 @@ name instead. For two minutes, repeating the same question in the same
 picked window can reuse the last match without another model call.
 The assistant always checks the current row and never caches its checkmark.
 
-Menu requests stop at commands and checkboxes and never activate them.
+Menu searches and checkmark questions leave commands and checkboxes untouched.
 If a parent changes, the search stops. Apps can load content as a menu opens.
 Move the mouse or press Esc to interrupt. Menus may stay open after a stop.
 Custom menus and other UI frameworks need separate support.
@@ -1293,6 +1293,32 @@ activity log. Ask displays **App menu** or **Submenu** for those steps.
 For two minutes, **Open that menu again** uses temporary identifiers to
 check the route in the same picked window. A renamed heading stops replay.
 Repeat the original question to search the updated layout.
+
+### Change a display option in a menu
+
+In **Ask → Pick window**, select a trusted app with a standard WPF menu.
+Type or say **Turn on Word Wrap in the menu** or **Turn off Dark Mode
+in the menu**. You can also name Soft Wrap, Line Numbers, Grid Lines,
+Status Bar, Minimap, Ruler or Guides. Use the exact English label.
+
+1. Choose **Find setting**. With automatic navigation enabled, Enter or
+   speech can start this search. The pointer follows the live menu path
+   and reads the checkmark. If it already has the requested value, the
+   assistant leaves it alone.
+2. Check the option, path and current value in Ask. Choose **Apply
+   change** within two minutes. The assistant reopens the same path if
+   needed, checks that the same option still has the old value and
+   changes it once. An app may save the setting across restarts.
+3. To reverse the last verified change, choose **Review undo** and
+   **Restore setting** within two minutes in the same connection.
+   You can also type **Undo menu change** to bring up the review.
+
+The assistant checks the menu's reported state. Some apps close a menu
+immediately, rebuild items or update the view separately. If you see
+**Check the menu**, inspect it before asking again. A stop after the
+change reached the app can leave the setting changed. The assistant
+never retries automatically. A change or restore requires one action
+per menu level plus one for the checkmark.
 
 ## Open an application
 

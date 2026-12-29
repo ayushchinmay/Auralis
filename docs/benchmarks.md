@@ -1,5 +1,45 @@
 # Open Computer Use measurements
 
+## Windows 0.212.0 preview
+
+In a disposable WPF editor, the [installed assistant](SHA256SUMS-0.212.0.txt)
+found **Word Wrap** three menus deep. The fixture dismissed all three
+popups after the review. On **Apply change** the assistant reopened
+the route, verified the same row and turned wrapping on. Repeating the
+request left it on. **Review undo → Restore setting** restored the
+initial state. The editor recorded two checkmark events and measured
+the layout of its own text box independently.
+
+| Editor observation | Lines shown |
+| --- | ---: |
+| Before approval | 1 |
+| After applying Word Wrap | 4 |
+| After undo | 1 |
+
+The WPF tests used an inactive desktop, simulated foreground and input
+boundaries and real menu leaf controls. The test app held popups open
+while its inactive desktop could not capture a mouse. Speech used
+synthetic English audio. No model was needed. Results do not establish
+live microphone accuracy, support for other menu frameworks or how a
+particular third-party app will respond to a changed checkmark.
+
+The source tests also refused a plain command, duplicate rows, a changed
+value, a replacement row and an undo after a menu heading changed.
+Interrupting at the last permission check prevented the change. A stop
+after the app recorded the change left one event, displayed **Check
+the menu** and withheld undo. No test activated a decoy command.
+
+The installer upgraded a temporary 0.211.0 profile, preserved its
+settings, routine and synthetic note through restart and uninstall,
+and retained the previous version for recovery.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab --installed tree/menu-uia-path-option-mark-edit-wrap tree/menu-uia-path-option-mark-edit-voice tree/menu-uia-path-option-mark-edit-unknown
+python -B -m benchmarks.editor_navigation_lab --installed tree/menu-uia-path-option-mark-edit-late tree/menu-uia-path-option-mark-edit-stop tree/menu-uia-path-option-mark-edit-replace
+python -B -m benchmarks.editor_navigation_lab tree/menu-uia-path-option-mark-edit-plain tree/menu-uia-path-option-mark-edit-duplicate tree/menu-uia-path-option-mark-edit-drift tree/menu-uia-path-option-mark-edit-stale
+python -B -m benchmarks.windows_upgrade_lab
+```
+
 ## Windows 0.211.0 preview
 
 The cursor test interrupted a ring, arrow and underline halfway through

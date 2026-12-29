@@ -115,6 +115,7 @@ static class SettingsTabsFixture
             if (mode.StartsWith("menu-uia",StringComparison.Ordinal)) {
                 var content = new StackPanel();
                 var menu = new Menu();
+                TextBox example = null;
                 var tools = new PassiveHeading { Header = "_Tools" };
                 if (mode == "menu-uia-busy") {
                     tools.SubmenuOpened += delegate {
@@ -160,7 +161,24 @@ static class SettingsTabsFixture
                     if (purpose) night.Header = "_Soft Wrap";
                     if (mode.Contains("-mark-") && !mode.EndsWith("-plain")) {
                         night.IsCheckable = true;
-                        night.IsChecked = true;
+                        bool wrapping = mode.EndsWith("-wrap");
+                        night.IsChecked = !wrapping;
+                        if (wrapping) {
+                            night.Header = "_Word Wrap";
+                            example = new TextBox {
+                                Width = 190, Height = 120, IsReadOnly = true, FontSize = 16,
+                                Text = "The editor should wrap this long sentence across several lines inside its narrow text area."
+                            };
+                            // Observe the actual layout separately from the checkmark.
+                            Action measure = delegate {
+                                example.UpdateLayout();
+                                if (isolated()) System.IO.File.AppendAllText(System.IO.Path.Combine(
+                                    AppDomain.CurrentDomain.BaseDirectory,"lines.txt"),example.LineCount + "\n");
+                            };
+                            example.Loaded += delegate { measure(); };
+                            night.Checked += delegate { example.TextWrapping = TextWrapping.Wrap; measure(); };
+                            night.Unchecked += delegate { example.TextWrapping = TextWrapping.NoWrap; measure(); };
+                        }
                         if (mode.Contains("-mark-edit-")) {
                             string events = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"mark-events.txt");
                             night.Unchecked += delegate { if (isolated()) System.IO.File.AppendAllText(events,"0"); };
@@ -354,6 +372,7 @@ static class SettingsTabsFixture
                 if (mode == "menu-uia-duplicate" || mode == "menu-uia-qualified-duplicate") tools.Items.Add(other);
                 if (mode == "menu-uia-disabled") prefs.IsEnabled = false;
                 if (mode != "menu-uia-forms") content.Children.Add(menu);
+                if (example != null) content.Children.Add(example);
                 content.Children.Add(decoyButton);
                 window.Content = content;
                 foreach (var item in new[] { save, reset, other })

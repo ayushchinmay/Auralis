@@ -23,6 +23,13 @@ work without a language model.
 
 ## Features
 
+**Windows 0.212.0 preview** · Pick a trusted WPF app and say **Turn
+on Word Wrap in the menu**. The assistant finds the option and reads
+its checkmark. If it’s off, choose **Apply change**. The assistant
+reopens the same menu, changes the checkmark once and verifies it.
+[See all nine display options and how to undo](docs/setup.md#change-a-display-option-in-a-menu).
+The download above points to the public 0.200.0 release.
+
 **Windows 0.211.0 preview** · Enable **Use local AI for unfamiliar phrases**
 and try **Find the section about getting my money back on this page in
 Chrome**. The assistant can scroll to **Refund policy** and underline
@@ -32,7 +39,6 @@ match, it stops. [Try a topic in an open tab](docs/setup.md#find-a-section-by-to
 The mint sparkles stay beside the pointer. When a target changes
 mid-drawing, the cursor now turns from the moving pen tip. Page underlines
 take the time spent checking and drawing the last frame into account.
-The download above points to the public 0.200.0 release.
 
 **Windows 0.210.0 preview** · Say or type **Go to the installation section
 on this page in Chrome**. Open Computer Use checks for an exact heading,

@@ -137,7 +137,7 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-option-mark-edit-plain", "menu-uia-path-option-mark-edit-duplicate",
                    "menu-uia-path-option-mark-edit-replace", "menu-uia-path-option-mark-edit-drift",
                    "menu-uia-path-option-mark-edit-stop", "menu-uia-path-option-mark-edit-stale",
-                   "menu-uia-path-option-mark-edit-late",
+                   "menu-uia-path-option-mark-edit-late", "menu-uia-path-option-mark-edit-wrap",
                    "menu-uia-path-option-mark-intent-unknown", "menu-uia-path-option-intent-duplicate",
                    "menu-uia-path-option-intent-voice",
                    "menu-uia-path-option-mark-plain", "menu-uia-path-option-mark-stop", "menu-uia-path-option-mark-drift",
@@ -1140,7 +1140,9 @@ def exercise_tree(name, home, job, task):
             def status():
                 return [r["status"] for r in run.events if r["event"] == "menu_appearance"]
 
-            command = "Turn off Dark Mode in the menu"
+            wrap = task.endswith("-wrap")
+            command = "Turn on Word Wrap in the menu" if wrap else "Turn off Dark Mode in the menu"
+            changed = "1" if wrap else "0"
             panel.text.set(command)
             panel.preview()
             check(panel.navigation_action() == "Review menu" and panel.open_button.cget("text") == "Find setting"
@@ -1163,7 +1165,7 @@ def exercise_tree(name, home, job, task):
                 results.extend(status())
                 return
             snap = panel.reviewed_menu
-            check(snap and snap.before and status() == ["preview"] and not panel.automatic_action()
+            check(snap and snap.before == (not wrap) and status() == ["preview"] and not panel.automatic_action()
                   and panel.open_button.cget("text") == "Apply change", f"missing review {status()} {panel.summary.cget('text')}")
             panel.open_destination(automatic=True)
             check(not panel.busy and not observed() and panel.reviewed_menu is snap, "automatic approval")
@@ -1216,16 +1218,16 @@ def exercise_tree(name, home, job, task):
                       and not state()[-1] and not panel.work.menu_receipt, "stale change")
                 results.extend(status())
                 return
-            check(status() == ["preview", "changed"] and observed() == "0" and panel.work.menu_receipt,
+            check(status() == ["preview", "changed"] and observed() == changed and panel.work.menu_receipt,
                   f"change failed {status()} {observed()} {state()} {panel.summary.cget('text')}")
             focus.clear()
             panel.open_button.invoke()
             wait()
-            check(status()[-1] == "present" and observed() == "0" and not panel.reviewed_menu, "already set")
+            check(status()[-1] == "present" and observed() == changed and not panel.reviewed_menu, "already set")
             focus.clear()
             panel.undo.invoke()
             check(panel.text.get() == "Undo menu change" and not panel.busy and not panel.automatic_action()
-                  and observed() == "0", "unreviewed restore")
+                  and observed() == changed, "unreviewed restore")
             if task.endswith("-stale"):
                 (home/"rename.flag").touch()
                 await_event(lambda: (home/"renamed.flag").exists())
@@ -1234,9 +1236,14 @@ def exercise_tree(name, home, job, task):
             if task.endswith("-stale"):
                 check(status()[-1] == "stale" and observed() == "0" and panel.work.menu_receipt is None, "undo after path drift")
             else:
-                check(status()[-1] == "undone" and observed() == "01" and not panel.work.menu_receipt,
+                check(status()[-1] == "undone" and observed() == ("10" if wrap else "01") and not panel.work.menu_receipt,
                       f"undo failed {status()} {observed()}")
-            check(not state()[-1] and "dark mode" not in str(run.events).lower(), "command or leaked label")
+            if wrap:
+                lines = list(map(int, (home/"lines.txt").read_text().splitlines()))
+                check(len(lines) == 3 and lines[0] == lines[-1] == 1 and lines[1] > 1, f"wrong layout {lines}")
+                stop_metrics["line_counts"] = lines
+            check(not state()[-1] and not any(s in str(run.events).lower() for s in
+                  ("dark mode", "word wrap", "pigment library", "long sentence")), "command or leaked label")
             results.extend(status())
 
         def menu_path():
