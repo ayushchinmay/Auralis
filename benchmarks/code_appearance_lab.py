@@ -27,7 +27,7 @@ SAMPLE = b"Sample heading\n" + b"    Synthetic text\n"*96
 def exercise_options(task, home, desk, name, panel, wait):
     from skyfall import code_appearance
 
-    keys = tuple(OPTIONS) if task == "options" else (task.removeprefix("options-"),)
+    keys = tuple(OPTIONS) if task in ("options", "options-follow") else (task.removeprefix("options-"),)
     check(task == "options-baseline" or all(key in OPTIONS for key in keys), "unknown appearance trial")
     work = panel.work
     session = work.session
@@ -119,6 +119,49 @@ def exercise_options(task, home, desk, name, panel, wait):
     text = "Hide " + OPTIONS[first][0]
     panel.auto_toggle.invoke()
     check(panel.auto_open.get(), "automatic navigation unavailable")
+    if task == "options-follow":
+        from contextlib import contextmanager
+        from skyfall.display_turn import helper_process
+        phases = []
+
+        @contextmanager
+        def traced(*args, **kwargs):
+            with helper_process(*args, **kwargs) as (child, receive):
+                def read(**kw):
+                    line = receive(**kw)
+                    phases.append((line or "exit").split(" ")[0])
+                    return line
+                yield child, read
+
+        for key, question in zip(keys, ("Is the minimap on", "Are breadcrumbs visible", "Is sticky scroll on")):
+            before = snapshot()
+            with patch("skyfall.display_turn.helper_process", traced):
+                panel.voice_draft(Draft(question, "draft", 800, 20, True))
+                wait()
+            row = work.display_reading
+            check(row and row.key == key and row.value == 1 and snapshot() == before,
+                  f"read {key} failed {phases} {panel.summary.cget('text')} {panel.detail.cget('text')}")
+            panel.voice_draft(Draft("Turn it off", "draft", 800, 20, True))
+            check(not panel.busy and not panel.automatic_action() and panel.reviewed_display == (row, 0)
+                  and panel.open_button.cget("text") == "Apply change"
+                  and "sync" in panel.detail.cget("text") and snapshot() == before, "voice granted a change")
+            submit("changed", setting=OPTIONS[key][1], visible=False)
+            check(work.display_reading is None and work.code_receipt.key == key, "unbound receipt")
+            review(UNDO)
+            submit("undone", setting=OPTIONS[key][1], visible=True)
+            check(row.identity not in str(session.run.events), "control identity in audit")
+        panel.text.set("Check the minimap")
+        panel.open_button.invoke()
+        wait()
+        stale = work.display_reading
+        check(stale and stale.value == 1, "missing stale fixture")
+        work.display_reading = replace(stale, identity="0"*64)
+        panel.text.set("Hide it")
+        panel.preview()
+        submit("stale")
+        check(work.code_receipt is None and not work.display_reading, "stale follow-up retained")
+        return dict(verified=keys, statuses=Counter(statuses), voice_preview=True, stale=True,
+                    restored=True, unrelated_unchanged=True, model_calls=0)
     before = snapshot()
     # The desktop is inactive. Test the real Enter handler without moving physical focus.
     with (patch.object(panel.root, "focus_get", return_value=panel.entry),

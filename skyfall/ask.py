@@ -146,6 +146,7 @@ class Workspace:
         self.sudoku_receipt = None
         self.chrome_receipt = None
         self.code_receipt = None
+        self.display_reading = None
         self.rule_receipt = None
         self.title_receipt = None
         self.passage = None
@@ -231,6 +232,7 @@ class Workspace:
         self.sudoku_receipt = None
         self.chrome_receipt = None
         self.code_receipt = None
+        self.display_reading = None
         self.rule_receipt = None
         self.title_receipt = None
         self.passage = None
@@ -554,15 +556,45 @@ class Workspace:
         }[state]
         return Review("navigation", title, detail, state)
 
-    def code_appearance(self, text, *, boundary, stop):
+    def check_display(self, text, *, boundary, stop):
+        from . import display_turn
+        self.discard()
+        status = display_turn.inspect(self, text, boundary, stop)
+        row = self.display_reading
+        if status == "present" and row:
+            self.session.run.emit(dict(event="editor_navigation" if row.image == display_turn.CODE
+                                       else "browser_navigation", status="present"))
+            hint = "Show it on new tabs only" if row.key == "bar" else "Turn it off" if row.value else "Turn it on"
+            return Review("navigation", row.describe(row.value),
+                          f'No setting changed. Say “{hint}” to review a change in this window.', status)
+        if status == "limit":
+            return Review("navigation", "Action limit reached", "The display check needs more navigation steps.", status)
+        return Review("navigation", "Setting unavailable", "Could not verify the control. No setting changed.", status)
+
+    def change_checked(self, text, approval, *, boundary, stop):
+        from . import display_turn
+        self._verify(stop)
+        verified = display_turn.review(self, text, self.check.image_name())
+        self.display_reading = None
+        if not verified or verified != approval:
+            return Review("navigation", "Review expired", "Check the setting again. No change sent.", "stale")
+        row, desired = verified
+        if row.image == display_turn.CODE:
+            return self.code_appearance(text, boundary=boundary, stop=stop, checked=verified)
+        return self.chrome_appearance(text, boundary=boundary, stop=stop, checked=verified)
+
+    def code_appearance(self, text, *, boundary, stop, checked=None):
         from .code_appearance import OPTIONS, request, run_option
         self.discard()
+        self.display_reading = None
         self._verify(stop)
-        task = request(text, self.check.image_name())
+        task = (checked[0].key, checked[1]) if checked else request(text, self.check.image_name())
         if task is None:
             return Review("code_appearance", "Unavailable", "Pick a VS Code window.", "abstain")
-        state = run_option(self, task, boundary, stop)
+        state = run_option(self, task, boundary, stop, reference=checked[0] if checked else None)
         self.session.run.emit(dict(event="code_appearance", status=state))
+        if checked and state == "stale":
+            return Review("code_appearance", "Setting changed", "Check the VS Code option again. No change sent.", state)
         if state == "changed":
             title = "Change verified"
             old = OPTIONS[task[0]][1][self.code_receipt.before]
@@ -579,14 +611,17 @@ class Workspace:
             }[state]
         return Review("code_appearance", title, note, state)
 
-    def chrome_appearance(self, text, *, boundary, stop, progress=None):
+    def chrome_appearance(self, text, *, boundary, stop, progress=None, checked=None):
         from .chrome_appearance import UNDO, describe, plan, run_plan, targets_for
         self.discard()
+        self.display_reading = None
         self._verify(stop)
-        tasks = plan(text, self.check.image_name())
+        tasks = ((checked[0].key, checked[1]),) if checked else plan(text, self.check.image_name())
         if tasks is None:
             return Review("chrome_appearance", "Unavailable", "Pick a Chrome window.", "abstain")
-        state = run_plan(self, tasks, boundary, stop, progress)
+        state = run_plan(self, tasks, boundary, stop, progress, reference=checked[0] if checked else None)
+        if checked and state == "stale":
+            return Review("chrome_appearance", "Check Appearance", "The tab or setting changed. No change sent.", state)
         if state == "changed":
             old = targets_for(UNDO, self.chrome_receipt)
             title = "Change verified" if len(tasks) == 1 else f"{len(tasks)} verified · {len(old)} changed"
@@ -1598,6 +1633,7 @@ class Workspace:
         self.discard()
         # A separate request ends the conversational menu reference.
         self.last_menu = None
+        self.display_reading = None
         self._verify(stop)
         from .app_guide import (browser_location, default_note, editor_hint, location, lookup, named_location,
                                 pcb_choices, question, schematic_choices)

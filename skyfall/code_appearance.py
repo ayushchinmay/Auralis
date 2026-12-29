@@ -71,7 +71,7 @@ class _Refused(Exception):
     """Leave the helper context without interpreting any late reply as a success."""
 
 
-def run_option(work, task, boundary, stop):
+def run_option(work, task, boundary, stop, *, reference=None):
     work._verify(stop)
     if (os.name != "nt" or work.writable is not True or type(work.handle) is not int or work.handle <= 0
             or not boundary or stop is None or type(work.pid) is not int or work.pid <= 0
@@ -87,7 +87,11 @@ def run_option(work, task, boundary, stop):
     key, desired = task
     old = work.code_receipt
     undo = key == "undo"
-    if undo:
+    if reference is not None:
+        if reference.key != key or not reference.current(work, "code.exe"):
+            return "stale"
+        command = f"follow {key} {desired} {reference.value} {reference.identity}"
+    elif undo:
         if not isinstance(old, Receipt) or not old.valid():
             work.code_receipt = None
             return "stale"
@@ -125,9 +129,13 @@ def run_option(work, task, boundary, stop):
                         identity, before = snapshot[1], int(snapshot[2])
                         if before == desired or (undo and (old.identity != identity or old.after != before)):
                             raise _Refused()
+                        if reference is not None and (reference.identity != identity or reference.value != before):
+                            raise _Refused()
                         ready(work, key, before, identity, stop)
                         verify()
                         if work.code_receipt is not old:
+                            raise _Refused()
+                        if reference is not None and not reference.current(work, "code.exe"):
                             raise _Refused()
                         guard.check()
                         # Once transmission begins, only a clean verified exit can create an undo.
@@ -140,7 +148,7 @@ def run_option(work, task, boundary, stop):
                         # VS Code can rebuild its menu bar on a setting change.
                         # Bind undo to the independently observed post-change bar.
                         new = Receipt(key, before, desired, verified[1])
-                    elif reply != "present" or undo:
+                    elif reply != "present" or undo or (reference is not None and reference.value != desired):
                         raise _Refused()
                     receive(cancelled=stop, eof=True)
                 verify()
@@ -152,6 +160,8 @@ def run_option(work, task, boundary, stop):
                     return "interrupted"
                 if undo:
                     work.code_receipt = None
+                    return "stale"
+                if reference is not None:
                     return "stale"
                 return "unavailable"
     if new is None:

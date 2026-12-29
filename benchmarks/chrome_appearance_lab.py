@@ -115,6 +115,34 @@ def exercise(desk, name, pid, hwnd, app, compact):
             check(panel.text.get() == first, "lost draft")
             panel.auto_toggle.invoke()
             panel.sudoku_toggle.invoke()
+            if os.environ.get("OCU_DISPLAY_TRIAL") == "1":
+                checks = [("Is the Home button on", "home", "Turn it on", "On"),
+                          ("Check tab groups in the bookmarks bar", "groups", "Hide it", "Off"),
+                          ("Check the bookmarks bar", "bar", "Hide it", "Always hide")]
+                if compact:
+                    checks = [("Check recent tab switching", "recent", "Turn it on", "On")]
+                for question, key, follow, result in checks:
+                    panel.voice_draft(Draft(question, "draft", 800, 20, True))
+                    wait()
+                    row = panel.work.display_reading
+                    check(row and row.key == key, f"read {key} failed {panel.summary.cget('text')} {panel.detail.cget('text')}")
+                    before = observe(pid, hwnd)
+                    check(before[key] != result, "unexpected initial state")
+                    panel.voice_draft(Draft(follow, "draft", 800, 20, True))
+                    check(not panel.busy and panel.reviewed_display and not panel.automatic_action()
+                          and panel.open_button.cget("text") == "Apply change"
+                          and "sync" in panel.detail.cget("text") and observe(pid, hwnd) == before, "voice granted write")
+                    panel.open_button.invoke()
+                    wait()
+                    check(panel.work.chrome_receipt and observe(pid, hwnd) == dict(before, **{key: result})
+                          and not panel.work.display_reading, f"follow {key} {panel.summary.cget('text')}")
+                    panel.undo.invoke()
+                    check(panel.text.get() == "Undo Chrome change", "wrong undo")
+                    change("Undo Chrome change", "undone")
+                    check(observe(pid, hwnd) == before and not panel.work.chrome_receipt and not session.router,
+                          "follow-up restoration")
+                    check(row.identity not in str(run.events), "identity in audit")
+                return dict(verified=[c[1] for c in checks], restored=True, voice_preview=True, model_calls=0)
             panel.voice_draft(Draft("Show bookmarks bar", "draft", 800, 20, True))
             check(panel.open_button.cget("text") == "Always show" and "sync" in panel.detail.cget("text"),
                   "missing action or warning")
@@ -193,7 +221,7 @@ def exercise(desk, name, pid, hwnd, app, compact):
             check(not panel.work.chrome_receipt and not panel.auto_open.get(), "stale connection")
         finally:
             panel.close()
-    run.finish(False)
+            run.finish(False)
     return dict(app=app, compact=compact, decoy_ignored=True, voice_preview=True, restored=True, batch=True,
                 interrupted=not compact,
                 changes=sum(e["event"] == "chrome_appearance" and e["status"] == "changed" for e in run.events))
@@ -201,7 +229,9 @@ def exercise(desk, name, pid, hwnd, app, compact):
 
 if __name__ == "__main__":
     check(os.name == "nt" and branch().startswith("lab/"), "Windows lab only")
-    check(sys.argv[1:] in ([], ["--installed"]), "unexpected arguments")
+    check(set(sys.argv[1:]) <= {"--installed", "--follow"}, "unexpected arguments")
+    if "--follow" in sys.argv:
+        os.environ["OCU_DISPLAY_TRIAL"] = "1"
     lab.api()
     with TemporaryDirectory(dir=Path("artifacts/runs").resolve()) as tmp:
         from benchmarks.installed_menu_lab import install

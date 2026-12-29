@@ -176,15 +176,43 @@ static partial class BrowserNav
         throw new InvalidOperationException();
     }
 
+    static void InspectSetting(string key, int budget)
+    {
+        string label = OptionLabel(key);
+        Require(budget >= 4 && budget <= 16);
+        string outcome = Navigate("appearance", null);
+        Require(outcome == "opened" || outcome == "present");
+        stage = "control";
+        long deadline = timer.ElapsedMilliseconds + 1400;
+        Setting first;
+        while ((first = ReadSetting(key, loading: true)) == null)
+            Require(timer.ElapsedMilliseconds < deadline && !cancel.WaitOne(40));
+        if (!first.control.Current.IsOffscreen) {
+            string name = key == "home" ? "Home button" : key == "groups" ? "Tab groups" : "Recent switching";
+            PointAt(first.control, key == "bar" ? label : name + (first.value == 1 ? " on" : " off"));
+        }
+        Require(!cancel.WaitOne(200));
+        var last = ReadSetting(key);
+        Require(last.identity == first.identity && last.value == first.value);
+        Check();
+        Console.WriteLine("observed " + key + " " + last.value + " " + last.identity);
+    }
+
     static void ChangeSetting(int budget)
     {
         stage = "invalid";
         Require(!edge);
         var fields = Console.ReadLine().Split(' ');
+        if (fields[0] == "read") {
+            Require(fields.Length == 2);
+            InspectSetting(fields[1], budget);
+            return;
+        }
         bool undo = fields[0] == "undo";
-        int stride = undo ? 4 : 2;
+        bool follow = fields[0] == "follow", bound = undo || follow;
+        int stride = bound ? 4 : 2;
         int count = (fields.Length - 1) / stride;
-        Require((undo || fields[0] == "set") && count >= 1 && count <= 4 &&
+        Require((bound || fields[0] == "set") && count >= 1 && count <= (follow ? 1 : 4) &&
                 fields.Length == 1 + count * stride);
         var keys = new string[count];
         var targets = new int[count];
@@ -195,13 +223,13 @@ static partial class BrowserNav
             string allowed = keys[i] == "bar" ? @"\A[012]\z" : @"\A[01]\z";
             Require(Regex.IsMatch(fields[at+1], allowed));
             targets[i] = int.Parse(fields[at+1]);
-            if (undo) Require(Regex.IsMatch(fields[at+2], allowed) && fields[at+1] != fields[at+2] &&
+            if (bound) Require(Regex.IsMatch(fields[at+2], allowed) && (!undo || fields[at+1] != fields[at+2]) &&
                               Regex.IsMatch(fields[at+3], @"\A[0-9a-f]{64}\z"));
         }
         Require(keys.Distinct().Count() == count && budget >= 1 && budget <= 16);
-        int spare = budget - count - (keys.Contains("bar") ? 2 : 0) - (undo ? 0 : 4);
+        int spare = budget - count - (keys.Contains("bar") ? 2 : 0) - (bound ? 0 : 4);
         Require(spare >= 0);
-        if (undo) {
+        if (bound) {
             stage = "stale";
             Require(AtPage("appearance"));
         } else {
@@ -216,12 +244,12 @@ static partial class BrowserNav
         long ready = timer.ElapsedMilliseconds + 1400;
         for (int i = 0; i < count; ++i) {
             do {
-                expected[i] = ReadSetting(keys[i], loading: !undo);
+                expected[i] = ReadSetting(keys[i], loading: !bound);
                 if (expected[i] != null) break;
                 Require(timer.ElapsedMilliseconds < ready && !cancel.WaitOne(40));
             } while (true);
             int at = 1 + i*stride;
-            if (undo) Require(expected[i].identity == fields[at+3] && expected[i].value == int.Parse(fields[at+2]));
+            if (bound) Require(expected[i].identity == fields[at+3] && expected[i].value == int.Parse(fields[at+2]));
         }
         int scrolls = 0, changes = 0;
         for (int i = 0; i < count; ++i) {

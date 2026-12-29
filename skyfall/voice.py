@@ -632,6 +632,10 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                                 for key, text in purpose_commands().items() if key.endswith(" in audacity")})
                 for phrase in ("open preferences and find the buffer size", "open preferences to reduce audio latency"):
                     phrases[phrase] = phrase.capitalize()
+            if browser in ("code.exe", "chrome.exe"):
+                from .display_turn import FOLLOW, SPOKEN
+                for phrase in (*SPOKEN[browser], *FOLLOW):
+                    phrases[phrase.lower()] = phrase
             if browser == "code.exe":
                 from .code_appearance import COMMANDS
                 for phrase in COMMANDS:

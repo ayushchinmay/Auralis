@@ -175,12 +175,30 @@ static partial class EditorNav
             // Only collapse the precise popup pair we just opened. Never
             // send Escape, retry a click or dismiss a replacement popup.
             Act(view,"View",() => Require(Read() == current),false);
-            WaitClosed();
+            WaitClosed(afterCollapse: true);
         }
 
-        void WaitClosed()
+        public string Inspect()
         {
-            WaitFor(() => Popup(view) == null ? view : null,1200);
+            bool current = Open();
+            PointAt(Bounds(option), label + (current ? " on" : " off"));
+            Require(!cancel.WaitOne(220));
+            stage = "close";
+            Close(current);
+            return "observed " + key + (current ? " 1 " : " 0 ") + Fingerprint();
+        }
+
+        void WaitClosed(bool afterCollapse = false)
+        {
+            // On collapse Electron can recreate the View item in the
+            // original toolbar. Bind the receipt to the unique closed item.
+            // Never rebind the workbench or the bar on this path.
+            view = WaitFor(() => {
+                var candidate = afterCollapse ? View() : view;
+                return Popup(candidate) == null ? candidate : null;
+            },1200);
+            CheckBar();
+            Require(!cancel.WaitOne(60) && Popup(view) == null);
             CheckBar();
         }
 
@@ -216,15 +234,16 @@ static partial class EditorNav
         stage = "control";
         string line = Console.ReadLine();
         Require(line != null && Regex.IsMatch(line,
-            @"\A(?:set (?:minimap|breadcrumbs|sticky) [01]|undo (?:minimap|breadcrumbs|sticky) [01] [01] [a-f0-9]{64})\z"));
+            @"\A(?:read (?:minimap|breadcrumbs|sticky)|set (?:minimap|breadcrumbs|sticky) [01]|(?:undo|follow) (?:minimap|breadcrumbs|sticky) [01] [01] [a-f0-9]{64})\z"));
         string[] parts = line.Split(' ');
-        bool undo = parts[0] == "undo", requested = parts[2] == "1";
-        Require(!undo || parts[2] != parts[3]);
+        if (parts[0] == "read") return new AppearanceMenu(parts[1]).Inspect();
+        bool bound = parts[0] != "set", requested = parts[2] == "1";
+        Require(parts[0] != "undo" || parts[2] != parts[3]);
         var target = new AppearanceMenu(parts[1]);
         stage = "stale";
-        Require(!undo || target.Fingerprint() == parts[4]);
+        Require(!bound || target.Fingerprint() == parts[4]);
         bool before = target.Open();
-        if (undo && before != (parts[3] == "1")) {
+        if (bound && before != (parts[3] == "1")) {
             stage = "stale";
             target.Close(before);
             throw new InvalidOperationException();

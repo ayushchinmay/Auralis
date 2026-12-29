@@ -9,7 +9,7 @@ import time
 from threading import Thread
 import tkinter as tk
 
-from . import chrome_intent, chrome_status, menu_intent, menu_path, theme, workspace_plan
+from . import chrome_intent, chrome_status, display_turn, menu_intent, menu_path, theme, workspace_plan
 from .navigation import PREVIOUS_VIEW, continuing, next_goals, next_tool, permission_followup, repeated_goals
 from .annotations import COLORS, TOOLS
 from .ask import Workspace
@@ -267,6 +267,7 @@ class Panel(RoutinePanel):
         self.reviewed_web_request = None
         self.reviewed_chrome = None
         self.reviewed_menu = None
+        self.reviewed_display = None
         self.reviewed_routine = self.routine_store = None
         self.menu_data = None
         self.approved_routines = {}
@@ -332,6 +333,10 @@ class Panel(RoutinePanel):
         trail = self.work.last_menu
         if not self.busy and isinstance(trail, menu_path.Trail) and not trail.current(self.work):
             self.work.last_menu = None
+        reading = getattr(self.work, "display_reading", None)
+        if not self.busy and reading and not reading.current(self.work, (self.target_image or "").lower()):
+            self.work.display_reading = self.reviewed_display = None
+            self.controls()
         if getattr(self, "next_due", None) is not None:
             from datetime import datetime
             if datetime.now() >= self.next_due:
@@ -1056,6 +1061,8 @@ class Panel(RoutinePanel):
             return self.preview_menu_path()
         if action == "Review menu":
             return self.preview_menu_edit()
+        if action in ("Check setting", "Review setting"):
+            return self.preview_display()
         if tree_request(draft.text, self.target_image):
             return self.preview_tree()
         if action in TAB_ACTIONS:
@@ -1132,6 +1139,8 @@ class Panel(RoutinePanel):
 
     def automatic_action(self):
         action = self.navigation_action()
+        if action == "Check setting":
+            return self.auto_open.get() is True and _picked_window(self)
         if action == "Reuse views":
             from .navigation import automatic_views
             return (self.auto_open.get() is True and self.work.pid is None
@@ -1298,6 +1307,11 @@ class Panel(RoutinePanel):
         from .tab_titles import request as by_title
         from .websites import request as website
         if os.name == "nt" and self.ask_mode.get():
+            if _picked_window(self):
+                if display_turn.question(self.text.get(), self.target_image):
+                    return "Check setting"
+                if display_turn.follow(self.text.get(), self.target_image):
+                    return "Review setting"
             if _follow_tool(self, self.text.get()):
                 if tree_request(self.text.get(), self.target_image):
                     return "Open page" if _tree_window(self) else None
@@ -1824,6 +1838,34 @@ class Panel(RoutinePanel):
             self.message("Continue the opening", "Checks the last entry, then plays up to Rule 10. "
                          "The site can read the text. Choose Continue opening to confirm.")
 
+    def preview_display(self):
+        text, image = self.text.get(), self.target_image.lower()
+        self.detail.configure(height=0)
+        if key := display_turn.question(text, image):
+            destination = "View → Appearance in VS Code" if image == display_turn.CODE else "Chrome Settings → Appearance"
+            return self.message("Check " + display_turn.label(image, key),
+                                f"Read {destination} in the picked window. No setting will change.")
+        approval = display_turn.review(self.work, text, image)
+        if not approval:
+            example = "Is the minimap on?" if image == display_turn.CODE else "Is the Home button on?"
+            return self.message("Which setting?", f'First check one display setting in this window. Try “{example}”')
+        row, desired = approval
+        from . import chrome_appearance, code_appearance
+        options = code_appearance.OPTIONS if image == display_turn.CODE else chrome_appearance.OPTIONS
+        action = options[row.key][1][desired]
+        note = ("Already set. Check again to verify the same value." if desired == row.value else
+                f'Apply “{action}” in this window? The setting may be saved or synced.')
+        self.message(row.describe(row.value), note)
+        self.reviewed_display = approval
+        self.open_button.configure(text=self.display_button())
+
+    def display_button(self):
+        if self.reviewed_display and self.reviewed_display == display_turn.review(
+                self.work, self.text.get(), self.target_image):
+            row, desired = self.reviewed_display
+            return "Check again" if desired == row.value else "Apply change"
+        return "Review setting"
+
     def preview_code(self):
         from .code_appearance import OPTIONS
         task = _code_task(self)
@@ -2000,6 +2042,13 @@ class Panel(RoutinePanel):
             return self.message("Follow-up expired", "Review the request again. No app was opened.")
         if not (action := self.navigation_action()):
             return
+        if action == "Check setting" and (preview or (automatic and not self.automatic_action())):
+            return self.preview_display()
+        if action == "Review setting":
+            approval = display_turn.review(self.work, self.text.get(), self.target_image)
+            if preview or automatic or not approval or approval != self.reviewed_display:
+                self.preview_display()
+                return self.controls()
         if action in ("Open", "Open with AI") and (preview or (automatic and not self.automatic_action())):
             return self.preview_request()
         replay_context = None
@@ -2099,6 +2148,8 @@ class Panel(RoutinePanel):
             self.work.tool_context = None
         if action not in ("Open menu", "Review menu"):
             self.work.last_menu = None
+        if action != "Review setting":
+            self.work.display_reading = None
         if action != "Locate text":
             self.work.passage = None
         if not workspace_plan.follow_metric(text):
@@ -2108,6 +2159,14 @@ class Panel(RoutinePanel):
             self.detail.configure(height=0)
             return self.dispatch(lambda: self.work.check_capacity(text, boundary=boundary, stop=self.stop),
                                  lambda result: self.message(result.title, result.detail), cancellable=True)
+        if action == "Check setting":
+            self.message("Checking appearance", "Reading the selected window. Move the mouse or press Esc to stop.")
+            return self.dispatch(lambda: self.work.check_display(text, boundary=boundary, stop=self.stop),
+                                 lambda result: self.message(result.title, result.detail), cancellable=True)
+        if action == "Review setting":
+            self.message("Verifying the setting", "Move the mouse or press Esc to stop. No automatic retry.")
+            return self.dispatch(lambda: self.work.change_checked(text, approval, boundary=boundary, stop=self.stop),
+                                 lambda result: self.message(result.title, result.detail))
         if action == "Read status":
             return self.read_status(text, None if preview else boundary)
         if action == "Open Settings":
@@ -2423,6 +2482,7 @@ class Panel(RoutinePanel):
         self.reviewed_web_request = None
         self.reviewed_chrome = None
         self.reviewed_menu = None
+        self.reviewed_display = None
         self.reviewed_routine = None
         self.summary.configure(text=title)
         self.detail.configure(text=text)
@@ -2460,6 +2520,8 @@ class Panel(RoutinePanel):
             if action == "Review menu":
                 undo = menu_path.edit_request(self.text.get(), self.target_image) == "undo"
                 label = "Restore setting" if undo else "Apply change" if self.reviewed_menu else "Find setting"
+            if action == "Review setting":
+                label = self.display_button()
             if action == "Change Chrome":
                 from .chrome_appearance import OPTIONS, UNDO, plan as chrome_plan
                 tasks = chrome_plan(self.text.get().strip(), self.target_image)
@@ -2568,10 +2630,10 @@ class Panel(RoutinePanel):
         elif action == "Review menu":
             if not self.work.menu_receipt:
                 self.undo.configure(state="disabled")
-        elif action == "Change Chrome":
+        elif action == "Change Chrome" or (action == "Review setting" and not _picked_code(self)):
             if not self.work.chrome_receipt:
                 self.undo.configure(state="disabled")
-        elif action == "Change VS Code":
+        elif action in ("Change VS Code", "Review setting"):
             if not self.work.code_receipt:
                 self.undo.configure(state="disabled")
         elif not (self.work.can_undo if self.ask_mode.get() else self.session.can_undo):
@@ -2592,6 +2654,7 @@ class Panel(RoutinePanel):
         self.work.title_receipt = None
         self.work.passage = None
         self.work.last_menu = None
+        self.work.display_reading = self.reviewed_display = None
         self.work.menu_offer = self.work.menu_receipt = None
         self.work.code_receipt = None
         self.work.rule_receipt = None
@@ -2617,6 +2680,7 @@ class Panel(RoutinePanel):
 
     def reset(self):
         self.reviewed_menu = None
+        self.reviewed_display = None
         self.reviewed_routine = None
         self.ocr_offer = None
         if os.name == "nt" and self.app_choices.winfo_manager():
@@ -2686,6 +2750,8 @@ class Panel(RoutinePanel):
                     self.message("Ask", "Try “Remind me to call Sam tomorrow at 9 AM”. Connect to a trusted app for tabs and control hints.")
             elif rule_request(self.text.get()) or new_game(self.text.get()):
                 self.preview_rules()
+            elif self.navigation_action() in ("Check setting", "Review setting"):
+                self.preview_display()
             elif tree_request(self.text.get(), self.target_image) and not _desktop_tabs(self):
                 self.preview_tree()
             elif _code_task(self):
@@ -2970,6 +3036,8 @@ class Panel(RoutinePanel):
             text = self.work.app_replay
         if text == "undo" and self.navigation_action() == "Review menu":
             text = "Undo menu change"
+        if text == "undo" and self.navigation_action() == "Review setting":
+            text = "Undo VS Code change" if _picked_code(self) else "Undo Chrome change"
         if text == "undo" and self.navigation_action() == "Change Chrome":
             text = "Undo Chrome change"
         if text == "undo" and (_code_task(self) or
@@ -3231,6 +3299,8 @@ class Panel(RoutinePanel):
 
     def preview_request(self):
         text, ai = self.text.get().strip(), self.ai.get()
+        if self.navigation_action() in ("Check setting", "Review setting"):
+            return self.preview_display()
         if os.name == "nt" and not ai and (clauses := chrome_intent.question(text, "chrome.exe")):
             if (self.work.pid is None and not self.target_image and not self.pid_text.get().strip()
                     or self.target_image == "chrome.exe" and self.work.pid and self.pid_text.get().strip() == str(self.work.pid)):

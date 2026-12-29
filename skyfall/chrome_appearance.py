@@ -137,7 +137,7 @@ def _snapshots(reply, targets, undo):
     return changes
 
 
-def run_plan(work, tasks, boundary, stop, progress=None):
+def run_plan(work, tasks, boundary, stop, progress=None, *, reference=None):
     work._verify(stop)
     if (os.name != "nt" or work.writable is not True or not work.handle or not boundary or stop is None
             or (work.check.image_name() or "").lower() != "chrome.exe"):
@@ -147,13 +147,18 @@ def run_plan(work, tasks, boundary, stop, progress=None):
     targets = targets_for(tasks, prior)
     if not targets:
         return "stale"
+    if reference is not None and (undo or len(targets) != 1 or reference.key != targets[0][0]
+                                  or not reference.current(work, "chrome.exe")):
+        return "stale"
     # Reserve one navigation and the worst case for every control. The
     # dropdown can need an explicit collapse after the selection.
-    steps = (0 if undo else 4) + sum(3 if key == "bar" else 1 for key, _ in targets)
+    steps = (0 if undo or reference is not None else 4) + sum(3 if key == "bar" else 1 for key, _ in targets)
     budget = work.session.config["safety"]["max_batch"]
     if steps > budget:
         return "limit"
-    if undo:
+    if reference is not None:
+        command = f"follow {reference.key} {targets[0][1]} {reference.value} {reference.identity}"
+    elif undo:
         command = "undo " + " ".join(f"{r.key} {r.before} {r.after} {r.identity}" for r in prior)
     else:
         command = "set " + " ".join(f"{key} {value}" for key, value in targets)
@@ -180,11 +185,16 @@ def run_plan(work, tasks, boundary, stop, progress=None):
             with helper_process(program, *args, run=run) as (child, receive):
                 verify()
                 _send(child, command)
-                snapshots = _snapshots(receive(cancelled=stop), targets, prior if undo else None)
+                reply = receive(cancelled=stop)
+                if reference is not None and reply != f"ready {reference.key}:{reference.identity}:{reference.value}":
+                    raise Refused()
+                snapshots = _snapshots(reply, targets, prior if undo else None)
                 for index, row in snapshots:
                     if progress:
                         progress(len(done), len(snapshots), OPTIONS[row.key][0])
                     verify()
+                    if reference is not None and not reference.current(work, "chrome.exe"):
+                        raise Refused()
                     pending = True
                     _send(child, f"apply {index}")
                     reply = receive(cancelled=stop)
@@ -202,7 +212,7 @@ def run_plan(work, tasks, boundary, stop, progress=None):
             if not done and not pending and str(error) == "launch_untrusted":
                 raise
             status = ("uncertain" if pending else "partial" if done else "interrupted" if stop.is_set()
-                      else "stale" if undo else "unavailable")
+                      else "stale" if undo or reference is not None else "unavailable")
         else:
             status = "undone" if undo else "changed" if done else "present"
 

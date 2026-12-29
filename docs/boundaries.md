@@ -303,6 +303,16 @@ Check the pinned VS Code installation, signature, process, window, input
 boundary and workbench. Limit access to the built-in Minimap, Breadcrumbs
 and Sticky Scroll checkboxes under View → Appearance.
 
+For a short follow-up such as “Turn it off”, keep just one observation
+in memory for up to two minutes. Bind it to the picked window, process,
+active connection, app, setting and observed value. Chrome must still
+expose the original Appearance document and control. VS Code can recreate
+View on popup dismissal. After the read, require a single closed View
+in the original workbench and menu bar before recording its identity.
+The follow-up requires a separate review and manual confirmation.
+Recheck identity and value before acknowledging any write. Consume the
+review on use and keep native identities out of audit events.
+
 VS Code exposes a writable value pattern on these checkboxes. The helper
 never reads or sets that value. Require the exact checkbox role, path,
 label, checked class, icon and toggle state to agree. Reject text patterns,
