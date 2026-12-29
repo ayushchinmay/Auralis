@@ -23,6 +23,12 @@ work without a language model.
 
 ## Features
 
+**Windows 0.213.0 preview** · Two small sparkles and a soft mint light
+mark the assistant pointer. If the target changes during the first glide,
+the pointer carries its speed into the turn. Try **Settings → Cursor &
+overlays → Preview glide** or **Preview drawing**. Both stay inside Settings.
+[See a close-up](docs/cursor-detail.gif) or [compare light and dark backgrounds](docs/mint-halo.png).
+
 **Windows 0.212.0 preview** · Pick a trusted WPF app and say **Turn
 on Word Wrap in the menu**. The assistant finds the option and reads
 its checkmark. If it’s off, choose **Apply change**. The assistant

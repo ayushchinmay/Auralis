@@ -1,5 +1,29 @@
 # Open Computer Use measurements
 
+## Windows 0.213.0 preview
+
+The [close-up](cursor-detail.gif) and [drawing demo](guide-travel.gif)
+use the native Windows overlay on synthetic controls. The renderer checks
+sample the mint light, transparent outer pixels and both sparkles at
+100%, 125%, 150%, 175% and 200% scaling. Offscreen tests redirect the
+first approach and an active drawing on a negative-coordinate monitor.
+The next frame continues the current motion after an 8 ms gap. After an
+80 ms stall, the new path starts at the last displayed tip. These checks
+do not measure a physical monitor's refresh rate.
+
+The [packaged app](SHA256SUMS-0.213.0.txt) exercised both Settings previews
+and all four speeds on a private desktop. Escape worked, replay worked
+and the test reported zero external actions. A temporary profile updated
+from 0.212.0, restarted and uninstalled with its settings, saved routine,
+synthetic note and recovery copy intact.
+
+```powershell
+python -B -m benchmarks.ink_lab --motion
+python -B -m benchmarks.windows_upgrade_lab
+python -B -m benchmarks.editor_navigation_lab --installed setup/cursor tree/menu-uia-path-option-mark-edit-wrap
+python -B tools/verify_windows.py
+```
+
 ## Windows 0.212.0 preview
 
 In a disposable WPF editor, the [installed assistant](SHA256SUMS-0.212.0.txt)
