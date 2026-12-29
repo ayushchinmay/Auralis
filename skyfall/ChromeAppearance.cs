@@ -298,7 +298,12 @@ static partial class BrowserNav
             Console.Out.Flush();
             stage = "stale";
         }
-        Recheck(keys, expected, count - 1);
+        // An individual toggle can be visible just before Chrome rebuilds
+        // the page. Only the full, same-document readback completes a batch.
+        // Keep the fixed reason separate from a refusal before dispatch.
+        stage = "confirm";
+        try { Recheck(keys, expected, count - 1); }
+        catch (ElementNotAvailableException) { stage = "refresh"; throw; }
         Console.WriteLine("complete");
     }
 }

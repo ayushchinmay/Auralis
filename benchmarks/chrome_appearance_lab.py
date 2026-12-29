@@ -116,19 +116,21 @@ def exercise(desk, name, pid, hwnd, app, compact):
             panel.auto_toggle.invoke()
             panel.sudoku_toggle.invoke()
             if os.environ.get("OCU_DISPLAY_TRIAL") == "1":
+                from benchmarks.code_appearance_lab import display_speech
                 checks = [("Is the Home button on", "home", "Turn it on", "On"),
                           ("Check tab groups in the bookmarks bar", "groups", "Hide it", "Off"),
                           ("Check the bookmarks bar", "bar", "Hide it", "Always hide")]
                 if compact:
                     checks = [("Check recent tab switching", "recent", "Turn it on", "On")]
+                speech = display_speech(run, "chrome.exe", (text for q, _, f, _ in checks for text in (q, f)))
                 for question, key, follow, result in checks:
-                    panel.voice_draft(Draft(question, "draft", 800, 20, True))
+                    panel.voice_draft(speech[question])
                     wait()
                     row = panel.work.display_reading
                     check(row and row.key == key, f"read {key} failed {panel.summary.cget('text')} {panel.detail.cget('text')}")
                     before = observe(pid, hwnd)
                     check(before[key] != result, "unexpected initial state")
-                    panel.voice_draft(Draft(follow, "draft", 800, 20, True))
+                    panel.voice_draft(speech[follow])
                     check(not panel.busy and panel.reviewed_display and not panel.automatic_action()
                           and panel.open_button.cget("text") == "Apply change"
                           and "sync" in panel.detail.cget("text") and observe(pid, hwnd) == before, "voice granted write")
@@ -142,7 +144,7 @@ def exercise(desk, name, pid, hwnd, app, compact):
                     check(observe(pid, hwnd) == before and not panel.work.chrome_receipt and not session.router,
                           "follow-up restoration")
                     check(row.identity not in str(run.events), "identity in audit")
-                return dict(verified=[c[1] for c in checks], restored=True, voice_preview=True, model_calls=0)
+                return dict(verified=[c[1] for c in checks], restored=True, voice_preview=True, speech=len(speech), model_calls=0)
             panel.voice_draft(Draft("Show bookmarks bar", "draft", 800, 20, True))
             check(panel.open_button.cget("text") == "Always show" and "sync" in panel.detail.cget("text"),
                   "missing action or warning")

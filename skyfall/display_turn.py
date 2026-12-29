@@ -19,11 +19,16 @@ _CODE = {"minimap": "minimap", "mini map": "minimap", "breadcrumbs": "breadcrumb
 _CHROME = {"readhome": "home", "readgroups": "groups", "readrecent": "recent"}
 _BAR = ("always visible", "shown on new tabs only", "hidden")
 SPOKEN = {
-    CODE: ("Is the minimap on", "Are breadcrumbs visible", "Is sticky scroll on"),
+    CODE: ("Is the minimap on", "Are breadcrumbs visible", "Is sticky scroll on",
+           "Is my minimap enabled", "Is the minimap enabled", "Is my minimap on",
+           "Are my breadcrumbs enabled", "Are breadcrumbs on", "Is sticky scroll enabled"),
     CHROME: ("Check the bookmarks bar", "Is the Home button on", "Check recent tab switching",
-             "Check tab groups in the bookmarks bar", "Show it on new tabs only"),
+             "Check tab groups in the bookmarks bar", "Show it on new tabs only",
+             "Is my Home button enabled", "Is my Home button on", "Is the Home button visible",
+             "Is my bookmarks bar visible", "Is the bookmarks bar hidden", "Is recent tab switching on"),
 }
-FOLLOW = ("Turn it on", "Turn it off", "Show it", "Hide it")
+FOLLOW = ("Turn it on", "Turn it off", "Show it", "Hide it",
+          "Switch it on", "Switch it off", "Enable it", "Disable it")
 
 
 def _phrase(text, image):
@@ -37,25 +42,28 @@ def question(text, image):
     phrase = _phrase(text, image)
     if not phrase:
         return None
+    phrase = re.sub(r"^(is|are|check) my ", r"\1 the ", phrase)
     if image.lower() == CHROME:
-        checks = chrome_status.request(text)
+        checks = chrome_status.request(phrase)
         if len(checks) == 1:
             return _CHROME.get(checks[0])
+        if re.fullmatch(r"is (?:the )?home button (?:visible|hidden)(?: in (?:google )?chrome)?\??", phrase):
+            return "home"
         if re.fullmatch(r"(?:check (?:the )?bookmarks? bar|is (?:the )?bookmarks? bar (?:visible|on|hidden))"
                         r"(?: in (?:google )?chrome)?\??", phrase):
             return "bar"
         return None
     phrase = re.sub(r"(?: in (?:vs code|vscode|visual studio code))?\??$", "", phrase)
-    match = re.fullmatch(r"(?:check (?:the )?(.+)|(?:is|are) (?:the )?(.+?) (?:on|off|visible|enabled|hidden))",
+    match = re.fullmatch(r"(?:check (?:the )?(.+)|(?:is|are) (?:the )?(.+?) (?:on|off|visible|enabled|disabled|hidden))",
                          phrase)
     return _CODE.get(match[1] or match[2]) if match else None
 
 
 def follow(text, image):
     phrase = _phrase(text, image).removeprefix("now ")
-    if phrase in ("turn it on", "show it"):
+    if phrase in ("turn it on", "show it", "switch it on", "enable it"):
         return "show"
-    if phrase in ("turn it off", "hide it"):
+    if phrase in ("turn it off", "hide it", "switch it off", "disable it"):
         return "hide"
     if phrase == "show it on new tabs only" and image.lower() == CHROME:
         return "tabs"

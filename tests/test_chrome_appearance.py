@@ -97,6 +97,17 @@ class ChromeAppearance(unittest.TestCase):
             self.assertLessEqual(helper.call_count, 1)
             return result.outcome
 
+    def test_undo_never_repeats_a_toggle_after_losing_final_confirmation(self):
+        for last in ("stale", "confirm", "refresh", None):
+            work = self.workspace()
+            work.chrome_receipt = (Receipt("home", 0, 1, HOME),)
+            replies = [f"ready home:{HOME}:1", "verified 0", last]
+            self.assertEqual(self.execute(work, UNDO, replies), "partial")
+            self.assertEqual(self.pipe.getvalue(), f"undo home 0 1 {HOME}\napply 0\n".encode())
+            self.assertIsNone(work.chrome_receipt)
+            self.assertEqual(self.execute(work, UNDO, []), "stale")
+            self.assertEqual(self.pipe.getvalue(), b"")
+
     def test_verified_undo_is_bound_to_the_same_control_and_state(self):
         work = self.workspace()
         self.assertEqual(self.execute(work, PAIR, [BOTH, "verified 0", "verified 1", "complete"]), "changed")

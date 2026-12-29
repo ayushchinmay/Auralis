@@ -82,6 +82,9 @@ def main():
                 from skyfall.windows import compiled_helper
                 with compiled_helper(Run(), "SpeechSample") as sample:
                     audio = synthesize(sample, SPEECH[task], "Zira")
+            elif app == "code" and task == "options-follow":
+                from benchmarks.code_appearance_lab import QUESTIONS, display_speech
+                audio = display_speech(Run(), "code.exe", (*QUESTIONS, "Turn it off"))
 
             def run(*args):
                 return exercise(app, task, *args, audio=audio, home=home)
@@ -371,7 +374,7 @@ def exercise(app, task, desk, name, pid, hwnd, *, audio, home):
             with patch("skyfall.interruption.input_reader", return_value=picked_input):
                 if app == "code" and (task == "options" or task.startswith("options-")):
                     from benchmarks.code_appearance_lab import exercise_options
-                    options = exercise_options(task, home, desk, name, panel, wait)
+                    options = exercise_options(task, home, desk, name, panel, wait, speech=audio)
                 elif task in ("named-pages", "named-page-ai") and app in ("pcb", "schematic"):
                     from benchmarks.kicad_tree_lab import exercise_named
                     options = exercise_named(desk, name, pid, hwnd, panel, wait, app, run, ai=task == "named-page-ai")

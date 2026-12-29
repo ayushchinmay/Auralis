@@ -1300,7 +1300,9 @@ Repeat the original question to search the updated layout.
 ### Ask about a display setting
 
 In **Ask**, pick a trusted window. Try a question followed by a short
-request in the same window within two minutes.
+request in the same window within two minutes. For example, say “Is
+my minimap enabled?” and then “Switch it off”. You can also say
+“Enable it” or “Disable it”. Each spoken request needs its own turn.
 
 | Window | Ask | Follow up |
 | --- | --- | --- |
@@ -3000,6 +3002,20 @@ page** and checks `chrome://history/`. History and recently closed tabs
 may become visible on screen. The command does not search, reopen or
 delete entries. "Open downloads in Chrome" opens download history instead.
 Use **Preview** in **App guide > Tools** to review the route first.
+
+### Continue from an open browser menu
+
+If you interrupt navigation with a menu still on screen, the interrupted
+request stays cancelled. Make a fresh request in **Ask** to continue.
+For example, if **More tools** is still open, ask for Task Manager.
+The assistant checks which submenu is expanded and selects the command
+there. If only the main browser menu is open, it can open the remaining
+submenu itself. This works with supported English Chrome and Edge menus.
+
+If a different submenu is open, the assistant leaves it alone. Close
+that submenu yourself before making another request. Switching focus
+can close a browser menu. In that case the new request starts from the
+toolbar as usual. Keep the panel focused when using voice.
 
 ### Read Chrome switches
 

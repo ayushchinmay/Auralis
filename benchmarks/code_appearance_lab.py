@@ -1,15 +1,20 @@
 """Real VS Code View > Appearance changes on the inactive editor lab desktop."""
 from collections import Counter
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 import json
 from pathlib import Path
 import re
+from threading import Event
 import time
 from unittest.mock import patch
 
 from benchmarks import chrome_lab as lab
+from benchmarks.installed_voice_lab import speech_only
 from benchmarks.linux_lab import check
-from skyfall.voice import Draft
+from benchmarks.voice_lab import chunks, synthesize
+from skyfall.voice import DEFAULTS, Draft, transcribe
+from skyfall.windows import compiled_helper
 
 
 # Independent of the agent's labels, menu paths and readback.
@@ -22,9 +27,25 @@ SEED = {key: True for _, key in OPTIONS.values()}
 SEED.update({"editor.tabSize": 3, "editor.lineNumbers": "relative"})
 UNDO = "Undo VS Code change"
 SAMPLE = b"Sample heading\n" + b"    Synthetic text\n"*96
+QUESTIONS = ("Is my minimap enabled", "Are breadcrumbs visible", "Is sticky scroll on")
 
 
-def exercise_options(task, home, desk, name, panel, wait):
+def display_speech(run, image, phrases):
+    """Recognize synthetic commands through the picked window's real grammar."""
+    drafts = {}
+    with compiled_helper(run, "SpeechSample") as sample, compiled_helper(run, "SpeechBridge") as engine:
+        speech_only(engine)
+        for phrase in dict.fromkeys(phrases):
+            audio = synthesize(sample, phrase.lower(), "Zira")
+            draft = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS,
+                               Event(), ask=True, browser=image)
+            check(draft.text == phrase and draft.outcome == "draft" and not draft.review_only,
+                  f"speech mismatch for {phrase} ({draft.outcome})")
+            drafts[phrase] = draft
+    return drafts
+
+
+def exercise_options(task, home, desk, name, panel, wait, speech=None):
     from skyfall import code_appearance
 
     keys = tuple(OPTIONS) if task in ("options", "options-follow") else (task.removeprefix("options-"),)
@@ -120,7 +141,6 @@ def exercise_options(task, home, desk, name, panel, wait):
     panel.auto_toggle.invoke()
     check(panel.auto_open.get(), "automatic navigation unavailable")
     if task == "options-follow":
-        from contextlib import contextmanager
         from skyfall.display_turn import helper_process
         phases = []
 
@@ -133,15 +153,16 @@ def exercise_options(task, home, desk, name, panel, wait):
                     return line
                 yield child, read
 
-        for key, question in zip(keys, ("Is the minimap on", "Are breadcrumbs visible", "Is sticky scroll on")):
+        check(speech and set(speech) == {*QUESTIONS, "Turn it off"}, "missing offline speech")
+        for key, question in zip(keys, QUESTIONS, strict=True):
             before = snapshot()
             with patch("skyfall.display_turn.helper_process", traced):
-                panel.voice_draft(Draft(question, "draft", 800, 20, True))
+                panel.voice_draft(speech[question])
                 wait()
             row = work.display_reading
             check(row and row.key == key and row.value == 1 and snapshot() == before,
                   f"read {key} failed {phases} {panel.summary.cget('text')} {panel.detail.cget('text')}")
-            panel.voice_draft(Draft("Turn it off", "draft", 800, 20, True))
+            panel.voice_draft(speech["Turn it off"])
             check(not panel.busy and not panel.automatic_action() and panel.reviewed_display == (row, 0)
                   and panel.open_button.cget("text") == "Apply change"
                   and "sync" in panel.detail.cget("text") and snapshot() == before, "voice granted a change")
@@ -160,7 +181,7 @@ def exercise_options(task, home, desk, name, panel, wait):
         panel.preview()
         submit("stale")
         check(work.code_receipt is None and not work.display_reading, "stale follow-up retained")
-        return dict(verified=keys, statuses=Counter(statuses), voice_preview=True, stale=True,
+        return dict(verified=keys, statuses=Counter(statuses), voice_preview=True, speech=len(speech), stale=True,
                     restored=True, unrelated_unchanged=True, model_calls=0)
     before = snapshot()
     # The desktop is inactive. Test the real Enter handler without moving physical focus.
