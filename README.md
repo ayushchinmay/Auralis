@@ -100,11 +100,17 @@ Rule 10 for human verification. Tested with offline puzzle fixtures.
 ![Assistant cursor at normal speed with pauses between steps](docs/cursor-live.gif)
 
 This development preview uses the Windows renderer on a sample menu.
-The compact black pointer glides to the menu row and presses briefly in place.
-Its mint glow brightens in motion. During longer waits, the dot beside the caption
+The compact dark pointer glides to the menu row and presses briefly in place.
+Its mint glow expands in motion. During longer waits, the dot beside the caption
 pulses gently while the text stays still. Try **Tour → Preview example → Start sample** to practice
 stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
+
+![Listening, thinking and running in the Windows overlay](docs/cursor-activity.gif)
+
+The mint surround responds to voice level while listening and breathes while
+thinking. The step counter appears during execution. This preview uses simulated
+microphone levels and task states.
 
 Say **If free RAM exceeds eight gigabytes, run
 routine Morning setup** after [saving a routine](docs/setup.md#save-and-run-a-routine).

@@ -385,7 +385,7 @@ internal sealed class Annotations : ApplicationContext
         {
             g.FillPath(bg, body);
             g.DrawPath(border, body);
-            if (!prompt) g.DrawEllipse(track, 17, 18, 30, 30);
+            if (!prompt && !thinking) g.DrawEllipse(track, 17, 18, 30, 30);
             if (prompt) {
                 // A speech bubble keeps review prompts distinct from verified results.
                 using (var bubble = VoiceBadge.Round(17, 19, 30, 25, 8)) {
@@ -395,12 +395,9 @@ internal sealed class Annotations : ApplicationContext
                 g.DrawLines(line, new[] {new Point(24, 44), new Point(23, 49), new Point(31, 44)});
                 for (int i = 0; i < 3; i++) g.FillEllipse(color, 23 + 7*i, 30, 4, 4);
             } else if (thinking) {
-                for (int i = 0; i < 3; i++) {
-                    double wave = frame < 0 ? 0 : Math.Max(0, Math.Sin((frame - 6*i) * Math.PI / 20));
-                    float lift = (float)(wave * wave);
-                    color.Color = Color.FromArgb(frame < 0 ? 255 : 165 + (int)(90*lift), accent);
-                    g.FillEllipse(color, 22 + 7*i - lift/2, 31 - 5*lift, 5 + lift, 5 + lift);
-                }
+                double cycle = frame < 0 ? 0 : frame / 40.0;
+                Ink.Pointer(g, new PointF(25, 26), .88f, 0,
+                            activity: .82 - .16 * Math.Cos(2 * Math.PI * cycle), phase: cycle);
             } else if (running) {
                 if (frame >= 0) {
                     double angle = frame * Math.PI / 20;

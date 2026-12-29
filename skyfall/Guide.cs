@@ -94,30 +94,39 @@ internal sealed class Ink
     }
 
     public static void Pointer(Graphics g, PointF tip, float scale, float rotation,
-                               bool left = false, bool up = false, double glow = 0)
+                               bool left = false, bool up = false, double glow = 0,
+                               double activity = 0, double phase = 0)
     {
         var state = g.Save();
         g.TranslateTransform(tip.X, tip.Y);
         g.ScaleTransform(left ? -1 : 1, up ? -1 : 1);
         g.RotateTransform(rotation);
         g.ScaleTransform(scale, scale);
-        // Keep the silhouette legible on white and dark surfaces. The soft
-        // falloff sits behind the body and disappears at the outer boundary.
+        // Expand from a quiet navigation tint to a rounded, voice-responsive bloom.
+        // Rotate the colour and contour independently of the anchored pointer.
         float flight = (float)Math.Max(0, Math.Min(1, glow));
-        float radius = 20 + 3 * flight;
-        using (var haze = new GraphicsPath())
-        {
-            haze.AddEllipse(9 - radius, 10 - radius, radius * 2, radius * 2);
-            using (var light = new PathGradientBrush(haze))
-            {
-                // PathGradientBrush interpolates from boundary to centre.
+        float bloom = (float)Math.Max(0, Math.Min(1, activity));
+        float energy = Math.Max(flight * .56f, bloom);
+        float radius = 16 + 3 * energy;
+        var petals = new PointF[24];
+        for (int i = 0; i < petals.Length; i++) {
+            double a = i * Math.PI / 12 + phase * Math.PI / 3;
+            // Broader crests and short valleys keep the lobes round at small sizes.
+            float crest = (float)Math.Cos(i * Math.PI / 2);
+            float r = radius * (1 + energy * (.132f * crest + .056f * (1 - crest * crest)));
+            petals[i] = new PointF(8 + r * (float)Math.Cos(a), 8 + r * (float)Math.Sin(a));
+        }
+        using (var haze = new GraphicsPath()) {
+            haze.AddClosedCurve(petals, .55f);
+            using (var light = new PathGradientBrush(haze)) {
+                light.CenterPoint = new PointF(8, 8);
                 light.InterpolationColors = new ColorBlend {
-                    Positions = new[] { 0f, .18f, .48f, 1f },
+                    Positions = new[] { 0f, .12f, .44f, 1f },
                     Colors = new[] {
-                        System.Drawing.Color.FromArgb(0, 48, 237, 193),
-                        System.Drawing.Color.FromArgb(5, 44, 193, 255),
-                        System.Drawing.Color.FromArgb(25 + (int)(36 * flight), 22, 230, 189),
-                        System.Drawing.Color.FromArgb(84 + (int)(40 * flight), 130, 255, 218)
+                        System.Drawing.Color.FromArgb((int)(120 * bloom), 160, 255, 222),
+                        System.Drawing.Color.FromArgb(4 + (int)(190 * energy), 75, 255, 202),
+                        System.Drawing.Color.FromArgb(32 + (int)(209 * energy), 23, 222, 182),
+                        System.Drawing.Color.FromArgb(88 + (int)(167 * energy), 51, 162, 233)
                     }
                 };
                 g.FillPath(light, haze);
@@ -139,8 +148,9 @@ internal sealed class Ink
             using (var shadow = new Pen(System.Drawing.Color.FromArgb(45, 4, 15, 22), 3))
                 g.DrawPath(shadow, p);
             g.TranslateTransform(0, -1);
-            g.FillPath(Brushes.Black, p);
-            using (var edge = new Pen(System.Drawing.Color.White, 1.6f) { LineJoin = LineJoin.Round })
+            using (var body = new SolidBrush(System.Drawing.Color.FromArgb(7, 17, 27)))
+                g.FillPath(body, p);
+            using (var edge = new Pen(System.Drawing.Color.FromArgb((int)(252 - 220 * bloom), 255, 255, 255), 1.35f) { LineJoin = LineJoin.Round })
                 g.DrawPath(edge, p);
         }
         g.Restore(state);
@@ -209,7 +219,7 @@ internal sealed class Ink
             if (box.IsEmpty) return;
             float x = box.Left;
             float y = box.Top + (float)(3 * scale * (1 - visibility));
-            float radius = Math.Min(width / 2, (detail ? 15 : 18) * scale);
+            float radius = Math.Min(width / 2, (detail ? 12 : 10) * scale);
             if (check < 0 && ink.ToArgb() == System.Drawing.Color.FromArgb(30, 112, 252).ToArgb())
                 ink = System.Drawing.Color.FromArgb(105, 238, 202);
             for (int n = 5; n >= 1; n--)
@@ -382,7 +392,9 @@ internal sealed class Ink
             float facing = left ? (up ? 180 : 90) : (up ? -90 : 0);
             Pointer(g, tip, scale * pointerSize, facing - (float)(3 * t),
                     glow: busy >= 0 ? .24 * (1 - Math.Cos(2 * Math.PI * busy)) :
-                    Follow ? Ease(progress / .18) * (1 - Ease((progress - .76) / .16)) : 0);
+                    Follow ? Ease(progress / .18) * (1 - Ease((progress - .76) / .16)) : 0,
+                    activity: busy < 0 ? 0 : .31 * (1 - Math.Cos(2 * Math.PI * busy)),
+                    phase: busy < 0 ? 0 : busy);
         }
         if (Tool == "text") tip = new PointF(tip.X - 26 * scale, tip.Y - 29 * scale);
         if (pointer && Verified)
