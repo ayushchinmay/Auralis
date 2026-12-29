@@ -721,13 +721,15 @@ static partial class TreeNav
                name == "minimap" || name == "ruler" || name == "guides";
     }
 
-    static string MarkIdentity(string[] path, List<BranchNode> opened, string name, string row)
+    static string MarkIdentity(string[] path, List<BranchNode> opened, string name, string row, bool reference = false)
     {
         // Popup HWNDs and positions can change when focus returns to Ask.
         // Bind every accessibility identity and name, even across a reopen.
         Require(menuScope != null && opened.Count >= 1 && DisplayMark(name));
         string key = started + "|" + window + "|" + thread + "|" + name + "|" + row;
         for (int i = 0; i < opened.Count; ++i) key += "|" + path[i] + "|" + opened[i].key;
+        // A reference for "turn it on" is never a SetMark approval.
+        if (reference) key = "reference|" + key;
         using (var mac = new HMACSHA256(menuScope))
             return BitConverter.ToString(mac.ComputeHash(Encoding.ASCII.GetBytes(key))).Replace("-", "").ToLowerInvariant();
     }
@@ -769,6 +771,8 @@ static partial class TreeNav
         // Neither a row label nor an action grant crosses this boundary.
         // Send the matched position in the vetted vocabulary, never a UI string.
         string suffix = optionAliases == null ? "" : " " + Array.IndexOf(optionAliases, name);
+        if (DisplayMark(name))
+            suffix += " #" + MarkIdentity(path, opened, name, row.Item1, reference: true);
         Console.WriteLine((readCheckmark ? "state " : "row ") + opened.Count + suffix);
         Console.Out.Flush();
         Require(Console.ReadLine() == (readCheckmark ? "read" : "verify"), "interrupted");

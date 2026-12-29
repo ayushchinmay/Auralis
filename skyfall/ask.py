@@ -1073,9 +1073,11 @@ class Workspace:
             return Review("navigation", *menu_path.OUTCOMES[result], result)
         trail = result.trail
         task = menu_path.edit_request(text, trail.lease.image_name())
-        if type(task) is not menu_path.Edit or task.option != trail.item or not trail.current(self):
+        if (type(task) is not menu_path.Edit or not trail.current(self)
+                or result.relative != (task.option is None)
+                or (menu_path.follow_option(self) is not trail if result.relative else task.option != trail.item)):
             raise ProbeError("tabs_stale")
-        name = menu_path.display_option(task.option)
+        name = menu_path.display_option(trail.item)
         value = "on" if task.desired else "off"
         if result.before == task.desired:
             self.session.run.emit(dict(event="menu_appearance", status="present"))
@@ -1593,6 +1595,8 @@ class Workspace:
     def preview(self, text, ai=False, *, stop=None, progress=None):
         start = time.perf_counter_ns()
         self.discard()
+        # A separate request ends the conversational menu reference.
+        self.last_menu = None
         self._verify(stop)
         from .app_guide import (browser_location, default_note, editor_hint, location, lookup, named_location,
                                 pcb_choices, question, schematic_choices)

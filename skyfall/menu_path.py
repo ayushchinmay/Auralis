@@ -21,6 +21,7 @@ OUTCOMES = {
     "located": ("Option found", "Verified the option in its open menu. No command was selected."),
     "unreadable": ("Checkmark unavailable", "The menu item has no clear on or off state. Nothing was selected."),
     "expired": ("Name the menu path", "Open the parent menu in the same app first. Follow-ups last two minutes."),
+    "no_option": ("Which setting?", "First ask about a display option in this window, such as “Is Word Wrap on?”"),
     "budget": ("Move limit reached", "The menu needs more steps. Try a shorter path or press Esc to dismiss it."),
     "not_branch": ("Command left untouched", "The item is not an expandable menu."),
     "ambiguous": ("Several matches", "More than one item has the requested name."),
@@ -35,13 +36,12 @@ _BLOCK = re.compile(r"\b(?:menu|submenu|containing|and|or|then|instead|not|never
 # Prioritize relevant families, then custom submenus, then unrelated
 # standard groups. The provider supplies the actual nesting.
 _TAG = re.compile(r"~[0-9a-f]{32}")
-DISPLAY_OPTIONS = ("Dark Mode", "Light Mode", "Grid Lines", "Snap to Grid", "Full Screen", "Word Wrap",
-                   "Line Numbers", "Presentation Mode", "High Contrast")
-_OPTION_NAMES = {name.lower(): name for name in DISPLAY_OPTIONS}
 # Keep in sync with TreeNav.DisplayMark. Inference never supplies a write target.
 EDITABLE = ("Word Wrap", "Soft Wrap", "Line Numbers", "Grid Lines", "Dark Mode",
             "Status Bar", "Minimap", "Ruler", "Guides")
 _EDITABLE = frozenset(name.lower() for name in EDITABLE)
+DISPLAY_OPTIONS = EDITABLE + ("Light Mode", "Snap to Grid", "Full Screen", "Presentation Mode", "High Contrast")
+_OPTION_NAMES = {name.lower(): name for name in DISPLAY_OPTIONS}
 _GROUPS = (
     ("view display appearance layout workspace panels window interface toolbars themes style colors fonts zoom",
      "theme colour colours color font sizes styles panes panel toolbar workspaces contrast grid dark light screen"),
@@ -95,6 +95,7 @@ class Trail:
     item: str | None = None
     scope: str | None = None
     meaning: tuple[bytes, tuple[str, ...]] | None = None
+    reference: str | None = None
 
     def current(self, work):
         return (work.check is self.lease and work.pid == self.pid and work.handle == self.handle
@@ -103,7 +104,7 @@ class Trail:
 
 @dataclass(frozen=True, repr=False)
 class Edit:
-    option: str
+    option: str | None
     desired: bool
 
 
@@ -113,6 +114,7 @@ class Snapshot:
     stamp: str
     before: bool
     undo: bool = False
+    relative: bool = False
 
     def accepts(self, work, task):
         if (not self.trail.current(work) or self.trail.item not in _EDITABLE or type(self.before) is not bool
@@ -121,7 +123,20 @@ class Snapshot:
             return False
         if self.undo:
             return task == "undo" and work.menu_receipt is self
+        if self.relative:
+            return (task == Edit(None, not self.before) and work.menu_offer is self
+                    and follow_option(work) is self.trail)
         return task == Edit(self.trail.item, not self.before) and work.menu_offer is self
+
+
+def follow_option(work):
+    """Only a verified display row in this same live session can resolve 'it'."""
+    trail = work.last_menu
+    if (type(trail) is Trail and trail.item in _EDITABLE and trail.current(work)
+            and _route(trail.labels) and trail.item not in trail.labels
+            and re.fullmatch("[0-9a-f]{32}", trail.scope or "")
+            and re.fullmatch("[0-9a-f]{64}", trail.reference or "")):
+        return trail
 
 
 def edit_request(text, image):
@@ -131,6 +146,8 @@ def edit_request(text, image):
     command = " ".join(text.lower().split()).removesuffix(".")
     if command == "undo menu change":
         return "undo"
+    if follow := re.fullmatch(r"(?:please |now )?turn (?:it|that) (on|off)", command):
+        return Edit(None, follow[1] == "on")
     match = re.fullmatch(r"(?:please )?(turn on|turn off|enable|disable) (?:the )?([a-z ]+?) "
                          r"(?:in the menu|menu option)", command)
     if match and match[2] in _EDITABLE:
@@ -242,11 +259,17 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False, inspect=Fal
     work._verify(stop)
     lease, pid, handle = work.check, work.pid, work.handle
     image = lease.image_name()
+    follow = None
     if inspect:
         task = edit_request(text, image)
         if type(task) is not Edit:
             raise ProbeError("tabs_invalid_request")
-        path = Discovery(task.option, containing=True, read=True)
+        if task.option is None:
+            follow = follow_option(work)
+            if follow is None:
+                work.last_menu = None
+                return "no_option"
+        path = Discovery(follow.item if follow else task.option, containing=True, read=True)
     else:
         path = request(text, image)
     if not path:
@@ -285,7 +308,13 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False, inspect=Fal
         previous = prior.labels if prior else ()
         if prior and containing:
             previous += (path.target,)
-        choices, preferred = path.ranked(previous)
+        if follow:
+            # No rediscovery or inference. Check every proposed step below,
+            # even if an unrelated heading has the same name.
+            choices = (follow.item, *follow.labels)
+            preferred = len(choices)
+        else:
+            choices, preferred = path.ranked(previous)
         if len(options) > 1:
             # Only the first slot denotes an option. Its alternative labels
             # cannot double as navigable headings.
@@ -300,7 +329,7 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False, inspect=Fal
     if labels is None:
         return "expired"
     limit = work.session.config["safety"]["max_batch"]
-    if len(labels) > limit:
+    if len(labels) > limit or (follow and len(follow.labels) > limit):
         return "budget"
     desktop = named_window.Desktop()
     run = work.session.run
@@ -353,6 +382,7 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False, inspect=Fal
             count = 0
             verifying = False
             matched = None
+            reference = None
             while True:
                 reply = receive(cancelled=stop)
                 if reply == "interrupted":
@@ -380,15 +410,20 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False, inspect=Fal
                     helpers.close()
                     verify()
                     if reply in ("opened", "present", "located"):
+                        keep_scope = inspect or reference or any(_TAG.fullmatch(s) for s in labels)
                         work.last_menu = Trail(lease, pid, handle, labels, monotonic(), matched,
-                                               scope if inspect or any(_TAG.fullmatch(s) for s in labels) else None, meaning)
+                                               scope if keep_scope else None, meaning, reference)
                         if inspect:
-                            return Snapshot(work.last_menu, stamp, mark.checked)
+                            return Snapshot(work.last_menu, stamp, mark.checked, relative=follow is not None)
                     return mark or reply
                 if verifying:
                     raise ProbeError("native_incomplete")
                 receipt = "state" if reading else "row"
                 index = 0
+                if containing and reply.startswith(receipt + " ") and " #" in reply:
+                    reply, reference = reply.split(" #", 1)
+                    if not re.fullmatch("[0-9a-f]{64}", reference):
+                        raise ProbeError("native_incomplete")
                 if len(options) > 1 and reply.startswith(receipt + " "):
                     answer = re.fullmatch(rf"{receipt} {len(labels)} ([0-3])", reply)
                     if not answer or int(answer[1]) >= len(options):
@@ -397,6 +432,10 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False, inspect=Fal
                     reply = f"{receipt} {len(labels)}"
                 if containing and labels and reply == f"{receipt} {len(labels)}":
                     matched = options[index]
+                    if reference and matched not in _EDITABLE:
+                        raise ProbeError("native_incomplete")
+                    if follow and (labels != follow.labels or reference != follow.reference):
+                        return "changed"
                     if progress:
                         progress(count, count, "Reading checkmark" if reading else "Checking option")
                     verify()
@@ -409,6 +448,8 @@ def navigate(work, text, boundary, stop, progress=None, *, ai=False, inspect=Fal
                     raise ProbeError("native_incomplete")
                 if choices:
                     labels = _step(reply, count, choices, labels, containing=containing)
+                    if follow and (len(labels) != count or labels != follow.labels[:count]):
+                        return "changed"
                 elif count > len(labels) or reply != f"branch {count}":
                     raise ProbeError("native_incomplete")
                 if progress:

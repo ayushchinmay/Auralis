@@ -141,6 +141,9 @@ def exercise_tree(name, home, job, task):
                    "menu-uia-path-option-mark-edit-dismiss-wrap", "menu-uia-path-option-mark-edit-dismiss-unknown",
                    "menu-uia-path-option-mark-edit-dismiss-rebuilt", "menu-uia-path-option-mark-edit-dismiss-limit",
                    "menu-uia-path-option-mark-edit-dismiss-cancel",
+                   "menu-uia-path-option-mark-edit-follow-wrap", "menu-uia-path-option-mark-edit-follow-voice",
+                   "menu-uia-path-option-mark-edit-follow-intent-unknown", "menu-uia-path-option-mark-edit-follow-replace",
+                   "menu-uia-path-option-mark-edit-follow-unknown",
                    "menu-uia-path-option-mark-intent-unknown", "menu-uia-path-option-intent-duplicate",
                    "menu-uia-path-option-intent-voice",
                    "menu-uia-path-option-mark-plain", "menu-uia-path-option-mark-stop", "menu-uia-path-option-mark-drift",
@@ -1144,8 +1147,37 @@ def exercise_tree(name, home, job, task):
                 return [r["status"] for r in run.events if r["event"] == "menu_appearance"]
 
             wrap = task.endswith("-wrap")
-            command = "Turn on Word Wrap in the menu" if wrap else "Turn off Dark Mode in the menu"
+            follow = "-follow-" in task
+            option = "Soft Wrap" if menu_purpose else "Word Wrap" if wrap else "Dark Mode"
+            value = "on" if wrap else "off"
+            explicit = f"Turn {value} {option} in the menu"
+            command = f"Turn it {value}" if follow else explicit
             changed = "1" if wrap else "0"
+            if follow:
+                if menu_purpose:
+                    panel.ai.set(True)
+                    panel.change_ai()
+                request = ("Is the menu option to wrap long lines checked" if menu_purpose else
+                           f"Which menu has {option}" if task.endswith("-unknown") else f"Is {option} on")
+                panel.text.set(request)
+                panel.open_button.invoke()
+                wait()
+                prior = paths.follow_option(panel.work)
+                check(prior and prior.item == option.lower() and not panel.work.menu_offer and not observed()
+                      and "Turn it on" in panel.detail.cget("text"), f"missing reference {panel.summary.cget('text')}")
+                check(calls.call_count == int(menu_purpose), "unexpected inference")
+                if menu_purpose:
+                    panel.ai.set(False)
+                    panel.change_ai()
+                    wait()
+                    check(session.router is None and not session.models.failed.is_set(), "menu inference not released")
+                focus.clear()
+                if task.endswith("-replace"):
+                    (home/"swap.flag").touch()
+                    await_event(lambda: (home/"swapped.flag").exists())
+                else:
+                    (home/"dismiss-path.flag").touch()
+                    await_event(lambda: state()[2] == 0)
             panel.text.set(command)
             panel.preview()
             check(panel.navigation_action() == "Review menu" and panel.open_button.cget("text") == "Find setting"
@@ -1162,6 +1194,17 @@ def exercise_tree(name, home, job, task):
                 panel.open_destination(automatic=True)
             wait()
             check(not observed() and not state()[-1], "discovery changed a menu")
+            if follow:
+                check(calls.call_count == int(menu_purpose), "follow-up used inference")
+                if task.endswith("-replace"):
+                    check(status() == ["unavailable"] and not panel.reviewed_menu and not panel.work.menu_offer
+                          and not panel.work.last_menu and panel.summary.cget("text") == "Menu changed",
+                          "offered a change to a different row")
+                    results.extend(status())
+                    return
+                check(panel.reviewed_menu and panel.reviewed_menu.relative
+                      and panel.reviewed_menu.trail.reference == prior.reference
+                      and panel.summary.cget("text") == f"Turn {option} {value}?", "unbound review")
             if task.endswith(("-plain", "-duplicate")):
                 check(not panel.work.menu_offer and not panel.reviewed_menu and status() == ["unavailable"],
                       f"unsafe offer {status()}")
@@ -1181,7 +1224,7 @@ def exercise_tree(name, home, job, task):
             elif task.endswith("-drift"):
                 (home/"flip-check.flag").touch()
                 await_event(lambda: (home/"flipped.flag").exists())
-            else:
+            elif not follow:
                 (home/"dismiss-path.flag").touch()
                 await_event(lambda: state()[2] == 0)
             if task.endswith(("-stop", "-dismiss-cancel")):
@@ -1240,6 +1283,9 @@ def exercise_tree(name, home, job, task):
             check(status() == ["preview", "changed"] and observed() == changed and panel.work.menu_receipt,
                   f"change failed {status()} {observed()} {state()} {panel.summary.cget('text')}")
             focus.clear()
+            if follow:
+                check(not panel.automatic_action() and not paths.follow_option(panel.work), "reused pronoun")
+                panel.text.set(explicit)
             panel.open_button.invoke()
             wait()
             check(status()[-1] == "present" and observed() == changed and not panel.reviewed_menu, "already set")
@@ -1261,8 +1307,11 @@ def exercise_tree(name, home, job, task):
                 lines = list(map(int, (home/"lines.txt").read_text().splitlines()))
                 check(len(lines) == 3 and lines[0] == lines[-1] == 1 and lines[1] > 1, f"wrong layout {lines}")
                 stop_metrics["line_counts"] = lines
+            if follow:
+                check(calls.call_count == int(menu_purpose), "replay used inference")
             check(not state()[-1] and not any(s in str(run.events).lower() for s in
-                  ("dark mode", "word wrap", "pigment library", "long sentence")), "command or leaked label")
+                  ("dark mode", "word wrap", "soft wrap", "long lines", "pigment library", "long sentence")),
+                  "command or leaked label")
             results.extend(status())
 
         def menu_path():

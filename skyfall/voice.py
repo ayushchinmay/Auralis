@@ -566,12 +566,17 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                 from .menu_intent import VOICE as menu_questions
                 from .menu_path import DISPLAY_OPTIONS, EDITABLE
                 phrases.update((question.lower(), question) for question in menu_questions)
+                for pronoun in ("it", "that"):
+                    for value in ("on", "off"):
+                        for prefix in ("Turn", "Now turn"):
+                            prompt = f"{prefix} {pronoun} {value}"
+                            phrases[prompt.lower()] = prompt
                 for option in EDITABLE:
                     for value in ("on", "off"):
                         prompt = f"Turn {value} {option} in the menu"
                         phrases[prompt.lower()] = prompt
                 for option in DISPLAY_OPTIONS:
-                    verb = "Are" if option in ("Grid Lines", "Line Numbers") else "Is"
+                    verb = "Are" if option in ("Grid Lines", "Line Numbers", "Guides") else "Is"
                     for prompt in (f"Open the menu containing {option}", f"Which menu has {option}",
                                    f"Where is the {option} option", f"{verb} {option} on",
                                    f"{verb} {option} checked"):

@@ -181,6 +181,80 @@ class MenuPathTests(TestCase):
         self.assertEqual(self.navigate(text=query), "unclear")
         self.assertIsNone(self.work.last_menu)
 
+    def test_voice_follow_up_rechecks_the_exact_alias_without_repeating_inference(self):
+        router = self.local_model("word_wrap")
+        tag = "~" + "a"*32
+        ref, stamp = "b"*64, "c"*64
+        self.navigate([f"explore 1 {tag}", f"state 1 2 #{ref}", "unchecked"],
+                      text="Is the menu option to wrap long lines checked?", ai=True)
+        prior = menu_path.follow_option(self.work)
+        self.assertEqual(prior.item, "soft wrap")
+        self.assertFalse(hasattr(prior, "checked"))
+        self.assertNotIn(ref, repr(prior))
+        voice_commands = voice.vocabulary(False, ask=True, browser="desktop-tabs")
+        command = voice_commands["now turn it on"]
+        self.pipe = BytesIO()
+        snap = self.navigate(["seek 1 1", f"state 1 #{ref}", "unchecked " + stamp],
+                             text=command, inspect=True, ai=True)
+        self.assertEqual(snap.trail.scope, prior.scope)
+        self.assertEqual(snap.trail.labels, (tag,))
+        self.assertEqual(snap.trail.item, "soft wrap")
+        self.assertEqual(snap.stamp, stamp)
+        self.assertEqual(self.pipe.getvalue().splitlines()[1:], [b"go", b"read"])
+        self.assertNotIn(ref.encode(), self.pipe.getvalue())
+        self.assertNotIn(b"toggle", self.pipe.getvalue())
+        self.assertFalse(snap.accepts(self.work, menu_path.edit_request(command, APP)))
+        self.work.menu_offer = snap
+        for other in ("Turn that off", "Turn on Soft Wrap in the menu", "Undo menu change"):
+            self.assertFalse(snap.accepts(self.work, menu_path.edit_request(other, APP)))
+        self.pipe = BytesIO()
+        self.assertEqual(self.navigate(["branch 1", "ready unchecked " + stamp, "verified checked"],
+                                       text=command, change=snap), "changed")
+        self.assertEqual(self.pipe.getvalue().splitlines()[1:], [b"go", b"toggle"])
+        self.assertNotIn(ref.encode(), self.pipe.getvalue())
+        self.assertIsNone(menu_path.follow_option(self.work))
+        self.assertEqual(self.navigate(text=command, change=snap), "stale")
+        router.choose.assert_called_once()
+
+    def test_follow_up_cannot_search_other_branches_or_accept_another_row(self):
+        ref = "a"*64
+        self.navigate(["seek 1 1", "seek 2 2", "row 2 #" + ref, "located"], text="Which menu has Dark Mode?")
+        prior = menu_path.follow_option(self.work)
+        for replies, grants in ((["seek 1 2"], 0), (["seek 1 1", "back 2"], 1),
+                                (["seek 1 1", "state 1 #" + ref], 1),
+                                (["seek 1 1", "seek 2 2", "state 2"], 2),
+                                (["seek 1 1", "seek 2 2", "state 2 #" + "f"*64], 2)):
+            self.work.last_menu = prior
+            self.pipe = BytesIO()
+            self.assertEqual(self.navigate(replies, text="Turn that off", inspect=True), "changed")
+            self.assertEqual(self.pipe.getvalue().splitlines()[1:], [b"go"]*grants)
+            self.assertIsNone(self.work.last_menu)
+        self.work.session.model_call.assert_not_called()
+
+    def test_follow_up_requires_a_recent_display_row_in_the_same_picked_window(self):
+        self.navigate(["seek 1 1", "state 1 #" + "d"*64, "checked"], text="Is the Minimap on?")
+        prior = menu_path.follow_option(self.work)
+        self.focus.reset_mock()
+        for trail in (None, replace(prior, pid=99), replace(prior, handle=40), replace(prior, lease=object()),
+                      replace(prior, created=prior.created-121), replace(prior, reference=None),
+                      replace(prior, scope=None), replace(prior, item="full screen"), replace(prior, item=None)):
+            self.work.last_menu = trail
+            self.assertEqual(self.navigate(text="Turn it off", inspect=True, ai=True), "no_option")
+        self.focus.assert_not_called()
+        self.work.session.model_call.assert_not_called()
+        for text in ("turn it on and save", "turn it off please then send", "turn it on\n", "toggle it", "turn it"):
+            self.assertIsNone(menu_path.edit_request(text, APP))
+        for app in ("chrome.exe", "code.exe", "bitwarden.exe", None):
+            self.assertIsNone(menu_path.edit_request("Turn it on", app))
+
+    def test_follow_up_rejects_a_reference_on_uneditable_rows_or_malformed_proof(self):
+        for option, token in (("Full Screen", "a"*64), ("Word Wrap", "x"*64), ("Word Wrap", "1"*63)):
+            self.pipe = BytesIO()
+            with self.assertRaisesRegex(ProbeError, "native_incomplete"):
+                self.navigate(["seek 1 1", "state 1 #" + token], text=f"Is {option} on?")
+            self.assertNotIn(b"read", self.pipe.getvalue().splitlines()[1:])
+            self.assertIsNone(menu_path.follow_option(self.work))
+
     def test_unlisted_purpose_must_retain_the_users_words(self):
         router = self.local_model(None)
         query = "Find the menu option for image rotation"

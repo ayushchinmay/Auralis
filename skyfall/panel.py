@@ -933,7 +933,8 @@ class Panel(RoutinePanel):
         if navigation is None:
             return
         if (self.closing or self.stop.is_set() or not draft or not draft.text or draft.review_only
-                or not (menu_path.request(draft.text, self.target_image) or tree_request(draft.text, self.target_image))):
+                or not (menu_path.request(draft.text, self.target_image) or tree_request(draft.text, self.target_image)
+                        or isinstance(menu_path.edit_request(draft.text, self.target_image), menu_path.Edit))):
             navigation.retire.set()
 
     def voice_progress(self, *, finished=False):
@@ -1159,8 +1160,10 @@ class Panel(RoutinePanel):
                          or bool(menu_path.remembered(self.work, path))))
         if action == "Review menu":
             # Enter and voice may inspect, never approve the write.
-            return (self.auto_open.get() is True and self.reviewed_menu is None and
-                    isinstance(menu_path.edit_request(self.text.get(), self.target_image), menu_path.Edit))
+            task = menu_path.edit_request(self.text.get(), self.target_image)
+            return (self.auto_open.get() is True and self.reviewed_menu is None
+                    and isinstance(task, menu_path.Edit)
+                    and (task.option is not None or menu_path.follow_option(self.work) is not None))
         if action == "Open page":
             return _tree_allowed(self) and self.auto_open.get() is True
         if action in TAB_ACTIONS:
@@ -1641,6 +1644,13 @@ class Panel(RoutinePanel):
             self.message(f"Restore {name} to {value}?", "Check the menu and restore only the last verified change.")
             self.reviewed_menu = saved
         elif task:
+            if task.option is None:
+                trail = menu_path.follow_option(self.work)
+                if not trail:
+                    return self.message(*menu_path.OUTCOMES["no_option"])
+                name = menu_path.display_option(trail.item)
+                return self.message(f"Check {name}", menu_path.display_path(trail.labels) +
+                                    f" → {name}. Verify this option again before changing it.")
             name = menu_path.display_option(task.option)
             self.message(f"Check {name}", "Find the option in the picked window. Review the live checkmark before changing it.")
 
@@ -2128,6 +2138,9 @@ class Panel(RoutinePanel):
                 if result.outcome in ("opened", "present", "located") and isinstance(trail, menu_path.Trail) and trail.current(self.work):
                     path = menu_path.display_path(trail.labels)
                     if trail.item:
+                        if menu_path.follow_option(self.work):
+                            return self.message(result.title, path + " → " + menu_path.display_option(trail.item) +
+                                                "\nTry “Turn it on” or “Turn it off” to review a change.")
                         return self.message(result.title, path + " → " + menu_path.display_option(trail.item) +
                                             "\nNo option selected. Press Esc to close the menu.")
                     return self.message(result.title, path + "\nPress Esc to close the menu.")
