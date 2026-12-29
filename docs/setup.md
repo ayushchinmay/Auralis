@@ -3075,6 +3075,14 @@ It can scroll once and briefly underline a match. It skips editable fields.
 Use 3 to 64 English letters, spaces or hyphens inside the quotes. A page
 can observe scrolling. Do not include private information in commands.
 
+**Development branch** Say **Find the last occurrence of action items in
+the meeting notes tab in Chrome** or name Edge. For other phrases, type
+**Find the last "delivery time" after "shipping details" on this page in Edge**.
+The assistant searches accessible static text in reading order. It skips
+forms and embedded pages. A last-match search stops if the scan exceeds
+650 elements or 64 matches. It cannot see entries the site hasn't loaded.
+Undo restores the previous tab. The scroll position stays changed.
+
 In Windows 0.188.0, try **Find the third "shipping details"
 on this page in Chrome**. You can specify first, second, third, fourth or
 fifth. The cursor counts accessible matches from the start of the document.

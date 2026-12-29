@@ -740,6 +740,14 @@ or enable automatic navigation. The cursor scrolls once if needed and
 briefly underlines the first accessible match. Moving the mouse or pressing
 Esc interrupts the search. A scroll that already happened stays in place.
 
+**Development branch** Say **Find the last occurrence of action items in
+the meeting notes tab in Chrome** or name Edge. For other phrases, type
+**Find the last "delivery time" after "shipping details" on this page in Edge**.
+The assistant searches accessible static text in reading order. It skips
+forms and embedded pages. A last-match search stops if the scan exceeds
+650 elements or 64 matches. It cannot see entries the site hasn't loaded.
+Undo restores the previous tab. The scroll position stays changed.
+
 In Windows 0.188.0, try **Find the second occurrence of
 "shipping details" on this page in Edge**. You can request the first
 through fifth match. The assistant counts non-overlapping matches in

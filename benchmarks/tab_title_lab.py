@@ -18,7 +18,7 @@ def pages(home):
     for index, title in enumerate(("Project Atlas - GitHub", "Project Alpine", "Workshop Notes - Meeting Notes", "Studio 2026")):
         path = home/("page%d.html" % index)
         with path.open("x", encoding="utf-8") as f:
-            passage = ('<div style="height:1900px"></div><p>Travel budget and lodging costs</p><p>Action items</p>'
+            passage = ('<p>Earlier action items</p><div style="height:1900px"></div><p>Travel budget and lodging costs</p><p>Action items</p>'
                        if title.startswith("Workshop Notes") else "")
             f.write(PAGE.replace("OCU test ready", title).replace("<script>", DECOY+passage+"<script>"))
         yield path.as_uri()
@@ -126,11 +126,14 @@ def exercise(desk, name, pid, hwnd, app, compact):
                 from skyfall import voice
                 passage = None
                 if hasattr(voice, "passage_commands"):
-                    audio = synthesize(sample, "find action items in the meeting notes tab in "+app.lower(), "Zira")
+                    # Older installed builds only recognize the first-match phrase.
+                    prefix = ("the last occurrence of " if any("last occurrence" in words
+                              for words, _ in voice.passage_commands("named")) else "")
+                    audio = synthesize(sample, "find " + prefix + "action items in the meeting notes tab in "+app.lower(), "Zira")
                     passage = transcribe(engine, lambda: nullcontext(chunks(audio, False)), False, DEFAULTS, Event(),
                                          ask=True, browser="named")
-                    check(passage.text == 'Find "action items" in the meeting notes tab in '+app,
-                          "passage voice mismatch")
+                    check(passage.text == 'Find ' + prefix + '"action items" in the meeting notes tab in '+app
+                          and not passage.review_only, "passage voice mismatch")
             panel.voice_draft(draft)
             check(not panel.busy and not panel.auto_open.get(), "voice triggered without permission")
             panel.preview()

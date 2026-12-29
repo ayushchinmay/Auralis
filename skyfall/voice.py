@@ -326,6 +326,8 @@ def passage_commands(browser):
         "action items": "meeting notes", "agenda": "meeting notes",
     }
     for suffix in ((" in Chrome", " in Edge") if browser == "named" else ("",)):
+        yield ("find the last occurrence of action items in the meeting notes tab" + suffix.lower(),
+               'Find the last occurrence of "action items" in the meeting notes tab' + suffix)
         for phrase, title in examples.items():
             for scope in ("on this page", f"in the {title} tab"):
                 yield f"find {phrase} {scope}{suffix.lower()}", f'Find "{phrase}" {scope}{suffix}'

@@ -15,7 +15,7 @@ from .windows import compiled_helper, helper_process
 
 _ORDINALS = ("first", "second", "third", "fourth", "fifth")
 _COMMAND = re.compile(
-    r'(?:please )?(?:find|locate|highlight) (?:(?:the )?(first|second|third|fourth|fifth) (?:occurrence of )?|the phrase )?'
+    r'(?:please )?(?:find|locate|highlight) (?:(?:the )?(first|second|third|fourth|fifth|last) (?:occurrence of )?|the phrase )?'
     r'"([a-z][a-z -]{1,62}[a-z])"(?: after "([a-z][a-z -]{1,62}[a-z])")? '
     r'on (?:this|the) page(?: in (google chrome|chrome|microsoft edge|edge))?[.!?]?', re.I | re.ASCII)
 _PRIVATE = re.compile(r"\b(?:passwords?|passcodes?|credentials?|secrets?|tokens?|pin|login|api key|private key)\b", re.I)
@@ -24,7 +24,7 @@ _PRIVATE = re.compile(r"\b(?:passwords?|passcodes?|credentials?|secrets?|tokens?
 class PageSearch(NamedTuple):
     app: str
     phrase: str
-    ordinal: int
+    ordinal: int | str
     after: str | None
 
     def __repr__(self):
@@ -43,7 +43,8 @@ def request(text, image=None):
         if not picked or (app and app != picked):
             return None
         app = picked
-    ordinal = _ORDINALS.index((match[1] or "first").lower()) + 1
+    position = (match[1] or "first").lower()
+    ordinal = "last" if position == "last" else _ORDINALS.index(position) + 1
     return PageSearch(app, match[2], ordinal, match[3]) if app else None
 
 
@@ -69,7 +70,7 @@ def spoken_request(text, image=None):
     # review-only path may repair it, after a complete page or tab scope.
     text = re.sub(r"\b(page|tab) and (chrome|edge)$", r"\1 in \2", text)
     match = re.fullmatch(
-        r'find (?:the (first|second|third|fourth|fifth) occurrence of )?'
+        r'find (?:the (first|second|third|fourth|fifth|last) occurrence of )?'
         r'([a-z ]+?) (on this page|in the [a-z ]+? tab)( in (?:google chrome|chrome|microsoft edge|edge))?',
         text)
     if not match:
@@ -144,7 +145,8 @@ def locate(work, text, boundary, stop):
                 guard.check()
                 if stop.is_set():
                     raise ProbeError("tabs_cancelled")
-            fields = [str(task.ordinal).encode("ascii"), b64encode(task.phrase.encode("ascii"))]
+            position = b"L" if task.ordinal == "last" else str(task.ordinal).encode("ascii")
+            fields = [position, b64encode(task.phrase.encode("ascii"))]
             if task.after:
                 fields.append(b64encode(task.after.encode("ascii")))
             child.stdin.write(b" ".join(fields) + b"\n")
@@ -165,6 +167,8 @@ def locate(work, text, boundary, stop):
         if state == "cancelled":
             raise ProbeError("tabs_cancelled")
         allowed = ("opened", "changed", "unavailable") if scrolling else ("missing", "present", "changed", "unavailable")
+        if not scrolling and task.ordinal == "last" and state == "limit":
+            allowed += ("limit",)
         if state not in allowed:
             raise ProbeError("native_incomplete")
         run.emit(dict(event="browser_navigation", action="pagetext", status=state))

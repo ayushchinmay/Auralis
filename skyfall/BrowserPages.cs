@@ -153,11 +153,19 @@ static partial class BrowserNav
         return null;
     }
 
+    sealed class SearchLimit : Exception { }
+
     static AutomationElement FindOccurrence(AutomationElement doc, string phrase, int remaining,
                                             string after, out AutomationElement anchor, out int local)
     {
         anchor = null;
         local = 0;
+        // A last match is valid only after a complete bounded traversal.
+        // TextHit consumes non-overlapping hits, including repeated phrases
+        // in one text node. Abort on the 65th rather than returning a prefix.
+        bool last = remaining == -1;
+        AutomationElement candidate = null;
+        if (last) remaining = 65;
         var pending = new Stack<AutomationElement>();
         pending.Push(doc);
         int budget = 650;
@@ -172,13 +180,21 @@ static partial class BrowserNav
                 }
                 int index = remaining;
                 if (TextHit(item, phrase, ref remaining, item == anchor ? after : null) != null) {
+                    if (last) throw new SearchLimit();
                     local = index;
                     return item;
+                }
+                if (last && remaining < index) {
+                    local = index - remaining;
+                    candidate = item;
                 }
                 continue;
             }
             var children = Children(item);
-            if ((budget -= children.Length) < 0) break;
+            if ((budget -= children.Length) < 0) {
+                if (last) throw new SearchLimit();
+                break;
+            }
             for (int i = children.Length - 1; i >= 0; --i) {
                 var c = children[i].Cached;
                 if (c.ProcessId != pid || c.IsPassword) continue;
@@ -188,7 +204,7 @@ static partial class BrowserNav
                     pending.Push(children[i]);
             }
         }
-        return null;
+        return candidate;
     }
 
     static string SearchPhrase(string encoded)
@@ -205,8 +221,8 @@ static partial class BrowserNav
     {
         var line = Console.ReadLine();
         Require(line != null && line.Length >= 6 && line.Length <= 179 && line[1] == ' ' &&
-                line[0] >= '1' && line[0] <= '5');
-        int ordinal = line[0] - '0';
+                (line[0] == 'L' || (line[0] >= '1' && line[0] <= '5')));
+        int ordinal = line[0] == 'L' ? -1 : line[0] - '0';
         var fields = line.Substring(2).Split(' ');
         Require(fields.Length == 1 || fields.Length == 2);
         string phrase = SearchPhrase(fields[0]);
@@ -302,7 +318,7 @@ static partial class BrowserNav
             (float)match.X, (float)match.Y, (float)match.Width, (float)match.Height));
         var screen = System.Windows.Forms.Screen.FromRectangle(box).Bounds;
         Require(screen.Contains(box));
-        var mark = Ink.ForControl("pen", box, screen, ordinal == 1 ? "Text found" : "Match " + ordinal);
+        var mark = Ink.ForControl("pen", box, screen, ordinal == -1 ? "Last match" : ordinal == 1 ? "Text found" : "Match " + ordinal);
         float scale = Math.Min(2f, Math.Max(1f, GetDpiForWindow(root) / 96f));
         // Keep the underline only while the same range is in the same place.
         var frame = InkLayer.DrawingBounds(mark, screen, scale);

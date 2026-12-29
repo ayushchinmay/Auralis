@@ -154,6 +154,8 @@ def observe(name, home, app, compact, spoken=False, address_voice=False, marks=F
                         '<div style="height:1900px"></div><p>Third marzipan example.</p>'
                         '<p id="ref">Vanishing reference</p><div style="height:1900px"></div>'
                         '<p id="end">Final biscuit</p>'
+                        '<p>Action items more action items</p>'
+                        '<input value="Action items"><p>' + 'too many ' * 65 + '</p>'
                         '<script>addEventListener("scroll",()=>{'
                         'if(document.getElementById("end").getBoundingClientRect().top<innerHeight)'
                         'document.getElementById("ref").textContent="Replaced";});'

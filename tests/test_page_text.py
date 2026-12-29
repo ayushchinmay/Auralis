@@ -65,8 +65,24 @@ class PageText(TestCase):
             self.assertEqual(page_text.request(command, "chrome.exe"), ("chrome", "shipping details", n, None))
             self.assertFalse(page_text.request(command + " in Edge", "chrome.exe"))
             self.assertFalse(page_text.request(command.replace("shipping details", "private key"), "chrome.exe"))
-        for word in ("sixth", "last", "0", "all", "second and third"):
+        for word in ("sixth", "0", "all", "second and third"):
             self.assertIsNone(page_text.request(QUERY.replace("Find ", f"Find the {word} "), "chrome.exe"))
+
+    def test_last_match_stays_scoped_and_uses_a_distinct_wire_command(self):
+        query = 'Find the last occurrence of "shipping details" after "returns" on this page'
+        self.assertEqual(page_text.request(query, "chrome.exe"), ("chrome", "shipping details", "last", "returns"))
+        self.assertIsNone(page_text.request(query.replace("returns", "password"), "chrome.exe"))
+        self.assertIsNone(page_text.request(query + " in Edge", "chrome.exe"))
+        self.assertEqual(self.exchange(["ready", "opened"], query=query), "opened")
+        self.assertEqual(self.pipe.getvalue(), b"L " + b64encode(b"shipping details") + b" " +
+                         b64encode(b"returns") + b"\nscroll\n")
+        self.assertEqual(self.exchange(["limit"], query=query), "limit")
+        self.assertNotIn(b"scroll", self.pipe.getvalue())
+        with self.assertRaisesRegex(ProbeError, "native_incomplete"):
+            self.exchange(["limit"], query=QUERY)
+        spoken = "find the last occurrence of shipping details in the orders tab in edge"
+        command = page_text.spoken_request(spoken)
+        self.assertEqual(page_text.tab_request(command)[0], ("msedge", "shipping details", "last", None))
 
     def test_context_search_is_scoped_and_private(self):
         query = 'Find the second "shipping details" after "international rates" on this page'

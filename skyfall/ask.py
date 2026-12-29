@@ -489,6 +489,7 @@ class Workspace:
             "tab_unavailable": ("Tabs unavailable", "Use a regular window with visible horizontal tabs."),
             "opened": ("Text found", "Scrolled to the requested match and underlined it."),
             "present": ("Text found", "Underlined the matching passage in view."),
+            "limit": ("Last match unconfirmed", "The page has too many elements or matches. Try a numbered occurrence."),
             "missing": ("No match in checked text", "Try fewer words. Forms and some page content are skipped."),
             "changed": ("Check the page", "The match moved or could not be verified after scrolling."),
             "unavailable": ("Page unavailable", "Use one normal browser window with accessible, read-only text."),

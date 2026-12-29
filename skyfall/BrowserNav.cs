@@ -651,6 +651,7 @@ static partial class BrowserNav
                         if (selected == null) return 0;
                     }
                     try { Console.WriteLine(LocateText(selected)); }
+                    catch (SearchLimit) { Console.WriteLine(stage == "scroll" ? "changed" : "limit"); }
                     catch (Exception) {
                         Console.WriteLine(cancel.WaitOne(0) || InputTick() != menuTick.Value ? "cancelled" :
                                           stage == "scroll" ? "changed" : "unavailable");

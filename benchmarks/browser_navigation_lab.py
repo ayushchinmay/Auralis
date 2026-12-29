@@ -88,7 +88,7 @@ def text_trial(desk, name, pid, hwnd, window, app):
 
                 first = None
                 for ordinal, expected in (("first", "present"), ("second", "present"), ("fourth", "missing"),
-                                          ("third", "opened"), ("second", "opened")):
+                                          ("last", "opened"), ("third", "present"), ("second", "opened")):
                     lab.isolated(desk, name)
                     command = f'Find the {ordinal} occurrence of "marzipan example" on this page in {app}'
                     centers = []
@@ -128,6 +128,23 @@ def text_trial(desk, name, pid, hwnd, window, app):
                 check(result.outcome == "changed" and not centers and window() == [(hwnd, pid)],
                       f"{app} stale reference accepted: {result.outcome}")
                 states.append(result.outcome)
+                for query, expected in (
+                        ('the last "too many"', "limit"),
+                        ('the last "action items" after "Hidden biscuit"', "missing"),
+                        ('the first "action items"', "present"),
+                        ('the last "action items" after "Final biscuit"', "present")):
+                    lab.isolated(desk, name)
+                    centers = []
+                    with patch.object(page_text, "helper_process", observe_layer):
+                        result = work.locate_text(f'Find {query} on this page', boundary=boundary, stop=ApprovalStop())
+                    check(result.outcome == expected and window() == [(hwnd, pid)], f"{app} last match: {result.outcome}")
+                    if expected != "present":
+                        check(not centers, "overlay despite missing or incomplete scan")
+                    elif "first" in query:
+                        start_center = centers[-1]
+                    else:
+                        check(centers[-1] > start_center + 40, "last match did not advance within a paragraph")
+                    states.append(result.outcome)
             check(not session.router and not any(word in str(run.events).lower()
                   for word in ("biscuit", "marzipan", "vanishing")), "unexpected inference or text retained")
     run.finish(False)
