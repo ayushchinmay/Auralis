@@ -125,6 +125,7 @@ class Workspace:
         self.tab_replay = ""
         self.tree_replay = ""
         self.preference_heading = None
+        self.preference_trail = None
         self.last_menu = None
         self.menu_hints = None
         self.settings_dialog = None
@@ -206,6 +207,7 @@ class Workspace:
         self.app_replay = None
         self.plan_memory.clear()
         self.preference_heading = None
+        self.preference_trail = None
         self.last_menu = None
         self.menu_hints = None
         self.settings_dialog = None

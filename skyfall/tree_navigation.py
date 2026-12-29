@@ -412,6 +412,8 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
                     if workspace is not None:
                         guard.preferred = workspace.preference_heading
                         workspace.preference_heading = None
+                        guard.order_menus(lease, workspace.preference_trail)
+                        workspace.preference_trail = None
                     if (locate or explicit_dialog) and workspace is not None:
                         channel = _take_standby(workspace, helpers, program, run, stop)
                     if channel is not None:
@@ -493,6 +495,7 @@ def _navigate(run, app, pid, handle, lease, goal, limit, boundary, stop, verify_
             if workspace is not None and opening_settings and result in ("opened", "present"):
                 # A hint only. Re-read every identity and menu item next time.
                 workspace.preference_heading = guard.heading
+                workspace.preference_trail = guard.verified_trail(lease)
             if (workspace is not None and (direct or locate or workspace.settings_dialog is not None)
                     and result in ("opened", "present") and not stop.is_set() and workspace.tree_standby is None):
                 prepare_standby(workspace)

@@ -119,6 +119,9 @@ def exercise_tree(name, home, job, task):
                    "menu-bar", "menu-bar-duplicate", "menu-stale", "menu-uia", "menu-uia-stop",
                    "menu-uia-deep", "menu-uia-deep-stop", "menu-uia-deep-stale", "menu-uia-deep-duplicate",
                    "menu-uia-deep-budget", "menu-uia-busy",
+                   "menu-uia-scan", "menu-uia-scan-known", "menu-uia-scan-back",
+                   "menu-uia-scan-generic", "menu-uia-scan-duplicate", "menu-uia-scan-budget",
+                   "menu-uia-scan-stale", "menu-uia-scan-toggle", "menu-uia-scan-stop",
                    "menu-uia-path", "menu-uia-path-stop", "menu-uia-path-duplicate", "menu-uia-path-stale",
                    "menu-uia-path-toggle", "menu-uia-path-leaf", "menu-uia-path-voice",
                    "menu-uia-path-find", "menu-uia-path-find-moved", "menu-uia-path-find-back",
@@ -233,7 +236,7 @@ def exercise_tree(name, home, job, task):
                 stamp("read")
                 reply = receive(**options)
                 kind = reply.partition(" ")[0] if reply else "eof"
-                stamp(kind if kind in {"expand", "invoke", "dispatched", "inspect", "visit", "seek", "explore", "row", "located",
+                stamp(kind if kind in {"expand", "scan", "return", "invoke", "dispatched", "inspect", "visit", "seek", "explore", "row", "located",
                                        "reached", "present", "opened", "eof"} else "reply")
                 return reply
 
@@ -326,7 +329,8 @@ def exercise_tree(name, home, job, task):
             durations.append(round((time.perf_counter() - started) * 1000))
             started = 0
             rows = [e["status"] for e in run.events[start:] if e["event"] == "tree_navigation"]
-            check(rows == [status], f"expected {status}, received {rows}, state {state()}, {panel.summary.cget('text')}")
+            check(rows == [status], f"expected {status}, received {rows}, state {state()}, "
+                  f"{[s for s, _ in traces[-1] if s not in ('pipe','read')]}, {panel.summary.cget('text')}")
             results.append(status)
 
         def relocate():
@@ -1376,12 +1380,13 @@ def exercise_tree(name, home, job, task):
                 results.append(review.outcome)
                 stop_metrics['stop_ms'] = elapsed
                 return
-            if task == "menu-uia-deep-budget":
+            if task in ("menu-uia-deep-budget", "menu-uia-scan-budget"):
                 with patch.dict(config["safety"], max_batch=3):
                     navigate(text, "menu_limit")
                 check(state() == (1,0,0,0,0,0,0) and not panel.work.tree_replay, "nested menu overspent")
                 return
             if task in ("menu-bar-qualified-stale", "menu-bar-stop", "menu-bar-gear-stale", "menu-bar-gear-stop",
+                        "menu-uia-scan-stop", "menu-uia-scan-stale", "menu-uia-scan-toggle",
                         "menu-native-stale", "menu-native-stop",
                         "menu-uia-deeper-stop", "menu-uia-deeper-stale", "menu-uia-deeper-toggle",
                         "menu-uia-deep-stop", "menu-uia-deep-stale", "menu-stop", "menu-stale",
@@ -1405,6 +1410,9 @@ def exercise_tree(name, home, job, task):
                 expected = "interrupted" if task.endswith("-stop") else "changed"
                 if task.startswith("menu-native-"):
                     check(steps == ["Checking app preferences", "Opening Preferences"], "unexpected app heading")
+                elif task.startswith("menu-uia-scan"):
+                    check(steps == ["Checking app menu", "Checking submenu", "Opening Preferences"],
+                          "missed discovery or leaked a heading")
                 elif task.startswith("menu-nested-deep"):
                     check(steps == ["Checking File → Preferences → Options", "Opening Settings"], f"wrong route {steps}")
                 elif task.startswith("menu-uia-deeper"):
@@ -1420,10 +1428,12 @@ def exercise_tree(name, home, job, task):
                       f"stop failed {review.outcome} {steps} {state()}")
                 results.append(review.outcome)
                 return
-            if task in ("menu-uia-qualified-duplicate", "menu-uia-deep-duplicate", "menu-uia-toggle", "menu-uia-disabled",
+            if task in ("menu-uia-scan-generic", "menu-uia-scan-duplicate",
+                        "menu-uia-qualified-duplicate", "menu-uia-deep-duplicate", "menu-uia-toggle", "menu-uia-disabled",
                         "menu-uia-duplicate", "menu-uia-missing", "menu-uia-forms"):
                 expected = {"menu-uia-qualified-duplicate": "ambiguous", "menu-uia-deep-duplicate": "ambiguous", "menu-uia-duplicate": "ambiguous",
                             "menu-uia-missing": "menu_exhausted",
+                            "menu-uia-scan-generic": "menu_exhausted", "menu-uia-scan-duplicate": "ambiguous",
                             "menu-uia-forms": "unavailable"}.get(task, "changed")
                 navigate(text, expected)
                 check(state() == (1,0,0,0,0,0,0) and target_window() == hwnd and not panel.work.tree_replay,
@@ -1487,6 +1497,14 @@ def exercise_tree(name, home, job, task):
             if task == "menu-nested-deep":
                 check(prepared_child.poll() == 0 and not traces[-1], "did not consume prepared helper")
             check(popup != hwnd and state() == (32,2,1,1,0,1,0), "wrong modal page")
+            if task == "menu-uia-scan-back":
+                check((home/"visited.flag").is_file() and (home/"returned.flag").is_file(),
+                      "skipped the empty branch or failed to close it")
+            if task.startswith("menu-uia-scan"):
+                check(not any(word in (panel.detail.cget("text") + str(run.events)).lower()
+                              for word in ("workbench", "studio", "palette")), "disclosed private heading")
+                check(panel.work.preference_heading == ("tools" if task.endswith("-known") else None),
+                      "remembered an unfamiliar menu")
             replay = panel.work.tree_replay
             check(replay and replay.lower() == ("where can i change buffer size in preferences?" if natural
                   else "open preferences and find buffer size"), "wrong replay")
@@ -1521,6 +1539,30 @@ def exercise_tree(name, home, job, task):
                 check(follow.text == "Now find audio devices", "follow-up voice recognition")
                 navigate(follow.text, "opened", draft=follow)
                 check(target_window() == popup and state()[0] == 31, "wrong follow-up category")
+            if task == "menu-uia-scan-back":
+                trail = panel.work.preference_trail
+                check(trail and len(trail.tags) == 2 and not (home/"menu_hints").exists(), "missing local trail")
+                for attempt in (1, 2):
+                    lab.isolated(desk, name)
+                    flag = home/f"dismiss{attempt}.flag"
+                    flag.touch(exist_ok=False)
+                    until = time.monotonic()+4
+                    while not Path(str(flag)+".done").exists() or target_window() != hwnd:
+                        check(time.monotonic() < until, "fixture did not close the discovered dialog")
+                        time.sleep(.02)
+                    if attempt == 1:
+                        # Four moves only fit if the failed branch is skipped.
+                        with patch.dict(config["safety"], max_batch=4):
+                            navigate(replay, "opened")
+                        check(state() == (32,4,1,3,0,1,0) and panel.work.preference_trail.tags == trail.tags,
+                              "verified discovery order was not reused")
+                    else:
+                        navigate("Where are the audio devices?", "opened")
+                        fresh = panel.work.preference_trail
+                        check(state() == (31,5,1,4,0,1,0) and fresh and len(fresh.tags) == 1
+                              and fresh.tags[0] not in trail.tags, "moved command was not rediscovered")
+                    check(not any(token in str(run.events) for token in (*trail.tags, trail.scope)),
+                          "discovery hint in audit")
             if task == "menu-uia-late":
                 check(panel.work.preference_heading == "edit", "missing verified heading")
                 check(not (home/"menu_hints").exists() and panel.menu_hint_button.winfo_ismapped(),
@@ -1908,6 +1950,7 @@ def exercise_tree(name, home, job, task):
             if task == "menu-pages":
                 check(unused_child.poll() is not None and not unused.worker.is_alive(), "idle process survived detach")
             check(not panel.auto_open.get() and not panel.work.tree_replay and not panel.work.preference_heading
+                  and not getattr(panel.work, "preference_trail", None)
                   and not panel.work.page_categories and not panel.work.page_meanings and panel.work.settings_dialog is None
                   and getattr(panel.work, "last_menu", None) is None,
                   "navigation state survived detach")

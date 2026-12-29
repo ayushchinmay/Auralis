@@ -4,6 +4,7 @@ import ctypes as c
 from dataclasses import dataclass
 from ctypes import wintypes as w
 import re
+import secrets
 import time
 
 from .interruption import DispatchGuard
@@ -66,6 +67,17 @@ class DialogRef:
                 and self.popup == guard.destination and self == self.capture(guard, lease))
 
 
+@dataclass(frozen=True, repr=False)
+class MenuTrail:
+    """Volatile search order for a single verified connection. Never a grant."""
+    lease: object
+    pid: int
+    editor: int
+    created: float
+    scope: str
+    tags: tuple
+
+
 class MenuGuard(DispatchGuard):
     def __init__(self, boundary, stop, desktop, pid, editor, *, audacity=False):
         self.audacity = audacity
@@ -77,6 +89,8 @@ class MenuGuard(DispatchGuard):
         self.desktop, self.pid, self.editor = desktop, pid, editor
         self.command = None
         self.preferred = self.heading = None
+        self.scope = None
+        self.prior = self.trail = ()
         self.destination = editor
         if desktop.owner(editor, 4) or not desktop.shown(editor):
             raise ProbeError("tabs_window")
@@ -89,6 +103,25 @@ class MenuGuard(DispatchGuard):
         if picked != editor and picked != self.destination:
             raise ProbeError("tabs_stale")
         super().__init__(boundary, stop, target_focus=self.destination)
+
+    def order_menus(self, lease, hint):
+        if self.audacity:
+            return
+        if (type(hint) is MenuTrail and hint.lease is lease and hint.pid == self.pid
+                and hint.editor == self.editor and type(hint.created) is float
+                and 0 <= time.monotonic() - hint.created <= 120
+                and type(hint.scope) is str and re.fullmatch("[a-f0-9]{32}", hint.scope)
+                and type(hint.tags) is tuple and 1 <= len(hint.tags) <= 4
+                and all(type(tag) is str and re.fullmatch("~[a-f0-9]{32}", tag) for tag in hint.tags)
+                and len(set(hint.tags)) == len(hint.tags)):
+            self.scope, self.prior = hint.scope, hint.tags
+        else:
+            self.scope, self.prior = secrets.token_hex(16), ()
+
+    def verified_trail(self, lease):
+        if self.scope and self.trail and self.command:
+            self.check_dialog()
+            return MenuTrail(lease, self.pid, self.editor, time.monotonic(), self.scope, self.trail)
 
     def dialog_command(self, popup):
         if self.audacity:
@@ -143,9 +176,13 @@ class MenuGuard(DispatchGuard):
         verify()
         mode = "locate" if locate else "menu"
         hint = " " + self.preferred if self.preferred else ""
+        if self.scope:
+            hint += " @" + " ".join((self.scope, *self.prior))
         child.stdin.write(f"{mode} {limit}{hint}\n".encode("ascii"))
         child.stdin.flush()
         checked, expanded, nested, seen = False, None, [], set()
+        exploring = 0
+        explored = returning = False
         expected_command = None
         reserve = 0 if self.audacity else 1
         for moves in range(limit + 1):
@@ -157,15 +194,46 @@ class MenuGuard(DispatchGuard):
                 return line, 0
             if line == "missing" and not moves:
                 return "menu_missing", 0
-            if line == "exhausted" and seen and not expanded and not self.command:
+            if line == "exhausted" and (seen or explored) and not (expanded or exploring or self.command):
                 return "menu_exhausted", 0
-            if line == "budget" and not self.command and not expanded and limit-moves < 3:
+            if line == "budget" and not (self.command or expanded or exploring) and limit-moves < 3:
                 return "menu_limit" if moves else "budget", 0
-            if self.command or moves >= limit-reserve:
+            depth = int(bool(expanded)) + len(nested) + exploring
+            closing = (exploring and line == f"return {depth}"
+                       or explored and expanded and line == "collapse " + expanded)
+            if self.command or moves >= limit or (moves >= limit-reserve and not closing):
                 raise ProbeError("tabs_unverified")
             if self.audacity and (moves > 1 or line != ("inspect edit", "invoke preferences")[moves]):
                 raise ProbeError("tabs_unverified")
-            if moves == 0 and (step := re.fullmatch(r"inspect application (settings|preferences|options)", line)):
+            scan = re.fullmatch(r"scan ([1-4]) (~[a-f0-9]{32})" if self.scope else r"scan ([1-4])", line)
+            if not checked and scan and int(scan[1]) == depth + 1:
+                # Reserve enough for either an invocation plus a page move
+                # or a complete return from all newly opened menus on a miss.
+                returns = exploring + int(bool(expanded)) + 1
+                if depth >= 4 or limit-moves < 1 + max(2, returns):
+                    raise ProbeError("tabs_unverified")
+                exploring += 1
+                if self.scope:
+                    if scan[2] in self.trail:
+                        raise ProbeError("tabs_unverified")
+                    self.trail += (scan[2],)
+                explored = True
+                caption = "Checking app menu" if not depth else "Checking submenu"
+            elif exploring:
+                if line == f"return {depth}":
+                    exploring -= 1
+                    returning = bool(expanded)
+                    self.trail = self.trail[:-1]
+                    caption = "Closing submenu" if depth > 1 else "Closing app menu"
+                elif (step := re.fullmatch(r"invoke application (settings|preferences|options)", line)):
+                    caption = "Opening " + step[1].title()
+                else:
+                    raise ProbeError("tabs_unverified")
+            elif returning and line != "collapse " + expanded:
+                # Back at a standard heading after exploration. Only another
+                # scan or closing that heading is valid, never a generic action.
+                raise ProbeError("tabs_unverified")
+            elif moves == 0 and (step := re.fullmatch(r"inspect application (settings|preferences|options)", line)):
                 if limit < 2 + reserve:
                     raise ProbeError("tabs_unverified")
                 checked = True
@@ -191,6 +259,7 @@ class MenuGuard(DispatchGuard):
                 nested.append(step[1])
                 caption = "Opening " + " → ".join(part.title() for part in (expanded, *nested))
             elif expanded and line == "collapse " + expanded:
+                returning = False
                 nested.clear()
                 caption = "Closing " + expanded.title()
                 expanded = None

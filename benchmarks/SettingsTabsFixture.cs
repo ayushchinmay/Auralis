@@ -110,6 +110,7 @@ static class SettingsTabsFixture
             host = new Window { Title = qualified != null ? qualified : mode == "menu-wrong" || mode == "menu-native-wrong" ? "Document Options" : mode.StartsWith("menu-nested",StringComparison.Ordinal) ? "Settings" : "Preferences",
                 Width = 605, Height = 390, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
             int invoked = 0;
+            bool scan = mode.StartsWith("menu-uia-scan",StringComparison.Ordinal);
             var decoyButton = new Button { Content = "Preferences" };
             if (mode.StartsWith("menu-uia",StringComparison.Ordinal)) {
                 var content = new StackPanel();
@@ -145,6 +146,7 @@ static class SettingsTabsFixture
                     content.Children.Add(new System.Windows.Forms.Integration.WindowsFormsHost { Child = strip, Height = 34 });
                 }
                 PassiveHeading outerMenu = null;
+                PassiveHeading empty = null;
                 editMenu.Items.Add(save);
                 tools.Items.Add(reset);
                 if (mode.StartsWith("menu-uia-path", StringComparison.Ordinal)) {
@@ -269,6 +271,42 @@ static class SettingsTabsFixture
                         rename.Start();
                     }
                 }
+                else if (scan) {
+                    menu.Items.Clear();
+                    foreach (string label in new[] { "Recent Projects", "Password Manager", "Erase All",
+                                                     "Grid Options", "Personal", "Turntable" }) {
+                        var avoid = new PassiveHeading { Header=label, IsCheckable=label == "Grid Options",
+                                                         IsEnabled=label != "Turntable" };
+                        avoid.Items.Add(new MenuItem { Header="Application Preferences" });
+                        avoid.SubmenuOpened += delegate { ++actions; report(); };
+                        menu.Items.Add(avoid);
+                    }
+                    if (mode.EndsWith("-back")) {
+                        empty = new PassiveHeading { Header="_Palette" };
+                        empty.Items.Add(other); // bare Options is not permission to open a dialog
+                        empty.SubmenuOpened += delegate { if (isolated()) System.IO.File.WriteAllText(
+                            System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"visited.flag"),""); };
+                        empty.SubmenuClosed += delegate { if (isolated()) System.IO.File.WriteAllText(
+                            System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"returned.flag"),""); };
+                        menu.Items.Add(empty);
+                    }
+                    bool hold = !mode.EndsWith("-budget") && !mode.EndsWith("-generic");
+                    tools.keepOpen = hold;
+                    tools.Header = mode.EndsWith("-known") ? "_Tools" : "_Studio";
+                    menu.Items.Add(tools);
+                    var workbench = new PassiveHeading { Header="_Workbench", keepOpen=hold };
+                    outerMenu = workbench;
+                    if (mode.EndsWith("-generic")) tools.Items.Add(other);
+                    else {
+                        tools.Items.Add(workbench);
+                        prefs.Header = "Application _Preferences...";
+                        workbench.Items.Add(prefs);
+                        if (mode.EndsWith("-duplicate")) {
+                            other.Header = "Program Options";
+                            workbench.Items.Add(other);
+                        }
+                    }
+                }
                 else if (mode == "menu-uia-late") editMenu.Items.Add(prefs);
                 else if (mode.StartsWith("menu-uia-deep",StringComparison.Ordinal)) {
                     // The inactive desktop cannot sustain WPF capture across two popups.
@@ -293,8 +331,9 @@ static class SettingsTabsFixture
                 foreach (var item in new[] { save, reset, other })
                     item.Click += delegate { ++actions; report(); };
                 prefs.Click += delegate {
-                    if (!isolated() || invoked >= (mode == "menu-uia-late" ? 3 : 1) ||
-                        (mode != "menu-uia" && mode != "menu-uia-qualified" && mode != "menu-uia-deep" && mode != "menu-uia-deeper" && mode != "menu-uia-late" && mode != "menu-uia-voice" &&
+                    if (!isolated() || invoked >= (mode == "menu-uia-late" || mode == "menu-uia-scan-back" ? 3 : 1) ||
+                        (mode != "menu-uia-scan" && mode != "menu-uia-scan-back" && mode != "menu-uia-scan-known" &&
+                         mode != "menu-uia" && mode != "menu-uia-qualified" && mode != "menu-uia-deep" && mode != "menu-uia-deeper" && mode != "menu-uia-late" && mode != "menu-uia-voice" &&
                          mode != "menu-uia-sidebar" && mode != "menu-uia-sidebar-lettering" && mode != "menu-uia-sidebar-routing" &&
                          mode != "menu-uia-sidebar-routing-control-neutral" && mode != "menu-uia-sidebar-routing-control-neutral-duo" &&
                          mode != "menu-uia-sidebar-routing-control" && mode != "menu-uia-sidebar-routing-control-pair" &&
@@ -305,15 +344,30 @@ static class SettingsTabsFixture
                     host.Owner = window;
                     host.ShowDialog();
                 };
-                if (mode == "menu-uia-late") {
+                if (mode == "menu-uia-late" || mode == "menu-uia-scan-back") {
                     var dismiss = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
                     dismiss.Tick += delegate {
                         if (!host.IsVisible || !isolated() || invoked < 1 || invoked > 2) return;
                         string marker = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"dismiss"+invoked+".flag");
                         if (!System.IO.File.Exists(marker)) return;
                         host.Hide();
-                        tools.IsSubmenuOpen = editMenu.IsSubmenuOpen = false;
-                        if (invoked == 2) {
+                        if (scan) {
+                            outerMenu.DismissForTest();
+                            tools.DismissForTest();
+                            if (invoked == 2) {
+                                // An unqualified Options replaces the verified
+                                // branch. The real command has moved elsewhere.
+                                tools.keepOpen = false;
+                                empty.keepOpen = true;
+                                outerMenu.Items.Remove(prefs);
+                                tools.Items.Remove(outerMenu);
+                                empty.Items.Remove(other);
+                                tools.Items.Add(other);
+                                empty.Items.Add(prefs);
+                                dismiss.Stop();
+                            }
+                        } else tools.IsSubmenuOpen = editMenu.IsSubmenuOpen = false;
+                        if (!scan && invoked == 2) {
                             editMenu.Items.Remove(prefs);
                             tools.Items.Add(prefs);
                             dismiss.Stop();
@@ -324,14 +378,14 @@ static class SettingsTabsFixture
                     dismiss.Start();
                 }
                 if (mode == "menu-uia-stale" || mode == "menu-uia-deep-stale" || mode == "menu-uia-deeper-stale" ||
-                    mode == "menu-uia-deeper-toggle") {
+                    mode == "menu-uia-deeper-toggle" || mode == "menu-uia-scan-stale" || mode == "menu-uia-scan-toggle") {
                     var rename = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
                     rename.Tick += delegate {
                         var folder = AppDomain.CurrentDomain.BaseDirectory;
                         if (!isolated() || !System.IO.File.Exists(System.IO.Path.Combine(folder,"rename.flag"))) return;
                         rename.Stop();
-                        if (mode == "menu-uia-deeper-stale") outerMenu.Header = "Export";
-                        else if (mode == "menu-uia-deeper-toggle") prefs.IsCheckable = true;
+                        if (mode == "menu-uia-deeper-stale" || mode == "menu-uia-scan-stale") outerMenu.Header = "Export";
+                        else if (mode == "menu-uia-deeper-toggle" || mode == "menu-uia-scan-toggle") prefs.IsCheckable = true;
                         else prefs.Header = "Save As...";
                         menu.UpdateLayout();
                         System.IO.File.WriteAllText(System.IO.Path.Combine(folder,"renamed.flag"),"");

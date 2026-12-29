@@ -1,4 +1,5 @@
 """An app's menu may lead to one settings dialog. Never trust proposed arbitrary commands."""
+from dataclasses import replace
 from io import BytesIO
 from threading import Event
 from types import SimpleNamespace
@@ -118,6 +119,101 @@ class MenuController(TestCase):
         self.assertEqual(self.exchange(commands, limit=4), (None, 1))
         self.assertEqual(self.guard.command, "settings")
         self.assertEqual(self.guard.heading, "file")
+
+    def test_custom_settings_search_backtracks_and_exposes_only_fixed_progress(self):
+        captions = []
+        script = ["scan 1", "return 1", "scan 1", "scan 2", "invoke application preferences", "dispatched"]
+        result = self.exchange(script, limit=8, progress=lambda i, n, label: captions.append(label))
+        self.assertEqual(result, (None, 3))
+        self.assertEqual(captions, ["Checking app menu", "Closing app menu", "Checking app menu",
+                                    "Checking submenu", "Opening Preferences"])
+        self.assertEqual(self.child.stdin.getvalue().splitlines(), [b"menu 8"] + [b"go"]*5)
+        self.assertIsNone(self.guard.heading)
+        self.assertEqual(self.guard.command, "preferences")
+
+    def test_discovery_below_a_known_branch_keeps_only_the_known_heading(self):
+        replies = ["expand tools", "submenu options", "scan 3", "invoke application settings", "dispatched"]
+        self.assertEqual(self.exchange(replies, limit=6), (None, 2))
+        self.assertEqual((self.guard.heading, self.guard.command), ("tools", "settings"))
+
+    def test_empty_scan_requires_all_returns_before_failure(self):
+        self.assertEqual(self.exchange(["scan 1", "scan 2", "return 2", "return 1", "exhausted"]),
+                         ("menu_exhausted", 0))
+        self.assertIsNone(self.guard.command)
+        self.assertEqual(self.exchange(["scan 1", "return 1", "budget"], limit=3), ("menu_limit", 0))
+
+    def test_scan_budget_can_cover_a_four_level_hit_or_a_complete_return(self):
+        path = ["scan 1", "scan 2", "scan 3", "scan 4"]
+        self.assertEqual(self.exchange(path + ["return 4", "return 3", "return 2", "return 1", "exhausted"],
+                                       limit=8), ("menu_exhausted", 0))
+        self.assertEqual(self.exchange(path + ["invoke application options", "dispatched"], limit=8), (None, 3))
+
+    def test_order_hint_bound_to_verified_dialog_connection_and_time(self):
+        lease = object()
+        a, b, c = ("~" + name*32 for name in "abc")
+        self.guard.order_menus(lease, None)
+        steps = [f"scan 1 {a}", "return 1", f"scan 1 {b}", f"scan 2 {c}",
+                 "invoke application options", "dispatched"]
+        self.assertEqual(self.exchange(steps, limit=8), (None, 3))
+        with patch.object(self.guard, "check_dialog", side_effect=ProbeError("tabs_stale")):
+            with self.assertRaisesRegex(ProbeError, "tabs_stale"):
+                self.guard.verified_trail(lease)
+        with patch.object(self.guard, "check_dialog"):
+            hint = self.guard.verified_trail(lease)
+        self.assertEqual(hint.tags, (b, c))
+        self.assertNotIn(hint.scope, repr(hint))
+        other = MenuGuard((60, 70), self.stop, self.d, 45, 80)
+        for stale in (replace(hint, created=hint.created - 121), replace(hint, created=hint.created + 120),
+                      replace(hint, editor=900), replace(hint, pid=7), replace(hint, lease=object()),
+                      replace(hint, scope="name"), replace(hint, tags=(a, a)), replace(hint, created=None),
+                      replace(hint, tags=("private menu",))):
+            other.order_menus(lease, stale)
+            self.assertEqual(other.prior, ())
+            self.assertNotEqual(other.scope, hint.scope)
+        other.order_menus(lease, hint)
+        self.assertEqual((other.scope, other.prior), (hint.scope, (b, c)))
+        self.assertIsNone(other.command)
+
+    def test_scoped_search_rejects_missing_or_repeated_identifiers(self):
+        tag = "~" + "a"*32
+        for lines in (["scan 1"], ["scan 1 private"], [f"scan 1 {tag}", f"scan 2 {tag}"]):
+            self.guard.order_menus(object(), None)
+            with self.assertRaisesRegex(ProbeError, "tabs_unverified"):
+                self.exchange(lines)
+            self.assertIsNone(self.guard.command)
+
+    def test_scan_rejects_unqualified_commands_wrong_depth_and_overspending(self):
+        for lines, limit, allowed in (
+            (["scan 1", "invoke options"], 5, 1),
+            (["scan 1", "invoke application reset"], 5, 1),
+            (["scan 1", "expand tools"], 5, 1),
+            (["scan 1", "submenu settings"], 5, 1),
+            (["scan 1", "scan 2", "return 1"], 5, 2),
+            (["scan 1", "dispatched"], 5, 1),
+            (["scan 1", "exhausted"], 5, 1),
+            (["scan 1", "return 1", "invoke application settings"], 5, 2),
+            (["expand edit", "scan 1"], 6, 1),
+            (["expand edit", "scan 2", "return 2", "invoke options"], 6, 3),
+            (["inspect toolbar", "scan 1"], 6, 1),
+            (["scan 2"], 6, 0),
+            (["scan 1 private"], 6, 0),
+            (["scan 1", "scan 2"], 3, 1),
+            (["expand tools", "scan 2"], 3, 1),
+            (["scan 1", "scan 2", "scan 3", "scan 4", "scan 5"], 8, 4),
+        ):
+            with self.subTest(lines=lines):
+                self.child.stdin = BytesIO()
+                with self.assertRaisesRegex(ProbeError, "tabs_unverified"):
+                    self.exchange(lines, limit=limit)
+                self.assertEqual(self.child.stdin.getvalue().splitlines()[1:], [b"go"] * allowed)
+                self.assertIsNone(self.guard.command)
+
+    def test_stop_at_discovered_application_command_withholds_invocation(self):
+        with self.assertRaisesRegex(ProbeError, "tabs_cancelled"):
+            self.exchange(["scan 1", "invoke application options"],
+                          progress=lambda i, *_: self.stop.set() if i == 2 else None)
+        self.assertIsNone(self.guard.command)
+        self.assertEqual(self.child.stdin.getvalue(), b"menu 6\ngo\n")
 
     def test_verified_heading_is_only_an_order_hint(self):
         self.guard.preferred = "edit"

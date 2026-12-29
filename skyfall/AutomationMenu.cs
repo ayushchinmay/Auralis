@@ -150,7 +150,8 @@ static partial class TreeNav
         throw new TimeoutException();
     }
 
-    static MenuCommand ReadCommand(Heading heading, MenuCommand[] ancestors, bool settling = false)
+    static MenuCommand ReadCommand(Heading heading, MenuCommand[] ancestors, bool settling = false,
+                                   IntPtr? applicationPopup = null)
     {
         Check();
         Require(heading.expand.Current.ExpandCollapseState == ExpandCollapseState.Expanded,"changed");
@@ -164,9 +165,12 @@ static partial class TreeNav
         string command = MenuNames.Command(literal);
         object pattern;
         Require(command != null,"changed");
+        if (applicationPopup.HasValue && !literal.StartsWith("application ",StringComparison.Ordinal) &&
+            !literal.StartsWith("program ",StringComparison.Ordinal)) return null;
         Require(MenuItemOf(heading.item,item),"changed");
         IntPtr popup;
         var box = MenuBounds(item,out popup);
+        if (applicationPopup.HasValue) Require(popup == applicationPopup.Value,"changed");
         // A child popup can briefly report its parent's surface during animation.
         if (popup == window || ancestors.Any(a => a.popup == popup)) {
             if (settling) return null;
@@ -175,7 +179,8 @@ static partial class TreeNav
         var result = new MenuCommand { name=command, key=Id(item)+"/"+literal, box=box, popup=popup };
         if (item.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out pattern)) {
             var expand = (ExpandCollapsePattern)pattern;
-            Require(ancestors.Length < 2 && !ancestors.Any(a => a.name == command) && literal == command &&
+            Require(!applicationPopup.HasValue && ancestors.Length < 2 &&
+                    !ancestors.Any(a => a.name == command) && literal == command &&
                     !item.TryGetCurrentPattern(InvokePattern.Pattern,out pattern),"changed");
             result.branch = new Heading { item=item, expand=expand };
             Check();
@@ -231,7 +236,13 @@ static partial class TreeNav
         var popup = GetWindow(window,6);
         Require(popup == window || popup == IntPtr.Zero);
         var headings = Headings(menu,null);
-        if (headings.Count == 0) return "missing";
+        if (preferred == null && settingsOrder.Length > 0) {
+            // The last dialog came from a custom top-level menu. Try that
+            // branch once, only if its current public heading still matches.
+            var result = FindApplicationSettings(menu,new string[0],null,priorOnly:true);
+            if (result != "missing") return result;
+            attemptedRoot = settingsOrder[0];
+        }
         var order = MenuNames.Parents.Concat(new[] { "file" }).OrderBy(s => s == preferred ? 0 : 1);
         foreach (string name in order) {
             if (!headings.ContainsKey(name)) continue;
@@ -261,7 +272,11 @@ static partial class TreeNav
                 heading = OpenBranch(parent,current);
             }
             if (command == null) {
+                var prefix = new[] { name }.Concat(ancestors.Select(a => a.name)).ToArray();
+                string result = FindApplicationSettings(menu,prefix,current);
+                if (result == "dispatched") return result;
                 SetHeading(headings,name,false);
+                if (result == "budget") return result;
                 continue;
             }
             Require(PointAt(new Target(command.box,null,false,false),"Open " + command.name));
@@ -272,7 +287,102 @@ static partial class TreeNav
             pending = false;
             return "dispatched";
         }
-        return "exhausted";
+        var fallback = FindApplicationSettings(menu,new string[0],null);
+        return fallback == "missing" && menuMoves > 0 ? "exhausted" : fallback;
+    }
+
+    // When the usual route ends, use the same verified expansion and
+    // backtracking as menu search. Never expose custom labels or obtain
+    // an action for an unqualified command on a discovered path.
+    static string[] settingsOrder = new string[0];
+    static string attemptedRoot;
+
+    static string FindApplicationSettings(AutomationElement menu, string[] prefix, Func<Heading> current,
+                                          bool priorOnly = false)
+    {
+        settingsMenuId = Id(menu);
+        try {
+            var path = new string[4];
+            prefix.CopyTo(path,0);
+            var opened = new List<BranchNode>();
+            foreach (string name in prefix) {
+                var node = ReadBranch(path,opened);
+                node.popup = BranchPopup(node,opened);
+                Require(node.popup != IntPtr.Zero,"changed");
+                opened.Add(node);
+            }
+            Action verify = delegate {
+                if (current != null) {
+                    var heading = current();
+                    Require(Id(heading.item) == Id(opened[prefix.Length-1].item) &&
+                            heading.expand.Current.ExpandCollapseState == ExpandCollapseState.Expanded,"changed");
+                }
+            };
+            return SearchSettingsLevel(path,opened,prefix.Length,verify,priorOnly);
+        } finally { settingsMenuId = null; }
+    }
+
+    static MenuCommand ApplicationCommand(string[] path, List<BranchNode> opened)
+    {
+        var parent = BranchParent(path,opened);
+        var node = opened.Last();
+        var heading = new Heading { item=parent, expand=node.expand };
+        return ReadCommand(heading,new MenuCommand[0],applicationPopup:node.popup);
+    }
+
+    static MenuPick[] SettingsBranches(AutomationElement parent, int depth, int prefix, bool priorOnly)
+    {
+        var choices = BranchChoices(parent,new string[0]).Where(p => depth > 0 ||
+            (!MenuNames.Parents.Contains(p.name) && p.name != "file" &&
+             (attemptedRoot == null || p.tag != attemptedRoot)));
+        if (priorOnly) choices = choices.Where(p => p.tag == settingsOrder[0]);
+        var prior = settingsOrder.ElementAtOrDefault(depth-prefix);
+        return choices.OrderBy(p => p.tag == prior ? 0 : 1).ToArray();
+    }
+
+    static string SearchSettingsLevel(string[] path, List<BranchNode> opened, int prefix, Action verify,
+                                      bool priorOnly = false)
+    {
+        verify();
+        int depth = opened.Count;
+        if (depth > prefix) {
+            var command = ApplicationCommand(path,opened);
+            if (command != null) {
+                Require(remaining >= 2 && command.leaf != null,"changed");
+                Require(PointAt(new Target(command.box,null,false,false),"Open " + command.name));
+                PermitMenu("invoke application " + command.name);
+                var action = MenuAction(command.leaf);
+                verify();
+                Recheck(command,ApplicationCommand(path,opened));
+                DispatchMenu(action);
+                pending = false;
+                return "dispatched";
+            }
+        }
+        if (depth == path.Length) return "missing";
+        var parent = BranchParent(path,opened);
+        var picks = SettingsBranches(parent,depth,prefix,priorOnly);
+        foreach (var pick in picks) {
+            if (path.Take(depth).Contains(pick.name)) continue;
+            // We either invoke and visit a page or return from every popup.
+            // A known heading can be collapsed in one step.
+            int returns = depth - prefix + (prefix > 0 ? 1 : 0) + 1;
+            if (remaining < 1 + Math.Max(2,returns)) return "budget";
+            path[depth] = pick.name;
+            string permit = "scan " + (depth+1) + (pick.tag == null ? "" : " " + pick.tag);
+            ExpandBranch(path,opened,permit,depth == 0 ? "Checking app menu" : "Checking submenu",pick.id);
+            --remaining;
+            var status = SearchSettingsLevel(path,opened,prefix,verify);
+            if (status == "dispatched") return status;
+            LeaveBranch(path,opened);
+            --remaining;
+            if (status == "budget") return status;
+            verify();
+            var live = BranchParent(path,opened);
+            Require(Id(parent) == Id(live) && picks.Select(p => p.Identity).SequenceEqual(
+                    SettingsBranches(live,depth,prefix,priorOnly).Select(p => p.Identity)),"changed");
+        }
+        return "missing";
     }
 
     // Only fixed, structural WPF headings can use the same passive path
@@ -338,13 +448,17 @@ static partial class TreeNav
             surface = surface, expand = (ExpandCollapsePattern)pattern };
     }
 
+    static string settingsMenuId;
+
     static AutomationElement BranchParent(string[] path, List<BranchNode> opened)
     {
         Check();
         AutomationElement parent;
         bool sheet;
         Require(GetMenu(window) == IntPtr.Zero && owner == IntPtr.Zero);
-        EntryPoints(out parent, out sheet, menuOnly: true);
+        var button = EntryPoints(out parent, out sheet, menuOnly: settingsMenuId == null);
+        if (settingsMenuId != null)
+            Require(button == null && parent != null && Id(parent) == settingsMenuId,"changed");
         Require(parent != null, "unavailable");
         for (int i = 0; i < opened.Count; ++i) {
             var node = BranchItem(parent, path[i], i == 0 ? window : opened[i-1].popup, true);
@@ -391,6 +505,7 @@ static partial class TreeNav
         Require(expected == null || expected == Id(node.item), "changed");
         var state = node.expand.Current.ExpandCollapseState;
         Require(state == ExpandCollapseState.Collapsed || state == ExpandCollapseState.Expanded, "not_branch");
+        Require(settingsMenuId == null || state == ExpandCollapseState.Collapsed,"changed");
         Require(PointAt(new Target(node.box, null, false, false), caption));
         PermitMenu(permit);
         ILegacyAccessible heading = null;
@@ -523,7 +638,8 @@ static partial class TreeNav
             bool expanded = state == ExpandCollapseState.Expanded;
             Require(expanded || state == ExpandCollapseState.Collapsed || state == ExpandCollapseState.LeafNode, "changed");
             string tag = slot < 0 && state != ExpandCollapseState.LeafNode ? HeadingTag(name) : null;
-            if (slot != 0 && ((slot < 0 && tag == null) || state == ExpandCollapseState.LeafNode ||
+            bool candidate = settingsMenuId != null && PublicMenuHeading(name);
+            if (slot != 0 && ((slot < 0 && tag == null && !candidate) || state == ExpandCollapseState.LeafNode ||
                               !MenuItemOf(parent, row) || row.TryGetCurrentPattern(InvokePattern.Pattern, out pattern))) {
                 Require(!expanded, "changed");
                 continue;
@@ -556,7 +672,7 @@ static partial class TreeNav
         var live = ReadBranch(path, opened);
         Require(node.Same(live) && BranchPopup(live, opened) == node.popup, "changed");
         Require(PointAt(new Target(node.box, null, false, false), "Back"));
-        PermitMenu("back " + (menuMoves + 1));
+        PermitMenu(settingsMenuId == null ? "back " + (menuMoves + 1) : "return " + (opened.Count + 1));
         live = ReadBranch(path, opened);
         Require(node.Same(live) && BranchPopup(live, opened) == node.popup, "changed");
         Check();

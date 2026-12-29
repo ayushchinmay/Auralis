@@ -440,11 +440,20 @@ static partial class TreeNav
             if (hints.Length == 3) preferredTab = int.Parse(hints[2]);
             fields[0] = hints[0];
         }
-        if ((fields.Length == 2 || fields.Length == 3) && (fields[0] == "menu" || fields[0] == "locate")) {
+        if (fields.Length >= 2 && fields.Length <= 8 && (fields[0] == "menu" || fields[0] == "locate")) {
             Require(pageBudget == 0);
             bool locate = fields[0] == "locate";
-            string preferred = fields.Length == 3 ? fields[2] : null;
+            int at = 2;
+            string preferred = at < fields.Length && !fields[at].StartsWith("@",StringComparison.Ordinal)
+                ? fields[at++] : null;
             Require(preferred == null || MenuNames.Parents.Contains(preferred) || preferred == "file");
+            if (at < fields.Length) {
+                Require(Regex.IsMatch(fields[at],@"\A@[a-f0-9]{32}\z"));
+                menuScope = Encoding.ASCII.GetBytes(fields[at++].Substring(1));
+                settingsOrder = fields.Skip(at).ToArray();
+                Require(settingsOrder.Length <= 4 && settingsOrder.All(s => OpaqueSegment.IsMatch(s)) &&
+                        settingsOrder.Distinct().Count() == settingsOrder.Length);
+            }
             Require(!kicad && !audacity && owner == IntPtr.Zero &&
                     Regex.IsMatch(fields[1],locate ? @"\A[1-8]\z" : @"\A[2-8]\z"));
             remaining = int.Parse(fields[1]);
