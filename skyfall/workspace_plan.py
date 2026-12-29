@@ -213,6 +213,18 @@ def _tab_comparison(item):
 
 def _tools(text):
     raw = re.sub(r"[.?!]$", "", " ".join(text.lower().split()))
+    ranked = re.fullmatch(
+        r"(?:please )?(?:which|what|show me the|find the) (?:top )?(?:3|three) "
+        r"(?:(chrome|edge) tabs|tabs) (?:use|are using|using|consume|are consuming|consuming) "
+        r"the most (cpu|memory|ram)(?: in (chrome|edge))?", raw)
+    if not ranked:
+        ranked = re.fullmatch(
+            r"(?:please )?(?:show(?: me)?|list|find|rank) (?:the )?top (?:3|three) "
+            r"(?:(chrome|edge) tabs|tabs) by (cpu|memory|ram)(?: usage)?(?: in (chrome|edge))?", raw)
+    if ranked and bool(ranked[1]) != bool(ranked[3]):
+        app = "chrome" if (ranked[1] or ranked[3]) == "chrome" else "msedge"
+        metric = "topcpu" if ranked[2] == "cpu" else "topmemory"
+        return (app_sequence.Step(app, "Open Browser Task Manager", workspace=True, tab_metric=metric),)
     # Keep a paired measurement together before splitting app clauses.
     pair = r"(?:cpu and (?:memory|ram)|(?:memory|ram) and cpu)"
     paired = re.fullmatch(
@@ -303,7 +315,9 @@ def hands_free(steps, startup):
 
 
 FOLLOW_UPS = {"What about memory": "memory", "What about RAM": "memory",
-              "What about CPU": "cpu", "Check both again": "both", "Check again": "repeat"}
+              "What about CPU": "cpu", "Check both again": "both", "Check again": "repeat",
+              "Show the top three": "rank", "Show the top three by CPU": "topcpu",
+              "Show the top three by memory": "topmemory"}
 
 
 @dataclass(frozen=True, repr=False)
@@ -330,6 +344,11 @@ def follow_steps(work, text):
         return ()
     if metric == "repeat":
         metric = context.metric
+    elif metric == "rank":
+        column = navigation.RANKED_METRICS.get(context.metric, context.metric)
+        if column not in ("cpu", "memory"):
+            return ()
+        metric = "top" + column
     return (app_sequence.Step(context.app, "Open Browser Task Manager", workspace=True,
                               tab_metric=metric, manager=(context.pid, context.handle)),)
 
@@ -517,4 +536,8 @@ SPOKEN = (
     "Help me troubleshoot missing downloads in Chrome",
     "Help me investigate high memory usage in Chrome",
     "Help me prepare for a code review and find memory hungry tabs in Chrome",
+    "Which three Chrome tabs use the most memory",
+    "Which three Chrome tabs use the most CPU",
+    "Which three Edge tabs use the most memory",
+    "Which three Edge tabs use the most CPU",
 )

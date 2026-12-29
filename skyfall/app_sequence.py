@@ -11,7 +11,8 @@ from .interruption import DispatchGuard
 from .ollama import ProbeError
 
 
-_METRIC_NAMES = {"cpu": "CPU", "memory": "memory", "both": "CPU and memory"}
+_METRIC_NAMES = {"cpu": "CPU", "memory": "memory", "both": "CPU and memory",
+                 "topcpu": "CPU (top three)", "topmemory": "memory (top three)"}
 
 
 # Routine-only IDs preserve the read intent without persisting a device
@@ -347,6 +348,9 @@ def replay_command(steps, prepared):
                 and tuple(prepared[0][0]) == ((step.app, "tasks"),) and not step.file_goal):
             # Replay the question with fresh readings and no launch grant.
             app = launch.CATALOG[step.app].title
+            if step.tab_metric in navigation.RANKED_METRICS:
+                column = navigation.RANKED_METRICS[step.tab_metric]
+                return f"Which three {app} tabs use the most {_METRIC_NAMES[column]}?"
             subject = "tabs use" if step.tab_metric == "both" else "tab uses"
             return f"Which {app} {subject} the most {_METRIC_NAMES[step.tab_metric]}?"
     entries = []

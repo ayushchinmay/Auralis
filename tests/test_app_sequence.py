@@ -742,6 +742,12 @@ class AppSequenceTests(TestCase):
                 self.assertFalse(self.tools or self.opened)
             step, = workspace_plan.follow_steps(self.work, "Check both again")
             self.assertEqual((step.manager, step.tab_metric), ((100, 22), "both"))
+            rank, = workspace_plan.follow_steps(self.work, "Show the top three")
+            self.assertEqual((rank.manager, rank.tab_metric), ((100, 22), "topcpu"))
+            self.work.tab_context = replace(self.work.tab_context, metric="both")
+            self.assertFalse(workspace_plan.follow_steps(self.work, "Show the top three"))
+            specific, = workspace_plan.follow_steps(self.work, "Show the top three by memory")
+            self.assertEqual(specific.tab_metric, "topmemory")
             for invalid in ("check again then open Edge", "What about memory in Edge?", "Check again and close"):
                 self.assertFalse(workspace_plan.follow_steps(self.work, invalid))
             self.work.tab_context = replace(self.work.tab_context, created=self.work.tab_context.created - 121)
@@ -868,6 +874,23 @@ class AppSequenceTests(TestCase):
             self.assertEqual(badge.ink._send.call_args, call("task 123 1 1 cpu 5 378 2 0 1"))
         finally:
             badge.close()
+
+    def test_ranked_readings_validate_all_rows_and_keep_ties_in_table_order(self):
+        summary = app_sequence.navigation.usage_summary
+        data = b"1,-,23 2,10,24 3,115,25 4,115,26 7,0,28 9,67,29"
+        reading = summary(data, "topcpu")
+        self.assertEqual((reading.row, reading.tied, reading.count, reading.missing), (3, True, 5, 1))
+        self.assertEqual(reading.ranking, ((4, 115, 26), (9, 67, 29)))
+        self.assertEqual(TaskBadge._fields(reading), ("cpu", "3 115 5 1 1"))
+        self.assertIn("Top 3 of 5 visible tab readings (1 unavailable)", str(reading))
+        self.assertEqual(str(reading).count("PID"), 3)
+        self.assertNotIn("PID 24", str(reading))
+        self.assertIsNone(summary(data + b" 10,1,0", "topcpu"))
+        self.assertIsNone(summary(data, "topmemory"))
+        self.assertIsNone(summary(b"1,-,42", "topcpu"))
+        few = summary(b"1,2048,4 3,4096,5", "topmemory")
+        self.assertEqual((few.row, few.ranking), (3, ((1, 2048, 4),)))
+        self.assertIn("4.0 MiB", str(few))
 
     def test_cpu_summary_refuses_bad_rows_and_distinguishes_zero_and_missing(self):
         summary = app_sequence.navigation.usage_summary

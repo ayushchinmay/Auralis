@@ -970,7 +970,7 @@ class Panel(RoutinePanel):
             return self.preview_request()
         if workspace_plan.follow_metric(draft.text) and not self.app_steps():
             prompt("scope")
-            return self.message("Name the browser", "Try Which Chrome tab uses the most CPU? Follow-ups last two minutes.")
+            return self.missing_tab_scope()
         if routine_request(draft.text):
             return self.request_routine(automatic=True, origin=origin)
         if rule_request(draft.text) or new_game(draft.text):
@@ -1112,6 +1112,12 @@ class Panel(RoutinePanel):
             if command := request(self.text.get().strip()):
                 return command[0]
             return named_app(self.text.get().strip(), ai=self.ai.get())
+
+    def missing_tab_scope(self):
+        if (workspace_plan.follow_metric(self.text.get()) == "rank"
+                and workspace_plan.follow_steps(self.work, "Check again")):
+            return self.message("Choose CPU or memory", 'Try "Show the top three by CPU" or "Show the top three by memory".')
+        return self.message("Name the browser", "Try Which Chrome tab uses the most CPU? Follow-ups last two minutes.")
 
     def app_steps(self):
         if (os.name == "nt" and self.ask_mode.get() and self.work.pid is None and
@@ -1888,7 +1894,8 @@ class Panel(RoutinePanel):
                 detail = result.detail
                 if result.outcome == "opened" and workspace_plan.follow_steps(self.work, "Check again"):
                     self.detail.configure(height=0)
-                    detail += '\nFor two minutes, ask "What about memory?", "What about CPU?" or "Check both again".'
+                    rank = "Show the top three by CPU" if self.work.tab_context.metric == "both" else "Show the top three"
+                    detail += f'\nFor two minutes, try "{rank}", "What about memory?" or "Check both again".'
                 self.message(result.title, detail)
                 if result.outcome == "interrupted" and result.remaining and self.can_stage_remaining(text):
                     self.remaining_request = (text, result.remaining)
@@ -2807,7 +2814,7 @@ class Panel(RoutinePanel):
                 return self.message("Describe a view", "Enable local AI for unfamiliar phrases or use Now open with the tool name.")
             return self.message("Name the app", "Try Open Search in VS Code. Follow-ups last two minutes.")
         if workspace_plan.follow_metric(text) and not self.app_steps():
-            return self.message("Name the browser", "Try Which Chrome tab uses the most CPU? Follow-ups last two minutes.")
+            return self.missing_tab_scope()
         if workspace_plan.repeat_request(text) and not self.app_steps():
             return self.message("No enabled plan", "Run a workspace plan, review the result and enable it for this session.")
         if routine_request(text):

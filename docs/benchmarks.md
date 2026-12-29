@@ -1,5 +1,20 @@
 # Open Computer Use measurements
 
+## Windows source build · Ranked tab readings
+
+On private desktops with blank profiles and synthetic pages, Chrome and
+Edge each returned three visible memory readings for the synthesized
+follow-up "Show the top three". Replay used the same Task Manager. After
+a combined check, the same phrase asked for a metric without requesting
+focus. Choosing CPU returned three readings in each browser. Simulated
+input during a subsequent combined check suppressed the result. These
+trials used simulated focus and no language model. Unit tests separately
+cover stable ordering, missing values, ties and malformed rows.
+
+```powershell
+python -B -m benchmarks.editor_navigation_lab launch/sequence-cpu launch/sequence-edge-cpu
+```
+
 ## Windows 0.178.0 installer
 
 Temporary profiles covered a clean installation, updates from 0.177.0

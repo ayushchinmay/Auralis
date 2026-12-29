@@ -1357,6 +1357,20 @@ a momentary reading. A dash counts as unavailable. If no numeric
 reading can be verified, the window stays open for inspection.
 The assistant never ends a process or closes a tab during this check.
 
+### Rank visible browser tabs (Windows source build)
+
+With Chrome or Edge already open, ask **Which three Chrome tabs use the
+most memory?** or **Which three Edge tabs use the most CPU?** The Ask
+panel shows up to three numeric readings in descending order, including
+row numbers and process IDs. The cursor badge shows just the first result.
+Ties retain table order. Unavailable CPU readings are counted and skipped.
+Two rows can share a process, so avoid adding their memory figures together.
+
+Within two minutes of a single metric check, say **Show the top three**.
+After a combined check, specify **Show the top three by memory** or
+**Show the top three by CPU**. A follow-up requires the same browser
+and Task Manager. Replay obtains new readings. No tabs are closed.
+
 ### Continue in the same app
 
 In Windows 0.166.0, start in Ask without a picked window.

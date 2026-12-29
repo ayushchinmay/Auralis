@@ -492,14 +492,26 @@ class TabReading:
     missing: int = 0
     manager: int = field(default=0, repr=False, compare=False)
 
+    # Extra visible rows are transient. Only the leader reaches the cursor badge.
+    ranking: tuple[tuple[int, int, int], ...] | None = field(default=None, repr=False)
+
+    def _line(self, row, value, pid):
+        amount = f"{value/10:.1f}% CPU" if self.metric == "cpu" else f"{value/1024:,.1f} MiB"
+        return f"row {row} \u00b7 {amount} \u00b7 PID {pid}"
+
     def __str__(self):
+        if self.ranking is not None:
+            label = f"Top {1 + len(self.ranking)} of {self.count} visible tab readings"
+            if self.missing:
+                label += f" ({self.missing} unavailable)"
+            rows = ((self.row, self.value, self.pid), *self.ranking)
+            return "\n".join([label, *(self._line(*row) for row in rows)])
         label = "Tied for highest" if self.tied else "Highest"
         label = "Only visible tab" if self.count == 1 else f"{label} of {self.count} visible tabs"
         if self.missing:
             label = "Only numeric reading" if self.count == 1 else label.replace("visible tabs", "readings")
             label += f" ({self.missing} unavailable)"
-        amount = f"{self.value/10:.1f}% CPU" if self.metric == "cpu" else f"{self.value/1024:,.1f} MiB"
-        return f"{label} \u00b7 row {self.row} \u00b7 {amount} \u00b7 PID {self.pid}"
+        return label + " \u00b7 " + self._line(self.row, self.value, self.pid)
 
 
 @dataclass(frozen=True)
@@ -512,7 +524,12 @@ class TabComparison:
         return f"{self.cpu}\n{self.memory}"
 
 
+RANKED_METRICS = {"topcpu": "cpu", "topmemory": "memory"}
+
+
 def usage_summary(data, metric="memory"):
+    ranked = metric in RANKED_METRICS
+    metric = RANKED_METRICS.get(metric, metric)
     if metric == "both":
         # A single row index and PID bind both measurements. Apply the
         # existing column-specific checks to the exact same set of rows.
@@ -548,13 +565,18 @@ def usage_summary(data, metric="memory"):
             rows.append((row, int(value), pid))
     if not rows:
         return None
-    row, value, pid = max(rows, key=lambda sample: sample[1])
-    return TabReading(row, value, pid, len(rows), sum(v == value for _, v, _ in rows) > 1, metric, missing)
+    # Sort only after validating the whole response. Stable ties keep UI order.
+    if ranked:
+        rows.sort(key=lambda sample: sample[1], reverse=True)
+    row, value, pid = rows[0] if ranked else max(rows, key=lambda sample: sample[1])
+    return TabReading(row, value, pid, len(rows), sum(v == value for _, v, _ in rows) > 1, metric, missing,
+                      ranking=tuple(rows[1:3]) if ranked else None)
 
 
 def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric, focus=None):
     from .interruption import input_boundary
-    if stop.is_set() or app not in ("chrome", "msedge") or metric not in ("cpu", "memory", "both"):
+    column = RANKED_METRICS.get(metric, metric)
+    if stop.is_set() or app not in ("chrome", "msedge") or column not in ("cpu", "memory", "both"):
         return None
     existing = focus is not None
     current = boundary if existing else input_boundary()
@@ -571,11 +593,11 @@ def tab_usage(run, pid, handle, app, boundary, stop, verify, *, metric, focus=No
                 return None
         verify(stop if existing else None)
         guard.check()
-        mode = ("existing" if existing else "tab") + metric
+        mode = ("existing" if existing else "tab") + column
         try:
             result = nav_process.run([program, str(pid), str(handle), app, mode,
                                       guard.signal.key, str(guard.boundary[1])],
-                                     stop=stop, timeout=4 if metric == "memory" else 6)
+                                     stop=stop, timeout=4 if column == "memory" else 6)
         except subprocess.TimeoutExpired:
             return None
         verify(stop if existing else None)

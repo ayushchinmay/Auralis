@@ -1340,6 +1340,10 @@ def exercise_start(name, home, job, task):
                 follow_audio = synthesize(sample, "what about memory", "Zira")
                 follow_draft = transcribe(engine, lambda: nullcontext(chunks(follow_audio, False)), False, DEFAULTS,
                                          Event(), ask=True, browser="named")
+                rank_audio = synthesize(sample, "show the top three", "Zira")
+                rank_draft = transcribe(engine, lambda: nullcontext(chunks(rank_audio, False)), False, DEFAULTS,
+                                        Event(), ask=True, browser="named")
+            check(rank_draft.text == "Show the top three" and not rank_draft.review_only, "ranking speech")
             check(follow_draft.text == "What about memory" and not follow_draft.review_only, "follow speech")
             check(combined_draft.text == phrase and not combined_draft.review_only, "combined speech")
 
@@ -1527,6 +1531,23 @@ def exercise_start(name, home, job, task):
                     check("Check both again" in panel.detail.cget("text"), "follow-up hint")
                     result["reuse"] = result["spoken_follow_up"] = True
                     requested.clear()
+                    panel.voice_draft(rank_draft)
+                    wait()
+                    detail = panel.detail.cget("text")
+                    check(requested == task_focus and len(children) == 1 and detail.count("MiB") >= 2
+                          and "visible tab readings" in detail and not session.router
+                          and panel.work.app_replay == f"Which three {browser} tabs use the most memory?",
+                          "ranked follow-up " + detail[-160:])
+                    panel.replay.invoke()
+                    check(panel.text.get() == panel.work.app_replay and not panel.busy, "ranking replay")
+                    requested.clear()
+                    panel.open_button.invoke()
+                    wait()
+                    detail = panel.detail.cget("text")
+                    check(requested == task_focus and detail.count("MiB") >= 2 and len(children) == 1
+                          and "SampleBusy" not in detail and "SampleIdle" not in detail, "ranking replay result")
+                    result["ranked_memory_rows"] = detail.count("MiB")
+                    requested.clear()
                     # The earlier launch grant is for explicit startup commands.
                     # Exercise the hands-free running-window path with it off.
                     check(panel.allow_start.get(), "missing startup permission")
@@ -1543,6 +1564,20 @@ def exercise_start(name, home, job, task):
                           "tab name escaped combined lookup")
                     result["combined"] = True
                     requested.clear()
+                    panel.voice_draft(rank_draft)
+                    wait()
+                    check(not requested and "Show the top three by CPU" in panel.detail.cget("text"),
+                          "ambiguous rank should ask for metric")
+                    panel.text.set("Show the top three by CPU")
+                    panel.open_button.invoke()
+                    wait()
+                    detail = panel.detail.cget("text")
+                    check(requested == task_focus and "visible tab readings" in detail
+                          and 1 <= detail.count("% CPU") <= 3 and len(children) == 1
+                          and not session.router and "SampleBusy" not in detail and "SampleIdle" not in detail,
+                          "CPU ranking " + detail[-150:])
+                    result["ranked_cpu_rows"] = detail.count("% CPU")
+                    requested.clear()
                     commands = []
 
                     class InterruptRead(subprocess.Popen):
@@ -1555,7 +1590,7 @@ def exercise_start(name, home, job, task):
                                 if args[4] == "existingboth":
                                     interrupted_read.set()
 
-                    panel.text.set("Check again")
+                    panel.text.set("Check both again")
                     with patch.object(subprocess, "Popen", InterruptRead):
                         panel.open_button.invoke()
                         wait()

@@ -121,6 +121,22 @@ class WorkspacePlanTests(TestCase):
                      "Which Chrome tabs are hogging memory then close them?"):
             self.assertFalse(plans.parse(text))
 
+    def test_top_three_questions_keep_browser_and_metric_on_replay(self):
+        commands = vocabulary(False, ask=True, browser="named")
+        for browser, app in (("Chrome", "chrome"), ("Edge", "msedge")):
+            for column in ("CPU", "memory"):
+                question = f"Which three {browser} tabs use the most {column}"
+                self.assertEqual(commands[question.lower()], question)
+                step, = plans.parse(question + "?")
+                self.assertEqual(step.routes(), ((app, "tasks"),))
+                self.assertFalse(step.explicit or step.purposes)
+                self.assertEqual(step.tab_metric, "top" + column.lower())
+                self.assertEqual(plans.parse(f"List the top 3 tabs by {column} usage in {browser}"), (step,))
+                self.assertEqual(app_sequence.replay_command((step,), [(step.routes(), False)]), question + "?")
+        for text in ("Which three tabs use the most RAM?", "Show the top 3 Chrome tabs by CPU in Edge",
+                     "Show the top 3 Chrome tabs by CPU and close them", "Rank the top 3 tabs by CPU"):
+            self.assertFalse(plans.parse(text))
+
     def test_cpu_preview_and_shortcut_require_the_requested_metric(self):
         memory = plans.PlanMemory()
         cpu = plans.parse("Which tab is using the most CPU in Edge?")
