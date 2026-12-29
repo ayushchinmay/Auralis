@@ -1,8 +1,8 @@
 # Open Computer Use
 
-[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.179.0/Open-Computer-Use-0.179.0-Windows-x64-Setup.exe)
+[![Download Open Computer Use for Windows x64](docs/download-windows.svg)](https://github.com/ayushchinmay/Open-Computer-Use/releases/download/v0.180.0/Open-Computer-Use-0.180.0-Windows-x64-Setup.exe)
 
-[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.179.0) ·
+[Release notes and checksum](https://github.com/ayushchinmay/Open-Computer-Use/releases/tag/v0.180.0) ·
 Unsigned Windows preview. Keep Windows protections enabled.
 
 Double-click the installer, choose **Install**, then **Launch**. Python is included.
@@ -26,7 +26,13 @@ The code on `main` runs the [original SkyFall diagnostics](#skyfall-diagnostics-
 
 ## Features
 
-**New in 0.179.0** · Try **Which three Chrome tabs use the most memory?**
+**New in 0.180.0** · Try **Where can I change the editor font size in VS Code?**
+The assistant opens Settings, selects Text Editor and Font, and checks the
+heading. Your font size stays unchanged. In Chrome, the updated pointer
+catches up when a submenu opens mid-glide. Sudoku hints can now show why
+a candidate fails without typing any trial digits.
+
+**Tab rankings** · Try **Which three Chrome tabs use the most memory?**
 or **Which three Edge tabs use the most CPU?** Ask shows up to three
 readings with row numbers and process IDs. The cursor shows the first
 result. No tabs are closed.
@@ -43,7 +49,8 @@ out of the new request.
 
 **Cursor motion** · A rounded black pointer with a white edge glides
 between controls. The mint glow brightens in motion and softens on
-arrival. Choose **Instant** in Settings for a steady cursor.
+arrival. Standard and Fast adapt to quick submenu changes. Choose
+**Slow** to follow the longer glide or **Instant** for a steady cursor.
 
 **Conditional navigation** · With Chrome and VS Code running, try **Check
 microphone permissions in Chrome then if blocked open Search in VS Code**.
@@ -98,7 +105,7 @@ stopping it with Esc. **Settings → Cursor & overlays** previews the
 same pointer drawing a ring. [Compare the resting and moving pointer on light and dark backgrounds](docs/mint-halo.png).
 
 Say **If free RAM exceeds eight gigabytes, run
-routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.179.0/docs/setup.md#save-and-run-a-routine).
+routine Morning setup** after [saving a routine](https://github.com/ayushchinmay/Open-Computer-Use/blob/v0.180.0/docs/setup.md#save-and-run-a-routine).
 Replay checks free memory again. You can also type a threshold for
 free video memory (VRAM) or Windows drive space.
 
