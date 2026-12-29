@@ -1,5 +1,5 @@
 """Check appearance changes in an offline, disposable Chrome profile."""
-from contextlib import closing
+from contextlib import closing, contextmanager
 import json
 import os
 from pathlib import Path
@@ -77,16 +77,30 @@ def exercise(desk, name, pid, hwnd, app, compact):
             root.update()
 
         def change(text, expected="changed"):
+            from skyfall.chrome_appearance import helper_process
+            phases = []
+            start = time.monotonic()
+
+            @contextmanager
+            def traced(*args, **kwargs):
+                with helper_process(*args, **kwargs) as (child, receive):
+                    def read(**kw):
+                        line = receive(**kw)
+                        phases.append((line or "exit").split(" ")[0] + str(round(1000*(time.monotonic()-start))))
+                        return line
+                    yield child, read
+
             lab.isolated(desk, name)
             panel.text.set(text)
             check(panel.navigation_action() == "Change Chrome" and not panel.automatic_action(), "approval")
             panel.preview()
             check(not panel.busy and panel.open_button.winfo_manager(), "preview started a job")
             index = len(run.events)
-            panel.open_button.invoke()
-            wait()
+            with patch("skyfall.chrome_appearance.helper_process", traced):
+                panel.open_button.invoke()
+                wait()
             rows = [e["status"] for e in run.events[index:] if e["event"] == "chrome_appearance"]
-            check(rows == [expected], text + " " + str(rows) + " " + panel.summary.cget("text"))
+            check(rows == [expected], f"{expected}/{rows} {phases} {text}")
             check("Unexpected action" not in str(lab.windows(desk, pid)) and not session.router, "unexpected action")
 
         try:
@@ -107,8 +121,11 @@ def exercise(desk, name, pid, hwnd, app, compact):
             check(not panel.busy and dict(lab.windows(desk, pid))[hwnd] == initial, "voice changed state")
             check(not observe(pid, hwnd), "decoy was trusted")
             undo = "Undo Chrome change"
-            change(first)
-            check(observe(pid, hwnd)["bar"] == "Always show", "bookmarks not shown")
+            opening = first if compact else "Show the bookmarks bar and the Home button in Chrome"
+            change(opening)
+            opened = observe(pid, hwnd)
+            check(opened["bar"] == "Always show" and (compact or opened["home"] == "On"),
+                  "requested controls not changed after navigation")
             change(first, "present")
             panel.undo.invoke()
             check(panel.text.get() == undo and panel.open_button.cget("text") == "Undo Chrome"
@@ -116,6 +133,21 @@ def exercise(desk, name, pid, hwnd, app, compact):
             change(undo, "undone")
             original = observe(pid, hwnd)
             check(original["bar"] == "Only show on New Tab page", "lost third state")
+            check(compact or original["home"] == "Off", "no-op displaced batch undo")
+            second = "turn on recent tab switching" if compact else "show home button"
+            key = "recent" if compact else "home"
+            pair = "Show bookmarks bar and " + second
+            panel.voice_draft(Draft(pair, "draft", 800, 20, True))
+            check(not panel.busy and panel.open_button.cget("text") == "Apply 2 settings"
+                  and "sync" in panel.detail.cget("text") and observe(pid, hwnd) == original, "voice bypassed review")
+            change(pair)
+            paired = dict(original, bar="Always show")
+            paired[key] = "On"
+            check(observe(pid, hwnd) == paired and len(panel.work.chrome_receipt) == 2, "batch result")
+            change(pair, "present")
+            check([row.key for row in panel.work.chrome_receipt] == [key, "bar"], "lost reverse undo")
+            change(undo, "undone")
+            check(observe(pid, hwnd) == original, "batch undo did not restore both controls")
             if compact:
                 change("Hide bookmarks bar")
                 stale = panel.work.chrome_receipt
@@ -128,11 +160,32 @@ def exercise(desk, name, pid, hwnd, app, compact):
                 check(observe(pid, hwnd)["recent"] == "On", "Ctrl+Tab not changed")
                 change(undo, "undone")
             else:
+                from skyfall.chrome_appearance import helper_process
+
+                @contextmanager
+                def stopped_helper(*args, **kwargs):
+                    with helper_process(*args, **kwargs) as (child, receive):
+                        def interrupted(**kw):
+                            reply = receive(**kw)
+                            if reply == "verified 0":
+                                kw["cancelled"].set()
+                            return reply
+                        yield child, interrupted
+
+                with patch("skyfall.chrome_appearance.helper_process", stopped_helper):
+                    change(pair, "partial")
+                check(observe(pid, hwnd) == dict(original, bar="Always show")
+                      and [row.key for row in panel.work.chrome_receipt] == ["bar"], "changed after stop")
+                change(undo, "undone")
+                check(observe(pid, hwnd) == original, "partial recovery")
+                change("Show bookmarks bar on new tabs only and show home button")
+                check([row.key for row in panel.work.chrome_receipt] == ["home"], "undo included unchanged bar")
+                change(undo, "undone")
                 change("Show home button")
                 check(observe(pid, hwnd)["home"] == "On", "home not shown")
                 change(undo, "undone")
-                change("Hide tab groups in the bookmarks bar")
-                check(observe(pid, hwnd)["groups"] == "Off", "groups not hidden")
+                change("Hide tab groups in the bookmarks bar then turn on recent tab switching then show Home button")
+                check(observe(pid, hwnd) == dict(original, groups="Off", recent="On", home="On"), "three toggles")
                 change(undo, "undone")
             check(observe(pid, hwnd) == original, "original appearance not restored")
             panel.attach(None)
@@ -141,7 +194,8 @@ def exercise(desk, name, pid, hwnd, app, compact):
         finally:
             panel.close()
     run.finish(False)
-    return dict(app=app, compact=compact, decoy_ignored=True, voice_preview=True, restored=True,
+    return dict(app=app, compact=compact, decoy_ignored=True, voice_preview=True, restored=True, batch=True,
+                interrupted=not compact,
                 changes=sum(e["event"] == "chrome_appearance" and e["status"] == "changed" for e in run.events))
 
 

@@ -552,26 +552,31 @@ class Workspace:
             }[state]
         return Review("code_appearance", title, note, state)
 
-    def chrome_appearance(self, text, *, boundary, stop):
-        from .chrome_appearance import OPTIONS, request, run_option
+    def chrome_appearance(self, text, *, boundary, stop, progress=None):
+        from .chrome_appearance import UNDO, describe, plan, run_plan, targets_for
         self.discard()
         self._verify(stop)
-        task = request(text, self.check.image_name())
-        if task is None:
+        tasks = plan(text, self.check.image_name())
+        if tasks is None:
             return Review("chrome_appearance", "Unavailable", "Pick a Chrome window.", "abstain")
-        state = run_option(self, task, boundary, stop)
+        state = run_plan(self, tasks, boundary, stop, progress)
         if state == "changed":
-            old = OPTIONS[task[0]][1][self.chrome_receipt.before]
-            title, note = "Change verified", f"Keep Appearance open. Choose Review undo to restore “{old}”."
+            old = targets_for(UNDO, self.chrome_receipt)
+            title = "Change verified" if len(tasks) == 1 else f"{len(tasks)} verified · {len(old)} changed"
+            note = f"Keep Appearance open. Review undo can restore {describe(old)}."
         else:
             title, note = {
-                "present": ("Already set", "Verified the requested value. Nothing changed."),
-                "undone": ("Restored", "Verified the previous Chrome setting."),
-                "stale": ("Setting unavailable", "Undo requires the original Appearance tab and the last verified setting."),
-                "limit": ("Batch limit", "This setting needs more steps than allowed."),
+                "present": ("Already set", "Verified all requested values. Nothing changed."),
+                "undone": ("Restored", "Verified the previous Chrome preferences."),
+                "stale": ("Setting unavailable", "Undo requires the original Appearance tab and matching settings."),
+                "limit": ("Batch limit", "This request needs more steps than allowed. Try fewer settings."),
                 "unavailable": ("Control unavailable", "Check Chrome's language, zoom and managed preferences."),
-                "uncertain": ("Check Appearance", "Could not verify the final value. Check Chrome before trying again."),
+                "interrupted": ("Stopped", "No preference change was sent."),
+                "partial": ("Stopped after changes", "Check Appearance. The full request could not be verified."),
+                "uncertain": ("Check Appearance", "A change may have taken effect. No unverified action will be repeated."),
             }[state]
+            if state in ("partial", "uncertain") and self.chrome_receipt:
+                note += " Review undo covers only the remaining verified changes."
         return Review("chrome_appearance", title, note, state)
 
     def play_rules(self, text, *, boundary, stop, progress=None):

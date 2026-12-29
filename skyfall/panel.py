@@ -265,6 +265,7 @@ class Panel(RoutinePanel):
         self.allow_start = tk.BooleanVar(value=False)
         self.auto_sites = tk.BooleanVar(value=False)
         self.reviewed_web_request = None
+        self.reviewed_chrome = None
         self.reviewed_routine = self.routine_store = None
         self.menu_data = None
         self.approved_routines = {}
@@ -1354,7 +1355,7 @@ class Panel(RoutinePanel):
         if (self.target_image and self.ask_mode.get() and self.work.pid and
                 self.pid_text.get().strip() == str(self.work.pid)):
             text = self.text.get().strip()
-            from .chrome_appearance import request as preference
+            from .chrome_appearance import plan as preference
             if preference(text, self.target_image):
                 return "Change Chrome"
             if task := request(text, self.target_image):
@@ -1770,17 +1771,14 @@ class Panel(RoutinePanel):
                      "VS Code may save or sync this setting beyond this window. Choose Change VS Code to confirm.")
 
     def preview_chrome(self):
-        from .chrome_appearance import OPTIONS, request
-        key, value = request(self.text.get().strip(), self.target_image)
-        if key == "undo":
-            receipt = self.work.chrome_receipt
-            if not receipt:
-                self.message("Nothing to undo", "No verified Chrome change in this connection.")
-                return
-            key, value = receipt.key, receipt.before
-        title, choices = OPTIONS[key]
-        self.message(title, f"“{choices[value]}” will change this Chrome profile and may sync. "
-                     "Check the picked window before confirming.")
+        from .chrome_appearance import UNDO, describe, plan, targets_for
+        tasks = plan(self.text.get().strip(), self.target_image)
+        targets = targets_for(tasks, self.work.chrome_receipt)
+        if not targets:
+            return self.message("Nothing to undo", "No verified Chrome change in this connection.")
+        title = "Restore Chrome preferences" if tasks == UNDO else "Change Chrome preferences"
+        self.message(title, f"{describe(targets)}. Changes to this profile may sync.")
+        self.reviewed_chrome = (tasks, self.work.check, self.work.handle, self.work.chrome_receipt)
 
     def choose_file_folder(self, folder):
         if (self.busy or self.closing or not self.folder_options.winfo_ismapped()
@@ -1972,8 +1970,12 @@ class Panel(RoutinePanel):
             if (preview or not goal or (goal.inferred and self.ai.get() is not True)
                     or (automatic and not self.automatic_action())):
                 return self.preview_explore()
-        if preview and action == "Change Chrome":
-            return self.preview_chrome()
+        if action == "Change Chrome":
+            from .chrome_appearance import plan as chrome_plan
+            tasks = chrome_plan(self.text.get().strip(), self.target_image)
+            if (preview or automatic or not tasks or
+                    self.reviewed_chrome != (tasks, self.work.check, self.work.handle, self.work.chrome_receipt)):
+                return self.preview_chrome()
         if action in WEB_ACTIONS and (preview or automatic and not self.automatic_action()):
             return self.preview_visit()
         if action in ("Search web", "Follow links", "Find page"):
@@ -2156,7 +2158,8 @@ class Panel(RoutinePanel):
             return
         if action == "Change Chrome":
             self.message("Checking Chrome…", "Move the mouse or press Esc to stop. Check Appearance if interrupted.")
-            self.dispatch(lambda: self.work.chrome_appearance(text, boundary=boundary, stop=self.stop),
+            self.dispatch(lambda: self.work.chrome_appearance(text, boundary=boundary, stop=self.stop,
+                          progress=lambda i, count, label: self.app_updates.put((i, count, label))),
                           lambda result: self.message(result.title, result.detail))
             return
         if action in PUZZLE_ACTIONS:
@@ -2310,6 +2313,7 @@ class Panel(RoutinePanel):
         self.remaining_request = None
         self.remaining_button.pack_forget()
         self.reviewed_web_request = None
+        self.reviewed_chrome = None
         self.reviewed_routine = None
         self.summary.configure(text=title)
         self.detail.configure(text=text)
@@ -2345,9 +2349,11 @@ class Panel(RoutinePanel):
             if action == "Open with AI" and chrome_intent.question(self.text.get(), "chrome.exe"):
                 label = "Check with AI"
             if action == "Change Chrome":
-                from .chrome_appearance import OPTIONS, request
-                key, value = request(self.text.get().strip(), self.target_image)
-                label = "Undo Chrome" if key == "undo" else OPTIONS[key][1][value]
+                from .chrome_appearance import OPTIONS, UNDO, plan as chrome_plan
+                tasks = chrome_plan(self.text.get().strip(), self.target_image)
+                key, value = tasks[0]
+                label = ("Undo Chrome" if tasks == UNDO else f"Apply {len(tasks)} settings" if len(tasks) > 1
+                         else OPTIONS[key][1][value])
             if action in ("Open site", "Search web"):
                 from .web_guides import Guide
                 from .websites import request
@@ -3207,7 +3213,7 @@ class Panel(RoutinePanel):
                 self.message("Which Explorer?", "Try “Open Explorer in VS Code” for project files "
                              "or “Open Windows Explorer” for the Windows app.")
                 return
-            from .chrome_appearance import request as preference
+            from .chrome_appearance import plan as preference
             if preference(text, "chrome.exe"):
                 if self.navigation_action() == "Change Chrome":
                     return self.preview_chrome()
@@ -3576,7 +3582,7 @@ class Panel(RoutinePanel):
         # Selecting a window by itself never executes the saved text.
         requested = self.named_app() if pid and handle else None
         if pid and handle and self.ask_mode.get():
-            from .chrome_appearance import request
+            from .chrome_appearance import plan as request
             from .code_appearance import request as code_request
             from .puzzle_window import request as puzzle
             from .tab_titles import request as by_title

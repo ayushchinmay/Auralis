@@ -707,9 +707,9 @@ static partial class BrowserNav
                     catch (Exception) { Console.WriteLine(stage == "verify" ? "uncertain" : "unavailable"); }
                     return 0;
                 }
-                if (args[3] == "chromeoption" && args.Length == 5) {
+                if (args[3] == "chromeoption" && args.Length == 6) {
                     timeLimit = 12000;
-                    ChangeSetting();
+                    ChangeSetting(int.Parse(args[5]));
                     return 0;
                 }
                 if ((args[3] == "playrules" && args.Length == 5) || (args[3] == "newgame" && args.Length == 6)) {

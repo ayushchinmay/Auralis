@@ -622,13 +622,13 @@ def vocabulary(finder, *, ask=False, browser=None, routine_names=()):
                     phrases[phrase] = phrase.capitalize()
                 from .navigation import SECTIONS, intent
                 if browser == "chrome.exe":
-                    from .chrome_appearance import COMMANDS
+                    from .chrome_appearance import COMMANDS, paired_phrases
                     phrases.update((question.lower().replace("javascript", "java script"), question)
                                    for question in SITE_QUESTIONS + CONTENT_QUESTIONS)
                     phrases.update((text.lower(), text) for text in CHROME_SUBPAGES)
                     for topic in ("site search", "search engines", "font settings", "customize fonts"):
                         phrases["open " + topic] = "Open " + topic
-                    for phrase in COMMANDS:
+                    for phrase in (*COMMANDS, *paired_phrases()):
                         phrases[phrase] = phrase.capitalize()
                 phrases.update({"solve this sudoku": "Solve this Sudoku", "solve sudoku": "Solve Sudoku",
                                 "check my sudoku": "Check my Sudoku", "sudoku hint": "Sudoku hint",

@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -6,7 +7,7 @@ from unittest.mock import Mock, patch
 
 from skyfall.ask import Workspace
 from skyfall.audit import public_row
-from skyfall.chrome_appearance import COMMANDS, Receipt, request, result
+from skyfall.chrome_appearance import COMMANDS, Receipt, paired_phrases, plan, request
 from skyfall.interruption import ApprovalStop
 from skyfall.ollama import ProbeError
 from skyfall.panel import Panel
@@ -14,7 +15,11 @@ from skyfall.voice import grammar_frame, vocabulary
 
 
 KEY = "b" * 64
-SNAPSHOT = f"ready {KEY} 1\r\nverified\r\n".encode()
+FIRST = f"ready bar:{KEY}:1"
+HOME = "a" * 64
+BOTH = FIRST + f" home:{HOME}:0"
+PAIR = "Show the bookmarks bar and show the Home button in Chrome"
+UNDO = "Undo Chrome change"
 
 
 class ChromeAppearance(unittest.TestCase):
@@ -41,34 +46,150 @@ class ChromeAppearance(unittest.TestCase):
         panel.auto_open.get.return_value = panel.allow_start.get.return_value = panel.auto_sudoku.get.return_value = True
         panel.navigation_action.side_effect = lambda: Panel.navigation_action(panel)
         panel.automatic_action.side_effect = lambda: Panel.automatic_action(panel)
-        for command, task in COMMANDS.items():
+        for command in (*COMMANDS, *paired_phrases()):
             panel.text.get.return_value = words[command]
-            self.assertEqual(request(words[command], "chrome.exe"), task)
+            self.assertEqual(plan(words[command], "chrome.exe"), plan(command, "chrome.exe"))
+            self.assertIsNotNone(plan(command, "chrome.exe"))
             self.assertEqual(Panel.navigation_action(panel), "Change Chrome")
             self.assertFalse(Panel.automatic_action(panel))
             Panel.voice_draft(panel, SimpleNamespace(text=words[command]))
             Panel.open_destination(panel, preview=True)
-        self.assertEqual(panel.preview_chrome.call_count, len(COMMANDS)*2)
+            Panel.open_destination(panel, automatic=True)
+        self.assertEqual(panel.preview_chrome.call_count, (len(COMMANDS) + len(tuple(paired_phrases())))*3)
         panel.open_destination.assert_not_called()
         panel.dispatch.assert_not_called()
         panel.pid_text.get.return_value = "16"
         self.assertIsNone(Panel.navigation_action(panel))
 
+    def test_only_distinct_allowed_settings_in_the_picked_chrome_window(self):
+        self.assertEqual(plan(PAIR, "chrome.exe"), (("bar", 0), ("home", 1)))
+        self.assertEqual(plan("Show the bookmarks bar and the Home button", "chrome.exe"), plan(PAIR, "chrome.exe"))
+        self.assertEqual(plan("Please hide home button, then turn on recent tab switching.", "chrome.exe"),
+                         (("home", 0), ("recent", 1)))
+        for invalid in ("show bookmarks bar and hide bookmarks bar", "Show home button then undo Chrome change",
+                        "show home button or hide bookmarks bar", "hide bookmarks bar and turn off safe browsing",
+                        "show home button and hide bookmarks bar in edge", "show home button in chrome and hide bookmarks bar",
+                        "show home button then enter password", PAIR + " then save", PAIR + "\n", "don't " + PAIR):
+            self.assertIsNone(plan(invalid, "chrome.exe"), invalid)
+        for other in ("msedge.exe", None, "chrome", "named"):
+            self.assertIsNone(plan(PAIR, other))
+
+    def execute(self, work, text, replies, stop=None):
+        self.pipe = BytesIO()
+        child = SimpleNamespace(stdin=self.pipe)
+        messages = iter(replies)
+
+        def receive(*, cancelled, eof=False):
+            value = next(messages, None)
+            if callable(value):
+                value = value()
+            if eof and value is not None or not eof and value is None:
+                raise ProbeError("native_incomplete")
+            return value
+
+        with (patch("skyfall.chrome_appearance.os", SimpleNamespace(name="nt")),
+              patch("skyfall.chrome_appearance.named_window.Desktop"),
+              patch("skyfall.chrome_appearance.launch.executable", return_value=nullcontext(Path("chrome.exe"))),
+              patch("skyfall.chrome_appearance.DispatchGuard"),
+              patch("skyfall.chrome_appearance.compiled_helper", return_value=nullcontext("helper")),
+              patch("skyfall.chrome_appearance.helper_process", return_value=nullcontext((child, receive))) as helper):
+            result = work.chrome_appearance(text, boundary=(1, 2), stop=stop or ApprovalStop())
+            self.assertLessEqual(helper.call_count, 1)
+            return result.outcome
+
     def test_verified_undo_is_bound_to_the_same_control_and_state(self):
-        state, receipt = result(("bar", 0), None, 0, SNAPSHOT)
-        self.assertEqual((state, receipt), ("changed", Receipt("bar", 1, 0, KEY)))
-        self.assertEqual(result(("bar", 0), receipt, 0, b"present\n"), ("present", receipt))
-        undo = ("undo", None)
-        self.assertEqual(result(undo, receipt, 0, SNAPSHOT.replace(b" 1", b" 0")), ("undone", None))
-        self.assertEqual(result(undo, receipt, 1, b"stale\n"), ("stale", None))
-        for output in (SNAPSHOT, SNAPSHOT.replace(b" 1", b" 2"), SNAPSHOT.replace(b"b", b"a").replace(b" 1", b" 0"),
-                       b"verified\n", b"present\n"):
-            self.assertEqual(result(undo, receipt, 0, output), ("uncertain", None))
+        work = self.workspace()
+        self.assertEqual(self.execute(work, PAIR, [BOTH, "verified 0", "verified 1", "complete"]), "changed")
+        self.assertEqual(self.pipe.getvalue(), b"set bar 0 home 1\napply 0\napply 1\n")
+        saved = work.chrome_receipt
+        self.assertEqual(saved, (Receipt("home", 0, 1, HOME), Receipt("bar", 1, 0, KEY)))
+        self.assertEqual(self.execute(work, PAIR, [f"ready bar:{KEY}:0 home:{HOME}:1", "complete"]), "present")
+        self.assertEqual(self.pipe.getvalue(), b"set bar 0 home 1\n")
+        self.assertIs(work.chrome_receipt, saved)
+        for invalid in ("stale", f"ready home:{HOME}:1 bar:{KEY}:1", f"ready home:{HOME}:1 bar:{HOME}:0",
+                        f"ready home:{HOME}:0 bar:{KEY}:0", f"ready home:{HOME}:1"):
+            work.chrome_receipt = saved
+            self.assertEqual(self.execute(work, UNDO, [invalid]), "stale")
+            self.assertNotIn(b"apply", self.pipe.getvalue())
+            self.assertIsNone(work.chrome_receipt)
+        work.chrome_receipt = saved
+        restore = f"ready home:{HOME}:1 bar:{KEY}:0"
+        self.assertEqual(self.execute(work, UNDO, [restore, "verified 0", "verified 1", "complete"]), "undone")
+        self.assertEqual(self.pipe.getvalue(), f"undo home 0 1 {HOME} bar 1 0 {KEY}\napply 0\napply 1\n".encode())
+        self.assertIsNone(work.chrome_receipt)
+
+    def test_partial_completion_only_undoes_verified_writes(self):
+        work = self.workspace()
+        stop = ApprovalStop()
+
+        def interrupt():
+            stop.set()
+            return "verified 0"
+
+        self.assertEqual(self.execute(work, PAIR, [BOTH, interrupt], stop), "partial")
+        self.assertNotIn(b"apply 1", self.pipe.getvalue())
+        self.assertEqual(work.chrome_receipt, (Receipt("bar", 1, 0, KEY),))
+        self.assertEqual(self.execute(work, UNDO, [f"ready bar:{KEY}:0", "verified 0", "complete"]), "undone")
+        self.assertEqual(self.execute(work, PAIR, [BOTH, "verified 0", "uncertain"]), "uncertain")
+        self.assertEqual(work.chrome_receipt, (Receipt("bar", 1, 0, KEY),))
+
+    def test_recheck_before_each_step_and_reject_extra_output(self):
+        work = self.workspace()
+
+        def revoke():
+            work.handle += 1
+            return "verified 0"
+
+        self.assertEqual(self.execute(work, PAIR, [BOTH, revoke]), "partial")
+        self.assertNotIn(b"apply 1", self.pipe.getvalue())
+        self.assertIsNone(work.chrome_receipt)
+        self.assertEqual(self.execute(work, PAIR, [BOTH, "verified 1"]), "uncertain")
+        self.assertNotIn(b"apply 1", self.pipe.getvalue())
+        self.assertIsNone(work.chrome_receipt)
+        self.assertEqual(self.execute(work, PAIR, [BOTH, "verified 0", "verified 1", "complete", "extra"]), "partial")
+        self.assertEqual(len(work.chrome_receipt), 2)
+
+    def test_interrupted_undo_keeps_only_the_remaining_approved_restore(self):
+        work = self.workspace()
+        self.execute(work, PAIR, [BOTH, "verified 0", "verified 1", "complete"])
+        stop = ApprovalStop()
+
+        def interrupted():
+            stop.set()
+            return "verified 0"
+
+        restore = f"ready home:{HOME}:1 bar:{KEY}:0"
+        self.assertEqual(self.execute(work, UNDO, [restore, interrupted], stop), "partial")
+        self.assertNotIn(b"apply 1", self.pipe.getvalue())
+        self.assertEqual(work.chrome_receipt, (Receipt("bar", 1, 0, KEY),))
+        self.assertEqual(self.execute(work, UNDO, [f"ready bar:{KEY}:0", "verified 0", "complete"]), "undone")
+        self.assertIsNone(work.chrome_receipt)
+
+    def test_snapshot_order_budget_and_unchanged_entries(self):
+        work = self.workspace()
+        for incomplete in (FIRST, f"ready home:{HOME}:0 bar:{KEY}:1", BOTH + " extra", BOTH.replace("home", "bar")):
+            self.assertEqual(self.execute(work, PAIR, [incomplete]), "unavailable")
+            self.assertNotIn(b"apply", self.pipe.getvalue())
+
+        def reduced():
+            work.session.config["safety"]["max_batch"] = 7
+            return BOTH
+
+        self.assertEqual(self.execute(work, PAIR, [reduced]), "unavailable")
+        self.assertNotIn(b"apply", self.pipe.getvalue())
+        work.session.config["safety"]["max_batch"] = 8
+        ready = f"ready bar:{KEY}:0 home:{HOME}:0"
+        self.assertEqual(self.execute(work, PAIR, [ready, "verified 1", "complete"]), "changed")
+        self.assertNotIn(b"apply 0", self.pipe.getvalue())
+        self.assertEqual(work.chrome_receipt, (Receipt("home", 0, 1, HOME),))
 
     def test_unknown_outputs_cannot_create_undo(self):
-        for code, output in ((1, SNAPSHOT), (0, SNAPSHOT + b"extra"), (0, SNAPSHOT.replace(b" 1", b" 2")),
-                             (0, SNAPSHOT.replace(b" 1", b" 0")), (1, b"ready\nuncertain\n")):
-            self.assertEqual(result(("home", 0), None, code, output), ("uncertain", None))
+        for output in ([], ["verified"], ["complete"], [FIRST], [BOTH, "complete"],
+                       [f"ready home:{KEY}:2"], [f"ready home:{KEY}:0", "verified 1"],
+                       [f"ready home:{KEY}:0", "uncertain"]):
+            work = self.workspace()
+            self.assertIn(self.execute(work, "Show home button", output), ("uncertain", "unavailable"))
+            self.assertIsNone(work.chrome_receipt)
 
     def workspace(self, budget=8):
         work = Workspace(Mock(config={"safety": {"max_batch": budget}}))
@@ -88,8 +209,10 @@ class ChromeAppearance(unittest.TestCase):
         with (patch("skyfall.chrome_appearance.os", SimpleNamespace(name="nt")),
               patch("skyfall.chrome_appearance.DispatchGuard") as guard):
             self.assertEqual(send().outcome, "limit")
+            work.session.config["safety"]["max_batch"] = 7
+            self.assertEqual(send(PAIR).outcome, "limit")
             self.assertEqual(send("Undo Chrome change").outcome, "stale")
-            work.chrome_receipt = Receipt("bar", 1, 0, KEY)
+            work.chrome_receipt = (Receipt("bar", 1, 0, KEY),)
             work.session.config["safety"]["max_batch"] = 2
             self.assertEqual(send("Undo Chrome change").outcome, "limit")
             self.assertEqual(send("Show passwords").outcome, "abstain")
@@ -106,25 +229,16 @@ class ChromeAppearance(unittest.TestCase):
 
     def test_reject_wrong_image_and_no_receipt_after_reconnect(self):
         work = self.workspace()
-        with (patch("skyfall.chrome_appearance.os", SimpleNamespace(name="nt", CREATE_NO_WINDOW=0)),
-              patch("skyfall.chrome_appearance.named_window.Desktop"),
-              patch("skyfall.chrome_appearance.launch.executable", return_value=nullcontext(Path("chrome.exe"))),
-              patch("skyfall.chrome_appearance.DispatchGuard"),
-              patch("skyfall.chrome_appearance.compiled_helper", return_value=nullcontext("helper")),
-              patch("skyfall.chrome_appearance.subprocess.run") as send):
-            work.check.image_path.return_value = "elsewhere/chrome.exe"
-            with self.assertRaisesRegex(ProbeError, "launch_untrusted"):
-                work.chrome_appearance("Show home button", boundary=(1, 2), stop=ApprovalStop())
-            send.assert_not_called()
-            work.check.image_path.return_value = "chrome.exe"
-            send.return_value = SimpleNamespace(returncode=0, stdout=SNAPSHOT)
-            state = work.chrome_appearance("Show bookmarks bar", boundary=(1, 2), stop=ApprovalStop())
-            self.assertEqual(state.outcome, "changed")
-            self.assertEqual(send.call_args.kwargs["input"], b"set bar 0\n")
-            self.assertEqual(send.call_count, 1)
-            self.assertEqual(work.chrome_receipt.identity, KEY)
-            work.connect(None)
-            self.assertIsNone(work.chrome_receipt)
+        work.check.image_path.return_value = "elsewhere/chrome.exe"
+        with self.assertRaisesRegex(ProbeError, "launch_untrusted"):
+            self.execute(work, "Show home button", [])
+        self.assertFalse(self.pipe.getvalue())
+        work.check.image_path.return_value = "chrome.exe"
+        self.assertEqual(self.execute(work, "Show bookmarks bar", [FIRST, "verified 0", "complete"]), "changed")
+        self.assertEqual(self.pipe.getvalue(), b"set bar 0\napply 0\n")
+        self.assertEqual(work.chrome_receipt[0].identity, KEY)
+        work.connect(None)
+        self.assertIsNone(work.chrome_receipt)
 
     def test_audit_omits_controls_and_snapshots(self):
         self.assertEqual(public_row(dict(event="chrome_appearance", status="undone", key=KEY,

@@ -20,6 +20,17 @@ static partial class BrowserNav
         }
     }
 
+    static string OptionCaption(string key, int target)
+    {
+        switch (key) {
+            case "home": return target == 1 ? "Show Home button" : "Hide Home button";
+            case "groups": return target == 1 ? "Show tab groups" : "Hide tab groups";
+            case "recent": return target == 1 ? "Recent tabs on" : "Recent tabs off";
+            case "bar": return "Bookmarks bar";
+            default: throw new InvalidOperationException();
+        }
+    }
+
     sealed class Setting {
         public AutomationElement control;
         public string identity;
@@ -29,7 +40,7 @@ static partial class BrowserNav
     static bool UsableGroup(AutomationElement node)
     {
         var c = node.Cached;
-        return c.ControlType == ControlType.Group && c.ProcessId == pid && !c.IsPassword && !c.IsOffscreen && c.IsEnabled;
+        return c.ControlType == ControlType.Group && c.ProcessId == pid && !c.IsPassword && c.IsEnabled;
     }
 
     static int ValueOf(AutomationElement node, string key)
@@ -60,11 +71,15 @@ static partial class BrowserNav
         Require(rows.Length <= 240);
         if (key != "bar") rows = rows.Where(UsableGroup).SelectMany(Children).ToArray();
         Require(rows.Length <= 240);
-        var control = rows.SingleOrDefault(n => n.Cached.ControlType == type && MenuControl(n, type, label));
+        // Read offscreen state only inside this native page. Chrome can
+        // move other settings below the fold after changing the toolbar.
+        var control = rows.SingleOrDefault(n => n.Cached.ControlType == type && n.Cached.ProcessId == pid &&
+            !n.Cached.IsPassword && n.Cached.IsEnabled && n.Current.Name == label);
         if (control == null && loading) {
             return null;
         }
         Require(control != null);
+        Require(!control.Current.IsPassword && control.Current.IsEnabled && control.Current.ProcessId == pid);
         Require(control.Current.AutomationId == (key == "bar" ? "dropdownMenu" : "control"));
         var identity = Digest(String.Join(",", doc.GetRuntimeId()) + "|" + key + "|" +
                               String.Join(",", control.GetRuntimeId()));
@@ -75,7 +90,8 @@ static partial class BrowserNav
     {
         var menu = (ExpandCollapsePattern)before.control.GetCurrentPattern(ExpandCollapsePattern.Pattern);
         var open = DefaultAction(before.control);
-        Require(menu.Current.ExpandCollapseState == ExpandCollapseState.Collapsed);
+        Require(!before.control.Current.IsOffscreen && menu.Current.ExpandCollapseState == ExpandCollapseState.Collapsed &&
+                ValueOf(before.control, "bar") == before.value);
         Check();
         open.DoDefaultAction();
         // Expansion creates a native popup. Only accept that exact owned
@@ -99,7 +115,7 @@ static partial class BrowserNav
         var invoke = (InvokePattern)item.GetCurrentPattern(InvokePattern.Pattern);
         PointAt(item, BarChoices[target]);
         var current = ReadSetting("bar", popup);
-        Require(current.identity == before.identity && current.value == before.value &&
+        Require(!current.control.Current.IsOffscreen && current.identity == before.identity && current.value == before.value &&
                 menu.Current.ExpandCollapseState == ExpandCollapseState.Expanded &&
                 item.Current.Name.Trim() == BarChoices[target] && !item.Current.IsOffscreen);
         Check();
@@ -125,54 +141,26 @@ static partial class BrowserNav
         }
     }
 
-    static void ChangeSetting()
+    // All controls must be on the same original Appearance page. Re-read
+    // unchanged targets too, so a sync event cannot silently change the plan.
+    static Setting Recheck(string[] keys, Setting[] expected, int next)
     {
-        stage = "invalid";
-        Require(!edge);
-        var fields = Console.ReadLine().Split(' ');
-        bool undo = fields[0] == "undo";
-        Require((undo && fields.Length == 5) || (fields[0] == "set" && fields.Length == 3));
-        string key = fields[1], label = OptionLabel(key);
-        string allowed = key == "bar" ? @"\A[012]\z" : @"\A[01]\z";
-        Require(Regex.IsMatch(fields[2], allowed));
-        int target = int.Parse(fields[2]);
-        if (undo) {
-            Require(Regex.IsMatch(fields[3], allowed) && fields[2] != fields[3] &&
-                    Regex.IsMatch(fields[4], @"\A[0-9a-f]{64}\z"));
-            stage = "stale";
-            Require(AtPage("appearance"));
-        } else {
-            string outcome = Navigate("appearance", null);
-            Require(outcome == "opened" || outcome == "present");
-            stage = "control";
+        Setting current = null;
+        for (int offset = 1; offset <= keys.Length; ++offset) {
+            int i = (next + offset) % keys.Length; // read the target last
+            current = ReadSetting(keys[i]);
+            Require(current.identity == expected[i].identity && current.value == expected[i].value);
         }
-        // The narrow Settings drawer can still cover the controls when
-        // the page address changes. Wait only for the first observation.
-        long ready = timer.ElapsedMilliseconds + 1400;
-        Setting before;
-        do {
-            before = ReadSetting(key, loading: !undo);
-            if (before != null) break;
-            Require(timer.ElapsedMilliseconds < ready);
-            Thread.Sleep(40);
-        } while (true);
-        if (undo) Require(before.identity == fields[4] && before.value == int.Parse(fields[3]));
-        if (before.value == target) {
-            Console.WriteLine("present");
-            return;
-        }
-        PointAt(before.control, label);
-        var current = ReadSetting(key);
-        stage = "stale";
-        Require(before.identity == current.identity && before.value == current.value);
-        // Send the original state only over the private pipe, before mutation.
-        Console.WriteLine("ready " + before.identity + " " + before.value);
-        Console.Out.Flush();
-        stage = "uncertain";
+        Check();
+        return current;
+    }
+
+    static void WriteOption(string key, Setting current, int target)
+    {
         if (key == "bar") SetBar(current, target);
         else {
             var toggle = (TogglePattern)current.control.GetCurrentPattern(TogglePattern.Pattern);
-            Require(ValueOf(current.control, key) == before.value);
+            Require(!current.control.Current.IsOffscreen && ValueOf(current.control, key) == current.value);
             Check();
             toggle.Toggle();
         }
@@ -180,12 +168,109 @@ static partial class BrowserNav
         do {
             Thread.Sleep(55);
             var after = ReadSetting(key);
-            Require(after.identity == before.identity);
+            Require(after.identity == current.identity);
             if (after.value == target) {
-                Console.WriteLine("verified");
                 return;
             }
         } while (timer.ElapsedMilliseconds < until);
         throw new InvalidOperationException();
+    }
+
+    static void ChangeSetting(int budget)
+    {
+        stage = "invalid";
+        Require(!edge);
+        var fields = Console.ReadLine().Split(' ');
+        bool undo = fields[0] == "undo";
+        int stride = undo ? 4 : 2;
+        int count = (fields.Length - 1) / stride;
+        Require((undo || fields[0] == "set") && count >= 1 && count <= 4 &&
+                fields.Length == 1 + count * stride);
+        var keys = new string[count];
+        var targets = new int[count];
+        for (int i = 0; i < count; ++i) {
+            int at = 1 + i*stride;
+            keys[i] = fields[at];
+            OptionLabel(keys[i]);
+            string allowed = keys[i] == "bar" ? @"\A[012]\z" : @"\A[01]\z";
+            Require(Regex.IsMatch(fields[at+1], allowed));
+            targets[i] = int.Parse(fields[at+1]);
+            if (undo) Require(Regex.IsMatch(fields[at+2], allowed) && fields[at+1] != fields[at+2] &&
+                              Regex.IsMatch(fields[at+3], @"\A[0-9a-f]{64}\z"));
+        }
+        Require(keys.Distinct().Count() == count && budget >= 1 && budget <= 16);
+        int spare = budget - count - (keys.Contains("bar") ? 2 : 0) - (undo ? 0 : 4);
+        Require(spare >= 0);
+        if (undo) {
+            stage = "stale";
+            Require(AtPage("appearance"));
+        } else {
+            string outcome = Navigate("appearance", null);
+            Require(outcome == "opened" || outcome == "present");
+            if (outcome == "present") spare += 4;
+            stage = "control";
+        }
+        // A narrow Settings drawer can briefly obscure the controls.
+        // Resolve the whole plan before requesting even the first write.
+        var expected = new Setting[count];
+        long ready = timer.ElapsedMilliseconds + 1400;
+        for (int i = 0; i < count; ++i) {
+            do {
+                expected[i] = ReadSetting(keys[i], loading: !undo);
+                if (expected[i] != null) break;
+                Require(timer.ElapsedMilliseconds < ready && !cancel.WaitOne(40));
+            } while (true);
+            int at = 1 + i*stride;
+            if (undo) Require(expected[i].identity == fields[at+3] && expected[i].value == int.Parse(fields[at+2]));
+        }
+        int scrolls = 0, changes = 0;
+        for (int i = 0; i < count; ++i) {
+            if (expected[i].value == targets[i]) {
+                spare += keys[i] == "bar" ? 3 : 1;
+                continue;
+            }
+            ++changes;
+            if (expected[i].control.Current.IsOffscreen) {
+                ++scrolls;
+                Require(expected[i].control.GetCurrentPattern(ScrollItemPattern.Pattern) != null);
+            }
+        }
+        Require(scrolls <= spare);
+        stage = "stale";
+        Check();
+        Console.WriteLine("ready " + String.Join(" ", expected.Select((s,i) => keys[i] + ":" + s.identity + ":" + s.value)));
+        Console.Out.Flush();
+        int changed = 0;
+        for (int i = 0; i < count; ++i) {
+            if (expected[i].value == targets[i]) continue;
+            Require(Console.ReadLine() == "apply " + i);
+            Check();
+            var current = Recheck(keys, expected, i);
+            if (current.control.Current.IsOffscreen) {
+                Require(spare > 0);
+                var scroll = (ScrollItemPattern)current.control.GetCurrentPattern(ScrollItemPattern.Pattern);
+                Check();
+                --spare;
+                scroll.ScrollIntoView();
+                long until = timer.ElapsedMilliseconds + 850;
+                do {
+                    Require(timer.ElapsedMilliseconds < until && !cancel.WaitOne(35));
+                    current = Recheck(keys, expected, i);
+                } while (current.control.Current.IsOffscreen);
+            }
+            string prefix = changes > 1 ? (changed+1) + "/" + changes + " \u00b7 " : "";
+            PointAt(current.control, prefix + OptionCaption(keys[i], targets[i]));
+            Check();
+            stage = "uncertain";
+            WriteOption(keys[i], current, targets[i]);
+            expected[i].value = targets[i];
+            ++changed;
+            Check();
+            Console.WriteLine("verified " + i);
+            Console.Out.Flush();
+            stage = "stale";
+        }
+        Recheck(keys, expected, count - 1);
+        Console.WriteLine("complete");
     }
 }
